@@ -91,7 +91,6 @@ export function BlocMatinFil({ className }: { className?: string }) {
       )}
       {sections.includes("tachesCles") && <TachesCles taches={fil.tachesCles} />}
       {sections.includes("pannes") && <Pannes pannes={fil.pannes!} />}
-      {sections.includes("reconciliation") && <Reconciliation lignes={fil.reconciliation!} />}
       {sections.includes("chantiersBloques") && <ChantiersBloques chantiers={fil.chantiersBloques!} />}
       {sections.includes("oublis") && <ObjectifsOublies objectifs={fil.objectifsOublies} userId={String(userId)} />}
       {avecCloture && (
@@ -107,6 +106,13 @@ export function BlocMatinFil({ className }: { className?: string }) {
       {indicateurs && <Indicateurs indicateurs={fil.indicateurs!} />}
     </div>
   );
+}
+
+/** « Ce qui attend une suite » (lundi) : en bas de la page, après la journée (demande de Jeanne, 30 nov.). */
+export function ReconciliationFil({ className }: { className?: string }) {
+  const fil = useMatinFil();
+  if (!fil?.reconciliation?.length) return null;
+  return <div className={className}><Reconciliation lignes={fil.reconciliation} /></div>;
 }
 
 function ObjectifsOublies({ objectifs, userId }: { objectifs: ObjectifOublie[]; userId: string }) {

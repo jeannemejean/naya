@@ -302,24 +302,13 @@ describe("reconciliation", () => {
     ]);
   });
 
-  it("appels d'offres : score fort encore « repéré » ou « premier jet prêt », date limite à venir, non écarté par la veille", async () => {
-    const ao = (id: number, extra: any = {}) => ({
-      id, objet: `Marché ${id}`, acheteur: "Ville de Lyon", scoreAdequation: "fort", statut: "repere",
-      dateLimite: new Date("2026-12-01T22:59:00Z"), bloquants: null, source: "boamp", ...extra,
-    });
-    const d = depsReco({ appelsOffres: vi.fn(async () => [
-      ao(1),
-      ao(2, { statut: "premier_jet_pret", acheteur: null, dateLimite: null }),
-      ao(3, { scoreAdequation: "moyen" }),
-      ao(4, { statut: "en_redaction" }),
-      ao(5, { dateLimite: new Date("2026-11-10T10:00:00Z") }),
-      ao(6, { bloquants: "• À écarter, hors périmètre : marché de travaux" }),
-    ]) });
-    const r = await reconciliation("u1", LUNDI, d);
-    expect(r).toEqual([
-      { source: "appels_offres", libelle: "Appel d'offres « Marché 1 » (Ville de Lyon) : score fort, sans décision (date limite le mardi 1 décembre)", lien: "/appels-offres" },
-      { source: "appels_offres", libelle: "Appel d'offres « Marché 2 » : score fort, sans décision", lien: "/appels-offres" },
-    ]);
+  it("appels d'offres : jamais dans la réconciliation (ils ont leur onglet), source pas lue", async () => {
+    const d = depsReco({ appelsOffres: vi.fn(async () => [{
+      id: 1, objet: "Marché 1", acheteur: "Ville de Lyon", scoreAdequation: "fort", statut: "repere",
+      dateLimite: new Date("2026-12-01T22:59:00Z"), bloquants: null, source: "boamp",
+    }]) });
+    expect(await reconciliation("u1", LUNDI, d)).toEqual([]);
+    expect(d.appelsOffres).not.toHaveBeenCalled();
   });
 
   it("un brouillon déjà dans la création (prévu dans les 3 jours) n'est pas répété dans la réconciliation", async () => {
@@ -374,7 +363,7 @@ describe("reconciliation", () => {
   it("une source en panne n'empêche pas les autres", async () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const d = depsReco({
-      appelsOffres: vi.fn(async () => { throw new Error("base"); }),
+      posts: vi.fn(async () => { throw new Error("base"); }),
       conversationsATraiter: vi.fn(async () => [conv(7)]),
     });
     expect((await reconciliation("u1", LUNDI, d)).map((x) => x.source)).toEqual(["reponses"]);

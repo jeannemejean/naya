@@ -20,8 +20,8 @@
 // Réconciliation du lundi : les incohérences entre ce qui attend et les tâches censées s'en occuper.
 // - reponses : une conversation `a_traiter` sans tâche (aucune, supprimée ou archivée), ou dont
 //   la tâche est cochée alors que le dernier message n'est pas une réponse envoyée ;
-// - appels_offres : score « fort », encore « repéré » ou « premier jet prêt » (Jeanne n'a ni lancé
-//   la rédaction ni écarté), date limite à venir, hors avis écartés par la veille ;
+// (Les appels d'offres n'y sont plus depuis le 30 nov. 2026 : ils ont leur onglet, et la liste
+//  noyait le reste.)
 // - posts : posts à valider (etatPost brouillon / a_rediger) prévus d'aujourd'hui à J+14, sans
 //   tâche d'atelier (ou de validation) ouverte pour leur semaine, ni tâche ouverte du post lui-même ;
 //   ceux des 3 prochains jours sont déjà dans `creation.aValider` et ne sont pas répétés ;
@@ -31,7 +31,6 @@
 // Ce module n'importe ni la base ni le stockage : les sources sont injectées (cloture-deps.ts).
 import { z } from "zod";
 import type { Task } from "@shared/schema";
-import { estEcarteParNaya, estPasse } from "@shared/appels-offres";
 import { etatPost, lienAtelier, lundiDe, plusJours } from "@shared/atelier";
 import { parisDayBoundsUTC, parisTodayString } from "../../utils/timezone";
 import { debutJourParis, FENETRE_VALIDATION_JOURS, jourLong, jourParis, plateforme } from "./creation";
@@ -215,7 +214,6 @@ export interface DepsReconciliation {
 }
 
 const CANAUX: Record<string, string> = { linkedin: "LinkedIn", email: "e-mail" };
-const STATUTS_SANS_DECISION = new Set(["repere", "premier_jet_pret"]);
 
 function reponses(convs: ConversationATraiter[]): Incoherence[] {
   const res: Incoherence[] = [];
@@ -232,18 +230,6 @@ function reponses(convs: ConversationATraiter[]): Incoherence[] {
     }
   }
   return res;
-}
-
-function appelsOffres(lignes: AOReconciliation[], maintenant: Date): Incoherence[] {
-  return lignes
-    .filter((a) => a.scoreAdequation === "fort" && STATUTS_SANS_DECISION.has(a.statut)
-      && !estPasse(a.dateLimite, maintenant) && !estEcarteParNaya(a))
-    .sort((a, b) => (a.dateLimite ? new Date(a.dateLimite).getTime() : Infinity) - (b.dateLimite ? new Date(b.dateLimite).getTime() : Infinity) || a.id - b.id)
-    .map((a) => ({
-      source: "appels_offres",
-      libelle: `Appel d'offres « ${a.objet.trim()} »${a.acheteur?.trim() ? ` (${a.acheteur.trim()})` : ""} : score fort, sans décision${a.dateLimite ? ` (date limite le ${jourLong(new Date(a.dateLimite))})` : ""}`,
-      lien: "/appels-offres",
-    }));
 }
 
 async function posts(userId: string, maintenant: Date, d: DepsReconciliation): Promise<Incoherence[]> {
@@ -288,7 +274,6 @@ export async function reconciliation(userId: string, maintenant: Date, deps?: De
   const d = deps ?? (await import("./cloture-deps")).depsReconciliation;
   const sources: [string, () => Promise<Incoherence[]>][] = [
     ["réponses", async () => reponses(await d.conversationsATraiter(userId))],
-    ["appels d'offres", async () => appelsOffres(await d.appelsOffres(userId), maintenant)],
     ["posts", () => posts(userId, maintenant, d)],
     ["mails", () => mails(userId, maintenant, d)],
   ];

@@ -18,7 +18,7 @@ import { Capsules } from "./Capsules";
 import { FilDuJour } from "./FilDuJour";
 import { CarteReprise } from "./CarteReprise";
 import { PropositionsFil } from "./PropositionEtapes";
-import { BlocMatinFil } from "./BlocMatinFil";
+import { BlocMatinFil, ReconciliationFil } from "./BlocMatinFil";
 import { estAgenda, sansJalons, useActionsTaches, type TacheJour } from "./useActionsTaches";
 
 function semaineDe(d: Date): { lundi: string; dimanche: string } {
@@ -136,6 +136,7 @@ export default function Aujourdhui({ onSearchClick }: { onSearchClick?: () => vo
                   onOuvrir={ouvrir}
                   estOuvrable={estOuvrable}
                 />
+                <ReconciliationFil className="mt-6" />
               </div>
               <aside className="min-w-0 space-y-2 lg:sticky lg:top-4">
                 <QuickCapture variante="pilule" />
