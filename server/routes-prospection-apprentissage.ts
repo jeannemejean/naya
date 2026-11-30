@@ -7,7 +7,7 @@ import { isAuthenticated } from "./auth";
 import { storage } from "./storage";
 import { roleDeTouche } from "./services/sequence-message";
 import { controlerMessage } from "./services/prospection/qualite";
-import { appliquerEditionBrief, lireBrief } from "./services/prospection/brief";
+import { appliquerEditionBrief, briefActionnable, briefPerime, lireBrief } from "./services/prospection/brief";
 import { extraireSiPret, validerRaisonEcart } from "./services/prospection/regles-apprises";
 import { estLeadTest } from "./services/prospection-mode-test";
 
@@ -43,9 +43,14 @@ export function registerApprentissageRoutes(app: Express) {
     try {
       const c = await contexteLead(req.userId, req.params.id);
       if (!c) return res.status(404).json({ message: "not_found" });
+      // Un texte généré sur un brief absent ou périmé sera réécrit avant tout envoi
+      // (generateStepMessage → assurerBrief) : il n'est pas montré à valider.
+      const brief = lireBrief(c.lead.prospectBrief);
+      const briefValable = !!brief && (brief.edite || (briefActionnable(brief) && !briefPerime(brief, new Date())));
       const out = [];
       for (const [i, s] of c.steps.entries()) {
-        const m: any = await storage.getLeadStepMessage(c.lead.id, s.id);
+        const brut: any = await storage.getLeadStepMessage(c.lead.id, s.id);
+        const m: any = brut && (brut.edited || briefValable) ? brut : null;
         out.push({
           stepId: s.id, stepOrder: s.stepOrder, channel: s.channel, role: roleDeTouche(c.steps, i),
           subject: m?.subject ?? null, body: m?.body ?? null, edited: !!m?.edited,

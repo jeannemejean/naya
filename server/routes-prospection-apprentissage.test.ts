@@ -75,6 +75,34 @@ describe("édition d'un message de séquence", () => {
   });
 });
 
+describe("messages en cache d'un prospect", () => {
+  const brief = (o: any) => ({ angles: [], declencheur: null, edite: false, ...o });
+  const lead = (prospectBrief: any) => storageMock.getLead.mockImplementation(async (id: number) =>
+    id === 1 ? { id: 1, userId: "user-1", prospectionCampaignId: 5, prospectBrief } : undefined);
+  const corps = async () => (await (await appel("GET", "/api/leads/1/step-messages")).json()).map((m: any) => m.body);
+  const ilYa = (j: number) => new Date(Date.now() - j * 86_400_000).toISOString().slice(0, 10);
+
+  it("déclencheur récent : les textes sont montrés", async () => {
+    lead(brief({ declencheur: { fait: "Nouvelle collection", source: "actualite", date: ilYa(10) } }));
+    expect(await corps()).toEqual(["TEXTE DE NAYA", "TEXTE DE NAYA"]);
+  });
+  it("déclencheur périmé ou sans brief : textes générés masqués (ils seront réécrits)", async () => {
+    lead(brief({ declencheur: { fait: "Campagne printemps", source: "post", date: "2025-03-01" } }));
+    expect(await corps()).toEqual([null, null]);
+    lead(null);
+    expect(await corps()).toEqual([null, null]);
+  });
+  it("un texte édité à la main reste toujours montré", async () => {
+    lead(null);
+    storageMock.getLeadStepMessage.mockResolvedValueOnce({ body: "MON TEXTE", subject: null, edited: true } as any);
+    expect(await corps()).toEqual(["MON TEXTE", "TEXTE DE NAYA"].map((b, i) => (i === 0 ? b : null)));
+  });
+  it("brief édité par l'utilisatrice : gardé même ancien", async () => {
+    lead(brief({ edite: true, declencheur: { fait: "Vu au salon", source: "profil", date: "2024-01-01" } }));
+    expect(await corps()).toEqual(["TEXTE DE NAYA", "TEXTE DE NAYA"]);
+  });
+});
+
 describe("écarter un message", () => {
   it("400 sur une raison inconnue", async () => {
     expect((await appel("POST", "/api/leads/1/step-messages/12/ecarter", { raison: "bof" })).status).toBe(400);
