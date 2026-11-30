@@ -384,3 +384,14 @@ describe("le lot 4 au matin", () => {
     }
   });
 });
+
+describe("trancheesDuJour", () => {
+  it("garde les confirmations du jour même", async () => {
+    const { trancheesDuJour } = await import("./fil-logique");
+    expect(trancheesDuJour({ jour: "2026-11-27", ids: { 7: "x" } }, "2026-11-27")).toEqual({ 7: "x" });
+  });
+  it("oublie celles d'un autre jour : le bloc du vendredi ne reste pas le lundi", async () => {
+    const { trancheesDuJour } = await import("./fil-logique");
+    expect(trancheesDuJour({ jour: "2026-11-27", ids: { 7: "x" } }, "2026-11-30")).toEqual({});
+  });
+});

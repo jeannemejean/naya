@@ -14,7 +14,7 @@ import { formatLocalDate } from "@/lib/dateUtils";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
 import { annulationOuverte, resumeMatin, validationIncomplete } from "./logique";
-import { CLE_FIL_MATIN, chargerMatinFil, cleErreurAnnulation, type EtatMatinFil, cleErreurFil, codeErreur, texteNonRattachees, texteNonRemises } from "./fil-logique";
+import { CLE_FIL_MATIN, chargerMatinFil, cleErreurAnnulation, type EtatMatinFil, cleErreurFil, codeErreur, texteNonRattachees, texteNonRemises, trancheesDuJour } from "./fil-logique";
 import { TachesCles } from "./TachesCles";
 import {
   AValider, ChantiersBloques, Cloture, CreationAlertes, Indicateurs, Pannes, Reconciliation, boutonPrincipal, boutonSecondaire,
@@ -72,8 +72,11 @@ export function BlocMatinFil({ className }: { className?: string }) {
   const { t } = useTranslation();
   const fil = useMatinFil();
   const userId = useAuth().user?.id;
-  // Les tâches tranchées ce matin : leur confirmation reste après le rechargement de la liste.
-  const [tranchees, setTranchees] = useState<Record<number, Tranchee>>({});
+  // Les tâches tranchées ce matin : leur confirmation reste après le rechargement de la liste,
+  // mais seulement le jour même (une page restée ouverte depuis vendredi ne garde pas le bloc).
+  const jourCourant = formatLocalDate(new Date());
+  const [memoTranchees, setMemoTranchees] = useState<{ jour: string; ids: Record<number, Tranchee> }>({ jour: jourCourant, ids: {} });
+  const tranchees = trancheesDuJour(memoTranchees, jourCourant);
   if (!fil || !userId) return null;
   const { phraseUnique, sections, indicateurs } = resumeMatin(fil);
   const avecCloture = sections.includes("cloture") || Object.keys(tranchees).length > 0;
@@ -92,7 +95,7 @@ export function BlocMatinFil({ className }: { className?: string }) {
       {sections.includes("chantiersBloques") && <ChantiersBloques chantiers={fil.chantiersBloques!} />}
       {sections.includes("oublis") && <ObjectifsOublies objectifs={fil.objectifsOublies} userId={String(userId)} />}
       {avecCloture && (
-        <Cloture taches={fil.cloture ?? []} tranchees={tranchees} onTranchee={(id, r) => setTranchees((x) => ({ ...x, [id]: r }))} />
+        <Cloture taches={fil.cloture ?? []} tranchees={tranchees} onTranchee={(id, r) => setMemoTranchees((m) => ({ jour: jourCourant, ids: { ...trancheesDuJour(m, jourCourant), [id]: r } }))} />
       )}
       {sections.includes("creationAlertes") && <CreationAlertes alertes={fil.creation!.alertes} />}
       {sections.includes("aValider") && <AValider elements={fil.creation!.aValider} />}

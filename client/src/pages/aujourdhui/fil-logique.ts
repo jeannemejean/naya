@@ -208,3 +208,11 @@ export function objectifPeutRecevoirEtapes(o: ObjectifMin, jalons: JalonMin[], p
   if (jalons.some((j) => j.goalId === o.id && !CLOSES.has(j.status))) return false;
   return !propositions.some((p) => p.outil === "proposer_etapes" && p.objectif?.id === o.id);
 }
+
+/**
+ * Les tâches tranchées (« Abandonnée », « Déplacée »…) ne valent que pour le jour où elles l'ont
+ * été : une page restée ouverte du vendredi au lundi ne doit plus montrer le bloc du vendredi.
+ */
+export function trancheesDuJour<T>(memo: { jour: string; ids: Record<number, T> }, jour: string): Record<number, T> {
+  return memo.jour === jour ? memo.ids : {};
+}
