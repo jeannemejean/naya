@@ -119,3 +119,37 @@ describe("contrôle qualité : email en paragraphes, sans signature", () => {
     expect(codes(controlerMessage({ role: "email_ouverture", canal: "email", body: b, subject: "Estée Lauder automne" }, ctx()))).toContain("genre");
   });
 });
+
+describe("actualité et nom de la structure (30 nov. 2026)", () => {
+  const AUJ = new Date("2026-11-30T10:00:00Z");
+  const c = (over = {}) => ctx({ entreprise: "L'Oréal", aujourdhui: AUJ, nomStructure: "Agence JMD", ...over });
+
+  it("une saison ou une campagne d'une année passée est signalée", () => {
+    for (const body of [
+      "Bonjour Lauren, avec les lancements printemps 2025, la cohérence de L'Oréal se joue maintenant.",
+      "Bonjour Lauren, votre collection SS25 chez L'Oréal était forte.",
+      "Bonjour Lauren, la campagne de juin 2025 de L'Oréal a beaucoup circulé.",
+    ]) expect(codes(controlerMessage({ role: "premier_message", canal: "linkedin", body }, c()))).toContain("date_perimee");
+  });
+
+  it("l'année en cours, la suivante, ou une année d'histoire (« depuis 2005 ») passent", () => {
+    for (const body of [
+      "Bonjour Lauren, la collection printemps 2027 de L'Oréal se prépare.",
+      "Bonjour Lauren, L'Oréal publie depuis 2005, et la capsule de novembre 2026 change le ton.",
+    ]) expect(codes(controlerMessage({ role: "premier_message", canal: "linkedin", body }, c()))).not.toContain("date_perimee");
+  });
+
+  it("le nom abrégé ou en minuscules est signalé ; le nom complet passe", () => {
+    const abrege = "Lauren, je dirige JMD, studio éditorial. L'Oréal prépare sa saison. Jeanne";
+    const minuscules = "Lauren, L'Oréal prépare sa saison. Jeanne, agence JMD.";
+    const bon = "Lauren, je travaille pour l'Agence JMD. L'Oréal prépare sa saison. Jeanne";
+    expect(codes(controlerMessage({ role: "invitation", canal: "linkedin", body: abrege }, c()))).toContain("nom_abrege");
+    expect(codes(controlerMessage({ role: "invitation", canal: "linkedin", body: minuscules }, c()))).toContain("nom_abrege");
+    expect(codes(controlerMessage({ role: "invitation", canal: "linkedin", body: bon }, c()))).not.toContain("nom_abrege");
+  });
+
+  it("un nom d'un seul mot n'est jamais « abrégé »", () => {
+    const body = "Lauren, je travaille pour Lumen. L'Oréal prépare sa saison.";
+    expect(codes(controlerMessage({ role: "invitation", canal: "linkedin", body }, c({ nomStructure: "Lumen" })))).not.toContain("nom_abrege");
+  });
+});

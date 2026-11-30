@@ -62,11 +62,75 @@ function lireAngles(a: unknown, nbTouches: number, repli: string): string[] {
   return out;
 }
 
-/** PURE : réponse de l'IA → brief, borné et vérifié (preuve uniquement parmi `preuvesValides`). */
-export function parseBrief(raw: string, preuvesValides: number[], nbTouches: number): BriefProspect {
+/**
+ * Fraîcheur du déclencheur (30 nov. 2026, après des messages envoyés en novembre qui citaient
+ * « le printemps 2025 » ou un post de 2021). Un fait n'est une raison d'écrire MAINTENANT que
+ * s'il est daté et récent. Fenêtres reprises des pratiques de prospection relevées (actualité de
+ * marque : 90 jours au plus ; post, nomination, observation du compte : 60 jours), à recalibrer
+ * sur les réponses réelles. Date inconnue = périmé. La note de l'utilisatrice reste toujours
+ * valable : c'est elle qui l'a vérifiée.
+ */
+export const FRAICHEUR_JOURS: Record<string, number> = { post: 60, profil: 60, observation: 60, actualite: 90, site: 90 };
+const FRAICHEUR_DEFAUT = 90;
+const JOUR_MS = 86_400_000;
+
+const MOIS: Record<string, number> = {
+  janv: 0, janvier: 0, jan: 0, january: 0, fevr: 1, fev: 1, fevrier: 1, feb: 1, february: 1, mars: 2, mar: 2, march: 2,
+  avr: 3, avril: 3, apr: 3, april: 3, mai: 4, may: 4, juin: 5, jun: 5, june: 5, juil: 6, juillet: 6, jul: 6, july: 6,
+  aout: 7, aug: 7, august: 7, sept: 8, sep: 8, septembre: 8, september: 8, oct: 9, octobre: 9, october: 9,
+  nov: 10, novembre: 10, november: 10, dec: 11, decembre: 11, december: 11,
+};
+const UNITES: Record<string, number> = {
+  h: 1 / 24, heure: 1 / 24, heures: 1 / 24, hour: 1 / 24, hours: 1 / 24, jour: 1, jours: 1, day: 1, days: 1,
+  semaine: 7, semaines: 7, week: 7, weeks: 7, mois: 30, month: 30, months: 30, an: 365, ans: 365, year: 365, years: 365,
+};
+
+/** PURE : la date d'un déclencheur (ISO, « 18 juin 2025 », « janv. 2021 », « 2025 », « il y a 3 jours »), ou null. */
+export function dateDuDeclencheur(brut: string | null | undefined, aujourdhui: Date): Date | null {
+  const s = (brut ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (!s.trim()) return null;
+  const rel = s.match(/(?:il y a\s+)?(\d+)\s*(h|heures?|jours?|semaines?|mois|ans?|hours?|days?|weeks?|months?|years?)\b(?:\s+ago)?/);
+  if (rel && (/il y a/.test(s) || /ago/.test(s))) return new Date(aujourdhui.getTime() - Number(rel[1]) * UNITES[rel[2]] * JOUR_MS);
+  const iso = s.match(/\b(20\d{2}|19\d{2})-(\d{2})(?:-(\d{2}))?/);
+  if (iso) {
+    const [a, m] = [Number(iso[1]), Number(iso[2]) - 1];
+    // Mois sans jour : le dernier jour du mois (lecture la plus favorable).
+    return iso[3] ? new Date(Date.UTC(a, m, Number(iso[3]))) : new Date(Date.UTC(a, m + 1, 0));
+  }
+  const fr = s.match(/(?:\b(\d{1,2})(?:er)?\s+)?\b([a-z]+)\.?\s+(\d{4})\b/);
+  if (fr && fr[2] in MOIS) {
+    const [a, m] = [Number(fr[3]), MOIS[fr[2]]];
+    return fr[1] ? new Date(Date.UTC(a, m, Number(fr[1]))) : new Date(Date.UTC(a, m + 1, 0));
+  }
+  const annee = s.match(/\b(20\d{2}|19\d{2})\b/);
+  if (annee) return new Date(Date.UTC(Number(annee[1]), 11, 31));
+  return null;
+}
+
+/** PURE : le déclencheur est-il une raison d'écrire aujourd'hui ? */
+export function declencheurFrais(d: Declencheur | null | undefined, aujourdhui: Date): boolean {
+  if (!d?.fait) return false;
+  if (d.source === "note") return true;
+  const date = dateDuDeclencheur(d.date, aujourdhui);
+  if (!date) return false;
+  const fenetre = FRAICHEUR_JOURS[d.source] ?? FRAICHEUR_DEFAUT;
+  return (aujourdhui.getTime() - date.getTime()) / JOUR_MS <= fenetre;
+}
+
+/** PURE : un brief stocké dont le déclencheur a vieilli (sans déclencheur : rien à rafraîchir). */
+export function briefPerime(b: BriefProspect | null | undefined, aujourdhui: Date): boolean {
+  return !!b?.declencheur && !declencheurFrais(b.declencheur, aujourdhui);
+}
+
+/**
+ * PURE : réponse de l'IA → brief, borné et vérifié (preuve uniquement parmi `preuvesValides`).
+ * Avec `aujourdhui`, un déclencheur périmé est écarté (le prospect reste « à compléter »).
+ */
+export function parseBrief(raw: string, preuvesValides: number[], nbTouches: number, aujourdhui?: Date): BriefProspect {
   let o: any = {};
   try { o = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || raw); } catch { o = {}; }
-  const declencheur = lireDeclencheur(o?.declencheur);
+  let declencheur = lireDeclencheur(o?.declencheur);
+  if (declencheur && aujourdhui && !declencheurFrais(declencheur, aujourdhui)) declencheur = null;
   const preuveId = Number.isInteger(o?.preuveId) && preuvesValides.includes(o.preuveId) ? o.preuveId : null;
   const type: TypeProposition = ["preuve", "idee", "echange"].includes(o?.proposition?.type) ? o.proposition.type : "echange";
   return {
@@ -144,7 +208,7 @@ export function appliquerEditionBrief(
 async function actualiteEntreprise(userId: string, company: string, campaignId: number, leadId: number): Promise<string> {
   if (!company || !serpConfigured()) return "";
   try {
-    const res = await serpSearch(`"${company}"`, userId, { vertical: "news", langue: "fr" });
+    const res = await serpSearch(`"${company}"`, userId, { vertical: "news", freshness: "trimestre", langue: "fr" });
     await logProspectionUsage(userId, "bright_data_search", { prospectId: leadId, campaignId }).catch(() => {});
     return res.slice(0, 5).map((r) => `- ${r.title}${r.publishedAtRaw ? ` (${r.publishedAtRaw})` : ""} ${r.link}${r.description ? `\n  ${r.description}` : ""}`).join("\n");
   } catch {
@@ -160,8 +224,12 @@ export async function genererBrief(userId: string, args: {
   const actu = await actualiteEntreprise(userId, lead?.company || "", campaign?.id, lead?.id);
   const preuves = args.preuves.filter((p) => p.status === "validated");
   const note = typeof lead?.notes === "string" ? lead.notes.trim() : "";
+  const aujourdhui = new Date();
+  const jour = aujourdhui.toISOString().slice(0, 10);
+  const collecte = lead?.enrichedAt ? new Date(lead.enrichedAt).toISOString().slice(0, 10) : jour;
 
-  const prompt = `Tu prépares le BRIEF d'une prise de contact, pas le message. Tu décides : pourquoi écrire à cette personne MAINTENANT, avec quoi, et sous quels angles successifs.
+  const prompt = `AUJOURD'HUI : ${jour}.
+Tu prépares le BRIEF d'une prise de contact, pas le message. Tu décides : pourquoi écrire à cette personne MAINTENANT, avec quoi, et sous quels angles successifs.
 
 PROSPECT : ${lead?.name || ""}, ${lead?.role || ""} chez ${lead?.company || "?"}
 CAMPAGNE : ${campaign?.name || ""}
@@ -181,20 +249,27 @@ PREUVES DISPONIBLES (réalisations réelles de l'utilisatrice ; choisis-en au pl
 ${preuves.length ? preuves.map((p) => `[id ${p.id}]\n${texteDePreuve(p)}`).join("\n\n") : "(aucune preuve validée)"}
 
 RÈGLES
-- Le déclencheur est un fait RÉEL, précis et nommé, présent ci-dessus (une publication, un lancement, une nomination, une actualité, ou la note de l'utilisatrice). Si rien de tel n'existe, mets "declencheur": null. N'invente jamais.
+- Le déclencheur est un fait RÉEL, précis, nommé et RÉCENT, présent ci-dessus. Par ordre de préférence :
+  1. un événement daté : lancement, collection, campagne, ouverture, collaboration, nomination, publication (source "actualite", "post", "site" ou "profil") ;
+  2. une observation précise et vérifiable sur l'état ACTUEL de sa présence (ce que montre son compte ou son site aujourd'hui), source "observation", datée du jour de la collecte (${collecte}) ;
+  3. la note de l'utilisatrice (source "note").
+- FRAÎCHEUR : un événement de plus de 90 jours (60 pour un post ou une nomination) ne compte pas, même s'il est intéressant. "date" est OBLIGATOIRE, au format AAAA-MM-JJ (ou AAAA-MM). Une date inconnue = pas de déclencheur.
+- Ne prends jamais une saison, une année ou une campagne passée pour une actualité (en ${jour.slice(0, 4)}, « le printemps ${Number(jour.slice(0, 4)) - 1} » est du passé).
+- Un intitulé de poste, un parcours, une année de création, un positionnement de marque NE SONT PAS des déclencheurs.
+- Si rien ne remplit ces conditions, mets "declencheur": null. N'invente jamais.
 - La raison tient en une phrase : pourquoi lui, pourquoi maintenant, pourquoi nous.
 - La proposition est concrète : "preuve" (si une preuve est choisie), "idee" (une idée précise pour SA marque), ou "echange".
 - Prévois ${args.nbTouches} angles DIFFÉRENTS, un par touche, dans l'ordre (le premier exploite le déclencheur).
 - Langue : celle du prospect. Registre : "vous" sauf indice clair de tutoiement.
 
 Réponds UNIQUEMENT avec ce JSON :
-{"declencheur":{"fait":"...","source":"post|site|actualite|note|profil","url":"...","date":"..."},"preuveId":null,"raison":"...","proposition":{"type":"preuve|idee|echange","contenu":"..."},"angles":["..."],"langue":"fr","registre":"vous"}`;
+{"declencheur":{"fait":"...","source":"actualite|post|site|profil|observation|note","url":"...","date":"AAAA-MM-JJ"},"preuveId":null,"raison":"...","proposition":{"type":"preuve|idee|echange","contenu":"..."},"angles":["..."],"langue":"fr","registre":"vous"}`;
 
   const raw = await callClaudeWithContext({
     userId, projectId: args.projectId, userMessage: prompt,
     model: CLAUDE_MODELS.smart, max_tokens: 1200, temperature: 0.3, destinataire: "tiers",
   });
-  const brief = parseBrief(raw, preuves.map((p) => p.id), args.nbTouches);
+  const brief = parseBrief(raw, preuves.map((p) => p.id), args.nbTouches, aujourdhui);
   // Filet : une note de l'utilisatrice est un déclencheur réel, même si le modèle l'a ignorée.
   if (!brief.declencheur && note) {
     brief.declencheur = { fait: note.slice(0, 400), source: "note" };

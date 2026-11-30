@@ -18,7 +18,7 @@ import { roleEtapeLinkedin, premierConflit, normaliserTexte, branchesExclusives 
 import { blocDoctrine, limitePour, type RoleTouche, type Canal } from "./prospection/doctrine";
 import { controlerMessage, type Defaut } from "./prospection/qualite";
 import { relire } from "./prospection/relecture";
-import { lireBrief, briefActionnable, angleDeTouche, genererBrief, appliquerEditionBrief, type BriefProspect } from "./prospection/brief";
+import { lireBrief, briefActionnable, briefPerime, angleDeTouche, genererBrief, appliquerEditionBrief, type BriefProspect } from "./prospection/brief";
 import { texteDePreuve, liensDePreuve } from "./prospection/preuves";
 import { choisirExemples } from "./prospection/exemples";
 
@@ -109,6 +109,13 @@ export class BriefIncompletError extends Error {
   }
 }
 
+/** Article d'un nom de structure qui en prend un (« l'Agence JMD », « la Maison X »), sinon "". Pure. */
+export function articleDeStructure(nom: string | null | undefined): string {
+  const premier = (nom ?? "").trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+  const articles: Record<string, string> = { agence: "l'", atelier: "l'", maison: "la ", studio: "le ", cabinet: "le " };
+  return articles[premier] ?? "";
+}
+
 export function buildStepPrompt(args: {
   founderName: string; projectName: string; channel: string; intention: string;
   lead: any; audit: Record<string, string>; instructions?: string;
@@ -116,6 +123,8 @@ export function buildStepPrompt(args: {
   preuveTexte?: string | null; exemples?: string[];
   bodyTemplate?: string | null; previousTexts?: string[]; conflit?: string | null;
   defautsACorriger?: Defaut[];
+  /** Date du jour (défaut : maintenant), donnée au modèle pour qu'il parle du présent. */
+  aujourdhui?: Date;
 }): string {
   const canal: Canal = args.channel === "linkedin" ? "linkedin" : "email";
   const b = args.brief;
@@ -144,6 +153,11 @@ export function buildStepPrompt(args: {
     : "PREUVE : aucune preuve pour ce prospect. N'évoque aucun client, chiffre, cas ou lien.\n";
   // Nom du projet réel uniquement : jamais le nom interne d'une campagne (« Test »).
   const projet = args.projectName?.trim() ? ` (${args.projectName.trim()})` : "";
+  const jour = (args.aujourdhui ?? new Date()).toISOString().slice(0, 10);
+  // Le nom de la structure s'écrit en entier : « je travaille pour l'Agence JMD », jamais « JMD ».
+  const nomStructure = args.projectName?.trim()
+    ? `NOM DE LA STRUCTURE : « ${args.projectName.trim()} ». Quand tu la nommes, écris ce nom en entier, exactement ainsi${articleDeStructure(args.projectName) ? `, avec l'article (« je travaille pour ${articleDeStructure(args.projectName)}${args.projectName.trim()} »)` : ""}, jamais abrégé ni en minuscules.\n`
+    : "";
   // LinkedIn : signé du prénom comme avant. Email : jamais signé par le modèle, le pied de
   // mail ajouté à l'envoi porte déjà le nom de l'expéditrice (sinon signature doublée).
   const forme = canal === "linkedin"
@@ -154,10 +168,11 @@ export function buildStepPrompt(args: {
 - AUCUNE signature : ni prénom, ni nom, ni formule de politesse finale. Le pied de mail ajouté à l'envoi signe déjà. Le message se termine sur la question.
 - Dans le JSON, chaque retour à la ligne s'écrit "\\n" et chaque ligne vide "\\n\\n" à l'intérieur de la chaîne "body" (exemple : "Bonjour Claire,\\n\\nPremier paragraphe.\\n\\nC'est un sujet pour vous ?").`;
 
-  return `Rédige ${canal === "linkedin" ? (args.role === "invitation" ? "la note d'invitation LinkedIn" : "le message LinkedIn") : "l'email"} de prospection de ${args.founderName || "l'expéditrice"}${projet} pour cette touche.
+  return `AUJOURD'HUI : ${jour}. Parle du présent : tout ce que tu cites doit être d'actualité à cette date.
+Rédige ${canal === "linkedin" ? (args.role === "invitation" ? "la note d'invitation LinkedIn" : "le message LinkedIn") : "l'email"} de prospection de ${args.founderName || "l'expéditrice"}${projet} pour cette touche.
 
 DESTINATAIRE : ${args.lead?.name || ""}, ${args.lead?.role || ""} chez ${args.lead?.company || ""}
-INTENTION DE LA TOUCHE : ${args.intention?.trim() || "voir la règle de la touche"}
+${nomStructure}INTENTION DE LA TOUCHE : ${args.intention?.trim() || "voir la règle de la touche"}
 ${trame}
 BRIEF
 Déclencheur réel : ${b.declencheur?.fait ?? ""}${b.declencheur?.date ? ` (${b.declencheur.date})` : ""}
@@ -352,6 +367,10 @@ async function assurerBrief(userId: string, lead: any, campaign: any, nbTouches:
   let brief = lireBrief(lead?.prospectBrief);
   let cree = false;
   let modifie = false;
+  // Un déclencheur qui a vieilli (ou qui n'a jamais été daté) n'est plus une raison d'écrire :
+  // le brief est refait une fois, et ses textes en cache avec. Un brief corrigé à la main est
+  // respecté : c'est l'utilisatrice qui a choisi ce fait.
+  if (brief && !brief.edite && briefPerime(brief, new Date())) brief = null;
   if (!brief) {
     const projectId: number | null = campaign?.projectId ?? null;
     const preuves = projectId != null ? await storage.getProjectProofs(userId, projectId, "validated").catch(() => []) : [];
@@ -441,7 +460,7 @@ export async function redigerTouche(userId: string, a: {
   };
   const controler = async (m: { subject: string | null; body: string }): Promise<Defaut[]> => {
     const code = controlerMessage({ role: a.role, canal: a.canal, body: m.body, subject: m.subject }, {
-      entreprise: a.lead?.company ?? null, liensAutorises, premiereTouche,
+      entreprise: a.lead?.company ?? null, liensAutorises, premiereTouche, nomStructure: projectName || null,
     });
     if (code.length) return code;
     return relire({ userId, projectId, role: a.role, body: m.body, subject: m.subject, brief: a.brief, premiereTouche });

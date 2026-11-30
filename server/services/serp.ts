@@ -20,7 +20,8 @@ export interface ExtractedLead { name: string; role: string | null; company: str
  */
 export interface SerpOptions {
   vertical?: "web" | "news";
-  freshness?: "week";
+  /** week : 7 jours (veille) ; trimestre : 3 mois (déclencheurs de prospection). */
+  freshness?: "week" | "trimestre";
   pays?: string;
   langue?: string;
   /** Page de résultats, 0 = première. Google pagine par 10 (`start=`). */
@@ -40,7 +41,7 @@ export function serpConfigured(): boolean {
 export function buildSerpUrl(query: string, opts: SerpOptions = {}): string {
   const params = [`q=${encodeURIComponent(query)}`];
   if (opts.vertical === "news") params.push("tbm=nws");
-  if (opts.freshness === "week") params.push(`tbs=${encodeURIComponent("qdr:w")}`);
+  if (opts.freshness) params.push(`tbs=${encodeURIComponent(opts.freshness === "week" ? "qdr:w" : "qdr:m3")}`);
   // Sans gl/hl, Bright Data sort de Google depuis un pays de sortie aléatoire
   // (constaté : Germany, Croatia, Peru, Brasil, parfois aucun) — résultats non
   // déterministes (jusqu'à 0 sur 3 appels identiques) et dates en anglais.

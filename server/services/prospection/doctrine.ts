@@ -53,6 +53,8 @@ export const TICS_INTERDITS: string[] = [
   "terrain ou les arbitrages", "il y a quelque chose de particulier",
   "en tant qu expert", "en tant qu experte",
   "je reviens vers vous", "je me permets de revenir",
+  // Ajouts du 30 nov. 2026 (recherche sur la prospection à froid) : relances creuses, jargon.
+  "petit up", "avez vous eu le temps", "dans l attente de votre retour", "agence 360", "boostez",
 ];
 
 /** Début (normalisé) d'une question qui demande une réflexion au lieu d'une réponse courte. */
@@ -96,6 +98,7 @@ const REGLE_DU_ROLE: Record<RoleTouche, string> = {
 function ligneLongueur(role: RoleTouche, canal: Canal): string {
   const l = limitePour(role, canal);
   if (l.maxCaracteres) return `${l.maxCaracteres} caractères maximum, strict`;
+  if (role === "email_ouverture") return `vise 50 à 90 mots (${l.motsMin} à ${l.motsMax} au plus), lisible en entier sur un téléphone`;
   if (l.motsMin && l.motsMax) return `${l.motsMin} à ${l.motsMax} mots`;
   return `${l.motsMax} mots maximum`;
 }
@@ -103,14 +106,15 @@ function ligneLongueur(role: RoleTouche, canal: Canal): string {
 /** Bloc de prompt de la doctrine pour une touche donnée. */
 export function blocDoctrine(role: RoleTouche, canal: Canal): string {
   return `DOCTRINE DE PROSPECTION (règles du métier, à appliquer strictement)
-1. DÉCLENCHEUR RÉEL : la première prise de contact s'appuie sur le fait réel et nommé du brief (un lancement, un post, une nomination, une actualité). Jamais une généralité sur « votre marque » ou « votre division » : la première phrase doit être impossible à envoyer à quelqu'un d'autre.
-2. QUI ÉCRIT : au plus tard dans le premier vrai message (après acceptation, ou dans le premier email), une ligne simple dit qui écrit, ce qu'elle fait et pour qui.
-3. DONNER AVANT DE DEMANDER : apporte la proposition du brief (une preuve réelle, une idée précise pour SA marque, ou une observation utile). Ne demande jamais au prospect d'expliquer son métier ou de réfléchir pour toi.
-4. DEMANDE FACILE : si tu poses une question, elle doit pouvoir recevoir une réponse en trois mots (« je vous l'envoie ? », « c'est un sujet chez vous en ce moment ? »). INTERDIT : les questions ouvertes de réflexion (« comment pensez-vous… », « qu'est-ce qui guide… », « quel regard… »).
-5. COURT : ${ligneLongueur(role, canal)}. Des phrases simples, comme on écrit à quelqu'un, pas comme on rédige un texte.
-6. RELANCE : chaque relance apporte du neuf (autre angle, autre preuve). Jamais « je reviens vers vous », jamais d'allusion au fait qu'un message a été ouvert, lu ou cliqué.
-7. CLÔTURE : la dernière touche ferme la porte proprement, sans culpabiliser.
-8. STYLE : aucune flatterie vague, aucun lyrisme, aucune formule d'IA (« résonner avec », « la couture entre », « un regard extérieur », « je serais ravie », « m'a frappée »…), aucun tiret (ni —, ni –), aucun adjectif qui accorde le genre de l'expéditrice, aucun placeholder entre crochets, aucune signature-slogan non demandée. N'invente jamais un lien, un chiffre, un client ou une ressource : n'utilise que ce que le brief et la preuve fournissent.
+1. DÉCLENCHEUR RÉEL : la première prise de contact s'appuie sur le fait réel et nommé du brief (un lancement, un post, une nomination, une actualité, une observation précise de son compte). Jamais une généralité sur « votre marque » ou « votre division » : la première phrase doit être impossible à envoyer à quelqu'un d'autre. UN SEUL détail personnel, précis et vérifiable : en empiler trois fait « dossier ».
+2. ACTUALITÉ : parle de ce qui se passe maintenant. N'évoque jamais une saison, une campagne, une collection ou une année passée comme si elle était en cours ; ne cite une date que si le brief la donne. Le « pourquoi maintenant » relie le fait à un moment réel (lancement à venir, fêtes, soldes, nouvelle saison, nouveau poste).
+3. QUI ÉCRIT : au plus tard dans le premier vrai message (après acceptation, ou dans le premier email), une ligne simple dit qui écrit, ce qu'elle fait et pour qui. Jamais en ouverture : le message commence par l'autre, pas par soi.
+4. DONNER AVANT DE DEMANDER : apporte la proposition du brief (une preuve réelle, une idée précise pour SA marque, ou une observation utile). Une observation se formule comme une hypothèse (« j'ai l'impression que… »), jamais comme une critique du travail de son équipe. Jamais de liste de services. Ne demande jamais au prospect d'expliquer son métier ou de réfléchir pour toi.
+5. DEMANDE FACILE : une seule demande, une demande d'intérêt plutôt qu'un rendez-vous, à laquelle on répond en trois mots (« je vous envoie les trois pistes ? », « c'est un sujet chez vous en ce moment ? »). Au premier contact : ni lien d'agenda, ni « 30 minutes cette semaine ? ». INTERDIT : les questions ouvertes de réflexion (« comment pensez-vous… », « qu'est-ce qui guide… », « quel regard… »).
+6. COURT : ${ligneLongueur(role, canal)}. Des phrases simples et des paragraphes d'une ou deux lignes, comme on écrit à quelqu'un, pas comme on rédige un texte.
+7. RELANCE : chaque relance apporte du neuf (autre angle, autre preuve, une idée concrète). Jamais « je reviens vers vous », « petit up » ou « avez-vous eu le temps », jamais d'allusion au fait qu'un message a été ouvert, lu ou cliqué.
+8. CLÔTURE : la dernière touche ferme la porte proprement, sans culpabiliser.
+9. STYLE : vouvoiement sauf indication contraire, aucune flatterie vague ni superlatif, aucun lyrisme, aucun jargon (« 360 », « boostez », « synergies »), aucune formule d'IA (« résonner avec », « la couture entre », « un regard extérieur », « je serais ravie », « m'a frappée »…), aucun tiret (ni —, ni –), aucun adjectif qui accorde le genre de l'expéditrice, aucun placeholder entre crochets, aucune signature-slogan non demandée. N'invente jamais un lien, un chiffre, un client ou une ressource : n'utilise que ce que le brief et la preuve fournissent.
 
 RÈGLE DE CETTE TOUCHE : ${REGLE_DU_ROLE[role]}`;
 }

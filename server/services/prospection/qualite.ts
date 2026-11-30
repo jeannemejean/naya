@@ -19,6 +19,7 @@ import {
 export type CodeDefaut =
   | "trop_long" | "trop_court" | "objet" | "tic" | "question_reflexion" | "tracking"
   | "lien_inconnu" | "placeholder" | "tiret" | "genre" | "sans_entreprise" | "compliment_retourne"
+  | "date_perimee" | "nom_abrege"
   /** Défaut relevé par la relecture IA (couche 2). */
   | "relecture";
 
@@ -37,6 +38,10 @@ export interface ContexteControle {
   /** Liens fournis par la preuve ou les consignes : seuls autorisés dans un message. */
   liensAutorises: string[];
   premiereTouche: boolean;
+  /** Date d'envoi prévue (défaut : maintenant) : une saison d'une année passée est périmée. */
+  aujourdhui?: Date;
+  /** Nom de la structure de l'expéditrice (projet), à écrire en entier (« Agence JMD », pas « JMD »). */
+  nomStructure?: string | null;
 }
 
 const mots = (t: string) => t.trim().split(/\s+/).filter(Boolean).length;
@@ -56,6 +61,35 @@ const GENRE = new RegExp(
   `(?:\\b(?:je\\s+suis|suis)\\s+(?:très\\s+|tres\\s+|vraiment\\s+)?${RACINES_GENRE}|(?:^|[.!?]\\s+|\\n\\s*)${RACINES_GENRE}\\s+(?:de|d['’]|que|par|pour))`,
   "i",
 );
+
+// Une saison, une campagne, une collection ou un mois suivi d'une année : « printemps 2025 »,
+// « collection de juin 2025 ». Une année seule (« depuis 2005 ») est de l'histoire, pas une actualité.
+const MOMENT_DATE = /\b(?:printemps|ete|automne|hiver|saison|collections?|campagnes?|soldes|lancements?|fashion week|noel|fetes|janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\s+(?:[a-z]+\s+){0,2}(20\d{2})\b/g;
+// Codes de saison de la mode : SS25, AW24, FW25, PE25, AH24.
+const CODE_SAISON = /\b(?:ss|aw|fw|pe|ah)\s?(\d{2})\b/g;
+
+function anneesPerimees(texte: string, annee: number): string[] {
+  const n = normaliserTexte(texte);
+  const out: string[] = [];
+  for (const m of n.matchAll(MOMENT_DATE)) if (Number(m[1]) < annee) out.push(m[0]);
+  for (const m of n.matchAll(CODE_SAISON)) if (2000 + Number(m[1]) < annee) out.push(m[0]);
+  return out;
+}
+
+// Mots génériques d'un nom de structure : seuls les autres mots (« JMD ») le désignent.
+const MOTS_GENERIQUES = new Set(["agence", "studio", "maison", "atelier", "cabinet", "la", "le", "les", "de", "du", "des", "et", "l"]);
+const echapper = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Le nom de la structure apparaît-il ailleurs qu'en entier, tel qu'il s'écrit ? */
+function nomAbrege(texte: string, nom: string): boolean {
+  const complet = nom.trim();
+  const mots = complet.split(/\s+/);
+  if (mots.length < 2) return false;
+  const distinctifs = mots.filter((w) => !MOTS_GENERIQUES.has(w.toLowerCase()));
+  if (!distinctifs.length) return false;
+  const entiers = texte.split(complet).length - 1;
+  return distinctifs.some((w) => (texte.match(new RegExp(`(?<![\\p{L}\\d])${echapper(w)}(?![\\p{L}\\d])`, "giu")) || []).length > entiers);
+}
 
 function nomme(body: string, entreprise: string): boolean {
   const corps = ` ${normaliserTexte(body)} `;
@@ -116,6 +150,15 @@ export function controlerMessage(m: MessageAControler, ctx: ContexteControle): D
   if (/\[[^\]\n]{1,40}\]|\{\{[^}]*\}\}/.test(body)) add("placeholder", "Le message contient un texte à remplacer entre crochets.");
   if (/[—–]|\s--\s/.test(`${m.subject ?? ""} ${body}`)) add("tiret", "Le message contient un tiret long : remplace-le par une virgule ou un point.");
   if (GENRE.test(body)) add("genre", "L'expéditrice se décrit avec un adjectif accordé : tourne la phrase autrement.");
+
+  const tout = `${m.subject ?? ""} ${body}`;
+  const perimees = anneesPerimees(tout, (ctx.aujourdhui ?? new Date()).getUTCFullYear());
+  if (perimees.length) {
+    add("date_perimee", `Le message parle d'un moment passé comme s'il était d'actualité (« ${perimees[0]} ») : parle de ce qui se passe maintenant.`);
+  }
+  if (ctx.nomStructure && nomAbrege(tout, ctx.nomStructure)) {
+    add("nom_abrege", `Écris le nom de ta structure en entier, tel qu'il s'écrit : « ${ctx.nomStructure.trim()} ».`);
+  }
 
   if (ctx.premiereTouche && ctx.entreprise && !nomme(`${m.subject ?? ""} ${body}`, ctx.entreprise)) {
     add("sans_entreprise", `Le premier message ne nomme pas ${ctx.entreprise} : la personnalisation ne se voit pas.`);

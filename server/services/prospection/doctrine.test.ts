@@ -47,3 +47,17 @@ describe("doctrine de prospection", () => {
     expect(MOTIFS_TRACKING.some((r) => r.test("Je vous envoie le cas complet."))).toBe(false);
   });
 });
+
+describe("doctrine enrichie (recherche du 30 nov. 2026)", () => {
+  it("porte la fraîcheur, la demande d'intérêt, l'observation en hypothèse et un seul détail personnel", () => {
+    const b = blocDoctrine("email_ouverture", "email");
+    expect(b).toContain("ACTUALITÉ");
+    expect(b).toMatch(/demande d'intérêt/i);
+    expect(b).toMatch(/hypothèse/i);
+    expect(b).toMatch(/un seul détail/i);
+    expect(b).toMatch(/50 à 90 mots/);
+  });
+  it("interdit les relances creuses et le jargon d'agence", () => {
+    for (const t of ["petit up", "avez vous eu le temps", "dans l attente de votre retour", "agence 360", "boostez"]) expect(TICS_INTERDITS).toContain(t);
+  });
+});

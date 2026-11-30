@@ -23,14 +23,15 @@ vi.mock("./claude", async (io) => {
   return { ...actual, callClaudeWithContext: vi.fn() };
 });
 
-import { buildStepPrompt, generateStepMessage, combineInstructions, contexteProspect, neutresDuProspect, roleDeTouche, BriefIncompletError } from "./sequence-message";
+import { buildStepPrompt, articleDeStructure, generateStepMessage, combineInstructions, contexteProspect, neutresDuProspect, roleDeTouche, BriefIncompletError } from "./sequence-message";
 import { storage } from "../storage";
 import * as claude from "./claude";
 import * as relecture from "./prospection/relecture";
 import * as briefMod from "./prospection/brief";
 
 const BRIEF = {
-  declencheur: { fait: "Petit Bivouac lance une collection réparable", source: "post" },
+  // Daté de 5 jours : un déclencheur sans date (ou trop vieux) est périmé et fait refaire le brief.
+  declencheur: { fait: "Petit Bivouac lance une collection réparable", source: "post", date: new Date(Date.now() - 5 * 86_400_000).toISOString().slice(0, 10) },
   preuveId: null, raison: "Collection en cours de lancement.", proposition: { type: "idee", contenu: "une série courte sur la réparation" },
   angles: ["la collection réparable", "une idée de série courte", "le rayon outdoor saturé", "clore proprement"],
   langue: "fr", registre: "vous", genereLe: "2026-10-12", edite: false,
@@ -475,6 +476,25 @@ describe("generateStepMessage — prospects sans brief (antérieurs) et notes", 
     expect(briefMod.genererBrief).not.toHaveBeenCalled();
   });
 
+  it("un déclencheur périmé (« printemps 2025 ») : brief refait, cache purgé, rien d'écrit si rien de récent", async () => {
+    (storage.getLeadStepMessage as any).mockResolvedValue({ body: "Avec les lancements printemps 2025…", subject: null, edited: false, qualite: "ok" });
+    (briefMod.genererBrief as any).mockResolvedValue({ ...BRIEF, declencheur: null });
+    const lead = { ...ancien, prospectBrief: { ...BRIEF, declencheur: { fait: "le printemps 2025, moment de pression", source: "actualite", date: "2025" } } };
+    await expect(generateStepMessage("u1", { lead, campaign, step: steps[0], steps })).rejects.toBeInstanceOf(BriefIncompletError);
+    expect(briefMod.genererBrief).toHaveBeenCalledTimes(1);
+    expect(storage.purgeUneditedLeadStepMessages).toHaveBeenCalledWith(42);
+    expect(storage.updateLead).toHaveBeenCalledWith(42, "u1", expect.objectContaining({ prospectBrief: expect.objectContaining({ declencheur: null }) }));
+    expect(claude.callClaudeWithContext).not.toHaveBeenCalled();
+  });
+
+  it("un brief corrigé à la main garde son déclencheur, même ancien", async () => {
+    (storage.getLeadStepMessage as any).mockResolvedValue({ body: "texte", subject: null, edited: false, qualite: "ok" });
+    const lead = { ...ancien, prospectBrief: { ...BRIEF, edite: true, declencheur: { fait: "Défilé de mars", source: "actualite", date: "2025-03-01" } } };
+    const r = await generateStepMessage("u1", { lead, campaign, step: steps[0], steps });
+    expect(r.body).toBe("texte");
+    expect(briefMod.genererBrief).not.toHaveBeenCalled();
+  });
+
   it("un message ÉDITÉ reste servi même sans brief", async () => {
     (storage.getLeadStepMessage as any).mockResolvedValue({ body: "écrit par Jeanne", subject: null, edited: true });
     const r = await generateStepMessage("u1", { lead: { ...ancien }, campaign, step: steps[0], steps });
@@ -491,5 +511,23 @@ describe("neutresDuProspect", () => {
     );
     expect(n).toEqual(expect.arrayContaining(["Marie Dupont", "Marie", "Dupont", "Lumen Concept Store", "Lyon", "Jeanne", "Mejean"]));
     expect(n).not.toContain("");
+  });
+});
+
+describe("nom de la structure et date du jour dans le prompt (30 nov. 2026)", () => {
+  const base = {
+    founderName: "Jeanne", projectName: "Agence JMD", channel: "linkedin", intention: "", lead: { name: "Lauren", company: "L'Oréal" },
+    audit: {}, role: "invitation" as const, angle: "a", aujourdhui: new Date("2026-11-30T10:00:00Z"),
+    brief: { declencheur: { fait: "f", source: "post", date: "2026-11-20" }, preuveId: null, raison: "r", proposition: { type: "idee" as const, contenu: "c" }, angles: ["a"], langue: "fr", registre: "vous" as const, genereLe: "", edite: false },
+  };
+  it("donne la date du jour et le nom complet avec son article", () => {
+    const p = buildStepPrompt(base);
+    expect(p).toContain("AUJOURD'HUI : 2026-11-30");
+    expect(p).toContain("« je travaille pour l'Agence JMD »");
+  });
+  it("articleDeStructure : l'Agence, la Maison, rien pour un nom propre", () => {
+    expect(articleDeStructure("Agence JMD")).toBe("l'");
+    expect(articleDeStructure("Maison Constance")).toBe("la ");
+    expect(articleDeStructure("Lumen")).toBe("");
   });
 });

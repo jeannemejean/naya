@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseBrief, angleDeTouche, briefActionnable, lireBrief, appliquerEditionBrief } from "./brief";
+import { parseBrief, angleDeTouche, briefActionnable, lireBrief, appliquerEditionBrief, dateDuDeclencheur, declencheurFrais, briefPerime } from "./brief";
 
 const BON = JSON.stringify({
   declencheur: { fait: "Marc Jacobs lance Daisy Wild en mars", source: "actualite", url: "https://presse.fr/daisy", date: "2026-09-30" },
@@ -86,5 +86,57 @@ describe("appliquerEditionBrief", () => {
   it("crée un brief à partir de rien quand l'utilisatrice saisit un déclencheur", () => {
     const r = appliquerEditionBrief(null, { declencheur: { fait: "Recommandée par Claire", source: "note" } }, []);
     expect(r.ok && briefActionnable(r.brief)).toBe(true);
+  });
+});
+
+describe("fraîcheur du déclencheur", () => {
+  const AUJ = new Date("2026-11-30T10:00:00Z");
+  const d = (date: string | undefined, source = "actualite") => ({ fait: "Lancement de la capsule", source, ...(date ? { date } : {}) });
+
+  it("lit les formats de date rencontrés en production", () => {
+    expect(dateDuDeclencheur("2026-10-02", AUJ)?.toISOString().slice(0, 10)).toBe("2026-10-02");
+    expect(dateDuDeclencheur("18 juin 2025", AUJ)?.toISOString().slice(0, 10)).toBe("2025-06-18");
+    expect(dateDuDeclencheur("22 janv. 2021", AUJ)?.toISOString().slice(0, 10)).toBe("2021-01-22");
+    expect(dateDuDeclencheur("2026-06", AUJ)?.toISOString().slice(0, 7)).toBe("2026-06");
+    expect(dateDuDeclencheur("consulté 2025", AUJ)?.getUTCFullYear()).toBe(2025);
+    expect(dateDuDeclencheur("il y a 3 jours", AUJ)?.toISOString().slice(0, 10)).toBe("2026-11-27");
+    expect(dateDuDeclencheur("2 weeks ago", AUJ)?.toISOString().slice(0, 10)).toBe("2026-11-16");
+    expect(dateDuDeclencheur("bientôt", AUJ)).toBeNull();
+  });
+
+  it("une actualité de moins de 90 jours est fraîche, au-delà elle est périmée", () => {
+    expect(declencheurFrais(d("2026-09-15"), AUJ)).toBe(true);
+    expect(declencheurFrais(d("2026-08-15"), AUJ)).toBe(false);
+  });
+
+  it("un post compte 60 jours", () => {
+    expect(declencheurFrais(d("2026-10-15", "post"), AUJ)).toBe(true);
+    expect(declencheurFrais(d("2026-09-15", "post"), AUJ)).toBe(false);
+  });
+
+  it("les cas réels de novembre 2026 sont périmés : année seule passée, « juin 2025 », date inconnue", () => {
+    expect(declencheurFrais(d("2025"), AUJ)).toBe(false);
+    expect(declencheurFrais(d("consulté 2025"), AUJ)).toBe(false);
+    expect(declencheurFrais(d("18 juin 2025"), AUJ)).toBe(false);
+    expect(declencheurFrais(d(undefined, "profil"), AUJ)).toBe(false);
+  });
+
+  it("la note de l'utilisatrice reste toujours un déclencheur (fait qu'elle a vérifié)", () => {
+    expect(declencheurFrais(d(undefined, "note"), AUJ)).toBe(true);
+  });
+
+  it("parseBrief écarte un déclencheur périmé : le prospect reste à compléter", () => {
+    const raw = JSON.stringify({ declencheur: { fait: "Printemps 2025, moment de pression", source: "actualite", date: "2025" }, angles: ["a", "b"] });
+    const b = parseBrief(raw, [], 3, AUJ);
+    expect(b.declencheur).toBeNull();
+    expect(briefActionnable(b)).toBe(false);
+  });
+
+  it("briefPerime : vrai pour un brief stocké dont le fait a vieilli, faux sans déclencheur", () => {
+    const b = parseBrief(BON, [4], 4, new Date("2026-10-01T00:00:00Z"));
+    expect(briefPerime(b, new Date("2026-10-02T00:00:00Z"))).toBe(false);
+    expect(briefPerime(b, AUJ)).toBe(false); // 30 sept. → 30 nov. : 61 jours, actualité encore fraîche
+    expect(briefPerime(b, new Date("2027-02-01T00:00:00Z"))).toBe(true);
+    expect(briefPerime(parseBrief("{}", [], 3, AUJ), AUJ)).toBe(false);
   });
 });

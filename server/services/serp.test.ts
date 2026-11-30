@@ -67,6 +67,10 @@ describe("buildSerpUrl — la verticale et la fenêtre de fraîcheur", () => {
     expect(url).not.toContain("tbs=");
   });
 
+  it("fraîcheur trimestre (prospection) : tbs=qdr:m3", () => {
+    expect(buildSerpUrl("x", { vertical: "news", freshness: "trimestre" })).toContain("tbs=qdr%3Am3");
+  });
+
   it("verticale actualités + 7 jours : tbm=nws et tbs=qdr:w", () => {
     const url = buildSerpUrl("actualité packaging", { vertical: "news", freshness: "week" });
     expect(url).toContain("tbm=nws");

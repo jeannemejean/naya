@@ -106,7 +106,7 @@ beforeEach(() => {
     }
     if (userMessage.includes("BRIEF d'une prise de contact")) {
       return JSON.stringify({
-        declencheur: { fait: "Maison X prépare un rebranding en 2026", source: "profil" },
+        declencheur: { fait: "Maison X prépare un rebranding en 2026", source: "profil", date: new Date(Date.now() - 10 * 86_400_000).toISOString().slice(0, 10) },
         raison: "Rebranding en cours.", proposition: { type: "idee", contenu: "un format coulisses" },
         angles: ["le rebranding", "un format coulisses", "clore"], langue: "fr", registre: "vous",
       });
