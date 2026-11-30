@@ -202,8 +202,17 @@ describe("synchroniserValidationsProspection", () => {
     expect(storage.createTask).not.toHaveBeenCalled();
   });
 
-  it("cherche les tâches ouvertes sur les 30 derniers jours", async () => {
+  it("cherche les tâches ouvertes des 30 derniers jours ET celles repoussées plus tard", async () => {
     await synchroniserValidationsProspection("u1", JOUR);
-    expect(storage.getTasksInRange).toHaveBeenCalledWith("u1", "2026-09-08", JOUR);
+    expect(storage.getTasksInRange).toHaveBeenCalledWith("u1", "2026-09-08", "2027-10-08");
+  });
+
+  it("une tâche repoussée dans le futur n'en fait pas créer une nouvelle : elle revient à aujourd'hui", async () => {
+    (storage.getTasksInRange as any).mockResolvedValue([
+      tache({ id: 9, scheduledDate: "2026-12-18", actionData: { prospectionCampaignId: 7, aValider: 2 } }),
+    ]);
+    await synchroniserValidationsProspection("u1", JOUR);
+    expect(storage.createTask).not.toHaveBeenCalled();
+    expect(storage.updateTask).toHaveBeenCalledWith(9, expect.objectContaining({ scheduledDate: JOUR }));
   });
 });

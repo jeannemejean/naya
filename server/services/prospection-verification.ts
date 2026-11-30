@@ -22,6 +22,12 @@ export const TYPE_TACHE_VALIDATION = "prospection_validation";
 const SOURCE_TACHE_VALIDATION = "prospection";
 /** Fenêtre de recherche des tâches ouvertes à reprendre. */
 const RETROSPECTIVE_JOURS = 30;
+/**
+ * Et vers l'avant : une tâche de validation repoussée plus tard (planning, reprise, séance) reste
+ * LA tâche de la campagne. Ne pas la voir en créait une nouvelle chaque jour (17 doublons du
+ * 21 oct. au 28 nov. 2026).
+ */
+const HORIZON_JOURS = 365;
 
 export interface ProspectPourValidation {
   id: number;
@@ -186,7 +192,7 @@ export async function synchroniserValidationsProspection(
   const [campagnes, leads, taches] = await Promise.all([
     storage.getProspectionCampaigns(userId),
     storage.getLeads(userId),
-    storage.getTasksInRange(userId, jourMoins(jour, RETROSPECTIVE_JOURS), jour),
+    storage.getTasksInRange(userId, jourMoins(jour, RETROSPECTIVE_JOURS), jourMoins(jour, -HORIZON_JOURS)),
   ]);
   const compte = { creees: 0, majs: 0, closes: 0 };
   // Fil conducteur : `{}` hors interrupteur ; la carte n'est chargée qu'à la première création.
