@@ -21,7 +21,10 @@ import { decisionPublic, normaliserPublic, RAISON_EXCLUSION } from "./campagne-p
 import { decideNextStep, planAfterStep } from "./sequence-engine";
 import { nextTropProcheState, lireGarde, RAISON_TROP_PROCHE, MAX_TROP_PROCHE_CONSECUTIFS } from "./sequence-distinct";
 import { raisonDeRetenue, RAISON_VALIDATION_MANQUANTE } from "./prospection-validation";
-import { BriefIncompletError, generateStepMessage, combineInstructions } from "./sequence-message";
+import { BriefIncompletError, generateStepMessage, combineInstructions, roleDeTouche } from "./sequence-message";
+import { accrocheDuBrief } from "./prospection/ce-qui-marche";
+import { estLeadTest } from "@shared/mode-test";
+import { lireBrief } from "./prospection/brief";
 import { resolveFounderName } from "./prospection-pipeline";
 import { identiteCampagne } from "./connexions/resolution";
 import type { IdentiteEnvoi } from "./connexions/portee";
@@ -996,6 +999,11 @@ async function passerProspection(): Promise<void> {
         await storage.updateLeadSequenceState(state.leadId, { nextRunAt: new Date(now.getTime() + TROP_PROCHE_RETRY_BACKOFF_MS) } as any).catch(() => {});
         continue;
       }
+      // Ce qui marche : l'accroche de ce message, notée sur la ligne d'envoi (brief tel que
+      // generateStepMessage vient de l'assurer).
+      // Un prospect test n'alimente jamais l'apprentissage.
+      const accroche = estLeadTest(lead as any) ? null
+        : accrocheDuBrief(lireBrief((lead as any).prospectBrief), roleDeTouche(steps.map(stepForMessage), decision.index), now);
       if (gen.redige && !state.lastStepSentAt) {
         // Premier contact : ce qui part est ce qui a été relu. Séquence modifiée, brief changé,
         // cache vidé : ce texte vient d'être écrit, la validation précédente ne vaut pas pour
@@ -1149,7 +1157,7 @@ async function passerProspection(): Promise<void> {
           try {
             const created = await storage.createOutreachMessage({
               userId: state.userId, leadId: lead.id, platform: "email",
-              messageType: `step_${decision.index + 1}`, subject, body: bodyEmail, sentAt: new Date(),
+              messageType: `step_${decision.index + 1}`, subject, body: bodyEmail, sentAt: new Date(), accroche,
             } as any);
             if (providerId || threadId) await storage.setOutreachProviderIds(created.id, providerId, threadId);
           } catch (e: any) {
@@ -1214,7 +1222,7 @@ async function passerProspection(): Promise<void> {
             try {
               await storage.createOutreachMessage({
                 userId: state.userId, leadId: lead.id, platform: "linkedin",
-                messageType: `step_${decision.index + 1}_${result.action}`, subject: null, body, sentAt: new Date(),
+                messageType: `step_${decision.index + 1}_${result.action}`, subject: null, body, sentAt: new Date(), accroche,
               } as any);
             } catch (e: any) {
               console.error(
@@ -1275,7 +1283,7 @@ async function passerProspection(): Promise<void> {
             try {
               await storage.createOutreachMessage({
                 userId: state.userId, leadId: lead.id, platform: "linkedin",
-                messageType: `step_${decision.index + 1}`, subject: null, body, sentAt: null,
+                messageType: `step_${decision.index + 1}`, subject: null, body, sentAt: null, accroche,
               } as any);
             } catch (e: any) {
               console.error(`[ProspectionSender] échec création brouillon LinkedIn lead ${lead.id} — retry au prochain tick : ${String(e?.message ?? e)}`);

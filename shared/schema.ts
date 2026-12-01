@@ -1215,6 +1215,10 @@ export const outreachMessages = pgTable("outreach_messages", {
   // Identifiants côté fournisseur (Unipile) : rattachent le message et son fil à la boîte de réponses.
   providerMessageId: text("provider_message_id"),
   providerThreadId: text("provider_thread_id"),
+  // Ce qui marche (1er déc. 2026) : l'accroche du message à l'envoi { source, ageJours,
+  // proposition, role }, et la tonalité de la réponse (positive | neutre | negative).
+  accroche: jsonb("accroche"),
+  reponseTonalite: text("reponse_tonalite"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 

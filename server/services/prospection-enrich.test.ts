@@ -29,6 +29,7 @@ vi.mock("../storage", () => ({
     getSequenceSteps: vi.fn(async () => []),
     getMessageFeedback: vi.fn(async () => []),
     getLearnedRules: vi.fn(async () => []),
+    getEnvoisAccroches: vi.fn(async () => []),
     upsertLeadStepMessage: vi.fn(async () => {}),
     getLeadStepMessage: vi.fn(async () => undefined),
     getConnexionProjet: vi.fn(async () => undefined),

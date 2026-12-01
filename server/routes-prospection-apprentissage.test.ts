@@ -26,6 +26,7 @@ const storageMock = {
   getProject: vi.fn(async (id: number) => (id === 7 ? { id: 7 } : undefined)),
   getProjectProofs: vi.fn(async () => [{ id: 4, status: "validated" }]),
   getLearnedRules: vi.fn(async () => [{ id: 30, projectId: 7, texte: "R", statut: "proposee" }]),
+  getEnvoisAccroches: vi.fn(async () => [{ accroche: { source: "actualite", proposition: "idee", ageJours: 3, role: "invitation" }, responseReceived: true, reponseTonalite: "positive" }]),
   updateLearnedRule: vi.fn(async (id: number, _u: string, patch: any) => ({ id, ...patch })),
 };
 vi.mock("./storage", () => ({ storage: storageMock }));
@@ -126,6 +127,20 @@ describe("brief", () => {
     expect(patch.prospectBrief.declencheur.fait).toBe("Vu au salon Cosmetic 360");
     expect(patch.prospectBrief.edite).toBe(true);
     expect(storageMock.purgeUneditedLeadStepMessages).toHaveBeenCalledWith(1);
+  });
+});
+
+describe("ce qui marche", () => {
+  it("404 sur le projet d'une autre utilisatrice", async () => {
+    expect((await appel("GET", "/api/projects/8/ce-qui-marche")).status).toBe(404);
+  });
+  it("rend le bilan du projet et le seuil d'envois", async () => {
+    const r = await (await appel("GET", "/api/projects/7/ce-qui-marche")).json();
+    expect(storageMock.getEnvoisAccroches).toHaveBeenCalledWith("user-1", 7);
+    expect(r.bilan.total).toBe(1);
+    expect(r.bilan.parSource[0]).toEqual({ cle: "actualite", envoyes: 1, reponses: 1, positives: 1 });
+    expect(r.minEnvois).toBe(20);
+    expect(r.actif).toBe(false);
   });
 });
 

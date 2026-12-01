@@ -10,6 +10,7 @@
  * antérieur est régénéré UNE fois, puis signalé `tropProche: true` (jamais mis en cache,
  * jamais envoyé par le moteur).
  */
+import { bilanAccroches, blocCeQuiMarche } from "./prospection/ce-qui-marche";
 import { storage } from "../storage";
 import { callClaudeWithContext, CLAUDE_MODELS } from "./claude";
 import { sanitizeMessage, sanitizeEmailBody, enforceLinkedInLimit } from "./prospection-audit";
@@ -427,12 +428,15 @@ export async function redigerTouche(userId: string, a: {
     if (p && p.status === "validated" && (projectId == null || p.projectId === projectId)) preuve = p;
   }
   // Apprentissage : exemples et règles acceptées du projet (jamais d'un autre).
-  const [feedback, regles] = await Promise.all([
+  const [feedback, regles, envois] = await Promise.all([
     storage.getMessageFeedback(userId, projectId, { role: a.role, limit: 60 }).catch(() => []),
     projectId != null ? storage.getLearnedRules(userId, projectId, "acceptee").catch(() => []) : Promise.resolve([]),
+    // Ce qui marche : les réponses des prospects de CE projet (jamais d'un autre).
+    projectId != null ? storage.getEnvoisAccroches(userId, projectId).catch(() => []) : Promise.resolve([]),
   ]);
   const exemples = choisirExemples(feedback as any, a.role);
-  const instructions = [a.instructions, ...(regles as any[]).map((r) => `- ${r.texte}`)].filter((x) => x && x.trim()).join("\n");
+  const ceQuiMarche = blocCeQuiMarche(bilanAccroches(envois as any[]));
+  const instructions = [a.instructions, ...(regles as any[]).map((r) => `- ${r.texte}`), ceQuiMarche].filter((x) => x && x.trim()).join("\n");
   const liensAutorises = [...liensDePreuve(preuve), ...((instructions.match(/https?:\/\/\S+/g)) || [])];
   const premiereTouche = a.rang === 0;
   const limite = limitePour(a.role, a.canal).maxCaracteres ?? LIMITE_NOTE_INVITATION;

@@ -10,6 +10,7 @@ import { controlerMessage } from "./services/prospection/qualite";
 import { appliquerEditionBrief, briefActionnable, briefPerime, lireBrief } from "./services/prospection/brief";
 import { extraireSiPret, validerRaisonEcart } from "./services/prospection/regles-apprises";
 import { estLeadTest } from "./services/prospection-mode-test";
+import { bilanAccroches, blocCeQuiMarche, MIN_ENVOIS, MIN_GROUPE } from "./services/prospection/ce-qui-marche";
 
 const ROLES = new Set(["invitation", "premier_message", "email_ouverture", "relance", "cloture"]);
 const STATUTS_REGLE = new Set(["proposee", "acceptee", "refusee"]);
@@ -144,6 +145,19 @@ export function registerApprentissageRoutes(app: Express) {
     if (!id) return null;
     return (await storage.getProject(id, req.userId)) ? id : null;
   }
+
+  // Ce qui marche : bilan des réponses des prospects par accroche. `actif` : le bilan est assez
+  // fourni pour entrer dans la consigne de rédaction.
+  app.get("/api/projects/:id/ce-qui-marche", isAuthenticated, async (req: any, res) => {
+    try {
+      const projectId = await projetDe(req);
+      if (!projectId) return res.status(404).json({ message: "not_found" });
+      const bilan = bilanAccroches((await storage.getEnvoisAccroches(req.userId, projectId)) as any[]);
+      res.json({ bilan, minEnvois: MIN_ENVOIS, minGroupe: MIN_GROUPE, actif: blocCeQuiMarche(bilan) !== "" });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
 
   app.get("/api/projects/:id/learned-rules", isAuthenticated, async (req: any, res) => {
     try {

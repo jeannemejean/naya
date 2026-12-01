@@ -11,8 +11,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import {
-  ROLES_TOUCHE, useAddExampleMessage, useExampleMessages, useLearnedRules, usePatchLearnedRule, useProofs,
-  type RoleTouche,
+  ROLES_TOUCHE, useAddExampleMessage, useCeQuiMarche, useExampleMessages, useLearnedRules, usePatchLearnedRule, useProofs,
+  type CeQuiMarche, type GroupeAccroche, type RoleTouche,
 } from "./useEcriture";
 
 export default function ApprentissagePanel({ projectId }: { projectId: number | null | undefined }) {
@@ -21,6 +21,7 @@ export default function ApprentissagePanel({ projectId }: { projectId: number | 
   const { data: regles = [] } = useLearnedRules(projectId);
   const { data: exemples = [] } = useExampleMessages(projectId);
   const { data: preuves } = useProofs(projectId);
+  const { data: marche } = useCeQuiMarche(projectId);
   const patch = usePatchLearnedRule(projectId ?? 0);
   const ajouter = useAddExampleMessage(projectId ?? 0);
   const [role, setRole] = useState<RoleTouche>("premier_message");
@@ -73,6 +74,8 @@ export default function ApprentissagePanel({ projectId }: { projectId: number | 
         </ul>
       )}
 
+      {marche && <CeQuiMarcheBloc data={marche} />}
+
       <div className="space-y-2 border-t border-naya-olive-18 pt-3">
         <h4 className="text-xs font-semibold text-foreground">{t("ecriture.apprentissage.exemplesTitre")}</h4>
         <p className="text-xs text-muted-foreground">{t("ecriture.apprentissage.exemplesIntro")}</p>
@@ -101,5 +104,41 @@ export default function ApprentissagePanel({ projectId }: { projectId: number | 
         </Button>
       </div>
     </Card>
+  );
+}
+
+// Bilan des réponses par accroche : progression vers le seuil, puis les groupes assez fournis.
+function CeQuiMarcheBloc({ data }: { data: CeQuiMarche }) {
+  const { t } = useTranslation();
+  const { bilan, minEnvois, minGroupe, actif } = data;
+  const dimension = (titre: string, groupes: GroupeAccroche[]) => {
+    const visibles = groupes.filter((g) => g.envoyes >= minGroupe);
+    if (!visibles.length) return null;
+    return (
+      <div className="space-y-1">
+        <p className="text-xs font-medium text-foreground">{titre}</p>
+        <ul className="space-y-0.5">
+          {visibles.map((g) => (
+            <li key={g.cle} className="text-xs text-foreground/80">
+              {t(`ecriture.apprentissage.ceQuiMarche.cles.${g.cle}`, { defaultValue: g.cle })} · {t("ecriture.apprentissage.ceQuiMarche.ligne", { positives: g.positives, envoyes: g.envoyes })}
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  };
+  return (
+    <div className="space-y-2 border-t border-naya-olive-18 pt-3">
+      <h4 className="text-xs font-semibold text-foreground">{t("ecriture.apprentissage.ceQuiMarche.titre")}</h4>
+      <p className="text-xs text-muted-foreground">{t("ecriture.apprentissage.ceQuiMarche.intro", { min: minEnvois })}</p>
+      <p className="text-xs text-foreground">
+        {actif
+          ? t("ecriture.apprentissage.ceQuiMarche.actif", { n: bilan.total })
+          : t("ecriture.apprentissage.ceQuiMarche.progression", { count: bilan.total, n: bilan.total, min: minEnvois })}
+      </p>
+      {dimension(t("ecriture.apprentissage.ceQuiMarche.accroche"), bilan.parSource)}
+      {dimension(t("ecriture.apprentissage.ceQuiMarche.proposition"), bilan.parProposition)}
+      {dimension(t("ecriture.apprentissage.ceQuiMarche.fraicheur"), bilan.parFraicheur)}
+    </div>
   );
 }

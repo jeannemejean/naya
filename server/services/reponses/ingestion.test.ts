@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { traiterEvenement, normaliser, adressesPropresDepuis, marquerDernierMessageRepondu, type DepsIngestion, type EvenementNormalise } from "./ingestion";
+import { traiterEvenement, normaliser, adressesPropresDepuis, marquerDernierMessageRepondu, noterTonalite, type DepsIngestion, type EvenementNormalise } from "./ingestion";
 import { planAcceptance } from "../sequence-signals";
 
 const NOW = new Date("2026-11-02T10:00:00Z");
@@ -68,6 +68,7 @@ function fausseBase() {
     createTask: vi.fn(async (t: any) => { const row = { id: 100 + db.tasks.length, completed: false, archivedAt: null, ...t }; db.tasks.push(row); return row; }),
     completeTask: vi.fn(async (id: number) => { db.tasks.find((t) => t.id === id).completed = true; }),
     markFeedbackReplied: vi.fn(async () => { db.feedback++; }),
+    classerTonalite: vi.fn(async () => "positive" as const),
     setLeadLinkedinConnected: vi.fn(async (leadId: number, at: Date) => {
       const l = db.leads.get(leadId);
       l.linkedinConnectedAt = planAcceptance(l.linkedinConnectedAt, at, db.state.status, NOW).linkedinConnectedAt;
@@ -199,6 +200,7 @@ describe("traiterEvenement — vraie réponse", () => {
     expect(db.tasks).toHaveLength(1);
     expect(db.state.status).toBe("stopped_replied");
     expect(deps.markFeedbackReplied).not.toHaveBeenCalled();
+    expect(deps.classerTonalite).not.toHaveBeenCalled();
     expect(db.feedback).toBe(0);
   });
 });
@@ -529,6 +531,35 @@ describe("marquerDernierMessageRepondu", () => {
     const deps = { dernierMessageEnvoye: vi.fn(async () => undefined), updateOutreachMessage: vi.fn(async () => undefined) };
     await marquerDernierMessageRepondu(deps, 3, quand);
     expect(deps.updateOutreachMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe("noterTonalite", () => {
+  const base = (dernier: any, tonalite: any = "positive") => ({
+    dernierMessageEnvoye: vi.fn(async () => dernier),
+    updateOutreachMessage: vi.fn(async () => undefined),
+    classerTonalite: vi.fn(async () => tonalite),
+  });
+
+  it("classe la première réponse et la note sur le message qui l'a obtenue", async () => {
+    const deps = base({ id: 4, reponseTonalite: null });
+    await noterTonalite(deps, { userId: "u", projectId: 7, leadId: 3, texte: "Avec plaisir, envoyez-moi ça", desinscription: false });
+    expect(deps.classerTonalite).toHaveBeenCalledWith({ userId: "u", projectId: 7, texte: "Avec plaisir, envoyez-moi ça" });
+    expect(deps.updateOutreachMessage).toHaveBeenCalledWith(4, { reponseTonalite: "positive" });
+  });
+  it("demande de désinscription : négative, sans appel à l'IA", async () => {
+    const deps = base({ id: 4, reponseTonalite: null });
+    await noterTonalite(deps, { userId: "u", projectId: 7, leadId: 3, texte: "Retirez-moi", desinscription: true });
+    expect(deps.classerTonalite).not.toHaveBeenCalled();
+    expect(deps.updateOutreachMessage).toHaveBeenCalledWith(4, { reponseTonalite: "negative" });
+  });
+  it("déjà classée, ou classement impossible : rien n'est écrit", async () => {
+    const deja = base({ id: 4, reponseTonalite: "neutre" });
+    await noterTonalite(deja, { userId: "u", projectId: 7, leadId: 3, texte: "Merci", desinscription: false });
+    expect(deja.updateOutreachMessage).not.toHaveBeenCalled();
+    const illisible = base({ id: 4, reponseTonalite: null }, null);
+    await noterTonalite(illisible, { userId: "u", projectId: 7, leadId: 3, texte: "…", desinscription: false });
+    expect(illisible.updateOutreachMessage).not.toHaveBeenCalled();
   });
 });
 

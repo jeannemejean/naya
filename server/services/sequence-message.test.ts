@@ -10,6 +10,7 @@ vi.mock("../storage", () => ({
     getProjectProof: vi.fn(async () => undefined),
     getMessageFeedback: vi.fn(async () => []),
     getLearnedRules: vi.fn(async () => []),
+    getEnvoisAccroches: vi.fn(async () => []),
     getProjectProofs: vi.fn(async () => []),
     updateLead: vi.fn(async () => ({})),
     purgeUneditedLeadStepMessages: vi.fn(async () => {}),
@@ -422,6 +423,19 @@ describe("generateStepMessage — brief et contrôle qualité", () => {
     expect(appel.userMessage).toContain("EXEMPLE DE JEANNE");
     expect(appel.userMessage).toContain("REGLE APPRISE");
     expect(storage.getMessageFeedback).toHaveBeenCalledWith("u1", 7, expect.objectContaining({ role: "invitation" }));
+  });
+
+  it("ce qui marche : le bilan des réponses du projet entre dans la consigne quand il y a assez d'envois", async () => {
+    const env = (source: string, positive: boolean) => ({ accroche: { source, proposition: "idee", ageJours: 5, role: "invitation" }, responseReceived: positive, reponseTonalite: positive ? "positive" : null });
+    (storage.getEnvoisAccroches as any).mockResolvedValue([
+      ...Array.from({ length: 10 }, (_, i) => env("actualite", i < 4)),
+      ...Array.from({ length: 10 }, () => env("profil", false)),
+    ]);
+    (claude.callClaudeWithContext as any).mockResolvedValue(JSON.stringify({ body: bon }));
+    await generateStepMessage("u1", { lead, campaign, step: steps[0], steps });
+    expect(storage.getEnvoisAccroches).toHaveBeenCalledWith("u1", 7);
+    expect((claude.callClaudeWithContext as any).mock.calls[0][0].userMessage).toContain("actualité de la marque : 4 sur 10");
+    (storage.getEnvoisAccroches as any).mockResolvedValue([]);
   });
 
   it("une preuve non validée n'est jamais injectée", async () => {

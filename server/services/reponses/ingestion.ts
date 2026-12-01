@@ -13,6 +13,7 @@
  *  - jamais coupée par PROSPECTION_SENDING_ENABLED (c'est de la lecture) ;
  *  - on ne journalise jamais le sujet ni le corps d'un message.
  */
+import { classerTonalite, type Tonalite } from "../prospection/ce-qui-marche";
 import { estLeadTest } from "../prospection-mode-test";
 import { suspendreCollegues } from "../prospection-enrolement";
 import type {
@@ -96,6 +97,8 @@ export interface DepsIngestion {
   rattacher?: (userId: string, b: BrouillonTache) => Promise<Partial<Rattachement>>;
   completeTask: (id: number) => Promise<unknown>;
   markFeedbackReplied: (userId: string, leadId: number) => Promise<void>;
+  /** Tonalité d'une réponse de prospect (ce qui marche), null si indisponible. */
+  classerTonalite: (a: { userId: string; projectId: number | null; texte: string }) => Promise<Tonalite | null>;
   /** Point d'entrée UNIQUE de l'acceptation (garde la date la plus ancienne, réveille la séquence). */
   setLeadLinkedinConnected: (leadId: number, at: Date) => Promise<void>;
   marquerSuivi: (userId: string, leadId: number, step: number, champ: "openedAt" | "clickedAt", at: Date) => Promise<unknown>;
@@ -176,6 +179,23 @@ export async function marquerDernierMessageRepondu(
   if (dernier && !dernier.responseReceived) {
     await deps.updateOutreachMessage(dernier.id, { responseReceived: true, responseDate: quand });
   }
+}
+
+/**
+ * Ce qui marche : la tonalité de la PREMIÈRE réponse, notée sur le message qui l'a obtenue.
+ * Une demande de désinscription est négative sans appel à l'IA ; un classement impossible
+ * n'écrit rien (jamais deviné).
+ */
+export async function noterTonalite(
+  deps: Pick<DepsIngestion, "dernierMessageEnvoye" | "updateOutreachMessage" | "classerTonalite">,
+  a: { userId: string; projectId: number | null; leadId: number; texte: string; desinscription: boolean },
+): Promise<void> {
+  const dernier: any = await deps.dernierMessageEnvoye(a.leadId);
+  if (!dernier || dernier.reponseTonalite) return;
+  const tonalite = a.desinscription
+    ? "negative"
+    : await deps.classerTonalite({ userId: a.userId, projectId: a.projectId, texte: a.texte });
+  if (tonalite) await deps.updateOutreachMessage(dernier.id, { reponseTonalite: tonalite } as any);
 }
 
 /** Fenêtre de déduplication de l'écho d'un message envoyé depuis Naya. */
@@ -491,7 +511,13 @@ export async function traiterEvenement(evt: EvenementNormalise, deps: DepsIngest
     if (!(await deps.attacherTache(conv.id, ancien, tache.id))) await deps.supprimerTache(tache.id);
   });
   // Un prospect test (mode test) n'alimente jamais l'apprentissage.
-  if (!estLeadTest(lead)) await auMieux("apprentissage (feedback)", () => deps.markFeedbackReplied(userId, lead.id));
+  if (!estLeadTest(lead)) {
+    await auMieux("apprentissage (feedback)", () => deps.markFeedbackReplied(userId, lead.id));
+    await auMieux("tonalité de la réponse", () => noterTonalite(deps, {
+      userId, projectId: lead.projectId ?? compte.projectId ?? null, leadId: lead.id,
+      texte: evt.body ?? "", desinscription: tri.desinscription,
+    }));
+  }
 }
 
 /** Adresse du compte Google derrière une connexion Unipile, gardée 10 min (lecture au mieux). */
@@ -558,6 +584,7 @@ export function depsDepuisStorage(s: IStorage): DepsIngestion {
     rattacher: (u, b) => rattacheurDuPassage(u)(b),
     completeTask: (id) => s.completeTask(id),
     markFeedbackReplied: (u, l) => s.markFeedbackReplied(u, l),
+    classerTonalite: (a) => classerTonalite(a),
     setLeadLinkedinConnected: (l, at) => s.setLeadLinkedinConnected(l, at),
     marquerSuivi: (u, l, step, champ, at) => s.marquerSuiviEmail(u, l, step, champ, at),
     deconnecterCompte: (c, at) => s.deconnecterCompteUnipile(c.userId, c.projectId, c.canal, at),

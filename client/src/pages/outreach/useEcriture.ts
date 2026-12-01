@@ -91,6 +91,14 @@ export const usePatchBrief = (leadId: number) =>
 const urlRegles = (projectId: number) => `/api/projects/${projectId}/learned-rules`;
 const urlExemples = (projectId: number) => `/api/projects/${projectId}/example-messages`;
 
+export interface GroupeAccroche { cle: string; envoyes: number; reponses: number; positives: number }
+export interface CeQuiMarche {
+  bilan: { total: number; parSource: GroupeAccroche[]; parProposition: GroupeAccroche[]; parFraicheur: GroupeAccroche[] };
+  minEnvois: number; minGroupe: number; actif: boolean;
+}
+export const useCeQuiMarche = (projectId: number | null | undefined) =>
+  useQuery<CeQuiMarche>({ queryKey: [`/api/projects/${projectId ?? 0}/ce-qui-marche`], enabled: !!projectId });
+
 export const useLearnedRules = (projectId: number | null | undefined) =>
   useQuery<ProspectionLearnedRule[]>({ queryKey: [urlRegles(projectId ?? 0)], enabled: !!projectId });
 

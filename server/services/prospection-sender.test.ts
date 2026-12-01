@@ -50,6 +50,7 @@ vi.mock("./unipile-mail", () => ({ sendEmailUnipile: vi.fn() }));
 vi.mock("./sequence-message", () => ({
   generateStepMessage: vi.fn(),
   combineInstructions: vi.fn(() => ""),
+  roleDeTouche: vi.fn(() => "invitation"),
   BriefIncompletError: class BriefIncompletError extends Error {},
 }));
 
@@ -440,6 +441,8 @@ describe("runProspectionSender — worker loop (intégration)", () => {
     expect(storage.createOutreachMessage).toHaveBeenCalledWith(
       expect.objectContaining({ userId: "u1", leadId: 1, platform: "email", subject: "Objet" }),
     );
+    // Ce qui marche : l'accroche est notée sur la ligne d'envoi.
+    expect((storage.createOutreachMessage as any).mock.calls[0][0].accroche).toEqual(expect.objectContaining({ role: "invitation" }));
     expect(storage.updateLeadSequenceState).toHaveBeenCalledWith(1, expect.objectContaining({ currentStep: 1 }));
     expect(sendLinkedInStep).not.toHaveBeenCalled();
   });

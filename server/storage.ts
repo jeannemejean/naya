@@ -650,6 +650,8 @@ export interface IStorage {
   setBilanMesure(userId: string, projectId: number, mois: string, bilan: string, lu?: Date | string | null): Promise<void>;
   getAllActiveProspectionCampaigns(): Promise<ProspectionCampaign[]>;
   getLearnedRules(userId: string, projectId: number, statut?: string): Promise<ProspectionLearnedRule[]>;
+  /** Ce qui marche : messages envoyés du projet avec leur accroche et la tonalité de la réponse. */
+  getEnvoisAccroches(userId: string, projectId: number): Promise<Array<{ accroche: any; responseReceived: boolean; reponseTonalite: string | null }>>;
   createLearnedRule(row: InsertProspectionLearnedRule): Promise<ProspectionLearnedRule>;
   updateLearnedRule(id: number, userId: string, patch: Partial<InsertProspectionLearnedRule>): Promise<ProspectionLearnedRule | null>;
 
@@ -2670,6 +2672,20 @@ export class DatabaseStorage implements IStorage {
     if (ids.length === 0) return;
     await db.update(prospectionMessageFeedback).set({ extraitLe: new Date() })
       .where(and(eq(prospectionMessageFeedback.userId, userId), inArray(prospectionMessageFeedback.id, ids)));
+  }
+
+  async getEnvoisAccroches(userId: string, projectId: number) {
+    return db.select({
+      accroche: outreachMessages.accroche, responseReceived: outreachMessages.responseReceived,
+      reponseTonalite: outreachMessages.reponseTonalite,
+    }).from(outreachMessages)
+      .innerJoin(leads, eq(leads.id, outreachMessages.leadId))
+      .innerJoin(prospectionCampaigns, eq(prospectionCampaigns.id, leads.prospectionCampaignId))
+      .where(and(
+        eq(outreachMessages.userId, userId), eq(prospectionCampaigns.projectId, projectId),
+        isNotNull(outreachMessages.sentAt), isNotNull(outreachMessages.accroche),
+      ))
+      .orderBy(desc(outreachMessages.sentAt)).limit(2000);
   }
 
   async getLearnedRules(userId: string, projectId: number, statut?: string): Promise<ProspectionLearnedRule[]> {
