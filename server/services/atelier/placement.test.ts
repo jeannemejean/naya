@@ -178,6 +178,34 @@ describe("placerTachesProductionPosts — l'atelier de la semaine", () => {
   });
 });
 
+describe("journées pleines (1er déc. 2026 : atelier posé à 21 h 15)", () => {
+  it("aucune journée n'a la place : l'atelier garde son jour mais sans heure, jamais après la fin de journée", async () => {
+    const posts = [post(1, "2026-10-22"), post(2, "2026-10-23")];
+    // Du lundi au vendredi, 9 h – 18 h remplies, plus un créneau du soir à 20 h.
+    const pleines = ["2026-10-14", "2026-10-15", "2026-10-16", "2026-10-19", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23"]
+      .flatMap((d) => [
+        { scheduledDate: d, scheduledTime: "09:00", estimatedDuration: 165 },
+        { scheduledDate: d, scheduledTime: "13:00", estimatedDuration: 285 },
+        { scheduledDate: d, scheduledTime: "20:00", estimatedDuration: 60 },
+      ]);
+    const deps = fabrique(posts, { getTasksInRange: vi.fn(async () => pleines) });
+    await placerTachesProductionPosts(deps, { userId: "u", posts, aujourdhui: "2026-10-14" });
+    const taches = creees(deps);
+    expect(taches.length).toBeGreaterThan(0);
+    for (const t of taches) {
+      expect(t.scheduledTime).toBeNull();
+      expect(t.scheduledEndTime).toBeNull();
+    }
+  });
+
+  it("la base décale l'heure au-delà de la fin de journée : pas d'heure plutôt qu'une tâche le soir", async () => {
+    const posts = [post(1, "2026-10-22")];
+    const deps = fabrique(posts, { checkSlotAvailability: vi.fn(async () => ({ available: false, nextAvailableTime: "21:15" })) });
+    await placerTachesProductionPosts(deps, { userId: "u", posts, aujourdhui: "2026-10-14" });
+    for (const t of creees(deps)) expect(t.scheduledTime).toBeNull();
+  });
+});
+
 describe("placements simultanés (double clic, remplacement pendant le passage du matin)", () => {
   it("deux placements en même temps pour la même utilisatrice ne créent qu'un atelier", async () => {
     const posts = [post(1, "2026-10-22")];

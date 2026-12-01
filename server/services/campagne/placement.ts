@@ -175,6 +175,8 @@ export function grilleCreneaux(prefs: any, existingTasks: any[]) {
     Math.max(DAY_START, ...(occupees.get(dateStr) ?? []).map(([, fin]) => fin));
 
   return {
+    /** Fin de la journée de travail, en minutes. */
+    finJournee: DAY_END,
     aDeLaPlace(dateStr: string, durationMin: number): boolean {
       return premierTrou(dateStr, durationMin) !== null;
     },
@@ -210,6 +212,19 @@ export async function heureDeCreneau(
   // que la grille ne connaît pas). On y ajoute la plage réellement écrite.
   if (scheduledTime !== inMemoryTime) grille.caler(dateStr, scheduledTime, duree);
   return scheduledTime;
+}
+
+/**
+ * Heure DANS la journée de travail, ou null : la tâche garde son jour, sans heure (elle se
+ * range dans « à caser »). Jamais de débordement le soir : le 1er déc. 2026, des journées
+ * pleines ont posé un atelier contenu à 21 h 15 (après un créneau du soir) et un autre à 18 h 50.
+ */
+export async function heureDansLaJournee(
+  deps: PlacementDeps, grille: Grille, userId: string, dateStr: string, duree: number, controleCreneaux: boolean,
+): Promise<string | null> {
+  if (!grille.aDeLaPlace(dateStr, duree)) return null;
+  const heure = await heureDeCreneau(deps, grille, userId, dateStr, duree, controleCreneaux);
+  return hhmmToMin(heure) + duree <= grille.finJournee ? heure : null;
 }
 
 /**
@@ -305,7 +320,7 @@ export async function placerTachesCampagne(
 
       const scheduledDateStr = campaignDateToStr(scheduledDate);
       campaignDayCounts.set(scheduledDateStr, (campaignDayCounts.get(scheduledDateStr) || 0) + 1);
-      const scheduledTime = await heureDeCreneau(deps, grille, userId, scheduledDateStr, duree, controleCreneaux);
+      const scheduledTime = await heureDansLaJournee(deps, grille, userId, scheduledDateStr, duree, controleCreneaux);
       const rattachement = await rattacher({
         projectId: campaign.projectId ?? null, campaignId: campaign.id, type: task.type || 'planning',
       });
@@ -324,7 +339,7 @@ export async function placerTachesCampagne(
         source: 'campaign',
         scheduledDate: scheduledDateStr,
         scheduledTime,
-        scheduledEndTime: minToHHMM(hhmmToMin(scheduledTime) + duree),
+        scheduledEndTime: scheduledTime ? minToHHMM(hhmmToMin(scheduledTime) + duree) : null,
         completed: false,
         ...rattachement,
       });

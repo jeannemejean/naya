@@ -10,7 +10,7 @@
 // bascule, il ne crée qu'un atelier par semaine. Il en ajuste la durée tant qu'il n'est pas
 // fait ; une fois fait, seul un post CRÉÉ APRÈS lui ouvre un petit atelier de rattrapage.
 import {
-  requis, joursTravailles, grilleCreneaux, heureDeCreneau, hhmmToMin, minToHHMM,
+  requis, joursTravailles, grilleCreneaux, heureDansLaJournee, hhmmToMin, minToHHMM,
   type PlacementDeps, type PostPlacable, type Grille,
 } from "../campagne/placement";
 import { estEtapeEcran, etapesHorsAtelier, jourDeProduction, jourDuPost, postAProduire } from "../campagne/production";
@@ -73,7 +73,7 @@ function jourAvecPlace(ctx: Contexte, jour: string, echeance: string, duree: num
 
 async function creer(ctx: Contexte, t: { titre: string; description: string; taskType: string; jour: string; echeance: string; duree: number; energie: string; actionData: Record<string, unknown>; projetPosts: number | null }) {
   const jour = jourAvecPlace(ctx, t.jour, t.echeance, t.duree);
-  const heure = await heureDeCreneau(ctx.deps, ctx.grille, ctx.userId, jour, t.duree, ctx.controleCreneaux);
+  const heure = await heureDansLaJournee(ctx.deps, ctx.grille, ctx.userId, jour, t.duree, ctx.controleCreneaux);
   // Le projet ne sert qu'au rattachement : la tâche d'atelier reste sans projet, comme avant.
   const rattachement = await ctx.rattacher({ projectId: t.projetPosts, type: "content", taskType: t.taskType });
   return requis(ctx.deps, "createTask")({
@@ -92,7 +92,7 @@ async function creer(ctx: Contexte, t: { titre: string; description: string; tas
     actionData: { ...t.actionData, lien: lienAtelier(String(t.actionData.semaine)) },
     scheduledDate: jour,
     scheduledTime: heure,
-    scheduledEndTime: minToHHMM(hhmmToMin(heure) + t.duree),
+    scheduledEndTime: heure ? minToHHMM(hhmmToMin(heure) + t.duree) : null,
     completed: false,
     ...rattachement,
   });
@@ -292,7 +292,7 @@ async function placerAteliersSeul(
       const jour = jourDeProduction({ cible: plusJours(jourPost, -etape.joursAvant), jourPost, aujourdhui, estTravaille: isWorkDay, plancher });
       plancher = jour;
       if (liees.some((t) => t.contentId === post.id && (t.title ?? "").startsWith(`${etape.cle} — `))) continue;
-      const heure = await heureDeCreneau(deps, ctx.grille, userId, jour, etape.duree, controleCreneaux);
+      const heure = await heureDansLaJournee(deps, ctx.grille, userId, jour, etape.duree, controleCreneaux);
       const rattachement = await ctx.rattacher({
         projectId: post.projectId ?? null, contentId: post.id, campaignId: post.campaignId ?? null, type: "content",
       });
@@ -311,7 +311,7 @@ async function placerAteliersSeul(
         source: "campaign",
         scheduledDate: jour,
         scheduledTime: heure,
-        scheduledEndTime: minToHHMM(hhmmToMin(heure) + etape.duree),
+        scheduledEndTime: heure ? minToHHMM(hhmmToMin(heure) + etape.duree) : null,
         completed: false,
         ...rattachement,
       });
