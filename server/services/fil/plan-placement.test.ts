@@ -5,7 +5,7 @@ vi.mock("../usage", () => ({ isAiBlocked: vi.fn() }));
 vi.mock("../claude", () => ({ callClaudeWithContext: vi.fn(), CLAUDE_MODELS: { fast: "f", smart: "s" } }));
 vi.mock("../../db", () => ({ db: {} }));
 
-import { occurrences, placerFenetre, tachesDeLaFenetre, jourPlus, etapeEnCours } from "./plan-placement";
+import { occurrences, placerFenetre, tachesDeLaFenetre, jourPlus, etapeEnCours, liensDeLaFenetre } from "./plan-placement";
 import { friseDuPlan } from "../methodes/preparer";
 import type { DepsPlacementPlan } from "./plan-placement-deps";
 
@@ -51,7 +51,8 @@ function deps(o: { placeJusqua?: string | null; refuser?: (d: any) => boolean; a
     plansValides: async () => [9],
     etapeActive: async () => ({ id: o.active ? o.active() : 100 }),
     projetDe: async () => 15,
-    clesPlacees: async () => new Set(creees.map((c) => c.actionData.cle)),
+    tachesPlacees: async () => new Map(creees.map((c, i) => [c.actionData.cle, { id: i + 1, completed: !!c.completed, completedAt: c.completedAt ?? null, titre: c.title, noeud: c.actionData.noeud }])),
+    lier: vi.fn(async () => true),
     creer: vi.fn(async (_u: string, donnees: any) => {
       if (o.refuser?.(donnees)) return { ok: false as const, status: 400, message: "Saturday is not one of your work days." };
       creees.push(donnees);
@@ -154,5 +155,47 @@ describe("etapeEnCours", () => {
     expect(etapeEnCours([{ id: 1, status: "completed", order: 0 }, { id: 3, status: "locked", order: 2 }, { id: 2, status: "unlocked", order: 1 }])).toEqual({ id: 2 });
     expect(etapeEnCours([{ id: 1, status: "active", order: 0 }])).toEqual({ id: 1 });
     expect(etapeEnCours([{ id: 1, status: "completed", order: 0 }, { id: 2, status: "skipped", order: 1 }])).toBeUndefined();
+  });
+});
+
+describe("liensDeLaFenetre", () => {
+  const sem = (id: string, dependDe: string[] = []) => ({ id, nom: id, cadence: { min: 1, max: 1, par: "semaine" as const, unite: id }, dependDe, declenche: [], critique: false, sources: [], nonSource: true });
+  const f2 = friseDuPlan({ ...PLAN, ajouts: [sem("tournage"), sem("montage", ["tournage"])] } as any);
+
+  it("phase 3 : rendez-vous dépend de contacts-chauds, premier-devis de rendez-vous", () => {
+    const prevues = frise.phases[2].etapes.map((e) => ({ cle: `${e.id}|etape`, noeud: e.id, date: AUJ }));
+    const l = liensDeLaFenetre(frise, 3, prevues);
+    expect(l).toContainEqual({ cle: "rendez-vous|etape", dependDeCle: "contacts-chauds|etape" });
+    expect(l).toContainEqual({ cle: "premier-devis|etape", dependDeCle: "rendez-vous|etape" });
+  });
+
+  it("chaque montage dépend du dernier tournage à sa date ou avant", () => {
+    const prevues = [
+      { cle: "tournage|2026-12-07", noeud: "tournage", date: "2026-12-07" },
+      { cle: "tournage|2026-12-14", noeud: "tournage", date: "2026-12-14" },
+      { cle: "montage|2026-12-08", noeud: "montage", date: "2026-12-08" },
+      { cle: "montage|2026-12-15", noeud: "montage", date: "2026-12-15" },
+    ];
+    const l = liensDeLaFenetre(f2, 1, prevues);
+    expect(l).toContainEqual({ cle: "montage|2026-12-15", dependDeCle: "tournage|2026-12-14" });
+    expect(l).toContainEqual({ cle: "montage|2026-12-08", dependDeCle: "tournage|2026-12-07" });
+    expect(l).toHaveLength(2);
+  });
+
+  it("aucun lien vers une phase passée ni vers un levier sans tâche", () => {
+    const prevues = [{ cle: "rythme-prospection|etape", noeud: "rythme-prospection", date: AUJ }];
+    expect(liensDeLaFenetre(frise, 2, prevues)).toEqual([]);
+  });
+
+  it("placerFenetre relie les tâches créées, y compris à un prérequis déjà placé", async () => {
+    const MAINTENANT = new Date("2026-12-07T08:00:00Z");
+    const d = deps();
+    Object.assign(d.ligne, { ajouts: [sem("tournage"), sem("montage", ["tournage"])] });
+    d.creees.push({ title: "Tournage", actionData: { cle: "tournage|2026-12-07", noeud: "tournage" } }); // id 1, déjà placé
+    await placerFenetre("u", 9, MAINTENANT, d);
+    const id = (cle: string) => d.creees.findIndex((c) => c.actionData.cle === cle) + 1;
+    expect(id("montage|2026-12-07")).toBeGreaterThan(1);
+    expect(d.lier).toHaveBeenCalledWith("u", id("montage|2026-12-07"), 1);
+    expect(d.lier).toHaveBeenCalledWith("u", id("montage|2026-12-14"), id("tournage|2026-12-14"));
   });
 });

@@ -91,6 +91,33 @@ export function tachesDeLaFenetre(
   return prevues.sort((x, y) => x.date.localeCompare(y.date));
 }
 
+const RE_OCCURRENCE = /^[^|]+\|\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * PURE. Les liens « doit exister avant » entre tâches du plan. Une tâche dépend de chaque étape
+ * de la phase active dont son nœud dépend, et, pour un levier prérequis, de sa dernière
+ * occurrence à sa date ou avant (dans `prevues`, qui comprend les tâches déjà placées). Rien vers
+ * une phase passée (déjà confirmée) ni vers un levier sans tâche (module).
+ */
+export function liensDeLaFenetre(
+  frise: Frise, phaseActive: number, prevues: { cle: string; noeud: string; date: string }[],
+): { cle: string; dependDeCle: string }[] {
+  const etapesActives = new Set(frise.phases.find((p) => p.numero === phaseActive)?.etapes.map((e) => e.id) ?? []);
+  const noeuds = new Map<string, { dependDe: string[] }>();
+  for (const p of frise.phases) for (const n of [...p.etapes, ...p.leviers]) noeuds.set(n.id, n);
+  const parLevier = new Map<string, { cle: string; date: string }[]>();
+  for (const t of prevues) if (RE_OCCURRENCE.test(t.cle)) parLevier.set(t.noeud, [...(parLevier.get(t.noeud) ?? []), t]);
+  const liens: { cle: string; dependDeCle: string }[] = [];
+  for (const t of prevues) {
+    for (const d of noeuds.get(t.noeud)?.dependDe ?? []) {
+      if (etapesActives.has(d)) { liens.push({ cle: t.cle, dependDeCle: `${d}|etape` }); continue; }
+      const avant = (parLevier.get(d) ?? []).filter((o) => o.date <= t.date).sort((x, y) => y.date.localeCompare(x.date))[0];
+      if (avant) liens.push({ cle: t.cle, dependDeCle: avant.cle });
+    }
+  }
+  return liens;
+}
+
 function planPrepareDe(l: PlanObjectif): PlanPrepare {
   return {
     methodeId: l.methodeId, methodeVersion: l.methodeVersion, provisoire: l.provisoire, methode: (l.methode as any) ?? null,
@@ -122,11 +149,14 @@ export async function placerFenetre(
   if (projectId == null) return { creees: 0 };
 
   const frise = friseDuPlan(planPrepareDe(ligne));
-  const deja = await deps.clesPlacees(userId, planId);
+  const placees = await deps.tachesPlacees(userId, planId);
+  const ids = new Map<string, number>([...placees].map(([cle, t]) => [cle, t.id]));
+  const nouvelles = new Set<string>();
+  const prevues = tachesDeLaFenetre(frise, jalons, phaseActive, de, a, phaseDepuis);
   let creees = 0;
   let bloque: string | null = null;
-  for (const t of tachesDeLaFenetre(frise, jalons, phaseActive, de, a, phaseDepuis)) {
-    if (deja.has(t.cle)) continue;
+  for (const t of prevues) {
+    if (ids.has(t.cle)) continue;
     let date = t.date;
     for (;;) {
       const r = await deps.creer(userId, {
@@ -134,13 +164,23 @@ export async function placerFenetre(
         estimatedDuration: DUREE_TACHE, source: "plan_rebours", critique: t.critique, pourquoi: t.pourquoi,
         actionData: { planId, noeud: t.noeud, cle: t.cle, ...(t.echeanceDure ? { echeanceDure: t.echeanceDure } : {}) },
       });
-      if (r.ok) { creees++; deja.add(t.cle); break; }
+      if (r.ok) { creees++; ids.set(t.cle, r.tache.id); nouvelles.add(t.cle); break; }
       if (estJourNonTravaille(r) && !t.deplacable) break; // rythme quotidien : ce jour-là n'en a pas
       if (estJourNonTravaille(r) && jourPlus(date, 1) <= a) { date = jourPlus(date, 1); continue; }
       if (estJourNonTravaille(r)) { if (!bloque || t.date < bloque) bloque = t.date; }
       else console.warn(`[fil/plan] tâche « ${t.titre} » refusée : ${r.message ?? r.status}`);
       break;
     }
+  }
+  // Liens « doit exister avant » : fenêtre + tâches déjà placées ; seulement ceux qui touchent une
+  // tâche créée maintenant (les autres existent déjà).
+  const connues = new Map<string, { cle: string; noeud: string; date: string }>();
+  for (const [cle, t] of placees) connues.set(cle, { cle, noeud: t.noeud, date: cle.split("|")[1] ?? "" });
+  for (const t of prevues) connues.set(t.cle, t);
+  for (const l of liensDeLaFenetre(frise, phaseActive, [...connues.values()])) {
+    if (!nouvelles.has(l.cle) && !nouvelles.has(l.dependDeCle)) continue;
+    const de = ids.get(l.cle), vers = ids.get(l.dependDeCle);
+    if (de != null && vers != null) await deps.lier(userId, de, vers).catch(() => false);
   }
   await deps.majPlacement(planId, { placeJusqua: bloque ? jourPlus(bloque, -1) : a, phasePlacee: phaseActive, phaseDepuis });
   return { creees };

@@ -6,13 +6,18 @@ import { creerTache, type Refus } from "../taches/ecrire-tache";
 import { aujourdhuiParis } from "../repack-from";
 import type { Task } from "@shared/schema";
 import { etapeEnCours } from "./plan-placement";
+import { ajouterDependance } from "../dependances";
+
+export type TachePlacee = { id: number; completed: boolean; completedAt: string | null; titre: string; noeud: string };
 
 export interface DepsPlacementPlan {
   lirePlan: (userId: string, planId: number) => Promise<PlanObjectif | undefined>;
   plansValides: (userId: string) => Promise<number[]>;
   etapeActive: (userId: string, goalId: number) => Promise<{ id: number } | undefined>;
   projetDe: (userId: string, goalId: number) => Promise<number | null>;
-  clesPlacees: (userId: string, planId: number) => Promise<Set<string>>;
+  /** Tâches déjà créées pour ce plan, par clé (cochée : jour de Paris où elle l'a été). */
+  tachesPlacees: (userId: string, planId: number) => Promise<Map<string, TachePlacee>>;
+  lier: (userId: string, taskId: number, dependsOnTaskId: number) => Promise<boolean>;
   creer: (userId: string, donnees: Record<string, unknown>) => Promise<{ ok: true; tache: Task } | Refus>;
   majPlacement: (planId: number, m: { placeJusqua: string; phasePlacee: number; phaseDepuis: string }) => Promise<void>;
   aujourdhui: (maintenant: Date) => string;
@@ -37,11 +42,21 @@ export const depsPlacementPlan: DepsPlacementPlan = {
     const [g] = await db.select({ projectId: projectGoals.projectId }).from(projectGoals).where(eq(projectGoals.id, goalId));
     return g?.projectId ?? null;
   },
-  async clesPlacees(userId, planId) {
-    const l = await db.select({ actionData: tasks.actionData }).from(tasks)
-      .where(and(eq(tasks.userId, userId), eq(tasks.source, "plan_rebours")));
-    return new Set(l.map((t) => t.actionData as any).filter((a) => a?.planId === planId && typeof a?.cle === "string").map((a) => a.cle));
+  async tachesPlacees(userId, planId) {
+    const l = await db.select({ id: tasks.id, title: tasks.title, completed: tasks.completed, completedAt: tasks.completedAt, actionData: tasks.actionData })
+      .from(tasks).where(and(eq(tasks.userId, userId), eq(tasks.source, "plan_rebours")));
+    const m = new Map<string, TachePlacee>();
+    for (const t of l) {
+      const a = t.actionData as any;
+      if (a?.planId !== planId || typeof a?.cle !== "string") continue;
+      m.set(a.cle, {
+        id: t.id, completed: !!t.completed, titre: t.title, noeud: String(a.noeud ?? ""),
+        completedAt: t.completed && t.completedAt ? aujourdhuiParis(new Date(t.completedAt)) : null,
+      });
+    }
+    return m;
   },
+  lier: (userId, taskId, dependsOnTaskId) => ajouterDependance(userId, taskId, dependsOnTaskId),
   creer: (userId, donnees) => creerTache(userId, donnees),
   async majPlacement(planId, m) {
     await db.update(plansObjectif).set(m).where(eq(plansObjectif.id, planId));
