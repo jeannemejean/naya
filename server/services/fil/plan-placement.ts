@@ -118,6 +118,35 @@ export function liensDeLaFenetre(
   return liens;
 }
 
+/**
+ * PURE. Les suites d'un levier fait (R9) : pour chaque `declenche` vers un levier avec des délais,
+ * une tâche à `fait + délai` (jamais dans le passé). Une cible étape ne crée rien.
+ */
+export function declenchementsAFaire(
+  frise: Frise, faites: { id: number; noeud: string; titre: string; completedAt: string }[], aujourdhui: string,
+): TachePrevue[] {
+  const leviers = new Map<string, LevierFrise>();
+  for (const p of frise.phases) for (const l of p.leviers) leviers.set(l.id, l);
+  const res: TachePrevue[] = [];
+  for (const f of faites) {
+    const source = leviers.get(f.noeud);
+    if (!source) continue;
+    for (const d of source.declenche) {
+      const cible = leviers.get(d.cible);
+      if (!cible || !d.delaisJours?.length) continue;
+      for (const delai of d.delaisJours) {
+        const prevu = jourPlus(f.completedAt, delai);
+        res.push({
+          titre: `${cible.nom} : suite de « ${f.titre} »`, date: prevu < aujourdhui ? aujourdhui : prevu,
+          milestoneId: 0, critique: cible.critique, echeanceDure: null, noeud: cible.id,
+          cle: `dec|${f.id}|${cible.id}|${delai}`, pourquoi: `Déclenché par « ${f.titre} » (J+${delai}).`, deplacable: true,
+        });
+      }
+    }
+  }
+  return res;
+}
+
 function planPrepareDe(l: PlanObjectif): PlanPrepare {
   return {
     methodeId: l.methodeId, methodeVersion: l.methodeVersion, provisoire: l.provisoire, methode: (l.methode as any) ?? null,
@@ -144,19 +173,17 @@ export async function placerFenetre(
   const phaseDepuis = changement ? aujourdhui : (ligne.phaseDepuis ? String(ligne.phaseDepuis) : aujourdhui);
   const suite = ligne.placeJusqua ? jourPlus(String(ligne.placeJusqua), 1) : aujourdhui;
   const de = changement || suite < aujourdhui ? aujourdhui : suite;
-  if (de > a) return { creees: 0 };
   const projectId = await deps.projetDe(userId, ligne.goalId);
   if (projectId == null) return { creees: 0 };
+  const milestoneActif = jalons.find((j) => j.phase === phaseActive)!.milestoneId;
 
   const frise = friseDuPlan(planPrepareDe(ligne));
   const placees = await deps.tachesPlacees(userId, planId);
   const ids = new Map<string, number>([...placees].map(([cle, t]) => [cle, t.id]));
   const nouvelles = new Set<string>();
-  const prevues = tachesDeLaFenetre(frise, jalons, phaseActive, de, a, phaseDepuis);
   let creees = 0;
-  let bloque: string | null = null;
-  for (const t of prevues) {
-    if (ids.has(t.cle)) continue;
+  /** Crée la tâche ; un jour non travaillé la décale (jusqu'à `borne`). Renvoie le jour bloquant, s'il y en a un. */
+  const poser = async (t: TachePrevue, borne: string): Promise<string | null> => {
     let date = t.date;
     for (;;) {
       const r = await deps.creer(userId, {
@@ -164,23 +191,41 @@ export async function placerFenetre(
         estimatedDuration: DUREE_TACHE, source: "plan_rebours", critique: t.critique, pourquoi: t.pourquoi,
         actionData: { planId, noeud: t.noeud, cle: t.cle, ...(t.echeanceDure ? { echeanceDure: t.echeanceDure } : {}) },
       });
-      if (r.ok) { creees++; ids.set(t.cle, r.tache.id); nouvelles.add(t.cle); break; }
-      if (estJourNonTravaille(r) && !t.deplacable) break; // rythme quotidien : ce jour-là n'en a pas
-      if (estJourNonTravaille(r) && jourPlus(date, 1) <= a) { date = jourPlus(date, 1); continue; }
-      if (estJourNonTravaille(r)) { if (!bloque || t.date < bloque) bloque = t.date; }
-      else console.warn(`[fil/plan] tâche « ${t.titre} » refusée : ${r.message ?? r.status}`);
-      break;
+      if (r.ok) { creees++; ids.set(t.cle, r.tache.id); nouvelles.add(t.cle); return null; }
+      if (estJourNonTravaille(r) && !t.deplacable) return null; // rythme quotidien : ce jour-là n'en a pas
+      if (estJourNonTravaille(r) && jourPlus(date, 1) <= borne) { date = jourPlus(date, 1); continue; }
+      if (estJourNonTravaille(r)) return t.date;
+      console.warn(`[fil/plan] tâche « ${t.titre} » refusée : ${r.message ?? r.status}`);
+      return null;
     }
+  };
+
+  // Suites des leviers faits (R9), avant la fenêtre : une fenêtre pleine ne les bloque pas.
+  const faites = [...placees.values()].filter((t) => t.completed && t.completedAt)
+    .map((t) => ({ id: t.id, noeud: t.noeud, titre: t.titre, completedAt: t.completedAt! }));
+  for (const t of declenchementsAFaire(frise, faites, aujourdhui)) {
+    if (!ids.has(t.cle)) await poser({ ...t, milestoneId: milestoneActif }, jourPlus(t.date, FENETRE_JOURS - 1));
+  }
+  if (de > a) return { creees };
+
+  const prevues = tachesDeLaFenetre(frise, jalons, phaseActive, de, a, phaseDepuis);
+  let bloque: string | null = null;
+  for (const t of prevues) {
+    if (ids.has(t.cle)) continue;
+    const b = await poser(t, a);
+    if (b && (!bloque || b < bloque)) bloque = b;
   }
   // Liens « doit exister avant » : fenêtre + tâches déjà placées ; seulement ceux qui touchent une
   // tâche créée maintenant (les autres existent déjà).
   const connues = new Map<string, { cle: string; noeud: string; date: string }>();
-  for (const [cle, t] of placees) connues.set(cle, { cle, noeud: t.noeud, date: cle.split("|")[1] ?? "" });
+  for (const [cle, t] of placees) {
+    if (cle.endsWith("|etape") || RE_OCCURRENCE.test(cle)) connues.set(cle, { cle, noeud: t.noeud, date: cle.split("|")[1] });
+  }
   for (const t of prevues) connues.set(t.cle, t);
   for (const l of liensDeLaFenetre(frise, phaseActive, [...connues.values()])) {
     if (!nouvelles.has(l.cle) && !nouvelles.has(l.dependDeCle)) continue;
-    const de = ids.get(l.cle), vers = ids.get(l.dependDeCle);
-    if (de != null && vers != null) await deps.lier(userId, de, vers).catch(() => false);
+    const x = ids.get(l.cle), y = ids.get(l.dependDeCle);
+    if (x != null && y != null) await deps.lier(userId, x, y).catch(() => false);
   }
   await deps.majPlacement(planId, { placeJusqua: bloque ? jourPlus(bloque, -1) : a, phasePlacee: phaseActive, phaseDepuis });
   return { creees };

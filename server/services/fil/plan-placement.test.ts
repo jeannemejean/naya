@@ -5,7 +5,7 @@ vi.mock("../usage", () => ({ isAiBlocked: vi.fn() }));
 vi.mock("../claude", () => ({ callClaudeWithContext: vi.fn(), CLAUDE_MODELS: { fast: "f", smart: "s" } }));
 vi.mock("../../db", () => ({ db: {} }));
 
-import { occurrences, placerFenetre, tachesDeLaFenetre, jourPlus, etapeEnCours, liensDeLaFenetre } from "./plan-placement";
+import { occurrences, placerFenetre, tachesDeLaFenetre, jourPlus, etapeEnCours, liensDeLaFenetre, declenchementsAFaire } from "./plan-placement";
 import { friseDuPlan } from "../methodes/preparer";
 import type { DepsPlacementPlan } from "./plan-placement-deps";
 
@@ -197,5 +197,49 @@ describe("liensDeLaFenetre", () => {
     expect(id("montage|2026-12-07")).toBeGreaterThan(1);
     expect(d.lier).toHaveBeenCalledWith("u", id("montage|2026-12-07"), 1);
     expect(d.lier).toHaveBeenCalledWith("u", id("montage|2026-12-14"), id("tournage|2026-12-14"));
+  });
+});
+
+describe("declenchementsAFaire", () => {
+  const fait = (id: number, noeud: string, completedAt: string) => ({ id, noeud, titre: `Tâche ${id}`, completedAt });
+
+  it("engagement fait le 7 → proposition ciblée le 10", () => {
+    const t = declenchementsAFaire(frise, [fait(11, "engagement-marques", "2026-12-07")], "2026-12-08");
+    expect(t).toHaveLength(1);
+    expect(t[0]).toMatchObject({
+      cle: "dec|11|propositions-ciblees|3", date: "2026-12-10", noeud: "propositions-ciblees",
+      titre: "Propositions ciblées : suite de « Tâche 11 »", pourquoi: "Déclenché par « Tâche 11 » (J+3).",
+      echeanceDure: null, deplacable: true,
+    });
+  });
+
+  it("proposition faite → relances J+5 et J+12, même si les relances ont un module", () => {
+    const t = declenchementsAFaire(frise, [fait(12, "propositions-ciblees", "2026-12-07")], "2026-12-08");
+    expect(t.map((x) => [x.cle, x.date])).toEqual([["dec|12|relances|5", "2026-12-12"], ["dec|12|relances|12", "2026-12-19"]]);
+  });
+
+  it("date passée → aujourd'hui", () => {
+    const t = declenchementsAFaire(frise, [fait(11, "engagement-marques", "2026-11-20")], "2026-12-08");
+    expect(t[0].date).toBe("2026-12-08");
+  });
+
+  it("cible étape ou sans délai → rien", () => {
+    expect(declenchementsAFaire(frise, [fait(13, "relances", "2026-12-07"), fait(14, "prospection-froid", "2026-12-07")], "2026-12-08")
+      .filter((x) => !x.cle.includes("|relances|"))).toEqual([]);
+    expect(declenchementsAFaire(frise, [fait(13, "relances", "2026-12-07")], "2026-12-08")).toEqual([]);
+  });
+
+  it("placerFenetre : suite créée une fois, décalée d'un jour non travaillé, même fenêtre pleine", async () => {
+    const MAINTENANT = new Date("2026-12-07T08:00:00Z");
+    const d = deps({ refuser: (x) => x.scheduledDate === "2026-12-10" && x.actionData.cle.startsWith("dec|") });
+    await placerFenetre("u", 9, MAINTENANT, d); // fenêtre pleine jusqu'au 20
+    d.creees.push({ title: "Engagement", completed: true, completedAt: "2026-12-07", actionData: { cle: "engagement-marques|2026-12-07", noeud: "engagement-marques" } });
+    d.aujourdhui = () => "2026-12-08";
+    d.ligne.placeJusqua = "2026-12-21";
+    await placerFenetre("u", 9, MAINTENANT, d);
+    await placerFenetre("u", 9, MAINTENANT, d);
+    const suites = d.creees.filter((c) => c.actionData.cle.startsWith("dec|"));
+    expect(suites).toHaveLength(1);
+    expect(suites[0]).toMatchObject({ scheduledDate: "2026-12-11", milestoneId: 100, source: "plan_rebours" });
   });
 });
