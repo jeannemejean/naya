@@ -91,6 +91,9 @@ export function plafondDeLaJournee(prefs: any): number {
 // Vie perso hors plafond de travail (elle occupe ses soirs et week-ends, pas une place de tâche).
 export const compte = (t: Tache) => !t.completed && t.type !== "milestone" && t.source !== "milestone" && t.source !== "vie_perso";
 
+/** « 2026-10-27 » → « mardi 27 octobre » (raisons du journal, lues telles quelles). */
+const jourLong = (j: string) => new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${j}T12:00:00Z`));
+
 /** « Séances photo — Jeanne » → « Séances photo ». */
 const titreRituel = (t?: string | null) => (t ?? "").split(" — ")[0].trim();
 
@@ -262,7 +265,7 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
     if (genrePlan({ source: t.source, critique: t.critique, actionData: t.actionData }) === "critique" && jours.length) {
       const cle = `t:${t.id}`;
       elements.push({ cle, duree: t.estimatedDuration || 45, priorite: 1, jourExact: jours[0] });
-      aEcrire.set(cle, { tache: t, action: "critique_remise", raison: `Critique : le reste du plan en dépend. Je la remets en tête du ${jours[0]}.`, sansReport: true });
+      aEcrire.set(cle, { tache: t, action: "critique_remise", raison: `Critique : le reste du plan en dépend. Je la remets en tête du ${jourLong(jours[0])}.`, sansReport: true });
       critiquesRemises.set(t.id, cle);
       continue;
     }

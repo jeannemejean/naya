@@ -43,7 +43,7 @@ function PlanOuEtapes({ objectifId, repli }: { objectifId: number; repli: React.
 }
 
 /** Un retard ne tient plus d'ici l'échéance : Naya propose de la repousser (Repousser / Garder). */
-function BandeauEcheance({ objectifId, echeance, suggeree }: { objectifId: number; echeance: string; suggeree: string }) {
+export function BandeauEcheance({ objectifId, echeance, suggeree }: { objectifId: number; echeance: string; suggeree: string }) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const { toast } = useToast();

@@ -275,7 +275,7 @@ describe("reprise des tâches du plan", () => {
     expect(t.get(500)!.scheduledDate).toBe(DEMAIN);
     expect(t.get(500)!.learnedAdjustmentCount).toBe(0);
     const l = journal.find((x) => x.taskId === 500);
-    expect(l).toMatchObject({ action: "critique_remise", raison: `Critique : le reste du plan en dépend. Je la remets en tête du ${DEMAIN}.` });
+    expect(l).toMatchObject({ action: "critique_remise", raison: "Critique : le reste du plan en dépend. Je la remets en tête du mardi 27 octobre." });
   });
 
   it("deux matins de suite : même remise, aucune tâche créée", async () => {
