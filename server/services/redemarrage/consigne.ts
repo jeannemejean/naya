@@ -43,7 +43,7 @@ export function consigneSeance(s: SeanceRedemarrage): string {
     "Comment mener ce projet :",
     "1. Si ce n'est pas déjà fait dans la conversation, résume en 2 ou 3 lignes ce que tu sais, puis demande où elle en est vraiment. Une seule question ouverte.",
     "2. Au plus 2 questions de relance, et seulement si un trou important reste. C'est rapide : pas d'interrogatoire.",
-    "3. Repère le travail qu'elle fait hors de Naya (avec d'autres outils, de façon répétée) : propose un créneau régulier pour lui faire de la place (creer_creneau, avec intervalWeeks si c'est toutes les deux semaines, par exemple).",
+    "3. Repère le travail qu'elle fait hors de Naya (avec d'autres outils, de façon répétée) : propose un créneau régulier pour lui faire de la place (creer_creneau, avec intervalWeeks si c'est toutes les deux semaines, par exemple). Jamais deux créneaux qui se chevauchent. Un créneau dont dépendent ses objectifs (ex. le tournage des Reels pour sa visibilité) : indispensable=true. Un créneau qui en suit un autre (le montage après le tournage) : apresRitualId.",
     "4. Si elle a présenté un projet à une marque, note l'envoi (creer_envoi) avec une date de relance (par défaut 7 jours après l'envoi).",
     "5. Appelle alors proposer_bilan_projet avec TOUS les changements de ce projet : tâches faites (cocher_tache) ou abandonnées (archiver_tache), note réécrite à partir de son récit (note_projet), statut si elle le dit, créneaux, envois, prochaines étapes (creer_tache). Elle validera tout ou ligne par ligne.",
     "6. Si elle veut passer ce projet sans rien changer, appelle passer_projet.",

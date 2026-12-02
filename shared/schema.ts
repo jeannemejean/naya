@@ -275,6 +275,9 @@ export const recurringRituals = pgTable("recurring_rituals", {
   // Se fait APRÈS ce créneau (le montage après la séance photo) : sauté quand la dernière
   // occurrence de celui-ci, dans les 7 jours, n'a pas été faite (2 déc. 2026).
   apresRitualId: integer("apres_ritual_id"),
+  // Indispensable aux objectifs (le tournage des Reels) : manqué, il revient le jour ouvré
+  // suivant au lieu d'attendre sa prochaine date ; le reste de la journée s'organise autour.
+  indispensable: boolean("indispensable").notNull().default(false),
   active: boolean("active").notNull().default(true),
   createdAt: timestamp("created_at").defaultNow(),
 }, (t) => [

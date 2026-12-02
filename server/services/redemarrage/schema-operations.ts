@@ -6,6 +6,8 @@ export const SCHEMA_OPERATION = {
     taskId: { type: "integer" }, texte: { type: "string" }, statut: { type: "string", enum: ["active", "paused", "incubating"] },
     titre: { type: "string" }, days: { type: "string", description: "mon,tue,…" }, startTime: { type: "string", description: "HH:MM" },
     durationMinutes: { type: "integer" }, intervalWeeks: { type: "integer", description: "1 = chaque semaine, 2 = une semaine sur deux…" },
+    indispensable: { type: "boolean", description: "creer_creneau : true si ce travail est indispensable à ses objectifs (manqué, il revient dès le lendemain)" },
+    apresRitualId: { type: "integer", description: "creer_creneau : id du créneau existant qu'il suit (le montage après le tournage) ; sauté si celui-ci n'est pas fait" },
     ritualId: { type: "integer" }, marque: { type: "string" }, objet: { type: "string" }, canal: { type: "string" },
     envoyeLe: { type: "string", description: "AAAA-MM-JJ" }, prochaineRelance: { type: "string", description: "AAAA-MM-JJ" },
     contact: { type: "string" }, dureeMinutes: { type: "integer" }, date: { type: "string", description: "AAAA-MM-JJ" },

@@ -197,6 +197,23 @@ describe("repackDay — tâches sans créneau (exigence : rien de « non planifi
   });
 });
 
+describe("repackDay — créneau régulier choisi par l'utilisatrice (2 déc. 2026)", () => {
+  // Un créneau du soir ou qui en chevauche un autre partait au jour suivant, puis la
+  // matérialisation recréait l'occurrence à sa vraie date : doublons sur toute la semaine.
+  it("hors des heures de travail : il reste à son heure, jamais renvoyé à un autre jour", () => {
+    const { moves, overflow } = repackDay([{ id: 5, startMin: 18 * 60, durationMin: 60, anchored: true, rituel: true }], opts);
+    expect(overflow).toEqual([]);
+    expect(moves).toEqual([]);
+  });
+  it("deux créneaux réguliers qui se chevauchent : aucun ne part au jour suivant", () => {
+    const { overflow } = repackDay([
+      { id: 3, startMin: 14 * 60, durationMin: 90, anchored: true, rituel: true },
+      { id: 7, startMin: 14 * 60 + 30, durationMin: 60, anchored: true, rituel: true },
+    ], opts);
+    expect(overflow).toEqual([]);
+  });
+});
+
 describe("repackDay — tâches ancrées (rituels schedulingMode='fixed')", () => {
   // Une tâche ancrée garde IMPÉRATIVEMENT son créneau : le repack ne doit jamais
   // la déplacer (promesse UI « rien ne sera planifié par-dessus »). Les tâches

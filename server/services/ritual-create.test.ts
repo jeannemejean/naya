@@ -13,7 +13,7 @@ describe("validerRituel", () => {
   const base = { title: "Valider les actus", startTime: "09:00", durationMinutes: 15 };
   it("par défaut : lun-ven, chaque semaine", () => {
     expect(validerRituel(base, "2026-11-25")).toEqual({
-      ok: true, donnees: { projectId: null, title: "Valider les actus", days: "mon,tue,wed,thu,fri", startTime: "09:00", durationMinutes: 15, intervalWeeks: 1, anchorDate: "2026-11-25" },
+      ok: true, donnees: { projectId: null, title: "Valider les actus", days: "mon,tue,wed,thu,fri", startTime: "09:00", durationMinutes: 15, intervalWeeks: 1, anchorDate: "2026-11-25", indispensable: false, apresRitualId: null },
     });
   });
   it("toutes les 2 semaines, ancre = aujourd'hui", () => {

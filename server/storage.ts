@@ -4795,6 +4795,7 @@ export class DatabaseStorage implements IStorage {
         durationMin: t.estimatedDuration || 30,
         ...(hasTime ? {} : { unplaced: true as const }),
         ...(hasTime && t.schedulingMode === 'fixed' ? { anchored: true as const } : {}),
+        ...(hasTime && t.schedulingMode === 'fixed' && t.ritualId != null ? { rituel: true as const } : {}),
         // Chef d'orchestre (spec 2026-11-19 §2) : seule une échéance DURE retient une tâche dans
         // une journée pleine ; une échéance souple passe devant par son rang (calculé par jour).
         echeance: (() => {

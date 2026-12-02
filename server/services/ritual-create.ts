@@ -13,11 +13,13 @@ export interface DonneesRituel {
   durationMinutes: number;
   intervalWeeks: number;
   anchorDate: string;
+  indispensable?: boolean;
+  apresRitualId?: number | null;
 }
 
 /** `aujourdhui` (AAAA-MM-JJ) devient l'ancre : on compte les N semaines à partir d'aujourd'hui. */
 export function validerRituel(body: any, aujourdhui: string): { ok: true; donnees: DonneesRituel } | { ok: false; message: string } {
-  const { projectId, title, days, startTime, durationMinutes, intervalWeeks } = body ?? {};
+  const { projectId, title, days, startTime, durationMinutes, intervalWeeks, indispensable, apresRitualId } = body ?? {};
   if (typeof title !== "string" || !title.trim()) return { ok: false, message: "title requis" };
   if (typeof startTime !== "string" || !isValidTimeOfDay(startTime)) return { ok: false, message: "startTime requis (HH:MM)" };
   const duration = Number(durationMinutes);
@@ -38,6 +40,8 @@ export function validerRituel(body: any, aujourdhui: string): { ok: true; donnee
       durationMinutes: duration,
       intervalWeeks: n,
       anchorDate: aujourdhui,
+      indispensable: indispensable === true,
+      apresRitualId: Number.isInteger(Number(apresRitualId)) && apresRitualId != null ? Number(apresRitualId) : null,
     },
   };
 }

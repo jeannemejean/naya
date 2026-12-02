@@ -407,6 +407,13 @@
       "when": 1796199376002,
       "tag": "0057_fancy_magma",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1796200209208,
+      "tag": "0058_living_electro",
+      "breakpoints": true
     }
   ]
 }

@@ -112,3 +112,22 @@ export function estRituelDeCreation(titre: string): boolean {
   const mots = titre.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().split(/[^a-z0-9]+/);
   return mots.some((m) => MOTS_CREATION.has(m));
 }
+
+/**
+ * Le premier créneau existant qui partage un jour avec `nouveau` et dont la plage recouvre la
+ * sienne, ou null. Jamais deux créneaux réguliers qui se chevauchent (2 déc. 2026).
+ */
+export function creneauQuiChevauche<T extends { days: string; startTime: string; durationMinutes: number }>(
+  nouveau: { days: string; startTime: string; durationMinutes: number },
+  existants: T[],
+): T | null {
+  const jours = (d: string) => new Set(d.toLowerCase().split(",").map((x) => x.trim()).filter(Boolean));
+  const min = (h: string) => { const [a, b] = h.split(":").map(Number); return a * 60 + (b || 0); };
+  const j = jours(nouveau.days);
+  const debut = min(nouveau.startTime), fin = debut + nouveau.durationMinutes;
+  return existants.find((e) => {
+    if (!Array.from(jours(e.days)).some((x) => j.has(x))) return false;
+    const d = min(e.startTime);
+    return debut < d + e.durationMinutes && fin > d;
+  }) ?? null;
+}

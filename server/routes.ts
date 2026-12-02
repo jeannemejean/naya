@@ -2984,6 +2984,10 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
         const project = await storage.getProject(v.donnees.projectId, userId);
         if (!project) return res.status(404).json({ message: "Projet introuvable" });
       }
+      // Jamais deux créneaux réguliers qui se chevauchent (2 déc. 2026).
+      const { creneauQuiChevauche } = await import("./services/rituals");
+      const gene = creneauQuiChevauche(v.donnees, await storage.getActiveRituals(userId));
+      if (gene) return res.status(409).json({ message: `Ce créneau chevauche « ${gene.title} » (${gene.startTime}).` });
       const { ritual, materialized } = await creerRituelEtMaterialiser(userId, v.donnees, aujourdhui);
       res.json({ ritual, materialized });
     } catch (error) {

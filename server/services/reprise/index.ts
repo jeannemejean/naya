@@ -35,7 +35,7 @@ export interface DepsReprise extends PlacementDeps {
   getContentById(id: number, userId: string): Promise<any>;
   fixOverlappingTasks(userId: string, fromDate: string): Promise<unknown>;
   /** Créneaux réguliers : qui suit qui (le montage après la séance). Absent : aucun lien. */
-  getActiveRituals?(userId: string): Promise<Array<{ id: number; apresRitualId?: number | null }>>;
+  getActiveRituals?(userId: string): Promise<Array<{ id: number; apresRitualId?: number | null; indispensable?: boolean | null }>>;
   ajouterReprises(lignes: InsertRepriseTache[]): Promise<void>;
   /** Noms des projets et intitulés des objectifs, pour le prompt. */
   libelles(userId: string): Promise<{ projets: Map<number, string>; objectifs: Map<number, string> }>;
@@ -186,11 +186,43 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
   const semaines = new Set<string>();
 
   const rituelsManques: Array<{ ritualId: number; jour: string; titre: string }> = [];
+  const rituelsRemis: Array<{ ritualId: number; jour: string; nouveauJour: string }> = [];
+  const rituels = new Map((deps.getActiveRituals ? await deps.getActiveRituals(userId).catch(() => []) : []).map((r) => [r.id, r]));
+  // Plages fixes (créneaux) par jour : un créneau remis ne se pose jamais par-dessus.
+  const fixesDuJour = (j: string, ignorer: (x: Tache) => boolean = () => false) => (aVenir as Tache[])
+    .filter((x) => x.scheduledDate === j && !ignorer(x) && !x.archivedAt && !x.completed && x.schedulingMode === "fixed" && x.scheduledTime)
+    .map((x) => [hhmmToMin(x.scheduledTime!), hhmmToMin(x.scheduledTime!) + (x.estimatedDuration || 30)] as [number, number]);
+  /** Remet un créneau fixe à `jour`, à son heure ou juste après les créneaux qu'il chevaucherait. */
+  const remettre = async (t: Tache, jour: string, raison: string, ignorer?: (x: Tache) => boolean) => {
+    const duree = t.estimatedDuration || 30;
+    let debut = t.scheduledTime ? hhmmToMin(t.scheduledTime) : hhmmToMin(prefs?.workDayStart || "09:00");
+    for (let i = 0; i < 20; i++) {
+      const gene = fixesDuJour(jour, ignorer).find(([d, f]) => debut < f && debut + duree > d);
+      if (!gene) break;
+      debut = gene[1];
+    }
+    const patch = { scheduledDate: jour, scheduledTime: minToHHMM(debut), scheduledEndTime: minToHHMM(debut + duree) };
+    await deps.updateTask(t.id, patch);
+    noter(t, "replacer", raison, { ...etat(t), ...patch });
+    Object.assign(t, patch);
+    grille.occuper(jour, patch.scheduledTime, duree);
+    bilan.replacees++;
+  };
+  const jourOuvreApres = (j: string) => jours.find((x) => x > j) ?? plusJours(j, 1);
   for (const t of [...enRetard, ...perimees]) {
     if (dejaTraitees.has(t.id)) continue;
     const c = classer(t);
     if (c.genre === "ignorer") continue;
     if (idsPerimees.has(t.id) && c.genre !== "libre") continue;
+    if (c.genre === "rituel" && t.ritualId != null && rituels.get(t.ritualId)?.indispensable && jours.length) {
+      const avant = t.scheduledDate!;
+      // Ce qui le suit (le montage) sera décalé après lui : il ne le gêne pas.
+      const rid = t.ritualId;
+      await remettre(t, jours[0], `Indispensable à tes objectifs : je le remets au ${jours[0]}, le reste de la journée s'organise autour.`,
+        (x) => x.ritualId != null && rituels.get(x.ritualId)?.apresRitualId === rid);
+      rituelsRemis.push({ ritualId: t.ritualId, jour: avant, nouveauJour: jours[0] });
+      continue;
+    }
     if (c.genre === "rituel") {
       await archiver(t, "Rituel manqué : il revient à sa prochaine date.");
       if (t.ritualId != null && t.scheduledDate) rituelsManques.push({ ritualId: t.ritualId, jour: t.scheduledDate, titre: titreRituel(t.title) });
@@ -219,10 +251,13 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
 
   // ── 1 bis. Pas de montage sans séance : un créneau qui SUIT un créneau manqué (dans les 7 jours)
   //          s'archive aussi ; il revient avec la prochaine occurrence de celui-ci (2 déc. 2026). ──
-  if (rituelsManques.length && deps.getActiveRituals) {
-    const suit = new Map((await deps.getActiveRituals(userId).catch(() => [])).map((r) => [r.id, r.apresRitualId ?? null]));
+  if (rituelsManques.length || rituelsRemis.length) {
+    const suit = new Map(Array.from(rituels.values()).map((r) => [r.id, r.apresRitualId ?? null]));
     for (const t of aVenir as Tache[]) {
       if (t.completed || t.archivedAt || t.ritualId == null || !t.scheduledDate) continue;
+      // Il suit un créneau indispensable remis plus tard : il passe après lui.
+      const r = rituelsRemis.find((x) => x.ritualId === suit.get(t.ritualId!) && t.scheduledDate! > x.jour && t.scheduledDate! <= x.nouveauJour);
+      if (r) { await remettre(t, jourOuvreApres(r.nouveauJour), "Il suit un créneau remis à plus tard : il passe après lui."); continue; }
       const m = rituelsManques.find((x) => x.ritualId === suit.get(t.ritualId!) && t.scheduledDate! > x.jour && t.scheduledDate! <= plusJours(x.jour, 7));
       if (m) { t.archivedAt = new Date(); await archiver(t, `« ${m.titre} » n'a pas été fait : ce créneau qui le suit revient avec lui.`); }
     }

@@ -39,6 +39,12 @@ export interface RepackTask {
    */
   anchored?: boolean;
   /**
+   * Occurrence d'un créneau régulier choisi par l'utilisatrice (`ritualId`) : ancrée ET jamais
+   * envoyée au jour suivant, même le soir ou en chevauchant un autre créneau (2 déc. 2026 : les
+   * renvois créaient des doublons, l'occurrence étant recréée à sa vraie date).
+   */
+  rituel?: boolean;
+  /**
    * Tâches du même jour qui doivent passer AVANT celle-ci (ex. l'étape précédente d'un
    * post, ou la préparation d'un post publié plus tôt). Un id absent du jour est ignoré.
    */
@@ -139,7 +145,7 @@ export function repackDay(tasks: RepackTask[], opts: RepackOptions): RepackResul
   for (const anchor of anchoredSorted) {
     const end = anchor.startMin + anchor.durationMin;
     const overlapsReserved = reservedBlocks.some((b) => anchor.startMin < b.end && end > b.start);
-    if (end > opts.dayEndMin || overlapsReserved) {
+    if (!anchor.rituel && (end > opts.dayEndMin || overlapsReserved)) {
       overflow.push(anchor.id);
       continue;
     }

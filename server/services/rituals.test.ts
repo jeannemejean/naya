@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ritualOccursOn, buildRitualTask, isValidTimeOfDay, areValidDays } from "./rituals";
+import { ritualOccursOn, buildRitualTask, isValidTimeOfDay, areValidDays, creneauQuiChevauche } from "./rituals";
 import type { RecurringRitual } from "@shared/schema";
 
 const RITUAL = {
@@ -11,6 +11,17 @@ const RITUAL = {
   active: true,
   createdAt: null,
 } as unknown as RecurringRitual;
+
+describe("creneauQuiChevauche (2 déc. 2026 : tournage 14 h–15 h 30 et séance photo 14 h 30)", () => {
+  const tournage = { id: 3, title: "Tournage Reels", days: "tue,thu", startTime: "14:00", durationMinutes: 90 };
+  it("même jour, plages qui se recouvrent : le créneau existant est rendu", () => {
+    expect(creneauQuiChevauche({ days: "tue", startTime: "14:30", durationMinutes: 60 }, [tournage])?.id).toBe(3);
+  });
+  it("bout à bout, ou un autre jour : aucun chevauchement", () => {
+    expect(creneauQuiChevauche({ days: "tue", startTime: "15:30", durationMinutes: 60 }, [tournage])).toBeNull();
+    expect(creneauQuiChevauche({ days: "wed", startTime: "14:30", durationMinutes: 60 }, [tournage])).toBeNull();
+  });
+});
 
 describe("ritualOccursOn", () => {
   it("reconnaît un jour concerné", () => {

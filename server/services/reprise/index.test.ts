@@ -84,6 +84,35 @@ describe("reprendreTaches", () => {
     expect(journal.find((l) => l.taskId === 1092)?.raison).toMatch(/Séances photo/);
   });
 
+  it("créneau indispensable manqué : il revient le lendemain à son heure, celui qui le suit est décalé après lui", async () => {
+    const { deps, t, journal } = base([
+      { id: 1070, title: "Tournage Reels — Jeanne", ritualId: 3, scheduledDate: AUJ, scheduledTime: "14:00", estimatedDuration: 90, schedulingMode: "fixed" },
+      { id: 1071, title: "Montage Reels — Jeanne", ritualId: 11, scheduledDate: DEMAIN, scheduledTime: "14:00", estimatedDuration: 60, schedulingMode: "fixed" },
+      { id: 1072, title: "Fixe du lendemain", ritualId: 12, scheduledDate: DEMAIN, scheduledTime: "09:00", estimatedDuration: 60, schedulingMode: "fixed" },
+    ]);
+    deps.getActiveRituals = async () => [{ id: 3, indispensable: true }, { id: 11, apresRitualId: 3 }, { id: 12 }];
+
+    await reprendreTaches(deps, opts);
+
+    expect(t.get(1070)).toMatchObject({ archivedAt: null, scheduledDate: DEMAIN, scheduledTime: "14:00", scheduledEndTime: "15:30" });
+    expect(t.get(1071)).toMatchObject({ archivedAt: null, scheduledDate: "2026-10-28", scheduledTime: "14:00" });
+    expect(journal.find((l) => l.taskId === 1070)?.raison).toMatch(/indispensable/i);
+  });
+
+  it("créneau indispensable manqué : jamais par-dessus un autre créneau du lendemain", async () => {
+    const { deps, t } = base([
+      { id: 1070, title: "Tournage Reels — Jeanne", ritualId: 3, scheduledDate: AUJ, scheduledTime: "14:00", estimatedDuration: 90, schedulingMode: "fixed" },
+      { id: 1088, title: "Séances photo — Jeanne", ritualId: 8, scheduledDate: DEMAIN, scheduledTime: "14:30", estimatedDuration: 60, schedulingMode: "fixed" },
+    ]);
+    deps.getActiveRituals = async () => [{ id: 3, indispensable: true }, { id: 8 }];
+
+    await reprendreTaches(deps, opts);
+
+    const x = t.get(1070)!;
+    expect(x.scheduledDate).toBe(DEMAIN);
+    expect(x.scheduledTime >= "15:30" || x.scheduledEndTime <= "14:30").toBe(true);
+  });
+
   it("un rituel manqué et l'étape d'un post déjà parti s'archivent ; « Publier » va le jour du post", async () => {
     const { deps, t } = base([
       { id: 1, title: "Revue du lundi", ritualId: 7, scheduledDate: AUJ },

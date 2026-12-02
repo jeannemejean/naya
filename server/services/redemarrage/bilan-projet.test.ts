@@ -2,7 +2,7 @@
 // journal annulable. Aucune base : stockage, dépôt et écritures sont simulés.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const s = vi.hoisted(() => ({ getTask: vi.fn(), getProject: vi.fn(), updateProject: vi.fn(), updateTask: vi.fn() }));
+const s = vi.hoisted(() => ({ getTask: vi.fn(), getProject: vi.fn(), updateProject: vi.fn(), updateTask: vi.fn(), getActiveRituals: vi.fn() }));
 const t = vi.hoisted(() => ({ creerTache: vi.fn(), modifierTache: vi.fn() }));
 const rc = vi.hoisted(() => ({ creerRituelEtMaterialiser: vi.fn(), validerRituel: vi.fn(), dateLocale: (d: Date) => d.toISOString().slice(0, 10) }));
 const rs = vi.hoisted(() => ({ lireRituel: vi.fn(), retirerRituel: vi.fn(), majRituel: vi.fn() }));
@@ -46,12 +46,24 @@ beforeEach(() => {
   s.getTask.mockImplementation(async (id: number) => (id === 10 ? tache() : undefined));
   s.getProject.mockImplementation(async (id: number, userId: string) => (id === 4 && userId === "u1" ? { ...projet } : undefined));
   s.updateProject.mockResolvedValue({ ...projet });
+  s.getActiveRituals.mockResolvedValue([]);
   t.modifierTache.mockImplementation(async (_u: string, id: number, patch: any) => ({ ok: true, avant: tache(), tache: tache({ id, ...patch, completedAt: patch.completed ? MAINTENANT : null }) }));
   rc.validerRituel.mockImplementation((b: any, jour: string) => ({ ok: true, donnees: { projectId: b.projectId, title: b.title, days: b.days, startTime: b.startTime, durationMinutes: b.durationMinutes, intervalWeeks: b.intervalWeeks ?? 1, anchorDate: jour } }));
   rc.creerRituelEtMaterialiser.mockResolvedValue({ ritual: { id: 8, title: "Valider les actus", active: true }, materialized: 5 });
 });
 
 describe("appliquer_bilan_projet", () => {
+  it("jamais deux créneaux qui se chevauchent : refusé, avec le créneau en cause", async () => {
+    s.getActiveRituals.mockResolvedValue([{ id: 3, title: "Tournage Reels — Jeanne", days: "tue", startTime: "14:00", durationMinutes: 90, active: true }]);
+    const p: any = await proposer({ projectId: 4, operations: [{ type: "creer_creneau", titre: "Séances photo", days: "tue", startTime: "14:30", durationMinutes: 60, intervalWeeks: 1 }] });
+    expect(JSON.stringify(p)).toMatch(/chevauche.*Tournage Reels/);
+    const q: any = await proposer({ projectId: 4, operations: [
+      { type: "creer_creneau", titre: "A", days: "mon", startTime: "10:00", durationMinutes: 60, intervalWeeks: 1 },
+      { type: "creer_creneau", titre: "B", days: "mon", startTime: "10:30", durationMinutes: 30, intervalWeeks: 1 },
+    ] });
+    expect(JSON.stringify(q)).toMatch(/chevauche.*« A »/);
+  });
+
   it("aperçu : un changement par opération, sélectionnable, valable 7 jours", async () => {
     const p: any = await proposer({ projectId: 4, operations: ops });
     expect(p.changements).toHaveLength(3);

@@ -8,6 +8,7 @@ import { outilAValider, type BilanExecution, type Empreinte } from "../agent/pro
 import { depot, type LigneJournal } from "../agent/depot";
 import { creerTache, modifierTache } from "../taches/ecrire-tache";
 import { creerRituelEtMaterialiser, validerRituel, dateLocale } from "../ritual-create";
+import { creneauQuiChevauche } from "../rituals";
 import { lireRituel, retirerRituel } from "../ritual-store";
 import { creerEnvoi } from "../envois/store";
 import { formatRythmeServeur } from "./format";
@@ -18,7 +19,7 @@ export type OperationBilan =
   | { type: "archiver_tache"; taskId: number }
   | { type: "note_projet"; texte: string }
   | { type: "statut_projet"; statut: "active" | "paused" | "incubating" }
-  | { type: "creer_creneau"; titre: string; days: string; startTime: string; durationMinutes: number; intervalWeeks: number }
+  | { type: "creer_creneau"; titre: string; days: string; startTime: string; durationMinutes: number; intervalWeeks: number; indispensable?: boolean; apresRitualId?: number | null }
   | { type: "arreter_creneau"; ritualId: number }
   | { type: "creer_envoi"; marque: string; objet: string; canal?: string; envoyeLe: string; prochaineRelance?: string; contact?: string }
   | { type: "creer_tache"; titre: string; dureeMinutes?: number; date?: string };
@@ -60,6 +61,7 @@ export const appliquerBilanProjet = outilAValider<ArgsBilanProjet>({
     if (!ops.length) return erreur("aucune_operation");
     if (ops.length > OPERATIONS_MAX) return erreur(`${OPERATIONS_MAX} changements au plus`);
     const changements: Changement[] = [];
+    let creneauxConnus: Array<{ title: string; days: string; startTime: string; durationMinutes: number }> | undefined;
     const empreinte: Empreinte = [];
     let entreeProjet: Empreinte[number] | null = null;
     const surveillerProjet = (i: number) => {
@@ -93,8 +95,13 @@ export const appliquerBilanProjet = outilAValider<ArgsBilanProjet>({
           break;
         }
         case "creer_creneau": {
-          const v = validerRituel({ title: op.titre, days: op.days, startTime: op.startTime, durationMinutes: op.durationMinutes, intervalWeeks: op.intervalWeeks, projectId: projet.id }, dateLocale(ctx.maintenant, ctx.fuseau));
+          const v = validerRituel({ title: op.titre, days: op.days, startTime: op.startTime, durationMinutes: op.durationMinutes, intervalWeeks: op.intervalWeeks, projectId: projet.id, indispensable: op.indispensable, apresRitualId: op.apresRitualId }, dateLocale(ctx.maintenant, ctx.fuseau));
           if (!v.ok) return erreur(`creneau_invalide: ${v.message}`);
+          // Jamais deux créneaux qui se chevauchent, ni avec l'existant ni dans la même proposition.
+          creneauxConnus ??= ((await storage.getActiveRituals(ctx.userId).catch(() => [])) as any[]).map((r) => ({ ...r }));
+          const gene = creneauQuiChevauche(v.donnees, creneauxConnus!);
+          if (gene) return erreur(`creneau_chevauche: « ${v.donnees.title} » (${v.donnees.days}, ${v.donnees.startTime}) chevauche « ${gene.title} » (${gene.days}, ${gene.startTime}, ${gene.durationMinutes} min). Propose une autre heure, sans chevauchement.`);
+          creneauxConnus!.push({ title: v.donnees.title, days: v.donnees.days, startTime: v.donnees.startTime, durationMinutes: v.donnees.durationMinutes });
           changements.push({ libelle: `Créneau régulier « ${v.donnees.title} »`, avant: null, apres: `${formatRythmeServeur(v.donnees.days, v.donnees.intervalWeeks)}, ${v.donnees.startTime}, ${v.donnees.durationMinutes} min` });
           break;
         }
@@ -165,7 +172,7 @@ export const appliquerBilanProjet = outilAValider<ArgsBilanProjet>({
             break;
           }
           case "creer_creneau": {
-            const v = validerRituel({ title: op.titre, days: op.days, startTime: op.startTime, durationMinutes: op.durationMinutes, intervalWeeks: op.intervalWeeks, projectId: projet.id }, dateLocale(ctx.maintenant, ctx.fuseau));
+            const v = validerRituel({ title: op.titre, days: op.days, startTime: op.startTime, durationMinutes: op.durationMinutes, intervalWeeks: op.intervalWeeks, projectId: projet.id, indispensable: op.indispensable, apresRitualId: op.apresRitualId }, dateLocale(ctx.maintenant, ctx.fuseau));
             if (!v.ok) { bilan.echecs.push(`Créneau « ${op.titre} » : ${v.message}`); break; }
             const { ritual } = await creerRituelEtMaterialiser(ctx.userId, v.donnees, ctx.maintenant, ctx.fuseau);
             lignes.push({ table: "recurring_rituals", id: ritual.id, avant: null, apres: { active: true, title: ritual.title } });
