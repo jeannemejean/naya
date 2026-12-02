@@ -1,5 +1,5 @@
 {
-  "id": "9b23f5ff-3108-4d5a-8b77-05e58b0eac8c",
+  "id": "2309d5fd-cd5e-499f-8fad-becfc140a003",
   "prevId": "b17960e7-0ac8-4add-b4e7-434f7bc1a391",
   "version": "7",
   "dialect": "postgresql",
@@ -7317,6 +7317,18 @@
         },
         "place_jusqua": {
           "name": "place_jusqua",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "phase_placee": {
+          "name": "phase_placee",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "phase_depuis": {
+          "name": "phase_depuis",
           "type": "date",
           "primaryKey": false,
           "notNull": false

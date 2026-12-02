@@ -1485,6 +1485,10 @@ export const plansObjectif = pgTable("plans_objectif", {
   aujourdhui: date("aujourdhui").notNull(),
   jalons: jsonb("jalons").notNull().default([]),
   placeJusqua: date("place_jusqua"),
+  // Phase active au dernier placement, et jour où elle l'est devenue : un changement de phase
+  // fait repartir la fenêtre d'aujourd'hui (les clés d'occurrence empêchent tout doublon).
+  phasePlacee: integer("phase_placee"),
+  phaseDepuis: date("phase_depuis"),
   statut: text("statut").notNull().default("valide"), // valide | remplace
   createdAt: timestamp("created_at").defaultNow(),
 }, (t) => [index("plans_objectif_user_goal_idx").on(t.userId, t.goalId)]);

@@ -13,6 +13,8 @@ CREATE TABLE "plans_objectif" (
 	"aujourdhui" date NOT NULL,
 	"jalons" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"place_jusqua" date,
+	"phase_placee" integer,
+	"phase_depuis" date,
 	"statut" text DEFAULT 'valide' NOT NULL,
 	"created_at" timestamp DEFAULT now()
 );

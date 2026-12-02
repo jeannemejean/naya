@@ -310,8 +310,9 @@ describe("plan à rebours", () => {
     const r = await appel("POST", "/api/fil/propositions/7/ajuster-plan", { echeance: "2027-04-30", reglages: [{ id: "presse", actif: false }, { id: "x" }] });
     expect(r.status).toBe(200);
     expect(h.proposerHorsConversation).toHaveBeenCalledWith("u1", "proposer_plan", {
-      objectifId: 1, plan: { ...PLAN, echeance: "2027-04-30", echeanceProposee: false, reglages: [{ id: "presse", actif: false }] },
+      objectifId: 1, plan: { ...PLAN, echeance: "2027-04-30", echeanceProposee: false, reglages: [{ id: "presse", actif: false }], aujourdhui: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) },
     }, expect.any(Date));
+    expect(h.proposerHorsConversation.mock.calls[0][2].plan.aujourdhui).not.toBe("2026-12-07"); // réancré sur aujourd'hui
     expect(h.annulerProposition).toHaveBeenCalledWith("u1", 7);
   });
 

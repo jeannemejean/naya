@@ -13,7 +13,7 @@ export interface DepsPlacementPlan {
   projetDe: (userId: string, goalId: number) => Promise<number | null>;
   clesPlacees: (userId: string, planId: number) => Promise<Set<string>>;
   creer: (userId: string, donnees: Record<string, unknown>) => Promise<{ ok: true; tache: Task } | Refus>;
-  majPlaceJusqua: (planId: number, jour: string) => Promise<void>;
+  majPlacement: (planId: number, m: { placeJusqua: string; phasePlacee: number; phaseDepuis: string }) => Promise<void>;
   aujourdhui: (maintenant: Date) => string;
 }
 
@@ -42,8 +42,8 @@ export const depsPlacementPlan: DepsPlacementPlan = {
     return new Set(l.map((t) => t.actionData as any).filter((a) => a?.planId === planId && typeof a?.cle === "string").map((a) => a.cle));
   },
   creer: (userId, donnees) => creerTache(userId, donnees),
-  async majPlaceJusqua(planId, jour) {
-    await db.update(plansObjectif).set({ placeJusqua: jour }).where(eq(plansObjectif.id, planId));
+  async majPlacement(planId, m) {
+    await db.update(plansObjectif).set(m).where(eq(plansObjectif.id, planId));
   },
   aujourdhui: (maintenant) => aujourdhuiParis(maintenant),
 };

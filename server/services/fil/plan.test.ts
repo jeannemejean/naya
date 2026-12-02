@@ -134,3 +134,13 @@ describe("proposerPlanPour et bascule", () => {
     expect([...table.lignes.values()][0].outil).toBe("proposer_plan");
   });
 });
+
+describe("ancrage au jour de validation", () => {
+  it("un plan préparé il y a 6 jours est daté à partir du jour où il est validé", async () => {
+    const valide = new Date("2026-12-13T09:00:00Z");
+    await executerPlan({ ...ctx, maintenant: valide }, { objectifId: 1, plan: PLAN as any });
+    expect(deps.insererPlan.mock.calls[0][0].plan.aujourdhui).toBe("2026-12-13");
+    const frise = friseDuPlan({ ...PLAN, aujourdhui: "2026-12-13" } as any);
+    expect(deps.majEtape).toHaveBeenCalledWith(200, { targetDate: frise.phases[0].fin, critique: true });
+  });
+});

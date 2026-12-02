@@ -161,6 +161,7 @@ export function registerFilRoutes(app: Express): void {
       const args = ancienne.arguments as { objectifId: number; plan: PlanPrepare };
       const plan: PlanPrepare = {
         ...args.plan,
+        aujourdhui: aujourdhuiParis(new Date()),
         ...(echeance ? { echeance, echeanceProposee: false } : {}),
         ...(reglages ? { reglages } : {}),
       };

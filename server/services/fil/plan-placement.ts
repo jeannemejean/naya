@@ -17,12 +17,14 @@ export const jourPlus = (j: string, n: number) => new Date(Date.parse(j + "T00:0
 export type TachePrevue = {
   titre: string; date: string; milestoneId: number; critique: boolean;
   echeanceDure: string | null; noeud: string; cle: string; pourquoi: string;
+  /** Un jour non travaillé reporte l'occurrence au jour suivant, sauf pour un rythme quotidien. */
+  deplacable: boolean;
 };
 
 /** PURE. Dates d'occurrence d'un levier dans [de, a] (aucune s'il a un module ou pas de cadence). */
-export function occurrences(l: LevierFrise, phases: PhaseFrise[], de: string, a: string): string[] {
+export function occurrences(l: LevierFrise, phases: PhaseFrise[], de: string, a: string, ancre?: string): string[] {
   if (l.module || !l.cadence || l.cadence.min <= 0) return [];
-  const depart = phases.find((p) => p.numero === l.phaseDebut)?.debut ?? phases[0]?.debut;
+  const depart = ancre ?? phases.find((p) => p.numero === l.phaseDebut)?.debut ?? phases[0]?.debut;
   if (!depart) return [];
   const pas = PERIODE[l.cadence.par] / l.cadence.min;
   const dates: string[] = [];
@@ -34,35 +36,46 @@ export function occurrences(l: LevierFrise, phases: PhaseFrise[], de: string, a:
   return dates;
 }
 
-/** PURE. Les tâches de la fenêtre [de, a] pour la phase active. */
+/** Début réel d'un levier : sa phase prévue, ou plus tôt si cette phase est devenue active en avance. */
+function ancreDuLevier(l: LevierFrise, frise: Frise, phaseActive: number, phaseDepuis: string | null): string | undefined {
+  const prevu = frise.phases.find((p) => p.numero === l.phaseDebut)?.debut;
+  if (l.phaseDebut === phaseActive && phaseDepuis && prevu && phaseDepuis < prevu) return phaseDepuis;
+  return prevu;
+}
+
+/**
+ * PURE. Les tâches de la fenêtre [de, a] pour la phase active. Les étapes de la phase active se
+ * font maintenant, quelle que soit la date prévue (en avance comme en retard) ; leur échéance
+ * dure n'est jamais dans le passé.
+ */
 export function tachesDeLaFenetre(
   frise: Frise, jalons: { phase: number; milestoneId: number }[], phaseActive: number, de: string, a: string,
+  phaseDepuis: string | null = null,
 ): TachePrevue[] {
   const phase = frise.phases.find((p) => p.numero === phaseActive);
   const milestoneId = jalons.find((j) => j.phase === phaseActive)?.milestoneId;
-  if (!phase || milestoneId == null) return [];
+  if (!phase || milestoneId == null || de > a) return [];
   const prevues: TachePrevue[] = [];
-  const dateEtape = phase.debut > de ? phase.debut : de;
-  if (dateEtape <= a && dateEtape <= phase.fin) {
-    for (const e of phase.etapes) {
-      prevues.push({
-        titre: e.titre, date: dateEtape, milestoneId, critique: e.critique,
-        echeanceDure: e.critique ? phase.fin : null, noeud: e.id, cle: `${e.id}|etape`,
-        pourquoi: e.critique ? "Critique : tout le reste du plan en dépend." : `Étape du plan : ${e.titre}`,
-      });
-    }
+  for (const e of phase.etapes) {
+    prevues.push({
+      titre: e.titre, date: de, milestoneId, critique: e.critique,
+      echeanceDure: e.critique ? (phase.fin > de ? phase.fin : de) : null, noeud: e.id, cle: `${e.id}|etape`,
+      pourquoi: e.critique ? "Critique : tout le reste du plan en dépend." : `Étape du plan : ${e.titre}`,
+      deplacable: true,
+    });
   }
   for (const l of phase.leviers) {
-    const dates = occurrences(l, frise.phases, de, a);
+    const ancre = ancreDuLevier(l, frise, phaseActive, phaseDepuis) ?? phase.debut;
+    const dates = occurrences(l, frise.phases, de, a, ancre);
     const n = l.cadence?.min ?? 1;
-    const depart = frise.phases.find((p) => p.numero === l.phaseDebut)?.debut ?? phase.debut;
     const pas = l.cadence ? PERIODE[l.cadence.par] / n : 1;
     for (const d of dates) {
-      const k = Math.round((Date.parse(d + "T00:00:00Z") - Date.parse(depart + "T00:00:00Z")) / JOUR / pas);
+      const k = Math.floor((Date.parse(d + "T00:00:00Z") - Date.parse(ancre + "T00:00:00Z")) / JOUR / pas + 1e-9);
       prevues.push({
         titre: n === 1 ? l.nom : `${l.nom} (${(k % n) + 1}/${n})`, date: d, milestoneId,
         critique: l.critique, echeanceDure: null, noeud: l.id, cle: `${l.id}|${d}`,
         pourquoi: l.critique ? `Critique : « ${l.nom} » bloque d'autres leviers.` : `Levier du plan : ${l.nom}`,
+        deplacable: l.cadence?.par !== "jour",
       });
     }
   }
@@ -86,12 +99,16 @@ export async function placerFenetre(
   if (!ligne || ligne.statut !== "valide") return { creees: 0 };
   const aujourdhui = deps.aujourdhui(maintenant);
   const a = jourPlus(aujourdhui, FENETRE_JOURS - 1);
-  const de = ligne.placeJusqua && jourPlus(String(ligne.placeJusqua), 1) > aujourdhui ? jourPlus(String(ligne.placeJusqua), 1) : aujourdhui;
-  if (de > a) return { creees: 0 };
   const jalons = (ligne.jalons as { phase: number; milestoneId: number }[]) ?? [];
   const active = await deps.etapeActive(userId, ligne.goalId);
   const phaseActive = jalons.find((j) => j.milestoneId === active?.id)?.phase;
   if (phaseActive == null) return { creees: 0 };
+  // Nouvelle phase active (ou premier placement) : la fenêtre repart d'aujourd'hui.
+  const changement = ligne.phasePlacee !== phaseActive;
+  const phaseDepuis = changement ? aujourdhui : (ligne.phaseDepuis ? String(ligne.phaseDepuis) : aujourdhui);
+  const suite = ligne.placeJusqua ? jourPlus(String(ligne.placeJusqua), 1) : aujourdhui;
+  const de = changement || suite < aujourdhui ? aujourdhui : suite;
+  if (de > a) return { creees: 0 };
   const projectId = await deps.projetDe(userId, ligne.goalId);
   if (projectId == null) return { creees: 0 };
 
@@ -99,7 +116,7 @@ export async function placerFenetre(
   const deja = await deps.clesPlacees(userId, planId);
   let creees = 0;
   let bloque: string | null = null;
-  for (const t of tachesDeLaFenetre(frise, jalons, phaseActive, de, a)) {
+  for (const t of tachesDeLaFenetre(frise, jalons, phaseActive, de, a, phaseDepuis)) {
     if (deja.has(t.cle)) continue;
     let date = t.date;
     for (;;) {
@@ -109,13 +126,14 @@ export async function placerFenetre(
         actionData: { planId, noeud: t.noeud, cle: t.cle, ...(t.echeanceDure ? { echeanceDure: t.echeanceDure } : {}) },
       });
       if (r.ok) { creees++; deja.add(t.cle); break; }
+      if (estJourNonTravaille(r) && !t.deplacable) break; // rythme quotidien : ce jour-là n'en a pas
       if (estJourNonTravaille(r) && jourPlus(date, 1) <= a) { date = jourPlus(date, 1); continue; }
       if (estJourNonTravaille(r)) { if (!bloque || t.date < bloque) bloque = t.date; }
       else console.warn(`[fil/plan] tâche « ${t.titre} » refusée : ${r.message ?? r.status}`);
       break;
     }
   }
-  await deps.majPlaceJusqua(planId, bloque ? jourPlus(bloque, -1) : a);
+  await deps.majPlacement(planId, { placeJusqua: bloque ? jourPlus(bloque, -1) : a, phasePlacee: phaseActive, phaseDepuis });
   return { creees };
 }
 

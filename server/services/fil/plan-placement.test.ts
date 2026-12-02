@@ -42,14 +42,14 @@ describe("tachesDeLaFenetre", () => {
   });
 });
 
-function deps(o: { placeJusqua?: string | null; refuser?: (d: any) => boolean } = {}) {
+function deps(o: { placeJusqua?: string | null; refuser?: (d: any) => boolean; active?: () => number } = {}) {
   const creees: any[] = [];
   const ligne: any = { id: 9, userId: "u", goalId: 1, statut: "valide", jalons, placeJusqua: o.placeJusqua ?? null, ...PLAN };
   const d: DepsPlacementPlan & { creees: any[]; ligne: any } = {
     creees, ligne,
     lirePlan: async () => ligne,
     plansValides: async () => [9],
-    etapeActive: async () => ({ id: 100 }),
+    etapeActive: async () => ({ id: o.active ? o.active() : 100 }),
     projetDe: async () => 15,
     clesPlacees: async () => new Set(creees.map((c) => c.actionData.cle)),
     creer: vi.fn(async (_u: string, donnees: any) => {
@@ -57,7 +57,7 @@ function deps(o: { placeJusqua?: string | null; refuser?: (d: any) => boolean } 
       creees.push(donnees);
       return { ok: true as const, tache: { id: creees.length } as any };
     }),
-    majPlaceJusqua: vi.fn(async (_id: number, jour: string) => { ligne.placeJusqua = jour; }),
+    majPlacement: vi.fn(async (_id: number, m: any) => { Object.assign(ligne, m); }),
     aujourdhui: () => AUJ,
   };
   return d;
@@ -108,5 +108,43 @@ describe("placerFenetre", () => {
     const d = deps();
     d.ligne.statut = "remplace";
     expect(await placerFenetre("u", 9, MAINTENANT, d)).toEqual({ creees: 0 });
+  });
+});
+
+describe("changement de phase et retard", () => {
+  const MAINTENANT = new Date("2026-12-07T08:00:00Z");
+
+  it("la phase suivante devient active : ses étapes sont placées dès aujourd'hui, pas à J+13", async () => {
+    let active = 100;
+    const d = deps({ active: () => active });
+    await placerFenetre("u", 9, MAINTENANT, d);
+    active = 101; // phase 1 confirmée le lendemain, en avance sur le plan
+    const lendemain = jourPlus(AUJ, 1);
+    d.aujourdhui = () => lendemain;
+    const avant = d.creees.length;
+    await placerFenetre("u", 9, MAINTENANT, d);
+    const nouvelles = d.creees.slice(avant);
+    const etape2 = nouvelles.find((c) => c.title === frise.phases[1].etapes[0].titre);
+    expect(etape2).toMatchObject({ scheduledDate: lendemain, milestoneId: 101 });
+    expect(d.ligne).toMatchObject({ phasePlacee: 2, phaseDepuis: lendemain });
+  });
+
+  it("en retard (fin de phase dépassée) : les étapes critiques sont quand même placées, échéance jamais dans le passé", async () => {
+    const tard = jourPlus(frise.phases[0].fin, 10);
+    const d = deps();
+    d.aujourdhui = () => tard;
+    await placerFenetre("u", 9, MAINTENANT, d);
+    const critiques = d.creees.filter((c) => c.critique && c.actionData.cle.endsWith("|etape"));
+    expect(critiques).toHaveLength(3);
+    for (const c of critiques) expect(c.actionData.echeanceDure >= tard).toBe(true);
+  });
+
+  it("un levier quotidien n'est pas reporté d'un jour non travaillé (pas de triple lundi)", async () => {
+    const quotidien = { id: "q", nom: "Veille", cadence: { min: 1, max: 1, par: "jour", unite: "veille" }, dependDe: [], declenche: [], critique: false, sources: [], nonSource: true };
+    const plan = { ...PLAN, ajouts: [quotidien] };
+    const d = deps({ refuser: (x) => [jourPlus(AUJ, 5), jourPlus(AUJ, 6)].includes(x.scheduledDate) });
+    Object.assign(d.ligne, plan);
+    await placerFenetre("u", 9, MAINTENANT, d);
+    expect(d.creees.filter((c) => c.title === "Veille" && c.scheduledDate === jourPlus(AUJ, 7))).toHaveLength(1);
   });
 });

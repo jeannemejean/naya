@@ -15,6 +15,7 @@ import { friseDuPlan, type PlanPrepare } from "../methodes/preparer";
 import { planReboursActifPour } from "./interrupteur";
 import { objectifDe, DUREE_PROPOSITION_FIL_MS } from "./etapes";
 import { depsPlan } from "./plan-deps";
+import { aujourdhuiParis } from "../repack-from";
 
 export type ArgsPlan = { objectifId: number; plan: PlanPrepare };
 
@@ -73,8 +74,10 @@ export const OUTIL_PLAN: OutilPropose = outilAValider<ArgsPlan>({
   executer: (ctx, args) => executerPlan(ctx, args),
 });
 
-export async function executerPlan(ctx: ContexteOutil, args: ArgsPlan): Promise<BilanExecution> {
+export async function executerPlan(ctx: ContexteOutil, argsBruts: ArgsPlan): Promise<BilanExecution> {
   const bilan: BilanExecution = { reussis: [], echecs: [] };
+  // La frise part du jour de la validation, pas de celui où la proposition a été préparée.
+  const args: ArgsPlan = { ...argsBruts, plan: { ...argsBruts.plan, aujourdhui: aujourdhuiParis(ctx.maintenant) } };
   try {
     const o = await objectifDe(ctx.userId, args.objectifId);
     if (!o) { bilan.echecs.push("Objectif introuvable"); return bilan; }
