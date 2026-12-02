@@ -95,11 +95,11 @@ describe("traiterEvenements : réponse positive", () => {
     expect(d.notes).toEqual(["rep|55"]);
   });
 
-  it("phase active avec une tâche critique ouverte → rien ne bouge, clé notée", async () => {
+  it("phase active avec une tâche critique ouverte → rien ne bouge, la réponse reste à traiter", async () => {
     const d = deps({ critiques: [101] });
     await traiterEvenements("u", 9, MAINTENANT, d);
     expect(d.confirmer).not.toHaveBeenCalled();
-    expect(d.notes).toEqual(["rep|55"]);
+    expect(d.notes).toEqual([]);
   });
 
   it("une erreur de lecture ne remonte pas", async () => {
@@ -127,6 +127,19 @@ describe("reelRemarquable", () => {
   it("sans url : la clé prend la date de publication", () => {
     const r = reel(2300, 2, null);
     expect(reelRemarquable([...habituels, r], NOW, new Set())?.cle).toBe(`reel|${r.publieLe}`);
+  });
+});
+
+describe("traiterEvenements : réel (jour non travaillé)", () => {
+  it("refusé un jour non travaillé : posé au jour suivant", async () => {
+    const d = deps({ reponses: [], reels: [...habituels, reel(2300, 2)] });
+    d.creer = vi.fn(async (_u: string, x: any) => x.scheduledDate === AUJ
+      ? { ok: false as const, status: 400, message: "Saturday is not one of your work days." }
+      : { ok: true as const, tache: { id: 1 } as any });
+    await traiterEvenements("u", 9, NOW, d);
+    expect(d.creer).toHaveBeenCalledTimes(2);
+    expect(d.creer.mock.calls[1][1].scheduledDate).toBe(jourPlus(AUJ, 1));
+    expect(d.notes).toEqual(["reel|https://r/2300-2"]);
   });
 });
 

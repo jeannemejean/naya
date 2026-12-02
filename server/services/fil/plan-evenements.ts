@@ -5,7 +5,7 @@
 import { randomUUID } from "crypto";
 import { friseDuPlan } from "../methodes/preparer";
 import type { Frise } from "../methodes/frise";
-import { etapeEnCours, planPrepareDe } from "./plan-placement";
+import { etapeEnCours, jourPlus, planPrepareDe } from "./plan-placement";
 import { depsEvenements, type DepsEvenements } from "./plan-evenements-deps";
 import type { StatPostMc } from "../metricool/client";
 
@@ -80,18 +80,25 @@ async function reelQuiMarche(
   const jalons = (ligne.jalons as { phase: number; milestoneId: number }[]) ?? [];
   const enCours = etapeEnCours(await deps.etapes(userId, ligne.goalId));
   if (!enCours || !jalons.some((j) => j.milestoneId === enCours.id)) return;
-  const res = await deps.creer(userId, {
+  const poser = (jour: string) => deps.creer(userId, {
     title: `Prolonger le réel « ${r.texte.slice(0, 60)} » : article Substack ou réel dérivé`,
     type: "planning", category: "planning", priority: 2,
-    projectId, goalId: ligne.goalId, milestoneId: enCours.id, scheduledDate: aujourdhui, estimatedDuration: 45,
+    projectId, goalId: ligne.goalId, milestoneId: enCours.id, scheduledDate: jour, estimatedDuration: 45,
     source: "plan_rebours", critique: false, pourquoi: `Il fait ${r.ratio.toFixed(1).replace(".", ",")} fois ta médiane de vues.`,
     actionData: { planId, cle: r.cle, noeud: "reel" },
   });
+  // Un jour non travaillé : le jour suivant (une semaine au plus).
+  let jour = aujourdhui;
+  let res = await poser(jour);
+  for (let i = 0; i < 7 && !res.ok && /work days|jour (non )?travaill/i.test(res.message ?? ""); i++) {
+    jour = jourPlus(jour, 1);
+    res = await poser(jour);
+  }
   if (!res.ok) { console.warn(`[fil/plan] prolongement du réel refusé : ${res.message ?? res.status}`); return; }
   const t = res.tache as any;
   await deps.journal([{
     userId, lot: randomUUID(), taskId: t.id, action: "declenche", raison: `Un réel marche : il fait ${r.ratio.toFixed(1).replace(".", ",")} fois ta médiane de vues.`,
-    avant: {}, apres: { title: t.title ?? null, scheduledDate: aujourdhui },
+    avant: {}, apres: { title: t.title ?? null, scheduledDate: jour },
   }]);
   await deps.noterEvenements(planId, [r.cle]);
 }
@@ -114,7 +121,10 @@ async function reponsePositive(
     const ouvertes = await deps.critiquesOuvertes(userId, entre.map((j) => j.milestoneId));
     const phasesCritiques = new Set(entre.filter((j) => ouvertes.has(j.milestoneId)).map((j) => j.phase));
     const aFranchir = phasesAFranchir(active, visee, phasesCritiques);
-    if (aFranchir.length) {
+    // Avance bloquée par une fondation ouverte : la réponse reste à traiter (elle fera avancer la
+    // frise quand la fondation sera faite).
+    if (!aFranchir.length) return;
+    {
       const titre = (phase: number) => etapes.find((e) => e.id === jalons.find((j) => j.phase === phase)?.milestoneId)?.title ?? "";
       const avant = etapes.map((e) => ({ id: e.id, status: e.status, completedAt: iso(e.completedAt), activatedAt: iso(e.activatedAt) }));
       for (const p of aFranchir) await deps.confirmer(jalons.find((j) => j.phase === p)!.milestoneId);
