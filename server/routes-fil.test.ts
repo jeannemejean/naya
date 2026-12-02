@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   proposerEtapesPour: vi.fn(), proposerRattachements: vi.fn(),
   getProjectGoal: vi.fn(), getProject: vi.fn(),
   etapesObjectif: vi.fn(() => [] as any[]), tacheDeReprise: vi.fn(), creerTache: vi.fn(), fixOverlappingTasks: vi.fn(),
+  friseDuPlan: vi.fn(), planValide: vi.fn(),
   construireMatin: vi.fn(), oublierClotureDe: vi.fn(), modifierTache: vi.fn(), archiverTache: vi.fn(), fusionnerActionData: vi.fn(), getTask: vi.fn(),
 }));
 vi.mock("./auth", () => ({ isAuthenticated: (req: any, _res: any, next: any) => { req.userId = "u1"; next(); } }));
@@ -33,6 +34,9 @@ vi.mock("./storage", () => ({ storage: { fixOverlappingTasks: h.fixOverlappingTa
 // La clôture est pure (aucune base) ; ses vraies sources ne sont jamais chargées ici.
 vi.mock("./services/fil/cloture-deps", () => ({ depsCloture: {}, depsReconciliation: {} }));
 vi.mock("./services/fil/cloture", async (orig) => ({ ...(await orig<any>()), oublierClotureDe: h.oublierClotureDe }));
+
+vi.mock("./services/methodes/preparer", () => ({ friseDuPlan: h.friseDuPlan }));
+vi.mock("./services/fil/plan-deps", () => ({ depsPlan: { planValide: h.planValide } }));
 
 const { registerFilRoutes } = await import("./routes-fil");
 const app = express();
@@ -284,5 +288,57 @@ describe("routes du fil", () => {
       expect(h.modifierTache).not.toHaveBeenCalled();
       expect(h.archiverTache).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("plan à rebours", () => {
+  const PLAN = { methodeId: "m", echeance: "2027-03-08", reglages: [], ajouts: [], aujourdhui: "2026-12-07" };
+  const FRISE = { phases: [{ numero: 1 }] };
+  const ancienne = (o: any = {}) => ({ id: 7, userId: "u1", outil: "proposer_plan", statut: "en_attente", arguments: { objectifId: 1, plan: PLAN }, ...o });
+
+  it("GET /api/fil/propositions : une proposition de plan porte sa frise", async () => {
+    h.propositionsEnAttente.mockResolvedValue([ancienne()]);
+    h.friseDuPlan.mockReturnValue(FRISE);
+    const r = await (await appel("GET", "/api/fil/propositions")).json();
+    expect(r[0]).toMatchObject({ outil: "proposer_plan", frise: FRISE });
+  });
+
+  it("ajuster-plan : échéance et réglages appliqués sans IA, puis l'ancienne est annulée", async () => {
+    h.getProposition.mockResolvedValue(ancienne());
+    h.proposerHorsConversation.mockResolvedValue({ id: 8 });
+    h.annulerProposition.mockResolvedValue({ ok: true });
+    const r = await appel("POST", "/api/fil/propositions/7/ajuster-plan", { echeance: "2027-04-30", reglages: [{ id: "presse", actif: false }, { id: "x" }] });
+    expect(r.status).toBe(200);
+    expect(h.proposerHorsConversation).toHaveBeenCalledWith("u1", "proposer_plan", {
+      objectifId: 1, plan: { ...PLAN, echeance: "2027-04-30", echeanceProposee: false, reglages: [{ id: "presse", actif: false }] },
+    }, expect.any(Date));
+    expect(h.annulerProposition).toHaveBeenCalledWith("u1", 7);
+  });
+
+  it("ajuster-plan : échéance invalide → 400 ; proposition d'étapes ou d'une autre → 404", async () => {
+    h.getProposition.mockResolvedValue(ancienne());
+    expect((await appel("POST", "/api/fil/propositions/7/ajuster-plan", { echeance: "31/03/2027" })).status).toBe(400);
+    h.getProposition.mockResolvedValue(ancienne({ outil: "proposer_etapes" }));
+    expect((await appel("POST", "/api/fil/propositions/7/ajuster-plan", {})).status).toBe(404);
+    h.getProposition.mockResolvedValue(undefined);
+    expect((await appel("POST", "/api/fil/propositions/7/ajuster-plan", {})).status).toBe(404);
+    expect(h.proposerHorsConversation).not.toHaveBeenCalled();
+  });
+
+  it("GET /api/fil/objectifs/:id/plan : frise et état des étapes ; 404 sans plan", async () => {
+    h.etapesObjectif.mockReturnValue([{ id: 100, status: "active" }]);
+    h.planValide.mockResolvedValue({ id: 3, methodeId: "m", methodeVersion: 1, provisoire: false, methode: null, pointDeDepart: {}, ajouts: [], reglages: [], echeance: "2027-03-08", aujourdhui: "2026-12-07", jalons: [{ phase: 1, milestoneId: 100 }] });
+    h.friseDuPlan.mockReturnValue(FRISE);
+    const r = await (await appel("GET", "/api/fil/objectifs/1/plan")).json();
+    expect(r).toEqual({ plan: { id: 3, provisoire: false, echeance: "2027-03-08" }, frise: FRISE, jalons: [{ phase: 1, milestoneId: 100, status: "active" }] });
+    h.planValide.mockResolvedValue(undefined);
+    expect((await appel("GET", "/api/fil/objectifs/1/plan")).status).toBe(404);
+  });
+
+  it("Refaire accepte une proposition de plan à remplacer", async () => {
+    h.getProposition.mockResolvedValue(ancienne());
+    h.proposerEtapesPour.mockResolvedValue({ id: 9 });
+    h.annulerProposition.mockResolvedValue({ ok: true });
+    expect((await appel("POST", "/api/fil/objectifs/1/proposer-etapes", { remplace: 7 })).status).toBe(200);
   });
 });

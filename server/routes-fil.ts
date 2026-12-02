@@ -17,6 +17,16 @@ import { archiverTache, creerTache, fusionnerActionData, modifierTache } from ".
 import { demandeTrancher, oublierClotureDe, trancher } from "./services/fil/cloture";
 import { aujourdhuiParis } from "./services/repack-from";
 import { storage } from "./storage";
+import { friseDuPlan, type PlanPrepare } from "./services/methodes/preparer";
+import { depsPlan } from "./services/fil/plan-deps";
+
+const JOUR_ISO = /^\d{4}-\d{2}-\d{2}$/;
+const OUTILS_ETAPES = new Set(["proposer_etapes", "proposer_plan"]);
+
+/** La frise d'un plan, ou null si le plan est illisible (jamais d'échec de toute la liste). */
+function friseOuNull(plan: unknown) {
+  try { return friseDuPlan(plan as PlanPrepare); } catch { return null; }
+}
 
 function reserveAuFil(req: any, res: Response, next: NextFunction) {
   if (!filActifPour(req.userId)) return res.status(404).json({ message: "Not found" });
@@ -52,6 +62,7 @@ export function registerFilRoutes(app: Express): void {
         const objectif = objectifId ? (await objectifDe(userId, objectifId))?.objectif : null;
         return {
           id: p.id, outil: p.outil, arguments: p.arguments, changements: p.changements, expireA: p.expireA,
+          ...(p.outil === "proposer_plan" ? { frise: friseOuNull((p.arguments as any)?.plan) } : {}),
           objectif: objectif ? { id: objectif.id, titre: objectif.title, projetId: objectif.projectId } : null,
         };
       }));
@@ -74,7 +85,7 @@ export function registerFilRoutes(app: Express): void {
       if (req.body?.remplace !== undefined) {
         const rid = idValide(req.body.remplace);
         const ancienne = rid ? await depot.getProposition(rid, userId) : undefined;
-        if (!ancienne || ancienne.outil !== "proposer_etapes" || Number((ancienne.arguments as any)?.objectifId) !== id) {
+        if (!ancienne || !OUTILS_ETAPES.has(ancienne.outil) || Number((ancienne.arguments as any)?.objectifId) !== id) {
           return res.status(404).json({ message: "introuvable" });
         }
         if (ancienne.statut !== "en_attente") return res.status(409).json({ message: "deja_traitee" });
@@ -126,6 +137,71 @@ export function registerFilRoutes(app: Express): void {
     } catch (error: any) {
       console.error("Ajustement d'étapes :", error?.message || error);
       res.status(500).json({ message: "Erreur lors de l'ajustement" });
+    }
+  });
+
+  // Plan à rebours, « Appliquer mes modifications » : échéance et réglages des leviers, sans IA.
+  // La nouvelle proposition est créée d'abord : refusée, l'ancienne reste intacte.
+  app.post("/api/fil/propositions/:id/ajuster-plan", isAuthenticated, reserveAuFil, async (req: any, res) => {
+    try {
+      const userId: string = req.userId;
+      const id = idValide(req.params.id);
+      const ancienne = id ? await depot.getProposition(id, userId) : undefined;
+      if (!ancienne || ancienne.outil !== "proposer_plan") return res.status(404).json({ message: "introuvable" });
+      if (ancienne.statut !== "en_attente") return res.status(409).json({ message: "deja_traitee" });
+      const echeance = req.body?.echeance;
+      if (echeance !== undefined && (typeof echeance !== "string" || !JOUR_ISO.test(echeance))) {
+        return res.status(400).json({ message: "echeance_invalide" });
+      }
+      const reglages = Array.isArray(req.body?.reglages)
+        ? req.body.reglages
+          .filter((r: any) => typeof r?.id === "string" && typeof r?.actif === "boolean")
+          .map((r: any) => ({ id: r.id, actif: r.actif, ...(Number.isInteger(r.cadenceMin) && r.cadenceMin >= 0 ? { cadenceMin: r.cadenceMin } : {}) }))
+        : undefined;
+      const args = ancienne.arguments as { objectifId: number; plan: PlanPrepare };
+      const plan: PlanPrepare = {
+        ...args.plan,
+        ...(echeance ? { echeance, echeanceProposee: false } : {}),
+        ...(reglages ? { reglages } : {}),
+      };
+      const nouvelle = await proposerHorsConversation(userId, "proposer_plan", { objectifId: args.objectifId, plan }, new Date());
+      if ("erreur" in nouvelle) return res.status(400).json({ message: nouvelle.erreur });
+      const a = await annulerProposition(userId, ancienne.id);
+      if (!a.ok) {
+        await annulerProposition(userId, nouvelle.id);
+        return res.status(409).json({ message: a.raison });
+      }
+      res.json(nouvelle);
+    } catch (error: any) {
+      console.error("Ajustement du plan :", error?.message || error);
+      res.status(500).json({ message: "Erreur lors de l'ajustement du plan" });
+    }
+  });
+
+  // Plan à rebours validé d'un objectif : la frise recalculée et l'état de chaque étape.
+  app.get("/api/fil/objectifs/:id/plan", isAuthenticated, reserveAuFil, async (req: any, res) => {
+    try {
+      const userId: string = req.userId;
+      const id = idValide(req.params.id);
+      const o = id ? await objectifDe(userId, id) : undefined;
+      if (!o) return res.status(404).json({ message: "introuvable" });
+      const ligne = await depsPlan.planValide(userId, o.objectif.id);
+      if (!ligne) return res.status(404).json({ message: "aucun_plan" });
+      const plan: PlanPrepare = {
+        methodeId: ligne.methodeId, methodeVersion: ligne.methodeVersion, provisoire: ligne.provisoire,
+        methode: (ligne.methode as any) ?? null, pointDeDepart: (ligne.pointDeDepart as any) ?? {},
+        ajouts: (ligne.ajouts as any) ?? [], reglages: (ligne.reglages as any) ?? [],
+        echeance: String(ligne.echeance), echeanceProposee: false, aujourdhui: String(ligne.aujourdhui),
+      };
+      const frise = friseOuNull(plan);
+      if (!frise) return res.status(404).json({ message: "plan_illisible" });
+      const statuts = new Map(o.etapes.map((j) => [j.id, j.status]));
+      const jalons = ((ligne.jalons as { phase: number; milestoneId: number }[]) ?? [])
+        .map((j) => ({ ...j, status: statuts.get(j.milestoneId) ?? null }));
+      res.json({ plan: { id: ligne.id, provisoire: ligne.provisoire, echeance: plan.echeance }, frise, jalons });
+    } catch (error: any) {
+      console.error("Lecture du plan :", error?.message || error);
+      res.status(500).json({ message: "Erreur lors de la lecture du plan" });
     }
   });
 
