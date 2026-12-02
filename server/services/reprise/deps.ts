@@ -116,5 +116,21 @@ export async function depsAnnulation(): Promise<DepsAnnulation> {
     fixOverlappingTasks: (u, d) => s.fixOverlappingTasks(u, d),
     getContentById: (id, u) => s.getContentById(id, u),
     updateContent: (id, p) => s.updateContent(id, p),
+    async retablirEtapes(userId, etats) {
+      const [{ db }, { projectMilestones, milestoneConditions }, { and, eq, inArray }] = await Promise.all([
+        import("../../db"), import("@shared/schema"), import("drizzle-orm"),
+      ]);
+      for (const e of etats) {
+        await db.update(projectMilestones).set({
+          status: e.status, completedAt: e.completedAt ? new Date(e.completedAt) : null, activatedAt: e.activatedAt ? new Date(e.activatedAt) : null,
+        }).where(and(eq(projectMilestones.id, e.id), eq(projectMilestones.userId, userId)));
+      }
+      // Les conditions « après telle étape » redeviennent non remplies si cette étape ne l'est plus.
+      const defaites = etats.filter((e) => e.status !== "completed" && e.status !== "skipped").map((e) => e.id);
+      if (defaites.length) {
+        await db.update(milestoneConditions).set({ isFulfilled: false, fulfilledAt: null })
+          .where(inArray(milestoneConditions.blockedByMilestoneId, defaites));
+      }
+    },
   };
 }

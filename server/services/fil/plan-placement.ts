@@ -6,6 +6,8 @@ import { friseDuPlan, type PlanPrepare } from "../methodes/preparer";
 import type { Frise, LevierFrise, PhaseFrise } from "../methodes/frise";
 import type { PlanObjectif } from "@shared/schema";
 import { depsPlacementPlan, type DepsPlacementPlan } from "./plan-placement-deps";
+import { traiterEvenements } from "./plan-evenements";
+import type { DepsEvenements } from "./plan-evenements-deps";
 
 export const FENETRE_JOURS = 14;
 const DUREE_TACHE = 45;
@@ -242,8 +244,13 @@ export async function placerFenetre(
 }
 
 /** Tous les plans valides de l'utilisatrice (auto-planner du matin). Un échec n'arrête rien. */
-export async function placerFenetresActives(userId: string, maintenant: Date, deps: DepsPlacementPlan = depsPlacementPlan): Promise<void> {
+export async function placerFenetresActives(
+  userId: string, maintenant: Date, deps: DepsPlacementPlan = depsPlacementPlan, depsEv?: DepsEvenements,
+): Promise<void> {
   for (const id of await deps.plansValides(userId)) {
+    // Les signaux d'abord (une réponse positive fait avancer la frise) : la nouvelle phase est
+    // placée le matin même. traiterEvenements ne lève jamais.
+    await traiterEvenements(userId, id, maintenant, depsEv);
     try { await placerFenetre(userId, id, maintenant, deps); }
     catch (e: any) { console.error(`[fil/plan] placement du plan ${id} :`, e?.message ?? e); }
   }

@@ -417,6 +417,20 @@ describe("annuler un rattrapage", () => {
   });
 });
 
+describe("annuler une avance de la frise", () => {
+  const ligne = { id: 1, action: "phase_avancee", taskId: null, contentId: null, avant: { title: "Phase 2", etapes: [{ id: 101, status: "unlocked", completedAt: null, activatedAt: null }] }, apres: { title: "Phase 3" }, annuleeAt: null };
+  const base2 = () => ({ getReprise: async () => ligne as any, marquerRepriseAnnulee: vi.fn(async () => {}), getTask: async () => ({}), updateTask: vi.fn(async () => ({})), fixOverlappingTasks: async () => 0 });
+  it("rétablit les étapes d'avant", async () => {
+    const d = { ...base2(), retablirEtapes: vi.fn(async () => {}) };
+    expect(await annulerReprise(d, "u", 1, AUJ)).toBe(true);
+    expect(d.retablirEtapes).toHaveBeenCalledWith("u", ligne.avant.etapes);
+    expect(d.marquerRepriseAnnulee).toHaveBeenCalled();
+  });
+  it("sans moyen de rétablir : ne se défait pas", async () => {
+    expect(await annulerReprise(base2(), "u", 1, AUJ)).toBe(false);
+  });
+});
+
 describe("vueReprises", () => {
   it("sépare les changements des simples replacements et montre l'ancien titre", () => {
     const v = vueReprises([

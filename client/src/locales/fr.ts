@@ -3817,6 +3817,7 @@ const fr = {
     decaler: "Décalée après sa condition",
     rattrapage: "Retard rattrapé",
     retard_hors_delai: "Archivée · retard hors délai",
+    phase_avancee: "Frise avancée",
    },
   },
   fil: {

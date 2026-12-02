@@ -3813,6 +3813,7 @@ const en = {
     decaler: "Moved after what it needs",
     rattrapage: "Catching up",
     retard_hors_delai: "Archived · too late to catch up",
+    phase_avancee: "Timeline moved forward",
    },
   },
   fil: {

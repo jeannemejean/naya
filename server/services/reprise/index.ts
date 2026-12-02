@@ -580,6 +580,8 @@ export interface DepsAnnulation {
   fixOverlappingTasks(userId: string, fromDate: string): Promise<unknown>;
   getContentById?(id: number, userId: string): Promise<any>;
   updateContent?(id: number, patch: any): Promise<any>;
+  /** Remet les étapes d'un objectif dans l'état d'avant une avance de la frise. */
+  retablirEtapes?(userId: string, etats: { id: number; status: string; completedAt: string | null; activatedAt: string | null }[]): Promise<void>;
 }
 
 /** Défait une ligne du journal. Rend false si elle ne se défait pas (simple replacement, déjà annulée). */
@@ -600,6 +602,13 @@ export async function annulerReprise(deps: DepsAnnulation, userId: string, id: n
     const demain = plusJours(aujourdhui, 1);
     await deps.updateContent(l.contentId, { scheduledFor: wallClockToInstant("Europe/Paris", demain, heure) });
     for (const id of (apres.tachesArchivees as number[] | undefined) ?? []) await deps.updateTask(id, { archivedAt: null, scheduledDate: aujourdhui, scheduledTime: null, scheduledEndTime: null });
+    await deps.marquerRepriseAnnulee(id, userId);
+    await deps.fixOverlappingTasks(userId, aujourdhui);
+    return true;
+  }
+  if (l.action === "phase_avancee") {
+    if (!deps.retablirEtapes || !Array.isArray(avant?.etapes)) return false;
+    await deps.retablirEtapes(userId, avant.etapes);
     await deps.marquerRepriseAnnulee(id, userId);
     await deps.fixOverlappingTasks(userId, aujourdhui);
     return true;
