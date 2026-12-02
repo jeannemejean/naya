@@ -17,6 +17,8 @@ export interface ElementAPlacer {
   jourMin?: string | null;
   /** Pas après ce jour, si c'est possible. */
   jourMax?: string | null;
+  /** `jourMax` est une borne, pas une préférence (rattrapage : jamais hors de sa semaine). */
+  jourMaxStrict?: boolean;
   /** Ne passe qu'après cet élément (même jour permis). */
   apres?: string | null;
   /** Départage à priorité égale : l'ancienne date prévue (la plus vieille d'abord). */
@@ -118,6 +120,13 @@ export async function placerElements(elements: ElementAPlacer[], cal: Calendrier
       ...candidats.filter(confortable),
       ...candidats.filter(aLaPlace),
     ];
+    if (e.jourMaxStrict && e.jourMax) {
+      // Jamais au-delà de la borne : sans place avant elle, le dernier jour permis, forcé.
+      const dedans = preferes.filter((j) => j <= max);
+      const borne = candidats.filter((j) => j <= max).at(-1) ?? candidats[0];
+      await prendre(e.cle, dedans, e.duree, borne);
+      continue;
+    }
     // Rien nulle part : au plus tôt, le re-tassage fera déborder.
     await prendre(e.cle, preferes, e.duree, preferes[0] ?? candidats[0]);
   }

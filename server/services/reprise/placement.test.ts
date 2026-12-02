@@ -19,6 +19,12 @@ function calendrier(jours: Record<string, { minutes: number; places: number }>):
 }
 
 describe("placerElements", () => {
+  it("fenêtre stricte (rattrapage) : jamais après jourMax ; sans place, forcée sur jourMax", async () => {
+    const cal = calendrier({ "2026-10-27": { minutes: 0, places: 0 }, "2026-10-28": { minutes: 0, places: 0 }, "2026-10-29": { minutes: 480, places: 5 } });
+    const r = await placerElements([{ cle: "r", duree: 45, priorite: 2, jourMin: "2026-10-27", jourMax: "2026-10-28", jourMaxStrict: true }], cal);
+    expect(r.get("r")!.jour).toBe("2026-10-28");
+  });
+
   it("la tâche dont l'échéance est la plus proche passe d'abord, avant son échéance", async () => {
     const cal = calendrier({ "2026-10-27": { minutes: 60, places: 1 }, "2026-10-28": { minutes: 60, places: 1 } });
     const r = await placerElements([

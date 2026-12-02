@@ -315,7 +315,7 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
       }
       tries.slice(surplus).forEach((m, i) => {
         const cle = `t:${m.t.id}`;
-        elements.push({ cle, duree: m.t.estimatedDuration || 45, priorite: 2, jourMin: fenetres[i].jourMin, jourMax: fenetres[i].jourMax, ordre: m.t.scheduledDate });
+        elements.push({ cle, duree: m.t.estimatedDuration || 45, priorite: 2, jourMin: fenetres[i].jourMin, jourMax: fenetres[i].jourMax, jourMaxStrict: true, ordre: m.t.scheduledDate });
         aEcrire.set(cle, { tache: m.t, action: "rattrapage", raison: `Retard de « ${cadence.nom} » réparti sur les semaines qui viennent.`, sansReport: true });
       });
       if (surplus > 0) await deps.suggererEcheance?.(planId, echeanceRepoussee(plan.echeance, surplus, cadence.parSemaine)).catch(() => {});
