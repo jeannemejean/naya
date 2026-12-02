@@ -1,0 +1,43 @@
+import { describe, it, expect } from "vitest";
+import { BIBLIOTHEQUE, methodesDeLaFamille } from "./index";
+import { validerMethode } from "../valider";
+
+it("chaque méthode de la bibliothèque est valide", () => {
+  for (const m of BIBLIOTHEQUE) expect(validerMethode(m)).toMatchObject({ ok: true });
+});
+
+it("ids de méthodes uniques", () => expect(new Set(BIBLIOTHEQUE.map((m) => m.id)).size).toBe(BIBLIOTHEQUE.length));
+
+it("methodesDeLaFamille filtre par famille", () => {
+  expect(methodesDeLaFamille("premier_client").map((m) => m.id)).toContain("premier-client-agence-creative");
+  expect(methodesDeLaFamille("lancer_produit")).toEqual([]);
+});
+
+describe("premier client, agence créative", () => {
+  const m = BIBLIOTHEQUE.find((x) => x.id === "premier-client-agence-creative")!;
+
+  it("famille premier_client", () => expect(m.famille).toBe("premier_client"));
+
+  it("les fondations sont critiques et en phase 1", () => {
+    for (const id of ["liste-cibles", "offre-entree", "vitrine-preuves"]) {
+      expect(m.etapes.find((e) => e.id === id)).toMatchObject({ phase: 1, critique: true });
+    }
+  });
+
+  it("cadences de l'annexe", () => {
+    expect(m.leviers.find((l) => l.id === "prospection-froid")?.cadence).toMatchObject({ min: 15, max: 20, par: "semaine" });
+    expect(m.leviers.find((l) => l.id === "propositions-ciblees")?.cadence).toMatchObject({ min: 1, max: 2, par: "semaine" });
+    expect(m.leviers.find((l) => l.id === "contenu-agence")?.cadence).toMatchObject({ min: 3, max: 5, par: "semaine" });
+  });
+
+  it("relances déclenchées par l'envoi à J+5 et J+12, marquées non sourcées", () => {
+    expect(m.leviers.find((l) => l.id === "prospection-froid")?.declenche).toContainEqual({ cible: "relances", delaisJours: [5, 12] });
+    expect(m.leviers.find((l) => l.id === "relances")?.nonSource).toBe(true);
+  });
+
+  it("le réseau existant exige un réseau", () =>
+    expect(m.leviers.find((l) => l.id === "reseau-existant")?.requiert).toEqual(["reseau"]));
+
+  it("les récits écartés (23, 26, 28) n'apparaissent pas", () =>
+    expect(m.sources.some((s) => /^s(23|26|28)$/.test(s.id))).toBe(false));
+});
