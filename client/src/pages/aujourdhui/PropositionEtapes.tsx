@@ -10,6 +10,8 @@ import { ChevronDown, ChevronUp, Plus, X } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { FrisePlan } from "./FrisePlan";
+import type { FriseVue, Reglage } from "./frise-logique";
 import {
   ajouter, ajustementPret, cleErreurFil, codeErreur, corpsAjustement, corpsRefaire, deplacer, etapesDeProposition,
   renommer, supprimer, type EtapeEditable, type PropositionFil,
@@ -40,6 +42,7 @@ export function usePropositionsFil() {
 function rafraichir(qc: QueryClient) {
   qc.invalidateQueries({ queryKey: CLE_PROPOSITIONS_FIL });
   qc.invalidateQueries({ predicate: (q) => typeof q.queryKey[0] === "string" && (q.queryKey[0] as string).startsWith("/api/projects/") });
+  qc.invalidateQueries({ predicate: (q) => typeof q.queryKey[0] === "string" && (q.queryKey[0] as string).startsWith("/api/fil/objectifs/") });
   qc.invalidateQueries({ queryKey: ["/api/tasks/range"] });
   qc.invalidateQueries({ queryKey: ["/api/tasks"] });
 }
@@ -61,8 +64,61 @@ export function PropositionsFil({ projetId, className }: { projetId?: number; cl
     <div className={cn("space-y-4", className)}>
       {visibles.map((p) => (p.outil === "rattacher_chaine"
         ? <CarteRattachement key={p.id} proposition={p} />
-        : <CartePropositionEtapes key={p.id} proposition={p} />))}
+        : p.outil === "proposer_plan" && (p as any).frise
+          ? <CartePlan key={p.id} proposition={p} />
+          : <CartePropositionEtapes key={p.id} proposition={p} />))}
     </div>
+  );
+}
+
+/** Plan à rebours proposé : la frise, avec Valider, Appliquer mes modifications, Refaire. */
+function CartePlan({ proposition }: { proposition: PropositionFil }) {
+  const { t } = useTranslation();
+  const { toast } = useToast();
+  const qc = useQueryClient();
+  const [erreur, setErreur] = useState<string | null>(null);
+  const frise = (proposition as any).frise as FriseVue;
+  const plan = (proposition.arguments as any)?.plan ?? {};
+  const objectifId = proposition.objectif?.id ?? Number((proposition.arguments as any)?.objectifId);
+  const surErreur = (e: unknown) => setErreur(cleErreurFil(codeErreur(e)));
+
+  const valider = useMutation({
+    mutationFn: () => apiRequest("POST", `/api/agent/propositions/${proposition.id}/valider`),
+    onSuccess: () => { toast({ title: t("plan.valide") }); rafraichir(qc); },
+    onError: surErreur,
+  });
+  // Les nouveaux réglages s'ajoutent à ceux déjà appliqués (un même levier : le dernier gagne).
+  const appliquer = useMutation({
+    mutationFn: (corps: { echeance?: string; reglages: Reglage[] }) => {
+      const anciens: Reglage[] = Array.isArray(plan.reglages) ? plan.reglages : [];
+      const reglages = [...anciens.filter((r) => !corps.reglages.some((n) => n.id === r.id)), ...corps.reglages];
+      return apiRequest("POST", `/api/fil/propositions/${proposition.id}/ajuster-plan`, { ...corps, reglages });
+    },
+    onSuccess: () => rafraichir(qc),
+    onError: surErreur,
+  });
+  const refaire = useMutation({
+    mutationFn: () => apiRequest("POST", `/api/fil/objectifs/${objectifId}/proposer-etapes`, corpsRefaire(proposition.id, "")),
+    onSuccess: () => rafraichir(qc),
+    onError: surErreur,
+  });
+  const occupe = valider.isPending || appliquer.isPending || refaire.isPending;
+  const titre = proposition.objectif ? t("plan.titre", { objectif: proposition.objectif.titre }) : t("plan.titreSansObjectif");
+
+  return (
+    <section aria-label={titre} className="rounded-carte bg-card p-5 shadow-cocon sm:p-6">
+      <h2 className="text-[22px] font-semibold leading-tight text-foreground">{titre}</h2>
+      <p className="mt-1 text-[16px] leading-[1.5] text-muted-foreground">{t("plan.chapo")}</p>
+      <FrisePlan
+        frise={frise} mode="proposition" echeanceProposee={!!plan.echeanceProposee} provisoire={!!plan.provisoire}
+        occupe={occupe || !objectifId}
+        onValider={() => { setErreur(null); valider.mutate(); }}
+        onAppliquer={(c) => { setErreur(null); appliquer.mutate(c); }}
+        onRefaire={() => { setErreur(null); refaire.mutate(); }}
+      />
+      {erreur && <p role="alert" className="mt-3 text-[14px] leading-[1.5] text-foreground">{t(erreur)}</p>}
+      {refaire.isPending && <p className="mt-3 text-[14px] text-muted-foreground">{t("filConducteur.proposition.enCours")}</p>}
+    </section>
   );
 }
 

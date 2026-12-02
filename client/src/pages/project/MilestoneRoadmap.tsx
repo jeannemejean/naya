@@ -12,6 +12,28 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { grouperParObjectif, objectifPeutRecevoirEtapes } from "@/pages/aujourdhui/fil-logique";
 import { BoutonProposerEtapes, PropositionsFil, usePropositionsFil } from "@/pages/aujourdhui/PropositionEtapes";
+import { FrisePlan } from "@/pages/aujourdhui/FrisePlan";
+import type { FriseVue } from "@/pages/aujourdhui/frise-logique";
+
+type PlanLu = { plan: { id: number; provisoire: boolean; echeance: string }; frise: FriseVue; jalons: { phase: number; milestoneId: number; status: string | null }[] };
+
+/** Plan à rebours validé de l'objectif (frise en lecture), sinon la liste des étapes. */
+function PlanOuEtapes({ objectifId, repli }: { objectifId: number; repli: React.ReactNode }) {
+  const { data } = useQuery<PlanLu | null>({
+    queryKey: [`/api/fil/objectifs/${objectifId}/plan`],
+    queryFn: async () => {
+      const res = await fetch(`/api/fil/objectifs/${objectifId}/plan`, { credentials: "include" });
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(`${res.status}`);
+      return res.json();
+    },
+    retry: false,
+    throwOnError: false,
+  });
+  if (!data) return <>{repli}</>;
+  return <FrisePlan frise={data.frise} mode="lecture" provisoire={data.plan.provisoire} jalons={data.jalons}
+    aujourdhui={new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Paris" })} />;
+}
 
 const MILESTONE_STATUS_CONFIG: Record<string, { icon: React.ReactNode; label: string; color: string; bg: string }> = {
   locked: { icon: <Lock className="h-3.5 w-3.5" />, label: "Bloqué", color: "text-naya-olive-35 ", bg: "bg-naya-olive-10" },
@@ -134,7 +156,8 @@ export default function MilestoneRoadmap({ project }: { project: any }) {
               </p>
               {objectifPeutRecevoirEtapes(objectif, milestones ?? [], fil.propositions) && <BoutonProposerEtapes objectifId={objectif.id} />}
             </div>
-            {jalons.length > 0 ? liste(jalons) : <p className="text-xs text-naya-olive-55">{t('filConducteur.roadmap.sansEtape')}</p>}
+            <PlanOuEtapes objectifId={objectif.id}
+              repli={jalons.length > 0 ? liste(jalons) : <p className="text-xs text-naya-olive-55">{t('filConducteur.roadmap.sansEtape')}</p>} />
           </section>
         ))}
         {groupes.sansObjectif.length > 0 && (
