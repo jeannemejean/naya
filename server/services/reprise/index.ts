@@ -193,8 +193,6 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
   const libres: Tache[] = [];
   const elements: ElementAPlacer[] = [];
   const aEcrire = new Map<string, { tache?: Tache; decision?: Decision; action: string; raison: string; nouvelle?: Tache & { rang: number; parent: Tache }; sansReport?: boolean }>();
-  /** Tâches critiques remises (décision 5) : id → clé de placement. */
-  const critiquesRemises = new Map<number, string>();
   /** Occurrences de levier du plan manquées (retard de cadence). */
   const manquees: Array<{ t: Tache; planId: number; noeud: string }> = [];
   const semaines = new Set<string>();
@@ -223,6 +221,27 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
     bilan.replacees++;
   };
   const jourOuvreApres = (j: string) => jours.find((x) => x > j) ?? plusJours(j, 1);
+
+  // Plan à rebours : les tâches critiques en retard, et ce qui en dépend (en retard comme à venir),
+  // qui passe derrière elles — un matin après l'autre (décision 5, Review Focus 1).
+  const genreDe = (t: Tache) => genrePlan({ source: t.source, critique: t.critique, actionData: t.actionData });
+  const critiquesEnRetard = [...enRetard, ...perimees].filter((t) => !dejaTraitees.has(t.id) && genreDe(t) === "critique" && classer(t).genre === "libre");
+  const titres = new Map<string, string>([...enRetard, ...perimees, ...(aVenir as Tache[])].map((t) => [`t:${t.id}`, t.title]));
+  const aPousser = new Map<number, string>();
+  if (critiquesEnRetard.length && jours.length && deps.aretesDependances) {
+    const aretes = await deps.aretesDependances(userId).catch(() => []);
+    const prerequis = new Map(critiquesEnRetard.map((t) => [t.id, `t:${t.id}`]));
+    const candidates = [...enRetard, ...perimees, ...(aVenir as Tache[])].filter((t) => !prerequis.has(t.id) && !dejaTraitees.has(t.id));
+    const jourMax = new Map(critiquesEnRetard.map((t) => [t.id, jours[0]]));
+    for (const { id, apres } of dependantsAPousser(aretes, prerequis, candidates, jourMax)) aPousser.set(id, apres);
+  }
+  const pousser = (t: Tache) => {
+    const cle = `t:${t.id}`;
+    if (aEcrire.has(cle)) return;
+    elements.push({ cle, duree: t.estimatedDuration || 30, priorite: 2, jourMin: t.scheduledDate && t.scheduledDate > cible ? t.scheduledDate : cible, apres: aPousser.get(t.id)! });
+    aEcrire.set(cle, { tache: t, action: "decaler", raison: `Elle dépend de « ${titres.get(aPousser.get(t.id)!) ?? ""} » : elle passe après.`, sansReport: true });
+  };
+
   for (const t of [...enRetard, ...perimees]) {
     if (dejaTraitees.has(t.id)) continue;
     const c = classer(t);
@@ -262,11 +281,12 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
     }
     // Plan à rebours : une tâche critique ne passe jamais par l'IA (ni archivée ni fusionnée) ;
     // elle revient en tête du premier jour ouvré.
-    if (genrePlan({ source: t.source, critique: t.critique, actionData: t.actionData }) === "critique" && jours.length) {
+    if (aPousser.has(t.id)) { pousser(t); continue; }
+    if (genreDe(t) === "critique") {
+      if (!jours.length) continue; // aucun jour ouvré devant : elle attend, jamais confiée à l'IA
       const cle = `t:${t.id}`;
       elements.push({ cle, duree: t.estimatedDuration || 45, priorite: 1, jourExact: jours[0] });
       aEcrire.set(cle, { tache: t, action: "critique_remise", raison: `Critique : le reste du plan en dépend. Je la remets en tête du ${jourLong(jours[0])}.`, sansReport: true });
-      critiquesRemises.set(t.id, cle);
       continue;
     }
     const g = genrePlan({ source: t.source, critique: t.critique, actionData: t.actionData });
@@ -302,21 +322,8 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
     }
   }
 
-  // ── 1 ter. Ce qui dépend d'une tâche critique remise passe derrière elle. ──
-  if (critiquesRemises.size && deps.aretesDependances) {
-    const aretes = await deps.aretesDependances(userId).catch(() => []);
-    const traitees = new Set([...enRetard, ...perimees].map((t) => t.id));
-    const candidates = (aVenir as Tache[]).filter((t) => !traitees.has(t.id));
-    const jourMax = new Map([...critiquesRemises.keys()].map((id) => [id, jours[0]]));
-    const titres = new Map<string, string>([...enRetard, ...perimees, ...(aVenir as Tache[])].map((t) => [`t:${t.id}`, t.title]));
-    for (const { id, apres } of dependantsAPousser(aretes, critiquesRemises, candidates, jourMax)) {
-      const t = candidates.find((x) => x.id === id)!;
-      const cle = `t:${id}`;
-      if (aEcrire.has(cle)) continue;
-      elements.push({ cle, duree: t.estimatedDuration || 30, priorite: 2, jourMin: t.scheduledDate! > cible ? t.scheduledDate! : cible, apres });
-      aEcrire.set(cle, { tache: t, action: "decaler", raison: `Elle dépend de « ${titres.get(apres) ?? ""} » : elle passe après.`, sansReport: true });
-    }
-  }
+  // ── 1 ter. Ce qui est à venir et dépend d'une tâche critique remise passe derrière elle. ──
+  for (const t of aVenir as Tache[]) if (aPousser.has(t.id) && !idsEnRetard.has(t.id) && !idsPerimees.has(t.id)) pousser(t);
 
   // ── 1 bis. Pas de montage sans séance : un créneau qui SUIT un créneau manqué (dans les 7 jours)
   //          s'archive aussi ; il revient avec la prochaine occurrence de celui-ci (2 déc. 2026). ──

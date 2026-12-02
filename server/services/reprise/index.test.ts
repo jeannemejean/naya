@@ -278,6 +278,24 @@ describe("reprise des tâches du plan", () => {
     expect(l).toMatchObject({ action: "critique_remise", raison: "Critique : le reste du plan en dépend. Je la remets en tête du mardi 27 octobre." });
   });
 
+  it("aucun jour ouvré devant : la tâche critique n'est pas confiée à l'IA", async () => {
+    const { deps, t, decider } = base([critique, { id: 501, title: "Autre", scheduledDate: AUJ, estimatedDuration: 30 }]);
+    deps.getUserPreferences = async () => ({ planningStatus: "active", workDays: "", workDayStart: "09:00", workDayEnd: "18:00" });
+    await reprendreTaches(deps, opts);
+    const vues = decider.mock.calls.flatMap((c: any) => c[1].taches.map((x: any) => x.id));
+    expect(vues).not.toContain(500);
+    expect(t.get(500)!.archivedAt).toBeFalsy();
+  });
+
+  it("deuxième matin : la dépendante en retard repasse après la tâche critique", async () => {
+    const dep = { id: 503, title: "Engagement", source: "plan_rebours", scheduledDate: AUJ, scheduledTime: "09:00", estimatedDuration: 45, actionData: { planId: 9, noeud: "engagement-marques", cle: "engagement-marques|2026-10-26" } };
+    const { deps, journal } = base([critique, dep, { id: 504, title: "Autre", scheduledDate: AUJ, estimatedDuration: 30 }]);
+    deps.aretesDependances = async () => [{ taskId: 503, dependsOnTaskId: 500 }];
+    deps.cadencesDesPlans = async () => new Map([[9, { echeance: "2027-03-01", cadences: new Map([["engagement-marques", { parSemaine: 2, nom: "Engagement" }]]) }]]);
+    await reprendreTaches(deps, opts);
+    expect(journal.find((x) => x.taskId === 503)).toMatchObject({ action: "decaler" });
+  });
+
   it("deux matins de suite : même remise, aucune tâche créée", async () => {
     const { deps, t } = base([critique]);
     const createTask = vi.spyOn(deps, "createTask");
