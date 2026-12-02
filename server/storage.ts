@@ -957,6 +957,8 @@ export interface IStorage {
   createRitual(data: InsertRecurringRitual): Promise<RecurringRitual>;
   getRituals(userId: string, projectId?: number): Promise<RecurringRitual[]>;
   getActiveRituals(userId: string): Promise<RecurringRitual[]>;
+  /** Dernière tâche de ce rituel datée dans [depuis, avant[ (archivées comprises). */
+  getDerniereTacheRituel(ritualId: number, depuis: string, avant: string): Promise<{ id: number; completed: boolean | null; archivedAt: Date | null } | undefined>;
   deactivateRitual(id: number, userId: string): Promise<boolean>;
   getRitualTaskForDate(ritualId: number, date: string): Promise<{ id: number } | undefined>;
 
@@ -2894,6 +2896,14 @@ export class DatabaseStorage implements IStorage {
   }
 
   /** Une tâche existe-t-elle déjà pour ce rituel à cette date ? (idempotence) */
+  async getDerniereTacheRituel(ritualId: number, depuis: string, avant: string) {
+    const [row] = await db.select({ id: tasks.id, completed: tasks.completed, archivedAt: tasks.archivedAt }).from(tasks)
+      .where(and(eq(tasks.ritualId, ritualId), gte(tasks.scheduledDate, depuis), lt(tasks.scheduledDate, avant)))
+      .orderBy(desc(tasks.scheduledDate))
+      .limit(1);
+    return row;
+  }
+
   async getRitualTaskForDate(ritualId: number, date: string): Promise<{ id: number } | undefined> {
     const [row] = await db.select({ id: tasks.id }).from(tasks)
       .where(and(eq(tasks.ritualId, ritualId), eq(tasks.scheduledDate, date)))

@@ -31,12 +31,14 @@ export interface Calendrier {
   placesRestantes(jour: string): number;
   /**
    * Réserve le créneau et rend l'heure (HH:MM), ou null si, vérification faite (agenda,
-   * fin de journée), la journée n'a finalement pas la place. `forcer` : rendre une heure quand même.
+   * fin de journée), la journée n'a finalement pas la place. `forcer` : le jour est pris quand
+   * même ; null veut alors dire « ce jour-là, sans heure » (jamais une heure après la fin de journée).
    */
   reserver(jour: string, duree: number, forcer?: boolean): Promise<string | null>;
 }
 
-export interface Placement { jour: string; heure: string }
+/** `heure` null : la tâche est sur ce jour, sans heure (« à caser »), la journée étant pleine. */
+export interface Placement { jour: string; heure: string | null }
 
 const FIN = "9999-12-31";
 /** Jours ouvrés « proches » : la semaine qui vient. */
@@ -56,7 +58,7 @@ export async function placerElements(elements: ElementAPlacer[], cal: Calendrier
       heure = await cal.reserver(j, duree);
       if (heure != null) { jour = j; break; }
     }
-    heure ??= (await cal.reserver(secours, duree, true)) ?? "09:00";
+    if (heure == null) heure = await cal.reserver(secours, duree, true);
     restantes.set(jour, places(jour) - 1);
     resultat.set(cle, { jour, heure });
   };

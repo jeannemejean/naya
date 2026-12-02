@@ -272,6 +272,9 @@ export const recurringRituals = pgTable("recurring_rituals", {
   // Toutes les N semaines (1 = chaque semaine), comptées depuis la semaine de `anchorDate`.
   intervalWeeks: integer("interval_weeks").notNull().default(1),
   anchorDate: date("anchor_date"),
+  // Se fait APRÈS ce créneau (le montage après la séance photo) : sauté quand la dernière
+  // occurrence de celui-ci, dans les 7 jours, n'a pas été faite (2 déc. 2026).
+  apresRitualId: integer("apres_ritual_id"),
   active: boolean("active").notNull().default(true),
   createdAt: timestamp("created_at").defaultNow(),
 }, (t) => [

@@ -7,6 +7,7 @@ vi.mock("../storage", () => ({
   storage: {
     getActiveRituals: vi.fn(),
     getRitualTaskForDate: vi.fn(),
+    getDerniereTacheRituel: vi.fn(),
     createTask: vi.fn(),
   },
 }));
@@ -52,6 +53,27 @@ describe("materializeRituals", () => {
       scheduledEndTime: "09:20",
       schedulingMode: "fixed",
     });
+  });
+
+  it("créneau qui suit un autre (montage après la séance) : sauté si la séance n'a pas été faite", async () => {
+    const MONTAGE = { ...RITUAL, id: 9, title: "Montage & édition photos", days: "wed", apresRitualId: 7 };
+    (storage.getActiveRituals as any).mockResolvedValue([MONTAGE]);
+    (storage.getRitualTaskForDate as any).mockResolvedValue(undefined);
+    (storage.getDerniereTacheRituel as any).mockResolvedValue({ id: 5, completed: false, archivedAt: new Date() });
+
+    expect(await materializeRituals("u1", "2026-12-02")).toBe(0);
+    expect(storage.getDerniereTacheRituel).toHaveBeenCalledWith(7, "2026-11-25", "2026-12-02");
+    expect(storage.createTask).not.toHaveBeenCalled();
+  });
+
+  it("créneau qui suit un autre : créé si la séance est faite, ou s'il n'y en a pas eu", async () => {
+    const MONTAGE = { ...RITUAL, id: 9, title: "Montage & édition photos", days: "wed", apresRitualId: 7 };
+    (storage.getActiveRituals as any).mockResolvedValue([MONTAGE]);
+    (storage.getRitualTaskForDate as any).mockResolvedValue(undefined);
+    (storage.getDerniereTacheRituel as any).mockResolvedValueOnce({ id: 5, completed: true, archivedAt: null }).mockResolvedValueOnce(undefined);
+
+    expect(await materializeRituals("u1", "2026-12-02")).toBe(1);
+    expect(await materializeRituals("u1", "2026-12-09")).toBe(1);
   });
 
   it("est idempotente : un second appel ne recrée rien", async () => {

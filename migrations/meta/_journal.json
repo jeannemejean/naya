@@ -400,6 +400,13 @@
       "when": 1796114378762,
       "tag": "0056_safe_hex",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1796199376002,
+      "tag": "0057_fancy_magma",
+      "breakpoints": true
     }
   ]
 }

@@ -9,6 +9,12 @@ import { rattacheurDuPassage } from "./fil/rattachement";
  * Idempotente : ne crée rien si une tâche existe déjà pour (ritualId, date).
  * Renvoie le nombre de tâches créées.
  */
+const decalerJour = (ds: string, n: number) => {
+  const d = new Date(`${ds}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
 export async function materializeRituals(userId: string, date: string): Promise<number> {
   const rituals = await storage.getActiveRituals(userId);
   let created = 0;
@@ -24,6 +30,12 @@ export async function materializeRituals(userId: string, date: string): Promise<
 
     const existing = await storage.getRitualTaskForDate(ritual.id, date);
     if (existing) continue;
+
+    // Créneau qui suit un autre (le montage après la séance) : pas de montage sans séance.
+    if (ritual.apresRitualId != null) {
+      const avant = await storage.getDerniereTacheRituel(ritual.apresRitualId, decalerJour(date, -7), date);
+      if (avant && !avant.completed) continue;
+    }
 
     const draft = buildRitualTask(ritual, date);
     try {

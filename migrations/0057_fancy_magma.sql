@@ -1,0 +1,1 @@
+ALTER TABLE "recurring_rituals" ADD COLUMN "apres_ritual_id" integer;

@@ -51,6 +51,39 @@ describe("reprendreTaches", () => {
     expect(journal.map((l) => [l.taskId, l.action])).toEqual([[922, "perimee"], [926, "replacer"]]);
   });
 
+  it("1er déc. : la journée de l'atelier est pleine → l'atelier et la validation y vont sans heure, jamais le soir", async () => {
+    const pleine = (id: number, h: string, d: number) => ({ id, title: `Fixe ${id}`, scheduledDate: DEMAIN, scheduledTime: h, estimatedDuration: d, schedulingMode: "fixed" });
+    const { deps, t } = base([
+      pleine(1, "09:00", 165), pleine(2, "13:00", 285), pleine(3, "20:00", 60),
+      { id: 925, title: "Atelier contenu — semaine du 26 oct. (1/1)", taskType: "atelier_contenu", scheduledDate: AUJ, scheduledTime: null, estimatedDuration: 85, actionData: { semaine: "2026-10-26", partie: 1 } },
+      { id: 926, title: "Valider la semaine — 26 oct.", taskType: "atelier_validation", scheduledDate: AUJ, scheduledTime: "17:40", estimatedDuration: 19, actionData: { semaine: "2026-10-26" } },
+    ], { posts: [{ id: 50, scheduledFor: "2026-10-28T09:00:00Z", consigne: "x", campaignId: 1 }] });
+
+    await reprendreTaches(deps, opts);
+
+    for (const id of [925, 926]) {
+      const x = t.get(id)!;
+      if (x.scheduledTime) expect(x.scheduledEndTime <= "18:00").toBe(true);
+      expect(x.scheduledTime === null || x.scheduledTime < "18:00").toBe(true);
+    }
+  });
+
+  it("séance photo manquée : le montage qui la suit s'archive aussi (pas de montage sans séance)", async () => {
+    const { deps, t, journal } = base([
+      { id: 1090, title: "Séances photo — Jeanne", ritualId: 7, scheduledDate: AUJ, scheduledTime: "14:30", estimatedDuration: 60 },
+      { id: 1092, title: "Montage & édition photos — Jeanne", ritualId: 9, scheduledDate: DEMAIN, scheduledTime: "14:30", estimatedDuration: 60 },
+      { id: 1093, title: "Montage & édition photos — Jeanne", ritualId: 10, scheduledDate: "2026-10-30", scheduledTime: "14:30", estimatedDuration: 60 },
+    ]);
+    deps.getActiveRituals = async () => [{ id: 7, apresRitualId: null }, { id: 9, apresRitualId: 7 }, { id: 10, apresRitualId: 8 }];
+
+    await reprendreTaches(deps, opts);
+
+    expect(t.get(1090)!.archivedAt).toBeInstanceOf(Date);
+    expect(t.get(1092)!.archivedAt).toBeInstanceOf(Date);
+    expect(t.get(1093)!.archivedAt).toBeFalsy();
+    expect(journal.find((l) => l.taskId === 1092)?.raison).toMatch(/Séances photo/);
+  });
+
   it("un rituel manqué et l'étape d'un post déjà parti s'archivent ; « Publier » va le jour du post", async () => {
     const { deps, t } = base([
       { id: 1, title: "Revue du lundi", ritualId: 7, scheduledDate: AUJ },

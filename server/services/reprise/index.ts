@@ -34,6 +34,8 @@ export interface DepsReprise extends PlacementDeps {
   createTask(task: any): Promise<any>;
   getContentById(id: number, userId: string): Promise<any>;
   fixOverlappingTasks(userId: string, fromDate: string): Promise<unknown>;
+  /** Créneaux réguliers : qui suit qui (le montage après la séance). Absent : aucun lien. */
+  getActiveRituals?(userId: string): Promise<Array<{ id: number; apresRitualId?: number | null }>>;
   ajouterReprises(lignes: InsertRepriseTache[]): Promise<void>;
   /** Noms des projets et intitulés des objectifs, pour le prompt. */
   libelles(userId: string): Promise<{ projets: Map<number, string>; objectifs: Map<number, string> }>;
@@ -81,6 +83,9 @@ export function plafondDeLaJournee(prefs: any): number {
 
 // Vie perso hors plafond de travail (elle occupe ses soirs et week-ends, pas une place de tâche).
 export const compte = (t: Tache) => !t.completed && t.type !== "milestone" && t.source !== "milestone" && t.source !== "vie_perso";
+
+/** « Séances photo — Jeanne » → « Séances photo ». */
+const titreRituel = (t?: string | null) => (t ?? "").split(" — ")[0].trim();
 
 export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Promise<BilanReprise> {
   const bilan: BilanReprise = { replacees: 0, modifiees: 0, archivees: 0, creees: 0, postsReprogrammes: 0, postsRetires: 0 };
@@ -180,12 +185,17 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
   const aEcrire = new Map<string, { tache?: Tache; decision?: Decision; action: string; raison: string; nouvelle?: Tache & { rang: number; parent: Tache } }>();
   const semaines = new Set<string>();
 
+  const rituelsManques: Array<{ ritualId: number; jour: string; titre: string }> = [];
   for (const t of [...enRetard, ...perimees]) {
     if (dejaTraitees.has(t.id)) continue;
     const c = classer(t);
     if (c.genre === "ignorer") continue;
     if (idsPerimees.has(t.id) && c.genre !== "libre") continue;
-    if (c.genre === "rituel") { await archiver(t, "Rituel manqué : il revient à sa prochaine date."); continue; }
+    if (c.genre === "rituel") {
+      await archiver(t, "Rituel manqué : il revient à sa prochaine date.");
+      if (t.ritualId != null && t.scheduledDate) rituelsManques.push({ ritualId: t.ritualId, jour: t.scheduledDate, titre: titreRituel(t.title) });
+      continue;
+    }
     if (c.genre === "atelier") { semaines.add(c.semaine); continue; }
     if (c.genre === "etapePost") {
       const post = await deps.getContentById(c.contentId, userId).catch(() => null);
@@ -205,6 +215,17 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
       continue;
     }
     libres.push(t);
+  }
+
+  // ── 1 bis. Pas de montage sans séance : un créneau qui SUIT un créneau manqué (dans les 7 jours)
+  //          s'archive aussi ; il revient avec la prochaine occurrence de celui-ci (2 déc. 2026). ──
+  if (rituelsManques.length && deps.getActiveRituals) {
+    const suit = new Map((await deps.getActiveRituals(userId).catch(() => [])).map((r) => [r.id, r.apresRitualId ?? null]));
+    for (const t of aVenir as Tache[]) {
+      if (t.completed || t.archivedAt || t.ritualId == null || !t.scheduledDate) continue;
+      const m = rituelsManques.find((x) => x.ritualId === suit.get(t.ritualId!) && t.scheduledDate! > x.jour && t.scheduledDate! <= plusJours(x.jour, 7));
+      if (m) { t.archivedAt = new Date(); await archiver(t, `« ${m.titre} » n'a pas été fait : ce créneau qui le suit revient avec lui.`); }
+    }
   }
 
   // ── 2. L'atelier : chaque semaine touchée, et celles dont l'ordre est cassé ──
@@ -285,21 +306,23 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
     placesRestantes: (j) => plafond - (dejaPrevues.get(j) ?? 0),
     reserver: async (j, duree, forcer) => {
       // La journée a-t-elle encore la place ? (la grille a pu changer depuis le tri des jours)
-      if (!forcer && !grille.aDeLaPlace(j, duree)) return null;
+      // Forcé ou non, jamais une heure après la fin de journée (1er déc. 2026 : atelier à
+      // 19 h 35, validation à 21 h 15). Forcé, null = le jour imposé, sans heure.
+      if (!grille.aDeLaPlace(j, duree)) return null;
       const heure = await heureDeCreneau(deps, grille, userId, j, duree, true);
       // La base a décalé l'heure au-delà de la fin de journée : ce jour-là n'a pas la place.
-      if (!forcer && hhmmToMin(heure) + duree > finJournee) return null;
+      if (hhmmToMin(heure) + duree > finJournee) return null;
       return heure;
     },
   });
 
   // ── 5. Les écritures ──
-  const creeesParParent = new Map<number, { parent: Tache; decision: Decision; ids: number[]; titres: string[]; premier?: { jour: string; heure: string } }>();
+  const creeesParParent = new Map<number, { parent: Tache; decision: Decision; ids: number[]; titres: string[]; premier?: { jour: string; heure: string | null } }>();
   for (const e of elements) {
     const p = places.get(e.cle);
     const w = aEcrire.get(e.cle);
     if (!p || !w) continue;
-    const creneau = { scheduledDate: p.jour, scheduledTime: p.heure, scheduledEndTime: minToHHMM(hhmmToMin(p.heure) + e.duree) };
+    const creneau = { scheduledDate: p.jour, scheduledTime: p.heure, scheduledEndTime: p.heure ? minToHHMM(hhmmToMin(p.heure) + e.duree) : null };
 
     if (w.nouvelle) {
       const { parent, rang } = w.nouvelle;
