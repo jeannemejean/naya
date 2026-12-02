@@ -199,7 +199,8 @@ export async function placerFenetre(
     let date = t.date;
     for (;;) {
       const r = await deps.creer(userId, {
-        title: t.titre, projectId, goalId: ligne.goalId, milestoneId: t.milestoneId, scheduledDate: date,
+        title: t.titre, type: "planning", category: "planning", priority: t.critique ? 1 : 2,
+        projectId, goalId: ligne.goalId, milestoneId: t.milestoneId, scheduledDate: date,
         estimatedDuration: DUREE_TACHE, source: "plan_rebours", critique: t.critique, pourquoi: t.pourquoi,
         actionData: { planId, noeud: t.noeud, cle: t.cle, ...(t.echeanceDure ? { echeanceDure: t.echeanceDure } : {}) },
       });

@@ -8,6 +8,7 @@ vi.mock("../../db", () => ({ db: {} }));
 import { occurrences, placerFenetre, tachesDeLaFenetre, jourPlus, etapeEnCours, liensDeLaFenetre, declenchementsAFaire, cadencesDuPlan } from "./plan-placement";
 import { friseDuPlan } from "../methodes/preparer";
 import type { DepsPlacementPlan } from "./plan-placement-deps";
+import { insertTaskSchema } from "@shared/schema";
 
 const AUJ = "2026-12-07"; // lundi
 const PLAN = {
@@ -250,5 +251,18 @@ describe("cadencesDuPlan", () => {
     expect(c.get("engagement-marques")).toEqual({ parSemaine: 2, nom: "Engagement autour des marques visées (2 ou 3 likes ou commentaires)" });
     expect(c.has("contenu-agence")).toBe(false);
     expect(c.has("prise-de-parole")).toBe(false);
+  });
+});
+
+describe("tâches créées valides pour la base", () => {
+  it("chaque tâche du plan (étape, levier, suite) passe le schéma d'insertion des tâches", async () => {
+    const d = deps();
+    await placerFenetre("u", 9, new Date("2026-12-07T08:00:00Z"), d);
+    d.creees.push({ title: "Engagement", completed: true, completedAt: "2026-12-07", actionData: { cle: "engagement-marques|2026-12-07", noeud: "engagement-marques" } });
+    d.aujourdhui = () => "2026-12-08";
+    await placerFenetre("u", 9, new Date("2026-12-08T08:00:00Z"), d);
+    const appels = (d.creer as any).mock.calls.map((c: any[]) => c[1]);
+    expect(appels.some((x: any) => x.actionData.cle.startsWith("dec|"))).toBe(true);
+    for (const x of appels) expect(() => insertTaskSchema.parse({ ...x, userId: "u" })).not.toThrow();
   });
 });

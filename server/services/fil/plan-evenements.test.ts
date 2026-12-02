@@ -147,6 +147,8 @@ describe("traiterEvenements : réel", () => {
       actionData: { planId: 9, cle: "reel|https://r/2300-2", noeud: "reel" },
     });
     expect(d.notes).toEqual(["reel|https://r/2300-2"]);
+    const { insertTaskSchema } = await import("@shared/schema");
+    expect(() => insertTaskSchema.parse({ ...d.creer.mock.calls[0][1], userId: "u" })).not.toThrow();
     expect(d.lignes[0]).toMatchObject({ action: "declenche", taskId: 1 });
   });
 });

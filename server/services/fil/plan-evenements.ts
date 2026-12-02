@@ -82,6 +82,7 @@ async function reelQuiMarche(
   if (!enCours || !jalons.some((j) => j.milestoneId === enCours.id)) return;
   const res = await deps.creer(userId, {
     title: `Prolonger le réel « ${r.texte.slice(0, 60)} » : article Substack ou réel dérivé`,
+    type: "planning", category: "planning", priority: 2,
     projectId, goalId: ligne.goalId, milestoneId: enCours.id, scheduledDate: aujourdhui, estimatedDuration: 45,
     source: "plan_rebours", critique: false, pourquoi: `Il fait ${r.ratio.toFixed(1).replace(".", ",")} fois ta médiane de vues.`,
     actionData: { planId, cle: r.cle, noeud: "reel" },
