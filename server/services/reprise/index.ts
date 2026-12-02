@@ -622,6 +622,7 @@ export async function annulerReprise(deps: DepsAnnulation, userId: string, id: n
       for (const absorbee of (apres.absorbees as number[] | undefined) ?? []) await ressortir(absorbee, apres.scheduledDate);
       break;
     case "rattrapage": // ne pas rattraper : l'occurrence est abandonnée
+    case "declenche": // la tâche proposée par un signal est retirée
       await deps.updateTask(taskId, { archivedAt: new Date() });
       break;
     case "decouper":

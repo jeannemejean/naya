@@ -125,6 +125,25 @@ async function lireEnCache(userId: string, projectId: number, maintenant: Date, 
   return entree;
 }
 
+/**
+ * Les réels Instagram des marques reliées au projet sur 90 jours (déclencheur « réel qui marche »).
+ * null sans connexion, sans marque reliée, ou si une lecture est refusée ou échoue : on n'invente rien.
+ */
+export async function reelsDuProjet(userId: string, projectId: number, maintenant = new Date(), deps: DepsReleve = depsReleve): Promise<StatPostMc[] | null> {
+  const cx = await deps.connexion(userId).catch(() => null);
+  const marques = (cx?.marques ?? []).filter((m) => m.projectId === projectId);
+  if (!cx || !marques.length) return null;
+  const debut = new Date(maintenant.getTime() - 90 * JOUR_MS);
+  const reels: StatPostMc[] = [];
+  for (const m of marques) {
+    const s = await deps.stats({ jeton: cx.jeton, mcUserId: cx.mcUserId, blogId: m.blogId }, "instagram_reels", debut, maintenant)
+      .catch(() => ({ ok: false as const, raison: "erreur" as const }));
+    if (!s.ok) return null;
+    reels.push(...s.posts);
+  }
+  return reels;
+}
+
 /** Le relevé des marques Metricool reliées à ce projet ; null sans marque reliée (ou sans connexion). */
 export async function releveDuProjet(userId: string, projectId: number, maintenant = new Date(), deps: DepsReleve = depsReleve, o: { cache?: boolean } = {}): Promise<Releve | null> {
   return (await lireEnCache(userId, projectId, maintenant, deps, o)).r;

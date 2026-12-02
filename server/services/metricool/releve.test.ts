@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { agregerReleve, releveDuProjet, texteReleve, type DepsReleve } from "./releve";
+import { agregerReleve, releveDuProjet, reelsDuProjet, texteReleve, type DepsReleve } from "./releve";
 
 const MAINTENANT = new Date("2026-12-02T09:00:00Z");
 const jour = (j: number, h = 9) => new Date(MAINTENANT.getTime() + j * 86_400_000 + (h - 9) * 3_600_000).toISOString();
@@ -61,5 +61,22 @@ describe("releveDuProjet", () => {
     const r = await releveDuProjet("u1", 15, MAINTENANT, d, { cache: false });
     expect(r?.limites).toEqual(expect.arrayContaining(["posts_indisponibles", "statistiques_refusees"]));
     expect(r?.publiesParSemaine).toBeNull();
+  });
+});
+
+describe("reelsDuProjet", () => {
+  const cx = vi.fn(async () => ({ jeton: "t", mcUserId: "7", marques: [{ blogId: "20", nom: "Agence JMD", projectId: 15 }] }));
+  const reel = { reseau: "instagram_reels", publieLe: jour(-2), texte: "R", url: "u", portee: null, vues: 10, interactions: null, enregistrements: null, partages: null };
+  it("les réels Instagram des marques du projet sur 90 jours", async () => {
+    const stats = vi.fn(async () => ({ ok: true as const, posts: [reel] }));
+    const r = await reelsDuProjet("u1", 15, MAINTENANT, { connexion: cx, posts: vi.fn(), stats } as any);
+    expect(r).toEqual([reel]);
+    expect(stats).toHaveBeenCalledWith(expect.objectContaining({ blogId: "20" }), "instagram_reels", new Date(MAINTENANT.getTime() - 90 * 86_400_000), MAINTENANT);
+  });
+  it("lecture refusée, sans connexion ou sans marque : null", async () => {
+    const refuse = vi.fn(async () => ({ ok: false as const, raison: "refuse" as const }));
+    expect(await reelsDuProjet("u1", 15, MAINTENANT, { connexion: cx, posts: vi.fn(), stats: refuse } as any)).toBeNull();
+    expect(await reelsDuProjet("u1", 15, MAINTENANT, { connexion: async () => null, posts: vi.fn(), stats: refuse } as any)).toBeNull();
+    expect(await reelsDuProjet("u1", 99, MAINTENANT, { connexion: cx, posts: vi.fn(), stats: refuse } as any)).toBeNull();
   });
 });

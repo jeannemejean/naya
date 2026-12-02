@@ -6,7 +6,7 @@ vi.mock("../usage", () => ({ isAiBlocked: vi.fn() }));
 vi.mock("../claude", () => ({ callClaudeWithContext: vi.fn(), CLAUDE_MODELS: { fast: "f", smart: "s" } }));
 vi.mock("../../db", () => ({ db: {} }));
 
-import { phaseVisee, phasesAFranchir, traiterEvenements } from "./plan-evenements";
+import { phaseVisee, phasesAFranchir, traiterEvenements, reelRemarquable } from "./plan-evenements";
 import type { DepsEvenements } from "./plan-evenements-deps";
 import { friseDuPlan } from "../methodes/preparer";
 import { jourPlus } from "./plan-placement";
@@ -31,7 +31,7 @@ describe("phaseVisee / phasesAFranchir", () => {
   });
 });
 
-function deps(o: { active?: number; reponses?: { id: number }[]; evenements?: string[]; critiques?: number[] } = {}) {
+function deps(o: { active?: number; reponses?: { id: number }[]; evenements?: string[]; critiques?: number[]; reels?: any[] | null } = {}) {
   const active = o.active ?? 2;
   const ligne: any = { id: 9, userId: "u", goalId: 1, statut: "valide", jalons, evenements: o.evenements ?? [], createdAt: VALIDE, ...PLAN };
   const etapes = jalons.map((j) => ({
@@ -49,7 +49,7 @@ function deps(o: { active?: number; reponses?: { id: number }[]; evenements?: st
     confirmer: vi.fn(async () => ({})),
     noterEvenements: vi.fn(async (_p, cles) => { d.notes.push(...cles); }),
     journal: vi.fn(async (l: any[]) => { d.lignes.push(...l); }),
-    reels: async () => null,
+    reels: vi.fn(async () => o.reels ?? null),
     creer: vi.fn(async () => ({ ok: true as const, tache: { id: 1 } as any })),
     aujourdhui: () => AUJ,
   };
@@ -106,5 +106,47 @@ describe("traiterEvenements : réponse positive", () => {
     const d = deps();
     d.etapes = async () => { throw new Error("base"); };
     await expect(traiterEvenements("u", 9, MAINTENANT, d)).resolves.toBeUndefined();
+  });
+});
+
+const NOW = new Date("2026-12-07T06:00:00Z");
+const reel = (vues: number | null, joursAvant: number, url: string | null = `https://r/${vues}-${joursAvant}`) => ({
+  reseau: "instagram_reels", publieLe: new Date(NOW.getTime() - joursAvant * 86_400_000).toISOString(),
+  texte: `Réel ${vues}`, url, portee: null, vues, interactions: null, enregistrements: null, partages: null,
+});
+const habituels = [reel(1000, 20), reel(1000, 30), reel(900, 40), reel(1000, 50)];
+
+describe("reelRemarquable", () => {
+  it("moins de 5 réels mesurés : rien", () => expect(reelRemarquable(habituels, NOW, new Set())).toBeNull());
+  it("médiane nulle : rien", () => expect(reelRemarquable([0, 0, 0, 0, 5].map((v, i) => reel(v, i + 1)), NOW, new Set())).toBeNull());
+  it("2 300 vues pour une médiane de 1 000, publié il y a 2 jours : ratio 2,3", () => {
+    expect(reelRemarquable([...habituels, reel(2300, 2)], NOW, new Set())).toEqual({ cle: "reel|https://r/2300-2", texte: "Réel 2300", ratio: 2.3 });
+  });
+  it("déjà vu : rien", () => expect(reelRemarquable([...habituels, reel(2300, 2)], NOW, new Set(["reel|https://r/2300-2"]))).toBeNull());
+  it("publié il y a 10 jours : rien", () => expect(reelRemarquable([...habituels, reel(2300, 10)], NOW, new Set())).toBeNull());
+  it("sans url : la clé prend la date de publication", () => {
+    const r = reel(2300, 2, null);
+    expect(reelRemarquable([...habituels, r], NOW, new Set())?.cle).toBe(`reel|${r.publieLe}`);
+  });
+});
+
+describe("traiterEvenements : réel", () => {
+  it("pas de relevé : aucune tâche", async () => {
+    const d = deps({ reponses: [], reels: null });
+    await traiterEvenements("u", 9, NOW, d);
+    expect(d.creer).not.toHaveBeenCalled();
+  });
+  it("un réel à 2× la médiane : une tâche dans l'étape en cours, clé notée, ligne declenche", async () => {
+    const d = deps({ reponses: [], reels: [...habituels, reel(2300, 2)] });
+    await traiterEvenements("u", 9, NOW, d);
+    expect(d.creer).toHaveBeenCalledTimes(1);
+    expect(d.creer.mock.calls[0][1]).toMatchObject({
+      title: "Prolonger le réel « Réel 2300 » : article Substack ou réel dérivé",
+      pourquoi: "Il fait 2,3 fois ta médiane de vues.", source: "plan_rebours", scheduledDate: AUJ,
+      estimatedDuration: 45, milestoneId: 101, projectId: 15, goalId: 1,
+      actionData: { planId: 9, cle: "reel|https://r/2300-2", noeud: "reel" },
+    });
+    expect(d.notes).toEqual(["reel|https://r/2300-2"]);
+    expect(d.lignes[0]).toMatchObject({ action: "declenche", taskId: 1 });
   });
 });

@@ -4,6 +4,7 @@ import { db } from "../../db";
 import { outreachMessages, plansObjectif, projectMilestones, tasks, type InsertRepriseTache, type PlanObjectif, type Task } from "@shared/schema";
 import { depsPlacementPlan } from "./plan-placement-deps";
 import type { Refus } from "../taches/ecrire-tache";
+import type { StatPostMc } from "../metricool/client";
 
 export type EtatEtape = { id: number; title: string; status: string; order: number | null; completedAt: Date | null; activatedAt: Date | null };
 
@@ -17,6 +18,10 @@ export interface DepsEvenements {
   confirmer: (milestoneId: number) => Promise<unknown>;
   noterEvenements: (planId: number, cles: string[]) => Promise<void>;
   journal: (lignes: InsertRepriseTache[]) => Promise<void>;
+  /** Réels Instagram du projet sur 90 jours (Metricool) ; null : pas de relevé. */
+  reels: (userId: string, projectId: number, maintenant: Date) => Promise<StatPostMc[] | null>;
+  /** Le plus ancien plan valide du projet (un réel ne déclenche qu'une fois par projet). Absent : oui. */
+  estPremierPlan?: (userId: string, planId: number, projectId: number) => Promise<boolean>;
   creer: (userId: string, donnees: Record<string, unknown>) => Promise<{ ok: true; tache: Task } | Refus>;
   aujourdhui: (maintenant: Date) => string;
 }
@@ -54,6 +59,17 @@ export const depsEvenements: DepsEvenements = {
     const [l] = await db.select({ evenements: plansObjectif.evenements }).from(plansObjectif).where(eq(plansObjectif.id, planId));
     const deja = (l?.evenements as string[] | undefined) ?? [];
     await db.update(plansObjectif).set({ evenements: [...new Set([...deja, ...cles])] }).where(eq(plansObjectif.id, planId));
+  },
+  async reels(userId, projectId, maintenant) {
+    const { reelsDuProjet } = await import("../metricool/releve");
+    return reelsDuProjet(userId, projectId, maintenant);
+  },
+  async estPremierPlan(userId, planId, projectId) {
+    const { projectGoals } = await import("@shared/schema");
+    const l = await db.select({ id: plansObjectif.id }).from(plansObjectif)
+      .innerJoin(projectGoals, eq(projectGoals.id, plansObjectif.goalId))
+      .where(and(eq(plansObjectif.userId, userId), eq(plansObjectif.statut, "valide"), eq(projectGoals.projectId, projectId)));
+    return Math.min(...l.map((x) => x.id)) === planId;
   },
   async journal(lignes) {
     const { storage } = await import("../../storage");

@@ -7,6 +7,11 @@ import { friseDuPlan } from "../methodes/preparer";
 import type { Frise } from "../methodes/frise";
 import { etapeEnCours, planPrepareDe } from "./plan-placement";
 import { depsEvenements, type DepsEvenements } from "./plan-evenements-deps";
+import type { StatPostMc } from "../metricool/client";
+
+const JOUR = 86_400_000;
+/** Réels mesurés au minimum pour qu'une médiane ait un sens. */
+const MIN_REELS = 5;
 
 /** Leviers dont le module voit les réponses des prospects. */
 const MODULES_REPONSE = new Set(["prospection", "envois"]);
@@ -37,6 +42,57 @@ export function phasesAFranchir(active: number, visee: number, critiquesOuvertes
     res.push(p);
   }
   return res;
+}
+
+/**
+ * PURE. Un réel publié dans les 7 derniers jours qui fait au moins 2 fois la médiane des vues des
+ * réels sur 90 jours (≥ 5 réels mesurés, médiane non nulle). Le meilleur ratio l'emporte.
+ */
+export function reelRemarquable(stats: StatPostMc[], maintenant: Date, dejaVus: Set<string>): { cle: string; texte: string; ratio: number } | null {
+  const mesures = stats.filter((s) => s.reseau === "instagram_reels" && s.vues != null
+    && maintenant.getTime() - Date.parse(s.publieLe) <= 90 * JOUR);
+  if (mesures.length < MIN_REELS) return null;
+  const vues = mesures.map((s) => s.vues!).sort((a, b) => a - b);
+  const m = vues.length;
+  const mediane = m % 2 ? vues[(m - 1) / 2] : (vues[m / 2 - 1] + vues[m / 2]) / 2;
+  if (!(mediane > 0)) return null;
+  let meilleur: { cle: string; texte: string; ratio: number } | null = null;
+  for (const s of mesures) {
+    const age = maintenant.getTime() - Date.parse(s.publieLe);
+    if (age < 0 || age > 7 * JOUR) continue;
+    const ratio = Math.round((s.vues! / mediane) * 10) / 10;
+    const cle = `reel|${s.url ?? s.publieLe}`;
+    if (ratio < 2 || dejaVus.has(cle)) continue;
+    if (!meilleur || ratio > meilleur.ratio) meilleur = { cle, texte: s.texte, ratio };
+  }
+  return meilleur;
+}
+
+async function reelQuiMarche(
+  userId: string, planId: number, ligne: { goalId: number; jalons: unknown }, projectId: number,
+  vus: Set<string>, maintenant: Date, aujourdhui: string, deps: DepsEvenements,
+): Promise<void> {
+  if (deps.estPremierPlan && !(await deps.estPremierPlan(userId, planId, projectId))) return;
+  const stats = await deps.reels(userId, projectId, maintenant).catch(() => null);
+  if (!stats) return;
+  const r = reelRemarquable(stats, maintenant, vus);
+  if (!r) return;
+  const jalons = (ligne.jalons as { phase: number; milestoneId: number }[]) ?? [];
+  const enCours = etapeEnCours(await deps.etapes(userId, ligne.goalId));
+  if (!enCours || !jalons.some((j) => j.milestoneId === enCours.id)) return;
+  const res = await deps.creer(userId, {
+    title: `Prolonger le réel « ${r.texte.slice(0, 60)} » : article Substack ou réel dérivé`,
+    projectId, goalId: ligne.goalId, milestoneId: enCours.id, scheduledDate: aujourdhui, estimatedDuration: 45,
+    source: "plan_rebours", critique: false, pourquoi: `Il fait ${r.ratio.toFixed(1).replace(".", ",")} fois ta médiane de vues.`,
+    actionData: { planId, cle: r.cle, noeud: "reel" },
+  });
+  if (!res.ok) { console.warn(`[fil/plan] prolongement du réel refusé : ${res.message ?? res.status}`); return; }
+  const t = res.tache as any;
+  await deps.journal([{
+    userId, lot: randomUUID(), taskId: t.id, action: "declenche", raison: `Un réel marche : il fait ${r.ratio.toFixed(1).replace(".", ",")} fois ta médiane de vues.`,
+    avant: {}, apres: { title: t.title ?? null, scheduledDate: aujourdhui },
+  }]);
+  await deps.noterEvenements(planId, [r.cle]);
 }
 
 const iso = (d: Date | null) => (d ? new Date(d).toISOString() : null);
@@ -83,6 +139,7 @@ export async function traiterEvenements(userId: string, planId: number, maintena
     const vus = new Set((ligne.evenements as string[] | null) ?? []);
     const aujourdhui = deps.aujourdhui(maintenant);
     await reponsePositive(userId, planId, ligne, frise, projectId, vus, aujourdhui, deps);
+    await reelQuiMarche(userId, planId, ligne, projectId, vus, maintenant, aujourdhui, deps);
   } catch (e: any) {
     console.error(`[fil/plan] signaux du plan ${planId} :`, e?.message ?? e);
   }

@@ -3814,6 +3814,7 @@ const en = {
     rattrapage: "Catching up",
     retard_hors_delai: "Archived · too late to catch up",
     phase_avancee: "Timeline moved forward",
+    declenche: "Suggested · a reel is doing well",
    },
   },
   fil: {
