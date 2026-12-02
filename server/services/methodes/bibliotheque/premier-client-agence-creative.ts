@@ -2,7 +2,9 @@
  * Méthode « Premier client, agence créative » (validée par Jeanne le 2 déc. 2026).
  * Synthèse de 25 récits sourcés ; les n° 23, 26 et 28 ont été écartés. Les ids de sources
  * reprennent la numérotation de la collecte (s1 à s27). Les durées de phase et les délais de
- * relance sont des propositions de Claude : ils sont marqués « non sourcé ».
+ * relance sont des propositions de Claude : marqués champ par champ (`dureeNonSourcee`,
+ * `nonSource` du déclencheur), même quand l'étape ou le levier est sourcé.
+ * Les réels et le Substack n'y sont pas : ce sont des ajouts propres à l'utilisatrice (spec §2).
  */
 import type { Methode } from "../types";
 
@@ -15,14 +17,14 @@ export const premierClientAgenceCreative: Methode = {
   titre: "Premier client pour une agence créative",
 
   etapes: [
-    { id: "liste-cibles", titre: "Liste de 30 marques cibles", phase: 1, dureeSemaines: { min: 1, max: 2 }, dependDe: [], critique: true, ...NS },
-    { id: "offre-entree", titre: "Offre d'entrée à faible risque (essai, mission courte, paiement après livraison)", phase: 1, dureeSemaines: { min: 1, max: 2 }, dependDe: [], critique: true, sources: ["s11", "s12", "s18", "s21"] },
-    { id: "vitrine-preuves", titre: "Vitrine de 2 ou 3 preuves (projets spec compris)", phase: 1, dureeSemaines: { min: 1, max: 2 }, dependDe: [], critique: true, sources: ["s20", "s22"] },
-    { id: "rythme-prospection", titre: "Rythme de prospection et de contenu installé", phase: 2, dureeSemaines: { min: 4, max: 6 }, dependDe: ["liste-cibles", "offre-entree", "vitrine-preuves"], critique: false, sources: ["s13", "s21"] },
-    { id: "contacts-chauds", titre: "Premiers contacts chauds", phase: 3, dureeSemaines: { min: 1, max: 4 }, dependDe: ["rythme-prospection"], critique: false, ...NS },
-    { id: "rendez-vous", titre: "Rendez-vous avec une marque", phase: 3, dureeSemaines: { min: 1, max: 2 }, dependDe: ["contacts-chauds"], critique: false, ...NS },
-    { id: "premier-devis", titre: "Premier devis envoyé", phase: 3, dureeSemaines: { min: 1, max: 2 }, dependDe: ["rendez-vous"], critique: false, ...NS },
-    { id: "premier-client", titre: "Premier client signé", phase: 4, dureeSemaines: { min: 0, max: 1 }, dependDe: ["premier-devis"], critique: false, sources: ["s3", "s13", "s21"] },
+    { id: "liste-cibles", titre: "Liste de 30 marques cibles", phase: 1, dureeSemaines: { min: 1, max: 2 }, dependDe: [], critique: true, dureeNonSourcee: true, ...NS },
+    { id: "offre-entree", titre: "Offre d'entrée à faible risque (essai, mission courte, paiement après livraison)", phase: 1, dureeSemaines: { min: 1, max: 2 }, dependDe: [], critique: true, dureeNonSourcee: true, sources: ["s11", "s12", "s18", "s21"] },
+    { id: "vitrine-preuves", titre: "Vitrine de 2 ou 3 preuves (projets spec compris)", phase: 1, dureeSemaines: { min: 1, max: 2 }, dependDe: [], critique: true, dureeNonSourcee: true, sources: ["s20", "s22"] },
+    { id: "rythme-prospection", titre: "Rythme de prospection et de contenu installé", phase: 2, dureeSemaines: { min: 4, max: 6 }, dependDe: ["liste-cibles", "offre-entree", "vitrine-preuves"], critique: false, dureeNonSourcee: true, sources: ["s13", "s21"] },
+    { id: "contacts-chauds", titre: "Premiers contacts chauds", phase: 3, dureeSemaines: { min: 1, max: 4 }, dependDe: ["rythme-prospection"], critique: false, dureeNonSourcee: true, ...NS },
+    { id: "rendez-vous", titre: "Rendez-vous avec une marque", phase: 3, dureeSemaines: { min: 1, max: 2 }, dependDe: ["contacts-chauds"], critique: false, dureeNonSourcee: true, ...NS },
+    { id: "premier-devis", titre: "Premier devis envoyé", phase: 3, dureeSemaines: { min: 1, max: 2 }, dependDe: ["rendez-vous"], critique: false, dureeNonSourcee: true, ...NS },
+    { id: "premier-client", titre: "Premier client signé", phase: 4, dureeSemaines: { min: 0, max: 1 }, dependDe: ["premier-devis"], critique: false, dureeNonSourcee: true, sources: ["s3", "s13", "s21"] },
   ],
 
   leviers: [
@@ -30,21 +32,21 @@ export const premierClientAgenceCreative: Methode = {
       id: "prospection-froid", nom: "Prospection à froid",
       cadence: { min: 15, max: 20, par: "semaine", unite: "contacts" },
       dependDe: ["liste-cibles", "offre-entree"],
-      declenche: [{ cible: "relances", delaisJours: [5, 12] }, { cible: "contacts-chauds" }],
+      declenche: [{ cible: "relances", delaisJours: [5, 12], nonSource: true }, { cible: "contacts-chauds" }],
       critique: false, sources: ["s21", "s13"],
     },
     {
       id: "engagement-marques", nom: "Engagement autour des marques visées (2 ou 3 likes ou commentaires)",
       cadence: { min: 2, max: 3, par: "semaine", unite: "interactions par marque visée" },
       dependDe: ["liste-cibles"],
-      declenche: [{ cible: "propositions-ciblees", delaisJours: [3] }],
+      declenche: [{ cible: "propositions-ciblees", delaisJours: [3], nonSource: true }],
       critique: false, ...NS,
     },
     {
       id: "propositions-ciblees", nom: "Propositions ciblées",
       cadence: { min: 1, max: 2, par: "semaine", unite: "propositions" },
       dependDe: ["vitrine-preuves", "engagement-marques"],
-      declenche: [{ cible: "relances", delaisJours: [5, 12] }],
+      declenche: [{ cible: "relances", delaisJours: [5, 12], nonSource: true }],
       critique: false, sources: ["s15", "s20", "s22"],
     },
     {

@@ -1,4 +1,4 @@
-import { it, expect } from "vitest";
+import { describe, it, expect } from "vitest";
 import { adapterAuPointDeDepart } from "./adapter";
 import { BIBLIOTHEQUE } from "./bibliotheque";
 
@@ -34,4 +34,28 @@ it("un écarté dont d'autres dépendent : le lien est retiré et un avertisseme
 
 it("ne modifie jamais la méthode de la bibliothèque", () => {
   const avant = JSON.stringify(m); adapterAuPointDeDepart(m, { reseau: false }); expect(JSON.stringify(m)).toBe(avant);
+});
+
+describe("ajouts incohérents : écartés, jamais intégrés", () => {
+  const ajout = (x: any) => ({ id: "x", nom: "X", cadence: null, dependDe: [], declenche: [], critique: false, sources: [], nonSource: true, ...x });
+  it("dépendance vers un id inconnu", () => {
+    const a = adapterAuPointDeDepart(m, {}, [ajout({ dependDe: ["fantome"] })]);
+    expect(a.leviers.some((l) => l.id === "x")).toBe(false);
+    expect(a.ecartes.map((e) => e.id)).toContain("x");
+  });
+  it("boucle créée par un ajout", () => {
+    const presse = { ...m.leviers.find((l) => l.id === "presse")!, dependDe: ["x"] };
+    const a = adapterAuPointDeDepart(m, {}, [presse, ajout({ dependDe: ["presse"] })]);
+    expect(a.ecartes.map((e) => e.id)).toEqual(expect.arrayContaining(["x"]));
+    expect(a.leviers.find((l) => l.id === "presse")?.dependDe ?? []).not.toContain("x");
+  });
+  it("id d'une étape réutilisé", () => {
+    const a = adapterAuPointDeDepart(m, {}, [ajout({ id: "liste-cibles" })]);
+    expect(a.leviers.some((l) => l.id === "liste-cibles")).toBe(false);
+    expect(a.ecartes.map((e) => e.id)).toContain("liste-cibles");
+  });
+  it("valeur sans source non marquée", () => {
+    const a = adapterAuPointDeDepart(m, {}, [ajout({ nonSource: undefined })]);
+    expect(a.ecartes.map((e) => e.id)).toContain("x");
+  });
 });

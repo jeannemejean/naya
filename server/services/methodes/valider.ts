@@ -48,7 +48,7 @@ export function validerMethode(m: unknown): { ok: true; methode: Methode } | { o
 }
 
 /** PURE. Parcours en profondeur sur `dependDe` ; rend le chemin de la première boucle, ou null. */
-function trouverBoucle(noeuds: { id: string; dependDe: string[] }[]): string[] | null {
+export function trouverBoucle(noeuds: { id: string; dependDe: string[] }[]): string[] | null {
   const aretes = new Map(noeuds.map((n) => [n.id, n.dependDe]));
   const etat = new Map<string, 1 | 2>(); // 1 = en cours, 2 = fini
   const pile: string[] = [];

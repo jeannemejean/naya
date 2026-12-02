@@ -26,6 +26,8 @@ const schemaEtape = z.object({
   dureeSemaines: z.object({ min: z.number().nonnegative(), max: z.number().nonnegative() }),
   dependDe: z.array(z.string()),
   critique: z.boolean(),
+  /** La durée est une proposition, même quand l'étape elle-même est sourcée. */
+  dureeNonSourcee: z.boolean().optional(),
   ...sourcage,
 });
 
@@ -39,7 +41,12 @@ const schemaLevier = z.object({
     unite: z.string().min(1),
   }).nullable(),
   dependDe: z.array(z.string()),
-  declenche: z.array(z.object({ cible: z.string().min(1), delaisJours: z.array(z.number().nonnegative()).optional() })),
+  declenche: z.array(z.object({
+    cible: z.string().min(1),
+    delaisJours: z.array(z.number().nonnegative()).optional(),
+    /** Les délais sont une proposition, même quand le levier est sourcé. */
+    nonSource: z.boolean().optional(),
+  })),
   critique: z.boolean(),
   requiert: z.array(z.enum(CONDITIONS)).optional(),
   sousObjectif: z.enum(FAMILLES).optional(),

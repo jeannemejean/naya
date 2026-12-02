@@ -31,7 +31,7 @@ describe("premier client, agence créative", () => {
   });
 
   it("relances déclenchées par l'envoi à J+5 et J+12, marquées non sourcées", () => {
-    expect(m.leviers.find((l) => l.id === "prospection-froid")?.declenche).toContainEqual({ cible: "relances", delaisJours: [5, 12] });
+    expect(m.leviers.find((l) => l.id === "prospection-froid")?.declenche).toContainEqual({ cible: "relances", delaisJours: [5, 12], nonSource: true });
     expect(m.leviers.find((l) => l.id === "relances")?.nonSource).toBe(true);
   });
 
@@ -40,4 +40,10 @@ describe("premier client, agence créative", () => {
 
   it("les récits écartés (23, 26, 28) n'apparaissent pas", () =>
     expect(m.sources.some((s) => /^s(23|26|28)$/.test(s.id))).toBe(false));
+});
+
+it("durées de phase et délais de relance : marqués non sourcés champ par champ", () => {
+  const m = BIBLIOTHEQUE.find((x) => x.id === "premier-client-agence-creative")!;
+  for (const e of m.etapes) expect(e.dureeNonSourcee).toBe(true);
+  for (const l of m.leviers) for (const d of l.declenche) if (d.delaisJours) expect(d.nonSource).toBe(true);
 });
