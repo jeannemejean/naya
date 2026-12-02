@@ -147,7 +147,17 @@ export function declenchementsAFaire(
   return res;
 }
 
-function planPrepareDe(l: PlanObjectif): PlanPrepare {
+/** PURE. Rythme des leviers sans module (seuls ceux-là ont des tâches), en occurrences par semaine. */
+export function cadencesDuPlan(frise: Frise): Map<string, { parSemaine: number; nom: string }> {
+  const m = new Map<string, { parSemaine: number; nom: string }>();
+  for (const p of frise.phases) for (const l of p.leviers) {
+    if (l.module || !l.cadence || l.cadence.min <= 0) continue;
+    m.set(l.id, { parSemaine: (l.cadence.min * 7) / PERIODE[l.cadence.par], nom: l.nom });
+  }
+  return m;
+}
+
+export function planPrepareDe(l: PlanObjectif): PlanPrepare {
   return {
     methodeId: l.methodeId, methodeVersion: l.methodeVersion, provisoire: l.provisoire, methode: (l.methode as any) ?? null,
     pointDeDepart: (l.pointDeDepart as any) ?? {}, ajouts: (l.ajouts as any) ?? [], reglages: (l.reglages as any) ?? [],

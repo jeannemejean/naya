@@ -44,7 +44,7 @@ export function CarteReprise() {
 
   const jourCourt = (d: string) =>
     new Intl.DateTimeFormat(i18n.language === "en" ? "en-GB" : "fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${d}T12:00:00Z`));
-  const archivee = (a: string) => a === "abandonner" || a === "perimee" || a === "fusionnee" || a === "post_retire";
+  const archivee = (a: string) => a === "abandonner" || a === "perimee" || a === "fusionnee" || a === "post_retire" || a === "retard_hors_delai";
 
   return (
     <section aria-labelledby="reprise-titre" className="mb-6 rounded-carte bg-card p-5 shadow-cocon sm:p-6">

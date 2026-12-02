@@ -48,3 +48,58 @@ export function dependantsAPousser(
   }
   return res;
 }
+
+const JOUR = 86_400_000;
+const lundiDe = (j: string) => {
+  const d = new Date(j + "T00:00:00Z");
+  return new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * JOUR).toISOString().slice(0, 10);
+};
+/** Semaines de rattrapage au plus (« jamais tout d'un coup »). */
+export const SEMAINES_RATTRAPAGE = 3;
+
+/**
+ * PURE. Étale `n` occurrences manquées sur les 3 semaines calendaires à partir de `cible`, au plus
+ * `max(1, round(parSemaine))` par semaine (jamais plus du double du rythme normal). Deux
+ * rattrapages d'une même semaine reçoivent des jours distincts. Le reste est le surplus.
+ */
+export function etalerRetard(
+  n: number, parSemaine: number, jours: string[], cible: string,
+): { fenetres: { jourMin: string; jourMax: string }[]; surplus: number } {
+  const capacite = Math.max(1, Math.round(parSemaine));
+  const semaines: string[][] = [];
+  for (const j of jours) {
+    if (j < cible) continue;
+    const derniere = semaines.at(-1);
+    if (derniere && lundiDe(derniere[0]) === lundiDe(j)) derniere.push(j);
+    else if (semaines.length < SEMAINES_RATTRAPAGE) semaines.push([j]);
+    else break;
+  }
+  const places = Math.min(n, semaines.reduce((s, w) => s + Math.min(capacite, w.length), 0));
+  if (places === 0) return { fenetres: [], surplus: n };
+  const S = Math.min(semaines.length, places <= 2 ? 2 : SEMAINES_RATTRAPAGE);
+  const parS = new Map<number, number>();
+  for (let i = 0; i < places; i++) { const s = Math.floor((i * S) / places); parS.set(s, (parS.get(s) ?? 0) + 1); }
+  // Une semaine plus courte que sa part (peu de jours ouvrés) cède son excédent aux suivantes.
+  for (let s = 0; s < semaines.length; s++) {
+    const max = Math.min(capacite, semaines[s].length);
+    const exces = (parS.get(s) ?? 0) - max;
+    if (exces > 0) { parS.set(s, max); parS.set(s + 1, (parS.get(s + 1) ?? 0) + exces); }
+  }
+  const fenetres: { jourMin: string; jourMax: string }[] = [];
+  let poses = 0;
+  for (let s = 0; s < semaines.length; s++) {
+    const w = semaines[s];
+    const q = parS.get(s) ?? 0;
+    for (let k = 0; k < q; k++) {
+      fenetres.push({ jourMin: w[Math.floor((k * w.length) / q)], jourMax: w[Math.floor(((k + 1) * w.length) / q) - 1] });
+      poses++;
+    }
+  }
+  return { fenetres, surplus: n - poses };
+}
+
+/** PURE. L'échéance repoussée d'autant de semaines qu'il en faut pour absorber le surplus. */
+export function echeanceRepoussee(echeance: string, surplus: number, parSemaine: number): string {
+  const semaines = Math.ceil(surplus / Math.max(1, Math.round(parSemaine)));
+  return new Date(Date.parse(echeance + "T00:00:00Z") + 7 * semaines * JOUR).toISOString().slice(0, 10);
+}

@@ -34,6 +34,24 @@ export async function depsReprise(): Promise<DepsReprise> {
         .from(taskDependencies).where(inArray(taskDependencies.taskId, ids));
       return l.filter((a) => ens.has(a.dependsOnTaskId));
     },
+    async cadencesDesPlans(userId, planIds) {
+      const [{ db }, { plansObjectif }, { and, eq, inArray }, { planPrepareDe, cadencesDuPlan }, { friseDuPlan }] = await Promise.all([
+        import("../../db"), import("@shared/schema"), import("drizzle-orm"), import("../fil/plan-placement"), import("../methodes/preparer"),
+      ]);
+      const m = new Map<number, { echeance: string; cadences: Map<string, { parSemaine: number; nom: string }> }>();
+      if (!planIds.length) return m;
+      const lignes = await db.select().from(plansObjectif)
+        .where(and(eq(plansObjectif.userId, userId), inArray(plansObjectif.id, planIds), eq(plansObjectif.statut, "valide")));
+      for (const l of lignes) {
+        try { m.set(l.id, { echeance: String(l.echeance), cadences: cadencesDuPlan(friseDuPlan(planPrepareDe(l))) }); }
+        catch (e: any) { console.warn(`[Reprise] plan ${l.id} illisible :`, e?.message ?? e); }
+      }
+      return m;
+    },
+    async suggererEcheance(planId, date) {
+      const [{ db }, { sql }] = await Promise.all([import("../../db"), import("drizzle-orm")]);
+      await db.execute(sql`update plans_objectif set echeance_suggeree = greatest(coalesce(echeance_suggeree, ${date}::date), ${date}::date) where id = ${planId}`);
+    },
     async campagnes(userId) {
       const m = new Map<number, Campagne>();
       for (const c of await s.getCampaigns(userId)) m.set(c.id, { name: c.name, startDate: c.startDate ?? null, endDate: c.endDate ?? null });

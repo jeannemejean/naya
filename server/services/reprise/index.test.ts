@@ -301,6 +301,47 @@ describe("reprise des tâches du plan", () => {
   });
 });
 
+describe("rattrapage d'une cadence du plan", () => {
+  const occ = (id: number, jour: string) => ({ id, title: "Engagement", source: "plan_rebours", scheduledDate: jour, estimatedDuration: 45, actionData: { planId: 9, noeud: "engagement-marques", cle: `engagement-marques|${jour}` } });
+  const cadences = (deps: DepsReprise) => {
+    deps.cadencesDesPlans = async () => new Map([[9, { echeance: "2027-03-01", cadences: new Map([["engagement-marques", { parSemaine: 2, nom: "Engagement" }]]) }]]);
+    deps.suggererEcheance = vi.fn(async () => {});
+  };
+
+  it("5 occurrences manquées d'un levier : étalées, aucune le même jour, aucune après la fin de journée", async () => {
+    const { deps, t, journal, decider } = base(["2026-10-19", "2026-10-20", "2026-10-22", "2026-10-23", AUJ].map((j, i) => occ(600 + i, j)));
+    cadences(deps);
+    await reprendreTaches(deps, opts);
+    expect(decider).not.toHaveBeenCalled();
+    const lignes = journal.filter((l) => l.action === "rattrapage");
+    expect(lignes).toHaveLength(5);
+    expect(lignes[0].raison).toBe("Retard de « Engagement » réparti sur les semaines qui viennent.");
+    const jours = lignes.map((l) => t.get(l.taskId)!.scheduledDate);
+    expect(new Set(jours).size).toBe(5);
+    for (const j of jours) expect(j >= DEMAIN && j <= "2026-11-16").toBe(true);
+    for (const l of lignes) { const x = t.get(l.taskId)!; if (x.scheduledEndTime) expect(x.scheduledEndTime <= "18:00").toBe(true); }
+  });
+
+  it("surplus : archivé, ligne retard_hors_delai, suggererEcheance appelé avec la date repoussée", async () => {
+    const jours = ["2026-10-05", "2026-10-06", "2026-10-07", "2026-10-08", "2026-10-09", "2026-10-12", "2026-10-13", "2026-10-14"];
+    const { deps, t, journal } = base(jours.map((j, i) => occ(700 + i, j)));
+    cadences(deps);
+    await reprendreTaches(deps, opts);
+    const hors = journal.filter((l) => l.action === "retard_hors_delai");
+    expect(hors).toHaveLength(2);
+    expect(hors[0].raison).toBe("Ne tient pas sans surcharger tes semaines : je te propose de repousser l'échéance.");
+    for (const l of hors) expect(t.get(l.taskId)!.archivedAt).toBeInstanceOf(Date);
+    expect(deps.suggererEcheance).toHaveBeenCalledWith(9, "2027-03-08");
+  });
+
+  it("plan introuvable : la tâche suit la reprise ordinaire", async () => {
+    const { deps, decider } = base([occ(800, AUJ)]);
+    deps.cadencesDesPlans = async () => new Map();
+    await reprendreTaches(deps, opts);
+    expect(decider).toHaveBeenCalled();
+  });
+});
+
 describe("annulerReprise", () => {
   function depsAnnul(ligne: any, taches: Record<number, any>) {
     const t = new Map<number, any>(Object.entries(taches).map(([k, v]) => [Number(k), v]));
@@ -361,6 +402,18 @@ describe("annulerReprise", () => {
   it("un simple replacement, ou une ligne déjà annulée, ne se défait pas", async () => {
     expect(await annulerReprise(depsAnnul({ id: 4, action: "replacer", annuleeAt: null }, {}).deps, "u", 4, AUJ)).toBe(false);
     expect(await annulerReprise(depsAnnul({ id: 5, action: "abandonner", annuleeAt: new Date() }, {}).deps, "u", 5, AUJ)).toBe(false);
+  });
+});
+
+describe("annuler un rattrapage", () => {
+  it("défaire un rattrapage archive la tâche", async () => {
+    const updateTask = vi.fn(async () => ({}));
+    const ok = await annulerReprise({
+      getReprise: async () => ({ id: 1, action: "rattrapage", taskId: 42, avant: { scheduledDate: AUJ }, apres: { scheduledDate: DEMAIN }, annuleeAt: null } as any),
+      marquerRepriseAnnulee: async () => {}, getTask: async () => ({}), updateTask, fixOverlappingTasks: async () => 0,
+    }, "u", 1, AUJ);
+    expect(ok).toBe(true);
+    expect(updateTask).toHaveBeenCalledWith(42, { archivedAt: expect.any(Date) });
   });
 });
 

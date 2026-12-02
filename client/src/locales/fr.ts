@@ -3813,6 +3813,10 @@ const fr = {
     replacer: "Replacée",
     post_reprogramme: "Post reprogrammé",
     post_retire: "Post retiré du calendrier",
+    critique_remise: "Critique · remise en tête",
+    decaler: "Décalée après sa condition",
+    rattrapage: "Retard rattrapé",
+    retard_hors_delai: "Archivée · retard hors délai",
    },
   },
   fil: {

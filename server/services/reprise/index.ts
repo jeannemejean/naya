@@ -16,7 +16,7 @@ import { placerElements, type ElementAPlacer } from "./placement";
 import { deciderJoursPosts, estPostManque, type Campagne, type PostManque, type SortiePosts } from "./posts";
 import { wallClockToInstant } from "../../utils/timezone";
 import { estPerimee } from "../orchestre/contrainte";
-import { genrePlan, dependantsAPousser } from "./plan";
+import { genrePlan, dependantsAPousser, etalerRetard, echeanceRepoussee } from "./plan";
 
 type Tache = Record<string, any> & { id: number; title: string; taskType: string; scheduledDate: string | null };
 
@@ -50,6 +50,10 @@ export interface DepsReprise extends PlacementDeps {
   deciderPosts?(userId: string, entree: { aujourdhui: string; cible: string; fin: string; posts: PostManque[]; campagnes: Map<number, Campagne>; dejaPrevus: Array<{ title?: string | null; platform?: string | null; jour: string }> }): Promise<SortiePosts | null>;
   /** Liens « doit exister avant » entre tâches non faites (plan à rebours). Absent : aucun lien. */
   aretesDependances?(userId: string): Promise<{ taskId: number; dependsOnTaskId: number }[]>;
+  /** Échéance et rythme des leviers de chaque plan à rebours (rattrapage d'une cadence). */
+  cadencesDesPlans?(userId: string, planIds: number[]): Promise<Map<number, { echeance: string; cadences: Map<string, { parSemaine: number; nom: string }> }>>;
+  /** Le retard ne tient pas en 3 semaines : l'échéance proposée (jamais plus tôt qu'une déjà proposée). */
+  suggererEcheance?(planId: number, date: string): Promise<void>;
   /** Atelier des semaines qui reçoivent des posts reprogrammés (idempotent). */
   placerAteliers?(userId: string, posts: any[], aujourdhui: string): Promise<unknown>;
 }
@@ -188,6 +192,8 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
   const aEcrire = new Map<string, { tache?: Tache; decision?: Decision; action: string; raison: string; nouvelle?: Tache & { rang: number; parent: Tache }; sansReport?: boolean }>();
   /** Tâches critiques remises (décision 5) : id → clé de placement. */
   const critiquesRemises = new Map<number, string>();
+  /** Occurrences de levier du plan manquées (retard de cadence). */
+  const manquees: Array<{ t: Tache; planId: number; noeud: string }> = [];
   const semaines = new Set<string>();
 
   const rituelsManques: Array<{ ritualId: number; jour: string; titre: string }> = [];
@@ -260,7 +266,37 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
       critiquesRemises.set(t.id, cle);
       continue;
     }
+    const g = genrePlan({ source: t.source, critique: t.critique, actionData: t.actionData });
+    if (g && g !== "critique" && !idsPerimees.has(t.id)) { manquees.push({ t, ...g.cadence }); continue; }
     libres.push(t);
+  }
+
+  // ── 1 bis (plan). Retard de cadence : étalé sur 3 semaines au plus, le surplus archivé et
+  //    l'échéance proposée plus loin. Sans plan ni rythme connu : reprise ordinaire. ──
+  if (manquees.length) {
+    const plans = deps.cadencesDesPlans
+      ? await deps.cadencesDesPlans(userId, [...new Set(manquees.map((m) => m.planId))]).catch(() => new Map())
+      : new Map();
+    const groupes = new Map<string, typeof manquees>();
+    for (const m of manquees) groupes.set(`${m.planId}|${m.noeud}`, [...(groupes.get(`${m.planId}|${m.noeud}`) ?? []), m]);
+    for (const groupe of groupes.values()) {
+      const { planId, noeud } = groupe[0];
+      const plan = plans.get(planId);
+      const cadence = plan?.cadences.get(noeud);
+      if (!plan || !cadence) { libres.push(...groupe.map((m) => m.t)); continue; }
+      // Les plus récentes sont rattrapées ; les plus anciennes forment le surplus.
+      const tries = [...groupe].sort((a, b) => String(a.t.scheduledDate).localeCompare(String(b.t.scheduledDate)));
+      const { fenetres, surplus } = etalerRetard(tries.length, cadence.parSemaine, jours, cible);
+      for (const m of tries.slice(0, surplus)) {
+        await archiver(m.t, "Ne tient pas sans surcharger tes semaines : je te propose de repousser l'échéance.", "retard_hors_delai");
+      }
+      tries.slice(surplus).forEach((m, i) => {
+        const cle = `t:${m.t.id}`;
+        elements.push({ cle, duree: m.t.estimatedDuration || 45, priorite: 2, jourMin: fenetres[i].jourMin, jourMax: fenetres[i].jourMax, ordre: m.t.scheduledDate });
+        aEcrire.set(cle, { tache: m.t, action: "rattrapage", raison: `Retard de « ${cadence.nom} » réparti sur les semaines qui viennent.`, sansReport: true });
+      });
+      if (surplus > 0) await deps.suggererEcheance?.(planId, echeanceRepoussee(plan.echeance, surplus, cadence.parSemaine)).catch(() => {});
+    }
   }
 
   // ── 1 ter. Ce qui dépend d'une tâche critique remise passe derrière elle. ──
@@ -575,6 +611,9 @@ export async function annulerReprise(deps: DepsAnnulation, userId: string, id: n
     case "fusionner":
       await deps.updateTask(taskId, { title: avant.title, description: avant.description, estimatedDuration: avant.estimatedDuration });
       for (const absorbee of (apres.absorbees as number[] | undefined) ?? []) await ressortir(absorbee, apres.scheduledDate);
+      break;
+    case "rattrapage": // ne pas rattraper : l'occurrence est abandonnée
+      await deps.updateTask(taskId, { archivedAt: new Date() });
       break;
     case "decouper":
       for (const creee of (apres.creees as number[] | undefined) ?? []) {

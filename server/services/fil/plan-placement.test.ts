@@ -5,7 +5,7 @@ vi.mock("../usage", () => ({ isAiBlocked: vi.fn() }));
 vi.mock("../claude", () => ({ callClaudeWithContext: vi.fn(), CLAUDE_MODELS: { fast: "f", smart: "s" } }));
 vi.mock("../../db", () => ({ db: {} }));
 
-import { occurrences, placerFenetre, tachesDeLaFenetre, jourPlus, etapeEnCours, liensDeLaFenetre, declenchementsAFaire } from "./plan-placement";
+import { occurrences, placerFenetre, tachesDeLaFenetre, jourPlus, etapeEnCours, liensDeLaFenetre, declenchementsAFaire, cadencesDuPlan } from "./plan-placement";
 import { friseDuPlan } from "../methodes/preparer";
 import type { DepsPlacementPlan } from "./plan-placement-deps";
 
@@ -241,5 +241,14 @@ describe("declenchementsAFaire", () => {
     const suites = d.creees.filter((c) => c.actionData.cle.startsWith("dec|"));
     expect(suites).toHaveLength(1);
     expect(suites[0]).toMatchObject({ scheduledDate: "2026-12-11", milestoneId: 100, source: "plan_rebours" });
+  });
+});
+
+describe("cadencesDuPlan", () => {
+  it("leviers sans module avec cadence, en occurrences par semaine", () => {
+    const c = cadencesDuPlan(frise);
+    expect(c.get("engagement-marques")).toEqual({ parSemaine: 2, nom: "Engagement autour des marques visées (2 ou 3 likes ou commentaires)" });
+    expect(c.has("contenu-agence")).toBe(false);
+    expect(c.has("prise-de-parole")).toBe(false);
   });
 });

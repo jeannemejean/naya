@@ -3809,6 +3809,10 @@ const en = {
     replacer: "Moved",
     post_reprogramme: "Post rescheduled",
     post_retire: "Post removed from the calendar",
+    critique_remise: "Critical · moved to the top",
+    decaler: "Moved after what it needs",
+    rattrapage: "Catching up",
+    retard_hors_delai: "Archived · too late to catch up",
    },
   },
   fil: {
