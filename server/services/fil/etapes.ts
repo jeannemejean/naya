@@ -20,7 +20,7 @@ import {
 import { titrePropre } from "../agent/outils/directs";
 import type { Changement, PropositionVue } from "@shared/agent";
 import type { ProjectGoal, ProjectMilestone } from "@shared/schema";
-import { filActifPour } from "./interrupteur";
+import { filActifPour, planReboursActifPour } from "./interrupteur";
 import { chargerCarte } from "./carte";
 import { bornerPourquoi, estPourquoiCreux } from "./rattachement";
 import { jsonDe } from "./json-ia";
@@ -28,7 +28,7 @@ import { jsonDe } from "./json-ia";
 export const DUREE_PROPOSITION_FIL_MS = 7 * 24 * 3600_000;
 export const ETAPES_MIN = 3;
 export const ETAPES_MAX = 6;
-export const OUTILS_FIL_PROPOSITIONS = ["proposer_etapes", "rattacher_chaine"];
+export const OUTILS_FIL_PROPOSITIONS = ["proposer_etapes", "rattacher_chaine", "proposer_plan"];
 
 export type EtatEtape = "faite" | "en_cours" | "a_venir";
 export interface EtapeProposee { titre: string; pourquoi: string; etat: EtatEtape }
@@ -347,6 +347,11 @@ export async function proposerEtapesPour(
 ): Promise<PropositionVue | { erreur: string }> {
   // `ignorer` : la proposition que celle-ci va remplacer (« Refaire ») ; la route ne l'annule
   // qu'après la création de la nouvelle, pour qu'un échec la laisse intacte.
+  // Plan à rebours (lot b) : un seul point de bascule pour tous les appelants.
+  if (planReboursActifPour(userId)) {
+    const { proposerPlanPour } = await import("./plan");
+    return proposerPlanPour(userId, objectifId, maintenant, opts);
+  }
   const enAttente = await depot.propositionsEnAttente(userId, ["proposer_etapes"], maintenant);
   if (enAttente.some((p) => p.id !== opts.ignorer && Number((p.arguments as any)?.objectifId) === objectifId)) return erreur("deja_en_attente");
   const etapes = await genererEtapes(userId, objectifId, note, maintenant);
