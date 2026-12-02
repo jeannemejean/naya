@@ -4170,6 +4170,12 @@ const fr = {
   chiffres: { nom: "Chiffres", onglets: { chiffres: "Chiffres", mesure: "Mesure" } },
  },
  plan: {
+  repousser: {
+   texte: "Le retard ne tient plus d'ici le {{date}}. Repousser l'échéance au {{suggeree}} ?",
+   repousser: "Repousser",
+   garder: "Garder",
+   erreur: "Le choix de l'échéance n'est pas passé. Réessaie.",
+  },
   titre: "Plan à rebours : {{objectif}}",
   titreSansObjectif: "Plan à rebours",
   chapo: "Les phases jusqu'à l'échéance. En rouge, ce dont tout le reste dépend. Touche une phase pour voir ses leviers.",

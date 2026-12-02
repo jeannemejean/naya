@@ -4166,6 +4166,12 @@ const en = {
   chiffres: { nom: "Numbers", onglets: { chiffres: "Numbers", mesure: "Measurement" } },
  },
  plan: {
+  repousser: {
+   texte: "The delay can no longer be caught up by {{date}}. Push the deadline back to {{suggeree}}?",
+   repousser: "Push back",
+   garder: "Keep",
+   erreur: "Your deadline choice didn't go through. Try again.",
+  },
   titre: "Backward plan: {{objectif}}",
   titreSansObjectif: "Backward plan",
   chapo: "The phases up to the deadline. In red, what everything else depends on. Tap a phase to see its levers.",

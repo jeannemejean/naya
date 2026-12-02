@@ -19,6 +19,11 @@ import { aujourdhuiParis } from "./services/repack-from";
 import { storage } from "./storage";
 import { friseDuPlan, type PlanPrepare } from "./services/methodes/preparer";
 import { depsPlan } from "./services/fil/plan-deps";
+import { trancherEcheance } from "./services/fil/plan-echeance";
+import { z } from "zod";
+import { db } from "./db";
+import { eq } from "drizzle-orm";
+import { plansObjectif } from "@shared/schema";
 
 const JOUR_ISO = /^\d{4}-\d{2}-\d{2}$/;
 const OUTILS_ETAPES = new Set(["proposer_etapes", "proposer_plan"]);
@@ -199,10 +204,37 @@ export function registerFilRoutes(app: Express): void {
       const statuts = new Map(o.etapes.map((j) => [j.id, j.status]));
       const jalons = ((ligne.jalons as { phase: number; milestoneId: number }[]) ?? [])
         .map((j) => ({ ...j, status: statuts.get(j.milestoneId) ?? null }));
-      res.json({ plan: { id: ligne.id, provisoire: ligne.provisoire, echeance: plan.echeance }, frise, jalons });
+      res.json({
+        plan: { id: ligne.id, provisoire: ligne.provisoire, echeance: plan.echeance, echeanceSuggeree: ligne.echeanceSuggeree ? String(ligne.echeanceSuggeree) : null },
+        frise, jalons,
+      });
     } catch (error: any) {
       console.error("Lecture du plan :", error?.message || error);
       res.status(500).json({ message: "Erreur lors de la lecture du plan" });
+    }
+  });
+
+  // Un retard ne tient plus en 3 semaines : repousser l'échéance proposée, ou garder la sienne.
+  const CorpsEcheance = z.object({ accepter: z.boolean() });
+  app.post("/api/fil/objectifs/:id/plan/echeance", isAuthenticated, reserveAuFil, async (req: any, res) => {
+    try {
+      const userId: string = req.userId;
+      const id = idValide(req.params.id);
+      const o = id ? await objectifDe(userId, id) : undefined;
+      if (!o) return res.status(404).json({ message: "introuvable" });
+      const corps = CorpsEcheance.safeParse(req.body);
+      if (!corps.success) return res.status(400).json({ message: "corps_invalide" });
+      const r = await trancherEcheance(userId, o.objectif.id, corps.data.accepter, {
+        planValide: depsPlan.planValide,
+        majPlan: (planId, champs) => db.update(plansObjectif).set(champs).where(eq(plansObjectif.id, planId)),
+        majObjectif: (goalId, champs) => storage.updateProjectGoal(goalId, champs),
+        majEtape: depsPlan.majEtape,
+      });
+      if (!r.ok) return res.status(r.erreur === "introuvable" ? 404 : 409).json({ message: r.erreur });
+      res.json(r);
+    } catch (error: any) {
+      console.error("Échéance du plan :", error?.message || error);
+      res.status(500).json({ message: "Erreur lors du choix de l'échéance" });
     }
   });
 

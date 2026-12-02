@@ -15,7 +15,7 @@ import { BoutonProposerEtapes, PropositionsFil, usePropositionsFil } from "@/pag
 import { FrisePlan } from "@/pages/aujourdhui/FrisePlan";
 import type { FriseVue } from "@/pages/aujourdhui/frise-logique";
 
-type PlanLu = { plan: { id: number; provisoire: boolean; echeance: string }; frise: FriseVue; jalons: { phase: number; milestoneId: number; status: string | null }[] };
+type PlanLu = { plan: { id: number; provisoire: boolean; echeance: string; echeanceSuggeree?: string | null }; frise: FriseVue; jalons: { phase: number; milestoneId: number; status: string | null }[] };
 
 /** Plan à rebours validé de l'objectif (frise en lecture), sinon la liste des étapes. */
 function PlanOuEtapes({ objectifId, repli }: { objectifId: number; repli: React.ReactNode }) {
@@ -31,8 +31,42 @@ function PlanOuEtapes({ objectifId, repli }: { objectifId: number; repli: React.
     throwOnError: false,
   });
   if (!data) return <>{repli}</>;
-  return <FrisePlan frise={data.frise} mode="lecture" provisoire={data.plan.provisoire} jalons={data.jalons}
-    aujourdhui={new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Paris" })} />;
+  return (
+    <>
+      {data.plan.echeanceSuggeree ? (
+        <BandeauEcheance objectifId={objectifId} echeance={data.plan.echeance} suggeree={data.plan.echeanceSuggeree} />
+      ) : null}
+      <FrisePlan frise={data.frise} mode="lecture" provisoire={data.plan.provisoire} jalons={data.jalons}
+        aujourdhui={new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Paris" })} />
+    </>
+  );
+}
+
+/** Un retard ne tient plus d'ici l'échéance : Naya propose de la repousser (Repousser / Garder). */
+function BandeauEcheance({ objectifId, echeance, suggeree }: { objectifId: number; echeance: string; suggeree: string }) {
+  const { t, i18n } = useTranslation();
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const jour = (d: string) => new Intl.DateTimeFormat(i18n.language === "en" ? "en-GB" : "fr-FR", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${d}T12:00:00Z`));
+  const trancher = useMutation({
+    mutationFn: async (accepter: boolean) => (await apiRequest("POST", `/api/fil/objectifs/${objectifId}/plan/echeance`, { accepter })).json(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/fil/objectifs/${objectifId}/plan`] });
+      queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0] ?? "").includes("/milestones") || String(q.queryKey[0] ?? "").includes("/goals") });
+    },
+    onError: () => toast({ title: t("plan.repousser.erreur"), variant: "destructive" }),
+  });
+  return (
+    <div role="status" className="mb-3 flex flex-col gap-3 rounded-carte border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
+      <p className="min-w-0 break-words text-[15px] leading-[1.45] text-foreground">
+        {t("plan.repousser.texte", { date: jour(echeance), suggeree: jour(suggeree) })}
+      </p>
+      <div className="flex shrink-0 gap-2">
+        <Button size="sm" disabled={trancher.isPending} onClick={() => trancher.mutate(true)}>{t("plan.repousser.repousser")}</Button>
+        <Button size="sm" variant="outline" disabled={trancher.isPending} onClick={() => trancher.mutate(false)}>{t("plan.repousser.garder")}</Button>
+      </div>
+    </div>
+  );
 }
 
 const MILESTONE_STATUS_CONFIG: Record<string, { icon: React.ReactNode; label: string; color: string; bg: string }> = {
