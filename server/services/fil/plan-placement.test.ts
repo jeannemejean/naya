@@ -5,7 +5,7 @@ vi.mock("../usage", () => ({ isAiBlocked: vi.fn() }));
 vi.mock("../claude", () => ({ callClaudeWithContext: vi.fn(), CLAUDE_MODELS: { fast: "f", smart: "s" } }));
 vi.mock("../../db", () => ({ db: {} }));
 
-import { occurrences, placerFenetre, tachesDeLaFenetre, jourPlus } from "./plan-placement";
+import { occurrences, placerFenetre, tachesDeLaFenetre, jourPlus, etapeEnCours } from "./plan-placement";
 import { friseDuPlan } from "../methodes/preparer";
 import type { DepsPlacementPlan } from "./plan-placement-deps";
 
@@ -146,5 +146,13 @@ describe("changement de phase et retard", () => {
     Object.assign(d.ligne, plan);
     await placerFenetre("u", 9, MAINTENANT, d);
     expect(d.creees.filter((c) => c.title === "Veille" && c.scheduledDate === jourPlus(AUJ, 7))).toHaveLength(1);
+  });
+});
+
+describe("etapeEnCours", () => {
+  it("la première étape active ou débloquée, par ordre", () => {
+    expect(etapeEnCours([{ id: 1, status: "completed", order: 0 }, { id: 3, status: "locked", order: 2 }, { id: 2, status: "unlocked", order: 1 }])).toEqual({ id: 2 });
+    expect(etapeEnCours([{ id: 1, status: "active", order: 0 }])).toEqual({ id: 1 });
+    expect(etapeEnCours([{ id: 1, status: "completed", order: 0 }, { id: 2, status: "skipped", order: 1 }])).toBeUndefined();
   });
 });

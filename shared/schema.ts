@@ -1490,6 +1490,10 @@ export const plansObjectif = pgTable("plans_objectif", {
   phasePlacee: integer("phase_placee"),
   phaseDepuis: date("phase_depuis"),
   statut: text("statut").notNull().default("valide"), // valide | remplace
+  // Signaux déjà traités (réponse positive, réel…) : une avance annulée ne revient pas.
+  evenements: jsonb("evenements").$type<string[]>().notNull().default([]),
+  // Échéance proposée quand un retard ne tient plus en 3 semaines (Repousser / Garder).
+  echeanceSuggeree: date("echeance_suggeree"),
   createdAt: timestamp("created_at").defaultNow(),
 }, (t) => [index("plans_objectif_user_goal_idx").on(t.userId, t.goalId)]);
 

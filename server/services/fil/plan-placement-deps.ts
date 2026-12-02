@@ -5,6 +5,7 @@ import { plansObjectif, projectGoals, projectMilestones, tasks, type PlanObjecti
 import { creerTache, type Refus } from "../taches/ecrire-tache";
 import { aujourdhuiParis } from "../repack-from";
 import type { Task } from "@shared/schema";
+import { etapeEnCours } from "./plan-placement";
 
 export interface DepsPlacementPlan {
   lirePlan: (userId: string, planId: number) => Promise<PlanObjectif | undefined>;
@@ -28,9 +29,9 @@ export const depsPlacementPlan: DepsPlacementPlan = {
     return l.map((x) => x.id);
   },
   async etapeActive(userId, goalId) {
-    const [l] = await db.select({ id: projectMilestones.id }).from(projectMilestones)
-      .where(and(eq(projectMilestones.userId, userId), eq(projectMilestones.goalId, goalId), eq(projectMilestones.status, "active")));
-    return l;
+    const l = await db.select({ id: projectMilestones.id, status: projectMilestones.status, order: projectMilestones.order }).from(projectMilestones)
+      .where(and(eq(projectMilestones.userId, userId), eq(projectMilestones.goalId, goalId)));
+    return etapeEnCours(l);
   },
   async projetDe(_userId, goalId) {
     const [g] = await db.select({ projectId: projectGoals.projectId }).from(projectGoals).where(eq(projectGoals.id, goalId));

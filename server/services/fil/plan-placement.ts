@@ -21,6 +21,15 @@ export type TachePrevue = {
   deplacable: boolean;
 };
 
+/**
+ * PURE. L'étape en cours d'un objectif : la première, par ordre, active ou débloquée. Une étape
+ * confirmée débloque la suivante (`unlocked`) sans la passer `active`.
+ */
+export function etapeEnCours(etapes: { id: number; status: string; order: number | null }[]): { id: number } | undefined {
+  const e = [...etapes].sort((x, y) => (x.order ?? 0) - (y.order ?? 0)).find((x) => x.status === "active" || x.status === "unlocked");
+  return e ? { id: e.id } : undefined;
+}
+
 /** PURE. Dates d'occurrence d'un levier dans [de, a] (aucune s'il a un module ou pas de cadence). */
 export function occurrences(l: LevierFrise, phases: PhaseFrise[], de: string, a: string, ancre?: string): string[] {
   if (l.module || !l.cadence || l.cadence.min <= 0) return [];
