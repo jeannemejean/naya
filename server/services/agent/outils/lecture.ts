@@ -411,8 +411,25 @@ const consulterEnvois: Outil = {
   },
 };
 
+const consulterReseauxHorsNaya: Outil = {
+  nom: "consulter_metricool",
+  classe: "lecture",
+  description:
+    "Lit ce qu'un projet publie HORS de Naya, via les marques Metricool reliées à ce projet : posts publiés par semaine " +
+    "sur 4 semaines (régularité), ce qui est déjà programmé, portée et interactions moyennes par réseau (Instagram, " +
+    "Reels, TikTok ; LinkedIn : régularité seulement), les posts qui ont le plus fait réagir. À lire avant de proposer " +
+    "un rythme, des posts ou une campagne pour ce projet.",
+  schema: { type: "object", properties: { projetId: { type: "integer", description: "Le projet." } }, required: ["projetId"] },
+  async executer(ctx, args) {
+    if (!(await projetAMoi(ctx, args.projetId))) return INTROUVABLE;
+    const { releveDuProjet } = await import("../../metricool/releve");
+    const r = await releveDuProjet(ctx.userId, args.projetId).catch(() => null);
+    return { pourModele: r ?? { aucun: "Aucune marque Metricool reliée à ce projet (Réglages > Metricool)." } };
+  },
+};
+
 export const OUTILS_LECTURE: Outil[] = [
-  consulterEnvois,
+  consulterEnvois, consulterReseauxHorsNaya,
   chercherOutil, lireOutil,
   consulterPlanning, consulterProjets, consulterContenus, consulterProspection, consulterMesures, consulterReglages,
 ];

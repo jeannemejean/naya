@@ -152,6 +152,12 @@ describe("proposerPostsPresence", () => {
       expect(await proposerPostsPresence("u", MAINTENANT, deps)).toEqual({ crees: 0 });
       expect(deps.rythme).toHaveBeenCalledWith("u", 9);
     });
+    it("Metricool publie déjà pour ce compte (marque reliée au projet) : rien n'est proposé", async () => {
+      const deps = fabrique({ ...quotidien, rythme: vi.fn(async () => null),
+        postsExternes: vi.fn(async () => [{ platform: "linkedin", publishedAt: new Date(MAINTENANT.getTime() - 86_400_000), postStatus: "posted" }]) });
+      expect(await proposerPostsPresence("u", MAINTENANT, deps)).toEqual({ crees: 0 });
+      expect(deps.postsExternes).toHaveBeenCalledWith("u", 9, expect.any(Date), expect.any(Date));
+    });
     it("rythme à zéro (la marque publie déjà hors de Naya) : rien n'est proposé, même sans post récent", async () => {
       const deps = fabrique({ ...quotidien, rythme: vi.fn(async () => 0) });
       expect(await proposerPostsPresence("u", MAINTENANT, deps)).toEqual({ crees: 0 });

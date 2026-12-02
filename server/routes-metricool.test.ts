@@ -16,6 +16,8 @@ beforeEach(async () => {
     verifier: vi.fn(async () => ({ ok: true, posts: [] })),
     enregistrer: vi.fn(async () => {}),
     supprimer: vi.fn(async () => {}),
+    projets: vi.fn(async () => [] as any[]),
+    majMarques: vi.fn(async () => {}),
     maintenant: () => new Date("2026-11-25T09:00:00Z"),
   };
   const app = express(); app.use(express.json());
@@ -26,6 +28,32 @@ beforeEach(async () => {
 });
 afterEach(async () => { server.closeAllConnections?.(); await new Promise<void>((r) => server.close(() => r())); });
 const req = (m: string, body?: any, chemin = "connexion") => fetch(`http://127.0.0.1:${port}/api/metricool/${chemin}`, { method: m, headers: { "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+
+describe("marques reliées aux projets (2 déc. 2026)", () => {
+  it("PUT connexion : chaque marque reçoit le projet qui lui correspond, l'ancien choix est gardé", async () => {
+    deps.projets.mockResolvedValue([{ id: 15, name: "Agence JMD" }, { id: 16, name: "Jeanne — Personal branding" }, { id: 18, name: "Encore Merci" }]);
+    deps.lire.mockResolvedValue({ jeton: "enregistre", mcUserId: "7", marques: [{ blogId: "20", nom: "Agence JMD", projectId: 18 }] });
+    const r = await req("PUT", { blogIds: ["10", "20", "30"] });
+    expect(r.status).toBe(200);
+    expect(deps.enregistrer.mock.calls[0][1].marques).toEqual([
+      { blogId: "10", nom: "jeanne__md", projectId: 16 },
+      { blogId: "20", nom: "Agence JMD", projectId: 18 },
+      { blogId: "30", nom: "Encore Merci", projectId: 18 },
+    ]);
+  });
+  it("PUT liens : relie ou délie, jamais vers le projet d'une autre", async () => {
+    deps.projets.mockResolvedValue([{ id: 15, name: "Agence JMD" }, { id: 18, name: "Encore Merci" }]);
+    deps.lire.mockResolvedValue({ jeton: "enregistre", mcUserId: "7", marques: [{ blogId: "20", nom: "Agence JMD", projectId: null }, { blogId: "30", nom: "Encore Merci" }] });
+    const r = await req("PUT", { liens: { "20": 15, "30": 999 } }, "liens");
+    expect(r.status).toBe(200);
+    expect(deps.majMarques).toHaveBeenCalledWith("u1", [{ blogId: "20", nom: "Agence JMD", projectId: 15 }, { blogId: "30", nom: "Encore Merci" }]);
+    expect((await req("PUT", { liens: "x" }, "liens")).status).toBe(400);
+  });
+  it("PUT liens sans connexion : 404", async () => {
+    deps.lire.mockResolvedValue(null);
+    expect((await req("PUT", { liens: { "20": 15 } }, "liens")).status).toBe(404);
+  });
+});
 
 describe("connexion Metricool (routes)", () => {
   it("GET : l'état et les marques suivies, jamais le jeton", async () => {

@@ -10640,9 +10640,20 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
   async function revuesCampagnesPassees(userId: string, projectId: number | undefined): Promise<string> {
     const allCampaigns = await storage.getCampaigns(userId, projectId);
     const reviewed = allCampaigns.filter(c => c.reviewedAt && c.reviewContentQuality).slice(0, 5);
-    return reviewed.length
+    const revues = reviewed.length
       ? `\n\nPAST CAMPAIGN REVIEWS (adjust pacing/strategy):\n${reviewed.map(c => `- "${c.name}" (${c.campaignType || 'general'}): content ${c.reviewContentQuality}/5, audience ${c.reviewAudienceResponse}/5, execution ${c.reviewTaskExecution}/5`).join('\n')}`
       : '';
+    // Ce que la marque publie déjà hors de Naya (Metricool, marques reliées au projet) : la campagne
+    // complète ce flux au lieu de s'y empiler. Best-effort : sans relevé, rien n'est ajouté.
+    let externe = '';
+    if (projectId) {
+      try {
+        const { releveDuProjet, texteReleve } = await import("./services/metricool/releve");
+        const r = await releveDuProjet(userId, projectId);
+        if (r) externe = `\n\nALREADY PUBLISHED OUTSIDE NAYA (complement it, never pile on top of it):\n${texteReleve(r)}`;
+      } catch (e: any) { console.warn('[metricool] relevé non lu pour la campagne :', e?.message); }
+    }
+    return revues + externe;
   }
 
   // ÉTAPE 1/3 — stratégie + phases + canaux + messaging + KPIs + prospection.

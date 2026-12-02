@@ -38,6 +38,12 @@ export const depsPresence: DepsPresence = {
   },
   // Import paresseux : rythme.ts importe presence.ts (postsParSemaine).
   rythme: async (userId, projectId) => (await import("../campagne/rythme")).plafondDeLaMarque(userId, projectId),
+  async postsExternes(userId, projectId, debut, fin) {
+    const { postsMetricoolDuProjet } = await import("../metricool/releve");
+    return (await postsMetricoolDuProjet(userId, projectId, debut, fin)).map((p) => ({
+      platform: p.reseau, scheduledFor: p.prevuLe, publishedAt: p.publie ? p.prevuLe : null, postStatus: p.publie ? "posted" : "scheduled",
+    }));
+  },
   async comptesActifs(userId, projectId) {
     // Les réseaux de la marque : ses comptes, puis (projet perso) ceux des Réglages.
     const p = projectId != null ? porteeReseauxDe(await storage.getProject(projectId, userId) as any) : { portee: null, repli: false };

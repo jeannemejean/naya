@@ -1,0 +1,65 @@
+import { describe, it, expect, vi } from "vitest";
+import { agregerReleve, releveDuProjet, texteReleve, type DepsReleve } from "./releve";
+
+const MAINTENANT = new Date("2026-12-02T09:00:00Z");
+const jour = (j: number, h = 9) => new Date(MAINTENANT.getTime() + j * 86_400_000 + (h - 9) * 3_600_000).toISOString();
+const post = (j: number, reseau = "linkedin", publie = j <= 0) => ({ reseau, prevuLe: jour(j), publie, texte: `Actu ${j}` });
+
+describe("agregerReleve (ce que la marque publie hors de Naya)", () => {
+  it("régularité : posts publiés par semaine sur 4 semaines, ce qui est déjà programmé sur 7 jours", () => {
+    const posts = [
+      ...[-27, -26, -20, -13, -12, -11, -6, -5, -4, -3, -1].map((j) => post(j)),
+      post(-2, "linkedin", false), // prévu, jamais parti : ne compte pas
+      post(1), post(2), post(3, "instagram"),
+    ];
+    const r = agregerReleve({ posts, stats: [], maintenant: MAINTENANT, marques: ["Agence JMD"], limites: [] });
+    expect(r.semaines).toEqual([2, 1, 3, 5]);
+    expect(r.publiesParSemaine).toBe(2.8);
+    expect(r.prevus7j).toBe(3);
+    expect(r.parReseau.find((x) => x.reseau === "linkedin")).toMatchObject({ publies28j: 11, prevus7j: 2 });
+    expect(r.parReseau.find((x) => x.reseau === "instagram")).toMatchObject({ publies28j: 0, prevus7j: 1 });
+  });
+  it("chiffres : moyennes par réseau et les 3 posts qui ont le plus fait réagir", () => {
+    const stat = (n: number, interactions: number | null, portee: number | null) => ({ reseau: "instagram", publieLe: jour(-n), texte: `Post ${n}`, url: null, portee, vues: null, interactions, enregistrements: null, partages: null });
+    const r = agregerReleve({ posts: [], stats: [stat(1, 10, 100), stat(2, 50, 300), stat(3, 30, null), stat(4, null, 200), stat(5, 5, 50)], maintenant: MAINTENANT, marques: [], limites: [] });
+    expect(r.parReseau.find((x) => x.reseau === "instagram")).toMatchObject({ postsMesures: 5, interactionsMoyennes: 24, porteeMoyenne: 163 });
+    expect(r.meilleurs.map((m) => m.texte)).toEqual(["Post 2", "Post 3", "Post 1"]);
+  });
+});
+
+describe("texteReleve (pour la génération et le chat)", () => {
+  it("dit la cadence hors de Naya, ce qui est programmé, les chiffres et les limites", () => {
+    const t = texteReleve({ marques: ["Agence JMD"], publiesParSemaine: 21, semaines: [20, 21, 22, 21], prevus7j: 21,
+      parReseau: [{ reseau: "instagram", publies28j: 84, prevus7j: 21, postsMesures: 80, porteeMoyenne: 410, interactionsMoyennes: 12 }],
+      meilleurs: [], limites: ["statistiques_refusees"] });
+    expect(t).toMatch(/Agence JMD/);
+    expect(t).toMatch(/21 posts publiés par semaine/);
+    expect(t).toMatch(/21 déjà programmés/);
+    expect(t).toMatch(/instagram : 84 publiés en 4 semaines, portée moyenne 410, 12 interactions/);
+    expect(t).toMatch(/statistiques refusées/);
+  });
+});
+
+describe("releveDuProjet", () => {
+  const deps = (over: Partial<DepsReleve> = {}): DepsReleve => ({
+    connexion: vi.fn(async () => ({ jeton: "t", mcUserId: "7", marques: [
+      { blogId: "20", nom: "Agence JMD", projectId: 15 }, { blogId: "30", nom: "Encore Merci", projectId: 18 },
+    ] })),
+    posts: vi.fn(async () => ({ ok: true as const, posts: [post(-1)] })),
+    stats: vi.fn(async () => ({ ok: true as const, posts: [] })),
+    ...over,
+  });
+  it("seules les marques reliées au projet ; null sans marque reliée", async () => {
+    const d = deps();
+    const r = await releveDuProjet("u1", 15, MAINTENANT, d, { cache: false });
+    expect(r?.marques).toEqual(["Agence JMD"]);
+    expect((d.posts as any).mock.calls.every((c: any[]) => c[0].blogId === "20")).toBe(true);
+    expect(await releveDuProjet("u1", 17, MAINTENANT, d, { cache: false })).toBeNull();
+  });
+  it("Metricool refuse ou ne répond pas : un relevé partiel qui le dit, jamais de chiffre inventé", async () => {
+    const d = deps({ posts: vi.fn(async () => ({ ok: false as const, raison: "erreur" as const })), stats: vi.fn(async () => ({ ok: false as const, raison: "refuse" as const })) });
+    const r = await releveDuProjet("u1", 15, MAINTENANT, d, { cache: false });
+    expect(r?.limites).toEqual(expect.arrayContaining(["posts_indisponibles", "statistiques_refusees"]));
+    expect(r?.publiesParSemaine).toBeNull();
+  });
+});

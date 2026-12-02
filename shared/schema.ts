@@ -3153,7 +3153,7 @@ export const connexionsMetricool = pgTable("connexions_metricool", {
   mcUserId: text("mc_user_id").notNull(),
   blogId: text("blog_id").notNull(), // première marque suivie (compatibilité)
   // Marques Metricool suivies (une utilisatrice en a souvent plusieurs : perso, agence, projets).
-  marques: jsonb("marques").$type<{ blogId: string; nom: string }[]>().notNull().default([]),
+  marques: jsonb("marques").$type<{ blogId: string; nom: string; projectId?: number | null }[]>().notNull().default([]),
   etat: text("etat").notNull().default("ok"), // ok | refuse
   verifieLe: timestamp("verifie_le"),
 });

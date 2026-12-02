@@ -3867,7 +3867,7 @@ const fr = {
  },
  metricool: {
   titre: "Metricool",
-  explication: "Naya lit dans Metricool les posts que tu y programmes, pour savoir ce qui est sorti quand vous faites le point. Colle ton jeton API (Metricool, Réglages du compte, API : offre Advanced ou Custom).",
+  explication: "Naya lit dans Metricool ce que tes marques publient (régularité, portée, interactions) pour en tenir compte dans ton planning et tes campagnes. Colle ton jeton API (Metricool, Réglages du compte, API : offre Advanced ou Custom).",
   champs: { jeton: "Jeton API", mcUserId: "Identifiant utilisateur (userId)" },
   aideUserId: "Le nombre après « userId= » dans l'adresse de Metricool quand tu es connectée.",
   trouverMarques: "Trouver mes marques",
@@ -3880,6 +3880,13 @@ const fr = {
   refuse: "Metricool refuse l'accès : vérifie ton jeton ou ton offre, puis reconnecte.",
   echec: "La connexion à Metricool a échoué",
   raisons: { refuse: "Jeton refusé, ou offre sans accès API.", indisponible: "Metricool n'a pas répondu comme prévu.", erreur: "Metricool est injoignable pour l'instant.", aucune_marque: "Coche au moins une marque." },
+  liens: {
+   titre: "Chaque marque et son projet",
+   aide: "Ce qu'une marque publie dans Metricool compte pour son projet : Naya n'y ajoute pas de posts en double et apprend de ses chiffres.",
+   aucunProjet: "Aucun projet",
+   enregistre: "Lien enregistré",
+   echec: "Le lien n'a pas pu être enregistré",
+  },
  },
  envois: {
   titre: "Envois aux marques",

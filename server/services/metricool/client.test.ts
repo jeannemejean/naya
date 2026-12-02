@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { marquesMetricool, postsMetricool, statsMetricool, URL_API_METRICOOL } from "./client";
+import { marquesMetricool, postsMetricool, statsPostsMetricool, URL_API_METRICOOL } from "./client";
 
 const cx = { jeton: "tok", mcUserId: "11", blogId: "22" };
 const D = new Date("2026-11-10T00:00:00Z"); const F = new Date("2026-11-25T09:00:00Z");
@@ -37,11 +37,33 @@ describe("postsMetricool", () => {
   });
 });
 
-describe("statsMetricool", () => {
-  it("non documenté publiquement : toujours indisponible, aucun appel", async () => {
-    const f = vi.fn();
-    expect(await statsMetricool(cx, D, F, f as any)).toEqual({ ok: false, raison: "indisponible" });
-    expect(f).not.toHaveBeenCalled();
+describe("statsPostsMetricool (Swagger public, 2 déc. 2026)", () => {
+  it("Instagram : l'endpoint documenté, bornes en heure de Paris, chiffres lus", async () => {
+    const f = vi.fn(async () => rep(200, { data: [
+      { content: "Actu", url: "https://ig/p/1", publishedAt: { dateTime: "2026-11-12T09:00:00", timezone: "Europe/Paris" }, reach: 820, views: 1200, interactions: 45, saved: 7, shares: 3 },
+    ] }));
+    const r = await statsPostsMetricool(cx, "instagram", D, F, f as any);
+    const [url, init] = (f.mock.calls[0] as any);
+    expect(String(url)).toMatch(new RegExp(`^${URL_API_METRICOOL}/v2/analytics/posts/instagram\\?`));
+    expect(String(url)).toContain("userId=11");
+    expect(String(url)).toContain("blogId=22");
+    expect(String(url)).toContain("from=2026-11-10T01%3A00%3A00");
+    expect(init.headers["X-Mc-Auth"]).toBe("tok");
+    expect(r).toEqual({ ok: true, posts: [{ reseau: "instagram", publieLe: "2026-11-12T08:00:00.000Z", texte: "Actu", url: "https://ig/p/1", portee: 820, vues: 1200, interactions: 45, enregistrements: 7, partages: 3 }] });
+  });
+  it("Reels et TikTok : leurs endpoints et leurs champs", async () => {
+    const f = vi.fn(async (u: string) => rep(200, { data: String(u).includes("tiktok")
+      ? [{ videoDescription: "Vidéo", shareUrl: "https://tt/1", createTime: "2026-11-13T10:00:00", reach: 300, viewCount: 900, likeCount: 50, commentCount: 5, shareCount: 2, saves: 4 }]
+      : [{ content: "Reel", url: "https://ig/r/1", publishedAt: { dateTime: "2026-11-14T18:00:00", timezone: "Europe/Paris" }, reach: 2000, views: 5000, interactions: 120, saved: 30, shares: 12 }] }));
+    const reels: any = await statsPostsMetricool(cx, "instagram_reels", D, F, f as any);
+    expect(String((f.mock.calls[0] as any)[0])).toContain("/v2/analytics/reels/instagram?");
+    expect(reels.posts[0]).toMatchObject({ reseau: "instagram", vues: 5000, portee: 2000 });
+    const tt: any = await statsPostsMetricool(cx, "tiktok", D, F, f as any);
+    expect(tt.posts[0]).toMatchObject({ reseau: "tiktok", texte: "Vidéo", vues: 900, interactions: 55, enregistrements: 4, partages: 2 });
+  });
+  it("refus et réponses illisibles comme pour les posts programmés", async () => {
+    expect(await statsPostsMetricool(cx, "instagram", D, F, (async () => rep(403, {})) as any)).toEqual({ ok: false, raison: "refuse" });
+    expect(await statsPostsMetricool(cx, "instagram", D, F, (async () => rep(200, {})) as any)).toEqual({ ok: false, raison: "indisponible" });
   });
 });
 

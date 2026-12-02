@@ -10,9 +10,12 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 
-interface MarqueMc { blogId: string; nom: string }
+interface MarqueMc { blogId: string; nom: string; projectId?: number | null }
+interface ProjetNom { id: number; name: string }
+const AUCUN = "aucun";
 interface EtatMc { connecte: boolean; etat?: string; marques?: MarqueMc[] }
 
 const CLE = "/api/metricool/connexion";
@@ -57,6 +60,13 @@ export default function MetricoolConnexion() {
     },
     onError: echec,
   });
+  const { data: projets = [] } = useQuery<ProjetNom[]>({ queryKey: ["/api/projects"], enabled: !!data?.connecte, throwOnError: false });
+  const lier = useMutation({
+    mutationFn: (v: { blogId: string; projectId: number | null }) => appel("/api/metricool/liens", "PUT", { liens: { [v.blogId]: v.projectId } }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: [CLE] }); toast({ title: t("metricool.liens.enregistre") }); },
+    onError: () => toast({ title: t("metricool.liens.echec"), variant: "destructive" }),
+  });
+
   const deconnecter = useMutation({
     mutationFn: async () => { await fetch(CLE, { method: "DELETE", credentials: "include" }); },
     onSuccess: () => { setTrouvees(null); qc.invalidateQueries({ queryKey: [CLE] }); },
@@ -106,6 +116,28 @@ export default function MetricoolConnexion() {
               </div>
             </div>
             {choix}
+            {!trouvees && !!data.marques?.length && (
+              <div className="space-y-2 pt-2">
+                <p className="text-sm font-medium">{t("metricool.liens.titre")}</p>
+                <p className="text-xs text-muted-foreground">{t("metricool.liens.aide")}</p>
+                {data.marques.map((m) => (
+                  <div key={m.blogId} className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-sm">{m.nom}</span>
+                    <Select
+                      value={m.projectId != null ? String(m.projectId) : AUCUN}
+                      disabled={lier.isPending}
+                      onValueChange={(v) => lier.mutate({ blogId: m.blogId, projectId: v === AUCUN ? null : Number(v) })}
+                    >
+                      <SelectTrigger className="w-56" data-testid={`mc-projet-${m.blogId}`}><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={AUCUN}>{t("metricool.liens.aucunProjet")}</SelectItem>
+                        {projets.map((p) => <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                ))}
+              </div>
+            )}
           </>
         ) : (
           <>

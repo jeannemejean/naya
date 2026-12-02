@@ -26,6 +26,10 @@ export async function enregistrerConnexionMetricool(userId: string, cx: Connexio
     .onConflictDoUpdate({ target: connexionsMetricool.userId, set: valeurs });
 }
 
+export async function majMarquesMetricool(userId: string, marques: MarqueMc[]): Promise<void> {
+  await db.update(connexionsMetricool).set({ marques }).where(eq(connexionsMetricool.userId, userId));
+}
+
 export async function marquerEtat(userId: string, etat: "ok" | "refuse"): Promise<void> {
   await db.update(connexionsMetricool).set({ etat }).where(eq(connexionsMetricool.userId, userId));
 }

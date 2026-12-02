@@ -3863,7 +3863,7 @@ const en = {
  },
  metricool: {
   titre: "Metricool",
-  explication: "Naya reads the posts you schedule in Metricool, to know what went out when you catch up. Paste your API token (Metricool, Account settings, API: Advanced or Custom plan).",
+  explication: "Naya reads what your brands publish in Metricool (regularity, reach, interactions) to take it into account in your planning and campaigns. Paste your API token (Metricool, Account settings, API: Advanced or Custom plan).",
   champs: { jeton: "API token", mcUserId: "User id (userId)" },
   aideUserId: "The number after “userId=” in the Metricool address when you are logged in.",
   trouverMarques: "Find my brands",
@@ -3876,6 +3876,13 @@ const en = {
   refuse: "Metricool refuses access: check your token or plan, then reconnect.",
   echec: "Connecting to Metricool failed",
   raisons: { refuse: "Token refused, or plan without API access.", indisponible: "Metricool did not answer as expected.", erreur: "Metricool is unreachable right now.", aucune_marque: "Tick at least one brand." },
+  liens: {
+   titre: "Each brand and its project",
+   aide: "What a brand publishes in Metricool counts for its project: Naya doesn't add duplicate posts and learns from its numbers.",
+   aucunProjet: "No project",
+   enregistre: "Link saved",
+   echec: "The link could not be saved",
+  },
  },
  envois: {
   titre: "Pitches to brands",

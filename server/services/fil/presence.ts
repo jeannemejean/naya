@@ -162,6 +162,11 @@ export interface DepsPresence {
    * périmètre du projet : ceux d'un projet client ne comptent pas pour la marque, et inversement.
    */
   postsEntre(userId: string, debut: Date, fin: Date, projectId: number | null): Promise<Array<PostPresence & { title?: string | null }>>;
+  /**
+   * Posts publiés ou programmés HORS de Naya (Metricool, marques reliées au projet) : ils couvrent
+   * leurs comptes comme un post de Naya (2 déc. 2026). Absent ou en échec : aucun.
+   */
+  postsExternes?(userId: string, projectId: number, debut: Date, fin: Date): Promise<PostPresence[]>;
   /** Posts `origine='presence'` non publiés, créés depuis `debut` ou prévus dans [debut, fin]. */
   propositionsEnAttente(userId: string, debut: Date, fin: Date): Promise<number>;
   /** Le calendrier de travail de l'utilisatrice (jours travaillés, indisponibilités). */
@@ -256,7 +261,10 @@ async function proposerSeul(userId: string, maintenant: Date, deps: DepsPresence
   if (comptes.length === 0) return { crees: 0 };
   // Assez loin en arrière pour dater la dernière publication et lire les sujets récents.
   const posts = await deps.postsEntre(userId, new Date(maintenant.getTime() - Math.max(n, 30) * JOUR_MS), fin, projectId);
-  const etat = etatPresence(posts, comptes, n, maintenant);
+  const externes = projectId != null && deps.postsExternes
+    ? await deps.postsExternes(userId, projectId, new Date(maintenant.getTime() - n * JOUR_MS), fin).catch(() => [])
+    : [];
+  const etat = etatPresence([...posts, ...externes], comptes, n, maintenant);
   if (!etat.aProposer || !etat.plateforme) return { crees: 0 };
 
   const plateformes = Array.from(new Set(comptes.map((c) => c.platform)));
