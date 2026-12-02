@@ -12,7 +12,9 @@ import { embedText } from "../memory/embed";
 import { postsParSemaine } from "../fil/presence";
 
 export const PREFIXE_RYTHME = "Rythme de publication dans Naya : ";
-export const RYTHME_MIN = 0.25;
+// 0 : la marque publie déjà assez hors de Naya (l'agence : 3 posts par jour automatisés) ;
+// Naya n'y ajoute rien de lui-même (2 déc. 2026).
+export const RYTHME_MIN = 0;
 export const RYTHME_MAX = 14;
 
 export function rythmeValide(n: unknown): n is number {
@@ -33,7 +35,9 @@ export function lireRythme(texte: string): number | null {
   const reste = texte.slice(PREFIXE_RYTHME.length);
   // Jusqu'au premier point qui n'est pas un séparateur décimal : la précision ne compte pas.
   const fin = reste.search(/\.(\s|$)/);
-  return postsParSemaine(fin >= 0 ? reste.slice(0, fin) : reste);
+  const nombre = fin >= 0 ? reste.slice(0, fin) : reste;
+  if (/^\s*0\s+post/.test(nombre)) return 0;
+  return postsParSemaine(nombre);
 }
 
 const clauseRythme = (userId: string, projectId: number) => and(

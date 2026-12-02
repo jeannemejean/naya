@@ -475,6 +475,8 @@ export async function placerPostsCampagne(
   // ceil(w·n) − ceil((w−1)·n) posts. Le total suit exactement le rythme (0,5 → 1 post toutes les
   // deux semaines, dès la première ; 2,5 → 3, 2, 3, 2…). Plafond par campagne.
   const rythme = plafondParSemaine != null && plafondParSemaine > 0 ? plafondParSemaine : null;
+  // Rythme à zéro : la marque publie déjà hors de Naya ; aucun post de campagne n'est ajouté.
+  if (plafondParSemaine === 0) return { crees: 0, tachesProduction: 0 };
   const quota = (w: number) => Math.ceil(w * rythme! - 1e-9) - Math.ceil((w - 1) * rythme! - 1e-9);
   for (const [weekNum, planSemaine] of Array.from(contentByWeek.entries())) {
     const plafond = rythme != null ? quota(Math.max(1, weekNum)) : null;

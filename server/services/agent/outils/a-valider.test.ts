@@ -380,10 +380,10 @@ describe("repenser_campagne", () => {
 describe("retenir_rythme", () => {
   const actuel = { id: 40, texte: "Rythme de publication dans Naya : 5 posts par semaine.", parSemaine: 5 };
 
-  it("refuse 0 et 50 posts par semaine, et le projet d'une autre", async () => {
-    for (const n of [0, 50]) {
+  it("refuse -1 et 50 posts par semaine (0 est permis : tout sort déjà ailleurs), et le projet d'une autre", async () => {
+    for (const n of [-1, 50]) {
       expect((await propose("retenir_rythme", { projetId: 5, postsParSemaine: n })).pourModele)
-        .toEqual({ erreur: "un rythme entre 0,25 et 14 posts par semaine" });
+        .toEqual({ erreur: "un rythme entre 0 et 14 posts par semaine" });
     }
     expect((await propose("retenir_rythme", { projetId: 8, postsParSemaine: 2 })).pourModele).toEqual({ erreur: "introuvable" });
     expect(d.ajouterProposition).not.toHaveBeenCalled();

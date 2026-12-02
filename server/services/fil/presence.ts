@@ -243,6 +243,8 @@ async function proposerSeul(userId: string, maintenant: Date, deps: DepsPresence
   const projectId = await deps.projetVisibilite(userId);
   // Le rythme convenu pour la marque l'emporte : la présence ne comble pas les trous voulus.
   const rythme = deps.rythme ? await deps.rythme(userId, projectId).catch(() => null) : null;
+  // Rythme à zéro : la marque publie déjà hors de Naya, il n'y a aucun trou à combler.
+  if (rythme === 0) return { crees: 0 };
   const n = rythme != null && rythme > 0
     ? Math.min(SEUIL_MAX, Math.max(SEUIL_MIN, Math.ceil(7 / rythme)))
     : seuilPresenceJours(adn?.contentBandwidth ?? null, adn?.platformPriority ?? null);

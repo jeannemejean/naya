@@ -152,6 +152,12 @@ describe("placerPostsCampagne", () => {
     expect(r.crees).toBe(5);
   });
 
+  it("rythme à zéro (tout sort déjà hors de Naya) : aucun post", async () => {
+    const deps = fabrique();
+    const plan = { ...campaign, contentPlan: ["a1", "a2", "a3"].map((a) => piece("Week 1", a)) };
+    expect((await placerPostsCampagne(deps, { userId: "u", campaign: plan, debut: d("2026-10-12"), plafondParSemaine: 0 })).crees).toBe(0);
+  });
+
   it("sans plafond : les 5 posts", async () => {
     const deps = fabrique();
     const plan = { ...campaign, contentPlan: ["a1", "a2", "a3", "a4", "a5"].map((a) => piece("Week 1", a)) };

@@ -18,6 +18,14 @@ describe("texteRythme", () => {
   });
 });
 
+describe("rythme à zéro (2 déc. 2026 : l'agence publie déjà 3 posts par jour hors de Naya)", () => {
+  it("s'écrit et se relit : 0", () => {
+    const t = texteRythme(0, "L'agence publie déjà 3 posts par jour hors de Naya.");
+    expect(t).toMatch(/0 post par semaine/);
+    expect(lireRythme(t)).toBe(0);
+  });
+});
+
 describe("lireRythme", () => {
   it("relit le nombre écrit", () => {
     expect(lireRythme(texteRythme(0.5))).toBe(0.5);
@@ -33,10 +41,10 @@ describe("lireRythme", () => {
 });
 
 describe("rythmeValide", () => {
-  it.each([0, -1, 50, NaN, Infinity, "2", null])("%s refusé", (n) => {
+  it.each([-1, 50, NaN, Infinity, "2", null])("%s refusé", (n) => {
     expect(rythmeValide(n)).toBe(false);
   });
-  it.each([0.25, 1, 3, 14])("%s accepté", (n) => {
+  it.each([0, 0.25, 1, 3, 14])("%s accepté", (n) => {
     expect(rythmeValide(n)).toBe(true);
   });
 });

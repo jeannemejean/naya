@@ -152,6 +152,10 @@ describe("proposerPostsPresence", () => {
       expect(await proposerPostsPresence("u", MAINTENANT, deps)).toEqual({ crees: 0 });
       expect(deps.rythme).toHaveBeenCalledWith("u", 9);
     });
+    it("rythme à zéro (la marque publie déjà hors de Naya) : rien n'est proposé, même sans post récent", async () => {
+      const deps = fabrique({ ...quotidien, rythme: vi.fn(async () => 0) });
+      expect(await proposerPostsPresence("u", MAINTENANT, deps)).toEqual({ crees: 0 });
+    });
     it("sans rythme retenu : le rythme de l'ADN (quotidien) fait proposer", async () => {
       const deps = fabrique({ ...quotidien, rythme: vi.fn(async () => null) });
       deps.base.push(publieIlYA5Jours);

@@ -401,7 +401,7 @@ const retenirRythme = outilAValider<{ projetId: number; postsParSemaine: number;
     type: "object",
     properties: {
       projetId: { type: "integer", description: "Id du projet (la marque)." },
-      postsParSemaine: { type: "number", description: "Posts par semaine publiés depuis Naya (0,25 à 14)." },
+      postsParSemaine: { type: "number", description: "Posts par semaine que Naya prévoit elle-même (0 à 14). 0 quand la marque publie déjà assez ailleurs (automatisation, autre outil) : Naya n'y ajoute alors rien d'elle-même." },
       precision: { type: "string", description: `Ce qui complète le rythme, en une phrase (${PRECISION_MAX} caractères au plus).` },
     },
     required: ["projetId", "postsParSemaine"],
@@ -409,7 +409,7 @@ const retenirRythme = outilAValider<{ projetId: number; postsParSemaine: number;
   async apercu(ctx, args) {
     const projet = typeof args.projetId === "number" ? await storage.getProject(args.projetId, ctx.userId) : undefined;
     if (!projet) return erreur("introuvable");
-    if (!rythmeValide(args.postsParSemaine)) return erreur("un rythme entre 0,25 et 14 posts par semaine");
+    if (!rythmeValide(args.postsParSemaine)) return erreur("un rythme entre 0 et 14 posts par semaine");
     if (args.precision !== undefined && args.precision !== null && typeof args.precision !== "string") return erreur("la précision doit être une phrase");
     if (args.precision && args.precision.length > PRECISION_MAX) return erreur(`précision de ${PRECISION_MAX} caractères au plus`);
     const actuel = await rythmeDeLaMarque(ctx.userId, projet.id);
