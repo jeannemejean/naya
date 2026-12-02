@@ -125,6 +125,15 @@ export async function depsAnnulation(): Promise<DepsAnnulation> {
           status: e.status, completedAt: e.completedAt ? new Date(e.completedAt) : null, activatedAt: e.activatedAt ? new Date(e.activatedAt) : null,
         }).where(and(eq(projectMilestones.id, e.id), eq(projectMilestones.userId, userId)));
       }
+      // Les tâches ouvertes du plan posées sur une étape redevenue verrouillée sortent du planning ;
+      // marquées « annulee », elles reviendront avec la phase.
+      const verrouillees = etats.filter((e) => e.status === "locked").map((e) => e.id);
+      if (verrouillees.length) {
+        const { tasks } = await import("@shared/schema");
+        const { isNull, sql } = await import("drizzle-orm");
+        await db.update(tasks).set({ archivedAt: new Date(), actionData: sql`coalesce(${tasks.actionData}, '{}'::jsonb) || '{"annulee": true}'::jsonb` })
+          .where(and(eq(tasks.userId, userId), eq(tasks.source, "plan_rebours"), eq(tasks.completed, false), isNull(tasks.archivedAt), inArray(tasks.milestoneId, verrouillees)));
+      }
       // Les conditions « après telle étape » redeviennent non remplies si cette étape ne l'est plus.
       const defaites = etats.filter((e) => e.status !== "completed" && e.status !== "skipped").map((e) => e.id);
       if (defaites.length) {

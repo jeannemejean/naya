@@ -93,6 +93,14 @@ export function tachesDeLaFenetre(
   return prevues.sort((x, y) => x.date.localeCompare(y.date));
 }
 
+/**
+ * PURE. Une tâche déjà créée compte comme placée (pas recréée), sauf si l'annulation d'une avance
+ * de la frise l'a retirée : elle reviendra quand la phase sera de nouveau active.
+ */
+export function compteCommePlacee(t: { archivedAt: unknown; actionData: unknown }): boolean {
+  return !(t.archivedAt && (t.actionData as { annulee?: unknown } | null)?.annulee === true);
+}
+
 const RE_OCCURRENCE = /^[^|]+\|\d{4}-\d{2}-\d{2}$/;
 
 /**
@@ -219,9 +227,12 @@ export async function placerFenetre(
   for (const t of declenchementsAFaire(frise, faites, aujourdhui)) {
     if (!ids.has(t.cle)) await poser({ ...t, milestoneId: milestoneActif }, jourPlus(t.date, FENETRE_JOURS - 1));
   }
-  if (de > a) return { creees };
-
-  const prevues = tachesDeLaFenetre(frise, jalons, phaseActive, de, a, phaseDepuis);
+  // Fenêtre déjà placée : seules les étapes de la phase active sont revues (une étape retirée par
+  // l'annulation d'une avance revient quand la phase redevient active).
+  const fenetrePlacee = de > a;
+  const prevues = fenetrePlacee
+    ? tachesDeLaFenetre(frise, jalons, phaseActive, aujourdhui, aujourdhui, phaseDepuis).filter((t) => t.cle.endsWith("|etape"))
+    : tachesDeLaFenetre(frise, jalons, phaseActive, de, a, phaseDepuis);
   let bloque: string | null = null;
   for (const t of prevues) {
     if (ids.has(t.cle)) continue;
@@ -240,6 +251,7 @@ export async function placerFenetre(
     const x = ids.get(l.cle), y = ids.get(l.dependDeCle);
     if (x != null && y != null) await deps.lier(userId, x, y).catch(() => false);
   }
+  if (fenetrePlacee) return { creees };
   await deps.majPlacement(planId, { placeJusqua: bloque ? jourPlus(bloque, -1) : a, phasePlacee: phaseActive, phaseDepuis });
   return { creees };
 }

@@ -5,7 +5,7 @@ vi.mock("../usage", () => ({ isAiBlocked: vi.fn() }));
 vi.mock("../claude", () => ({ callClaudeWithContext: vi.fn(), CLAUDE_MODELS: { fast: "f", smart: "s" } }));
 vi.mock("../../db", () => ({ db: {} }));
 
-import { occurrences, placerFenetre, tachesDeLaFenetre, jourPlus, etapeEnCours, liensDeLaFenetre, declenchementsAFaire, cadencesDuPlan } from "./plan-placement";
+import { occurrences, placerFenetre, tachesDeLaFenetre, jourPlus, etapeEnCours, liensDeLaFenetre, declenchementsAFaire, cadencesDuPlan, compteCommePlacee } from "./plan-placement";
 import { friseDuPlan } from "../methodes/preparer";
 import type { DepsPlacementPlan } from "./plan-placement-deps";
 import { insertTaskSchema } from "@shared/schema";
@@ -264,5 +264,27 @@ describe("tâches créées valides pour la base", () => {
     const appels = (d.creer as any).mock.calls.map((c: any[]) => c[1]);
     expect(appels.some((x: any) => x.actionData.cle.startsWith("dec|"))).toBe(true);
     for (const x of appels) expect(() => insertTaskSchema.parse({ ...x, userId: "u" })).not.toThrow();
+  });
+});
+
+describe("compteCommePlacee", () => {
+  it("une tâche retirée par l'annulation d'une avance ne compte plus : elle reviendra avec la phase", () => {
+    expect(compteCommePlacee({ archivedAt: new Date(), actionData: { cle: "x|etape", annulee: true } })).toBe(false);
+    expect(compteCommePlacee({ archivedAt: new Date(), actionData: { cle: "x|etape" } })).toBe(true);
+    expect(compteCommePlacee({ archivedAt: null, actionData: { cle: "x|etape", annulee: true } })).toBe(true);
+  });
+});
+
+describe("étapes de la phase active toujours présentes", () => {
+  it("une étape retirée (annulation d'une avance) revient même quand la fenêtre est déjà placée", async () => {
+    const d = deps();
+    const M = new Date("2026-12-07T08:00:00Z");
+    await placerFenetre("u", 9, M, d);
+    const cle = `${frise.phases[0].etapes[0].id}|etape`;
+    const i = d.creees.findIndex((c) => c.actionData.cle === cle);
+    d.creees.splice(i, 1); // retirée : tachesPlacees ne la voit plus
+    const avant = d.creees.length;
+    await placerFenetre("u", 9, M, d);
+    expect(d.creees.slice(avant).map((c) => c.actionData.cle)).toEqual([cle]);
   });
 });

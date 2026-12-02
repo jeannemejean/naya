@@ -5,7 +5,7 @@ import { plansObjectif, projectGoals, projectMilestones, tasks, type PlanObjecti
 import { creerTache, type Refus } from "../taches/ecrire-tache";
 import { aujourdhuiParis } from "../repack-from";
 import type { Task } from "@shared/schema";
-import { etapeEnCours } from "./plan-placement";
+import { compteCommePlacee, etapeEnCours } from "./plan-placement";
 import { ajouterDependance } from "../dependances";
 
 export type TachePlacee = { id: number; completed: boolean; completedAt: string | null; titre: string; noeud: string };
@@ -43,12 +43,12 @@ export const depsPlacementPlan: DepsPlacementPlan = {
     return g?.projectId ?? null;
   },
   async tachesPlacees(userId, planId) {
-    const l = await db.select({ id: tasks.id, title: tasks.title, completed: tasks.completed, completedAt: tasks.completedAt, actionData: tasks.actionData })
+    const l = await db.select({ id: tasks.id, title: tasks.title, completed: tasks.completed, completedAt: tasks.completedAt, actionData: tasks.actionData, archivedAt: tasks.archivedAt })
       .from(tasks).where(and(eq(tasks.userId, userId), eq(tasks.source, "plan_rebours")));
     const m = new Map<string, TachePlacee>();
     for (const t of l) {
       const a = t.actionData as any;
-      if (a?.planId !== planId || typeof a?.cle !== "string") continue;
+      if (a?.planId !== planId || typeof a?.cle !== "string" || !compteCommePlacee(t)) continue;
       m.set(a.cle, {
         id: t.id, completed: !!t.completed, titre: t.title, noeud: String(a.noeud ?? ""),
         completedAt: t.completed && t.completedAt ? aujourdhuiParis(new Date(t.completedAt)) : null,
