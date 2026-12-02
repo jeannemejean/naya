@@ -47,3 +47,10 @@ it("durées de phase et délais de relance : marqués non sourcés champ par cha
   for (const e of m.etapes) expect(e.dureeNonSourcee).toBe(true);
   for (const l of m.leviers) for (const d of l.declenche) if (d.delaisJours) expect(d.nonSource).toBe(true);
 });
+
+it("les leviers pilotés par un outil existant portent leur module", () => {
+  const m = BIBLIOTHEQUE.find((x) => x.id === "premier-client-agence-creative")!;
+  const mod = (id: string) => m.leviers.find((l) => l.id === id)?.module;
+  expect([mod("prospection-froid"), mod("relances"), mod("contenu-agence"), mod("ao-plateformes")])
+    .toEqual(["prospection", "envois", "campagnes", "ao"]);
+});

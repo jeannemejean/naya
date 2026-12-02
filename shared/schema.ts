@@ -539,6 +539,8 @@ export const tasks = pgTable("tasks", {
   scheduledEndTime: text("scheduled_end_time"), // HH:MM — computed from scheduledTime + estimatedDuration
   milestoneTriggerId: integer("milestone_trigger_id"),
   milestoneId: integer("milestone_id").references(() => projectMilestones.id),
+  // Plan à rebours : tâche critique (spec 2026-12-02).
+  critique: boolean("critique").notNull().default(false),
   ritualId: integer("ritual_id").references(() => recurringRituals.id),
   isBlockedByMilestone: boolean("is_blocked_by_milestone").default(false),
   campaignId: integer("campaign_id").references(() => campaigns.id),
@@ -1461,8 +1463,33 @@ export const projectMilestones = pgTable("project_milestones", {
   // Fil conducteur : objectif que cette étape sert, et la raison d'être de l'étape.
   goalId: integer("goal_id").references(() => projectGoals.id, { onDelete: "set null" }),
   pourquoi: text("pourquoi"),
+  // Plan à rebours : phase dont beaucoup dépend et sans marge (spec 2026-12-02).
+  critique: boolean("critique").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow(),
 }, (t) => [index("project_milestones_goal_idx").on(t.goalId)]);
+
+// Plan à rebours validé d'un objectif (spec 2026-12-02, lot b). La frise se recalcule à partir
+// de ces champs (méthode, point de départ, ajouts, réglages, échéance, jour de construction).
+export const plansObjectif = pgTable("plans_objectif", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  goalId: integer("goal_id").notNull().references(() => projectGoals.id, { onDelete: "cascade" }),
+  methodeId: text("methode_id").notNull(),
+  methodeVersion: integer("methode_version").notNull(),
+  provisoire: boolean("provisoire").notNull().default(false),
+  methode: jsonb("methode"),
+  pointDeDepart: jsonb("point_de_depart").notNull().default({}),
+  ajouts: jsonb("ajouts").notNull().default([]),
+  reglages: jsonb("reglages").notNull().default([]),
+  echeance: date("echeance").notNull(),
+  aujourdhui: date("aujourdhui").notNull(),
+  jalons: jsonb("jalons").notNull().default([]),
+  placeJusqua: date("place_jusqua"),
+  statut: text("statut").notNull().default("valide"), // valide | remplace
+  createdAt: timestamp("created_at").defaultNow(),
+}, (t) => [index("plans_objectif_user_goal_idx").on(t.userId, t.goalId)]);
+
+export type PlanObjectif = typeof plansObjectif.$inferSelect;
 
 export const milestoneConditions = pgTable("milestone_conditions", {
   id: serial("id").primaryKey(),

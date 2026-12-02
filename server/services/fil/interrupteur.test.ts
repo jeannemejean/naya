@@ -26,7 +26,7 @@ vi.mock("../../db", () => ({
   },
 }));
 
-import { filActifPour, mailsActifsPour, miseEnRoute } from "./interrupteur";
+import { filActifPour, mailsActifsPour, miseEnRoute, planReboursActifPour } from "./interrupteur";
 
 describe("filActifPour", () => {
   it("reconnaît les ids de la liste, espaces tolérés", () => {
@@ -51,6 +51,14 @@ describe("mailsActifsPour", () => {
     expect(mailsActifsPour("a", env)).toBe(true);
     expect(mailsActifsPour("b", env)).toBe(false);
     expect(mailsActifsPour("c", { FIL_MAILS_USERS: "c" } as NodeJS.ProcessEnv)).toBe(false);
+  });
+});
+
+describe("planReboursActifPour", () => {
+  it("faux sans la variable, faux sans le fil, vrai avec les deux", () => {
+    expect(planReboursActifPour("a", { FIL_CONDUCTEUR_USERS: "a" } as NodeJS.ProcessEnv)).toBe(false);
+    expect(planReboursActifPour("a", { PLAN_REBOURS_USERS: "a" } as NodeJS.ProcessEnv)).toBe(false);
+    expect(planReboursActifPour("a", { FIL_CONDUCTEUR_USERS: "a", PLAN_REBOURS_USERS: " b , a" } as NodeJS.ProcessEnv)).toBe(true);
   });
 });
 

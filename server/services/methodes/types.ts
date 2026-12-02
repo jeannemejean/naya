@@ -12,6 +12,10 @@ export type Famille = typeof FAMILLES[number];
 export const CONDITIONS = ["reseau", "preuves", "invitations_evenements"] as const;
 export type Condition = typeof CONDITIONS[number];
 
+/** Outils de Naya qui pilotent déjà un levier : il ne crée alors aucune tâche en double. */
+export const MODULES = ["prospection", "envois", "campagnes", "rituels", "ao"] as const;
+export type Module = typeof MODULES[number];
+
 /** Point de départ d'un utilisateur : une condition absente est inconnue, pas fausse. */
 export type PointDeDepart = Partial<Record<Condition, boolean>>;
 
@@ -31,7 +35,7 @@ const schemaEtape = z.object({
   ...sourcage,
 });
 
-const schemaLevier = z.object({
+export const schemaLevier = z.object({
   id: z.string().min(1),
   nom: z.string().min(1),
   cadence: z.object({
@@ -50,6 +54,7 @@ const schemaLevier = z.object({
   critique: z.boolean(),
   requiert: z.array(z.enum(CONDITIONS)).optional(),
   sousObjectif: z.enum(FAMILLES).optional(),
+  module: z.enum(MODULES).optional(),
   ...sourcage,
 });
 

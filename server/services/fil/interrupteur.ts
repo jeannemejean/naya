@@ -11,6 +11,15 @@ export function filActifPour(userId: string, env: NodeJS.ProcessEnv = process.en
 }
 
 /**
+ * Plan à rebours (spec 2026-12-02, lot b) : remplace la proposition d'étapes du fil pour une
+ * utilisatrice listée dans PLAN_REBOURS_USERS, et seulement si son fil est actif.
+ */
+export function planReboursActifPour(userId: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  const ids = (env.PLAN_REBOURS_USERS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  return filActifPour(userId, env) && ids.includes(userId);
+}
+
+/**
  * Tâches « Répondre à » tirées des mails : coupées par défaut (Jeanne, 19 nov. 2026 : « pour
  * l'instant on s'en fout des mails »). Rallumées pour une utilisatrice du fil listée dans
  * FIL_MAILS_USERS.

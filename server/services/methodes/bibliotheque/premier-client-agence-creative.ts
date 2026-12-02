@@ -33,7 +33,7 @@ export const premierClientAgenceCreative: Methode = {
       cadence: { min: 15, max: 20, par: "semaine", unite: "contacts" },
       dependDe: ["liste-cibles", "offre-entree"],
       declenche: [{ cible: "relances", delaisJours: [5, 12], nonSource: true }, { cible: "contacts-chauds" }],
-      critique: false, sources: ["s21", "s13"],
+      module: "prospection", critique: false, sources: ["s21", "s13"],
     },
     {
       id: "engagement-marques", nom: "Engagement autour des marques visées (2 ou 3 likes ou commentaires)",
@@ -53,12 +53,12 @@ export const premierClientAgenceCreative: Methode = {
       id: "relances", nom: "Relances après un envoi",
       cadence: null, dependDe: [],
       declenche: [{ cible: "suivi-contacts-chauds" }],
-      critique: false, ...NS,
+      module: "envois", critique: false, ...NS,
     },
     {
       id: "contenu-agence", nom: "Contenu de l'agence",
       cadence: { min: 3, max: 5, par: "semaine", unite: "posts" },
-      dependDe: [], declenche: [], critique: false, sources: ["s10"],
+      dependDe: [], declenche: [], module: "campagnes", critique: false, sources: ["s10"],
     },
     {
       id: "contenu-createurs", nom: "Contenu et échanges pensés pour les créatifs (apporteurs d'affaires)",
@@ -77,7 +77,7 @@ export const premierClientAgenceCreative: Methode = {
     {
       id: "ao-plateformes", nom: "Appels d'offres et plateformes",
       cadence: { min: 1, max: 1, par: "semaine", unite: "veille" },
-      dependDe: ["vitrine-preuves"], declenche: [], critique: false, sources: ["s7"],
+      dependDe: ["vitrine-preuves"], declenche: [], module: "ao", critique: false, sources: ["s7"],
     },
     {
       id: "evenements", nom: "Événements ouverts (ateliers, salons pros)",
