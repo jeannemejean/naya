@@ -11,7 +11,7 @@ const h = vi.hoisted(() => ({
   proposerEtapesPour: vi.fn(), proposerRattachements: vi.fn(),
   getProjectGoal: vi.fn(), getProject: vi.fn(),
   etapesObjectif: vi.fn(() => [] as any[]), tacheDeReprise: vi.fn(), creerTache: vi.fn(), fixOverlappingTasks: vi.fn(),
-  friseDuPlan: vi.fn(), planValide: vi.fn(),
+  friseDuPlan: vi.fn(), planValide: vi.fn(), trancherEcheance: vi.fn(),
   construireMatin: vi.fn(), oublierClotureDe: vi.fn(), modifierTache: vi.fn(), archiverTache: vi.fn(), fusionnerActionData: vi.fn(), getTask: vi.fn(),
 }));
 vi.mock("./auth", () => ({ isAuthenticated: (req: any, _res: any, next: any) => { req.userId = "u1"; next(); } }));
@@ -37,6 +37,7 @@ vi.mock("./services/fil/cloture", async (orig) => ({ ...(await orig<any>()), oub
 
 vi.mock("./services/methodes/preparer", () => ({ friseDuPlan: h.friseDuPlan }));
 vi.mock("./services/fil/plan-deps", () => ({ depsPlan: { planValide: h.planValide } }));
+vi.mock("./services/fil/plan-echeance", () => ({ trancherEcheance: h.trancherEcheance }));
 
 const { registerFilRoutes } = await import("./routes-fil");
 const app = express();
@@ -331,9 +332,21 @@ describe("plan à rebours", () => {
     h.planValide.mockResolvedValue({ id: 3, methodeId: "m", methodeVersion: 1, provisoire: false, methode: null, pointDeDepart: {}, ajouts: [], reglages: [], echeance: "2027-03-08", aujourdhui: "2026-12-07", jalons: [{ phase: 1, milestoneId: 100 }] });
     h.friseDuPlan.mockReturnValue(FRISE);
     const r = await (await appel("GET", "/api/fil/objectifs/1/plan")).json();
-    expect(r).toEqual({ plan: { id: 3, provisoire: false, echeance: "2027-03-08" }, frise: FRISE, jalons: [{ phase: 1, milestoneId: 100, status: "active" }] });
+    expect(r).toEqual({ plan: { id: 3, provisoire: false, echeance: "2027-03-08", echeanceSuggeree: null }, frise: FRISE, jalons: [{ phase: 1, milestoneId: 100, status: "active" }] });
     h.planValide.mockResolvedValue(undefined);
     expect((await appel("GET", "/api/fil/objectifs/1/plan")).status).toBe(404);
+  });
+
+  it("POST /api/fil/objectifs/:id/plan/echeance : corps validé, erreurs 404 et 409", async () => {
+    expect((await appel("POST", "/api/fil/objectifs/1/plan/echeance", { accepter: "oui" })).status).toBe(400);
+    h.trancherEcheance.mockResolvedValue({ ok: true, echeance: "2027-03-22" });
+    const r = await appel("POST", "/api/fil/objectifs/1/plan/echeance", { accepter: true });
+    expect(await r.json()).toEqual({ ok: true, echeance: "2027-03-22" });
+    expect(h.trancherEcheance.mock.calls[0].slice(0, 3)).toEqual(["u1", 1, true]);
+    h.trancherEcheance.mockResolvedValue({ ok: false, erreur: "rien_a_trancher" });
+    expect((await appel("POST", "/api/fil/objectifs/1/plan/echeance", { accepter: false })).status).toBe(409);
+    h.trancherEcheance.mockResolvedValue({ ok: false, erreur: "introuvable" });
+    expect((await appel("POST", "/api/fil/objectifs/1/plan/echeance", { accepter: false })).status).toBe(404);
   });
 
   it("Refaire accepte une proposition de plan à remplacer", async () => {
