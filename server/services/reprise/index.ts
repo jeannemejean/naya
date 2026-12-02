@@ -16,6 +16,7 @@ import { placerElements, type ElementAPlacer } from "./placement";
 import { deciderJoursPosts, estPostManque, type Campagne, type PostManque, type SortiePosts } from "./posts";
 import { wallClockToInstant } from "../../utils/timezone";
 import { estPerimee } from "../orchestre/contrainte";
+import { genrePlan, dependantsAPousser } from "./plan";
 
 type Tache = Record<string, any> & { id: number; title: string; taskType: string; scheduledDate: string | null };
 
@@ -47,6 +48,8 @@ export interface DepsReprise extends PlacementDeps {
   updateContent?(id: number, patch: any): Promise<any>;
   campagnes?(userId: string): Promise<Map<number, Campagne>>;
   deciderPosts?(userId: string, entree: { aujourdhui: string; cible: string; fin: string; posts: PostManque[]; campagnes: Map<number, Campagne>; dejaPrevus: Array<{ title?: string | null; platform?: string | null; jour: string }> }): Promise<SortiePosts | null>;
+  /** Liens « doit exister avant » entre tâches non faites (plan à rebours). Absent : aucun lien. */
+  aretesDependances?(userId: string): Promise<{ taskId: number; dependsOnTaskId: number }[]>;
   /** Atelier des semaines qui reçoivent des posts reprogrammés (idempotent). */
   placerAteliers?(userId: string, posts: any[], aujourdhui: string): Promise<unknown>;
 }
@@ -182,7 +185,9 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
   // ── 1. Le tri ──
   const libres: Tache[] = [];
   const elements: ElementAPlacer[] = [];
-  const aEcrire = new Map<string, { tache?: Tache; decision?: Decision; action: string; raison: string; nouvelle?: Tache & { rang: number; parent: Tache } }>();
+  const aEcrire = new Map<string, { tache?: Tache; decision?: Decision; action: string; raison: string; nouvelle?: Tache & { rang: number; parent: Tache }; sansReport?: boolean }>();
+  /** Tâches critiques remises (décision 5) : id → clé de placement. */
+  const critiquesRemises = new Map<number, string>();
   const semaines = new Set<string>();
 
   const rituelsManques: Array<{ ritualId: number; jour: string; titre: string }> = [];
@@ -246,7 +251,32 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
       aEcrire.set(cle, { tache: t, action: "replacer", raison: "" });
       continue;
     }
+    // Plan à rebours : une tâche critique ne passe jamais par l'IA (ni archivée ni fusionnée) ;
+    // elle revient en tête du premier jour ouvré.
+    if (genrePlan({ source: t.source, critique: t.critique, actionData: t.actionData }) === "critique" && jours.length) {
+      const cle = `t:${t.id}`;
+      elements.push({ cle, duree: t.estimatedDuration || 45, priorite: 1, jourExact: jours[0] });
+      aEcrire.set(cle, { tache: t, action: "critique_remise", raison: `Critique : le reste du plan en dépend. Je la remets en tête du ${jours[0]}.`, sansReport: true });
+      critiquesRemises.set(t.id, cle);
+      continue;
+    }
     libres.push(t);
+  }
+
+  // ── 1 ter. Ce qui dépend d'une tâche critique remise passe derrière elle. ──
+  if (critiquesRemises.size && deps.aretesDependances) {
+    const aretes = await deps.aretesDependances(userId).catch(() => []);
+    const traitees = new Set([...enRetard, ...perimees].map((t) => t.id));
+    const candidates = (aVenir as Tache[]).filter((t) => !traitees.has(t.id));
+    const jourMax = new Map([...critiquesRemises.keys()].map((id) => [id, jours[0]]));
+    const titres = new Map<string, string>([...enRetard, ...perimees, ...(aVenir as Tache[])].map((t) => [`t:${t.id}`, t.title]));
+    for (const { id, apres } of dependantsAPousser(aretes, critiquesRemises, candidates, jourMax)) {
+      const t = candidates.find((x) => x.id === id)!;
+      const cle = `t:${id}`;
+      if (aEcrire.has(cle)) continue;
+      elements.push({ cle, duree: t.estimatedDuration || 30, priorite: 2, jourMin: t.scheduledDate! > cible ? t.scheduledDate! : cible, apres });
+      aEcrire.set(cle, { tache: t, action: "decaler", raison: `Elle dépend de « ${titres.get(apres) ?? ""} » : elle passe après.`, sansReport: true });
+    }
   }
 
   // ── 1 bis. Pas de montage sans séance : un créneau qui SUIT un créneau manqué (dans les 7 jours)
@@ -381,7 +411,8 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
     const d = w.decision;
     const change = !!d && (d.action === "reformuler" || d.action === "fusionner");
     // Une tâche du vivier n'était pas en retard : pas de report compté.
-    const reports = o.reinitialiserReports || change ? 0 : (t.learnedAdjustmentCount ?? 0) + (idsPerimees.has(t.id) ? 0 : 1);
+    const reports = o.reinitialiserReports || change ? 0
+      : (t.learnedAdjustmentCount ?? 0) + (idsPerimees.has(t.id) || w.sansReport ? 0 : 1);
     const patch: Record<string, unknown> = { ...creneau, learnedAdjustmentCount: reports };
     // Une tâche « auto » reprise sur un autre jour n'est plus la génération de ce jour-là :
     // marquée « auto », elle empêcherait la génération d'y poser la suite (capaciteRestanteDuJour).
@@ -483,6 +514,9 @@ export interface VueReprise {
   annulee: boolean;
 }
 
+/** Lignes informatives : rien à défaire (une tâche critique ne retourne pas dans le passé, R5). */
+const NON_ANNULABLES = new Set(["replacer", "post_reprogramme", "critique_remise"]);
+
 /** Les lignes du journal, prêtes pour l'accueil : les changements, puis les simples replacements. PUR. */
 export function vueReprises(lignes: RepriseTache[]): { changements: VueReprise[]; replacees: VueReprise[] } {
   const vues = lignes.map((l): VueReprise => {
@@ -494,7 +528,7 @@ export function vueReprises(lignes: RepriseTache[]): { changements: VueReprise[]
       titre, titreAvant: avant.title && avant.title !== titre ? String(avant.title) : null,
       jour: apres.archive && l.action !== "decouper" ? null : apres.scheduledDate ?? null,
       sousTaches: Array.isArray(apres.sousTaches) ? apres.sousTaches.map(String) : [],
-      annulable: l.action !== "replacer" && l.action !== "post_reprogramme" && !l.annuleeAt, annulee: !!l.annuleeAt,
+      annulable: !NON_ANNULABLES.has(l.action) && !l.annuleeAt, annulee: !!l.annuleeAt,
     };
   });
   return { changements: vues.filter((v) => v.action !== "replacer"), replacees: vues.filter((v) => v.action === "replacer") };
@@ -515,7 +549,7 @@ export interface DepsAnnulation {
 /** Défait une ligne du journal. Rend false si elle ne se défait pas (simple replacement, déjà annulée). */
 export async function annulerReprise(deps: DepsAnnulation, userId: string, id: number, aujourdhui: string): Promise<boolean> {
   const l = await deps.getReprise(id, userId);
-  if (!l || l.annuleeAt || l.action === "replacer" || l.action === "post_reprogramme") return false;
+  if (!l || l.annuleeAt || NON_ANNULABLES.has(l.action)) return false;
   const avant = l.avant as Record<string, any>;
   const apres = l.apres as Record<string, any>;
   const jour = (j: unknown) => (typeof j === "string" && j >= aujourdhui ? j : aujourdhui);

@@ -263,6 +263,44 @@ describe("reprendreTaches", () => {
   });
 });
 
+describe("reprise des tâches du plan", () => {
+  const critique = { id: 500, title: "Liste de 30 marques cibles", critique: true, source: "plan_rebours", scheduledDate: AUJ, estimatedDuration: 45, learnedAdjustmentCount: 0, actionData: { planId: 9, noeud: "liste-cibles", cle: "liste-cibles|etape" } };
+
+  it("une tâche critique en retard revient au premier jour ouvré, jamais confiée à l'IA", async () => {
+    const { deps, t, journal, decider } = base([critique, { id: 501, title: "Autre", scheduledDate: AUJ, estimatedDuration: 30 }]);
+    await reprendreTaches(deps, opts);
+    expect(decider).toHaveBeenCalled();
+    const vues = (decider.mock.calls[0] as any)[1].taches.map((x: any) => x.id);
+    expect(vues).not.toContain(500);
+    expect(t.get(500)!.scheduledDate).toBe(DEMAIN);
+    expect(t.get(500)!.learnedAdjustmentCount).toBe(0);
+    const l = journal.find((x) => x.taskId === 500);
+    expect(l).toMatchObject({ action: "critique_remise", raison: `Critique : le reste du plan en dépend. Je la remets en tête du ${DEMAIN}.` });
+  });
+
+  it("deux matins de suite : même remise, aucune tâche créée", async () => {
+    const { deps, t } = base([critique]);
+    const createTask = vi.spyOn(deps, "createTask");
+    await reprendreTaches(deps, opts);
+    t.set(500, { ...t.get(500), scheduledDate: DEMAIN });
+    await reprendreTaches(deps, { ...opts, aujourdhui: DEMAIN, cible: "2026-10-28" });
+    expect(t.get(500)!.scheduledDate).toBe("2026-10-28");
+    expect(createTask).not.toHaveBeenCalled();
+    expect(t.get(500)!.archivedAt).toBeFalsy();
+  });
+
+  it("sa dépendante prévue avant passe après elle", async () => {
+    const { deps, t, journal } = base([critique, { id: 502, title: "Engagement", source: "plan_rebours", scheduledDate: DEMAIN, scheduledTime: "09:00", estimatedDuration: 45, actionData: { planId: 9, noeud: "engagement-marques", cle: "engagement-marques|2026-10-27" } }]);
+    deps.aretesDependances = async () => [{ taskId: 502, dependsOnTaskId: 500 }];
+    await reprendreTaches(deps, opts);
+    expect(t.get(502)!.scheduledDate >= t.get(500)!.scheduledDate).toBe(true);
+    if (t.get(502)!.scheduledDate === t.get(500)!.scheduledDate && t.get(502)!.scheduledTime && t.get(500)!.scheduledTime) {
+      expect(t.get(502)!.scheduledTime >= t.get(500)!.scheduledTime).toBe(true);
+    }
+    expect(journal.find((x) => x.taskId === 502)).toMatchObject({ action: "decaler", raison: "Elle dépend de « Liste de 30 marques cibles » : elle passe après." });
+  });
+});
+
 describe("annulerReprise", () => {
   function depsAnnul(ligne: any, taches: Record<number, any>) {
     const t = new Map<number, any>(Object.entries(taches).map(([k, v]) => [Number(k), v]));
@@ -335,5 +373,12 @@ describe("vueReprises", () => {
     ] as any);
     expect(v.changements.map((c) => [c.id, c.titreAvant, c.jour, c.annulable])).toEqual([[1, "Site", DEMAIN, true], [3, null, null, true]]);
     expect(v.replacees.map((c) => [c.id, c.annulable])).toEqual([[2, false]]);
+  });
+  it("une tâche critique remise ne s'annule pas ; un décalage, si", () => {
+    const v = vueReprises([
+      { id: 4, action: "critique_remise", raison: "Critique.", avant: { title: "Liste" }, apres: { title: "Liste", scheduledDate: DEMAIN }, annuleeAt: null },
+      { id: 5, action: "decaler", raison: "Après.", avant: { title: "Eng" }, apres: { title: "Eng", scheduledDate: DEMAIN }, annuleeAt: null },
+    ] as any);
+    expect(v.changements.map((c) => [c.id, c.annulable])).toEqual([[4, false], [5, true]]);
   });
 });

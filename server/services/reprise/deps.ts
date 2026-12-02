@@ -21,6 +21,19 @@ export async function depsReprise(): Promise<DepsReprise> {
     ajouterReprises: (l) => s.ajouterReprises(l),
     getTasksForContents: (u, ids) => s.getTasksForContents(u, ids),
     updateContent: (id, p) => s.updateContent(id, p),
+    async aretesDependances(userId) {
+      const [{ db }, { tasks, taskDependencies }, { and, eq, inArray }] = await Promise.all([
+        import("../../db"), import("@shared/schema"), import("drizzle-orm"),
+      ]);
+      const ouvertes = await db.select({ id: tasks.id }).from(tasks)
+        .where(and(eq(tasks.userId, userId), eq(tasks.completed, false)));
+      const ids = ouvertes.map((t) => t.id);
+      if (!ids.length) return [];
+      const ens = new Set(ids);
+      const l = await db.select({ taskId: taskDependencies.taskId, dependsOnTaskId: taskDependencies.dependsOnTaskId })
+        .from(taskDependencies).where(inArray(taskDependencies.taskId, ids));
+      return l.filter((a) => ens.has(a.dependsOnTaskId));
+    },
     async campagnes(userId) {
       const m = new Map<number, Campagne>();
       for (const c of await s.getCampaigns(userId)) m.set(c.id, { name: c.name, startDate: c.startDate ?? null, endDate: c.endDate ?? null });
