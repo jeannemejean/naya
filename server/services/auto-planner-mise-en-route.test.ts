@@ -22,7 +22,7 @@ vi.mock("../db", () => ({
   pool: { query: vi.fn(), on: vi.fn() },
 }));
 const fil = vi.hoisted(() => ({ filActifPour: vi.fn(), mailsActifsPour: vi.fn(), miseEnRoute: vi.fn(), proposerRattachements: vi.fn(), chargerCarteMemo: vi.fn() }));
-vi.mock("./fil/interrupteur", () => ({ filActifPour: fil.filActifPour, mailsActifsPour: fil.mailsActifsPour, miseEnRoute: fil.miseEnRoute }));
+vi.mock("./fil/interrupteur", () => ({ filActifPour: fil.filActifPour, mailsActifsPour: fil.mailsActifsPour, miseEnRoute: fil.miseEnRoute, planReboursActifPour: () => false }));
 vi.mock("./fil/etapes", () => ({ proposerRattachements: fil.proposerRattachements }));
 vi.mock("./fil/carte", async (orig) => ({ ...(await orig<any>()), chargerCarteMemo: fil.chargerCarteMemo }));
 const mails = vi.hoisted(() => ({ synchroniserMailsEnAttente: vi.fn() }));

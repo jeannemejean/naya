@@ -41,7 +41,7 @@ import { minutesAgendaDansJournee, tachesEncorePossibles } from "./orchestre/cap
 import { synchroniserValidationsProspection } from "./prospection-verification";
 import { etapesActives, chargerCarteMemo, type CarteFil } from "./fil/carte";
 import { parisTodayString } from "../utils/timezone";
-import { filActifPour, mailsActifsPour, miseEnRoute } from "./fil/interrupteur";
+import { filActifPour, mailsActifsPour, miseEnRoute, planReboursActifPour } from "./fil/interrupteur";
 import { proposerPostsPresence } from "./fil/presence";
 import { synchroniserMailsEnAttente } from "./fil/mails-attente";
 import { releverUneFois } from "./fil/indicateurs";
@@ -741,6 +741,14 @@ export async function runDailyAutoPlanner(dateStr?: string): Promise<{ processed
           await import("./orchestre/jalons-ao-deps")
             .then(async ({ depsJalonsAO }) => (await import("./orchestre/jalons-ao")).synchroniserJalonsAO(userId, new Date(), depsJalonsAO))
             .catch((e: any) => console.error(`[AutoPlanner] Jalons AO failed for ${userId}:`, e?.message));
+        }
+
+        // 1 octies. Plan à rebours (lot b) : la fenêtre des 2 prochaines semaines avance d'un jour.
+        //           Avant la génération, qui tient compte de ces tâches. Un échec n'arrête rien.
+        if (planReboursActifPour(userId)) {
+          await import("./fil/plan-placement")
+            .then(({ placerFenetresActives }) => placerFenetresActives(userId, new Date()))
+            .catch((e: any) => console.error(`[AutoPlanner] Plan à rebours failed for ${userId}:`, e?.message));
         }
 
         // 2. Générer les 7 prochains jours de travail
