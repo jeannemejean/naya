@@ -1,0 +1,104 @@
+import { describe, it, expect, vi } from "vitest";
+
+vi.mock("../usage", () => ({ isAiBlocked: vi.fn() }));
+vi.mock("../claude", () => ({ callClaudeWithContext: vi.fn(), CLAUDE_MODELS: { fast: "fast", smart: "smart" } }));
+vi.mock("../../db", () => ({ db: {} }));
+
+import { friseDuPlan, preparerPlan, type DepsPreparer } from "./preparer";
+import { echeanceProposee } from "./frise";
+import { adapterAuPointDeDepart } from "./adapter";
+import { BIBLIOTHEQUE } from "./bibliotheque";
+
+const MAINTENANT = new Date("2026-12-07T09:00:00Z");
+const objectif = { userId: "u", projectId: 15, objectifId: 7, titre: "Premier client mode", description: null, dueDate: null };
+
+function deps(o: { famille?: string; depart?: string; provisoire?: string[]; rituels?: { titre: string; indispensable: boolean }[] } = {}): DepsPreparer & { demanderJSON: any } {
+  const provisoires = [...(o.provisoire ?? [])];
+  return {
+    iaBloquee: async () => false,
+    demanderIA: async () => o.famille ?? "premier_client",
+    ritualsActifs: async () => o.rituels ?? [],
+    demanderJSON: vi.fn(async ({ consigne }: { consigne: string }) =>
+      /MÉTHODE PROVISOIRE/.test(consigne) ? (provisoires.shift() ?? "illisible") : (o.depart ?? '{"pointDeDepart":{"reseau":false},"ajouts":[]}')),
+  };
+}
+
+const methodeProvisoire = JSON.stringify({
+  id: "x", version: 3, famille: "lancer_newsletter", titre: "Lancer une newsletter",
+  etapes: [
+    { id: "angle", titre: "Angle et nom", phase: 1, dureeSemaines: { min: 1, max: 2 }, dependDe: [], critique: true, sources: ["inventee"] },
+    { id: "lancement", titre: "Lancement", phase: 2, dureeSemaines: { min: 1, max: 1 }, dependDe: ["angle"], critique: false, sources: [] },
+  ],
+  leviers: [{ id: "articles", nom: "Articles", cadence: { min: 1, max: 1, par: "deux_semaines", unite: "article" }, dependDe: ["angle"], declenche: [{ cible: "lancement", delaisJours: [14] }], critique: false, sources: ["inventee"] }],
+  debloque: [{ texte: "Écrire d'avance", sources: ["inventee"] }], echoue: [], delais: [],
+  sources: [{ id: "inventee", titre: "Inventée", url: "https://exemple.fr" }],
+});
+
+describe("preparerPlan", () => {
+  it("méthode de la bibliothèque : non provisoire, échéance proposée quand l'objectif n'en a pas", async () => {
+    const p = await preparerPlan(objectif, MAINTENANT, deps());
+    if ("erreur" in p) throw new Error(p.erreur);
+    expect(p).toMatchObject({ methodeId: "premier-client-agence-creative", provisoire: false, methode: null, echeanceProposee: true, aujourdhui: "2026-12-07", pointDeDepart: { reseau: false } });
+    const m = BIBLIOTHEQUE.find((x) => x.id === "premier-client-agence-creative")!;
+    expect(p.echeance).toBe(echeanceProposee(adapterAuPointDeDepart(m, { reseau: false }), "2026-12-07"));
+  });
+
+  it("échéance de l'objectif reprise en jour de Paris", async () => {
+    const p = await preparerPlan({ ...objectif, dueDate: new Date("2027-03-31T10:00:00Z") }, MAINTENANT, deps());
+    expect(p).toMatchObject({ echeance: "2027-03-31", echeanceProposee: false });
+  });
+
+  it("famille sans méthode : méthode provisoire, toutes valeurs non sourcées, sources inventées effacées", async () => {
+    const p = await preparerPlan(objectif, MAINTENANT, deps({ famille: "lancer_newsletter", provisoire: [methodeProvisoire] }));
+    if ("erreur" in p) throw new Error(p.erreur);
+    expect(p).toMatchObject({ provisoire: true, methodeId: "provisoire-lancer_newsletter" });
+    const m = p.methode!;
+    expect(m.sources).toEqual([]);
+    for (const v of [...m.etapes, ...m.leviers, ...m.debloque]) expect(v).toMatchObject({ sources: [], nonSource: true });
+    for (const e of m.etapes) expect(e.dureeNonSourcee).toBe(true);
+    expect(m.leviers[0].declenche[0].nonSource).toBe(true);
+  });
+
+  it("méthode provisoire illisible deux fois : erreur methode_indisponible", async () => {
+    expect(await preparerPlan(objectif, MAINTENANT, deps({ famille: "lancer_newsletter", provisoire: ["???", "{}"] })))
+      .toEqual({ erreur: "methode_indisponible" });
+  });
+
+  it("budget IA épuisé : erreur ia_indisponible", async () => {
+    const d = { ...deps(), iaBloquee: async () => true };
+    expect(await preparerPlan(objectif, MAINTENANT, d)).toEqual({ erreur: "ia_indisponible" });
+  });
+
+  it("point de départ illisible : plan rendu sans adaptation", async () => {
+    const p = await preparerPlan(objectif, MAINTENANT, deps({ depart: "pas du json" }));
+    expect(p).toMatchObject({ pointDeDepart: {}, ajouts: [] });
+  });
+
+  it("ajouts marqués sourcés par l'IA : forcés non sourcés", async () => {
+    const depart = JSON.stringify({ pointDeDepart: {}, ajouts: [{ id: "reels", nom: "Réels", cadence: null, dependDe: [], declenche: [], critique: true, sources: ["s1"] }] });
+    const p = await preparerPlan(objectif, MAINTENANT, deps({ depart }));
+    if ("erreur" in p) throw new Error(p.erreur);
+    expect(p.ajouts[0]).toMatchObject({ id: "reels", sources: [], nonSource: true });
+  });
+
+  it("ajouts incohérents : écartés dans la frise, frise construite quand même", async () => {
+    const depart = JSON.stringify({ pointDeDepart: {}, ajouts: [
+      { id: "x", nom: "X", cadence: null, dependDe: ["fantome"], declenche: [], critique: false, sources: [] },
+      { id: "presse", nom: "Presse", cadence: null, dependDe: ["y"], declenche: [], critique: false, sources: [] },
+      { id: "y", nom: "Y", cadence: null, dependDe: ["presse"], declenche: [], critique: false, sources: [] },
+    ] });
+    const p = await preparerPlan(objectif, MAINTENANT, deps({ depart }));
+    if ("erreur" in p) throw new Error(p.erreur);
+    const f = friseDuPlan(p);
+    expect(f.ecartes.map((e) => e.id)).toEqual(expect.arrayContaining(["x", "y"]));
+    expect(f.phases.length).toBeGreaterThan(0);
+  });
+
+  it("la consigne du point de départ cite les créneaux réguliers actifs et les leviers", async () => {
+    const d = deps({ rituels: [{ titre: "Tournage des réels", indispensable: true }] });
+    await preparerPlan(objectif, MAINTENANT, d);
+    const consigne = d.demanderJSON.mock.calls.at(-1)[0].consigne;
+    expect(consigne).toMatch(/Tournage des réels/);
+    expect(consigne).toMatch(/prospection-froid/);
+  });
+});

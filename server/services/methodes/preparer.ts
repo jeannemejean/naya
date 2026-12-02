@@ -1,0 +1,182 @@
+/**
+ * Préparer le plan à rebours d'un objectif (spec 2026-12-02, §2 ; décisions 3 et 9).
+ *  1. Choisir la méthode de la bibliothèque, ou en construire une provisoire (non sourcée).
+ *  2. Lire dans le contexte de la personne son point de départ et ses leviers propres
+ *     (prise de parole, créneaux réguliers…), toujours marqués non sourcés.
+ *  3. Fixer l'échéance : celle de l'objectif, sinon celle que propose la méthode.
+ * Le résultat (`PlanPrepare`) est sérialisable : ce sont les arguments de la proposition, et la
+ * frise s'en recalcule à l'identique (`friseDuPlan`).
+ */
+import { z } from "zod";
+import { db } from "../../db";
+import { and, eq } from "drizzle-orm";
+import { recurringRituals } from "@shared/schema";
+import { callClaudeWithContext, CLAUDE_MODELS } from "../claude";
+import { aujourdhuiParis } from "../repack-from";
+import { jsonDe } from "../fil/json-ia";
+import { BIBLIOTHEQUE } from "./bibliotheque";
+import { choisirMethode, depsChoix, type DepsChoix } from "./choisir";
+import { adapterAuPointDeDepart } from "./adapter";
+import { appliquerReglages, construireFrise, echeanceProposee, type Frise, type Reglage } from "./frise";
+import { validerMethode } from "./valider";
+import { CONDITIONS, FAMILLES, schemaLevier, schemaMethode, type Famille, type Levier, type Methode, type PointDeDepart } from "./types";
+
+export interface ObjectifAPlanifier {
+  userId: string; projectId: number; objectifId: number;
+  titre: string; description: string | null; dueDate: Date | null;
+}
+
+export interface PlanPrepare {
+  methodeId: string; methodeVersion: number; provisoire: boolean; methode: Methode | null;
+  pointDeDepart: PointDeDepart; ajouts: Levier[]; reglages: Reglage[];
+  echeance: string; echeanceProposee: boolean; aujourdhui: string;
+}
+
+export type DepsPreparer = DepsChoix & {
+  demanderJSON: (a: { userId: string; projectId: number; consigne: string }) => Promise<string>;
+  ritualsActifs: (userId: string) => Promise<{ titre: string; indispensable: boolean }[]>;
+};
+
+const ESSAIS_PROVISOIRE = 2;
+
+/** PURE : la méthode du plan (bibliothèque, ou provisoire enregistrée dans le plan). */
+export function methodeDuPlan(p: Pick<PlanPrepare, "methodeId" | "methode">): Methode | null {
+  return p.methode ?? BIBLIOTHEQUE.find((m) => m.id === p.methodeId) ?? null;
+}
+
+/** PURE : la frise du plan, recalculée. */
+export function friseDuPlan(p: PlanPrepare): Frise {
+  const m = methodeDuPlan(p);
+  if (!m) throw new Error(`méthode introuvable : ${p.methodeId}`);
+  const adaptee = appliquerReglages(adapterAuPointDeDepart(m, p.pointDeDepart, p.ajouts), p.reglages);
+  return construireFrise(adaptee, p.echeance, p.aujourdhui);
+}
+
+/** PURE : efface toute prétention de source (méthode provisoire ou ajout de l'IA). */
+function nonSourcee<T extends { sources: string[]; nonSource?: boolean }>(v: T): T {
+  return { ...v, sources: [], nonSource: true };
+}
+
+function rendreProvisoire(m: Methode, famille: Famille): Methode {
+  return {
+    ...m, id: `provisoire-${famille}`, version: 1, famille, sources: [],
+    etapes: m.etapes.map((e) => ({ ...nonSourcee(e), dureeNonSourcee: true })),
+    leviers: m.leviers.map((l) => ({ ...nonSourcee(l), declenche: l.declenche.map((d) => ({ ...d, nonSource: true })) })),
+    debloque: m.debloque.map(nonSourcee), echoue: m.echoue.map(nonSourcee), delais: m.delais.map(nonSourcee),
+  };
+}
+
+async function methodeProvisoire(o: ObjectifAPlanifier, famille: Famille | null, deps: DepsPreparer): Promise<Methode | null> {
+  const consigne = [
+    "MÉTHODE PROVISOIRE. Aucune méthode sourcée n'existe pour cet objectif. Propose, d'après des pratiques",
+    "connues, comment des gens atteignent ce type d'objectif. Réponds UNIQUEMENT par un objet JSON :",
+    '{ "famille": un de ' + FAMILLES.join(" | ") + ', "titre", "etapes": [{ "id", "titre", "phase" (1, 2, 3…),',
+    '"dureeSemaines": { "min", "max" }, "dependDe": [ids], "critique": bool }], "leviers": [{ "id", "nom",',
+    '"cadence": { "min", "max", "par": jour|semaine|deux_semaines|mois, "unite" } ou null, "dependDe": [ids],',
+    '"declenche": [{ "cible": id, "delaisJours": [n] }], "critique": bool }], "debloque": [{ "texte" }],',
+    '"echoue": [{ "texte" }], "delais": [{ "texte" }] }.',
+    "3 à 5 phases. Les fondations dont tout dépend sont critiques. Ids en kebab-case, uniques, liens vers des ids existants, sans boucle.",
+    famille ? `Famille : ${famille}.` : "", "", `OBJECTIF : ${o.titre}`, o.description ? `PRÉCISIONS : ${o.description}` : "",
+  ].filter((l) => l !== "").join("\n");
+  for (let i = 0; i < ESSAIS_PROVISOIRE; i++) {
+    try {
+      const brut = jsonDe(await deps.demanderJSON({ userId: o.userId, projectId: o.projectId, consigne })) as any;
+      if (!brut || typeof brut !== "object") continue;
+      const fam: Famille | null = famille ?? (FAMILLES.includes(brut.famille) ? brut.famille : null);
+      if (!fam) continue;
+      const complet = {
+        ...brut, id: `provisoire-${fam}`, version: 1, famille: fam, sources: [],
+        etapes: (brut.etapes ?? []).map((e: any) => ({ ...e, sources: [] })),
+        leviers: (brut.leviers ?? []).map((l: any) => ({ ...l, sources: [] })),
+        debloque: (brut.debloque ?? []).map((c: any) => ({ ...c, sources: [] })),
+        echoue: (brut.echoue ?? []).map((c: any) => ({ ...c, sources: [] })),
+        delais: (brut.delais ?? []).map((c: any) => ({ ...c, sources: [] })),
+      };
+      const p = schemaMethode.safeParse(complet);
+      if (!p.success) continue;
+      const m = rendreProvisoire(p.data, fam);
+      const v = validerMethode(m);
+      if (v.ok && m.etapes.length) return v.methode;
+    } catch (e: any) {
+      console.warn("[methodes/preparer] méthode provisoire indisponible :", e?.message);
+    }
+  }
+  return null;
+}
+
+const SortieDepart = z.object({
+  pointDeDepart: z.record(z.unknown()).optional(),
+  ajouts: z.array(z.unknown()).optional(),
+});
+
+async function lireDepart(o: ObjectifAPlanifier, m: Methode, deps: DepsPreparer): Promise<{ pointDeDepart: PointDeDepart; ajouts: Levier[] }> {
+  const rituels = await deps.ritualsActifs(o.userId).catch(() => []);
+  const consigne = [
+    "Adapte une méthode au point de départ de cette personne, d'après SON contexte uniquement.",
+    `OBJECTIF : ${o.titre}${o.description ? ` (${o.description})` : ""}`,
+    "LEVIERS DE LA MÉTHODE (id : nom [exige]) :",
+    ...m.leviers.map((l) => `- ${l.id} : ${l.nom}${l.requiert?.length ? ` [exige ${l.requiert.join(", ")}]` : ""}`),
+    "CRÉNEAUX RÉGULIERS ACTIFS :",
+    ...(rituels.length ? rituels.map((r) => `- ${r.titre}${r.indispensable ? " (indispensable)" : ""}`) : ["- aucun"]),
+    "",
+    `1. pointDeDepart : pour chaque condition parmi ${CONDITIONS.join(", ")}, true ou false SEULEMENT si le contexte le montre ; sinon omets-la.`,
+    "2. ajouts : les leviers propres à cette personne que son contexte montre (formats de prise de parole,",
+    "créneaux réguliers comme un tournage). Un levier qui en bloque d'autres est critique. Un créneau régulier",
+    'existant porte "module": "rituels". Relie-les par dependDe aux ids existants. Un ajout de même id qu\'un',
+    "levier de la méthode le remplace. N'invente rien que le contexte ne montre pas.",
+    'Réponds UNIQUEMENT par un objet JSON : { "pointDeDepart": {…}, "ajouts": [{ "id", "nom", "cadence": { "min", "max",',
+    '"par", "unite" } ou null, "dependDe": [], "declenche": [], "critique": bool, "module"? }] }',
+  ].join("\n");
+  try {
+    const sortie = SortieDepart.safeParse(jsonDe(await deps.demanderJSON({ userId: o.userId, projectId: o.projectId, consigne })));
+    if (!sortie.success) return { pointDeDepart: {}, ajouts: [] };
+    const pointDeDepart: PointDeDepart = {};
+    for (const c of CONDITIONS) {
+      const v = sortie.data.pointDeDepart?.[c];
+      if (typeof v === "boolean") pointDeDepart[c] = v;
+    }
+    const ajouts = (sortie.data.ajouts ?? [])
+      .map((a: any) => schemaLevier.safeParse({ dependDe: [], declenche: [], critique: false, cadence: null, ...a, sources: [] }))
+      .filter((r) => r.success)
+      .map((r) => nonSourcee((r as any).data as Levier));
+    return { pointDeDepart, ajouts };
+  } catch (e: any) {
+    console.warn("[methodes/preparer] point de départ indisponible :", e?.message);
+    return { pointDeDepart: {}, ajouts: [] };
+  }
+}
+
+export async function preparerPlan(
+  o: ObjectifAPlanifier, maintenant: Date, deps: DepsPreparer,
+): Promise<PlanPrepare | { erreur: "methode_indisponible" | "ia_indisponible" }> {
+  if (await deps.iaBloquee(o.userId)) return { erreur: "ia_indisponible" };
+  const aujourdhui = aujourdhuiParis(maintenant);
+  const choix = await choisirMethode({ userId: o.userId, projectId: o.projectId, titre: o.titre, description: o.description }, deps);
+  let methode = choix?.methode ?? null;
+  let provisoire = false;
+  if (!methode) {
+    methode = await methodeProvisoire(o, choix?.famille ?? null, deps);
+    if (!methode) return { erreur: "methode_indisponible" };
+    provisoire = true;
+  }
+  const { pointDeDepart, ajouts } = await lireDepart(o, methode, deps);
+  const echeance = o.dueDate
+    ? aujourdhuiParis(o.dueDate)
+    : echeanceProposee(adapterAuPointDeDepart(methode, pointDeDepart, ajouts), aujourdhui);
+  return {
+    methodeId: methode.id, methodeVersion: methode.version, provisoire, methode: provisoire ? methode : null,
+    pointDeDepart, ajouts, reglages: [], echeance, echeanceProposee: !o.dueDate, aujourdhui,
+  };
+}
+
+export const depsPreparer: DepsPreparer = {
+  ...depsChoix,
+  demanderJSON: ({ userId, projectId, consigne }) => callClaudeWithContext({
+    userId, projectId, userMessage: consigne, model: CLAUDE_MODELS.smart, max_tokens: 3000, temperature: 0.3,
+  }),
+  ritualsActifs: async (userId) => {
+    const lignes = await db.select({ titre: recurringRituals.title, indispensable: recurringRituals.indispensable })
+      .from(recurringRituals).where(and(eq(recurringRituals.userId, userId), eq(recurringRituals.active, true)));
+    return lignes;
+  },
+};
