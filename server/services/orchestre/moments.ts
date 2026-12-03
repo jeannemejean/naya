@@ -1,0 +1,89 @@
+/**
+ * Ranger une journée (spec 2026-12-02 §4, lot d). PUR : aucune base, aucune horloge.
+ *  - le critique d'abord, sur son meilleur moment ;
+ *  - chaque nature de travail à son moment préféré (profil de journée) ;
+ *  - les tâches de même nature, ou du même groupe, d'affilée, sans respiration entre elles.
+ * Rend les nouveaux débuts (minutes depuis minuit) ; une tâche absente ne bouge pas. Le re-tassage
+ * habituel passe ensuite : il reste le seul garant de l'absence de chevauchement.
+ */
+import { fenetreDu, type Nature, type ProfilJournee } from "@shared/profil-journee";
+
+export interface ARanger {
+  id: number; duree: number; nature: Nature | null; critique: boolean;
+  groupe: string | null; rang: number; debutActuel: number | null;
+}
+export interface Journee {
+  debut: number; fin: number; dejeunerDebut: number; dejeunerFin: number; dejeuner: boolean;
+  /** Début minimal (aujourd'hui : maintenant + marge). */
+  plancher: number;
+  respiration: number;
+  /** Ce que le rangement ne possède pas : rendez-vous, créneaux réguliers, tâches faites, heures choisies… */
+  occupees: { start: number; end: number }[];
+}
+
+type Bloc = { membres: ARanger[]; rang: number; nature: Nature | null; critique: boolean };
+
+function blocsDe(taches: ARanger[]): Bloc[] {
+  const parCle = new Map<string, ARanger[]>();
+  for (const t of [...taches].sort((a, b) => a.rang - b.rang || a.id - b.id)) {
+    const cle = t.groupe ?? (t.nature ? `nature:${t.nature}` : `seul:${t.id}`);
+    parCle.set(cle, [...(parCle.get(cle) ?? []), t]);
+  }
+  return [...parCle.values()].map((m) => ({
+    membres: m, rang: m[0].rang, nature: m[0].nature, critique: m.some((x) => x.critique),
+  })).sort((a, b) => a.rang - b.rang || a.membres[0].id - b.membres[0].id);
+}
+
+export function rangerJournee(taches: ARanger[], j: Journee, profil: ProfilJournee): Map<number, number> {
+  const pris: { start: number; end: number }[] = [
+    ...j.occupees.filter((o) => o.end > o.start),
+    ...(j.dejeuner ? [{ start: j.dejeunerDebut, end: j.dejeunerFin }] : []),
+  ];
+  const bas = Math.max(j.plancher, j.debut);
+  /** Premier début libre pour `duree` dans [lo, hi], ou null. */
+  const trou = (duree: number, lo: number, hi: number): number | null => {
+    let s = Math.max(lo, bas);
+    for (let garde = 0; garde <= pris.length + 1; garde++) {
+      if (s + duree > Math.min(hi, j.fin)) return null;
+      const gene = pris.filter((p) => s < p.end && s + duree > p.start);
+      if (gene.length === 0) return s;
+      s = Math.max(...gene.map((p) => p.end));
+    }
+    return null;
+  };
+  const moment = (n: Nature | null) => (n ? profil[n] ?? "indifferent" : "indifferent");
+  const debuts = new Map<number, number>();
+  /** Fenêtre du moment préféré, puis toute la journée. */
+  const chercher = (duree: number, n: Nature | null): number | null => {
+    const f = fenetreDu(moment(n), j);
+    return trou(duree, f.debut, f.fin) ?? trou(duree, j.debut, j.fin);
+  };
+  const poser = (bloc: Bloc) => {
+    const total = bloc.membres.reduce((s, m) => s + m.duree, 0);
+    const s = chercher(total, bloc.nature);
+    if (s != null) {
+      let c = s;
+      for (const m of bloc.membres) { debuts.set(m.id, c); c += m.duree; }
+      pris.push({ start: s, end: c + j.respiration });
+      return;
+    }
+    for (const m of bloc.membres) {
+      const x = chercher(m.duree, m.nature);
+      if (x == null) continue;
+      debuts.set(m.id, x);
+      pris.push({ start: x, end: x + m.duree + j.respiration });
+    }
+  };
+
+  const blocs = blocsDe(taches);
+  const faits = new Set<Bloc>();
+  const passe = (garder: (b: Bloc) => boolean) => {
+    for (const b of blocs) if (!faits.has(b) && garder(b)) { faits.add(b); poser(b); }
+  };
+  passe((b) => b.critique);
+  passe((b) => moment(b.nature) !== "indifferent");
+  passe(() => true);
+
+  for (const t of taches) if (debuts.get(t.id) === t.debutActuel) debuts.delete(t.id);
+  return debuts;
+}
