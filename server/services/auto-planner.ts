@@ -781,6 +781,11 @@ export async function runDailyAutoPlanner(dateStr?: string): Promise<{ processed
             .then(async ({ rangerLeMatin }) => rangerLeMatin(userId, new Date(), (await import("./orchestre/rangement-deps")).depsRangement))
             .then((r) => { if (r.deplacees) console.log(`[placement] ${r.deplacees} tâche(s) rangée(s) user=${userId}`); })
             .catch((e: any) => console.error(`[AutoPlanner] Rangement du matin failed for ${userId}:`, e?.message));
+          // 2 ter. Apprentissage (lot e) : les heures réelles s'écartent du profil → proposition à valider.
+          await import("./apprentissage/proposer")
+            .then(async ({ proposerCorrectionsProfil }) => proposerCorrectionsProfil(userId, new Date(), (await import("./apprentissage/proposer-deps")).depsProposer))
+            .then((r) => { if (r.proposees) console.log(`[apprentissage] ${r.proposees} correction(s) de profil proposée(s) user=${userId}`); })
+            .catch((e: any) => console.error(`[AutoPlanner] Apprentissage du profil failed for ${userId}:`, e?.message));
         }
 
         // 3. Filet final, TOUJOURS : la remise en retard et la génération ne re-tassent que
