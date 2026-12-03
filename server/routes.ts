@@ -113,7 +113,7 @@ import { requireActiveSubscription, gateNayaAccess } from "./middleware/require-
 import { checkAndUnlockMilestones } from "./services/milestone-engine";
 import { registerAgentRoutes } from "./routes-agent";
 import { registerFilRoutes } from "./routes-fil";
-import { filActifPour } from "./services/fil/interrupteur";
+import { filActifPour, planReboursActifPour } from "./services/fil/interrupteur";
 import { avecLiens } from "./services/fil/lien";
 import { oublierCarteDe } from "./services/fil/carte";
 import { proposerEtapesPour } from "./services/fil/etapes";
@@ -2359,7 +2359,10 @@ Write in clear, direct language. Be specific — reference actual offers, audien
     try {
       const userId = req.userId;
       const prefs = await storage.getUserPreferences(userId);
-      res.json(prefs || {
+      // Lot d : l'accueil ne pose la question du profil de journée qu'aux comptes où le rangement tourne.
+      const placementActif = planReboursActifPour(userId);
+      res.json(prefs ? { ...prefs, placementActif } : {
+        placementActif, profilJournee: null,
         userId,
         activeProjectId: null,
         defaultView: 'list',

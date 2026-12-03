@@ -17,6 +17,7 @@ import { PiluleEtape } from "./PiluleEtape";
 import { Capsules } from "./Capsules";
 import { FilDuJour } from "./FilDuJour";
 import { CarteReprise } from "./CarteReprise";
+import { QuestionProfilJournee } from "@/components/ProfilJournee";
 import { PropositionsFil } from "./PropositionEtapes";
 import { BlocMatinFil, ReconciliationFil } from "./BlocMatinFil";
 import { estAgenda, sansJalons, useActionsTaches, type TacheJour } from "./useActionsTaches";
@@ -124,6 +125,7 @@ export default function Aujourdhui({ onSearchClick }: { onSearchClick?: () => vo
                 <BlocMatinFil className="mb-6" />
                 {/* Fil conducteur : les étapes proposées par Naya attendent ta réponse en tête. */}
                 <PropositionsFil className="mb-6" />
+                <QuestionProfilJournee />
                 <CarteReprise />
                 <FilDuJour
                   taches={taches}

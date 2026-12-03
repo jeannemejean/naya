@@ -3762,6 +3762,16 @@ const fr = {
   projetPrincipal: "Projet principal",
  },
 
+ profilJournee: {
+  titre: "Profil de journée",
+  question: "Quand travailles-tu le mieux ?",
+  aide: "Naya range chaque matin tes journées selon ces moments. Tu peux les changer dans Réglages.",
+  natures: { prospection: "Prospection", creation: "Création", reflexion: "Réflexion", admin: "Administratif" },
+  moments: { matin: "Matin", apres_midi: "Après-midi", indifferent: "Peu importe" },
+  enregistrer: "Enregistrer",
+  plusTard: "Plus tard",
+  erreur: "Je n'ai pas pu enregistrer. Réessaie.",
+ },
  accueil: {
   bonjour: "Bonjour {{prenom}}.",
   bonjourSansPrenom: "Bonjour.",
@@ -3819,6 +3829,8 @@ const fr = {
     retard_hors_delai: "Archivée · retard hors délai",
     phase_avancee: "Frise avancée",
     declenche: "Proposée · un réel marche",
+    moment: "Rangée à son moment",
+    equilibre: "Levier rééquilibré",
    },
   },
   fil: {

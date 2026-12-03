@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { throwApiError, translateError, ApiError } from "@/lib/api-error";
 import Sidebar from "@/components/sidebar";
 import ConnexionsProspectionCard from "@/components/connexions/ConnexionsProspectionCard";
+import { ReglageProfilJournee } from "@/components/ProfilJournee";
 import MetricoolConnexion from "@/components/connexions/MetricoolConnexion";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -762,6 +763,13 @@ export default function Settings({ onSearchClick }: SettingsProps) {
  >
  {updateScheduleMutation.isPending ? t('common.loading') : t('common.save')}
  </Button>
+ </CardContent>
+ </Card>
+
+ {/* Profil de journée (lot d) : à quel moment chaque nature de travail. */}
+ <Card>
+ <CardContent className="pt-6">
+ <ReglageProfilJournee />
  </CardContent>
  </Card>
 

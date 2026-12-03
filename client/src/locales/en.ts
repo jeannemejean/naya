@@ -3758,6 +3758,16 @@ const en = {
   projetPrincipal: "Main project",
  },
 
+ profilJournee: {
+  titre: "Day profile",
+  question: "When do you work best?",
+  aide: "Every morning, Naya arranges your days around these times. You can change them in Settings.",
+  natures: { prospection: "Outreach", creation: "Creation", reflexion: "Thinking", admin: "Admin" },
+  moments: { matin: "Morning", apres_midi: "Afternoon", indifferent: "No preference" },
+  enregistrer: "Save",
+  plusTard: "Later",
+  erreur: "I couldn't save. Try again.",
+ },
  accueil: {
   bonjour: "Hello {{prenom}}.",
   bonjourSansPrenom: "Hello.",
@@ -3815,6 +3825,8 @@ const en = {
     retard_hors_delai: "Archived · too late to catch up",
     phase_avancee: "Timeline moved forward",
     declenche: "Suggested · a reel is doing well",
+    moment: "Moved to its time of day",
+    equilibre: "Lever rebalanced",
    },
   },
   fil: {
