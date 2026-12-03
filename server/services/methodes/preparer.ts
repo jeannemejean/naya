@@ -110,6 +110,26 @@ const SortieDepart = z.object({
   ajouts: z.array(z.unknown()).optional(),
 });
 
+const PAR = ["jour", "semaine", "deux_semaines", "mois"];
+
+/**
+ * L'IA écrit parfois un ajout à peu près juste (3 déc. 2026 : le rythme dans « unite » avec
+ * « par »: 1, des déclenchements en simples ids) : on le remet en forme au lieu de le perdre.
+ */
+function normaliserAjout(a: unknown): Record<string, unknown> {
+  const x: Record<string, any> = a && typeof a === "object" ? { ...(a as Record<string, unknown>) } : {};
+  const c = x.cadence;
+  if (c && typeof c === "object" && typeof c.min === "number" && typeof c.max === "number") {
+    const unite = typeof c.unite === "string" && c.unite.trim() ? c.unite : "fois";
+    x.cadence = PAR.includes(c.par) ? { min: c.min, max: c.max, par: c.par, unite: PAR.includes(unite) ? "fois" : unite }
+      : PAR.includes(c.unite) ? { min: c.min, max: c.max, par: c.unite, unite: "fois" }
+      : null;
+  } else x.cadence = null;
+  x.declenche = (Array.isArray(x.declenche) ? x.declenche : []).flatMap((d: any) =>
+    typeof d === "string" && d ? [{ cible: d }] : d && typeof d === "object" && typeof d.cible === "string" ? [d] : []);
+  return { dependDe: [], critique: false, ...x, sources: [] };
+}
+
 async function lireDepart(o: ObjectifAPlanifier, m: Methode, deps: DepsPreparer): Promise<{ pointDeDepart: PointDeDepart; ajouts: Levier[] }> {
   const rituels = await deps.ritualsActifs(o.userId).catch(() => []);
   const consigne = [
@@ -125,8 +145,9 @@ async function lireDepart(o: ObjectifAPlanifier, m: Methode, deps: DepsPreparer)
     "créneaux réguliers comme un tournage). Un levier qui en bloque d'autres est critique. Un créneau régulier",
     'existant porte "module": "rituels". Relie-les par dependDe aux ids existants. Un ajout de même id qu\'un',
     "levier de la méthode le remplace. N'invente rien que le contexte ne montre pas.",
-    'Réponds UNIQUEMENT par un objet JSON : { "pointDeDepart": {…}, "ajouts": [{ "id", "nom", "cadence": { "min", "max",',
-    '"par", "unite" } ou null, "dependDe": [], "declenche": [], "critique": bool, "module"? }] }',
+    'Réponds UNIQUEMENT par un objet JSON : { "pointDeDepart": {…}, "ajouts": [{ "id", "nom", "cadence": { "min": n, "max": n,',
+    '"par": jour | semaine | deux_semaines | mois, "unite": ce qui est compté (ex. "réel") } ou null, "dependDe": [ids],',
+    '"declenche": [{ "cible": id, "delaisJours": [n] }], "critique": bool, "module"? }] }',
   ].join("\n");
   try {
     const sortie = SortieDepart.safeParse(jsonDe(await deps.demanderJSON({ userId: o.userId, projectId: o.projectId, consigne })));
@@ -136,10 +157,12 @@ async function lireDepart(o: ObjectifAPlanifier, m: Methode, deps: DepsPreparer)
       const v = sortie.data.pointDeDepart?.[c];
       if (typeof v === "boolean") pointDeDepart[c] = v;
     }
-    const ajouts = (sortie.data.ajouts ?? [])
-      .map((a: any) => schemaLevier.safeParse({ dependDe: [], declenche: [], critique: false, cadence: null, ...a, sources: [] }))
-      .filter((r) => r.success)
-      .map((r) => nonSourcee((r as any).data as Levier));
+    const ajouts: Levier[] = [];
+    for (const a of sortie.data.ajouts ?? []) {
+      const r = schemaLevier.safeParse(normaliserAjout(a));
+      if (r.success) ajouts.push(nonSourcee(r.data as Levier));
+      else console.warn(`[methodes/preparer] ajout écarté (${(a as any)?.id ?? "?"}) :`, r.error.issues.map((i) => i.path.join(".")).join(", "));
+    }
     return { pointDeDepart, ajouts };
   } catch (e: any) {
     console.warn("[methodes/preparer] point de départ indisponible :", e?.message);

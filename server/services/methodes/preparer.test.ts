@@ -81,6 +81,28 @@ describe("preparerPlan", () => {
     expect(p.ajouts[0]).toMatchObject({ id: "reels", sources: [], nonSource: true });
   });
 
+  it("ajouts au format approximatif de l'IA (3 déc. 2026) : rythme dans le mauvais champ, déclenchements en simples ids", async () => {
+    const depart = JSON.stringify({ pointDeDepart: {}, ajouts: [
+      { id: "reels", nom: "Reels Jeanne", cadence: { min: 1, max: 1, par: 1, unite: "semaine" }, dependDe: [], declenche: ["engagement-marques"], critique: false, module: "rituels" },
+      { id: "carrousel", nom: "Carrousel JMD", cadence: { min: 2, max: 3, par: "mois", unite: "carrousel" }, dependDe: [], declenche: [{ cible: "propositions-ciblees", delaisJours: [3] }], critique: false },
+      { id: "bizarre", nom: "Rythme illisible", cadence: { min: 1, max: 1, par: 7, unite: "x" }, dependDe: [], declenche: [], critique: false },
+    ] });
+    const p = await preparerPlan(objectif, MAINTENANT, deps({ depart }));
+    if ("erreur" in p) throw new Error(p.erreur);
+    expect(p.ajouts.map((a) => a.id)).toEqual(["reels", "carrousel", "bizarre"]);
+    expect(p.ajouts[0]).toMatchObject({ cadence: { min: 1, max: 1, par: "semaine" }, declenche: [{ cible: "engagement-marques" }], module: "rituels" });
+    expect(p.ajouts[1].cadence).toEqual({ min: 2, max: 3, par: "mois", unite: "carrousel" });
+    expect(p.ajouts[2].cadence).toBeNull();
+  });
+
+  it("la consigne du point de départ précise les valeurs de « par » et la forme de « declenche »", async () => {
+    const d = deps();
+    await preparerPlan(objectif, MAINTENANT, d);
+    const consigne = d.demanderJSON.mock.calls.at(-1)[0].consigne;
+    expect(consigne).toMatch(/"par": jour \| semaine \| deux_semaines \| mois/);
+    expect(consigne).toMatch(/"declenche": \[\{ "cible"/);
+  });
+
   it("ajouts incohérents : écartés dans la frise, frise construite quand même", async () => {
     const depart = JSON.stringify({ pointDeDepart: {}, ajouts: [
       { id: "x", nom: "X", cadence: null, dependDe: ["fantome"], declenche: [], critique: false, sources: [] },
