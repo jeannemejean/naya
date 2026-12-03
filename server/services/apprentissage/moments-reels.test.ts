@@ -32,6 +32,9 @@ describe("observerMoments + propositionsDeProfil", () => {
     ], J);
     expect(obs.reduce((s, o) => s + o.matin + o.apresMidi, 0)).toBe(0);
   });
+  it("une tâche ramenée sur ce jour par le rattrapage (coche « faite hier ») n'est pas comptée", () => {
+    expect(observerMoments([cochee("09:10", { rattrapee: true })], J)).toEqual([]);
+  });
   it("sans déjeuner, 12:30 compte l'après-midi", () => {
     expect(observerMoments([cochee("12:30")], { ...J, dejeuner: false })).toEqual([{ nature: "creation", matin: 0, apresMidi: 1 }]);
   });

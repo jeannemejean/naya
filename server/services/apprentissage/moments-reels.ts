@@ -1,7 +1,8 @@
 /**
  * Apprendre le profil de journée (spec 2026-12-02 §4 et §5 niveau 1, lot e). PUR.
  * Ce qui compte : l'heure où une tâche est cochée LE JOUR PRÉVU, pendant la journée de travail.
- * Une coche de rattrapage (le lendemain) ou du soir ne dit rien du moment où le travail a été fait.
+ * Une coche de rattrapage (le lendemain, ou sur une tâche que la reprise a ramenée à ce jour) ou du
+ * soir ne dit rien du moment où le travail a été fait.
  * Une proposition n'est faite que sur une tendance nette : assez de cochages, et la plupart du
  * même côté de la journée.
  */
@@ -15,6 +16,8 @@ export const PART_MIN = 0.75;
 export interface Cochee {
   scheduledDate: string | null; completedAt: Date | string | null; contentId?: number | null;
   type?: string | null; taskEnergyType?: string | null; source?: string | null;
+  /** Ramenée sur son jour actuel par le rattrapage : la coche dit souvent « faite hier ». */
+  rattrapee?: boolean;
 }
 export interface Observation { nature: Nature; matin: number; apresMidi: number }
 export interface PropositionProfil { nature: Nature; moment: "matin" | "apres_midi"; n: number; total: number }
@@ -25,7 +28,7 @@ export function observerMoments(
   const obs = new Map<Nature, Observation>();
   const debutAprem = j.dejeuner ? j.dejeunerFin : j.dejeunerDebut;
   for (const t of taches) {
-    if (t.contentId != null || !t.scheduledDate || !t.completedAt) continue;
+    if (t.contentId != null || t.rattrapee || !t.scheduledDate || !t.completedAt) continue;
     const nature = natureDe(t);
     if (!nature) continue;
     const quand = t.completedAt instanceof Date ? t.completedAt : new Date(t.completedAt);
