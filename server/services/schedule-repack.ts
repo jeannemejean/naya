@@ -41,7 +41,9 @@ export interface RepackTask {
   /**
    * Occurrence d'un créneau régulier choisi par l'utilisatrice (`ritualId`) : ancrée ET jamais
    * envoyée au jour suivant, même le soir ou en chevauchant un autre créneau (2 déc. 2026 : les
-   * renvois créaient des doublons, l'occurrence étant recréée à sa vraie date).
+   * renvois créaient des doublons, l'occurrence étant recréée à sa vraie date). Seule exception :
+   * posée sur un rendez-vous de l'agenda ou une tâche faite, elle glisse au créneau libre le plus
+   * proche du même jour, s'il y en a un (3 déc. 2026).
    */
   rituel?: boolean;
   /**
@@ -142,6 +144,9 @@ export function repackDay(tasks: RepackTask[], opts: RepackOptions): RepackResul
     .filter((b) => b.end > b.start)
     .map((b) => ({ start: b.start, end: b.end }));
 
+  const externes = reservedBlocks.slice();
+  const surExterne = (s: number, d: number) => externes.some((b) => s < b.end && s + d > b.start);
+  const aDeplacer: RepackTask[] = [];
   for (const anchor of anchoredSorted) {
     const end = anchor.startMin + anchor.durationMin;
     const overlapsReserved = reservedBlocks.some((b) => anchor.startMin < b.end && end > b.start);
@@ -149,7 +154,23 @@ export function repackDay(tasks: RepackTask[], opts: RepackOptions): RepackResul
       overflow.push(anchor.id);
       continue;
     }
+    // Un créneau régulier posé sur un rendez-vous de l'agenda (ou une tâche faite) glisse au
+    // créneau libre le plus proche du même jour, une fois les autres ancres réservées (3 déc. 2026).
+    if (anchor.rituel && surExterne(anchor.startMin, anchor.durationMin)) { aDeplacer.push(anchor); continue; }
     reservedBlocks.push({ start: anchor.startMin, end });
+  }
+  const debutMin = Math.max(opts.dayStartMin, opts.floorMin ?? opts.dayStartMin);
+  for (const anchor of aDeplacer) {
+    const d = anchor.durationMin;
+    const libre = (x: number) => x >= debutMin && x + d <= opts.dayEndMin
+      && !reservedBlocks.some((b) => x < b.end && x + d > b.start)
+      && !(opts.lunchEnabled && x < opts.lunchEndMin && x + d > opts.lunchStartMin);
+    const candidats = [debutMin, ...(opts.lunchEnabled ? [opts.lunchEndMin, opts.lunchStartMin - d] : []),
+      ...reservedBlocks.flatMap((b) => [b.end, b.start - d])].filter(libre);
+    const cible = candidats.sort((a, b) => Math.abs(a - anchor.startMin) - Math.abs(b - anchor.startMin) || a - b)[0];
+    if (cible == null) { reservedBlocks.push({ start: anchor.startMin, end: anchor.startMin + d }); continue; }
+    reservedBlocks.push({ start: cible, end: cible + d });
+    moves.push({ id: anchor.id, newStartMin: cible, newEndMin: cible + d });
   }
 
   // Renvoie la fin du bloc ancré chevauché par [start, start+duration), sinon `start` inchangé.

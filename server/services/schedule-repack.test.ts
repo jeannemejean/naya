@@ -205,6 +205,22 @@ describe("repackDay — créneau régulier choisi par l'utilisatrice (2 déc. 20
     expect(overflow).toEqual([]);
     expect(moves).toEqual([]);
   });
+  it("sur un rendez-vous de l'agenda : il glisse au créneau libre le plus proche du même jour (3 déc. 2026)", () => {
+    // Tournage 14:00–15:30 sur « Bilan annuel » 14:30–15:30 ; séance photo et 2e tournage ensuite.
+    const { moves, overflow } = repackDay([
+      { id: 1072, startMin: 14 * 60, durationMin: 90, anchored: true, rituel: true },
+      { id: 1088, startMin: 15 * 60 + 45, durationMin: 60, anchored: true, rituel: true },
+      { id: 1070, startMin: 16 * 60 + 45, durationMin: 90, anchored: true, rituel: true },
+    ], { ...opts, floorMin: 10 * 60 + 55, blockedRanges: [{ start: 14 * 60 + 30, end: 15 * 60 + 30 }] });
+    expect(overflow).toEqual([]);
+    expect(moves).toEqual([{ id: 1072, newStartMin: 13 * 60, newEndMin: 14 * 60 + 30 }]);
+  });
+  it("sur un rendez-vous, sans aucune place ce jour-là : il reste à son heure", () => {
+    const { moves, overflow } = repackDay([{ id: 1, startMin: 14 * 60, durationMin: 90, anchored: true, rituel: true }],
+      { ...opts, blockedRanges: [{ start: 9 * 60, end: 12 * 60 }, { start: 13 * 60, end: 18 * 60 }] });
+    expect(overflow).toEqual([]);
+    expect(moves).toEqual([]);
+  });
   it("deux créneaux réguliers qui se chevauchent : aucun ne part au jour suivant", () => {
     const { overflow } = repackDay([
       { id: 3, startMin: 14 * 60, durationMin: 90, anchored: true, rituel: true },
