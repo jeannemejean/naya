@@ -75,6 +75,7 @@ async function methodeProvisoire(o: ObjectifAPlanifier, famille: Famille | null,
     '"cadence": { "min", "max", "par": jour|semaine|deux_semaines|mois, "unite" } ou null, "dependDe": [ids],',
     '"declenche": [{ "cible": id, "delaisJours": [n] }], "critique": bool }], "debloque": [{ "texte" }],',
     '"echoue": [{ "texte" }], "delais": [{ "texte" }] }.',
+    'Chaque étape et chaque levier peut porter "nature" : prospection | creation | reflexion | admin.',
     "3 à 5 phases. Les fondations dont tout dépend sont critiques. Ids en kebab-case, uniques, liens vers des ids existants, sans boucle.",
     famille ? `Famille : ${famille}.` : "", "", `OBJECTIF : ${o.titre}`, o.description ? `PRÉCISIONS : ${o.description}` : "",
   ].filter((l) => l !== "").join("\n");

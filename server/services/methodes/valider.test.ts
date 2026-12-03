@@ -57,3 +57,18 @@ describe("validerMethode", () => {
 
   it("refuse une forme invalide (zod)", () => expect(validerMethode({ id: 1 }).ok).toBe(false));
 });
+
+describe("nature facultative (lot d)", async () => {
+  const { schemaMethode } = await import("./types");
+  const { BIBLIOTHEQUE } = await import("./bibliotheque");
+  const m = BIBLIOTHEQUE[0];
+  it("une nature inconnue est retirée, sans échec", () => {
+    const r = schemaMethode.safeParse({ ...m, etapes: [{ ...m.etapes[0], nature: "inconnue" }, ...m.etapes.slice(1)] });
+    expect(r.success).toBe(true);
+    if (r.success) expect(r.data.etapes[0].nature).toBeUndefined();
+  });
+  it("sans nature : valide", () => {
+    const r = schemaMethode.safeParse({ ...m, leviers: m.leviers.map(({ nature, ...l }) => l) });
+    expect(r.success).toBe(true);
+  });
+});

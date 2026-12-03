@@ -9,6 +9,7 @@ import { occurrences, placerFenetre, tachesDeLaFenetre, jourPlus, etapeEnCours, 
 import { friseDuPlan } from "../methodes/preparer";
 import type { DepsPlacementPlan } from "./plan-placement-deps";
 import { insertTaskSchema } from "@shared/schema";
+import { natureDe } from "@shared/profil-journee";
 
 const AUJ = "2026-12-07"; // lundi
 const PLAN = {
@@ -264,6 +265,15 @@ describe("tâches créées valides pour la base", () => {
     const appels = (d.creer as any).mock.calls.map((c: any[]) => c[1]);
     expect(appels.some((x: any) => x.actionData.cle.startsWith("dec|"))).toBe(true);
     for (const x of appels) expect(() => insertTaskSchema.parse({ ...x, userId: "u" })).not.toThrow();
+  });
+
+  it("une tâche porte la nature de son nœud (lot d)", async () => {
+    const d = deps();
+    await placerFenetre("u", 9, new Date("2026-12-07T08:00:00Z"), d);
+    const appels = (d.creer as any).mock.calls.map((c: any[]) => c[1]);
+    const de = (noeud: string) => appels.find((x: any) => x.actionData.noeud === noeud);
+    expect(de("liste-cibles").taskEnergyType).toBe("deep_work");
+    expect(natureDe(de("liste-cibles"))).toBe("reflexion");
   });
 });
 

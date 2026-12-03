@@ -4,6 +4,7 @@
  * n'y est jamais enregistrée. Toute valeur cite ses sources, ou est marquée « non sourcé ».
  */
 import { z } from "zod";
+import { NATURES } from "@shared/profil-journee";
 
 export const FAMILLES = ["premier_client", "lancer_newsletter", "audience", "lancer_produit"] as const;
 export type Famille = typeof FAMILLES[number];
@@ -21,6 +22,9 @@ export type PointDeDepart = Partial<Record<Condition, boolean>>;
 
 const sourcage = { sources: z.array(z.string()), nonSource: z.boolean().optional() };
 
+/** Nature du travail (lot d, profil de journée). Une valeur inconnue est retirée, jamais bloquante. */
+const nature = z.enum(NATURES).optional().catch(undefined);
+
 const schemaSource = z.object({ id: z.string().min(1), titre: z.string().min(1), url: z.string().url() });
 
 const schemaEtape = z.object({
@@ -30,6 +34,7 @@ const schemaEtape = z.object({
   dureeSemaines: z.object({ min: z.number().nonnegative(), max: z.number().nonnegative() }),
   dependDe: z.array(z.string()),
   critique: z.boolean(),
+  nature,
   /** La durée est une proposition, même quand l'étape elle-même est sourcée. */
   dureeNonSourcee: z.boolean().optional(),
   ...sourcage,
@@ -55,6 +60,7 @@ export const schemaLevier = z.object({
   requiert: z.array(z.enum(CONDITIONS)).optional(),
   sousObjectif: z.enum(FAMILLES).optional(),
   module: z.enum(MODULES).optional(),
+  nature,
   ...sourcage,
 });
 

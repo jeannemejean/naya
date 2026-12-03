@@ -54,3 +54,16 @@ it("les leviers pilotés par un outil existant portent leur module", () => {
   expect([mod("prospection-froid"), mod("relances"), mod("contenu-agence"), mod("ao-plateformes")])
     .toEqual(["prospection", "envois", "campagnes", "ao"]);
 });
+
+describe("nature des nœuds (lot d)", () => {
+  const m = BIBLIOTHEQUE.find((x) => x.id === "premier-client-agence-creative")!;
+  it("chaque étape et chaque levier ont une nature", () => {
+    for (const n of [...m.etapes, ...m.leviers]) expect(n.nature, n.id).toBeTruthy();
+  });
+  it("prospection, engagement et propositions : prospection ; contenu : création ; fondations : réflexion", () => {
+    const nat = (id: string) => [...m.etapes, ...m.leviers].find((x) => x.id === id)!.nature;
+    expect(["prospection-froid", "engagement-marques", "propositions-ciblees"].map(nat)).toEqual(["prospection", "prospection", "prospection"]);
+    expect(nat("contenu-agence")).toBe("creation");
+    expect(nat("liste-cibles")).toBe("reflexion");
+  });
+});

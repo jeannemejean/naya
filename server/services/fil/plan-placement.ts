@@ -5,6 +5,7 @@
 import { friseDuPlan, type PlanPrepare } from "../methodes/preparer";
 import type { Frise, LevierFrise, PhaseFrise } from "../methodes/frise";
 import type { PlanObjectif } from "@shared/schema";
+import { ENERGIE_DE_NATURE, type Nature } from "@shared/profil-journee";
 import { depsPlacementPlan, type DepsPlacementPlan } from "./plan-placement-deps";
 import { traiterEvenements } from "./plan-evenements";
 import type { DepsEvenements } from "./plan-evenements-deps";
@@ -21,6 +22,8 @@ export type TachePrevue = {
   echeanceDure: string | null; noeud: string; cle: string; pourquoi: string;
   /** Un jour non travaillé reporte l'occurrence au jour suivant, sauf pour un rythme quotidien. */
   deplacable: boolean;
+  /** Nature du nœud (lot d) : écrite en type d'énergie, lue par le rangement du matin. */
+  nature?: Nature;
 };
 
 /**
@@ -72,7 +75,7 @@ export function tachesDeLaFenetre(
       titre: e.titre, date: de, milestoneId, critique: e.critique,
       echeanceDure: e.critique ? (phase.fin > de ? phase.fin : de) : null, noeud: e.id, cle: `${e.id}|etape`,
       pourquoi: e.critique ? "Critique : tout le reste du plan en dépend." : `Étape du plan : ${e.titre}`,
-      deplacable: true,
+      deplacable: true, nature: e.nature,
     });
   }
   for (const l of phase.leviers) {
@@ -86,7 +89,7 @@ export function tachesDeLaFenetre(
         titre: n === 1 ? l.nom : `${l.nom} (${(k % n) + 1}/${n})`, date: d, milestoneId,
         critique: l.critique, echeanceDure: null, noeud: l.id, cle: `${l.id}|${d}`,
         pourquoi: l.critique ? `Critique : « ${l.nom} » bloque d'autres leviers.` : `Levier du plan : ${l.nom}`,
-        deplacable: l.cadence?.par !== "jour",
+        deplacable: l.cadence?.par !== "jour", nature: l.nature,
       });
     }
   }
@@ -149,7 +152,7 @@ export function declenchementsAFaire(
         res.push({
           titre: `${cible.nom} : suite de « ${f.titre} »`, date: prevu < aujourdhui ? aujourdhui : prevu,
           milestoneId: 0, critique: cible.critique, echeanceDure: null, noeud: cible.id,
-          cle: `dec|${f.id}|${cible.id}|${delai}`, pourquoi: `Déclenché par « ${f.titre} » (J+${delai}).`, deplacable: true,
+          cle: `dec|${f.id}|${cible.id}|${delai}`, pourquoi: `Déclenché par « ${f.titre} » (J+${delai}).`, deplacable: true, nature: cible.nature,
         });
       }
     }
@@ -210,6 +213,7 @@ export async function placerFenetre(
         title: t.titre, type: "planning", category: "planning", priority: t.critique ? 1 : 2,
         projectId, goalId: ligne.goalId, milestoneId: t.milestoneId, scheduledDate: date,
         estimatedDuration: DUREE_TACHE, source: "plan_rebours", critique: t.critique, pourquoi: t.pourquoi,
+        ...(t.nature ? { taskEnergyType: ENERGIE_DE_NATURE[t.nature] } : {}),
         actionData: { planId, noeud: t.noeud, cle: t.cle, ...(t.echeanceDure ? { echeanceDure: t.echeanceDure } : {}) },
       });
       if (r.ok) { creees++; ids.set(t.cle, r.tache.id); nouvelles.add(t.cle); return null; }
