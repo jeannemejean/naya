@@ -21,6 +21,7 @@ import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { relations, sql } from "drizzle-orm";
 import { APPARENCE_DEFAUT, type Apparence } from "./saisons";
+import type { ProfilJournee } from "./profil-journee";
 
 // Session storage table.
 // (IMPORTANT) This table is mandatory for Replit Auth, don't drop it.
@@ -200,7 +201,9 @@ export const userPreferences = pgTable("user_preferences", {
   apparence: jsonb("apparence").$type<Apparence>().notNull().default(APPARENCE_DEFAUT), // saison + décor
 
   durationCalibration: jsonb("duration_calibration"), // { "content": 0.7, "admin": 1.2, ... } ratio réel/estimé par catégorie
-  behaviorPatterns: jsonb("behavior_patterns"),       // { bestTaskTypeByHour, worstCompletionByDayOfWeek, averageCompletionRateByCategory }
+  behaviorPatterns: jsonb("behavior_patterns"),
+  // Profil de journée (spec 2026-12-02 §4) : null = jamais demandé, {} = tout « peu importe ».
+  profilJournee: jsonb("profil_journee").$type<ProfilJournee>(),       // { bestTaskTypeByHour, worstCompletionByDayOfWeek, averageCompletionRateByCategory }
 
   // Réglages d'envoi de prospection PROPRES À L'UTILISATEUR (jamais l'adresse de l'app).
   // Chaque utilisateur envoie depuis SA propre adresse.
@@ -1850,6 +1853,7 @@ export const insertProjectStrategyProfileSchema = createInsertSchema(projectStra
 // apparence : drizzle-zod inférait un JSON libre ; on garde le type précis (la valeur est assainie côté route).
 export const insertUserPreferencesSchema = createInsertSchema(userPreferences, {
   apparence: z.custom<Apparence>().optional(),
+  profilJournee: z.custom<ProfilJournee>().nullable().optional(),
 }).omit({
   id: true,
   updatedAt: true,
