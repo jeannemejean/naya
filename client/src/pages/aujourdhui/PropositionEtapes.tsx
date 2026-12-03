@@ -11,6 +11,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { FrisePlan } from "./FrisePlan";
+import { lireCorrectionProfil, paramsCarteProfil } from "@/components/profil-journee-logique";
 import type { FriseVue, Reglage } from "./frise-logique";
 import {
   ajouter, ajustementPret, cleErreurFil, codeErreur, corpsAjustement, corpsRefaire, deplacer, etapesDeProposition,
@@ -62,7 +63,9 @@ export function PropositionsFil({ projetId, className }: { projetId?: number; cl
   if (visibles.length === 0) return null;
   return (
     <div className={cn("space-y-4", className)}>
-      {visibles.map((p) => (p.outil === "rattacher_chaine"
+      {visibles.map((p) => (p.outil === "corriger_profil"
+        ? <CarteProfil key={p.id} proposition={p} />
+        : p.outil === "rattacher_chaine"
         ? <CarteRattachement key={p.id} proposition={p} />
         : p.outil === "proposer_plan" && (p as any).frise
           ? <CartePlan key={p.id} proposition={p} />
@@ -299,6 +302,42 @@ function CarteRattachement({ proposition }: { proposition: PropositionFil }) {
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <button type="button" className={boutonPrincipal} disabled={occupe} onClick={() => valider.mutate()}>{t("filConducteur.rattachement.valider")}</button>
         <button type="button" className={boutonSecondaire} disabled={occupe} onClick={() => laisser.mutate()}>{t("filConducteur.rattachement.laisser")}</button>
+      </div>
+    </section>
+  );
+}
+
+/** Lot e : « Tu fais la création plutôt l'après-midi… Je la range l'après-midi ? ». */
+function CarteProfil({ proposition }: { proposition: PropositionFil }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const [erreur, setErreur] = useState(false);
+  const c = lireCorrectionProfil(proposition.arguments);
+  const fin = () => { rafraichir(qc); qc.invalidateQueries({ queryKey: ["/api/preferences"] }); };
+  const accepter = useMutation({
+    mutationFn: () => apiRequest("POST", `/api/agent/propositions/${proposition.id}/valider`),
+    onSuccess: fin,
+    onError: () => setErreur(true),
+  });
+  const refuser = useMutation({
+    mutationFn: () => apiRequest("POST", `/api/agent/propositions/${proposition.id}/annuler`),
+    onSettled: fin,
+  });
+  if (!c) return null;
+  const params = paramsCarteProfil(c, (k) => t(k));
+  const occupe = accepter.isPending || refuser.isPending;
+  return (
+    <section aria-label={t("profilJournee.titre")} className="rounded-carte bg-card p-5 shadow-cocon sm:p-6">
+      <p className="text-[13px] font-semibold text-muted-foreground">{t("profilJournee.titre")}</p>
+      <p className="mt-1 text-[17px] leading-[1.5] text-foreground">{t("profilJournee.proposition.texte", params)}</p>
+      {erreur && <p role="alert" className="mt-2 text-[14px] text-destructive">{t("profilJournee.proposition.erreur")}</p>}
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <button type="button" className={boutonPrincipal} disabled={occupe} onClick={() => { setErreur(false); accepter.mutate(); }}>
+          {t("profilJournee.proposition.accepter", params)}
+        </button>
+        <button type="button" className={boutonSecondaire} disabled={occupe} onClick={() => refuser.mutate()}>
+          {t("profilJournee.proposition.refuser")}
+        </button>
       </div>
     </section>
   );

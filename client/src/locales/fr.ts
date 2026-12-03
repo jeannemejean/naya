@@ -3771,6 +3771,14 @@ const fr = {
   enregistrer: "Enregistrer",
   plusTard: "Plus tard",
   erreur: "Je n'ai pas pu enregistrer. Réessaie.",
+  articles: { prospection: "la prospection", creation: "la création", reflexion: "la réflexion", admin: "l'administratif" },
+  momentsPhrase: { matin: "le matin", apres_midi: "l'après-midi" },
+  proposition: {
+   texte: "Tu fais {{nature}} plutôt {{moment}} : {{n}}\u00a0fois sur {{total}}, ces deux derniers mois. Je range {{nature}} {{moment}} désormais ?",
+   accepter: "Oui, {{moment}}",
+   refuser: "Non merci",
+   erreur: "Je n'ai pas pu l'enregistrer. Réessaie.",
+  },
  },
  accueil: {
   bonjour: "Bonjour {{prenom}}.",

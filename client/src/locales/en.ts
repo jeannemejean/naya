@@ -3767,6 +3767,14 @@ const en = {
   enregistrer: "Save",
   plusTard: "Later",
   erreur: "I couldn't save. Try again.",
+  articles: { prospection: "outreach", creation: "creation", reflexion: "thinking", admin: "admin" },
+  momentsPhrase: { matin: "in the morning", apres_midi: "in the afternoon" },
+  proposition: {
+   texte: "You tend to do {{nature}} {{moment}}: {{n}}\u00a0times out of {{total}} over the last two months. Shall I schedule it {{moment}} from now on?",
+   accepter: "Yes, schedule it {{moment}}",
+   refuser: "No thanks",
+   erreur: "I couldn't save it. Try again.",
+  },
  },
  accueil: {
   bonjour: "Hello {{prenom}}.",
