@@ -2,7 +2,8 @@
  * Ranger une journée (spec 2026-12-02 §4, lot d). PUR : aucune base, aucune horloge.
  *  - le critique d'abord, sur son meilleur moment ;
  *  - chaque nature de travail à son moment préféré (profil de journée) ;
- *  - les tâches de même nature, ou du même groupe, d'affilée, sans respiration entre elles.
+ *  - les tâches de même nature, ou du même groupe, d'affilée (avec la respiration habituelle entre
+ *    elles : le re-tassage l'impose de toute façon).
  * Rend les nouveaux débuts (minutes depuis minuit) ; une tâche absente ne bouge pas. Le re-tassage
  * habituel passe ensuite : il reste le seul garant de l'absence de chevauchement.
  */
@@ -59,12 +60,12 @@ export function rangerJournee(taches: ARanger[], j: Journee, profil: ProfilJourn
     return trou(duree, f.debut, f.fin) ?? trou(duree, j.debut, j.fin);
   };
   const poser = (bloc: Bloc) => {
-    const total = bloc.membres.reduce((s, m) => s + m.duree, 0);
+    const total = bloc.membres.reduce((s, m) => s + m.duree, 0) + j.respiration * (bloc.membres.length - 1);
     const s = chercher(total, bloc.nature);
     if (s != null) {
       let c = s;
-      for (const m of bloc.membres) { debuts.set(m.id, c); c += m.duree; }
-      pris.push({ start: s, end: c + j.respiration });
+      for (const m of bloc.membres) { debuts.set(m.id, c); c += m.duree + j.respiration; }
+      pris.push({ start: s, end: c });
       return;
     }
     for (const m of bloc.membres) {

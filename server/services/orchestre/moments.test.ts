@@ -47,10 +47,10 @@ describe("rangerJournee", () => {
     expect(rangerJournee([c], { ...J, dejeuner: false }, P).get(c.id)).toBe(540);
   });
 
-  it("respiration entre blocs, pas à l'intérieur d'un bloc", () => {
+  it("respiration après chaque tâche, comme le re-tassage (sinon il réécarte le bloc chaque matin)", () => {
     const a = t({ nature: "prospection", rang: 0 }), b = t({ nature: "prospection", rang: 1 }), adm = t({ nature: "admin", rang: 2 });
     const r = rangerJournee([a, b, adm], { ...J, respiration: 10 }, P);
-    expect([r.get(a.id), r.get(b.id), r.get(adm.id)]).toEqual([540, 570, 610]);
+    expect([r.get(a.id), r.get(b.id), r.get(adm.id)]).toEqual([540, 580, 620]);
   });
 
   it("idempotent", () => {
