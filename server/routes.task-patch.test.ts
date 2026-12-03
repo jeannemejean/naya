@@ -125,7 +125,7 @@ describe("PATCH /api/tasks/:id", () => {
     expect(storageMock.checkSlotAvailability).toHaveBeenCalledWith("user-1", "2026-10-07", "14:00", 30, 42);
     expect(storageMock.updateTask).toHaveBeenCalledWith(42, {
       scheduledDate: "2026-10-07", scheduledTime: "14:00", scheduledEndTime: "14:30",
-      actionData: expect.objectContaining({ heureChoisie: true }), // lot d : l'heure choisie est épinglée
+      actionData: expect.objectContaining({ heureChoisie: "2026-10-07", jourChoisi: "2026-10-07" }), // lot d : jour et heure choisis épinglés
     });
     expect(storageMock.fixOverlappingTasks).toHaveBeenCalledWith("user-1", expect.any(String));
   });

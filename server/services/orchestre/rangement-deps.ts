@@ -2,6 +2,7 @@
 import { storage } from "../../storage";
 import { joursTravailles } from "../campagne/placement";
 import type { DepsRangement } from "./rangement";
+import { depsReprise } from "../reprise/deps";
 
 const enMin = (h: string | null | undefined, defaut: string) => {
   const v = h && /^\d{2}:\d{2}$/.test(h) ? h : defaut;
@@ -35,4 +36,5 @@ export const depsRangement: DepsRangement = {
   deplacer: async (id, patch) => { await storage.updateTask(id, patch as any); },
   journal: (lignes) => storage.ajouterReprises(lignes),
   fixOverlappingTasks: (userId, depuis) => storage.fixOverlappingTasks(userId, depuis),
+  dependances: async (userId) => (await (await depsReprise()).aretesDependances?.(userId)) ?? [],
 };

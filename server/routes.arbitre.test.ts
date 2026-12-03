@@ -54,7 +54,12 @@ describe("un seul arbitre", () => {
 
   it("un report explicite repousse l'échéance souple avec lui (sinon le re-tassage ramènerait la tâche)", async () => {
     await reporter();
-    expect(storage.updateTask).toHaveBeenCalledWith(1, { scheduledDate: "2026-11-23", dueDate: new Date("2026-11-23T22:59:00.000Z") });
+    expect(storage.updateTask).toHaveBeenCalledWith(1, expect.objectContaining({ scheduledDate: "2026-11-23", dueDate: new Date("2026-11-23T22:59:00.000Z") }));
+  });
+
+  it("le jour choisi est épinglé (lot d : l'équilibre des leviers n'y revient pas)", async () => {
+    await reporter();
+    expect(storage.updateTask).toHaveBeenCalledWith(1, expect.objectContaining({ actionData: expect.objectContaining({ jourChoisi: "2026-11-23" }) }));
   });
 
   it("un re-tassage en échec ne fait pas échouer le report (les dates sont déjà écrites)", async () => {

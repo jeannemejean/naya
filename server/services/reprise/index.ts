@@ -639,14 +639,14 @@ export async function annulerReprise(deps: DepsAnnulation, userId: string, id: n
         scheduledDate: jour(avant.scheduledDate),
         scheduledTime: memeJour ? avant.scheduledTime ?? null : null,
         scheduledEndTime: memeJour ? avant.scheduledEndTime ?? null : null,
-        actionData: { ...ad, heureChoisie: true },
+        actionData: { ...ad, heureChoisie: jour(avant.scheduledDate) },
       });
       break;
     }
     case "equilibre": { // le jour d'avant revient, et l'équilibre n'y touche plus
       const t = await deps.getTask(taskId);
       const ad = t?.actionData && typeof t.actionData === "object" && !Array.isArray(t.actionData) ? t.actionData : {};
-      await deps.updateTask(taskId, { scheduledDate: jour(avant.scheduledDate), scheduledTime: null, scheduledEndTime: null, actionData: { ...ad, jourChoisi: true } });
+      await deps.updateTask(taskId, { scheduledDate: jour(avant.scheduledDate), scheduledTime: null, scheduledEndTime: null, actionData: { ...ad, jourChoisi: jour(avant.scheduledDate) } });
       break;
     }
     case "rattrapage": // ne pas rattraper : l'occurrence est abandonnée

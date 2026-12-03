@@ -1,9 +1,10 @@
 /**
  * Rangement du matin (spec 2026-12-02 §4, lot d). Sur les 7 prochains jours ouvrés :
- *  1. équilibre des leviers du plan : un levier dont les occurrences s'entassent puis disparaissent
- *     plusieurs jours est réparti ;
+ *  1. équilibre des leviers du plan : deux occurrences d'un levier le même jour, alors qu'un jour
+ *     de l'horizon n'en a aucune, sont séparées ;
  *  2. moments (si le profil de journée a été donné) : chaque journée rangée par `rangerJournee`
  *     (critique d'abord, chaque nature à son moment, en blocs).
+ * Une tâche liée par « doit exister avant » à une autre tâche ouverte ne bouge pas.
  * Un changement de jour, ou de demi-journée, laisse une ligne dans la reprise, annulable. Le
  * re-tassage passe ensuite : il reste le garant de l'absence de chevauchement.
  */
@@ -42,6 +43,8 @@ export interface DepsRangement {
   deplacer(id: number, patch: { scheduledDate: string; scheduledTime: string | null; scheduledEndTime: string | null }): Promise<void>;
   journal(lignes: InsertRepriseTache[]): Promise<void>;
   fixOverlappingTasks(userId: string, depuis: string): Promise<unknown>;
+  /** Liens « doit exister avant » entre tâches ouvertes. */
+  dependances(userId: string): Promise<{ taskId: number; dependsOnTaskId: number }[]>;
 }
 
 const enMin = (h: string | null | undefined) => (h && /^\d{2}:\d{2}$/.test(h) ? Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5)) : null);
@@ -50,13 +53,16 @@ const ad = (t: { actionData?: unknown }) => (t.actionData && typeof t.actionData
 const jourLong = (j: string) => new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${j}T12:00:00Z`));
 const NOM_NATURE: Record<Nature, string> = { prospection: "la prospection", creation: "la création", reflexion: "la réflexion", admin: "l'administratif" };
 
-/** PURE. Le rangement a-t-il le droit de déplacer cette tâche ? */
+/**
+ * PURE. Le rangement a-t-il le droit de déplacer cette tâche ? Une heure choisie par l'utilisatrice
+ * (`heureChoisie` = le jour où elle l'a posée) ne vaut que tant que la tâche est sur ce jour.
+ */
 export function estRangeable(t: TacheRangement, aujourdhui: string, plancherAujourdhui: number): boolean {
   if (t.completed || t.archivedAt || !t.scheduledDate) return false;
   if (t.schedulingMode === "fixed" || t.ritualId != null || t.contentId != null) return false;
   if (echeanceAtelier({ taskType: t.taskType, actionData: t.actionData })) return false;
   if (t.source && SOURCES_FIXES.has(t.source)) return false;
-  if (t.type === "milestone" || ad(t).heureChoisie === true) return false;
+  if (t.type === "milestone" || ad(t).heureChoisie === t.scheduledDate) return false;
   if (t.scheduledDate === aujourdhui) {
     const m = enMin(t.scheduledTime);
     if (m != null && m < plancherAujourdhui) return false;
@@ -73,27 +79,35 @@ export async function rangerLeMatin(userId: string, maintenant: Date, deps: Deps
   const plancher = localWallClock("Europe/Paris", maintenant).minuteOfDay + MARGE_MIN;
   const taches = await deps.taches(userId, jours[0], jours[jours.length - 1]);
   const avant = new Map(taches.map((t) => [t.id, etat(t)]));
+  // Une tâche liée par « doit exister avant » à une autre tâche ouverte garde sa place : le
+  // re-tassage impose l'ordre, et le rangement le combattrait chaque matin (revue du 3 déc.).
+  const liees = new Set<number>();
+  for (const a of await deps.dependances(userId).catch(() => [])) { liees.add(a.taskId); liees.add(a.dependsOnTaskId); }
+  const rangeable = (t: TacheRangement, plancherDuJour: number) => !liees.has(t.id) && estRangeable(t, aujourdhui, plancherDuJour);
   const lot = randomUUID();
   const lignes: InsertRepriseTache[] = [];
   const reequilibrees = new Set<number>();
 
   // 1. Équilibre des leviers du plan (aujourd'hui exclu : la journée est entamée).
   const horizon = jours.filter((j) => j > aujourdhui);
-  const parLevier = new Map<string, TacheRangement[]>();
+  // Les occurrences qui ne bougent pas (faites, épinglées, liées) occupent leur jour.
+  const parLevier = new Map<string, { mobiles: TacheRangement[]; fixes: string[] }>();
   for (const t of taches) {
     const a = ad(t);
-    if (t.source !== "plan_rebours" || a.jourChoisi === true || !RE_OCCURRENCE.test(String(a.cle ?? ""))) continue;
-    if (!t.scheduledDate || !horizon.includes(t.scheduledDate) || !estRangeable(t, aujourdhui, plancher)) continue;
+    if (t.source !== "plan_rebours" || !RE_OCCURRENCE.test(String(a.cle ?? ""))) continue;
+    if (!t.scheduledDate || !horizon.includes(t.scheduledDate)) continue;
     const cle = `${a.planId}|${a.noeud}`;
-    parLevier.set(cle, [...(parLevier.get(cle) ?? []), t]);
+    const g = parLevier.get(cle) ?? { mobiles: [], fixes: [] };
+    if (a.jourChoisi !== t.scheduledDate && rangeable(t, plancher)) g.mobiles.push(t); else g.fixes.push(t.scheduledDate);
+    parLevier.set(cle, g);
   }
-  for (const occ of parLevier.values()) {
-    for (const d of equilibrerLevier(occ.map((t) => ({ id: t.id, date: t.scheduledDate! })), horizon)) {
-      const t = occ.find((x) => x.id === d.id)!;
+  for (const { mobiles, fixes } of parLevier.values()) {
+    for (const d of equilibrerLevier(mobiles.map((t) => ({ id: t.id, date: t.scheduledDate! })), horizon, fixes)) {
+      const t = mobiles.find((x) => x.id === d.id)!;
       Object.assign(t, { scheduledDate: d.date, scheduledTime: null, scheduledEndTime: null });
       reequilibrees.add(t.id);
       lignes.push({ userId, lot, taskId: t.id, action: "equilibre",
-        raison: `« ${t.title} » disparaissait plusieurs jours de suite : je l'ai mise au ${jourLong(d.date)}.`,
+        raison: `« ${t.title} » tombait deux fois le même jour : je l'ai mise au ${jourLong(d.date)}.`,
         avant: avant.get(t.id)!, apres: etat(t) });
     }
   }
@@ -105,7 +119,7 @@ export async function rangerLeMatin(userId: string, maintenant: Date, deps: Deps
     const moitie = (m: number) => (m < p.dejeunerDebut ? "matin" : "apres_midi");
     for (const jour of jours) {
       const duJour = taches.filter((t) => t.scheduledDate === jour && !t.archivedAt);
-      const rangeables = duJour.filter((t) => estRangeable(t, aujourdhui, jour === aujourdhui ? plancher : 0));
+      const rangeables = duJour.filter((t) => rangeable(t, jour === aujourdhui ? plancher : 0));
       const ids = new Set(rangeables.map((t) => t.id));
       // Le re-tassage ajoute la respiration après toute tâche flexible non faite qu'il place : on la
       // réserve aussi, sinon le rangement colle à elle et le re-tassage décale chaque matin.
@@ -114,9 +128,9 @@ export async function rangerLeMatin(userId: string, maintenant: Date, deps: Deps
         if (s == null) return [];
         const fin = enMin(t.scheduledEndTime) ?? s + (t.estimatedDuration || 30);
         const flexible = !t.completed && t.schedulingMode !== "fixed";
-        return [{ start: s, end: fin + (flexible ? p.respiration : 0) }];
+        return [{ start: s, end: fin + (flexible ? p.respiration : 0), souple: flexible }];
       });
-      occupees.push(...await deps.agenda(userId, jour).catch(() => []));
+      occupees.push(...(await deps.agenda(userId, jour).catch(() => [])).map((r) => ({ ...r, souple: false })));
       const rangs = rangeables
         .map((t) => ({ t, priority: t.priority, scheduledDate: t.scheduledDate, critique: t.critique === true, contrainte: contrainteDe(t, { aujourdhui }) }))
         .sort((a, b) => comparerRang(a, b) || a.t.id - b.t.id); // stable d'un matin à l'autre

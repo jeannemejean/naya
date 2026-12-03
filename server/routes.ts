@@ -4296,7 +4296,9 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
         // Report explicite : l'échéance souple suit (même règle que modifierTache), sinon le
         // re-tassage ramènerait aussitôt la tâche avant son échéance.
         const echeance = task.dueDate ? parisTodayString(new Date(task.dueDate)) : null;
-        const patch: Record<string, unknown> = { scheduledDate: toDate };
+        // Lot d : le jour choisi est épinglé pour l'équilibre des leviers du plan.
+        const ad = task.actionData && typeof task.actionData === 'object' && !Array.isArray(task.actionData) ? task.actionData : {};
+        const patch: Record<string, unknown> = { scheduledDate: toDate, actionData: { ...ad, jourChoisi: toDate } };
         if (echeance && toDate > echeance) patch.dueDate = wallClockToInstant('Europe/Paris', toDate, '23:59');
         await storage.updateTask(task.id, patch as any);
         updated++;

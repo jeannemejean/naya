@@ -19,8 +19,12 @@ export interface Journee {
   /** Début minimal (aujourd'hui : maintenant + marge). */
   plancher: number;
   respiration: number;
-  /** Ce que le rangement ne possède pas : rendez-vous, créneaux réguliers, tâches faites, heures choisies… */
-  occupees: { start: number; end: number }[];
+  /**
+   * Ce que le rangement ne possède pas : rendez-vous, créneaux réguliers, tâches faites, heures
+   * choisies… `souple` : une tâche flexible que le re-tassage replace ; il exige alors une
+   * respiration AVANT elle aussi (sinon il la décale, même épinglée).
+   */
+  occupees: { start: number; end: number; souple?: boolean }[];
 }
 
 type Bloc = { membres: ARanger[]; rang: number; nature: Nature | null; critique: boolean };
@@ -37,19 +41,22 @@ function blocsDe(taches: ARanger[]): Bloc[] {
 }
 
 export function rangerJournee(taches: ARanger[], j: Journee, profil: ProfilJournee): Map<number, number> {
-  const pris: { start: number; end: number }[] = [
+  const pris: { start: number; end: number; souple?: boolean }[] = [
     ...j.occupees.filter((o) => o.end > o.start),
     ...(j.dejeuner ? [{ start: j.dejeunerDebut, end: j.dejeunerFin }] : []),
   ];
   const bas = Math.max(j.plancher, j.debut);
+  /** [s, s+duree) gêne p ? Devant une tâche flexible, la respiration de la tâche posée compte aussi. */
+  const gene = (s: number, duree: number, p: { start: number; end: number; souple?: boolean }) =>
+    s < p.end && s + duree + (p.souple ? j.respiration : 0) > p.start;
   /** Premier début libre pour `duree` dans [lo, hi], ou null. */
   const trou = (duree: number, lo: number, hi: number): number | null => {
     let s = Math.max(lo, bas);
     for (let garde = 0; garde <= pris.length + 1; garde++) {
       if (s + duree > Math.min(hi, j.fin)) return null;
-      const gene = pris.filter((p) => s < p.end && s + duree > p.start);
-      if (gene.length === 0) return s;
-      s = Math.max(...gene.map((p) => p.end));
+      const genants = pris.filter((p) => gene(s, duree, p));
+      if (genants.length === 0) return s;
+      s = Math.max(...genants.map((p) => p.end));
     }
     return null;
   };
@@ -66,25 +73,25 @@ export function rangerJournee(taches: ARanger[], j: Journee, profil: ProfilJourn
     if (s != null) {
       let c = s;
       for (const m of bloc.membres) { debuts.set(m.id, c); c += m.duree + j.respiration; }
-      pris.push({ start: s, end: c });
+      pris.push({ start: s, end: c, souple: true });
       return;
     }
     for (const m of bloc.membres) {
       const x = chercher(m.duree, m.nature);
       if (x == null) continue;
       debuts.set(m.id, x);
-      pris.push({ start: x, end: x + m.duree + j.respiration });
+      pris.push({ start: x, end: x + m.duree + j.respiration, souple: true });
     }
   };
 
   /** Une tâche sans moment préféré dont le créneau est libre reste où elle est (pas de remue-ménage). */
   const libre = (s: number, duree: number) =>
-    s >= bas && s + duree <= j.fin && !pris.some((p) => s < p.end && s + duree > p.start);
+    s >= bas && s + duree <= j.fin && !pris.some((p) => gene(s, duree, p));
   const garderEnPlace = (bloc: Bloc): boolean => {
     if (!bloc.membres.every((m) => m.debutActuel != null && libre(m.debutActuel, m.duree))) return false;
     for (const m of bloc.membres) {
       debuts.set(m.id, m.debutActuel!);
-      pris.push({ start: m.debutActuel!, end: m.debutActuel! + m.duree + j.respiration });
+      pris.push({ start: m.debutActuel!, end: m.debutActuel! + m.duree + j.respiration, souple: true });
     }
     return true;
   };

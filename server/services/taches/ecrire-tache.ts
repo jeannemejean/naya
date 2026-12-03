@@ -103,13 +103,12 @@ export async function modifierTache(
   const filtre = filtrerEditionTache(patch);
   if (!filtre.ok) return { ok: false, status: 400, message: filtre.erreur };
   const updates: any = filtre.updates;
-  // L'heure choisie par l'utilisatrice (écran ou agent) est épinglée : le rangement du matin
-  // ne la déplace plus (spec 2026-12-02 §4). Les replacements de Naya n'envoient pas d'heure.
-  if (typeof updates.scheduledTime === 'string' && /^\d{2}:\d{2}$/.test(updates.scheduledTime)) {
-    const ad = currentTask.actionData && typeof currentTask.actionData === 'object' && !Array.isArray(currentTask.actionData)
-      ? currentTask.actionData as Record<string, unknown> : {};
-    updates.actionData = { ...ad, heureChoisie: true };
-  }
+  // Ce que l'utilisatrice choisit (écran ou agent) est épinglé pour le rangement du matin (spec
+  // 2026-12-02 §4) : une heure → `heureChoisie`, un jour → `jourChoisi`, chacun valant le jour où
+  // la tâche a été posée (l'épingle tombe si Naya la déplace ailleurs). Posé plus bas, une fois le
+  // jour final connu.
+  const heureDonnee = typeof updates.scheduledTime === 'string' && /^\d{2}:\d{2}$/.test(updates.scheduledTime);
+  const jourDonne = typeof updates.scheduledDate === 'string';
 
   // If updating schedule-related fields, apply slot-safe logic
   const touchesSchedule = !!(updates.scheduledDate || updates.scheduledTime || updates.estimatedDuration);
@@ -160,6 +159,13 @@ export async function modifierTache(
       merged.scheduledTime,
       merged.estimatedDuration,
     );
+  }
+
+  if (heureDonnee || jourDonne) {
+    const ad = currentTask.actionData && typeof currentTask.actionData === 'object' && !Array.isArray(currentTask.actionData)
+      ? currentTask.actionData as Record<string, unknown> : {};
+    const jour = updates.scheduledDate ?? currentTask.scheduledDate;
+    updates.actionData = { ...ad, ...(heureDonnee ? { heureChoisie: jour } : {}), ...(jourDonne ? { jourChoisi: jour } : {}) };
   }
 
   // Normalise completedAt : si completed=true, on force un vrai Date (pas une string ISO)

@@ -66,6 +66,17 @@ describe("rangerJournee", () => {
     expect(res.get(r.id)).toBe(570);
   });
 
+  it("la respiration avant une tâche flexible est réservée (sinon le re-tassage la décale)", () => {
+    const a = t({ nature: "prospection", rang: 0 }), b = t({ nature: "prospection", duree: 20, rang: 1 });
+    const r = rangerJournee([a, b], { ...J, respiration: 10, occupees: [{ start: 600, end: 640, souple: true }] }, P);
+    expect([r.get(a.id), r.get(b.id)]).toEqual([640, 680]);
+  });
+
+  it("pas de respiration réservée avant un rendez-vous", () => {
+    const a = t({ nature: "prospection", duree: 60 });
+    expect(rangerJournee([a], { ...J, respiration: 10, occupees: [{ start: 600, end: 660 }] }, P).get(a.id)).toBe(540);
+  });
+
   it("idempotent", () => {
     const xs = [t({ nature: "creation", duree: 60, rang: 0 }), t({ nature: "prospection", rang: 1 }), t({ critique: true, rang: 2 }), t({ groupe: "g", rang: 3 })];
     const r = rangerJournee(xs, J, P);
