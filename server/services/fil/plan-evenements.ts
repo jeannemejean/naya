@@ -1,5 +1,6 @@
 // Les signaux du plan à rebours (spec 2026-12-02, §2 et décision 6), lus au passage du matin avant
-// le placement : une réponse positive à la prospection fait avancer la frise ; un réel qui marche
+// le placement : une réponse positive à la prospection fait avancer la frise, comme une phase dont
+// toutes les étapes sont cochées ; un réel qui marche
 // propose un prolongement. Chaque signal traité est noté sur le plan (`evenements`) : une avance
 // annulée ne revient pas le lendemain. Tout passe par le journal de la reprise (annulable).
 import { randomUUID } from "crypto";
@@ -139,6 +140,36 @@ async function reponsePositive(
   await deps.noterEvenements(planId, reponses.map((r) => `rep|${r.id}`));
 }
 
+/**
+ * Toutes les étapes de la phase en cours sont cochées : Naya termine la phase et ouvre la suivante
+ * (3 déc. 2026 : rien d'autre ne fermait la phase 1). Une seule fois par phase (`fin|<jalon>`) :
+ * annulée, elle ne se refait pas le lendemain.
+ */
+async function phaseTerminee(
+  userId: string, planId: number, ligne: { goalId: number; jalons: unknown }, frise: Frise,
+  vus: Set<string>, aujourdhui: string, deps: DepsEvenements,
+): Promise<void> {
+  if (!deps.etapesPlacees) return;
+  const jalons = (ligne.jalons as { phase: number; milestoneId: number }[]) ?? [];
+  const etapes = await deps.etapes(userId, ligne.goalId);
+  const active = jalons.find((j) => j.milestoneId === etapeEnCours(etapes)?.id);
+  if (!active || vus.has(`fin|${active.milestoneId}`)) return;
+  const cles = (frise.phases.find((p) => p.numero === active.phase)?.etapes ?? []).map((e) => `${e.id}|etape`);
+  if (!cles.length) return;
+  const placees = await deps.etapesPlacees(userId, planId);
+  if (!cles.every((c) => placees.get(c)?.completed)) return;
+  const titre = (phase: number) => etapes.find((e) => e.id === jalons.find((j) => j.phase === phase)?.milestoneId)?.title ?? "";
+  const avant = etapes.map((e) => ({ id: e.id, status: e.status, completedAt: iso(e.completedAt), activatedAt: iso(e.activatedAt) }));
+  await deps.confirmer(active.milestoneId);
+  await deps.journal([{
+    userId, lot: randomUUID(), taskId: null, contentId: null, action: "phase_avancee",
+    raison: "Toutes les étapes de cette phase sont faites : la frise passe à la suivante.",
+    avant: { title: titre(active.phase), etapes: avant },
+    apres: { title: titre(active.phase + 1), scheduledDate: aujourdhui },
+  }]);
+  await deps.noterEvenements(planId, [`fin|${active.milestoneId}`]);
+}
+
 /** Lit les signaux d'un plan et agit. Ne lève jamais. */
 export async function traiterEvenements(userId: string, planId: number, maintenant: Date, deps: DepsEvenements = depsEvenements): Promise<void> {
   try {
@@ -150,6 +181,7 @@ export async function traiterEvenements(userId: string, planId: number, maintena
     const vus = new Set((ligne.evenements as string[] | null) ?? []);
     const aujourdhui = deps.aujourdhui(maintenant);
     await reponsePositive(userId, planId, ligne, frise, projectId, vus, aujourdhui, deps);
+    await phaseTerminee(userId, planId, ligne, frise, vus, aujourdhui, deps);
     await reelQuiMarche(userId, planId, ligne, projectId, vus, maintenant, aujourdhui, deps);
   } catch (e: any) {
     console.error(`[fil/plan] signaux du plan ${planId} :`, e?.message ?? e);

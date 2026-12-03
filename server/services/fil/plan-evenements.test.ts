@@ -165,3 +165,32 @@ describe("traiterEvenements : réel", () => {
     expect(d.lignes[0]).toMatchObject({ action: "declenche", taskId: 1 });
   });
 });
+
+describe("traiterEvenements : toutes les étapes de la phase faites (3 déc. 2026)", () => {
+  const MAINTENANT = new Date("2026-12-07T06:00:00Z");
+  const etapesP1 = frise.phases[0].etapes.map((e) => `${e.id}|etape`);
+  const avec = (faites: string[], o: Parameters<typeof deps>[0] = {}) => {
+    const d = deps({ active: 1, reponses: [], ...o });
+    d.etapesPlacees = vi.fn(async () => new Map(etapesP1.map((c) => [c, { completed: faites.includes(c) }])));
+    return d;
+  };
+
+  it("les trois fondations cochées : la phase 1 se termine, ligne annulable, clé notée", async () => {
+    const d = avec(etapesP1);
+    await traiterEvenements("u", 9, MAINTENANT, d);
+    expect(d.confirmer).toHaveBeenCalledWith(100);
+    expect(d.lignes).toHaveLength(1);
+    expect(d.lignes[0]).toMatchObject({ action: "phase_avancee", raison: "Toutes les étapes de cette phase sont faites : la frise passe à la suivante.", avant: { title: "Phase 1" }, apres: { title: "Phase 2" } });
+    expect(d.notes).toContain("fin|100");
+  });
+  it("une fondation encore ouverte : rien", async () => {
+    const d = avec(etapesP1.slice(0, 2));
+    await traiterEvenements("u", 9, MAINTENANT, d);
+    expect(d.confirmer).not.toHaveBeenCalled();
+  });
+  it("déjà terminée une fois (puis annulée) : pas de nouvelle fin automatique", async () => {
+    const d = avec(etapesP1, { evenements: ["fin|100"] });
+    await traiterEvenements("u", 9, MAINTENANT, d);
+    expect(d.confirmer).not.toHaveBeenCalled();
+  });
+});

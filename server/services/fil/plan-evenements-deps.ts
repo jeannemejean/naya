@@ -24,12 +24,15 @@ export interface DepsEvenements {
   estPremierPlan?: (userId: string, planId: number, projectId: number) => Promise<boolean>;
   creer: (userId: string, donnees: Record<string, unknown>) => Promise<{ ok: true; tache: Task } | Refus>;
   aujourdhui: (maintenant: Date) => string;
+  /** Tâches du plan déjà créées, par clé (`<étape>|etape`…). Absent : pas de fin de phase automatique. */
+  etapesPlacees?: (userId: string, planId: number) => Promise<Map<string, { completed: boolean }>>;
 }
 
 export const depsEvenements: DepsEvenements = {
   lirePlan: depsPlacementPlan.lirePlan,
   projetDe: depsPlacementPlan.projetDe,
   creer: depsPlacementPlan.creer,
+  etapesPlacees: async (userId, planId) => new Map([...(await depsPlacementPlan.tachesPlacees(userId, planId))].map(([c, t]) => [c, { completed: !!t.completed }])),
   aujourdhui: depsPlacementPlan.aujourdhui,
   async etapes(userId, goalId) {
     return db.select({
