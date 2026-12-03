@@ -631,6 +631,24 @@ export async function annulerReprise(deps: DepsAnnulation, userId: string, id: n
       await deps.updateTask(taskId, { title: avant.title, description: avant.description, estimatedDuration: avant.estimatedDuration });
       for (const absorbee of (apres.absorbees as number[] | undefined) ?? []) await ressortir(absorbee, apres.scheduledDate);
       break;
+    case "moment": { // rangement du matin : l'heure d'avant revient, et le rangement n'y touche plus
+      const t = await deps.getTask(taskId);
+      const ad = t?.actionData && typeof t.actionData === "object" && !Array.isArray(t.actionData) ? t.actionData : {};
+      const memeJour = typeof avant.scheduledDate === "string" && avant.scheduledDate >= aujourdhui;
+      await deps.updateTask(taskId, {
+        scheduledDate: jour(avant.scheduledDate),
+        scheduledTime: memeJour ? avant.scheduledTime ?? null : null,
+        scheduledEndTime: memeJour ? avant.scheduledEndTime ?? null : null,
+        actionData: { ...ad, heureChoisie: true },
+      });
+      break;
+    }
+    case "equilibre": { // le jour d'avant revient, et l'équilibre n'y touche plus
+      const t = await deps.getTask(taskId);
+      const ad = t?.actionData && typeof t.actionData === "object" && !Array.isArray(t.actionData) ? t.actionData : {};
+      await deps.updateTask(taskId, { scheduledDate: jour(avant.scheduledDate), scheduledTime: null, scheduledEndTime: null, actionData: { ...ad, jourChoisi: true } });
+      break;
+    }
     case "rattrapage": // ne pas rattraper : l'occurrence est abandonnée
     case "declenche": // la tâche proposée par un signal est retirée
       await deps.updateTask(taskId, { archivedAt: new Date() });

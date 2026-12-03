@@ -773,6 +773,15 @@ export async function runDailyAutoPlanner(dateStr?: string): Promise<{ processed
           );
         }
         await synchroniserValidationsProspection(userId, dates[0] ?? debutUtilisateur).catch(e => console.error(`[AutoPlanner] Validation prospection failed for ${userId}:`, e.message));
+        // 2 bis. Placement intelligent (lot d) : équilibre des leviers du plan, puis chaque journée
+        //        rangée selon le profil de journée (critique d'abord, en blocs). Tracé dans la reprise,
+        //        annulable. Le filet final ci-dessous re-tasse. Un échec n'arrête rien.
+        if (planReboursActifPour(userId)) {
+          await import("./orchestre/rangement")
+            .then(async ({ rangerLeMatin }) => rangerLeMatin(userId, new Date(), (await import("./orchestre/rangement-deps")).depsRangement))
+            .then((r) => { if (r.deplacees) console.log(`[placement] ${r.deplacees} tâche(s) rangée(s) user=${userId}`); })
+            .catch((e: any) => console.error(`[AutoPlanner] Rangement du matin failed for ${userId}:`, e?.message));
+        }
 
         // 3. Filet final, TOUJOURS : la remise en retard et la génération ne re-tassent que
         //    si elles ont écrit quelque chose. Or un rendez-vous ajouté à l'agenda la veille
