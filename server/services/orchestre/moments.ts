@@ -1,7 +1,8 @@
 /**
  * Ranger une journée (spec 2026-12-02 §4, lot d). PUR : aucune base, aucune horloge.
  *  - le critique d'abord, sur son meilleur moment ;
- *  - chaque nature de travail à son moment préféré (profil de journée) ;
+ *  - chaque nature de travail à son moment préféré (profil de journée) ; une tâche sans moment
+ *    préféré garde son créneau s'il est libre, et ne bouge que pour laisser la place ;
  *  - les tâches de même nature, ou du même groupe, d'affilée (avec la respiration habituelle entre
  *    elles : le re-tassage l'impose de toute façon).
  * Rend les nouveaux débuts (minutes depuis minuit) ; une tâche absente ne bouge pas. Le re-tassage
@@ -76,14 +77,26 @@ export function rangerJournee(taches: ARanger[], j: Journee, profil: ProfilJourn
     }
   };
 
+  /** Une tâche sans moment préféré dont le créneau est libre reste où elle est (pas de remue-ménage). */
+  const libre = (s: number, duree: number) =>
+    s >= bas && s + duree <= j.fin && !pris.some((p) => s < p.end && s + duree > p.start);
+  const garderEnPlace = (bloc: Bloc): boolean => {
+    if (!bloc.membres.every((m) => m.debutActuel != null && libre(m.debutActuel, m.duree))) return false;
+    for (const m of bloc.membres) {
+      debuts.set(m.id, m.debutActuel!);
+      pris.push({ start: m.debutActuel!, end: m.debutActuel! + m.duree + j.respiration });
+    }
+    return true;
+  };
+
   const blocs = blocsDe(taches);
   const faits = new Set<Bloc>();
-  const passe = (garder: (b: Bloc) => boolean) => {
-    for (const b of blocs) if (!faits.has(b) && garder(b)) { faits.add(b); poser(b); }
+  const passe = (garder: (b: Bloc) => boolean, enPlace = false) => {
+    for (const b of blocs) if (!faits.has(b) && garder(b)) { faits.add(b); if (!enPlace || !garderEnPlace(b)) poser(b); }
   };
   passe((b) => b.critique);
   passe((b) => moment(b.nature) !== "indifferent");
-  passe(() => true);
+  passe(() => true, true);
 
   for (const t of taches) if (debuts.get(t.id) === t.debutActuel) debuts.delete(t.id);
   return debuts;

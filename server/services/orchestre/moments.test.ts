@@ -53,6 +53,19 @@ describe("rangerJournee", () => {
     expect([r.get(a.id), r.get(b.id), r.get(adm.id)]).toEqual([540, 580, 620]);
   });
 
+  it("une tâche « peu importe » dont le créneau est libre ne bouge pas", () => {
+    const r = t({ nature: "reflexion", debutActuel: 900 });
+    expect(rangerJournee([r], J, P).has(r.id)).toBe(false);
+  });
+
+  it("une tâche « peu importe » qui gêne le moment d'une autre lui cède la place", () => {
+    const r = t({ nature: "reflexion", debutActuel: 540, rang: 0 });
+    const p = t({ nature: "prospection", debutActuel: 900, rang: 1 });
+    const res = rangerJournee([r, p], J, P);
+    expect(res.get(p.id)).toBe(540);
+    expect(res.get(r.id)).toBe(570);
+  });
+
   it("idempotent", () => {
     const xs = [t({ nature: "creation", duree: 60, rang: 0 }), t({ nature: "prospection", rang: 1 }), t({ critique: true, rang: 2 }), t({ groupe: "g", rang: 3 })];
     const r = rangerJournee(xs, J, P);
