@@ -28,7 +28,7 @@ import { jsonDe } from "./json-ia";
 export const DUREE_PROPOSITION_FIL_MS = 7 * 24 * 3600_000;
 export const ETAPES_MIN = 3;
 export const ETAPES_MAX = 6;
-export const OUTILS_FIL_PROPOSITIONS = ["proposer_etapes", "rattacher_chaine", "proposer_plan"];
+export const OUTILS_FIL_PROPOSITIONS = ["proposer_etapes", "rattacher_chaine", "proposer_plan", "corriger_profil"];
 
 export type EtatEtape = "faite" | "en_cours" | "a_venir";
 export interface EtapeProposee { titre: string; pourquoi: string; etat: EtatEtape }

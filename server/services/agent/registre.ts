@@ -10,6 +10,7 @@ import { consulterViePerso, planifierActiviteOutil, preparerRepasSemaine } from 
 import { OUTILS_FIL } from "../fil/etapes";
 import { OUTIL_PLAN } from "../fil/plan";
 import { OUTIL_ALLEGEMENT } from "../fil/allegement";
+import { OUTIL_CORRIGER_PROFIL } from "../apprentissage/corriger-profil";
 import { appliquerBilanProjet } from "../redemarrage/bilan-projet";
 
 // Ce que l'outil reçoit du serveur. L'utilisatrice vient TOUJOURS de la session
@@ -51,14 +52,14 @@ export const DIRECTS_AUTORISES: ReadonlySet<string> = new Set([
 // validerProposition les retrouve, mais ne sont JAMAIS offerts au modèle de la conversation :
 // ce sont des propositions faites hors conversation (proposerHorsConversation).
 export const REGISTRE: Outil[] = [
-  ...OUTILS_LECTURE, ...OUTILS_DIRECTS, ...OUTILS_A_VALIDER, ...OUTILS_FIL, OUTIL_PLAN, OUTIL_ALLEGEMENT,
+  ...OUTILS_LECTURE, ...OUTILS_DIRECTS, ...OUTILS_A_VALIDER, ...OUTILS_FIL, OUTIL_PLAN, OUTIL_ALLEGEMENT, OUTIL_CORRIGER_PROFIL,
   consulterViePerso, preparerRepasSemaine, planifierActiviteOutil,
   appliquerBilanProjet,
 ];
 
 // La proposition groupée de la séance de redémarrage est faite par la séance (proposer_bilan_projet),
 // jamais appelée telle quelle par le modèle.
-export const HORS_CONVERSATION: ReadonlySet<string> = new Set([...OUTILS_FIL, OUTIL_PLAN, OUTIL_ALLEGEMENT, appliquerBilanProjet].map((o) => o.nom));
+export const HORS_CONVERSATION: ReadonlySet<string> = new Set([...OUTILS_FIL, OUTIL_PLAN, OUTIL_ALLEGEMENT, OUTIL_CORRIGER_PROFIL, appliquerBilanProjet].map((o) => o.nom));
 
 /** Les outils que la conversation peut offrir et appeler : le registre moins les outils hors conversation. */
 export function outilsDeConversation(registre: Outil[] = REGISTRE): Outil[] {
