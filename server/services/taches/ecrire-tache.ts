@@ -103,6 +103,13 @@ export async function modifierTache(
   const filtre = filtrerEditionTache(patch);
   if (!filtre.ok) return { ok: false, status: 400, message: filtre.erreur };
   const updates: any = filtre.updates;
+  // L'heure choisie par l'utilisatrice (écran ou agent) est épinglée : le rangement du matin
+  // ne la déplace plus (spec 2026-12-02 §4). Les replacements de Naya n'envoient pas d'heure.
+  if (typeof updates.scheduledTime === 'string' && /^\d{2}:\d{2}$/.test(updates.scheduledTime)) {
+    const ad = currentTask.actionData && typeof currentTask.actionData === 'object' && !Array.isArray(currentTask.actionData)
+      ? currentTask.actionData as Record<string, unknown> : {};
+    updates.actionData = { ...ad, heureChoisie: true };
+  }
 
   // If updating schedule-related fields, apply slot-safe logic
   const touchesSchedule = !!(updates.scheduledDate || updates.scheduledTime || updates.estimatedDuration);

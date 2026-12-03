@@ -156,6 +156,19 @@ describe("modifierTache", () => {
   });
 });
 
+describe("modifierTache / heure choisie", () => {
+  it("une heure donnée par l'utilisatrice épingle la tâche, actionData conservé", async () => {
+    storageMock.getTask.mockResolvedValue({ ...TACHE, actionData: { noeud: "x" } });
+    await modifierTache("user-1", 42, { scheduledTime: "15:00" });
+    expect(storageMock.updateTask.mock.calls[0][1].actionData).toEqual({ noeud: "x", heureChoisie: true });
+  });
+  it("une date seule, ou une heure effacée, n'épingle rien", async () => {
+    await modifierTache("user-1", 42, { scheduledDate: "2026-10-07" });
+    await modifierTache("user-1", 42, { scheduledTime: null });
+    for (const c of storageMock.updateTask.mock.calls) expect(c[1].actionData).toBeUndefined();
+  });
+});
+
 describe("archiverTache", () => {
   it("pose archivedAt sur la tâche de l'utilisatrice, sans jamais la supprimer", async () => {
     const r = await archiverTache("user-1", 42);
