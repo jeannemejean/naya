@@ -75,6 +75,24 @@ describe("rangerLeMatin", () => {
     expect(journal).toHaveLength(n);
   });
 
+  it("à rang égal, l'ordre ne dépend pas de l'ordre de lecture (sinon deux tâches s'échangent chaque matin)", async () => {
+    const a = { id: 1, taskEnergyType: "deep_work", scheduledDate: DEMAIN, scheduledTime: "11:00" };
+    const b = { id: 2, taskEnergyType: "deep_work", scheduledDate: DEMAIN, scheduledTime: "10:00" };
+    const x = base([a, b]), y = base([b, a]);
+    await rangerLeMatin("u", MATIN, x.deps); await rangerLeMatin("u", MATIN, y.deps);
+    expect([x.t.get(1).scheduledTime, x.t.get(2).scheduledTime]).toEqual([y.t.get(1).scheduledTime, y.t.get(2).scheduledTime]);
+  });
+
+  it("respiration après une tâche flexible que le rangement ne touche pas, comme le re-tassage", async () => {
+    const { deps, t } = base([
+      { id: 1, source: "relance_prospect", scheduledDate: DEMAIN, scheduledTime: "09:00", scheduledEndTime: "09:30" },
+      { id: 2, taskEnergyType: "social", scheduledDate: DEMAIN, scheduledTime: "15:00" },
+    ]);
+    deps.prefs = async () => ({ debut: 540, fin: 1080, dejeunerDebut: 720, dejeunerFin: 780, dejeuner: true, respiration: 10 });
+    await rangerLeMatin("u", MATIN, deps);
+    expect(t.get(2).scheduledTime).toBe("09:40");
+  });
+
   const occ = (id: number) => ({ id, source: "plan_rebours", scheduledDate: DEMAIN, scheduledTime: null, actionData: { planId: 1, noeud: "engagement", cle: `engagement|${DEMAIN}` } });
 
   it("profil jamais demandé : pas de moments, mais l'équilibre tourne", async () => {

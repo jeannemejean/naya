@@ -107,15 +107,19 @@ export async function rangerLeMatin(userId: string, maintenant: Date, deps: Deps
       const duJour = taches.filter((t) => t.scheduledDate === jour && !t.archivedAt);
       const rangeables = duJour.filter((t) => estRangeable(t, aujourdhui, jour === aujourdhui ? plancher : 0));
       const ids = new Set(rangeables.map((t) => t.id));
+      // Le re-tassage ajoute la respiration après toute tâche flexible non faite qu'il place : on la
+      // réserve aussi, sinon le rangement colle à elle et le re-tassage décale chaque matin.
       const occupees = duJour.filter((t) => !ids.has(t.id)).flatMap((t) => {
         const s = enMin(t.scheduledTime);
         if (s == null) return [];
-        return [{ start: s, end: enMin(t.scheduledEndTime) ?? s + (t.estimatedDuration || 30) }];
+        const fin = enMin(t.scheduledEndTime) ?? s + (t.estimatedDuration || 30);
+        const flexible = !t.completed && t.schedulingMode !== "fixed";
+        return [{ start: s, end: fin + (flexible ? p.respiration : 0) }];
       });
       occupees.push(...await deps.agenda(userId, jour).catch(() => []));
       const rangs = rangeables
         .map((t) => ({ t, priority: t.priority, scheduledDate: t.scheduledDate, critique: t.critique === true, contrainte: contrainteDe(t, { aujourdhui }) }))
-        .sort(comparerRang);
+        .sort((a, b) => comparerRang(a, b) || a.t.id - b.t.id); // stable d'un matin à l'autre
       const aRanger: ARanger[] = rangs.map(({ t }, i) => ({
         id: t.id, duree: t.estimatedDuration || 30, nature: natureDe(t), critique: t.critique === true,
         groupe: t.workflowGroup ?? null, rang: i, debutActuel: enMin(t.scheduledTime),
