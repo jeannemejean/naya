@@ -13,7 +13,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { grouperParObjectif, objectifPeutRecevoirEtapes } from "@/pages/aujourdhui/fil-logique";
 import { BoutonProposerEtapes, PropositionsFil, usePropositionsFil } from "@/pages/aujourdhui/PropositionEtapes";
 import { FrisePlan } from "@/pages/aujourdhui/FrisePlan";
-import type { FriseVue } from "@/pages/aujourdhui/frise-logique";
+import { phaseAConfirmer, type FriseVue } from "@/pages/aujourdhui/frise-logique";
 
 type PlanLu = { plan: { id: number; provisoire: boolean; echeance: string; echeanceSuggeree?: string | null }; frise: FriseVue; jalons: { phase: number; milestoneId: number; status: string | null }[] };
 
@@ -38,7 +38,34 @@ function PlanOuEtapes({ objectifId, repli }: { objectifId: number; repli: React.
       ) : null}
       <FrisePlan frise={data.frise} mode="lecture" provisoire={data.plan.provisoire} jalons={data.jalons}
         aujourdhui={new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Paris" })} />
+      <ConfirmerPhase objectifId={objectifId} jalons={data.jalons} />
     </>
+  );
+}
+
+/** Terminer à la main la phase en cours (sinon : seule, le matin, quand toutes ses étapes sont cochées). */
+function ConfirmerPhase({ objectifId, jalons }: { objectifId: number; jalons: PlanLu["jalons"] }) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const enCours = phaseAConfirmer(jalons);
+  const confirmer = useMutation({
+    mutationFn: (id: number) => apiRequest("POST", `/api/milestones/${id}/confirm`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/fil/objectifs/${objectifId}/plan`] });
+      queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0] ?? "").includes("/milestones") || String(q.queryKey[0] ?? "").includes("/goals") });
+      queryClient.invalidateQueries({ queryKey: ["/api/tasks/range"] });
+      toast({ title: t("plan.confirmerPhase.fait") });
+    },
+    onError: () => toast({ title: t("plan.confirmerPhase.erreur"), variant: "destructive" }),
+  });
+  if (!enCours) return null;
+  return (
+    <div className="mt-3 flex justify-end">
+      <Button size="sm" variant="outline" disabled={confirmer.isPending} onClick={() => confirmer.mutate(enCours.milestoneId)}>
+        <Check className="mr-1 h-4 w-4" />{t("plan.confirmerPhase.bouton", { phase: enCours.phase })}
+      </Button>
+    </div>
   );
 }
 

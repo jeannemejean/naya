@@ -37,3 +37,24 @@ describe("dateCourte", () => {
     expect(dateCourte("pas une date", "fr")).toBe("pas une date");
   });
 });
+
+import { phaseAConfirmer } from "./frise-logique";
+import fr from "@/locales/fr";
+import en from "@/locales/en";
+
+describe("phaseAConfirmer (3 déc. 2026)", () => {
+  it("la première phase active ou débloquée, par numéro", () => {
+    expect(phaseAConfirmer([
+      { phase: 2, milestoneId: 23, status: "locked" }, { phase: 1, milestoneId: 22, status: "active" },
+    ])).toEqual({ phase: 1, milestoneId: 22 });
+    expect(phaseAConfirmer([{ phase: 1, milestoneId: 22, status: "completed" }, { phase: 2, milestoneId: 23, status: "unlocked" }]))
+      .toEqual({ phase: 2, milestoneId: 23 });
+  });
+  it("tout fait, ou rien de lisible : null", () => {
+    expect(phaseAConfirmer([{ phase: 1, milestoneId: 22, status: "completed" }])).toBeNull();
+    expect(phaseAConfirmer(undefined)).toBeNull();
+  });
+  it("fr et en ont les clés du bouton", () => {
+    for (const l of [fr, en] as any[]) expect(Object.keys(l.plan.confirmerPhase).sort()).toEqual(["bouton", "erreur", "fait"]);
+  });
+});

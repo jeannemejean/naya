@@ -54,3 +54,12 @@ export function dateCourte(jour: string, langue: string): string {
   if (Number.isNaN(d.getTime())) return jour;
   return new Intl.DateTimeFormat(langue, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(d);
 }
+
+/** La phase en cours d'un plan validé (à confirmer à la main), ou null. PURE. */
+export function phaseAConfirmer(
+  jalons: { phase: number; milestoneId?: number; status: string | null }[] | undefined,
+): { phase: number; milestoneId: number } | null {
+  const j = [...(jalons ?? [])].sort((a, b) => a.phase - b.phase)
+    .find((x) => (x.status === "active" || x.status === "unlocked") && typeof x.milestoneId === "number");
+  return j ? { phase: j.phase, milestoneId: j.milestoneId! } : null;
+}

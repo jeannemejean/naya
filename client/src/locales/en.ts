@@ -4186,6 +4186,7 @@ const en = {
   chiffres: { nom: "Numbers", onglets: { chiffres: "Numbers", mesure: "Measurement" } },
  },
  plan: {
+  confirmerPhase: { bouton: "Phase {{phase}} is done", fait: "Phase completed: the next one is open.", erreur: "I couldn't complete the phase. Try again." },
   repousser: {
    texte: "The delay can no longer be caught up by {{date}}. Push the deadline back to {{suggeree}}?",
    repousser: "Push back",

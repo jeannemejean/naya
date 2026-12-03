@@ -4190,6 +4190,7 @@ const fr = {
   chiffres: { nom: "Chiffres", onglets: { chiffres: "Chiffres", mesure: "Mesure" } },
  },
  plan: {
+  confirmerPhase: { bouton: "La phase {{phase}} est faite", fait: "Phase terminée : la suivante est ouverte.", erreur: "Je n'ai pas pu terminer la phase. Réessaie." },
   repousser: {
    texte: "Le retard ne tient plus d'ici le {{date}}. Repousser l'échéance au {{suggeree}} ?",
    repousser: "Repousser",
