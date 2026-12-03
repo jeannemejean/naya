@@ -95,6 +95,25 @@ describe("preparerPlan", () => {
     expect(p.ajouts[2].cadence).toBeNull();
   });
 
+  it("un module inconnu est ignoré, le levier est gardé (3 déc. 2026 : contacts chauds écartés)", async () => {
+    const depart = JSON.stringify({ pointDeDepart: {}, ajouts: [
+      { id: "suivi-adidas", nom: "Suivi Adidas", cadence: { min: 1, max: 1, par: "deux_semaines", unite: "relance" }, dependDe: [], declenche: [], critique: true, module: "suivi-contacts" },
+      { id: "tournage", nom: "Tournage", cadence: null, dependDe: [], declenche: [], critique: false, module: "rituels" },
+    ] });
+    const p = await preparerPlan(objectif, MAINTENANT, deps({ depart }));
+    if ("erreur" in p) throw new Error(p.erreur);
+    expect(p.ajouts.map((a) => a.id)).toEqual(["suivi-adidas", "tournage"]);
+    expect(p.ajouts[0].module).toBeUndefined();
+    expect(p.ajouts[1].module).toBe("rituels");
+  });
+
+  it("la consigne nomme les modules possibles", async () => {
+    const d = deps();
+    await preparerPlan(objectif, MAINTENANT, d);
+    const consigne = (d.demanderJSON as any).mock.calls.at(-1)[0].consigne as string;
+    expect(consigne).toMatch(/"module"\?: prospection \| envois \| campagnes \| rituels \| ao/);
+  });
+
   it("la consigne du point de départ précise les valeurs de « par » et la forme de « declenche »", async () => {
     const d = deps();
     await preparerPlan(objectif, MAINTENANT, d);

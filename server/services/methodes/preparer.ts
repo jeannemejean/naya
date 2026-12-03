@@ -19,7 +19,7 @@ import { choisirMethode, depsChoix, type DepsChoix } from "./choisir";
 import { adapterAuPointDeDepart } from "./adapter";
 import { appliquerReglages, construireFrise, echeanceProposee, type Frise, type Reglage } from "./frise";
 import { validerMethode } from "./valider";
-import { CONDITIONS, FAMILLES, schemaLevier, schemaMethode, type Famille, type Levier, type Methode, type PointDeDepart } from "./types";
+import { CONDITIONS, FAMILLES, MODULES, schemaLevier, schemaMethode, type Famille, type Levier, type Methode, type PointDeDepart } from "./types";
 
 export interface ObjectifAPlanifier {
   userId: string; projectId: number; objectifId: number;
@@ -127,6 +127,7 @@ function normaliserAjout(a: unknown): Record<string, unknown> {
   } else x.cadence = null;
   x.declenche = (Array.isArray(x.declenche) ? x.declenche : []).flatMap((d: any) =>
     typeof d === "string" && d ? [{ cible: d }] : d && typeof d === "object" && typeof d.cible === "string" ? [d] : []);
+  if (x.module !== undefined && !(MODULES as readonly unknown[]).includes(x.module)) delete x.module;
   return { dependDe: [], critique: false, ...x, sources: [] };
 }
 
@@ -147,7 +148,7 @@ async function lireDepart(o: ObjectifAPlanifier, m: Methode, deps: DepsPreparer)
     "levier de la méthode le remplace. N'invente rien que le contexte ne montre pas.",
     'Réponds UNIQUEMENT par un objet JSON : { "pointDeDepart": {…}, "ajouts": [{ "id", "nom", "cadence": { "min": n, "max": n,',
     '"par": jour | semaine | deux_semaines | mois, "unite": ce qui est compté (ex. "réel") } ou null, "dependDe": [ids],',
-    '"declenche": [{ "cible": id, "delaisJours": [n] }], "critique": bool, "module"? }] }',
+    '"declenche": [{ "cible": id, "delaisJours": [n] }], "critique": bool, "module"?: prospection | envois | campagnes | rituels | ao }] }',
   ].join("\n");
   try {
     const sortie = SortieDepart.safeParse(jsonDe(await deps.demanderJSON({ userId: o.userId, projectId: o.projectId, consigne })));
