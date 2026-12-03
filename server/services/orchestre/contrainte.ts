@@ -68,13 +68,15 @@ export function estPerimee(t: TacheContrainte, aujourdhui: string): boolean {
   return !!souple && souple < moinsJours(aujourdhui, PEREMPTION_JOURS);
 }
 
-export interface Rangeable { contrainte: Contrainte; priority?: number | null; scheduledDate?: string | null }
+export interface Rangeable { contrainte: Contrainte; priority?: number | null; scheduledDate?: string | null; critique?: boolean | null }
 
 /**
- * Ordre de qui garde sa place : l'échéance la plus proche d'abord (dure avant souple à date
+ * Ordre de qui garde sa place : le critique d'abord, puis l'échéance la plus proche d'abord (dure avant souple à date
  * égale), puis la priorité (1 avant 3), puis la tâche planifiée depuis le plus longtemps.
  */
 export function comparerRang(a: Rangeable, b: Rangeable): number {
+  // Lot d : une tâche critique n'est jamais poussée pour faire de la place.
+  if (!!a.critique !== !!b.critique) return a.critique ? -1 : 1;
   const ea = a.contrainte.echeance ?? "9999-12-31";
   const eb = b.contrainte.echeance ?? "9999-12-31";
   if (ea !== eb) return ea < eb ? -1 : 1;

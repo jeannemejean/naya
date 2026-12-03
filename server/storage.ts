@@ -4919,7 +4919,7 @@ export class DatabaseStorage implements IStorage {
       const rangs = dayTasks
         .map((x) => {
           const t = parId.get(x.id)!;
-          return { id: x.id, priority: t.priority, scheduledDate: t.scheduledDate,
+          return { id: x.id, priority: t.priority, scheduledDate: t.scheduledDate, critique: (t as any).critique === true,
             contrainte: contrainteDe(t, { aujourdhui: parisToday, jourPost: t.contentId != null ? jourParPost.get(t.contentId) : null }) };
         })
         .sort(comparerRang);

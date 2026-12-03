@@ -66,6 +66,17 @@ describe("comparerRang (qui garde sa place)", () => {
   });
 });
 
+describe("comparerRang / critique (lot d)", () => {
+  const r = (echeance: string | null, priority: number, critique: boolean) =>
+    ({ contrainte: { echeance, durete: echeance ? "souple" as const : null }, priority, scheduledDate: "2026-11-19", critique });
+  it("une critique sans échéance passe devant une non-critique à échéance proche et de meilleure priorité", () => {
+    expect([r("2026-11-20", 1, false), r(null, 2, true)].sort(comparerRang)[0].critique).toBe(true);
+  });
+  it("entre deux critiques, l'échéance la plus proche d'abord", () => {
+    expect([r("2026-11-25", 2, true), r("2026-11-21", 2, true)].sort(comparerRang)[0].contrainte.echeance).toBe("2026-11-21");
+  });
+});
+
 describe("aRamener (une tâche partie après son échéance revient)", () => {
   it("après son échéance (souple ou dure hors contenu) : revient aujourd'hui", () => {
     expect(aRamener({ scheduledDate: "2026-12-04", dueDate: due("2026-11-21") }, AUJ)).toBe(AUJ);
