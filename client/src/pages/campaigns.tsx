@@ -10,6 +10,7 @@ import Sidebar from "@/components/sidebar";
 import OngletsEspace from "@/components/navigation/OngletsEspace";
 import GeneratingOverlay from "@/components/GeneratingOverlay";
 import RepenserCampagneDialog from "@/components/repenser-campagne-dialog";
+import BudgetProduction from "@/components/campagnes/BudgetProduction";
 import { campagneRepensable } from "@/lib/repenser-campagne";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -1170,6 +1171,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  </div>
  )}
  </header>
+ <BudgetProduction />
 
  <main className="flex-1 overflow-hidden flex">
  {/* Left Panel — Campaign List */}

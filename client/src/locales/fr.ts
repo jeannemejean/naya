@@ -3763,6 +3763,14 @@ const fr = {
  },
 
  campagnesBudget: {
+  reglage: {
+   titre: "Budget de production",
+   intro: "Combien de contenus nouveaux tu peux produire par semaine, par projet. Naya écrit tes campagnes dans cette limite et décline chaque contenu sur tes réseaux.",
+   aucun: "Pas de budget",
+   habituel: "par semaine en temps normal",
+   max: "pendant un lancement",
+   erreur: "Ça n'est pas passé. Réessaie.",
+  },
   bascule: {
    titre: "Ton budget de production",
    texte: "J'ai {{n}} posts prévus d'ici le {{date}} : plus que ce que tu peux produire. Je les retire et je garde leurs sujets dans le fil de tes campagnes ?",

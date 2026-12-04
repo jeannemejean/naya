@@ -3759,6 +3759,14 @@ const en = {
  },
 
  campagnesBudget: {
+  reglage: {
+   titre: "Production budget",
+   intro: "How many new pieces of content you can produce each week, per project. Naya writes your campaigns within this limit and adapts each piece across your networks.",
+   aucun: "No budget",
+   habituel: "per week normally",
+   max: "during a launch",
+   erreur: "That didn't go through. Try again.",
+  },
   bascule: {
    titre: "Your production budget",
    texte: "I have {{n}} posts planned until {{date}}: more than you can produce. Shall I remove them and keep their topics in your campaigns' thread?",

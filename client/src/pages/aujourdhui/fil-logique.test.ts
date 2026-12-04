@@ -414,3 +414,11 @@ describe("carte de bascule (budget de production)", async () => {
     }
   });
 });
+
+describe("réglage du budget de production", () => {
+  it("les textes existent en français et en anglais", () => {
+    for (const l of [fr, en] as any[]) {
+      for (const k of ["titre", "intro", "aucun", "habituel", "max", "erreur"]) expect(typeof l.campagnesBudget.reglage[k]).toBe("string");
+    }
+  });
+});
