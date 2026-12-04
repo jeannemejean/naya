@@ -10461,6 +10461,8 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
   // n'est créé : ni nouvelle campagne, ni prospection.
   const depsRepenser: RepenserDeps = {
     plafondParSemaine: (userId, projectId) => plafondDeLaMarque(userId, projectId),
+    ecrireDansLeBudget: async (userId, projectId) =>
+      (await import("./services/campagne/budget/ecrire-semaine-deps")).ecrireDansLeBudget(userId, projectId),
     getCampaign: (id, userId) => storage.getCampaign(id, userId) as any,
     lireContenus: lecturesRepenser.lireContenus,
     lireTaches: lecturesRepenser.lireTaches,
@@ -10843,23 +10845,39 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       const endDate = campaignAddDays(startDate, campaignDays);
       const endDateStr = campaignDateToStr(endDate);
 
-      // Les posts d'abord, avec leurs tâches de production (elles ont une échéance), puis
-      // les autres tâches du plan, qui se rangent autour.
-      const { crees: contentCreated, tachesProduction } = await placerPostsCampagne(storage, {
-        userId, campaign, debut: startDate, fin: endDate, plafondParSemaine: await plafondDeLaMarque(userId, campaign.projectId),
-      });
-      const { creees: autresTaches } = await placerTachesCampagne(storage, {
-        userId, campaign, debut: startDate, fin: endDate,
-      });
-      const tasksCreated = tachesProduction + autresTaches;
+      const budgetCampagnes = await import("./services/campagne/budget/ecrire-semaine-deps");
+      let contentCreated: number;
+      let tasksCreated: number;
+      let updated: any;
+      if (await budgetCampagnes.budgetSiActif(userId, campaign.projectId)) {
+        // Budget de production (spec 2026-12-04) : rien n'est créé d'avance. La campagne est
+        // activée, puis la semaine en cours (et la suivante à partir du jeudi) est écrite.
+        const { creees: autresTaches } = await placerTachesCampagne(storage, { userId, campaign, debut: startDate, fin: endDate });
+        updated = await storage.updateCampaign(id, userId, {
+          tasksGenerated: true, status: 'active', startDate: campaignDateToStr(startDate), endDate: endDateStr,
+        });
+        const ecrit = await budgetCampagnes.ecrireDansLeBudget(userId, campaign.projectId);
+        contentCreated = (ecrit?.sources ?? 0) + (ecrit?.declinaisons ?? 0);
+        tasksCreated = autresTaches;
+      } else {
+        // Les posts d'abord, avec leurs tâches de production (elles ont une échéance), puis
+        // les autres tâches du plan, qui se rangent autour.
+        const { crees, tachesProduction } = await placerPostsCampagne(storage, {
+          userId, campaign, debut: startDate, fin: endDate, plafondParSemaine: await plafondDeLaMarque(userId, campaign.projectId),
+        });
+        const { creees: autresTaches } = await placerTachesCampagne(storage, {
+          userId, campaign, debut: startDate, fin: endDate,
+        });
+        contentCreated = crees;
+        tasksCreated = tachesProduction + autresTaches;
 
-
-      const updated = await storage.updateCampaign(id, userId, {
-        tasksGenerated: true,
-        status: 'active',
-        startDate: campaignDateToStr(startDate),
-        endDate: endDateStr,
-      });
+        updated = await storage.updateCampaign(id, userId, {
+          tasksGenerated: true,
+          status: 'active',
+          startDate: campaignDateToStr(startDate),
+          endDate: endDateStr,
+        });
+      }
 
       // Toujours éliminer les chevauchements générés par la campagne
       await storage.fixOverlappingTasks(userId, campaignDateToStr(startDate)).catch(() => {});
@@ -10904,11 +10922,22 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
 
       const rawStart = campaign.startDate || new Date().toISOString().slice(0, 10);
       const startDate = new Date(rawStart + 'T00:00:00');
-      const { crees: contentCreated, tachesProduction } = await placerPostsCampagne(storage, {
-        userId, campaign, debut: startDate,
-        fin: campaign.endDate ? new Date(campaign.endDate + 'T00:00:00') : campaignAddDays(startDate, 365),
-        plafondParSemaine: await plafondDeLaMarque(userId, campaign.projectId),
-      });
+      const budgetCampagnes = await import("./services/campagne/budget/ecrire-semaine-deps");
+      let contentCreated: number;
+      let tachesProduction: number;
+      if (await budgetCampagnes.budgetSiActif(userId, campaign.projectId)) {
+        // Budget de production : les pièces redeviennent des sujets, la semaine est réécrite.
+        await budgetCampagnes.dematerialiserPlan(id);
+        const ecrit = await budgetCampagnes.ecrireDansLeBudget(userId, campaign.projectId);
+        contentCreated = (ecrit?.sources ?? 0) + (ecrit?.declinaisons ?? 0);
+        tachesProduction = 0;
+      } else {
+        ({ crees: contentCreated, tachesProduction } = await placerPostsCampagne(storage, {
+          userId, campaign, debut: startDate,
+          fin: campaign.endDate ? new Date(campaign.endDate + 'T00:00:00') : campaignAddDays(startDate, 365),
+          plafondParSemaine: await plafondDeLaMarque(userId, campaign.projectId),
+        }));
+      }
       await storage.fixOverlappingTasks(userId, campaignDateToStr(new Date())).catch(() => {});
 
       res.json({ deleted, contentCreated, tasksCreated: tachesProduction });

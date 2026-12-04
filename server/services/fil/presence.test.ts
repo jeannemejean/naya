@@ -169,6 +169,22 @@ describe("proposerPostsPresence", () => {
     });
   });
 
+  describe("budget de production (spec 2026-12-04)", () => {
+    it("plus aucune place cette semaine : rien n'est proposé", async () => {
+      const deps = fabrique({ placesSemaine: vi.fn(async () => 0) });
+      expect(await proposerPostsPresence("u", MAINTENANT, deps)).toEqual({ crees: 0 });
+      expect(deps.ia).not.toHaveBeenCalled();
+    });
+    it("une place : au plus un post", async () => {
+      const deps = fabrique({ placesSemaine: vi.fn(async () => 1) });
+      expect(await proposerPostsPresence("u", MAINTENANT, deps)).toEqual({ crees: 1 });
+    });
+    it("pas de budget (null) : inchangé", async () => {
+      const deps = fabrique({ placesSemaine: vi.fn(async () => null) });
+      expect(await proposerPostsPresence("u", MAINTENANT, deps)).toEqual({ crees: 2 });
+    });
+  });
+
   it("crée 1 à 3 posts origine presence, sans campagne, consigne posée, sur les prochains jours travaillés, puis place l'atelier", async () => {
     const deps = fabrique();
     const r = await proposerPostsPresence("u", MAINTENANT, deps);

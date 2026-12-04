@@ -159,6 +159,8 @@ export interface RepenserDeps {
   delaiGenerationMs?: number;
   /** Rythme retenu pour la marque (posts par semaine), qui plafonne le nouveau plan. */
   plafondParSemaine?: (userId: string, projectId: number | null) => Promise<number | null>;
+  /** Budget de production (spec 2026-12-04) : écrit la semaine au lieu de placer tout le plan ; null hors budget. */
+  ecrireDansLeBudget?: (userId: string, projectId: number | null) => Promise<{ sources: number; declinaisons: number } | null>;
 }
 
 // ─── Pur ─────────────────────────────────────────────────────────────────────
@@ -389,14 +391,18 @@ async function executer(
   try {
     // Les posts d'abord, avec leurs tâches de production (elles ont une échéance), puis
     // les autres tâches du plan, qui se rangent autour.
-    let tachesProduction: number;
-    const plafondParSemaine = deps.plafondParSemaine
+    let tachesProduction = 0;
+    const ecrit = deps.ecrireDansLeBudget
+      ? await deps.ecrireDansLeBudget(userId, (campagneRepensee as any).projectId ?? null)
+      : null;
+    const plafondParSemaine = ecrit ? null : deps.plafondParSemaine
       ? await deps.plafondParSemaine(userId, (campagneRepensee as any).projectId ?? null).catch((e: any) => {
         console.error("[repenser] rythme de la marque non lu :", e?.message ?? e);
         return null;
       })
       : null;
-    ({ crees: postsCrees, tachesProduction } = await placerPostsCampagne(deps.placement, {
+    if (ecrit) postsCrees = ecrit.sources + ecrit.declinaisons;
+    else ({ crees: postsCrees, tachesProduction } = await placerPostsCampagne(deps.placement, {
       userId, campaign: campagneRepensee, debut, fin, bornerA: fin, aujourdhui: deps.aujourdhuiParis(), plafondParSemaine,
     }));
     const { creees: autres } = await placerTachesCampagne(deps.placement, {

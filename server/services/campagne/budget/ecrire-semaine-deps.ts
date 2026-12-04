@@ -4,8 +4,9 @@ import { campaigns, content, plansObjectif, projectGoals, projects } from "@shar
 import { db } from "../../../db";
 import { storage } from "../../../storage";
 import { placerPostsCampagne } from "../placement";
-import { budgetValide } from "./budget";
-import { campagnesPrioritaires, type CampagneSemaine, type DepsSemaine } from "./ecrire-semaine";
+import { budgetValide, lundiDe } from "./budget";
+import { parisTodayString } from "../../../utils/timezone";
+import { campagnesPrioritaires, ecrireSemainesCourantes, placesRestantes, type CampagneSemaine, type DepsSemaine } from "./ecrire-semaine";
 import type { PiecePlan } from "./pieces";
 
 const JOUR = 86400000;
@@ -56,3 +57,38 @@ export const depsSemaine: DepsSemaine = {
   },
 };
 
+
+/** Le budget du projet si l'utilisatrice est sous drapeau et qu'il est réglé ; sinon null (ancien comportement). */
+export async function budgetSiActif(userId: string, projectId: number | null | undefined): Promise<import("./budget").Budget | null> {
+  if (projectId == null) return null;
+  const { budgetProductionActifPour } = await import("../../fil/interrupteur");
+  if (!budgetProductionActifPour(userId)) return null;
+  const [p] = await db.select({ budget: projects.budgetProduction }).from(projects)
+    .where(and(eq(projects.id, projectId), eq(projects.userId, userId))).limit(1);
+  return budgetValide(p?.budget) ? p!.budget : null;
+}
+
+/** Sous budget : écrit la semaine en cours (et la suivante à partir du jeudi) ; null sinon. */
+export async function ecrireDansLeBudget(
+  userId: string, projectId: number | null | undefined, aujourdhui = parisTodayString(new Date()),
+): Promise<{ sources: number; declinaisons: number } | null> {
+  if (!(await budgetSiActif(userId, projectId))) return null;
+  return ecrireSemainesCourantes(userId, aujourdhui, depsSemaine);
+}
+
+/** Sous budget : places de sources restantes cette semaine pour le projet ; null sinon. */
+export async function placesDeLaSemaine(userId: string, projectId: number | null, aujourdhui: string): Promise<number | null> {
+  const budget = await budgetSiActif(userId, projectId);
+  if (!budget || projectId == null) return null;
+  const lundi = lundiDe(aujourdhui);
+  return placesRestantes(budget, await depsSemaine.campagnesActives(userId, projectId), await depsSemaine.postsDeLaSemaine(userId, projectId, lundi), lundi);
+}
+
+/** Toutes les pièces du plan redeviennent des sujets (après régénération). */
+export async function dematerialiserPlan(campaignId: number): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [c] = await tx.select({ plan: campaigns.contentPlan }).from(campaigns).where(eq(campaigns.id, campaignId)).for("update");
+    const plan = (Array.isArray(c?.plan) ? (c!.plan as any[]) : []).map(({ materialisee: _m, ...p }) => p);
+    await tx.update(campaigns).set({ contentPlan: plan } as any).where(eq(campaigns.id, campaignId));
+  });
+}

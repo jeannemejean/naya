@@ -101,6 +101,25 @@ function fabrique(over: Partial<RepenserDeps> & { campaign?: any; fraiche?: any 
   return { deps, ops, journal, placement };
 }
 
+describe("repenser sous budget de production", () => {
+  it("la semaine est écrite par le budget, aucun post placé d'avance ; les autres tâches restent placées", async () => {
+    const ecrire = vi.fn(async () => ({ sources: 1, declinaisons: 2 }));
+    const { deps, placement } = fabrique({ ecrireDansLeBudget: ecrire });
+    const r = await repenserCampagne(deps, "u1", 7);
+    expect(placement.createContent).not.toHaveBeenCalled();
+    expect(ecrire).toHaveBeenCalledWith("u1", expect.anything());
+    expect(r.postsCrees).toBe(3);
+    expect(r.tachesCreees).toBeGreaterThan(0);
+  });
+
+  it("hors budget (null) : comportement historique", async () => {
+    const { deps, placement } = fabrique({ ecrireDansLeBudget: vi.fn(async () => null) });
+    const r = await repenserCampagne(deps, "u1", 7);
+    expect(r.postsCrees).toBe(2);
+    expect(placement.createContent).toHaveBeenCalled();
+  });
+});
+
 describe("apercuRepenser", () => {
   it("compte publiés (ou en cours) / non publiés, faites / non faites", async () => {
     const { deps } = fabrique();

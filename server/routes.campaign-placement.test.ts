@@ -52,6 +52,11 @@ vi.mock("./services/claude", async (orig) => ({ ...(await orig<any>()), callClau
 const gardeJalons = vi.hoisted(() => ({ marquerTachesDesJalonsVerrouilles: vi.fn(async () => 0) }));
 vi.mock("./services/jalons-verrouilles", () => gardeJalons);
 
+const budgetMock = vi.hoisted(() => ({
+  budgetSiActif: vi.fn(async () => null as any),
+  ecrireDansLeBudget: vi.fn(async () => null as any), dematerialiserPlan: vi.fn(async () => {}),
+}));
+vi.mock("./services/campagne/budget/ecrire-semaine-deps", () => budgetMock);
 const { registerRoutes } = await import("./routes");
 const { lundiDe } = await import("@shared/atelier");
 
@@ -137,6 +142,32 @@ const call = (path: string, body: any = {}) => fetch(`http://127.0.0.1:${port}/a
 });
 
 describe("placement de campagne : caractérisation des routes", () => {
+  it("launch sous budget : la semaine est écrite, le plan n'est pas placé d'avance", async () => {
+    storageMock.getCampaign.mockResolvedValue(campagne());
+    budgetMock.budgetSiActif.mockResolvedValueOnce({ habituel: 1, max: 2 });
+    budgetMock.ecrireDansLeBudget.mockResolvedValueOnce({ sources: 1, declinaisons: 2 });
+    const res = await call("launch", { startDate: "2026-10-12" });
+    const json: any = await res.json();
+    expect(res.status).toBe(200);
+    expect(json.contentCreated).toBe(3);
+    expect(storageMock.createContent).not.toHaveBeenCalled();
+    expect(budgetMock.ecrireDansLeBudget).toHaveBeenCalledWith("user-1", 9);
+    // La campagne est active AVANT l'écriture (l'écriture ne lit que les campagnes actives).
+    expect(storageMock.updateCampaign.mock.invocationCallOrder[0]).toBeLessThan(budgetMock.ecrireDansLeBudget.mock.invocationCallOrder[0]);
+  });
+
+  it("regenerate-content sous budget : plan redevenu sujets, semaine réécrite", async () => {
+    storageMock.getCampaign.mockResolvedValue(campagne({ status: "active" }));
+    budgetMock.budgetSiActif.mockResolvedValueOnce({ habituel: 1, max: 2 });
+    budgetMock.ecrireDansLeBudget.mockResolvedValueOnce({ sources: 1, declinaisons: 1 });
+    const res = await call("regenerate-content", {});
+    const json: any = await res.json();
+    expect(res.status).toBe(200);
+    expect(json.contentCreated).toBe(2);
+    expect(storageMock.createContent).not.toHaveBeenCalled();
+    expect(budgetMock.dematerialiserPlan).toHaveBeenCalledWith(3);
+  });
+
   it("launch : tâches et posts placés, campagne activée", async () => {
     storageMock.getCampaign.mockResolvedValue(campagne());
     const res = await call("launch", { startDate: "2026-10-12" });

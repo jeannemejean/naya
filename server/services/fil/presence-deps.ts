@@ -38,6 +38,8 @@ export const depsPresence: DepsPresence = {
   },
   // Import paresseux : rythme.ts importe presence.ts (postsParSemaine).
   rythme: async (userId, projectId) => (await import("../campagne/rythme")).plafondDeLaMarque(userId, projectId),
+  placesSemaine: async (userId, projectId, aujourdhui) =>
+    (await import("../campagne/budget/ecrire-semaine-deps")).placesDeLaSemaine(userId, projectId, aujourdhui),
   async postsExternes(userId, projectId, debut, fin) {
     const { postsMetricoolDuProjet } = await import("../metricool/releve");
     return (await postsMetricoolDuProjet(userId, projectId, debut, fin)).map((p) => ({

@@ -155,6 +155,8 @@ export interface DepsPresence {
   projetVisibilite(userId: string): Promise<number | null>;
   /** Rythme retenu pour la marque (posts par semaine, campagne/rythme.ts), prioritaire sur l'ADN. */
   rythme?(userId: string, projectId: number | null): Promise<number | null>;
+  /** Budget de production (spec 2026-12-04) : sources encore possibles cette semaine ; null sans budget. */
+  placesSemaine?(userId: string, projectId: number | null, aujourdhui: string): Promise<number | null>;
   /** Comptes sociaux actifs dans le périmètre du projet (ceux de l'utilisatrice si null). */
   comptesActifs(userId: string, projectId: number | null): Promise<CompteActif[]>;
   /**
@@ -250,6 +252,9 @@ async function proposerSeul(userId: string, maintenant: Date, deps: DepsPresence
   const rythme = deps.rythme ? await deps.rythme(userId, projectId).catch(() => null) : null;
   // Rythme à zéro : la marque publie déjà hors de Naya, il n'y a aucun trou à combler.
   if (rythme === 0) return { crees: 0 };
+  // Budget de production : la présence ne prend que les places restées libres cette semaine.
+  const places = deps.placesSemaine ? await deps.placesSemaine(userId, projectId, aujourdhui).catch(() => null) : null;
+  if (places === 0) return { crees: 0 };
   const n = rythme != null && rythme > 0
     ? Math.min(SEUIL_MAX, Math.max(SEUIL_MIN, Math.ceil(7 / rythme)))
     : seuilPresenceJours(adn?.contentBandwidth ?? null, adn?.platformPriority ?? null);
@@ -268,7 +273,7 @@ async function proposerSeul(userId: string, maintenant: Date, deps: DepsPresence
   if (!etat.aProposer || !etat.plateforme) return { crees: 0 };
 
   const plateformes = Array.from(new Set(comptes.map((c) => c.platform)));
-  const nombre = Math.min(POSTS_MAX, Math.max(1, Math.round(7 / n)));
+  const nombre = Math.min(POSTS_MAX, Math.max(1, Math.round(7 / n)), places ?? POSTS_MAX);
   const recents = Array.from(new Set(posts.map((p) => (p.title ?? "").trim()).filter(Boolean))).slice(-15);
   const consigne = promptPresence({ plateforme: etat.plateforme, plateformes, n, joursDepuisDernier: etat.joursDepuisDernier, nombre, adn, recents });
 
@@ -280,6 +285,8 @@ async function proposerSeul(userId: string, maintenant: Date, deps: DepsPresence
     else remarque = `\n\nTa réponse précédente n'était pas un JSON valide de 1 à ${POSTS_MAX} posts. Recommence.`;
   }
   if (!propositions) return { crees: 0 };
+  // L'IA peut en rendre plus que demandé : jamais au-delà des places du budget.
+  if (places != null) propositions = propositions.slice(0, places);
 
   // Les prochains jours travaillés après aujourd'hui, un post par jour.
   const jours: string[] = [];

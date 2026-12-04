@@ -35,23 +35,43 @@ export function lundiAEcrire(aujourdhui: string): string | null {
   return iso >= 3 ? plus(lundiDe(aujourdhui), 7) : null;
 }
 
+/** Les campagnes en cours la semaine qui commence `lundi`. */
+export function campagnesDeLaSemaine<C extends { startDate: string; endDate: string | null }>(campagnes: C[], lundi: string): C[] {
+  return campagnes.filter((c) => semaineDeCampagne(c.startDate, lundi) >= 1 && (!c.endDate || c.endDate >= lundi));
+}
+
+/** PURE. Sources encore possibles cette semaine : le plafond (max pendant un lancement) moins les sources déjà prévues. */
+export function placesRestantes(
+  budget: Budget, campagnes: { startDate: string; endDate: string | null }[],
+  posts: { scheduledFor: Date | string | null; sourceId?: number | null; platform?: string | null }[], lundi: string,
+): number {
+  const enLancement = campagnesDeLaSemaine(campagnes, lundi).some((c) => [1, 2].includes(semaineDeCampagne(c.startDate, lundi)));
+  return Math.max(0, plafondDeLaSemaine(budget, { enLancement, essaiEnCours: false }) - sourcesDeLaSemaine(posts, lundi));
+}
+
+/** La semaine en cours (à partir de demain), et la suivante à partir du jeudi. */
+export async function ecrireSemainesCourantes(userId: string, aujourdhui: string, deps: DepsSemaine): Promise<{ sources: number; declinaisons: number }> {
+  const a = await ecrireSemaine(userId, lundiDe(aujourdhui), aujourdhui, deps);
+  const suivante = lundiAEcrire(aujourdhui);
+  if (!suivante) return a;
+  const b = await ecrireSemaine(userId, suivante, aujourdhui, deps);
+  return { sources: a.sources + b.sources, declinaisons: a.declinaisons + b.declinaisons };
+}
+
 export async function ecrireSemaine(
   userId: string, lundi: string, aujourdhui: string, deps: DepsSemaine,
 ): Promise<{ sources: number; declinaisons: number }> {
   const bilan = { sources: 0, declinaisons: 0 };
   const apartirDe = plus(aujourdhui, 1);
   for (const projet of await deps.projetsAvecBudget(userId)) {
-    const campagnes = (await deps.campagnesActives(userId, projet.id))
-      .filter((c) => semaineDeCampagne(c.startDate, lundi) >= 1 && (!c.endDate || c.endDate >= lundi));
+    const campagnes = campagnesDeLaSemaine(await deps.campagnesActives(userId, projet.id), lundi);
     if (campagnes.length === 0) continue;
-    const enLancement = campagnes.some((c) => [1, 2].includes(semaineDeCampagne(c.startDate, lundi)));
-    const plafond = plafondDeLaSemaine(projet.budget, { enLancement, essaiEnCours: false });
-    const deja = sourcesDeLaSemaine(await deps.postsDeLaSemaine(userId, projet.id, lundi), lundi);
+    const places = placesRestantes(projet.budget, campagnes, await deps.postsDeLaSemaine(userId, projet.id, lundi), lundi);
     const prioritaires = new Set((await deps.objectifPrioritaire(userId, projet.id)).campaignIds);
 
     const candidates: PieceCandidate[] = campagnes.flatMap((c) =>
       candidatesDeLaSemaine(c, lundi, prioritaires.has(c.id) ? "prioritaire" : "campagne"));
-    const choisies = choisirPieces(candidates, plafond - deja);
+    const choisies = choisirPieces(candidates, places);
 
     for (const c of campagnes) {
       const plan: PieceAPlacer[] = [];

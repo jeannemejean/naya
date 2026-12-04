@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { campagnesPrioritaires, ecrireSemaine, lundiAEcrire, type DepsSemaine } from "./ecrire-semaine";
+import { campagnesPrioritaires, ecrireSemaine, ecrireSemainesCourantes, lundiAEcrire, placesRestantes, type DepsSemaine } from "./ecrire-semaine";
 import type { PiecePlan } from "./pieces";
 
 const piece = (o: Partial<PiecePlan>): PiecePlan => ({
@@ -93,5 +93,25 @@ describe("campagnesPrioritaires", () => {
   });
   it("sans plan validé : aucune", () => {
     expect(campagnesPrioritaires(cs, false)).toEqual([]);
+  });
+});
+
+describe("placesRestantes", () => {
+  const c = (startDate: string) => ({ id: 1, projectId: 15, startDate, endDate: null, channels: null, contentPlan: [], phases: null });
+  it("plafond moins les sources déjà prévues, jamais négatif", () => {
+    const post = { scheduledFor: new Date("2026-12-08T09:00:00Z"), sourceId: null, platform: "instagram" };
+    expect(placesRestantes({ habituel: 1, max: 2 }, [c("2026-10-08")], [], "2026-12-07")).toBe(1);
+    expect(placesRestantes({ habituel: 1, max: 2 }, [c("2026-12-03")], [post], "2026-12-07")).toBe(1); // semaine 2 : lancement
+    expect(placesRestantes({ habituel: 1, max: 2 }, [c("2026-10-08")], [post, post], "2026-12-07")).toBe(0);
+  });
+});
+
+describe("ecrireSemainesCourantes", () => {
+  it("un mardi : la semaine courante seulement ; un jeudi : aussi la suivante", async () => {
+    const d = deps({ projetsAvecBudget: vi.fn(async () => []) });
+    await ecrireSemainesCourantes("u", "2026-12-08", d);
+    expect((d.projetsAvecBudget as any).mock.calls.length).toBe(1);
+    await ecrireSemainesCourantes("u", "2026-12-10", d);
+    expect((d.projetsAvecBudget as any).mock.calls.length).toBe(3);
   });
 });
