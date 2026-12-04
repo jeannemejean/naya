@@ -24,4 +24,10 @@ export const depsBascule: DepsBascule = {
   archiverTache: async (id) => { await storage.updateTask(id, { archivedAt: new Date() } as any); },
   journaliser: (lignes) => storage.ajouterReprises(lignes as any),
   ecrire: async (userId, projectId) => (await import("./ecrire-semaine-deps")).ecrireDansLeBudget(userId, projectId),
+  reajusterAteliers: async (userId, lundis) => {
+    const [{ reajusterAteliers }, { depsQuotidien }, { parisTodayString }] = await Promise.all([
+      import("../../atelier/reajuster"), import("../../atelier/deps"), import("../../../utils/timezone"),
+    ]);
+    await reajusterAteliers(depsQuotidien, userId, lundis, parisTodayString(new Date()));
+  },
 };

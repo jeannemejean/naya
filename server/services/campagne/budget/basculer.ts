@@ -6,6 +6,7 @@
  */
 import { estPublieOuEnCours } from "../../refus-post/pur";
 import { parisTodayString } from "../../../utils/timezone";
+import { lundiDe } from "./budget";
 import { outilAValider, type BilanExecution, type OutilPropose } from "../../agent/propositions";
 import { budgetProductionActifPour } from "../../fil/interrupteur";
 
@@ -41,6 +42,8 @@ export interface DepsBascule {
   archiverTache(taskId: number): Promise<void>;
   journaliser(lignes: Record<string, unknown>[]): Promise<void>;
   ecrire(userId: string, projectId: number): Promise<unknown>;
+  /** Les ateliers des semaines touchées suivent (atelier/reajuster.ts). */
+  reajusterAteliers(userId: string, lundis: string[]): Promise<void>;
 }
 
 export async function proposerBascule(userId: string, maintenant: Date, deps: DepsBascule): Promise<{ proposee: boolean }> {
@@ -78,6 +81,8 @@ export async function executerBascule(
     });
   }
   if (lignes.length) await deps.journaliser(lignes);
+  const lundis = Array.from(new Set(retirables.map((p) => lundiDe(parisTodayString(new Date(p.scheduledFor!)))))).sort();
+  if (lundis.length) await deps.reajusterAteliers(userId, lundis);
   const projets = Array.from(new Set(retirables.map((p) => p.projectId).filter((x): x is number => x != null)));
   if (projets.length) await deps.ecrire(userId, projets[0]);
   return { retires: retirables.length };

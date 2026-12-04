@@ -36,6 +36,7 @@ function deps(over: Partial<DepsBascule> = {}): DepsBascule {
     archiverTache: vi.fn(async () => {}),
     journaliser: vi.fn(async () => {}),
     ecrire: vi.fn(async () => ({ sources: 1, declinaisons: 1 })),
+    reajusterAteliers: vi.fn(async () => {}),
     ...over,
   };
 }
@@ -73,6 +74,9 @@ describe("executerBascule", () => {
       apres: { scheduledFor: null, archive: true, tachesArchivees: [50] },
     });
     expect(d.ecrire).toHaveBeenCalledWith("u", 15);
+    // Les ateliers des semaines touchées suivent (avant la réécriture).
+    expect(d.reajusterAteliers).toHaveBeenCalledWith("u", ["2026-12-07", "2026-12-14"]);
+    expect((d.reajusterAteliers as any).mock.invocationCallOrder[0]).toBeLessThan((d.ecrire as any).mock.invocationCallOrder[0]);
   });
   it("un post qui a reçu un média entre-temps n'est pas retiré", async () => {
     const d = deps({ postsAVenir: vi.fn(async () => [post({ id: 1, mediaUrl: "x" })]) });
