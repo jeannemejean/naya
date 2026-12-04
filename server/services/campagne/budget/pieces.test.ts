@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { canauxDeCampagne, candidatesDeLaSemaine, declinaisons, numeroSemainePiece, piecesInstagramDm, semaineDeCampagne, type PiecePlan } from "./pieces";
+
+const piece = (o: Partial<PiecePlan>): PiecePlan => ({
+  phase: 1, week: "Week 1", platform: "instagram", format: "Carousel", angle: "Sujet", pillar: "P", goal: "engagement", copyDirections: "Écrire.", ...o,
+});
+
+describe("pièces de la semaine", () => {
+  it("semaineDeCampagne : semaine 1 = celle du début", () => {
+    expect(semaineDeCampagne("2026-12-03", "2026-11-30")).toBe(1);
+    expect(semaineDeCampagne("2026-12-03", "2026-12-07")).toBe(2);
+    expect(semaineDeCampagne("2026-12-03", "2026-11-23")).toBe(0);
+  });
+
+  it("numeroSemainePiece : Week N et Month N", () => {
+    expect(numeroSemainePiece(piece({ week: "Week 3" }))).toBe(3);
+    expect(numeroSemainePiece(piece({ week: "Month 2" }))).toBe(5);
+    expect(numeroSemainePiece(piece({ week: "??" }))).toBe(1);
+  });
+
+  it("candidatesDeLaSemaine : cette semaine, non matérialisées, sans message privé", () => {
+    const c = { id: 7, startDate: "2026-12-03", contentPlan: [
+      piece({ week: "Week 2", angle: "A" }),
+      piece({ week: "Week 2", angle: "B", materialisee: "2026-12-07" }),
+      piece({ week: "Week 2", angle: "DM", platform: "instagram-dm" }),
+      piece({ week: "Week 3", angle: "C" }),
+    ] };
+    const r = candidatesDeLaSemaine(c, "2026-12-07", "prioritaire");
+    expect(r.map((x) => [x.cle, x.piece.angle, x.priorite, x.ordre])).toEqual([["7|0", "A", "prioritaire", 0]]);
+    expect(piecesInstagramDm(c, 2).map((x) => x.piece.angle)).toEqual(["DM"]);
+  });
+
+  it("canauxDeCampagne : channels, sinon le plan ; sans doublon ni message privé", () => {
+    expect(canauxDeCampagne({ channels: [{ platform: "instagram" }, { platform: "linkedin" }, { platform: "instagram-dm" }], contentPlan: [] })).toEqual(["instagram", "linkedin"]);
+    expect(canauxDeCampagne({ channels: null, contentPlan: [piece({ platform: "TikTok" }), piece({ platform: "TikTok" })] })).toEqual(["TikTok"]);
+  });
+
+  it("declinaisons : un autre canal chacun, jamais celui de la source, même matière", () => {
+    const s = piece({ platform: "instagram", format: "Reel vidéo" });
+    const d = declinaisons(s, ["instagram", "linkedin", "TikTok"]);
+    expect(d.map((x) => x.platform)).toEqual(["linkedin", "TikTok"]);
+    expect(d[0]).toMatchObject({ angle: "Sujet", pillar: "P", week: "Week 1", format: "Reel vidéo" });
+    expect(d[0].copyDirections).toMatch(/Reprendre « Sujet » pour linkedin/);
+    expect(declinaisons(s, ["instagram", "linkedin", "TikTok"], 1).map((x) => x.platform)).toEqual(["linkedin"]);
+  });
+
+  it("declinaisons : TikTok seulement depuis une vidéo (pas de nouveau visuel)", () => {
+    expect(declinaisons(piece({ format: "Carousel" }), ["instagram", "TikTok", "linkedin"]).map((x) => x.platform)).toEqual(["linkedin"]);
+  });
+});
