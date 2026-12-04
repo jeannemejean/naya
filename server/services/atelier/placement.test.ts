@@ -46,6 +46,13 @@ describe("placerTachesProductionPosts — l'atelier de la semaine", () => {
     expect(deps.getTachesAtelier).toHaveBeenCalledWith("u", "2026-10-19");
   });
 
+  it("une déclinaison ne pèse que 5 minutes dans l'atelier (on reprend la source, on ne recrée pas)", async () => {
+    const posts = [post(1, "2026-10-22", { postFormat: "carousel" }), post(2, "2026-10-23", { postFormat: "carousel", sourceId: 1 })];
+    const deps = fabrique(posts);
+    await placerTachesProductionPosts(deps, { userId: "u", posts, aujourdhui: "2026-10-14" });
+    expect(creees(deps).find((t: any) => t.taskType === "atelier_contenu").estimatedDuration).toBe(35);
+  });
+
   it("deux semaines → deux ateliers", async () => {
     const posts = [post(1, "2026-10-22"), post(2, "2026-10-28")];
     const deps = fabrique(posts);

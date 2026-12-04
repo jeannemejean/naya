@@ -47,7 +47,7 @@ export const depsSemaine: DepsSemaine = {
       userId, campaign: { id: campaign.id, projectId: campaign.projectId, contentPlan: plan.map((p) => ({ ...p, week: "Week 1" })) } as any,
       debut: new Date(lundi + "T00:00:00"), apartirDe, plafondParSemaine: null,
     });
-    return { ids: r.ids };
+    return { ids: r.idsParIndex };
   },
   marquerMaterialisees: async (campaignId, index, lundi) => {
     if (index.length === 0) return;

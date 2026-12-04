@@ -117,6 +117,7 @@ describe("placerPostsCampagne", () => {
     expect(src.sourceId ?? null).toBeNull();
     expect(dec.sourceId).toBe(101);
     expect(r.ids).toEqual([101, 102]);
+    expect(r.idsParIndex).toEqual([101, 102]);
   });
 
   it("apartirDe : aucun post un jour déjà passé de la semaine", async () => {
@@ -133,6 +134,7 @@ describe("placerPostsCampagne", () => {
     const plan = [{ phase: 1, week: "Week 1", platform: "instagram", format: "post", angle: "a", pillar: "p", goal: "g", copyDirections: "" }];
     const r = await placerPostsCampagne(deps, { userId: "u", campaign: { ...campaign, contentPlan: plan }, debut: d("2026-12-07"), apartirDe: "2026-12-14" });
     expect(r.crees).toBe(0);
+    expect(r.idsParIndex).toEqual([null]);
   });
 
   it("répartit les 6 posts par semaine sur les jours travaillés, sans publication automatique", async () => {

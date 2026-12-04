@@ -25,6 +25,8 @@ export function genreDuPost(post: { postFormat?: string | null; contentType?: st
 
 /** Minutes d'atelier par post : relire le texte pré-rédigé et préparer le visuel. */
 export const DUREE_ATELIER: Record<GenreAtelier, number> = { image: 15, texte: 10, carrousel: 30, video: 15, story: 10, long: 45 };
+/** Une déclinaison (spec 2026-12-04) reprend sa source : quelques minutes, pas une création. */
+export const DUREE_DECLINAISON = 5;
 /** Une session de création au-delà de 90 min s'épuise : on la coupe en parties. */
 export const PLAFOND_ATELIER = 90;
 /** Jours travaillés entre l'atelier et le premier post (validation à froid, tournage). */

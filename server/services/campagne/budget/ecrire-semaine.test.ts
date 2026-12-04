@@ -86,6 +86,21 @@ describe("sujets déjà en post", () => {
   });
 });
 
+describe("ce qui n'a pas pu être placé", () => {
+  it("une pièce non placée (plus de jour libre) n'est ni comptée ni marquée écrite", async () => {
+    const plans = { a: [piece({ angle: "A1" })], b: [piece({ angle: "B1" })] };
+    const d = deps({ placer: vi.fn(async (_u, _c, plan) => ({ ids: plan.map(() => null) })) }, plans);
+    expect(await ecrireSemaine("u", "2026-12-07", "2026-12-04", d)).toEqual({ sources: 0, declinaisons: 0 });
+    expect(d.marquerMaterialisees).toHaveBeenCalledWith(2, [], "2026-12-07");
+  });
+  it("une relance en message privé déjà programmée n'est pas réécrite", async () => {
+    const d = deps({ titresPrevus: vi.fn(async () => new Set(["DM"])) });
+    await ecrireSemaine("u", "2026-12-07", "2026-12-04", d);
+    const [, , plan] = (d.placer as any).mock.calls[0];
+    expect(plan.map((x: any) => x.angle)).not.toContain("DM");
+  });
+});
+
 describe("lundiAEcrire", () => {
   it("du jeudi au dimanche : le lundi suivant ; sinon rien", () => {
     expect(lundiAEcrire("2026-12-10")).toBe("2026-12-14");

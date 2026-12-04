@@ -15,7 +15,7 @@ import {
 } from "../campagne/placement";
 import { estEtapeEcran, etapesHorsAtelier, jourDeProduction, jourDuPost, postAProduire } from "../campagne/production";
 import {
-  DUREE_ATELIER, TYPE_ATELIER, TYPE_VALIDATION, decouperAtelier, dureeValidation, etatPost,
+  DUREE_ATELIER, DUREE_DECLINAISON, TYPE_ATELIER, TYPE_VALIDATION, decouperAtelier, dureeValidation, etatPost,
   genreDuPost, libelleSemaine, lienAtelier, lundiDe, planAtelier, plusJours,
 } from "@shared/atelier";
 import { rattacheurDuPassage, type BrouillonTache, type Rattachement } from "../fil/rattachement";
@@ -139,7 +139,7 @@ async function assurerAtelierSemaine(ctx: Contexte, lundi: string): Promise<{ cr
     return { creees: 0, jourAtelier: premierNonFait };
   }
 
-  const duree = (p: PostPlacable) => DUREE_ATELIER[genreDuPost(p)];
+  const duree = (p: PostPlacable) => ((p as any).sourceId != null ? DUREE_DECLINAISON : DUREE_ATELIER[genreDuPost(p)]);
   const projetPosts = projetCommun(aFaire);
   const plan = planAtelier({
     joursPosts: aFaire.map((p) => jourDuPost(p.scheduledFor!)), durees: aFaire.map(duree), aujourdhui, estTravaille: ctx.isWorkDay,

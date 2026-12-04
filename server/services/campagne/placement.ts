@@ -427,7 +427,7 @@ export async function placerPostsCampagne(
     /** Rythme retenu pour la marque (campagne/rythme.ts) : au plus round(n) posts par semaine. */
     plafondParSemaine?: number | null;
   },
-): Promise<{ crees: number; tachesProduction: number; ids: number[] }> {
+): Promise<{ crees: number; tachesProduction: number; ids: number[]; idsParIndex: (number | null)[] }> {
   const borneStr = bornerA ? campaignDateToStr(bornerA) : null;
   const startDate = debut;
   const finFenetre = fin ?? campaignAddDays(startDate, 365);
@@ -484,7 +484,7 @@ export async function placerPostsCampagne(
   // deux semaines, dès la première ; 2,5 → 3, 2, 3, 2…). Plafond par campagne.
   const rythme = plafondParSemaine != null && plafondParSemaine > 0 ? plafondParSemaine : null;
   // Rythme à zéro : la marque publie déjà hors de Naya ; aucun post de campagne n'est ajouté.
-  if (plafondParSemaine === 0) return { crees: 0, tachesProduction: 0, ids: [] };
+  if (plafondParSemaine === 0) return { crees: 0, tachesProduction: 0, ids: [], idsParIndex: contentPlan.map(() => null) };
   const quota = (w: number) => Math.ceil(w * rythme! - 1e-9) - Math.ceil((w - 1) * rythme! - 1e-9);
   for (const [weekNum, planSemaine] of Array.from(contentByWeek.entries())) {
     const plafond = rythme != null ? quota(Math.max(1, weekNum)) : null;
@@ -552,6 +552,7 @@ export async function placerPostsCampagne(
   const { creees: tachesProduction } = await placerTachesProductionPosts(deps, {
     userId, posts: postsCrees, aujourdhui, controleCreneaux,
   });
-  const ids = contentPlan.map((_, i) => idParIndex.get(i)).filter((x): x is number => x != null);
-  return { crees, tachesProduction, ids };
+  const idsParIndex = contentPlan.map((_, i) => idParIndex.get(i) ?? null);
+  const ids = idsParIndex.filter((x): x is number => x != null);
+  return { crees, tachesProduction, ids, idsParIndex };
 }

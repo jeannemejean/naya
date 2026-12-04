@@ -24,7 +24,8 @@ export interface DepsSemaine {
   objectifPrioritaire(userId: string, projectId: number): Promise<{ campaignIds: number[] }>;
   /** Titres des posts programmés de la campagne : leurs pièces ont déjà un post (posts créés avant le budget). */
   titresPrevus(userId: string, campaignId: number): Promise<Set<string>>;
-  placer(userId: string, campaign: CampagneSemaine, plan: PieceAPlacer[], lundi: string, apartirDe: string): Promise<{ ids: number[] }>;
+  /** `ids` aligné sur `plan` : null pour une pièce qui n'a pas pu être placée (plus de jour libre). */
+  placer(userId: string, campaign: CampagneSemaine, plan: PieceAPlacer[], lundi: string, apartirDe: string): Promise<{ ids: (number | null)[] }>;
   marquerMaterialisees(campaignId: number, index: number[], lundi: string): Promise<void>;
 }
 
@@ -80,28 +81,31 @@ export async function ecrireSemaine(
     const choisies = choisirPieces(candidates, places);
 
     for (const c of campagnes) {
+      // Chaque position du plan : la pièce, son genre, et l'index de la pièce dans le fil (sources, dm).
       const plan: PieceAPlacer[] = [];
-      const ecrites: number[] = [];
+      const genre: ("source" | "declinaison" | "dm")[] = [];
+      const indexFil: (number | null)[] = [];
       const sources = choisies.filter((x) => x.campaignId === c.id);
       const canaux = canauxDeCampagne(c);
       const declinees: PieceAPlacer[] = [];
       for (const s of sources) {
         const at = plan.length;
-        plan.push(s.piece);
-        ecrites.push(s.index);
+        plan.push(s.piece); genre.push("source"); indexFil.push(s.index);
         for (const d of declinaisons(s.piece, canaux)) declinees.push({ ...d, declineDe: at });
       }
       // Sources d'abord : elles prennent les premiers jours, leurs déclinaisons suivent.
-      plan.push(...declinees);
-      for (const dm of piecesInstagramDm(c, semaineDeCampagne(c.startDate, lundi))) {
-        plan.push(dm.piece);
-        ecrites.push(dm.index);
+      for (const d of declinees) { plan.push(d); genre.push("declinaison"); indexFil.push(null); }
+      const dejaDm = await deps.titresPrevus(userId, c.id);
+      for (const dm of piecesInstagramDm(c, semaineDeCampagne(c.startDate, lundi)).filter((x) => !dejaDm.has(x.piece.angle))) {
+        plan.push(dm.piece); genre.push("dm"); indexFil.push(dm.index);
       }
       if (plan.length === 0) continue;
-      await deps.placer(userId, c, plan, lundi, apartirDe);
-      await deps.marquerMaterialisees(c.id, ecrites, lundi);
-      bilan.sources += sources.length;
-      bilan.declinaisons += declinees.length;
+      const { ids } = await deps.placer(userId, c, plan, lundi, apartirDe);
+      // Seul ce qui a été placé compte et devient « écrit » : le reste reste un sujet du fil.
+      const place = (i: number) => ids[i] != null;
+      await deps.marquerMaterialisees(c.id, indexFil.flatMap((ix, i) => (ix != null && place(i) ? [ix] : [])), lundi);
+      bilan.sources += genre.filter((g, i) => g === "source" && place(i)).length;
+      bilan.declinaisons += genre.filter((g, i) => g === "declinaison" && place(i)).length;
     }
   }
   return bilan;
