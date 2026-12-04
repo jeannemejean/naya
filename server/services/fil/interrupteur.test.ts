@@ -26,7 +26,7 @@ vi.mock("../../db", () => ({
   },
 }));
 
-import { filActifPour, mailsActifsPour, miseEnRoute, planReboursActifPour } from "./interrupteur";
+import { budgetProductionActifPour, filActifPour, mailsActifsPour, miseEnRoute, planReboursActifPour } from "./interrupteur";
 
 describe("filActifPour", () => {
   it("reconnaît les ids de la liste, espaces tolérés", () => {
@@ -59,6 +59,14 @@ describe("planReboursActifPour", () => {
     expect(planReboursActifPour("a", { FIL_CONDUCTEUR_USERS: "a" } as NodeJS.ProcessEnv)).toBe(false);
     expect(planReboursActifPour("a", { PLAN_REBOURS_USERS: "a" } as NodeJS.ProcessEnv)).toBe(false);
     expect(planReboursActifPour("a", { FIL_CONDUCTEUR_USERS: "a", PLAN_REBOURS_USERS: " b , a" } as NodeJS.ProcessEnv)).toBe(true);
+  });
+});
+
+describe("budgetProductionActifPour", () => {
+  it("faux sans la variable, faux sans le fil, vrai avec les deux", () => {
+    expect(budgetProductionActifPour("a", { FIL_CONDUCTEUR_USERS: "a" } as NodeJS.ProcessEnv)).toBe(false);
+    expect(budgetProductionActifPour("a", { CAMPAGNES_BUDGET_USERS: "a" } as NodeJS.ProcessEnv)).toBe(false);
+    expect(budgetProductionActifPour("a", { FIL_CONDUCTEUR_USERS: "a", CAMPAGNES_BUDGET_USERS: " b , a" } as NodeJS.ProcessEnv)).toBe(true);
   });
 });
 

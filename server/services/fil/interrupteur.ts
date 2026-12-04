@@ -20,6 +20,16 @@ export function planReboursActifPour(userId: string, env: NodeJS.ProcessEnv = pr
 }
 
 /**
+ * Campagnes dans un budget de production (spec 2026-12-04) : posts écrits semaine après semaine,
+ * déclinés, au plus N sources par projet. Pour une utilisatrice listée dans CAMPAGNES_BUDGET_USERS
+ * dont le fil est actif.
+ */
+export function budgetProductionActifPour(userId: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  const ids = (env.CAMPAGNES_BUDGET_USERS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  return filActifPour(userId, env) && ids.includes(userId);
+}
+
+/**
  * Tâches « Répondre à » tirées des mails : coupées par défaut (Jeanne, 19 nov. 2026 : « pour
  * l'instant on s'en fout des mails »). Rallumées pour une utilisatrice du fil listée dans
  * FIL_MAILS_USERS.

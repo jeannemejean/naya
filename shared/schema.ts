@@ -82,6 +82,9 @@ export const projects = pgTable("projects", {
   // Fenêtre d'attribution PAR MARQUE (décision actée). Créée ici, consommée par le LOT 3B :
   // une conversion est créditée à la fenêtre de contenus qui l'a précédée, jamais au dernier.
   attributionWindowDays: integer("attribution_window_days").default(30),
+  // Budget de production (spec 2026-12-04) : contenus SOURCES à produire par semaine, au plus.
+  // `habituel` en temps normal, `max` pendant un lancement ou un essai. null = pas de budget.
+  budgetProduction: jsonb("budget_production").$type<{ habituel: number; max: number } | null>(),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -713,6 +716,9 @@ export const content = pgTable("content", {
   // Fil conducteur : le circuit qui a créé le post. `presence` = proposé par Naya pour garder
   // la cadence minimale de présence (fil/presence.ts) ; null = tout autre post.
   origine: text("origine"),
+  // Déclinaison (spec 2026-12-04) : la source dont ce post reprend le sujet et la matière.
+  // null = une source. Une déclinaison ne compte pas dans le budget de production.
+  sourceId: integer("source_id").references((): AnyPgColumn => content.id, { onDelete: "set null" }),
   // Corbeille : un post supprimé depuis le calendrier y reste 30 jours avant de disparaître
   // des vues, restaurable. null = vivant. Un post dans la corbeille ne part JAMAIS (le worker
   // l'exclut) et sort de toutes les listes (calendrier, atelier, présence).
