@@ -419,13 +419,15 @@ export async function placerTachesProductionPourCampagne(
  */
 export async function placerPostsCampagne(
   deps: PlacementDeps,
-  { userId, campaign, debut, fin, bornerA, aujourdhui, controleCreneaux = true, plafondParSemaine = null }: {
+  { userId, campaign, debut, fin, bornerA, aujourdhui, controleCreneaux = true, plafondParSemaine = null, apartirDe }: {
     userId: string; campaign: CampagnePlacable; debut: Date; fin?: Date; bornerA?: Date;
     aujourdhui?: string; controleCreneaux?: boolean;
+    /** Aucun post un jour antérieur (spec 2026-12-04 : semaine courante écrite en cours de route). */
+    apartirDe?: string;
     /** Rythme retenu pour la marque (campagne/rythme.ts) : au plus round(n) posts par semaine. */
     plafondParSemaine?: number | null;
   },
-): Promise<{ crees: number; tachesProduction: number }> {
+): Promise<{ crees: number; tachesProduction: number; ids: number[] }> {
   const borneStr = bornerA ? campaignDateToStr(bornerA) : null;
   const startDate = debut;
   const finFenetre = fin ?? campaignAddDays(startDate, 365);
@@ -434,7 +436,13 @@ export async function placerPostsCampagne(
   const contentPlan = (campaign.contentPlan || []) as Array<{
     phase: number; week: string; platform: string; format: string;
     angle: string; pillar: string; goal: string; copyDirections: string;
+    /** Index, dans ce plan, de la source dont la pièce est une déclinaison (placée avant elle). */
+    declineDe?: number;
   }>;
+  // Id créé de chaque pièce, par index du plan (déclinaisons → sourceId).
+  const idParIndex = new Map<number, number>();
+  const indexDe = new Map<object, number>();
+  contentPlan.forEach((p, i) => indexDe.set(p, i));
 
   // Regroupe les pièces par numéro de semaine
   const contentByWeek = new Map<number, typeof contentPlan>();
@@ -476,7 +484,7 @@ export async function placerPostsCampagne(
   // deux semaines, dès la première ; 2,5 → 3, 2, 3, 2…). Plafond par campagne.
   const rythme = plafondParSemaine != null && plafondParSemaine > 0 ? plafondParSemaine : null;
   // Rythme à zéro : la marque publie déjà hors de Naya ; aucun post de campagne n'est ajouté.
-  if (plafondParSemaine === 0) return { crees: 0, tachesProduction: 0 };
+  if (plafondParSemaine === 0) return { crees: 0, tachesProduction: 0, ids: [] };
   const quota = (w: number) => Math.ceil(w * rythme! - 1e-9) - Math.ceil((w - 1) * rythme! - 1e-9);
   for (const [weekNum, planSemaine] of Array.from(contentByWeek.entries())) {
     const plafond = rythme != null ? quota(Math.max(1, weekNum)) : null;
@@ -488,8 +496,10 @@ export async function placerPostsCampagne(
     const workDaysInWeek: string[] = [];
     for (let d = 0; d < 7; d++) {
       const dateStr = campaignDateToStr(campaignAddDays(weekStart, d));
-      if (isWorkDay(dateStr)) workDaysInWeek.push(dateStr);
+      if (isWorkDay(dateStr) && (apartirDe == null || dateStr >= apartirDe)) workDaysInWeek.push(dateStr);
     }
+    // Semaine entièrement passée : ses pièces ne sont pas créées (pas de repli au mercredi).
+    if (workDaysInWeek.length === 0 && apartirDe != null) continue;
     if (workDaysInWeek.length === 0) {
       // Repli : le mercredi de la semaine
       workDaysInWeek.push(campaignDateToStr(campaignAddDays(weekStart, 2)));
@@ -530,9 +540,11 @@ export async function placerPostsCampagne(
         // une consigne de rédaction, pas un post. Le 6 oct. 2026, 19 posts ainsi créés
         // étaient prêts à partir seuls sur Instagram et LinkedIn (défaut de la colonne).
         autoPost: false,
+        ...(piece.declineDe != null && idParIndex.has(piece.declineDe) ? { sourceId: idParIndex.get(piece.declineDe)! } : {}),
       };
       const cree = await requis(deps, 'createContent')(ligne);
       postsCrees.push({ ...ligne, ...(cree || {}) });
+      if (typeof cree?.id === 'number') idParIndex.set(indexDe.get(piece)!, cree.id);
       crees++;
     }
   }
@@ -540,5 +552,6 @@ export async function placerPostsCampagne(
   const { creees: tachesProduction } = await placerTachesProductionPosts(deps, {
     userId, posts: postsCrees, aujourdhui, controleCreneaux,
   });
-  return { crees, tachesProduction };
+  const ids = contentPlan.map((_, i) => idParIndex.get(i)).filter((x): x is number => x != null);
+  return { crees, tachesProduction, ids };
 }

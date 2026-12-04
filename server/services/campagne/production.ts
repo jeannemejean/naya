@@ -17,6 +17,8 @@ export interface PostAProduire {
   postFormat?: string | null;
   contentType?: string | null;
   autoPost?: boolean | null;
+  /** Déclinaison d'une autre publication (spec 2026-12-04) : rien à produire, seulement relire. */
+  sourceId?: number | null;
 }
 
 export interface EtapeProduction {
@@ -97,7 +99,7 @@ function titrePost(post: PostAProduire, cle: string): string {
  * Pas de tâche « Publier » quand le post part tout seul (`autoPost`).
  */
 export function etapesProductionPourPost(post: PostAProduire): EtapeProduction[] {
-  const modeles = [...MODELES[genreProduction(post)]];
+  const modeles = post.sourceId != null ? [RELIRE] : [...MODELES[genreProduction(post)]];
   if (post.autoPost !== true) modeles.push(PUBLIER);
   return modeles.map((m) => ({
     ...m,

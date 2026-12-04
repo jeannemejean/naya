@@ -101,6 +101,40 @@ describe("placerTachesCampagne", () => {
 });
 
 describe("placerPostsCampagne", () => {
+  it("une déclinaison (declineDe) pointe vers sa source ; les ids rendus suivent le plan", async () => {
+    let id = 100;
+    const deps = fabrique({
+      createContent: vi.fn(async (c: any) => ({ ...c, id: ++id })),
+      getPostsEntre: vi.fn(async () => []), getTasksForContents: vi.fn(async () => []),
+      getTachesAtelier: vi.fn(async () => []), updateTask: vi.fn(async () => ({})), updateContent: vi.fn(async () => ({})),
+    });
+    const plan = [
+      { phase: 1, week: "Week 1", platform: "instagram", format: "Carousel", angle: "S", pillar: "p", goal: "g", copyDirections: "" },
+      { phase: 1, week: "Week 1", platform: "linkedin", format: "Carousel", angle: "S", pillar: "p", goal: "g", copyDirections: "", declineDe: 0 },
+    ];
+    const r = await placerPostsCampagne(deps, { userId: "u", campaign: { ...campaign, contentPlan: plan }, debut: d("2026-12-07") });
+    const [[src], [dec]] = deps.createContent.mock.calls as any[];
+    expect(src.sourceId ?? null).toBeNull();
+    expect(dec.sourceId).toBe(101);
+    expect(r.ids).toEqual([101, 102]);
+  });
+
+  it("apartirDe : aucun post un jour déjà passé de la semaine", async () => {
+    const deps = fabrique();
+    const plan = ["a", "b", "c"].map((angle) => ({ phase: 1, week: "Week 1", platform: "instagram", format: "post", angle, pillar: "p", goal: "g", copyDirections: "" }));
+    await placerPostsCampagne(deps, { userId: "u", campaign: { ...campaign, contentPlan: plan }, debut: d("2026-12-07"), apartirDe: "2026-12-09" });
+    const jours = deps.createContent.mock.calls.map(([c]: any[]) => local(c.scheduledFor).slice(0, 10));
+    expect(jours.length).toBe(3);
+    expect(jours.every((j: string) => j >= "2026-12-09")).toBe(true);
+  });
+
+  it("apartirDe après la semaine : la pièce n'est pas créée", async () => {
+    const deps = fabrique();
+    const plan = [{ phase: 1, week: "Week 1", platform: "instagram", format: "post", angle: "a", pillar: "p", goal: "g", copyDirections: "" }];
+    const r = await placerPostsCampagne(deps, { userId: "u", campaign: { ...campaign, contentPlan: plan }, debut: d("2026-12-07"), apartirDe: "2026-12-14" });
+    expect(r.crees).toBe(0);
+  });
+
   it("répartit les 6 posts par semaine sur les jours travaillés, sans publication automatique", async () => {
     const deps = fabrique();
     const r = await placerPostsCampagne(deps, { userId: "u", campaign, debut: d("2026-10-12"), fin: d("2026-11-11") });

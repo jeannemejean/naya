@@ -27,6 +27,11 @@ describe("genreProduction", () => {
 });
 
 describe("etapesProductionPourPost", () => {
+  it("une déclinaison n'a que Relire et Publier", () => {
+    expect(etapesProductionPourPost({ title: "x", postFormat: "carousel", sourceId: 3, autoPost: false }).map((e) => e.cle))
+      .toEqual(["Relire et valider le post", "Publier"]);
+  });
+
   it("post image publié automatiquement : texte J-2, visuel J-1, relecture J-1, pas de tâche « Publier »", () => {
     expect(resume({ title: "Mon post", postFormat: "feed_image", autoPost: true })).toEqual([
       "J-2 Rédiger le texte — Mon post (30)",
