@@ -101,6 +101,19 @@ describe("ce qui n'a pas pu être placé", () => {
   });
 });
 
+describe("écritures simultanées (matin + lancement)", () => {
+  it("deux appels en même temps : le second voit le budget atteint, rien en double", async () => {
+    const plans = { a: [piece({ angle: "A1" })], b: [piece({ angle: "B1" }), piece({ angle: "B2" })] };
+    const poses: any[] = [];
+    const d = deps({
+      postsDeLaSemaine: vi.fn(async () => poses.map(() => ({ scheduledFor: new Date("2026-12-08T09:00:00Z"), sourceId: null, platform: "instagram" }))),
+      placer: vi.fn(async (_u, _c, plan) => { await new Promise((r) => setTimeout(r, 5)); poses.push(plan[0]); return { ids: plan.map((_: unknown, i: number) => 900 + i) }; }),
+    }, plans);
+    const [r1, r2] = await Promise.all([ecrireSemaine("u", "2026-12-07", "2026-12-04", d), ecrireSemaine("u", "2026-12-07", "2026-12-04", d)]);
+    expect(r1.sources + r2.sources).toBe(1);
+  });
+});
+
 describe("lundiAEcrire", () => {
   it("du jeudi au dimanche : le lundi suivant ; sinon rien", () => {
     expect(lundiAEcrire("2026-12-10")).toBe("2026-12-14");

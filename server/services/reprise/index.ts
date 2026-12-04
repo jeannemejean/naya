@@ -592,6 +592,8 @@ export interface DepsAnnulation {
   updateContent?(id: number, patch: any): Promise<any>;
   /** Remet les étapes d'un objectif dans l'état d'avant une avance de la frise. */
   retablirEtapes?(userId: string, etats: { id: number; status: string; completedAt: string | null; activatedAt: string | null }[]): Promise<void>;
+  /** Un autre post programmé de la même campagne porte déjà ce sujet (réécrit par le budget de production). */
+  sujetDejaPrevu?(userId: string, contentId: number): Promise<boolean>;
 }
 
 /** Défait une ligne du journal. Rend false si elle ne se défait pas (simple replacement, déjà annulée). */
@@ -608,6 +610,8 @@ export async function annulerReprise(deps: DepsAnnulation, userId: string, id: n
     // Le post revient demain, à son heure d'origine ; ses étapes reviennent avec lui (le
     // re-tassage les remet dans l'ordre, à rebours de la publication).
     if (!l.contentId || !deps.updateContent) return false;
+    // Son sujet a été réécrit depuis (budget de production) : le ramener ferait un doublon.
+    if (deps.sujetDejaPrevu && await deps.sujetDejaPrevu(userId, l.contentId)) return false;
     const heure = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(avant.scheduledFor));
     const demain = plusJours(aujourdhui, 1);
     // Retiré avant son heure (bascule du budget de production, 4 déc. 2026) : il revient à sa date.

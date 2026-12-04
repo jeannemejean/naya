@@ -14,6 +14,8 @@
 import { CampagneIntrouvable, tacheEstFaite } from "../campaign-reject/rejeter";
 import { estPublieOuEnCours } from "../refus-post/pur";
 import { placerTachesCampagne, placerPostsCampagne, type PlacementDeps } from "./placement";
+import { lundiDe } from "./budget/budget";
+import { decalerSemaines, semaineDeCampagne } from "./budget/pieces";
 import { DUREE_JOURS } from "./phases";
 import { formatDate, addDays } from "../../utils/dateUtils";
 import type { CampaignGenerationRequest, CampaignStrategy, GeneratedCampaign } from "../openai";
@@ -161,6 +163,8 @@ export interface RepenserDeps {
   plafondParSemaine?: (userId: string, projectId: number | null) => Promise<number | null>;
   /** Budget de production (spec 2026-12-04) : écrit la semaine au lieu de placer tout le plan ; null hors budget. */
   ecrireDansLeBudget?: (userId: string, projectId: number | null) => Promise<{ sources: number; declinaisons: number } | null>;
+  /** Sous budget de production : le nouveau plan est recalé sur la semaine en cours. */
+  budgetActif?: (userId: string, projectId: number | null) => Promise<boolean>;
 }
 
 // ─── Pur ─────────────────────────────────────────────────────────────────────
@@ -333,6 +337,12 @@ async function executer(
   // Une liste vide supprimerait toutes les tâches non faites sans rien proposer à la place.
   if (!Array.isArray(generatedTasks) || generatedTasks.length === 0) throw new GenerationEchouee("taches");
 
+  // Sous budget, les semaines du plan se lisent depuis le début de la campagne : la « Week 1 »
+  // du plan repensé devient la semaine en cours (sinon ses premières semaines tombent dans le passé).
+  if (deps.budgetActif && campaign.startDate && await deps.budgetActif(userId, (campaign as any).projectId ?? null).catch(() => false)) {
+    const decalage = semaineDeCampagne(String(campaign.startDate).slice(0, 10), lundiDe(deps.aujourdhuiParis())) - 1;
+    contentPlan = decalerSemaines(contentPlan as any, decalage) as any;
+  }
   const champs: ChampsRepenses = {
     coreMessage: strategy.coreMessage,
     targetAudience: strategy.targetAudience,

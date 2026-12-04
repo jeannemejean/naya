@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canauxDeCampagne, candidatesDeLaSemaine, declinaisons, numeroSemainePiece, piecesInstagramDm, semaineDeCampagne, type PiecePlan } from "./pieces";
+import { decalerSemaines, canauxDeCampagne, candidatesDeLaSemaine, declinaisons, numeroSemainePiece, piecesInstagramDm, semaineDeCampagne, type PiecePlan } from "./pieces";
 
 const piece = (o: Partial<PiecePlan>): PiecePlan => ({
   phase: 1, week: "Week 1", platform: "instagram", format: "Carousel", angle: "Sujet", pillar: "P", goal: "engagement", copyDirections: "Écrire.", ...o,
@@ -46,5 +46,13 @@ describe("pièces de la semaine", () => {
 
   it("declinaisons : TikTok seulement depuis une vidéo (pas de nouveau visuel)", () => {
     expect(declinaisons(piece({ format: "Carousel" }), ["instagram", "TikTok", "linkedin"]).map((x) => x.platform)).toEqual(["linkedin"]);
+  });
+});
+
+describe("decalerSemaines (Repenser en cours de campagne)", () => {
+  it("Week N → Week N+décalage ; Month N converti en semaines", () => {
+    const r = decalerSemaines([piece({ week: "Week 1" }), piece({ week: "Month 2" }), piece({ week: "??" })], 3);
+    expect(r.map((p) => p.week)).toEqual(["Week 4", "Week 8", "Week 4"]);
+    expect(decalerSemaines([piece({ week: "Week 2" })], 0)[0].week).toBe("Week 2");
   });
 });

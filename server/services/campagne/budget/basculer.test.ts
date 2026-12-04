@@ -24,6 +24,9 @@ describe("postsRetirables", () => {
     const taches = [{ contentId: 3, completed: true }, { contentId: 1, completed: false }];
     expect(postsRetirables(posts, taches, MAINTENANT).map((p) => p.id)).toEqual([1]);
   });
+  it("un post que le budget a lui-même écrit (sujet marqué écrit) n'est jamais retiré", () => {
+    expect(postsRetirables([post({ id: 1, title: "Écrit" }), post({ id: 2 })], [], MAINTENANT, new Set(["7|Écrit"])).map((p) => p.id)).toEqual([2]);
+  });
 });
 
 function deps(over: Partial<DepsBascule> = {}): DepsBascule {
@@ -37,6 +40,7 @@ function deps(over: Partial<DepsBascule> = {}): DepsBascule {
     journaliser: vi.fn(async () => {}),
     ecrire: vi.fn(async () => ({ sources: 1, declinaisons: 1 })),
     reajusterAteliers: vi.fn(async () => {}),
+    sujetsEcrits: vi.fn(async () => new Set<string>()),
     ...over,
   };
 }
@@ -54,6 +58,13 @@ describe("proposerBascule", () => {
   });
   it("rien à retirer : pas de proposition", async () => {
     const d = deps({ postsAVenir: vi.fn(async () => []) });
+    expect(await proposerBascule("u", MAINTENANT, d)).toEqual({ proposee: false });
+  });
+});
+
+describe("bascule et écriture du budget", () => {
+  it("proposerBascule n'inclut pas les posts écrits par le budget", async () => {
+    const d = deps({ sujetsEcrits: vi.fn(async () => new Set(["7|Sujet"])) });
     expect(await proposerBascule("u", MAINTENANT, d)).toEqual({ proposee: false });
   });
 });

@@ -112,6 +112,14 @@ describe("repenser sous budget de production", () => {
     expect(r.tachesCreees).toBeGreaterThan(0);
   });
 
+  it("sous budget, en cours de campagne : la Week 1 du nouveau plan devient la semaine en cours", async () => {
+    // Campagne débutée le 14 sept. ; le 7 oct. tombe dans sa semaine 4 → décalage de 3.
+    const { deps, ops } = fabrique({ campaign: campagne({ startDate: "2026-09-14" }), budgetActif: vi.fn(async () => true), ecrireDansLeBudget: vi.fn(async () => ({ sources: 0, declinaisons: 0 })) });
+    await repenserCampagne(deps, "u1", 7);
+    const champs = (ops.mettreAJourCampagne as any).mock.calls[0][2];
+    expect(champs.contentPlan.map((p: any) => p.week)).toEqual(plan().map((p: any) => `Week ${parseInt(p.week.replace(/\D/g, "")) + 3}`));
+  });
+
   it("hors budget (null) : comportement historique", async () => {
     const { deps, placement } = fabrique({ ecrireDansLeBudget: vi.fn(async () => null) });
     const r = await repenserCampagne(deps, "u1", 7);

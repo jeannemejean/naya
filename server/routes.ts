@@ -10464,6 +10464,8 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
     plafondParSemaine: (userId, projectId) => plafondDeLaMarque(userId, projectId),
     ecrireDansLeBudget: async (userId, projectId) =>
       (await import("./services/campagne/budget/ecrire-semaine-deps")).ecrireDansLeBudget(userId, projectId),
+    budgetActif: async (userId, projectId) =>
+      !!(await (await import("./services/campagne/budget/ecrire-semaine-deps")).budgetSiActif(userId, projectId)),
     getCampaign: (id, userId) => storage.getCampaign(id, userId) as any,
     lireContenus: lecturesRepenser.lireContenus,
     lireTaches: lecturesRepenser.lireTaches,

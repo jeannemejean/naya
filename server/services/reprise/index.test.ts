@@ -428,6 +428,18 @@ describe("annulerReprise", () => {
     expect(posts[200].scheduledFor.toISOString()).toBe("2026-11-05T09:00:00.000Z");
   });
 
+  it("restaurer un post retiré dont le sujet a déjà été réécrit : refusé (pas de doublon)", async () => {
+    const { deps } = depsAnnul(
+      { id: 8, taskId: null, contentId: 201, action: "post_retire", annuleeAt: null, avant: { scheduledFor: "2026-11-05T09:00:00.000Z" }, apres: { tachesArchivees: [] } },
+      {},
+    );
+    const posts: Record<number, any> = { 201: {} };
+    (deps as any).updateContent = async (id: number, p: any) => Object.assign(posts[id], p);
+    (deps as any).sujetDejaPrevu = async () => true;
+    expect(await annulerReprise(deps, "u", 8, AUJ)).toBe(false);
+    expect(posts[201].scheduledFor).toBeUndefined();
+  });
+
   it("un simple replacement, ou une ligne déjà annulée, ne se défait pas", async () => {
     expect(await annulerReprise(depsAnnul({ id: 4, action: "replacer", annuleeAt: null }, {}).deps, "u", 4, AUJ)).toBe(false);
     expect(await annulerReprise(depsAnnul({ id: 5, action: "abandonner", annuleeAt: new Date() }, {}).deps, "u", 5, AUJ)).toBe(false);

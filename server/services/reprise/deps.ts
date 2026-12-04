@@ -116,6 +116,18 @@ export async function depsAnnulation(): Promise<DepsAnnulation> {
     fixOverlappingTasks: (u, d) => s.fixOverlappingTasks(u, d),
     getContentById: (id, u) => s.getContentById(id, u),
     updateContent: (id, p) => s.updateContent(id, p),
+    async sujetDejaPrevu(userId, contentId) {
+      const [{ db }, { content }, { and, eq, ne, isNotNull }] = await Promise.all([
+        import("../../db"), import("@shared/schema"), import("drizzle-orm"),
+      ]);
+      const [p] = await db.select({ campaignId: content.campaignId, title: content.title }).from(content)
+        .where(and(eq(content.id, contentId), eq(content.userId, userId))).limit(1);
+      if (!p?.campaignId || !p.title) return false;
+      const [autre] = await db.select({ id: content.id }).from(content).where(and(
+        eq(content.userId, userId), eq(content.campaignId, p.campaignId), eq(content.title, p.title),
+        ne(content.id, contentId), isNotNull(content.scheduledFor))).limit(1);
+      return !!autre;
+    },
     async retablirEtapes(userId, etats) {
       const [{ db }, { projectMilestones, milestoneConditions }, { and, eq, inArray }] = await Promise.all([
         import("../../db"), import("@shared/schema"), import("drizzle-orm"),

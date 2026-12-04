@@ -84,3 +84,9 @@ export function declinaisons(source: PiecePlan, canaux: string[], maxParSource =
       copyDirections: `Reprendre « ${source.angle} » pour ${canal} : même sujet, même matière, sans nouveau visuel. ${source.copyDirections}`.trim(),
     }));
 }
+
+/** Repenser en cours de campagne (sous budget) : la « Week 1 » du nouveau plan devient la semaine en cours. */
+export function decalerSemaines<P extends PiecePlan>(plan: P[], decalage: number): P[] {
+  if (decalage <= 0) return plan;
+  return plan.map((p) => ({ ...p, week: `Week ${numeroSemainePiece(p) + decalage}` }));
+}

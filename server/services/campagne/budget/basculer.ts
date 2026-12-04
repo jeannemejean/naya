@@ -24,9 +24,12 @@ const aUnMedia = (p: PostBascule) => !!p.mediaUrl || (Array.isArray(p.mediaIds) 
 /** PURE. Posts de campagne à venir, non publiés, sources, sans média ni étape faite, hors messages privés. */
 export function postsRetirables(
   posts: PostBascule[], taches: { contentId: number | null; completed: boolean | null }[], maintenant: Date,
+  /** `${campaignId}|${titre}` des sujets que le budget a écrits : leurs posts restent. */
+  ecrits: Set<string> = new Set(),
 ): PostBascule[] {
   const commences = new Set(taches.filter((t) => t.completed && t.contentId != null).map((t) => t.contentId));
   return posts.filter((p) => p.campaignId != null && p.sourceId == null
+    && !ecrits.has(`${p.campaignId}|${p.title ?? ""}`)
     && p.scheduledFor != null && new Date(p.scheduledFor) > maintenant
     && (p.platform ?? "").toLowerCase() !== "instagram-dm"
     && !estPublieOuEnCours(p as any) && !aUnMedia(p) && !commences.has(p.id));
@@ -44,13 +47,15 @@ export interface DepsBascule {
   ecrire(userId: string, projectId: number): Promise<unknown>;
   /** Les ateliers des semaines touchées suivent (atelier/reajuster.ts). */
   reajusterAteliers(userId: string, lundis: string[]): Promise<void>;
+  /** `${campaignId}|${angle}` des pièces du fil marquées écrites par le budget. */
+  sujetsEcrits(userId: string): Promise<Set<string>>;
 }
 
 export async function proposerBascule(userId: string, maintenant: Date, deps: DepsBascule): Promise<{ proposee: boolean }> {
   if (await deps.dejaProposee(userId)) return { proposee: false };
   const posts = await deps.postsAVenir(userId, maintenant);
   if (posts.length === 0) return { proposee: false };
-  const retirables = postsRetirables(posts, await deps.tachesDe(userId, posts.map((p) => p.id)), maintenant);
+  const retirables = postsRetirables(posts, await deps.tachesDe(userId, posts.map((p) => p.id)), maintenant, await deps.sujetsEcrits(userId));
   if (retirables.length === 0) return { proposee: false };
   const jusquau = retirables.map((p) => parisTodayString(new Date(p.scheduledFor!))).sort().at(-1)!;
   await deps.proposer(userId, { postIds: retirables.map((p) => p.id), n: retirables.length, jusquau }, maintenant);
@@ -64,7 +69,7 @@ export async function executerBascule(
   const posts = (await deps.postsAVenir(userId, maintenant)).filter((p) => voulus.has(p.id));
   const taches = await deps.tachesDe(userId, posts.map((p) => p.id));
   // Relu à la validation : un post commencé entre-temps reste.
-  const retirables = postsRetirables(posts, taches, maintenant);
+  const retirables = postsRetirables(posts, taches, maintenant, await deps.sujetsEcrits(userId));
   const lot = `bascule-${maintenant.toISOString()}`;
   const lignes: Record<string, unknown>[] = [];
   for (const p of retirables) {

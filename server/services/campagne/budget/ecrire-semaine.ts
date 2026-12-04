@@ -61,7 +61,24 @@ export async function ecrireSemainesCourantes(userId: string, aujourdhui: string
   return { sources: a.sources + b.sources, declinaisons: a.declinaisons + b.declinaisons };
 }
 
+// Une écriture à la fois par utilisatrice (matin + lancement + Repenser en même temps) : chaque
+// appel attend le précédent, puis relit places et marques. Un seul processus sert Naya (Railway).
+const enCours = new Map<string, Promise<unknown>>();
+
 export async function ecrireSemaine(
+  userId: string, lundi: string, aujourdhui: string, deps: DepsSemaine,
+): Promise<{ sources: number; declinaisons: number }> {
+  const precedent = enCours.get(userId) ?? Promise.resolve();
+  const courant = precedent.catch(() => {}).then(() => ecrireSemaineSeule(userId, lundi, aujourdhui, deps));
+  enCours.set(userId, courant);
+  try {
+    return await courant;
+  } finally {
+    if (enCours.get(userId) === courant) enCours.delete(userId);
+  }
+}
+
+async function ecrireSemaineSeule(
   userId: string, lundi: string, aujourdhui: string, deps: DepsSemaine,
 ): Promise<{ sources: number; declinaisons: number }> {
   const bilan = { sources: 0, declinaisons: 0 };

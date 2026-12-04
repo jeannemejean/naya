@@ -1,6 +1,6 @@
 // Branchement réel de la bascule (basculer.ts).
 import { and, eq, gt, isNotNull } from "drizzle-orm";
-import { content, projects } from "@shared/schema";
+import { campaigns, content, projects } from "@shared/schema";
 import { db } from "../../../db";
 import { storage } from "../../../storage";
 import { depot } from "../../agent/depot";
@@ -24,6 +24,11 @@ export const depsBascule: DepsBascule = {
   archiverTache: async (id) => { await storage.updateTask(id, { archivedAt: new Date() } as any); },
   journaliser: (lignes) => storage.ajouterReprises(lignes as any),
   ecrire: async (userId, projectId) => (await import("./ecrire-semaine-deps")).ecrireDansLeBudget(userId, projectId),
+  sujetsEcrits: async (userId) => {
+    const lignes = await db.select({ id: campaigns.id, plan: campaigns.contentPlan }).from(campaigns).where(eq(campaigns.userId, userId));
+    return new Set(lignes.flatMap((c) => (Array.isArray(c.plan) ? (c.plan as any[]) : [])
+      .filter((p) => p?.materialisee).map((p) => `${c.id}|${p.angle ?? ""}`)));
+  },
   reajusterAteliers: async (userId, lundis) => {
     const [{ reajusterAteliers }, { depsQuotidien }, { parisTodayString }] = await Promise.all([
       import("../../atelier/reajuster"), import("../../atelier/deps"), import("../../../utils/timezone"),
