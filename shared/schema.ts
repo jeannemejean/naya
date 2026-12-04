@@ -1843,6 +1843,8 @@ export const insertProjectSchema = createInsertSchema(projects).omit({
   id: true,
   createdAt: true,
   updatedAt: true,
+  // Réglé par sa propre route, validé par budgetValide (campagne/budget).
+  budgetProduction: true,
 });
 
 export const insertProjectGoalSchema = createInsertSchema(projectGoals).omit({
