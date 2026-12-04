@@ -610,7 +610,10 @@ export async function annulerReprise(deps: DepsAnnulation, userId: string, id: n
     if (!l.contentId || !deps.updateContent) return false;
     const heure = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(avant.scheduledFor));
     const demain = plusJours(aujourdhui, 1);
-    await deps.updateContent(l.contentId, { scheduledFor: wallClockToInstant("Europe/Paris", demain, heure) });
+    // Retiré avant son heure (bascule du budget de production, 4 déc. 2026) : il revient à sa date.
+    const origine = new Date(avant.scheduledFor);
+    const aVenir = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(origine) > aujourdhui;
+    await deps.updateContent(l.contentId, { scheduledFor: aVenir ? origine : wallClockToInstant("Europe/Paris", demain, heure) });
     for (const id of (apres.tachesArchivees as number[] | undefined) ?? []) await deps.updateTask(id, { archivedAt: null, scheduledDate: aujourdhui, scheduledTime: null, scheduledEndTime: null });
     await deps.marquerRepriseAnnulee(id, userId);
     await deps.fixOverlappingTasks(userId, aujourdhui);

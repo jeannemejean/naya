@@ -417,6 +417,17 @@ describe("annulerReprise", () => {
     expect(t.get(60)).toMatchObject({ archivedAt: null, scheduledDate: AUJ });
   });
 
+  it("restaurer un post retiré dont la date est encore à venir (bascule du budget) : il revient à sa date", async () => {
+    const { deps } = depsAnnul(
+      { id: 7, taskId: null, contentId: 200, action: "post_retire", annuleeAt: null, avant: { scheduledFor: "2026-11-05T09:00:00.000Z" }, apres: { tachesArchivees: [] } },
+      {},
+    );
+    const posts: Record<number, any> = { 200: {} };
+    (deps as any).updateContent = async (id: number, p: any) => Object.assign(posts[id], p);
+    expect(await annulerReprise(deps, "u", 7, AUJ)).toBe(true);
+    expect(posts[200].scheduledFor.toISOString()).toBe("2026-11-05T09:00:00.000Z");
+  });
+
   it("un simple replacement, ou une ligne déjà annulée, ne se défait pas", async () => {
     expect(await annulerReprise(depsAnnul({ id: 4, action: "replacer", annuleeAt: null }, {}).deps, "u", 4, AUJ)).toBe(false);
     expect(await annulerReprise(depsAnnul({ id: 5, action: "abandonner", annuleeAt: new Date() }, {}).deps, "u", 5, AUJ)).toBe(false);

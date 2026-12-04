@@ -799,6 +799,10 @@ export async function runDailyAutoPlanner(dateStr?: string): Promise<{ processed
             })
             .then((r) => { if (r && r.sources + r.declinaisons) console.log(`[campagnes] semaine écrite : ${r.sources} source(s), ${r.declinaisons} déclinaison(s) user=${userId}`); })
             .catch((e: any) => console.error(`[AutoPlanner] Écriture de la semaine failed for ${userId}:`, e?.message));
+          // Une seule fois : proposer de retirer les posts déjà prévus au-delà du budget (annulable).
+          await import("./campagne/budget/basculer")
+            .then(async ({ proposerBascule }) => proposerBascule(userId, new Date(), (await import("./campagne/budget/basculer-deps")).depsBascule))
+            .catch((e: any) => console.error(`[AutoPlanner] Bascule des campagnes failed for ${userId}:`, e?.message));
         }
 
         // 3. Filet final, TOUJOURS : la remise en retard et la génération ne re-tassent que

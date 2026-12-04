@@ -18,6 +18,7 @@ function deps(over: Partial<DepsSemaine> = {}, plans?: { a: PiecePlan[]; b: Piec
     campagnesActives: vi.fn(async () => [camp(1, p.a), camp(2, p.b)]),
     postsDeLaSemaine: vi.fn(async () => []),
     objectifPrioritaire: vi.fn(async () => ({ campaignIds: [2] })),
+    titresPrevus: vi.fn(async () => new Set<string>()),
     placer: vi.fn(async (_u, _c, plan) => ({ ids: plan.map((_: unknown, i: number) => 500 + i) })),
     marquerMaterialisees: vi.fn(async (campaignId: number, index: number[], lundi: string) => {
       const plan = campaignId === 1 ? p.a : p.b;
@@ -71,6 +72,17 @@ describe("ecrireSemaine", () => {
     const d = deps({ projetsAvecBudget: vi.fn(async () => []) });
     expect(await ecrireSemaine("u", "2026-12-07", "2026-12-04", d)).toEqual({ sources: 0, declinaisons: 0 });
     expect(d.placer).not.toHaveBeenCalled();
+  });
+});
+
+describe("sujets déjà en post", () => {
+  it("une pièce dont un post programmé de la campagne porte le titre n'est pas réécrite", async () => {
+    const d = deps({ titresPrevus: vi.fn(async (_u: string, campaignId: number) => new Set(campaignId === 2 ? ["B1"] : [])) },
+      { a: [piece({ angle: "A1" })], b: [piece({ angle: "B1" })] });
+    await ecrireSemaine("u", "2026-12-07", "2026-12-04", d);
+    const [, campagne, plan] = (d.placer as any).mock.calls[0];
+    expect(campagne.id).toBe(1);
+    expect(plan[0].angle).toBe("A1");
   });
 });
 

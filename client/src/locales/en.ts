@@ -3758,6 +3758,15 @@ const en = {
   projetPrincipal: "Main project",
  },
 
+ campagnesBudget: {
+  bascule: {
+   titre: "Your production budget",
+   texte: "I have {{n}} posts planned until {{date}}: more than you can produce. Shall I remove them and keep their topics in your campaigns' thread?",
+   accepter: "Yes, lighten it",
+   refuser: "No thanks",
+   erreur: "That didn't go through. Try again.",
+  },
+ },
  profilJournee: {
   titre: "Day profile",
   question: "When do you work best?",

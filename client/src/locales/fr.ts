@@ -3762,6 +3762,15 @@ const fr = {
   projetPrincipal: "Projet principal",
  },
 
+ campagnesBudget: {
+  bascule: {
+   titre: "Ton budget de production",
+   texte: "J'ai {{n}} posts prévus d'ici le {{date}} : plus que ce que tu peux produire. Je les retire et je garde leurs sujets dans le fil de tes campagnes ?",
+   accepter: "Oui, allège",
+   refuser: "Non merci",
+   erreur: "Ça n'est pas passé. Réessaie.",
+  },
+ },
  profilJournee: {
   titre: "Profil de journée",
   question: "Quand travailles-tu le mieux ?",

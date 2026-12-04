@@ -22,6 +22,8 @@ export interface DepsSemaine {
   campagnesActives(userId: string, projectId: number): Promise<CampagneSemaine[]>;
   postsDeLaSemaine(userId: string, projectId: number, lundi: string): Promise<{ scheduledFor: Date | string | null; sourceId: number | null; platform: string | null }[]>;
   objectifPrioritaire(userId: string, projectId: number): Promise<{ campaignIds: number[] }>;
+  /** Titres des posts programmés de la campagne : leurs pièces ont déjà un post (posts créés avant le budget). */
+  titresPrevus(userId: string, campaignId: number): Promise<Set<string>>;
   placer(userId: string, campaign: CampagneSemaine, plan: PieceAPlacer[], lundi: string, apartirDe: string): Promise<{ ids: number[] }>;
   marquerMaterialisees(campaignId: number, index: number[], lundi: string): Promise<void>;
 }
@@ -69,8 +71,12 @@ export async function ecrireSemaine(
     const places = placesRestantes(projet.budget, campagnes, await deps.postsDeLaSemaine(userId, projet.id, lundi), lundi);
     const prioritaires = new Set((await deps.objectifPrioritaire(userId, projet.id)).campaignIds);
 
-    const candidates: PieceCandidate[] = campagnes.flatMap((c) =>
-      candidatesDeLaSemaine(c, lundi, prioritaires.has(c.id) ? "prioritaire" : "campagne"));
+    const candidates: PieceCandidate[] = [];
+    for (const c of campagnes) {
+      const deja = await deps.titresPrevus(userId, c.id);
+      candidates.push(...candidatesDeLaSemaine(c, lundi, prioritaires.has(c.id) ? "prioritaire" : "campagne")
+        .filter((x) => !deja.has(x.piece.angle)));
+    }
     const choisies = choisirPieces(candidates, places);
 
     for (const c of campagnes) {

@@ -39,6 +39,9 @@ export const depsSemaine: DepsSemaine = {
       .from(campaigns).where(and(eq(campaigns.userId, userId), eq(campaigns.projectId, projectId)));
     return { campaignIds: campagnesPrioritaires(cs, !!plan) };
   },
+  titresPrevus: async (userId, campaignId) => new Set((await db.select({ title: content.title }).from(content)
+    .where(and(eq(content.userId, userId), eq(content.campaignId, campaignId), isNotNull(content.scheduledFor))))
+    .map((l) => l.title ?? "")),
   placer: async (userId, campaign, plan, lundi, apartirDe) => {
     const r = await placerPostsCampagne(storage as any, {
       userId, campaign: { id: campaign.id, projectId: campaign.projectId, contentPlan: plan.map((p) => ({ ...p, week: "Week 1" })) } as any,

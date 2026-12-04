@@ -15,7 +15,7 @@ import { lireCorrectionProfil, paramsCarteProfil } from "@/components/profil-jou
 import type { FriseVue, Reglage } from "./frise-logique";
 import {
   ajouter, ajustementPret, cleErreurFil, codeErreur, corpsAjustement, corpsRefaire, deplacer, etapesDeProposition,
-  renommer, supprimer, type EtapeEditable, type PropositionFil,
+  renommer, supprimer, lireBascule, paramsCarteBascule, type EtapeEditable, type PropositionFil,
 } from "./fil-logique";
 
 export const CLE_PROPOSITIONS_FIL = ["/api/fil/propositions"];
@@ -63,7 +63,9 @@ export function PropositionsFil({ projetId, className }: { projetId?: number; cl
   if (visibles.length === 0) return null;
   return (
     <div className={cn("space-y-4", className)}>
-      {visibles.map((p) => (p.outil === "corriger_profil"
+      {visibles.map((p) => (p.outil === "basculer_campagnes"
+        ? <CarteBascule key={p.id} proposition={p} />
+        : p.outil === "corriger_profil"
         ? <CarteProfil key={p.id} proposition={p} />
         : p.outil === "rattacher_chaine"
         ? <CarteRattachement key={p.id} proposition={p} />
@@ -337,6 +339,42 @@ function CarteProfil({ proposition }: { proposition: PropositionFil }) {
         </button>
         <button type="button" className={boutonSecondaire} disabled={occupe} onClick={() => refuser.mutate()}>
           {t("profilJournee.proposition.refuser")}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** Budget de production : « J'ai N posts prévus d'ici le … Je les retire ? » (une seule fois). */
+function CarteBascule({ proposition }: { proposition: PropositionFil }) {
+  const { t, i18n } = useTranslation();
+  const qc = useQueryClient();
+  const [erreur, setErreur] = useState(false);
+  const b = lireBascule(proposition.arguments);
+  const fin = () => { rafraichir(qc); qc.invalidateQueries({ queryKey: ["/api/content"] }); };
+  const accepter = useMutation({
+    mutationFn: () => apiRequest("POST", `/api/agent/propositions/${proposition.id}/valider`),
+    onSuccess: fin,
+    onError: () => setErreur(true),
+  });
+  const refuser = useMutation({
+    mutationFn: () => apiRequest("POST", `/api/agent/propositions/${proposition.id}/annuler`),
+    onSettled: fin,
+  });
+  if (!b) return null;
+  const params = paramsCarteBascule(b, i18n.language || "fr");
+  const occupe = accepter.isPending || refuser.isPending;
+  return (
+    <section aria-label={t("campagnesBudget.bascule.titre")} className="rounded-carte bg-card p-5 shadow-cocon sm:p-6">
+      <p className="text-[13px] font-semibold text-muted-foreground">{t("campagnesBudget.bascule.titre")}</p>
+      <p className="mt-1 text-[17px] leading-[1.5] text-foreground">{t("campagnesBudget.bascule.texte", params)}</p>
+      {erreur && <p role="alert" className="mt-2 text-[14px] text-destructive">{t("campagnesBudget.bascule.erreur")}</p>}
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <button type="button" className={boutonPrincipal} disabled={occupe} onClick={() => { setErreur(false); accepter.mutate(); }}>
+          {t("campagnesBudget.bascule.accepter")}
+        </button>
+        <button type="button" className={boutonSecondaire} disabled={occupe} onClick={() => refuser.mutate()}>
+          {t("campagnesBudget.bascule.refuser")}
         </button>
       </div>
     </section>

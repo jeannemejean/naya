@@ -395,3 +395,22 @@ describe("trancheesDuJour", () => {
     expect(trancheesDuJour({ jour: "2026-11-27", ids: { 7: "x" } }, "2026-11-30")).toEqual({});
   });
 });
+
+describe("carte de bascule (budget de production)", async () => {
+  const { lireBascule, paramsCarteBascule } = await import("./fil-logique");
+  it("lit les arguments et rend le nombre et la date", () => {
+    const b = lireBascule({ postIds: [1, 2, 3], n: 3, jusquau: "2027-01-06" });
+    expect(b).toEqual({ n: 3, jusquau: "2027-01-06" });
+    expect(paramsCarteBascule(b!, "fr")).toEqual({ n: 3, date: "6 janvier" });
+    expect(paramsCarteBascule(b!, "en")).toEqual({ n: 3, date: "January 6" });
+  });
+  it("arguments illisibles : null", () => {
+    expect(lireBascule({ postIds: [], n: 0, jusquau: "x" })).toBeNull();
+    expect(lireBascule(null)).toBeNull();
+  });
+  it("les textes existent en français et en anglais", () => {
+    for (const l of [fr, en] as any[]) {
+      for (const k of ["titre", "texte", "accepter", "refuser", "erreur"]) expect(typeof l.campagnesBudget.bascule[k]).toBe("string");
+    }
+  });
+});

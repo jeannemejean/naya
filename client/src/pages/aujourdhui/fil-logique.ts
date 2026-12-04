@@ -216,3 +216,21 @@ export function objectifPeutRecevoirEtapes(o: ObjectifMin, jalons: JalonMin[], p
 export function trancheesDuJour<T>(memo: { jour: string; ids: Record<number, T> }, jour: string): Record<number, T> {
   return memo.jour === jour ? memo.ids : {};
 }
+
+// ─── Budget de production : carte de bascule (spec 2026-12-04) ─────────────
+
+export type Bascule = { n: number; jusquau: string };
+
+export function lireBascule(a: unknown): Bascule | null {
+  if (!a || typeof a !== "object") return null;
+  const { postIds, n, jusquau } = a as Record<string, unknown>;
+  if (!Array.isArray(postIds) || postIds.length === 0) return null;
+  if (typeof n !== "number" || n <= 0 || typeof jusquau !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(jusquau)) return null;
+  return { n, jusquau };
+}
+
+export function paramsCarteBascule(b: Bascule, langue: string): { n: number; date: string } {
+  const date = new Intl.DateTimeFormat(langue.startsWith("en") ? "en-US" : "fr-FR", { day: "numeric", month: "long", timeZone: "UTC" })
+    .format(new Date(b.jusquau + "T12:00:00Z"));
+  return { n: b.n, date };
+}
