@@ -1,0 +1,58 @@
+// Branchement réel de l'écriture hebdomadaire (spec 2026-12-04). La logique est dans ecrire-semaine.ts.
+import { and, eq, gte, isNotNull, lt } from "drizzle-orm";
+import { campaigns, content, plansObjectif, projectGoals, projects } from "@shared/schema";
+import { db } from "../../../db";
+import { storage } from "../../../storage";
+import { placerPostsCampagne } from "../placement";
+import { budgetValide } from "./budget";
+import { campagnesPrioritaires, type CampagneSemaine, type DepsSemaine } from "./ecrire-semaine";
+import type { PiecePlan } from "./pieces";
+
+const JOUR = 86400000;
+const instant = (j: string, n: number) => new Date(Date.parse(j + "T00:00:00Z") + n * JOUR);
+
+export const depsSemaine: DepsSemaine = {
+  projetsAvecBudget: async (userId) => {
+    const lignes = await db.select({ id: projects.id, budget: projects.budgetProduction }).from(projects)
+      .where(and(eq(projects.userId, userId), isNotNull(projects.budgetProduction)));
+    return lignes.flatMap((l) => (budgetValide(l.budget) ? [{ id: l.id, budget: l.budget }] : []));
+  },
+  campagnesActives: async (userId, projectId) => {
+    const lignes = await db.select().from(campaigns)
+      .where(and(eq(campaigns.userId, userId), eq(campaigns.projectId, projectId), eq(campaigns.status, "active")));
+    return lignes.flatMap((c): CampagneSemaine[] => c.startDate ? [{
+      id: c.id, projectId, startDate: String(c.startDate).slice(0, 10), endDate: c.endDate ? String(c.endDate).slice(0, 10) : null,
+      channels: c.channels, contentPlan: (Array.isArray(c.contentPlan) ? c.contentPlan : []) as PiecePlan[], phases: c.phases,
+    }] : []);
+  },
+  postsDeLaSemaine: async (userId, projectId, lundi) => db.select({ scheduledFor: content.scheduledFor, sourceId: content.sourceId, platform: content.platform })
+    .from(content)
+    .where(and(eq(content.userId, userId), eq(content.projectId, projectId),
+      gte(content.scheduledFor, instant(lundi, -1)), lt(content.scheduledFor, instant(lundi, 8)))),
+  objectifPrioritaire: async (userId, projectId) => {
+    const [plan] = await db.select({ id: plansObjectif.id }).from(plansObjectif)
+      .innerJoin(projectGoals, eq(projectGoals.id, plansObjectif.goalId))
+      .where(and(eq(plansObjectif.userId, userId), eq(plansObjectif.statut, "valide"), eq(projectGoals.projectId, projectId)))
+      .limit(1);
+    const cs = await db.select({ id: campaigns.id, campaignType: campaigns.campaignType, linkedProspectionCampaignId: campaigns.linkedProspectionCampaignId })
+      .from(campaigns).where(and(eq(campaigns.userId, userId), eq(campaigns.projectId, projectId)));
+    return { campaignIds: campagnesPrioritaires(cs, !!plan) };
+  },
+  placer: async (userId, campaign, plan, lundi, apartirDe) => {
+    const r = await placerPostsCampagne(storage as any, {
+      userId, campaign: { id: campaign.id, projectId: campaign.projectId, contentPlan: plan.map((p) => ({ ...p, week: "Week 1" })) } as any,
+      debut: new Date(lundi + "T00:00:00"), apartirDe, plafondParSemaine: null,
+    });
+    return { ids: r.ids };
+  },
+  marquerMaterialisees: async (campaignId, index, lundi) => {
+    if (index.length === 0) return;
+    await db.transaction(async (tx) => {
+      const [c] = await tx.select({ plan: campaigns.contentPlan }).from(campaigns).where(eq(campaigns.id, campaignId)).for("update");
+      const plan = Array.isArray(c?.plan) ? [...(c!.plan as any[])] : [];
+      for (const i of index) if (plan[i]) plan[i] = { ...plan[i], materialisee: lundi };
+      await tx.update(campaigns).set({ contentPlan: plan } as any).where(eq(campaigns.id, campaignId));
+    });
+  },
+};
+

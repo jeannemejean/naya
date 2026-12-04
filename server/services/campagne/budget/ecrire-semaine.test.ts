@@ -1,0 +1,97 @@
+import { describe, expect, it, vi } from "vitest";
+import { campagnesPrioritaires, ecrireSemaine, lundiAEcrire, type DepsSemaine } from "./ecrire-semaine";
+import type { PiecePlan } from "./pieces";
+
+const piece = (o: Partial<PiecePlan>): PiecePlan => ({
+  phase: 1, week: "Week 10", platform: "instagram", format: "Carousel", angle: "x", pillar: "p", goal: "g", copyDirections: "", ...o,
+});
+
+// Campagnes débutant le 8 oct. 2026 : la semaine du 7 déc. est leur semaine 10.
+function deps(over: Partial<DepsSemaine> = {}, plans?: { a: PiecePlan[]; b: PiecePlan[] }) {
+  const p = plans ?? {
+    a: [piece({ angle: "A1" }), piece({ angle: "A2" })],
+    b: [piece({ angle: "B1" }), piece({ angle: "DM", platform: "instagram-dm" })],
+  };
+  const camp = (id: number, plan: PiecePlan[]) => ({ id, projectId: 15, startDate: "2026-10-08", endDate: "2027-01-06", channels: [{ platform: "instagram" }, { platform: "linkedin" }], contentPlan: plan, phases: null });
+  const d: DepsSemaine = {
+    projetsAvecBudget: vi.fn(async () => [{ id: 15, budget: { habituel: 1, max: 2 } }]),
+    campagnesActives: vi.fn(async () => [camp(1, p.a), camp(2, p.b)]),
+    postsDeLaSemaine: vi.fn(async () => []),
+    objectifPrioritaire: vi.fn(async () => ({ campaignIds: [2] })),
+    placer: vi.fn(async (_u, _c, plan) => ({ ids: plan.map((_: unknown, i: number) => 500 + i) })),
+    marquerMaterialisees: vi.fn(async (campaignId: number, index: number[], lundi: string) => {
+      const plan = campaignId === 1 ? p.a : p.b;
+      for (const i of index) plan[i].materialisee = lundi;
+    }),
+    ...over,
+  };
+  return d;
+}
+
+describe("ecrireSemaine", () => {
+  it("budget 1 : une source, celle de la campagne prioritaire, avec ses déclinaisons ; le message privé passe à part", async () => {
+    const d = deps();
+    const r = await ecrireSemaine("u", "2026-12-07", "2026-12-04", d);
+    expect(r).toEqual({ sources: 1, declinaisons: 1 });
+    const appels = (d.placer as any).mock.calls;
+    expect(appels).toHaveLength(1);
+    const [, campagne, plan, lundi, apartirDe] = appels[0];
+    expect(campagne.id).toBe(2);
+    expect(plan.map((x: any) => [x.angle, x.platform, x.declineDe ?? null])).toEqual([
+      ["B1", "instagram", null], ["B1", "linkedin", 0], ["DM", "instagram-dm", null],
+    ]);
+    expect([lundi, apartirDe]).toEqual(["2026-12-07", "2026-12-05"]);
+    expect(d.marquerMaterialisees).toHaveBeenCalledWith(2, [0, 1], "2026-12-07");
+  });
+
+  it("deuxième passage : rien de plus (pièce écrite, budget atteint)", async () => {
+    const plans = { a: [piece({ angle: "A1" })], b: [piece({ angle: "B1" })] };
+    const d = deps({}, plans);
+    await ecrireSemaine("u", "2026-12-07", "2026-12-04", d);
+    (d.postsDeLaSemaine as any).mockResolvedValue([{ scheduledFor: new Date("2026-12-08T09:00:00Z"), sourceId: null, platform: "instagram" }]);
+    (d.placer as any).mockClear();
+    const r = await ecrireSemaine("u", "2026-12-07", "2026-12-04", d);
+    expect(r).toEqual({ sources: 0, declinaisons: 0 });
+    expect(d.placer).not.toHaveBeenCalled();
+  });
+
+  it("une source déjà prévue (post manuel) remplit le budget", async () => {
+    const d = deps({ postsDeLaSemaine: vi.fn(async () => [{ scheduledFor: new Date("2026-12-09T09:00:00Z"), sourceId: null, platform: "linkedin" }]) },
+      { a: [piece({ angle: "A1" })], b: [piece({ angle: "B1" })] });
+    expect(await ecrireSemaine("u", "2026-12-07", "2026-12-04", d)).toEqual({ sources: 0, declinaisons: 0 });
+  });
+
+  it("campagne en semaine 1 ou 2 : plafond max", async () => {
+    const plans = { a: [piece({ week: "Week 1", angle: "A1" }), piece({ week: "Week 1", angle: "A2" })], b: [] };
+    const d = deps({ campagnesActives: vi.fn(async () => [{ id: 1, projectId: 15, startDate: "2026-12-07", endDate: null, channels: [{ platform: "instagram" }], contentPlan: plans.a, phases: null }]) }, plans);
+    expect((await ecrireSemaine("u", "2026-12-07", "2026-12-04", d)).sources).toBe(2);
+  });
+
+  it("aucun projet avec budget : rien n'est placé", async () => {
+    const d = deps({ projetsAvecBudget: vi.fn(async () => []) });
+    expect(await ecrireSemaine("u", "2026-12-07", "2026-12-04", d)).toEqual({ sources: 0, declinaisons: 0 });
+    expect(d.placer).not.toHaveBeenCalled();
+  });
+});
+
+describe("lundiAEcrire", () => {
+  it("du jeudi au dimanche : le lundi suivant ; sinon rien", () => {
+    expect(lundiAEcrire("2026-12-10")).toBe("2026-12-14");
+    expect(lundiAEcrire("2026-12-13")).toBe("2026-12-14");
+    expect(lundiAEcrire("2026-12-08")).toBeNull();
+  });
+});
+
+describe("campagnesPrioritaires", () => {
+  const cs = [
+    { id: 7, campaignType: "lead_generation", linkedProspectionCampaignId: null },
+    { id: 8, campaignType: "visibility", linkedProspectionCampaignId: null },
+    { id: 9, campaignType: "visibility", linkedProspectionCampaignId: 3 },
+  ];
+  it("avec un plan validé : celles qui visent des clients", () => {
+    expect(campagnesPrioritaires(cs, true)).toEqual([7, 9]);
+  });
+  it("sans plan validé : aucune", () => {
+    expect(campagnesPrioritaires(cs, false)).toEqual([]);
+  });
+});

@@ -41,7 +41,7 @@ import { minutesAgendaDansJournee, tachesEncorePossibles } from "./orchestre/cap
 import { synchroniserValidationsProspection } from "./prospection-verification";
 import { etapesActives, chargerCarteMemo, type CarteFil } from "./fil/carte";
 import { parisTodayString } from "../utils/timezone";
-import { filActifPour, mailsActifsPour, miseEnRoute, planReboursActifPour } from "./fil/interrupteur";
+import { budgetProductionActifPour, filActifPour, mailsActifsPour, miseEnRoute, planReboursActifPour } from "./fil/interrupteur";
 import { proposerPostsPresence } from "./fil/presence";
 import { synchroniserMailsEnAttente } from "./fil/mails-attente";
 import { releverUneFois } from "./fil/indicateurs";
@@ -786,6 +786,19 @@ export async function runDailyAutoPlanner(dateStr?: string): Promise<{ processed
             .then(async ({ proposerCorrectionsProfil }) => proposerCorrectionsProfil(userId, new Date(), (await import("./apprentissage/proposer-deps")).depsProposer))
             .then((r) => { if (r.proposees) console.log(`[apprentissage] ${r.proposees} correction(s) de profil proposée(s) user=${userId}`); })
             .catch((e: any) => console.error(`[AutoPlanner] Apprentissage du profil failed for ${userId}:`, e?.message));
+        }
+        // 2 quater. Campagnes dans le budget (spec 2026-12-04) : à partir du jeudi, la semaine
+        //          suivante est écrite (sources choisies par priorité + déclinaisons). Idempotent.
+        if (budgetProductionActifPour(userId)) {
+          const aujourdhuiBudget = parisTodayString(new Date());
+          await import("./campagne/budget/ecrire-semaine")
+            .then(async ({ ecrireSemaine, lundiAEcrire }) => {
+              const lundi = lundiAEcrire(aujourdhuiBudget);
+              if (!lundi) return null;
+              return ecrireSemaine(userId, lundi, aujourdhuiBudget, (await import("./campagne/budget/ecrire-semaine-deps")).depsSemaine);
+            })
+            .then((r) => { if (r && r.sources + r.declinaisons) console.log(`[campagnes] semaine écrite : ${r.sources} source(s), ${r.declinaisons} déclinaison(s) user=${userId}`); })
+            .catch((e: any) => console.error(`[AutoPlanner] Écriture de la semaine failed for ${userId}:`, e?.message));
         }
 
         // 3. Filet final, TOUJOURS : la remise en retard et la génération ne re-tassent que
