@@ -44,9 +44,12 @@ function getBaseUrl(): string {
 export const commentairesInstagramActifs = (): boolean => process.env.INSTAGRAM_COMMENTS_SCOPE === '1';
 // Statistiques Instagram (portée des posts, séance de redémarrage) : demande une reconnexion.
 export const statistiquesInstagramActives = (): boolean => process.env.INSTAGRAM_INSIGHTS_SCOPE === '1';
-const instagramScopes = (): string => [
+// Messages privés (Communauté, chantier 4) : demandent l'accès avancé Meta (revue d'app).
+export const messagesPriveesActifs = (): boolean => process.env.INSTAGRAM_MESSAGES_SCOPE === '1';
+export const instagramScopes = (): string => [
   'instagram_business_basic', 'instagram_business_content_publish',
   ...(commentairesInstagramActifs() ? ['instagram_business_manage_comments'] : []),
+  ...(messagesPriveesActifs() ? ['instagram_business_manage_messages'] : []),
   ...(statistiquesInstagramActives() ? ['instagram_business_manage_insights'] : []),
 ].join(',');
 
