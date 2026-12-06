@@ -8,10 +8,10 @@ const st = vi.hoisted(() => ({
   retirerRegle: vi.fn(),
 }));
 const s = vi.hoisted(() => ({ getProject: vi.fn(), getProjects: vi.fn() }));
-const actif = vi.hoisted(() => ({ v: true }));
+const actif = vi.hoisted(() => ({ v: true, communaute: true }));
 vi.mock("./stockage", () => st);
 vi.mock("../../storage", () => ({ storage: s }));
-vi.mock("../fil/interrupteur", () => ({ reglesContenuActivesPour: () => actif.v }));
+vi.mock("../fil/interrupteur", () => ({ reglesContenuActivesPour: () => actif.v, communauteActivePour: () => actif.communaute }));
 
 const { OUTIL_RETENIR_REGLE, OUTIL_REPRENDRE_REGLES } = await import("./outils");
 const ctx = { userId: "u", maintenant: new Date("2026-12-07T09:00:00Z"), fuseau: "Europe/Paris" };
@@ -21,6 +21,7 @@ const regle = (id: number, texte: string): Regle => ({ id, projectId: 16, texte,
 beforeEach(() => {
   vi.clearAllMocks();
   actif.v = true;
+  actif.communaute = true;
   s.getProject.mockResolvedValue({ id: 16, name: "Jeanne — Personal branding" });
   s.getProjects.mockResolvedValue([{ id: 16, name: "Jeanne — Personal branding" }, { id: 15, name: "Agence JMD" }]);
   st.reglesDuProjet.mockResolvedValue([]);
@@ -57,7 +58,7 @@ describe("retenir_regle — aperçu", () => {
   it("toutes les marques", async () => {
     const a: any = await apercu({ projetId: null, texte: "Plus direct", sens: "suivre" });
     expect(a.resume).toBe("Retenir pour toutes tes marques : « Plus direct »");
-    expect(st.reglesDuProjet).toHaveBeenCalledWith("u", null);
+    expect(st.reglesDuProjet).toHaveBeenCalledWith("u", null, "contenu");
   });
 });
 
@@ -65,7 +66,7 @@ describe("retenir_regle — exécution", () => {
   it("crée la règle puis retire celle qu'elle remplace", async () => {
     st.reglesDuProjet.mockResolvedValue([regle(4, "Ton neutre")]);
     const b = await OUTIL_RETENIR_REGLE.aValider.executer(ctx, { projetId: 16, texte: "Plus direct", sens: "suivre", remplace: 4, source: "note", sourceRef: "812" });
-    expect(st.creerRegle).toHaveBeenCalledWith("u", { projectId: 16, texte: "Plus direct", sens: "suivre", source: "note", sourceRef: "812" });
+    expect(st.creerRegle).toHaveBeenCalledWith("u", { projectId: 16, texte: "Plus direct", sens: "suivre", source: "note", sourceRef: "812", portee: "contenu" });
     expect(st.retirerRegle).toHaveBeenCalledWith("u", 4);
     expect(st.creerRegle.mock.invocationCallOrder[0]).toBeLessThan(st.retirerRegle.mock.invocationCallOrder[0]);
     expect(b.reussis).toEqual(["Retenu : « Plus direct »"]);
@@ -73,6 +74,26 @@ describe("retenir_regle — exécution", () => {
   it("source par défaut : conversation", async () => {
     await OUTIL_RETENIR_REGLE.aValider.executer(ctx, { projetId: 16, texte: "Plus direct", sens: "suivre" });
     expect(st.creerRegle.mock.calls[0][1].source).toBe("conversation");
+  });
+});
+
+describe("retenir_regle — portée communauté", () => {
+  it("aperçu : les réponses du projet, doublon cherché dans les règles communauté seulement", async () => {
+    const a: any = await apercu({ projetId: 16, texte: "Toujours tutoyer", sens: "suivre", portee: "communaute" });
+    expect(a.resume).toBe("Retenir pour les réponses de Jeanne — Personal branding : « Toujours tutoyer »");
+    expect(st.reglesDuProjet).toHaveBeenCalledWith("u", 16, "communaute");
+  });
+  it("exécution : règle créée avec la portée communauté", async () => {
+    await OUTIL_RETENIR_REGLE.aValider.executer(ctx, { projetId: 16, texte: "Toujours tutoyer", sens: "suivre", source: "note", sourceRef: "communaute:9", portee: "communaute" });
+    expect(st.creerRegle.mock.calls[0][1]).toMatchObject({ portee: "communaute", sourceRef: "communaute:9" });
+    expect(st.reglesDuProjet).toHaveBeenCalledWith("u", 16, "communaute");
+  });
+  it("communauté coupée : fil_inactif, même si les règles de contenu sont actives", async () => {
+    actif.communaute = false;
+    expect(await apercu({ projetId: 16, texte: "Toujours tutoyer", sens: "suivre", portee: "communaute" })).toEqual({ erreur: "fil_inactif" });
+  });
+  it("communauté sans projet : refusé", async () => {
+    expect(await apercu({ projetId: null, texte: "Toujours tutoyer", sens: "suivre", portee: "communaute" })).toEqual({ erreur: "introuvable" });
   });
 });
 

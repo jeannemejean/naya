@@ -4,23 +4,28 @@
 // ligne d'agent_propositions, qui expire au bout de 14 jours.
 import { storage } from "../../storage";
 import { outilAValider, type BilanExecution } from "../agent/propositions";
-import { reglesContenuActivesPour } from "../fil/interrupteur";
-import { creerRegle, reglesDuProjet, retirerRegle } from "./stockage";
+import { communauteActivePour, reglesContenuActivesPour } from "../fil/interrupteur";
+import { creerRegle, reglesDuProjet, retirerRegle, type PorteeRegle } from "./stockage";
 import { DUREE_PROPOSITION_REGLE_MS, estDoublon, estSens, normaliserTexte, PLAFOND_REGLES, type Sens } from "./pur";
 
 export type SourceRegle = "note" | "refus" | "conversation";
 export type ArgsRetenir = {
   projetId?: number | null; texte: string; sens: Sens; remplace?: number | null;
   source?: SourceRegle; sourceRef?: string;
+  /** contenu (défaut) | communaute : règle de réponse aux commentaires et messages (chantier 4). */
+  portee?: PorteeRegle;
 };
 export type ArgsReprise = { regles: { projetId?: number | null; texte: string; sens: Sens }[] };
 
 const erreur = (message: string) => ({ erreur: message });
 const TOUTES = "Toutes mes marques";
 
+const porteeDe = (args: ArgsRetenir): PorteeRegle => (args.portee === "communaute" ? "communaute" : "contenu");
+const actifPour = (userId: string, p: PorteeRegle) => (p === "communaute" ? communauteActivePour(userId) : reglesContenuActivesPour(userId));
+
 async function refusALaValidation(userId: string, args: ArgsRetenir): Promise<string | null> {
-  if (!reglesContenuActivesPour(userId)) return "Les règles de contenu ne sont pas actives : rien n'a été retenu.";
-  const actives = await reglesDuProjet(userId, args.projetId ?? null);
+  if (!actifPour(userId, porteeDe(args))) return "Les règles de contenu ne sont pas actives : rien n'a été retenu.";
+  const actives = await reglesDuProjet(userId, args.projetId ?? null, porteeDe(args));
   if (estDoublon(args.texte, actives)) return "Une règle dit déjà la même chose : rien n'a été ajouté.";
   if (args.remplace != null && !actives.some((r) => r.id === args.remplace)) return "La règle à remplacer a déjà changé : rien n'a été retenu.";
   if (args.remplace == null && actives.length >= PLAFOND_REGLES) return `Cette marque a déjà ${PLAFOND_REGLES} règles : retire-en une pour en ajouter.`;
@@ -39,13 +44,17 @@ export const OUTIL_RETENIR_REGLE = outilAValider<ArgsRetenir>({
       remplace: { type: "integer", description: "Id de la règle existante que celle-ci remplace (contradiction ou fusion)." },
       source: { type: "string", enum: ["note", "refus", "conversation"] },
       sourceRef: { type: "string" },
+      portee: { type: "string", enum: ["contenu", "communaute"], description: "communaute : règle des réponses aux commentaires et messages (défaut : contenu)." },
     },
     required: ["texte", "sens"],
   },
   dureeMs: DUREE_PROPOSITION_REGLE_MS,
   async apercu(ctx, args) {
-    if (!reglesContenuActivesPour(ctx.userId)) return erreur("fil_inactif");
+    const portee = porteeDe(args);
+    if (!actifPour(ctx.userId, portee)) return erreur("fil_inactif");
     const projetId = args.projetId ?? null;
+    // Une règle de réponse est toujours attachée à un projet.
+    if (portee === "communaute" && projetId == null) return erreur("introuvable");
     let nom = "toutes tes marques";
     if (projetId != null) {
       const projet = typeof projetId === "number" ? await storage.getProject(projetId, ctx.userId) : undefined;
@@ -55,13 +64,13 @@ export const OUTIL_RETENIR_REGLE = outilAValider<ArgsRetenir>({
     const texte = normaliserTexte(typeof args.texte === "string" ? args.texte : "");
     if (!texte) return erreur("texte_vide");
     if (!estSens(args.sens)) return erreur("sens_invalide");
-    const actives = await reglesDuProjet(ctx.userId, projetId);
+    const actives = await reglesDuProjet(ctx.userId, projetId, portee);
     if (estDoublon(texte, actives)) return erreur("deja_retenue");
     const remplacee = args.remplace != null ? actives.find((r) => r.id === args.remplace) : undefined;
     if (args.remplace != null && !remplacee) return erreur("remplace_inconnue");
     if (!remplacee && actives.length >= PLAFOND_REGLES) return erreur("plafond_atteint");
     return {
-      resume: `Retenir pour ${nom} : « ${texte} »`,
+      resume: `Retenir pour ${portee === "communaute" ? "les réponses de " : ""}${nom} : « ${texte} »`,
       changements: [{ libelle: "Règle", avant: remplacee?.texte ?? null, apres: texte }],
       empreinte: [],
     };
@@ -74,7 +83,7 @@ export const OUTIL_RETENIR_REGLE = outilAValider<ArgsRetenir>({
       if (refus) { bilan.echecs.push(refus); return bilan; }
       const r = await creerRegle(ctx.userId, {
         projectId: args.projetId ?? null, texte: args.texte, sens: args.sens,
-        source: args.source ?? "conversation", sourceRef: args.sourceRef ?? null,
+        source: args.source ?? "conversation", sourceRef: args.sourceRef ?? null, portee: porteeDe(args),
       });
       if (args.remplace != null) await retirerRegle(ctx.userId, args.remplace);
       bilan.reussis.push(`Retenu : « ${r.texte} »`);
