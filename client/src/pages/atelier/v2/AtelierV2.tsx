@@ -167,9 +167,7 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
                   </section>
                   <aside className="min-w-0 space-y-4">
                     <CeQuiMarche projet={filtre} />
-                    <div className="rounded-2xl border border-border bg-card p-4">
-                      <CeQueNayaARetenu key={String(filtre)} projetParDefaut={filtre === "tout" ? null : filtre} masquer={regleProposee?.id} />
-                    </div>
+                    <CeQueNayaARetenu key={String(filtre)} projetParDefaut={filtre === "tout" ? null : filtre} masquer={regleProposee?.id} />
                     <TesEnvies projets={v2?.projets ?? []} filtre={filtre} />
                   </aside>
                 </div>

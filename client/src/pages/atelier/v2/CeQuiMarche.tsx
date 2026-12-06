@@ -36,8 +36,8 @@ function LigneConstat({ c, projetId, onPropose }: { c: Constat; projetId: number
       <p className="mt-0.5 pl-6 text-[12px] text-muted-foreground">
         {t("atelierV2.ceQuiMarche.detail", { count: c.n, taux: pct(c.engagement, i18n.language) })}, {comparaison}
       </p>
-      <div className="mt-1 flex flex-wrap items-center gap-1 pl-6 text-[12px]">
-        <span className="text-muted-foreground">{t("atelierV2.ceQuiMarche.retenir")}</span>
+      <p className="mt-1 pl-6 text-[12px] text-muted-foreground">{t("atelierV2.ceQuiMarche.retenir")}</p>
+      <div className="flex items-center gap-1 pl-4 text-[12px]">
         <button type="button" disabled={occupe} onClick={() => agir(async () => onPropose(await constatsApi.retenir(projetId, c.cle)))}
           className="min-h-[44px] rounded-full px-3 font-semibold text-[var(--v2-vert)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)]">
           {t("atelierV2.ceQuiMarche.oui")}
