@@ -2,6 +2,9 @@
 // La semaine est dans l'URL (/atelier?semaine=2026-10-19) : une tâche, une notification ou le
 // calendrier ouvrent exactement cet écran. Naya rédige à l'ouverture ce qui ne l'est pas encore ;
 // on corrige, on ajoute les visuels, on valide — un post validé part tout seul à son heure.
+import CeQueNayaARetenu from "@/components/regles/CeQueNayaARetenu";
+import CarteRetenir from "@/components/regles/CarteRetenir";
+import type { PropositionVue } from "@shared/agent";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -30,6 +33,8 @@ export default function AtelierPage({ onSearchClick }: { onSearchClick?: () => v
   const { data, isLoading, isError } = useQuery<DonneesAtelier>({ queryKey: cleAtelier(semaine) });
   const posts = data?.posts ?? [];
   const [actif, setActif] = useState<number | null>(null);
+  // Naya t'écoute : la règle proposée après une note, affichée en haut de l'atelier (l'éditeur du post peut se fermer).
+  const [regleProposee, setRegleProposee] = useState<PropositionVue | null>(null);
   const [enRedaction, setEnRedaction] = useState<Set<number>>(new Set());
   const [confirmeTout, setConfirmeTout] = useState(false);
   const [toutEnCours, setToutEnCours] = useState(false);
@@ -151,9 +156,15 @@ export default function AtelierPage({ onSearchClick }: { onSearchClick?: () => v
               <CalendarDays className="w-8 h-8 mx-auto text-muted-foreground" />
               <p className="text-sm text-foreground">{t("atelier.vide")}</p>
               <Link href="/content-calendar" className="text-sm text-primary hover:underline">{t("atelier.voirCalendrier")}</Link>
+              <div className="text-left pt-4"><CeQueNayaARetenu projetParDefaut={null} /></div>
             </div>
           ) : (
             <div className="grid gap-4 lg:grid-cols-[280px_1fr] max-w-6xl mx-auto">
+              {regleProposee && (
+                <div className="lg:col-span-2">
+                  <CarteRetenir proposition={regleProposee} onFini={() => setRegleProposee(null)} />
+                </div>
+              )}
               <aside className="space-y-3">
                 {faits === total && (
                   <div className="rounded-lg bg-naya-olive-06 border border-naya-olive-18 p-3 text-sm flex gap-2">
@@ -163,6 +174,7 @@ export default function AtelierPage({ onSearchClick }: { onSearchClick?: () => v
                 )}
                 <ListePosts posts={posts} actif={actif} enRedaction={enRedaction} onChoisir={setActif} />
                 <p className="text-[11px] text-muted-foreground hidden lg:block">{t("atelier.raccourcisNavigation")}</p>
+                <CeQueNayaARetenu projetParDefaut={postActif?.projectId ?? null} masquer={regleProposee?.id} />
               </aside>
               {postActif && (
                 <EditeurPost
@@ -170,6 +182,7 @@ export default function AtelierPage({ onSearchClick }: { onSearchClick?: () => v
                   post={postActif}
                   enRedaction={enRedaction.has(postActif.id)}
                   onChange={() => { void rafraichir(); }}
+                  onRegleProposee={setRegleProposee}
                   onValide={() => { const s = postSuivant(posts, postActif.id); if (s != null) setActif(s); }}
                   // Supprimé : le post suivant s'ouvre ; remplacé : son remplaçant, une fois la semaine relue.
                   onRetire={(remplacant) => {

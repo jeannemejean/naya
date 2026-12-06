@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { CheckCircle2, ImagePlus, Loader2, MessageSquareText, PenLine, RotateCcw, Sparkles, Trash2, Undo2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import type { PropositionVue } from "@shared/agent";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -37,7 +38,7 @@ function versChampLocal(iso: string): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-export default function EditeurPost({ post, enRedaction, onChange, onValide, onRetire }: {
+export default function EditeurPost({ post, enRedaction, onChange, onValide, onRetire, onRegleProposee }: {
   post: PostAtelier;
   enRedaction: boolean;
   /** Le serveur a changé quelque chose : relire la semaine. */
@@ -46,6 +47,8 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
   onValide: () => void;
   /** Le post a quitté l'atelier (supprimé, ou remplacé par `remplacant`). */
   onRetire: (remplacant: number | null) => void;
+  /** Naya t'écoute : après une note, la règle que Naya propose de retenir. */
+  onRegleProposee?: (p: PropositionVue) => void;
 }) {
   const { t, i18n } = useTranslation();
   const { toast } = useToast();
@@ -202,6 +205,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
       await vider();
       const r = await noterPost(post.id, { motif, note: note.trim() });
       setPanneau(null); setMotif(null); setNote("");
+      if (r.propositionRegle) onRegleProposee?.(r.propositionRegle);
       if (r.statut === "reecrit") {
         setTexte(r.body);
         toast({ title: t("atelier.actions.reecrit") });
@@ -355,6 +359,9 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
             className="text-sm leading-relaxed resize-y"
           />
         )}
+        {!enRedaction && (post.reglesAppliquees ?? []).map((r) => (
+          <p key={r.id} className="text-[12px] italic text-muted-foreground">{t("regles.appliquee", { texte: r.texte })}</p>
+        ))}
         {!enRedaction && modifiable && (
           <TextesEnregistres zone={zoneTexte} valeur={texte} onChange={(v) => taper(v.slice(0, 5000))} projectId={post.projectId} reseau={post.platform} testId="textes-atelier" />
         )}

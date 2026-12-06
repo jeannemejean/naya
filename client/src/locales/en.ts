@@ -3758,6 +3758,39 @@ const en = {
   projetPrincipal: "Main project",
  },
 
+ regles: {
+  erreur: "That didn't go through. Try again.",
+  carte: {
+   question: "Should I remember this for next time?",
+   oui: "Yes",
+   justeCePost: "Just this post",
+   remplace: "This replaces: “{{texte}}”",
+  },
+  encadre: {
+   titre: "What Naya remembers",
+   marque: "Brand",
+   toutes: "All my brands",
+   vide: "Nothing yet. When you comment on a post, I'll ask whether to remember it for next time.",
+   modifier: "Edit",
+   retirer: "Remove",
+   enregistrer: "Save",
+   annuler: "Cancel",
+   aEviter: "to avoid",
+   dejaRetenue: "Another rule already says the same thing.",
+   rythme: "Posting rhythm:",
+   rythmeAucun: "No rhythm set",
+   parSemaine_one: "{{count}} post a week",
+   parSemaine_other: "{{count}} posts a week",
+  },
+  reprise: {
+   titre_one: "I found {{n}} thing you told me about your content. Keep it?",
+   titre_other: "I found {{n}} things you told me about your content. Which ones should I keep?",
+   garder_one: "Keep the ticked rule",
+   garder_other: "Keep the {{count}} ticked rules",
+   rien: "Keep none",
+  },
+  appliquee: "rule applied: {{texte}}",
+ },
  campagnesBudget: {
   reglage: {
    titre: "Production budget",

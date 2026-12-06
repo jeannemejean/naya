@@ -1,9 +1,12 @@
 import { apiRequest } from "@/lib/queryClient";
+import type { PropositionVue } from "@shared/agent";
 
 export interface ResultatRefusPost {
   refuse: boolean;
   remplacement: { id: number; title: string; [k: string]: unknown } | null;
   raison?: string;
+  /** Naya t'écoute : la règle que Naya propose de retenir de l'explication du refus. */
+  propositionRegle?: PropositionVue;
 }
 
 // Refuse un post du calendrier : le serveur le retire et, si demandé, en propose un autre.

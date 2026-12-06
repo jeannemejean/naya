@@ -1,10 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/hooks/use-toast";
-import { refuserPostApi } from "@/lib/refus-post-api";
+import { refuserPostApi, type ResultatRefusPost } from "@/lib/refus-post-api";
 
 // Logique du refus d'un post du calendrier.
-export function useRefuserPost(onSuccess?: (postId: number) => void) {
+export function useRefuserPost(onSuccess?: (postId: number, resultat: ResultatRefusPost) => void) {
   const { t } = useTranslation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -25,7 +25,7 @@ export function useRefuserPost(onSuccess?: (postId: number) => void) {
           return typeof k === "string" && (k.startsWith("/api/content") || k.startsWith("/api/campaigns"));
         },
       });
-      onSuccess?.(v.postId);
+      onSuccess?.(v.postId, data);
     },
     onError: (err: unknown) => {
       // 404 : le post n'existe plus (carte périmée) ; on rafraîchit le calendrier.

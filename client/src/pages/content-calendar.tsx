@@ -52,6 +52,8 @@ import { normalizeReceptionImportErrors, type ReceptionImportRawError } from '@/
 import { apiRequest } from '@/lib/queryClient';
 import RefusPostModal from '@/components/refus-post-modal';
 import { useRefuserPost } from '@/hooks/useRefuserPost';
+import CarteRetenir from '@/components/regles/CarteRetenir';
+import type { PropositionVue } from '@shared/agent';
 import { postRefusable } from '@/lib/refus-post';
 import { LIMITE_CONTENUS_PAGE, plafondAtteint } from './content-calendar-limit';
 const locales = { 'en-US': enUS };
@@ -554,7 +556,12 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  // l'intention + sa raison, jamais un ré-affichage des compteurs saisis.
  const [receptionFor, setReceptionFor] = useState<Content | null>(null);
  const [refusFor, setRefusFor] = useState<Content | null>(null);
- const refuserPost = useRefuserPost((postId) => setRefusFor(cur => (cur && cur.id === postId ? null : cur)));
+ // Naya t'écoute : la règle proposée après un refus expliqué (« Je retiens ça pour la suite ? »).
+ const [regleRefus, setRegleRefus] = useState<PropositionVue | null>(null);
+ const refuserPost = useRefuserPost((postId, r) => {
+ setRefusFor(cur => (cur && cur.id === postId ? null : cur));
+ if (r.propositionRegle) setRegleRefus(r.propositionRegle);
+ });
  const [receptionForm, setReceptionForm] = useState({ saves: '', shares: '', comments: '', reach: '', measuredAt: '' });
  const [receptionResult, setReceptionResult] = useState<ContentReception | null>(null);
  const [receptionCsv, setReceptionCsv] = useState('');
@@ -1693,6 +1700,14 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  isPending={refuserPost.isPending}
  onConfirm={(reason, freeText, remplacer) => refusFor && refuserPost.mutate({ postId: refusFor.id, reason, freeText, remplacer })}
  />
+ <Dialog open={!!regleRefus} onOpenChange={(open) => { if (!open) setRegleRefus(null); }}>
+ {regleRefus && (
+ <DialogContent className="max-w-md" key={regleRefus.id}>
+ <DialogHeader><DialogTitle>{t('regles.encadre.titre')}</DialogTitle></DialogHeader>
+ <CarteRetenir proposition={regleRefus} onFini={() => setRegleRefus(null)} />
+ </DialogContent>
+ )}
+ </Dialog>
  <Dialog open={!!receptionFor} onOpenChange={(open) => { if (!open) setReceptionFor(null); }}>
  {receptionFor && (
  <DialogContent className="max-w-lg" key={receptionFor.id}>

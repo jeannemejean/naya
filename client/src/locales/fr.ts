@@ -3762,6 +3762,39 @@ const fr = {
   projetPrincipal: "Projet principal",
  },
 
+ regles: {
+  erreur: "Ça n'est pas passé. Réessaie.",
+  carte: {
+   question: "Je retiens ça pour la suite ?",
+   oui: "Oui",
+   justeCePost: "Juste ce post",
+   remplace: "Ça remplace : « {{texte}} »",
+  },
+  encadre: {
+   titre: "Ce que Naya a retenu",
+   marque: "Marque",
+   toutes: "Toutes mes marques",
+   vide: "Rien encore. Quand tu fais une remarque sur un post, je te demande si je la retiens pour la suite.",
+   modifier: "Modifier",
+   retirer: "Retirer",
+   enregistrer: "Enregistrer",
+   annuler: "Annuler",
+   aEviter: "à éviter",
+   dejaRetenue: "Une autre règle dit déjà la même chose.",
+   rythme: "Rythme de publication :",
+   rythmeAucun: "Pas de rythme fixé",
+   parSemaine_one: "{{count}} post par semaine",
+   parSemaine_other: "{{count}} posts par semaine",
+  },
+  reprise: {
+   titre_one: "J'ai retrouvé {{n}} chose que tu m'as dite sur ton contenu. Je la garde ?",
+   titre_other: "J'ai retrouvé {{n}} choses que tu m'as dites sur ton contenu. Lesquelles je garde ?",
+   garder_one: "Garder la règle cochée",
+   garder_other: "Garder les {{count}} règles cochées",
+   rien: "N'en garder aucune",
+  },
+  appliquee: "règle appliquée : {{texte}}",
+ },
  campagnesBudget: {
   reglage: {
    titre: "Budget de production",

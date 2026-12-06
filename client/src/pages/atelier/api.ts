@@ -2,6 +2,7 @@
 import type { EtatPost, GenreAtelier, Manque } from "@shared/atelier";
 import type { GenreMedia } from "@shared/programmation";
 import type { OptionsPost } from "@shared/options-post";
+import type { PropositionVue } from "@shared/agent";
 
 /** Options de publication modifiables depuis l'éditeur. */
 export type OptionsPostPatch = Partial<OptionsPost>;
@@ -36,6 +37,8 @@ export interface PostAtelier {
   medias: MediaAtelier[];
   manques: Manque[];
   compteConnecte: boolean;
+  /** Naya t'écoute : les règles (encore actives) que la rédaction a appliquées, au plus 2. */
+  reglesAppliquees?: { id: number; texte: string }[];
 }
 
 export interface DonneesAtelier {
@@ -104,10 +107,12 @@ export async function retirerVisuel(id: number, mediaId: number): Promise<void> 
 
 export type MotifNote = "deja_programme" | "plus_actuel";
 
+/** Naya t'écoute : la règle que Naya propose de retenir après la note (« Je retiens ça pour la suite ? »). */
+type AvecRegle = { propositionRegle?: PropositionVue };
 export type ResultatNote =
-  | { statut: "reecrit"; body: string }
-  | { statut: "remplace"; remplacement: { id: number; title: string } }
-  | { statut: "supprime"; remplacementEchoue: boolean };
+  | ({ statut: "reecrit"; body: string } & AvecRegle)
+  | ({ statut: "remplace"; remplacement: { id: number; title: string } } & AvecRegle)
+  | ({ statut: "supprime"; remplacementEchoue: boolean } & AvecRegle);
 
 /** Une note à Naya : elle réécrit le post, le remplace par un autre ou le supprime. */
 export async function noterPost(id: number, note: { motif: MotifNote | null; note: string }): Promise<ResultatNote> {
