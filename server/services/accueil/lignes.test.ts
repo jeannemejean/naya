@@ -1,0 +1,60 @@
+import { describe, it, expect } from "vitest";
+import { lignesNaya } from "./lignes";
+
+const prop = (id: number, outil: string, o: any = {}) => ({ id, outil, changements: [], objectif: null, ...o });
+const vide = { propositions: [] as any[], allegementId: null, demanderProfil: false, cloture: null, reconciliation: null };
+
+describe("lignesNaya", () => {
+  it("un titre exact et une durée par question", () => {
+    const l = lignesNaya({
+      ...vide,
+      propositions: [
+        prop(1, "proposer_etapes", { objectif: { titre: "Refaire le site" } }),
+        prop(2, "proposer_plan", { objectif: { titre: "Lancer l'offre" } }),
+        prop(3, "rattacher_chaine"),
+        prop(4, "corriger_profil"),
+        prop(5, "basculer_campagnes"),
+        prop(6, "retenir_regle", { changements: [{ libelle: "Règle", avant: null, apres: "Ton direct" }] }),
+        prop(7, "reprendre_regles"),
+      ],
+      allegementId: 9, demanderProfil: true,
+    });
+    expect(l.map((x) => x.titre)).toEqual([
+      "Répondre à Naya : les étapes de « Refaire le site »",
+      "Répondre à Naya : les étapes de « Lancer l'offre »",
+      "Répondre à Naya : rattacher une chaîne",
+      "Répondre à Naya : ton profil",
+      "Répondre à Naya : alléger tes campagnes",
+      "Répondre à Naya : retenir « Ton direct »",
+      "Répondre à Naya : ce que tu m'as déjà dit",
+      "Répondre à Naya : alléger ta journée ?",
+      "Répondre à Naya : quand travailles-tu le mieux ?",
+    ]);
+    expect(l.every((x) => x.duree === 2 && x.genre === "question")).toBe(true);
+    expect(l[0].action).toEqual({ kind: "proposition", id: 1, outil: "proposer_etapes" });
+    expect(l.find((x) => x.cle === "allegement-9")?.action).toEqual({ kind: "proposition", id: 9, outil: "alleger_journee" });
+    expect(l.find((x) => x.cle === "profil")?.action).toEqual({ kind: "profil" });
+  });
+  it("un outil inconnu est ignoré", () => {
+    expect(lignesNaya({ ...vide, propositions: [prop(1, "inconnu")] })).toEqual([]);
+  });
+  it("gestes : liste du vendredi et ce qui attend une suite, 5 min, après les questions", () => {
+    const l = lignesNaya({ ...vide, propositions: [prop(3, "rattacher_chaine")], cloture: [{}, {}], reconciliation: [{}, {}, {}] });
+    expect(l.map((x) => [x.titre, x.duree, x.genre])).toEqual([
+      ["Répondre à Naya : rattacher une chaîne", 2, "question"],
+      ["Trancher la liste du vendredi", 5, "geste"],
+      ["Décider de ce qui attend une suite (3)", 5, "geste"],
+    ]);
+  });
+  it("listes vides : aucune ligne", () => {
+    expect(lignesNaya({ ...vide, cloture: [], reconciliation: [] })).toEqual([]);
+  });
+  it("clés uniques et stables", () => {
+    const l = lignesNaya({ ...vide, propositions: [prop(1, "rattacher_chaine")], allegementId: 2, demanderProfil: true, cloture: [{}], reconciliation: [{}] });
+    expect(l.map((x) => x.cle)).toEqual(["proposition-1", "allegement-2", "profil", "cloture", "reconciliation"]);
+  });
+  it("chaque ligne a une raison", () => {
+    const l = lignesNaya({ ...vide, propositions: [prop(1, "rattacher_chaine")], cloture: [{}] });
+    expect(l.every((x) => x.raison.length > 0)).toBe(true);
+  });
+});

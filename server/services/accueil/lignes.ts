@@ -1,0 +1,85 @@
+// Accueil v2 (spec 2026-12-06-accueil-nouveau-look, objectif 4) : les questions de Naya et les gestes
+// du matin deviennent des lignes de la journée, calculées (jamais en base) : elles disparaissent
+// quand la proposition est traitée ou expire.
+import type { LigneNaya } from "@shared/accueil";
+
+type PropositionLue = { id: number; outil: string; changements: unknown; objectif?: { titre: string } | null };
+export interface EntreeLignes {
+  propositions: PropositionLue[];
+  allegementId: number | null;
+  demanderProfil: boolean;
+  cloture: unknown[] | null;
+  reconciliation: unknown[] | null;
+}
+
+const RAISON_QUESTION = "Naya attend ta réponse · 2 min";
+const apres = (p: PropositionLue) => {
+  const c = Array.isArray(p.changements) ? (p.changements as { apres?: unknown }[])[0] : undefined;
+  return typeof c?.apres === "string" ? c.apres : "";
+};
+
+function titreDe(p: PropositionLue): string | null {
+  switch (p.outil) {
+    case "proposer_etapes":
+    case "proposer_plan": return `Répondre à Naya : les étapes de « ${p.objectif?.titre ?? "ton objectif"} »`;
+    case "rattacher_chaine": return "Répondre à Naya : rattacher une chaîne";
+    case "corriger_profil": return "Répondre à Naya : ton profil";
+    case "basculer_campagnes": return "Répondre à Naya : alléger tes campagnes";
+    case "retenir_regle": return `Répondre à Naya : retenir « ${apres(p)} »`;
+    case "reprendre_regles": return "Répondre à Naya : ce que tu m'as déjà dit";
+    default: return null;
+  }
+}
+
+/** PURE. Questions d'abord (2 min), puis gestes (5 min). */
+export function lignesNaya(e: EntreeLignes): LigneNaya[] {
+  const lignes: LigneNaya[] = [];
+  for (const p of e.propositions) {
+    const titre = titreDe(p);
+    if (!titre) continue;
+    lignes.push({ cle: `proposition-${p.id}`, genre: "question", titre, raison: RAISON_QUESTION, duree: 2, action: { kind: "proposition", id: p.id, outil: p.outil } });
+  }
+  if (e.allegementId != null) {
+    lignes.push({ cle: `allegement-${e.allegementId}`, genre: "question", titre: "Répondre à Naya : alléger ta journée ?", raison: RAISON_QUESTION, duree: 2, action: { kind: "proposition", id: e.allegementId, outil: "alleger_journee" } });
+  }
+  if (e.demanderProfil) {
+    lignes.push({ cle: "profil", genre: "question", titre: "Répondre à Naya : quand travailles-tu le mieux ?", raison: RAISON_QUESTION, duree: 2, action: { kind: "profil" } });
+  }
+  if (e.cloture?.length) {
+    lignes.push({ cle: "cloture", genre: "geste", titre: "Trancher la liste du vendredi", raison: `${e.cloture.length} tâche${e.cloture.length > 1 ? "s" : ""} ouverte${e.cloture.length > 1 ? "s" : ""} depuis longtemps · 5 min`, duree: 5, action: { kind: "cloture" } });
+  }
+  if (e.reconciliation?.length) {
+    lignes.push({ cle: "reconciliation", genre: "geste", titre: `Décider de ce qui attend une suite (${e.reconciliation.length})`, raison: "Ce qui s'est passé hors de Naya · 5 min", duree: 5, action: { kind: "reconciliation" } });
+  }
+  return lignes;
+}
+
+/** Les lignes de l'utilisatrice ; chaque source est lue à part : une panne n'efface que ses lignes. */
+export async function chargerLignesNaya(userId: string, maintenant: Date): Promise<LigneNaya[]> {
+  const [{ depot }, { OUTILS_FIL_PROPOSITIONS, objectifDe }, { construireMatin }, { aujourdhuiParis }, { storage }, { planReboursActifPour }] = await Promise.all([
+    import("../agent/depot"), import("../fil/etapes"), import("../fil/matin"), import("../repack-from"), import("../../storage"), import("../fil/interrupteur"),
+  ]);
+  const prudent = async <T>(nom: string, f: () => Promise<T>, defaut: T): Promise<T> => {
+    try { return await f(); } catch (e: any) { console.error(`[accueil] lignes (${nom}) :`, e?.message ?? e); return defaut; }
+  };
+  const propositions = await prudent("propositions", async () => {
+    const liste = await depot.propositionsEnAttente(userId, [...OUTILS_FIL_PROPOSITIONS, "retenir_regle", "reprendre_regles"], maintenant);
+    return Promise.all(liste.map(async (p) => {
+      const o = ["proposer_etapes", "proposer_plan"].includes(p.outil) ? await objectifDe(userId, (p.arguments as any)?.objectifId).catch(() => undefined) : undefined;
+      return { id: p.id, outil: p.outil, changements: p.changements, objectif: o ? { titre: o.objectif.title } : null };
+    }));
+  }, [] as PropositionLue[]);
+  const matin = await prudent("matin", () => construireMatin(userId, aujourdhuiParis(maintenant), maintenant), null as any);
+  const demanderProfil = await prudent("profil", async () => {
+    if (!planReboursActifPour(userId)) return false;
+    const prefs = await storage.getUserPreferences(userId);
+    return (prefs as any)?.profilJournee == null;
+  }, false);
+  return lignesNaya({
+    propositions,
+    allegementId: matin?.allegement?.propositionId ?? null,
+    demanderProfil,
+    cloture: matin?.cloture ?? null,
+    reconciliation: matin?.reconciliation ?? null,
+  });
+}

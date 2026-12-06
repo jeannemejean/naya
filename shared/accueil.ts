@@ -21,3 +21,8 @@ export function choixAccueilValide(v: unknown): v is ChoixAccueil {
   const { projectId, reseau } = favori as Record<string, unknown>;
   return typeof projectId === "number" && Number.isInteger(projectId) && projectId > 0 && typeof reseau === "string" && reseau.trim().length > 0;
 }
+
+export type ActionLigne =
+  | { kind: "proposition"; id: number; outil: string }
+  | { kind: "profil" } | { kind: "cloture" } | { kind: "reconciliation" };
+export type LigneNaya = { cle: string; genre: "question" | "geste"; titre: string; raison: string; duree: 2 | 5; action: ActionLigne };
