@@ -59,17 +59,20 @@ async function tourReel(): Promise<void> {
   if (tourEnCours) return;
   tourEnCours = true;
   try {
-    const [{ communauteActivePour }, { depsReleve, comptesInstagram }, { releverCompte }, { depsEnvoi }, envoi, { depsTaches }, { synchroniserTaches }] = await Promise.all([
+    const [{ communauteActivePour }, { depsRelevePour, comptesInstagram }, { releverCompte }, { depsEnvoiPour }, envoi, { depsTaches }, { synchroniserTaches }, { sourcesDuTour }] = await Promise.all([
       import("../fil/interrupteur"), import("./releve-deps"), import("./releve"), import("./envoi-deps"), import("./envoi"),
-      import("./taches-deps"), import("./taches"),
+      import("./taches-deps"), import("./taches"), import("./source"),
     ]);
+    // Une lecture Metricool par utilisatrice et par tour, partagée entre relevé et envoi.
+    const sources = new Map<string, ReturnType<typeof sourcesDuTour>>();
+    const sourcesDe = (u: string) => { if (!sources.has(u)) sources.set(u, sourcesDuTour(u)); return sources.get(u)!; };
     await tourCommunaute({
       utilisateurs: () => (process.env.COMMUNAUTE_USERS ?? "").split(",").map((s) => s.trim()).filter(Boolean),
       actif: (u) => communauteActivePour(u),
       comptes: comptesInstagram,
-      relever: (c) => releverCompte(depsReleve, c),
-      passerEnvois: (u) => envoi.passerEnvois(depsEnvoi, u),
-      passerFenetres: (u) => envoi.passerFenetres(depsEnvoi, u),
+      relever: (c) => releverCompte(depsRelevePour(sourcesDe(c.userId)), c),
+      passerEnvois: async (u) => envoi.passerEnvois(await depsEnvoiPour(u, sourcesDe(u)), u),
+      passerFenetres: async (u) => envoi.passerFenetres(await depsEnvoiPour(u, sourcesDe(u)), u),
       synchroniser: (u) => synchroniserTaches(depsTaches, u),
       derniers,
     });

@@ -5,6 +5,7 @@ import type { MessageCommunaute } from "@shared/schema";
 import { IgErreur, ecritureIg } from "./instagram";
 import { AGE_MAX_REPONSE_H, estNuit, finFenetre, reponseAutoSure } from "./pur";
 import type { CompteCommunaute } from "./releve";
+import type { Ecrivain } from "./metricool-inbox";
 
 export interface DepsEnvoi {
   enAttente(userId: string, maintenant: Date): Promise<MessageCommunaute[]>;
@@ -23,6 +24,8 @@ export interface DepsEnvoi {
   reglage(userId: string, compteId: number): Promise<{ repondSeule: boolean; pauseJusqua: Date | null; projectId: number | null } | null>;
   /** Envois restés « en cours » depuis avant `avant` (processus tué pendant l'appel). */
   bloquesEnCours(userId: string, avant: Date): Promise<MessageCommunaute[]>;
+  /** Écrivain propre au compte (Metricool) ; null ou absent : API Instagram directe. */
+  ecrivainPour?(userId: string, compte: CompteCommunaute): Promise<Ecrivain | null>;
   now(): Date;
 }
 
@@ -31,11 +34,14 @@ type Resultat<E extends string> = { ok: true } | { ok: false; erreur: E };
 const fenetreFermee = (m: MessageCommunaute, maintenant: Date) => m.type === "message_prive" && finFenetre(m.recuLe) <= maintenant;
 
 /** L'appel d'écriture vers Instagram (sous COMMUNAUTE_ENVOI_ESSAI=1 : aucun appel, id « essai »). */
-function envoyer(deps: DepsEnvoi, compte: CompteCommunaute, m: MessageCommunaute, texte: string): Promise<{ id: string }> {
+async function envoyer(deps: DepsEnvoi, compte: CompteCommunaute, m: MessageCommunaute, texte: string): Promise<{ id: string }> {
+  const e = deps.ecrivainPour ? await deps.ecrivainPour(compte.userId, compte) : null;
   return ecritureIg(
-    () => m.type === "message_prive"
-      ? deps.envoyerMessagePrive(compte.accountId, m.auteurId, texte, compte.accessToken)
-      : deps.repondreCommentaire(m.externalId, texte, compte.accessToken),
+    () => e
+      ? (m.type === "message_prive" ? e.envoyerPrive(m, texte) : e.repondre(m, texte))
+      : m.type === "message_prive"
+        ? deps.envoyerMessagePrive(compte.accountId, m.auteurId, texte, compte.accessToken)
+        : deps.repondreCommentaire(m.externalId, texte, compte.accessToken),
     { id: "essai" },
   );
 }
@@ -124,7 +130,8 @@ export async function supprimerReponse(deps: DepsEnvoi, userId: string, id: numb
   const compte = await deps.compte(userId, m.socialAccountId);
   if (!compte) return { ok: false, erreur: "introuvable" };
   try {
-    await ecritureIg(() => deps.supprimerCommentaire(m.reponseExternalId!, compte.accessToken), undefined);
+    const e = deps.ecrivainPour ? await deps.ecrivainPour(userId, compte) : null;
+    await ecritureIg(() => (e ? e.supprimer(m.reponseExternalId!) : deps.supprimerCommentaire(m.reponseExternalId!, compte.accessToken)), undefined);
   } catch (e) {
     console.log(`[communaute] suppression impossible (message ${m.id}) : ${(e as Error).message}`);
     return { ok: false, erreur: "envoi" };

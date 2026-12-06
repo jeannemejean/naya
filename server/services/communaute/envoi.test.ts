@@ -123,6 +123,42 @@ describe("revérifié au moment d'envoyer", () => {
   });
 });
 
+describe("écrivain Metricool", () => {
+  const ecrivain = () => ({
+    repondre: vi.fn(async () => ({ id: "mc1" })), envoyerPrive: vi.fn(async () => ({ id: "mc2" })), supprimer: vi.fn(async () => {}),
+  });
+  it("réponse et message privé partent par l'écrivain, pas par l'API Instagram", async () => {
+    const w = monde([msg({ id: 1 }), msg({ id: 2, type: "message_prive", conversationId: "conv" })]);
+    const e = ecrivain();
+    w.deps.ecrivainPour = vi.fn(async () => e);
+    await passerEnvois(w.deps, "u");
+    expect(e.repondre).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }), "Merci à toi !");
+    expect(e.envoyerPrive).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }), "Merci à toi !");
+    expect(w.deps.repondreCommentaire).not.toHaveBeenCalled();
+    expect(w.deps.envoyerMessagePrive).not.toHaveBeenCalled();
+    expect(w.base.map((m) => [m.statut, m.reponseExternalId])).toEqual([["repondu_naya", "mc1"], ["repondu_naya", "mc2"]]);
+  });
+  it("COMMUNAUTE_ENVOI_ESSAI=1 : l'écrivain n'est jamais appelé", async () => {
+    process.env.COMMUNAUTE_ENVOI_ESSAI = "1";
+    try {
+      const w = monde([msg({ id: 1 })]);
+      const e = ecrivain();
+      w.deps.ecrivainPour = vi.fn(async () => e);
+      await passerEnvois(w.deps, "u");
+      expect(e.repondre).not.toHaveBeenCalled();
+      expect(w.base[0]).toMatchObject({ statut: "repondu_naya", reponseExternalId: "essai" });
+    } finally { delete process.env.COMMUNAUTE_ENVOI_ESSAI; }
+  });
+  it("supprimer la réponse passe par l'écrivain", async () => {
+    const w = monde([msg({ id: 1, statut: "repondu_naya", reponseExternalId: "mc1" })]);
+    const e = ecrivain();
+    w.deps.ecrivainPour = vi.fn(async () => e);
+    expect(await supprimerReponse(w.deps, "u", 1)).toEqual({ ok: true });
+    expect(e.supprimer).toHaveBeenCalledWith("mc1");
+    expect(w.deps.supprimerCommentaire).not.toHaveBeenCalled();
+  });
+});
+
 describe("actions", () => {
   it("annulerReponse : en attente → annulé, rodage prolongé ; déjà répondu → deja_traite", async () => {
     const w = monde([msg({ id: 1 }), msg({ id: 2, statut: "repondu_naya" })]);

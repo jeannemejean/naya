@@ -6,6 +6,7 @@ import type { InsertLead, MessageCommunaute, ReglageCommunaute } from "@shared/s
 import type { PropositionVue } from "@shared/agent";
 import { isAuthenticated } from "./auth";
 import { communauteActivePour } from "./services/fil/interrupteur";
+import { metricoolCommunautePour } from "./services/communaute/source";
 import { finFenetre } from "./services/communaute/pur";
 import { PERM_COMMENTAIRES, PERM_MESSAGES } from "./services/communaute/releve";
 import { messagesPriveesActifs } from "./services/social-oauth";
@@ -34,6 +35,8 @@ export interface DepsRoutesCommunaute {
   proposerRegle(userId: string, projectId: number, messageId: number, proposee: string, envoyee: string): Promise<PropositionVue | null>;
   creerLead(lead: InsertLead): Promise<{ id: number }>;
   reglesCommunaute(userId: string, projectId: number): Promise<Regle[]>;
+  /** Vrai si la communauté de l'utilisatrice passe par Metricool (lit sans permission Instagram). */
+  viaMetricool?(userId: string): boolean;
   /** Retire une règle de réponse (portée communauté) de l'utilisatrice ; faux si introuvable. */
   retirerRegle(userId: string, id: number): Promise<boolean>;
   /** Une réponse encore en attente repasse « à toi » (elle ne partira pas) ; faux sinon. */
@@ -72,23 +75,27 @@ export const depsRoutesCommunaute: DepsRoutesCommunaute = {
   legendes: async (u, ids) => (await import("./services/communaute/stockage")).legendesDe(u, ids),
   message: async (u, i) => (await import("./services/communaute/envoi-deps")).depsEnvoi.message(u, i),
   envoyer: async (u, i, t) => {
-    const [{ envoyerReponseManuelle }, { depsEnvoi }] = await Promise.all([import("./services/communaute/envoi"), import("./services/communaute/envoi-deps")]);
-    return envoyerReponseManuelle(depsEnvoi, u, i, t);
+    const [{ envoyerReponseManuelle }, { depsEnvoiPour }] = await Promise.all([import("./services/communaute/envoi"), import("./services/communaute/envoi-deps")]);
+    return envoyerReponseManuelle(await depsEnvoiPour(u), u, i, t);
   },
   ignorer: async (u, i) => {
-    const [e, { depsEnvoi }] = await Promise.all([import("./services/communaute/envoi"), import("./services/communaute/envoi-deps")]);
+    const [e, { depsEnvoiPour }] = await Promise.all([import("./services/communaute/envoi"), import("./services/communaute/envoi-deps")]);
+    const depsEnvoi = await depsEnvoiPour(u);
     return e.ignorer(depsEnvoi, u, i);
   },
   annuler: async (u, i) => {
-    const [e, { depsEnvoi }] = await Promise.all([import("./services/communaute/envoi"), import("./services/communaute/envoi-deps")]);
+    const [e, { depsEnvoiPour }] = await Promise.all([import("./services/communaute/envoi"), import("./services/communaute/envoi-deps")]);
+    const depsEnvoi = await depsEnvoiPour(u);
     return e.annulerReponse(depsEnvoi, u, i);
   },
   supprimerReponse: async (u, i) => {
-    const [e, { depsEnvoi }] = await Promise.all([import("./services/communaute/envoi"), import("./services/communaute/envoi-deps")]);
+    const [e, { depsEnvoiPour }] = await Promise.all([import("./services/communaute/envoi"), import("./services/communaute/envoi-deps")]);
+    const depsEnvoi = await depsEnvoiPour(u);
     return e.supprimerReponse(depsEnvoi, u, i);
   },
   reafficher: async (u, i) => {
-    const [e, { depsEnvoi }] = await Promise.all([import("./services/communaute/envoi"), import("./services/communaute/envoi-deps")]);
+    const [e, { depsEnvoiPour }] = await Promise.all([import("./services/communaute/envoi"), import("./services/communaute/envoi-deps")]);
+    const depsEnvoi = await depsEnvoiPour(u);
     return e.reafficher(depsEnvoi, u, i);
   },
   majMessage: async (i, p) => (await import("./services/communaute/releve-deps")).majMessage(i, p),
@@ -98,6 +105,7 @@ export const depsRoutesCommunaute: DepsRoutesCommunaute = {
     return proposerRegleCommunaute(depsRegleCommunaute, u, p, i, a, b);
   },
   creerLead: async (l) => ({ id: (await (await import("./storage")).storage.createLead(l)).id }),
+  viaMetricool: (u) => metricoolCommunautePour(u),
   reglesCommunaute: async (u, p) => (await import("./services/regles/stockage")).reglesCommunaute(u, p),
   retirerRegle: async (u, i) => {
     const { regleDe, reglesCommunaute, retirerRegle } = await import("./services/regles/stockage");
@@ -130,6 +138,7 @@ export function registerCommunauteRoutes(app: Express, deps: DepsRoutesCommunaut
     const compteId = id(req.query.compte);
     const maintenant = deps.now();
     const comptes = await deps.comptes(req.userId);
+    const metricool = deps.viaMetricool?.(req.userId) ?? false;
     const vueComptes = [];
     for (const c of comptes) {
       const reglage = await deps.reglage(req.userId, c);
@@ -138,7 +147,9 @@ export function registerCommunauteRoutes(app: Express, deps: DepsRoutesCommunaut
       vueComptes.push({
         id: c.id, nom: c.nom, projectId, projetNom: projet?.name ?? null,
         reglage: { repondSeule: reglage.repondSeule, pauseJusqua: reglage.pauseJusqua?.toISOString() ?? null, rodageJusqua: reglage.rodageJusqua?.toISOString() ?? null },
-        permissions: { commentaires: c.permissions.includes(PERM_COMMENTAIRES), messages: messagesPriveesActifs() && c.permissions.includes(PERM_MESSAGES) },
+        permissions: metricool
+          ? { commentaires: true, messages: true }
+          : { commentaires: c.permissions.includes(PERM_COMMENTAIRES), messages: messagesPriveesActifs() && c.permissions.includes(PERM_MESSAGES) },
       });
       if (onglet === "journal" && (compteId == null || compteId === c.id)) await deps.majReglage(c.id, { revueVueLe: maintenant });
     }
