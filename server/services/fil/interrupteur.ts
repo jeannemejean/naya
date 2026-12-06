@@ -55,3 +55,12 @@ export async function miseEnRoute(userId: string, maintenant: Date): Promise<{ d
     .from(userPreferences).where(eq(userPreferences.userId, userId));
   return { depuis: ligne?.filConducteurDepuis ?? maintenant, nouveau: false };
 }
+
+/**
+ * Règles de contenu retenues avec accord (spec 2026-12-06, « Naya t'écoute ») : pour une
+ * utilisatrice listée dans REGLES_CONTENU_USERS dont le fil est actif.
+ */
+export function reglesContenuActivesPour(userId: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  const ids = (env.REGLES_CONTENU_USERS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  return filActifPour(userId, env) && ids.includes(userId);
+}

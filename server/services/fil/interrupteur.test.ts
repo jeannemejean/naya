@@ -26,7 +26,7 @@ vi.mock("../../db", () => ({
   },
 }));
 
-import { budgetProductionActifPour, filActifPour, mailsActifsPour, miseEnRoute, planReboursActifPour } from "./interrupteur";
+import { budgetProductionActifPour, filActifPour, mailsActifsPour, miseEnRoute, planReboursActifPour, reglesContenuActivesPour } from "./interrupteur";
 
 describe("filActifPour", () => {
   it("reconnaît les ids de la liste, espaces tolérés", () => {
@@ -79,5 +79,13 @@ describe("miseEnRoute", () => {
     expect(a).toEqual({ depuis: t1, nouveau: true });
     const b = await miseEnRoute("u1", t2);
     expect(b).toEqual({ depuis: t1, nouveau: false });
+  });
+});
+
+describe("reglesContenuActivesPour", () => {
+  it("exige le fil et REGLES_CONTENU_USERS", () => {
+    expect(reglesContenuActivesPour("u", { FIL_CONDUCTEUR_USERS: "u", REGLES_CONTENU_USERS: "u" } as NodeJS.ProcessEnv)).toBe(true);
+    expect(reglesContenuActivesPour("u", { REGLES_CONTENU_USERS: "u" } as NodeJS.ProcessEnv)).toBe(false);
+    expect(reglesContenuActivesPour("u", { FIL_CONDUCTEUR_USERS: "u" } as NodeJS.ProcessEnv)).toBe(false);
   });
 });

@@ -719,6 +719,9 @@ export const content = pgTable("content", {
   // Déclinaison (spec 2026-12-04) : la source dont ce post reprend le sujet et la matière.
   // null = une source. Une déclinaison ne compte pas dans le budget de production.
   sourceId: integer("source_id").references((): AnyPgColumn => content.id, { onDelete: "set null" }),
+  // Naya t'écoute (spec 2026-12-06) : les règles de contenu que la rédaction déclare avoir
+  // appliquées (identifiants de regles_contenu, au plus 2).
+  reglesAppliquees: jsonb("regles_appliquees").$type<number[] | null>(),
   // Corbeille : un post supprimé depuis le calendrier y reste 30 jours avant de disparaître
   // des vues, restaurable. null = vivant. Un post dans la corbeille ne part JAMAIS (le worker
   // l'exclut) et sort de toutes les listes (calendrier, atelier, présence).
@@ -1927,6 +1930,7 @@ export const insertContentSchema = createInsertSchema(content).omit({
   autolisteId: true,
   autolistePostId: true,
   autolisteCreneau: true,
+  reglesAppliquees: true,
 });
 
 export const insertLeadSchema = createInsertSchema(leads).omit({
@@ -2581,6 +2585,26 @@ export type InsertAiInvocation = typeof aiInvocations.$inferInsert;
 // Une table unique discriminée par `fil` (cap / founder / reception), avec embeddings
 // pgvector. La cadence est gérée à la RÉCUPÉRATION (demi-vie de fraîcheur par fil),
 // pas par des tables séparées. Voir DECISIONS-MEMOIRE-IA.md + SCHEMA-TRIANGULATION.md.
+// ─── Règles de contenu (spec 2026-12-06, « Naya t'écoute ») ─────────────────────
+// Une phrase retenue avec l'accord de l'utilisatrice, appliquée en entier à chaque écriture de
+// contenu de la marque (projectId) ou de toutes ses marques (projectId null). Les propositions en
+// attente vivent dans agent_propositions (outils retenir_regle, reprendre_regles).
+export const reglesContenu = pgTable("regles_contenu", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  projectId: integer("project_id").references(() => projects.id, { onDelete: "set null" }),
+  texte: text("texte").notNull(),
+  sens: text("sens").notNull(), // suivre | eviter
+  source: text("source").notNull(), // note | refus | conversation | reprise | manuel
+  sourceRef: text("source_ref"),
+  statut: text("statut").notNull().default("active"), // active | retiree
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (t) => ({
+  parProjet: index("regles_contenu_projet_idx").on(t.userId, t.projectId, t.statut),
+}));
+export type RegleContenu = typeof reglesContenu.$inferSelect;
+
 export const memoryEntries = pgTable("memory_entries", {
   id: serial("id").primaryKey(),
   userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
