@@ -22,6 +22,11 @@ vi.mock("./services/atelier/deps", () => ({
   depsRedaction: {}, depsValidation: {}, mediasDuPost: vi.fn(async () => []), compteDuPost: vi.fn(async () => null),
 }));
 vi.mock("./services/livrables/deps", () => ({ livrablesDeps: {} }));
+const v2 = vi.hoisted(() => ({
+  tachesVideo: vi.fn(async () => [] as any[]),
+  contexteV2: vi.fn(async () => ({ budgets: [], publiesParProjet: [], projets: [] })),
+}));
+vi.mock("./services/atelier/v2-deps", () => v2);
 vi.mock("./services/livrables/service", () => ({ creerLivrable: vi.fn(async () => ({ mediaId: 3 })) }));
 
 const { registerAtelierRoutes } = await import("./routes-atelier");
@@ -121,5 +126,36 @@ describe("routes de l'atelier", () => {
   it("format inconnu : 400", async () => {
     h.storage.getContentById.mockResolvedValue({ id: 9, contentStatus: "draft", postStatus: "pending" });
     expect((await req("PATCH", "/api/atelier/posts/9", { postFormat: "hologramme" })).status).toBe(400);
+  });
+});
+
+describe("atelier v2 (interrupteur ATELIER_V2_USERS)", () => {
+  const env = { ...process.env };
+  afterEach(() => { process.env = { ...env }; });
+  const activer = () => { process.env.FIL_CONDUCTEUR_USERS = "user-1"; process.env.ATELIER_V2_USERS = "user-1"; };
+  const reel = { id: 7, title: "r", body: "x", platform: "instagram", postFormat: "reel", scheduledFor: new Date("2026-10-21T09:00:00Z"), contentStatus: "draft", campaignId: 3, sourceId: null, essaiId: null };
+
+  it("hors interrupteur : ni v2 ni tâches vidéo lues", async () => {
+    h.storage.getPostsEntre.mockResolvedValueOnce([reel]);
+    const json: any = await (await req("GET", "/api/atelier/2026-10-19")).json();
+    expect(json.v2).toBeUndefined();
+    expect(v2.tachesVideo).not.toHaveBeenCalled();
+    expect(json.posts[0]).toMatchObject({ tourner: null, monter: null, sourceId: null, essaiId: null });
+  });
+
+  it("dans la liste : les tâches Tourner/Monter du post, lues pour cette utilisatrice", async () => {
+    activer();
+    h.storage.getPostsEntre.mockResolvedValueOnce([reel]);
+    v2.tachesVideo.mockResolvedValueOnce([{ id: 31, contentId: 7, title: "Tourner — r", completed: false }]);
+    const json: any = await (await req("GET", "/api/atelier/2026-10-19")).json();
+    expect(v2.tachesVideo).toHaveBeenCalledWith("user-1", [7]);
+    expect(json.posts[0].tourner).toEqual({ id: 31, completed: false });
+    expect(json.v2).toEqual({ budgets: [], publiesParProjet: [], projets: [] });
+  });
+
+  it("GET /api/atelier-v2/actif suit l'interrupteur", async () => {
+    expect(await (await req("GET", "/api/atelier-v2/actif")).json()).toEqual({ actif: false });
+    activer();
+    expect(await (await req("GET", "/api/atelier-v2/actif")).json()).toEqual({ actif: true });
   });
 });
