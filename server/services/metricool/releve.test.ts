@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { agregerReleve, releveDuProjet, reelsDuProjet, texteReleve, type DepsReleve } from "./releve";
+import { agregerReleve, releveDuProjet, reelsDuProjet, statsDuProjet, texteReleve, type DepsReleve } from "./releve";
 
 const MAINTENANT = new Date("2026-12-02T09:00:00Z");
 const jour = (j: number, h = 9) => new Date(MAINTENANT.getTime() + j * 86_400_000 + (h - 9) * 3_600_000).toISOString();
@@ -78,5 +78,33 @@ describe("reelsDuProjet", () => {
     expect(await reelsDuProjet("u1", 15, MAINTENANT, { connexion: cx, posts: vi.fn(), stats: refuse } as any)).toBeNull();
     expect(await reelsDuProjet("u1", 15, MAINTENANT, { connexion: async () => null, posts: vi.fn(), stats: refuse } as any)).toBeNull();
     expect(await reelsDuProjet("u1", 99, MAINTENANT, { connexion: cx, posts: vi.fn(), stats: refuse } as any)).toBeNull();
+  });
+});
+
+describe("statsDuProjet (atelier v2, ce qui marche)", () => {
+  const cx = { jeton: "j", mcUserId: 1, marques: [{ blogId: 7, nom: "JMD", projectId: 15 }] } as any;
+  const stat = (o: any = {}) => ({ reseau: "instagram", publieLe: "2026-12-02T10:00:00.000Z", texte: "Un post", url: "https://i/1", portee: 100, vues: null, interactions: 5, enregistrements: null, partages: null, ...o });
+  const deps = (over: Partial<DepsReleve> = {}): DepsReleve => ({
+    connexion: vi.fn(async () => cx),
+    posts: vi.fn(async () => ({ ok: true as const, posts: [] })),
+    stats: vi.fn(async (_c, r) => ({ ok: true as const, posts: r === "instagram_reels" ? [stat({ url: "https://i/2", texte: "Un reel" })] : r === "instagram" ? [stat(), stat({ url: "https://i/2", texte: "Un reel" })] : [] })),
+    ...over,
+  });
+  const t = new Date("2026-12-20T10:00:00Z");
+
+  it("sans connexion ou sans marque reliée → non connecté", async () => {
+    expect(await statsDuProjet("u", 15, t, deps({ connexion: vi.fn(async () => null) }), { cache: false })).toBe("non_connecte");
+    expect(await statsDuProjet("u", 16, t, deps(), { cache: false })).toBe("non_connecte");
+  });
+  it("une lecture refusée ou en erreur → illisible", async () => {
+    expect(await statsDuProjet("u", 15, t, deps({ stats: vi.fn(async () => ({ ok: false as const, raison: "refuse" as const })) }), { cache: false })).toBe("illisible");
+  });
+  it("réseau indisponible pour la marque : ignoré, pas une panne", async () => {
+    const r = await statsDuProjet("u", 15, t, deps({ stats: vi.fn(async (_c, res) => (res === "tiktok" ? { ok: false as const, raison: "indisponible" as const } : { ok: true as const, posts: [] })) }), { cache: false });
+    expect(r).toEqual([]);
+  });
+  it("chaque stat porte son type ; un reel lu deux fois ne compte qu'une fois (reel)", async () => {
+    const r = await statsDuProjet("u", 15, t, deps(), { cache: false });
+    expect(Array.isArray(r) && r.map((x) => [x.url, x.type])).toEqual([["https://i/1", "post"], ["https://i/2", "reel"]]);
   });
 });

@@ -1,7 +1,7 @@
 // Accueil v2 (spec 2026-12-06-accueil-nouveau-look) : le bonjour et sa phrase, trois cartes de
 // chiffres choisies, la journée. La capture rapide reste ; « Naya a repris N tâches » tient en une ligne.
 import { useMemo, useState } from "react";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
 import Sidebar from "@/components/sidebar";
 import OngletsEspace from "@/components/navigation/OngletsEspace";
@@ -27,6 +27,9 @@ export function AccueilV2({ donnees, taches, today, prenom, enAttente, projets, 
   const { t } = useTranslation();
   const fil = useMatinFil();
   const [ligne, setLigne] = useState<LigneNaya | null>(null);
+  const [, naviguer] = useLocation();
+  // Une question qui se règle ailleurs (bilan d'un essai) mène à sa page au lieu d'ouvrir le panneau.
+  const ouvrirLigne = (l: LigneNaya) => (l.action.kind === "lien" ? naviguer(l.action.href) : setLigne(l));
   const [repriseOuverte, setRepriseOuverte] = useState(false);
   const noms = useMemo(() => new Map(projets.map((p) => [p.id, p.name])), [projets]);
   const elements = useMemo(
@@ -49,7 +52,7 @@ export function AccueilV2({ donnees, taches, today, prenom, enAttente, projets, 
             </header>
             <CartesChiffres cartes={donnees.cartes} catalogue={donnees.catalogue} favoris={donnees.favoris} choix={donnees.choix} />
             <QuickCapture variante="pilule" />
-            <JourneeV2 elements={elements} enAttente={enAttente} onCocher={onCocher} onOuvrir={onOuvrir} estOuvrable={estOuvrable} onLigne={setLigne} />
+            <JourneeV2 elements={elements} enAttente={enAttente} onCocher={onCocher} onOuvrir={onOuvrir} estOuvrable={estOuvrable} onLigne={ouvrirLigne} />
             {/* Après une journée allégée : « Annuler » reste 24 h (rien d'autre du matin ici). */}
             <BlocMatinFil seulement={["annulerAllegement"]} />
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-[13px] text-muted-foreground">

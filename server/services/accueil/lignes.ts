@@ -10,6 +10,8 @@ export interface EntreeLignes {
   demanderProfil: boolean;
   cloture: unknown[] | null;
   reconciliation: unknown[] | null;
+  /** Atelier v2 : les essais dont le bilan attend sa décision. */
+  essaisEnBilan?: { id: number; titre: string }[];
 }
 
 const RAISON_QUESTION = "Naya attend ta réponse · 2 min";
@@ -41,6 +43,9 @@ export function lignesNaya(e: EntreeLignes): LigneNaya[] {
   }
   if (e.allegementId != null) {
     lignes.push({ cle: `allegement-${e.allegementId}`, genre: "question", titre: "Répondre à Naya : alléger ta journée ?", raison: RAISON_QUESTION, duree: 2, action: { kind: "proposition", id: e.allegementId, outil: "alleger_journee" } });
+  }
+  for (const x of e.essaisEnBilan ?? []) {
+    lignes.push({ cle: `essai-${x.id}`, genre: "question", titre: `Répondre à Naya : bilan de ton essai « ${x.titre} »`, raison: RAISON_QUESTION, duree: 2, action: { kind: "lien", href: "/atelier#envies" } });
   }
   if (e.demanderProfil) {
     lignes.push({ cle: "profil", genre: "question", titre: "Répondre à Naya : quand travailles-tu le mieux ?", raison: RAISON_QUESTION, duree: 2, action: { kind: "profil" } });
@@ -75,8 +80,15 @@ export async function chargerLignesNaya(userId: string, maintenant: Date): Promi
     const prefs = await storage.getUserPreferences(userId);
     return (prefs as any)?.profilJournee == null;
   }, false);
+  const essaisEnBilan = await prudent("essais", async () => {
+    const { atelierV2ActifPour } = await import("../fil/interrupteur");
+    if (!atelierV2ActifPour(userId)) return [];
+    const { essaisAuStatut } = await import("../essais/stockage");
+    return (await essaisAuStatut(userId, ["bilan"])).map((e) => ({ id: e.id, titre: e.titre }));
+  }, [] as { id: number; titre: string }[]);
   return lignesNaya({
     propositions,
+    essaisEnBilan,
     allegementId: matin?.allegement?.propositionId ?? null,
     demanderProfil,
     cloture: matin?.cloture ?? null,

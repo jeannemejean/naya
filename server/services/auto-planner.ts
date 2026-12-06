@@ -41,7 +41,7 @@ import { minutesAgendaDansJournee, tachesEncorePossibles } from "./orchestre/cap
 import { synchroniserValidationsProspection } from "./prospection-verification";
 import { etapesActives, chargerCarteMemo, type CarteFil } from "./fil/carte";
 import { parisTodayString } from "../utils/timezone";
-import { budgetProductionActifPour, filActifPour, mailsActifsPour, miseEnRoute, planReboursActifPour } from "./fil/interrupteur";
+import { atelierV2ActifPour, budgetProductionActifPour, filActifPour, mailsActifsPour, miseEnRoute, planReboursActifPour } from "./fil/interrupteur";
 import { proposerPostsPresence } from "./fil/presence";
 import { synchroniserMailsEnAttente } from "./fil/mails-attente";
 import { releverUneFois } from "./fil/indicateurs";
@@ -803,6 +803,14 @@ export async function runDailyAutoPlanner(dateStr?: string): Promise<{ processed
           await import("./campagne/budget/basculer")
             .then(async ({ proposerBascule }) => proposerBascule(userId, new Date(), (await import("./campagne/budget/basculer-deps")).depsBascule))
             .catch((e: any) => console.error(`[AutoPlanner] Bascule des campagnes failed for ${userId}:`, e?.message));
+        }
+        // 2 quinquies. Atelier v2, « Tes envies » (spec 2026-12-06-atelier-board) : un essai terminé
+        //           passe en bilan ; la décision reste à l'utilisatrice (atelier, ligne de l'accueil).
+        if (budgetProductionActifPour(userId) && atelierV2ActifPour(userId)) {
+          await import("./essais/bilans")
+            .then(async ({ passerBilansEssais }) => passerBilansEssais(userId, parisTodayString(new Date()), (await import("./essais/bilans-deps")).depsBilans))
+            .then((n) => { if (n) console.log(`[essais] ${n} bilan(s) prêt(s) user=${userId}`); })
+            .catch((e: any) => console.error(`[AutoPlanner] Bilans d'essai failed for ${userId}:`, e?.message));
         }
 
         // 3. Filet final, TOUJOURS : la remise en retard et la génération ne re-tassent que

@@ -24,7 +24,9 @@ export function choixAccueilValide(v: unknown): v is ChoixAccueil {
 
 export type ActionLigne =
   | { kind: "proposition"; id: number; outil: string }
-  | { kind: "profil" } | { kind: "cloture" } | { kind: "reconciliation" };
+  | { kind: "profil" } | { kind: "cloture" } | { kind: "reconciliation" }
+  /** Atelier v2 : une question qui se règle ailleurs (bilan d'un essai). */
+  | { kind: "lien"; href: string };
 export type LigneNaya = { cle: string; genre: "question" | "geste"; titre: string; raison: string; duree: 2 | 5; action: ActionLigne };
 
 export type FamilleCarte = "reseaux" | "fonctionnement" | "prospection";
