@@ -7,6 +7,8 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { Button } from "@/components/ui/button";
 import { apiRequest } from "@/lib/queryClient";
 import { CLE_ACCUEIL } from "@/lib/accueil";
+import { useAtelierV2Actif } from "@/lib/atelier-v2";
+import { Link } from "wouter";
 import type { Carte, ChoixAccueil, CleCarte, EntreeCatalogue, FavoriAccueil, FamilleCarte } from "@shared/accueil";
 import { cn } from "@/lib/utils";
 
@@ -20,6 +22,7 @@ export function CartesChiffres({ cartes, catalogue, favoris, choix }: {
   const qc = useQueryClient();
   const [ouvert, setOuvert] = useState<number | null>(null);
   const [erreur, setErreur] = useState(false);
+  const atelierV2 = useAtelierV2Actif();
   if (cartes.length === 0) return null;
   const actuelles = cartes.map((c) => c.cle);
 
@@ -88,6 +91,12 @@ export function CartesChiffres({ cartes, catalogue, favoris, choix }: {
               </section>
             );
           })}
+          {/* Atelier v2 : les explications des chiffres vivent dans « Ce qui marche ». */}
+          {atelierV2 && (
+            <Link href="/atelier#ce-qui-marche" className="mt-6 inline-flex min-h-[44px] items-center text-[14px] font-semibold text-foreground underline underline-offset-4">
+              {t("atelierV2.accueilComprendre")}
+            </Link>
+          )}
         </SheetContent>
       </Sheet>
     </>

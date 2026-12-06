@@ -5,7 +5,7 @@
 import CeQueNayaARetenu from "@/components/regles/CeQueNayaARetenu";
 import CarteRetenir from "@/components/regles/CarteRetenir";
 import type { PropositionVue } from "@shared/agent";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -16,15 +16,16 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/hooks/use-toast";
-import { doitRedigerAutomatiquement, plusJours } from "@shared/atelier";
-import { cleAtelier, rediger, valider, type DonneesAtelier } from "./api";
+import { plusJours } from "@shared/atelier";
+import { cleAtelier, valider, type DonneesAtelier } from "./api";
+import { useRedactionAuto } from "./useRedactionAuto";
+import { useAtelierV2Actif } from "@/lib/atelier-v2";
+import AtelierV2 from "./v2/AtelierV2";
 import { aValider, aujourdhuiParis, postSuivant, progression, semaineDepuisRecherche } from "./navigation";
 import ListePosts from "./ListePosts";
 import EditeurPost from "./EditeurPost";
 
-const EN_PARALLELE = 3;
-
-export default function AtelierPage({ onSearchClick }: { onSearchClick?: () => void }) {
+function AtelierActuel({ onSearchClick }: { onSearchClick?: () => void }) {
   const { t, i18n } = useTranslation();
   const { toast } = useToast();
   const qc = useQueryClient();
@@ -35,10 +36,8 @@ export default function AtelierPage({ onSearchClick }: { onSearchClick?: () => v
   const [actif, setActif] = useState<number | null>(null);
   // Naya t'écoute : la règle proposée après une note, affichée en haut de l'atelier (l'éditeur du post peut se fermer).
   const [regleProposee, setRegleProposee] = useState<PropositionVue | null>(null);
-  const [enRedaction, setEnRedaction] = useState<Set<number>>(new Set());
   const [confirmeTout, setConfirmeTout] = useState(false);
   const [toutEnCours, setToutEnCours] = useState(false);
-  const demandes = useRef<Set<number>>(new Set());
   const rafraichir = () => qc.invalidateQueries({ queryKey: cleAtelier(semaine) });
 
   // Le post ouvert : celui choisi, sinon le premier à valider, sinon le premier.
@@ -49,27 +48,7 @@ export default function AtelierPage({ onSearchClick }: { onSearchClick?: () => v
   useEffect(() => { setActif(null); setConfirmeTout(false); }, [semaine]);
 
   // Rédaction par Naya de ce qui ne l'est pas encore (une seule demande par post et par ouverture).
-  useEffect(() => {
-    const aFaire = posts.filter((p) => p.etat === "a_rediger" && doitRedigerAutomatiquement(p) && !demandes.current.has(p.id));
-    if (!aFaire.length) return;
-    aFaire.forEach((p) => demandes.current.add(p.id));
-    let arret = false;
-    const file = [...aFaire];
-    const ouvrier = async () => {
-      while (file.length && !arret) {
-        const p = file.shift()!;
-        setEnRedaction((s) => new Set(s).add(p.id));
-        try { await rediger(p.id); }
-        catch (e: any) {
-          if (e?.message === "budget") { arret = true; toast({ title: t("atelier.erreurs.budget"), variant: "destructive" }); }
-        } finally {
-          setEnRedaction((s) => { const n = new Set(s); n.delete(p.id); return n; });
-          void rafraichir();
-        }
-      }
-    };
-    for (let i = 0; i < EN_PARALLELE; i++) void ouvrier();
-  }, [posts]); // eslint-disable-line react-hooks/exhaustive-deps
+  const enRedaction = useRedactionAuto(posts, rafraichir);
 
   // Alt + ↑ / ↓ (ou j / k hors saisie) : post précédent / suivant.
   useEffect(() => {
@@ -197,4 +176,11 @@ export default function AtelierPage({ onSearchClick }: { onSearchClick?: () => v
       </div>
     </div>
   );
+}
+
+/** Atelier v2 sous interrupteur (ATELIER_V2_USERS) ; sinon l'atelier actuel, inchangé. */
+export default function AtelierPage({ onSearchClick }: { onSearchClick?: () => void }) {
+  const v2 = useAtelierV2Actif();
+  if (v2 === undefined) return <div className="h-screen bg-background" />;
+  return v2 ? <AtelierV2 onSearchClick={onSearchClick} /> : <AtelierActuel onSearchClick={onSearchClick} />;
 }

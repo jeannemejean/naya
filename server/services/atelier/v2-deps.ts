@@ -49,6 +49,6 @@ export async function contexteV2(userId: string, semaine: string, posts: PostSem
     budgets,
     publiesParProjet: publies.map((r) => ({ projectId: r.projectId ?? null, n: Number(r.n) })),
     projets: lesProjets.filter((p) => avecPosts.has(p.id) || budgetValide(p.budget))
-      .map((p) => ({ id: p.id, nom: p.nom, budget: budgetValide(p.budget) })),
+      .map((p) => ({ id: p.id, nom: p.nom, budget: budgetValide(p.budget) ? p.budget : null })),
   };
 }

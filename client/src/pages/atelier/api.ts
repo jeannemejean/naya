@@ -50,7 +50,7 @@ export interface PostAtelier {
 export interface ContexteV2 {
   budgets: { projectId: number; sources: number; plafond: number }[];
   publiesParProjet: { projectId: number | null; n: number }[];
-  projets: { id: number; nom: string; budget: boolean }[];
+  projets: { id: number; nom: string; budget: { habituel: number; max: number } | null }[];
 }
 
 export interface DonneesAtelier {
