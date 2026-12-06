@@ -751,3 +751,19 @@
     height: calc(100dvh - 88px); /* barre d'adresse mobile ; 100vh en repli */
   }
 }
+
+/* Accueil v2 (spec 2026-12-06-accueil-nouveau-look) : nouveau look, sous interrupteur (classe sur <html>).
+   Les variables de saison posées en ligne (--fond, --touche-*) ne sont pas touchées : l'accueil v2
+   n'utilise plus le décor de saison. Ne jamais remettre .text-white dans l'override de index.css. */
+html.theme-v2 {
+  --v2-rose: #F6D5DD;
+  --v2-sauge: #DFE6C9;
+  --v2-sable: #ECE3CF;
+  --v2-vert: #24382C;
+  --background: #F7F3EC;
+  --primary: #24382C;
+  --primary-foreground: #F7F3EC;
+  --ring: #24382C;
+  --sidebar-background: #24382C;
+  --sidebar-foreground: #EEF2EA;
+}

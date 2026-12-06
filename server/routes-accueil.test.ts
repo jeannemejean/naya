@@ -76,3 +76,13 @@ describe("GET /api/accueil", () => {
     expect(j.lignes).toEqual([{ cle: "profil" }]);
   });
 });
+
+describe("GET /api/accueil/actif", () => {
+  it("dit seulement si l'interrupteur est actif, sans rien lire", async () => {
+    expect(await (await fetch(`http://127.0.0.1:${port}/api/accueil/actif`)).json()).toEqual({ actif: true });
+    drapeau.actif = false;
+    expect(await (await fetch(`http://127.0.0.1:${port}/api/accueil/actif`)).json()).toEqual({ actif: false });
+    expect(sm.getUserPreferences).not.toHaveBeenCalled();
+    expect(ur.passerUrgences).not.toHaveBeenCalled();
+  });
+});

@@ -24,6 +24,7 @@ import NayaCompanion from "@/components/NayaCompanion";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import NouvelleVersionBanner from "@/components/NouvelleVersionBanner";
 import { AmbianceSaison } from "@/components/AmbianceSaison";
+import { useAccueilV2Actif } from "@/lib/accueil";
 
 // Écran de chargement neutre — affiché tant que l'auth se résout (jamais Landing ni 404).
 function LoadingScreen({ label = "Naya" }: { label?: string }) {
@@ -58,6 +59,16 @@ const CampaignWorkspace = lazy(() => import("@/pages/outreach/CampaignWorkspace"
 const ProjectPage = lazy(() => import("@/pages/project/ProjectPage"));
 const AppelsOffres = lazy(() => import("@/pages/appels-offres"));
 const ViePerso = lazy(() => import("@/pages/vie-perso"));
+
+// Accueil v2 : le nouveau look, posé sur <html> pour une utilisatrice sous interrupteur.
+function ClasseThemeV2() {
+ const v2 = useAccueilV2Actif();
+ useEffect(() => {
+ document.documentElement.classList.toggle("theme-v2", v2);
+ return () => document.documentElement.classList.remove("theme-v2");
+ }, [v2]);
+ return null;
+}
 
 function Router() {
  const { isAuthenticated, isLoading, hasAccess } = useAuth();
@@ -177,6 +188,7 @@ function Router() {
 
  {/* Companion IA — bouton flottant, sur toutes les pages authentifiées (accueil compris) */}
  {showFloatingCompanion && <NayaCompanion />}
+ {isAuthenticated && hasAccess && !pagePublique && <ClasseThemeV2 />}
  </>
  );
 }

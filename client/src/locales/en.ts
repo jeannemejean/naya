@@ -3748,6 +3748,7 @@ const en = {
   multiplicateur: "×{{lift}}",
  },
  navigation: {
+  bilan: "Review",
   espaces: "Spaces",
   rechercher: "Search",
   compte: "Your account",

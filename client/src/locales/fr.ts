@@ -3752,6 +3752,7 @@ const fr = {
   multiplicateur: "×{{lift}}",
  },
  navigation: {
+  bilan: "Bilan",
   espaces: "Espaces",
   rechercher: "Rechercher",
   compte: "Ton compte",

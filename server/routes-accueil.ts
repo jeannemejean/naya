@@ -22,6 +22,11 @@ async function prudent<T>(nom: string, f: () => Promise<T>, defaut: T): Promise<
 }
 
 export function registerAccueilRoutes(app: Express) {
+  // Léger, lu par la barre latérale et le thème sur toutes les pages : aucune lecture de données.
+  app.get("/api/accueil/actif", isAuthenticated, (req: any, res) => {
+    res.json({ actif: accueilV2ActifPour(req.userId) });
+  });
+
   app.get("/api/accueil", isAuthenticated, async (req: any, res) => {
     const userId: string = req.userId;
     if (!accueilV2ActifPour(userId)) return res.json({ actif: false });
