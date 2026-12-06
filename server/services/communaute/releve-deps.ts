@@ -7,6 +7,7 @@ import {
 } from "@shared/schema";
 import { db } from "../../db";
 import { reglesCommunaute } from "../regles/stockage";
+import { decryptToken } from "../token-crypto";
 import { igDuReleve, type CompteCommunaute, type DepsReleve } from "./releve";
 import { depsTri, trierLot } from "./tri-ia";
 
@@ -18,12 +19,19 @@ export async function comptesInstagram(userId: string): Promise<CompteCommunaute
   const lignes = await db.select().from(socialAccounts)
     .where(and(eq(socialAccounts.userId, userId), eq(socialAccounts.platform, "instagram"), eq(socialAccounts.isActive, true)));
   const maintenant = new Date();
-  return lignes
-    .filter((l) => !l.expiresAt || l.expiresAt > maintenant)
-    .map((l) => ({
+  const comptes: CompteCommunaute[] = [];
+  for (const l of lignes) {
+    if (l.expiresAt && l.expiresAt <= maintenant) continue;
+    // Les jetons sont chiffrés en base : déchiffrés ici, jamais journalisés. Illisible : compte écarté.
+    let jeton: string | null = null;
+    try { jeton = decryptToken(l.accessToken); } catch { console.log(`[communaute] jeton illisible (compte ${l.id}) : écarté`); }
+    if (!jeton) continue;
+    comptes.push({
       id: l.id, userId: l.userId, projectId: l.projectId ?? null, accountId: l.accountId, accountName: l.accountName,
-      accessToken: l.accessToken, permissions: Array.isArray(l.permissions) ? (l.permissions as string[]) : [],
-    }));
+      accessToken: jeton, permissions: Array.isArray(l.permissions) ? (l.permissions as string[]) : [],
+    });
+  }
+  return comptes;
 }
 
 export async function reglageDe(compte: { id: number; userId: string; projectId: number | null }): Promise<ReglageCommunaute> {
