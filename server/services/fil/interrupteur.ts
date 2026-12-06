@@ -73,3 +73,12 @@ export function accueilV2ActifPour(userId: string, env: NodeJS.ProcessEnv = proc
   const ids = (env.ACCUEIL_V2_USERS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   return filActifPour(userId, env) && ids.includes(userId);
 }
+
+/**
+ * Atelier v2 : board de production, ce qui marche, tes envies (spec 2026-12-06-atelier-board) :
+ * pour une utilisatrice listée dans ATELIER_V2_USERS dont le fil est actif.
+ */
+export function atelierV2ActifPour(userId: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  const ids = (env.ATELIER_V2_USERS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  return filActifPour(userId, env) && ids.includes(userId);
+}

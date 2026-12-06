@@ -144,6 +144,56 @@ export async function reelsDuProjet(userId: string, projectId: number, maintenan
   return reels;
 }
 
+// Atelier v2, « Ce qui marche » : stats par post des 30 derniers jours, 20 min de cache.
+const CACHE_STATS_MS = 20 * 60_000;
+const cacheStats = new Map<string, { a: number; r: (StatPostMc & { type: "reel" | "post" })[] | "illisible" | "non_connecte" }>();
+
+/**
+ * Les stats par post (Instagram posts et reels, TikTok) des marques reliées au projet depuis 30 jours,
+ * chacune typée reel/post. « non_connecte » sans marque reliée ; « illisible » si une lecture est
+ * refusée ou échoue (jamais de liste partielle prise pour complète). Un reel rendu aussi par la
+ * lecture des posts ne compte qu'une fois.
+ */
+export async function statsDuProjet(
+  userId: string, projectId: number, maintenant = new Date(), deps: DepsReleve = depsReleve, o: { cache?: boolean } = {},
+): Promise<(StatPostMc & { type: "reel" | "post" })[] | "illisible" | "non_connecte"> {
+  const cle = `${userId}:${projectId}`;
+  const c = cacheStats.get(cle);
+  if (o.cache !== false && c && maintenant.getTime() - c.a < CACHE_STATS_MS) return c.r;
+  const r = await lireStats(userId, projectId, maintenant, deps);
+  if (o.cache !== false) cacheStats.set(cle, { a: maintenant.getTime(), r });
+  return r;
+}
+
+async function lireStats(userId: string, projectId: number, maintenant: Date, deps: DepsReleve) {
+  const cx = await deps.connexion(userId).catch(() => null);
+  const marques = (cx?.marques ?? []).filter((m) => m.projectId === projectId);
+  if (!cx || !marques.length) return "non_connecte" as const;
+  const debut = new Date(maintenant.getTime() - 30 * JOUR_MS);
+  const reels: StatPostMc[] = [];
+  const autres: StatPostMc[] = [];
+  for (const m of marques) {
+    // Metricool REFUSE (ou dit indisponible) la lecture d'un réseau que la marque n'a pas (TikTok de
+    // l'agence) : ignoré si un autre se lit. Une panne (erreur) rend tout illisible : jamais de liste
+    // partielle prise pour complète. Tout refusé → illisible (jeton).
+    let lus = 0;
+    for (const r of ["instagram_reels", "instagram", "tiktok"] as ReseauStatsMc[]) {
+      const s = await deps.stats({ jeton: cx.jeton, mcUserId: cx.mcUserId, blogId: m.blogId }, r, debut, maintenant)
+        .catch(() => ({ ok: false as const, raison: "erreur" as const }));
+      if (!s.ok) { if (s.raison === "erreur") return "illisible" as const; continue; }
+      lus++;
+      (r === "instagram" ? autres : reels).push(...s.posts);
+    }
+    if (lus === 0) return "illisible" as const;
+  }
+  const cle = (x: StatPostMc) => x.url ?? `${x.reseau}|${x.publieLe}|${x.texte.slice(0, 60)}`;
+  const dejaReel = new Set(reels.map(cle));
+  return [
+    ...autres.filter((x) => !dejaReel.has(cle(x))).map((x) => ({ ...x, type: "post" as const })),
+    ...reels.map((x) => ({ ...x, type: "reel" as const })),
+  ];
+}
+
 /** Le relevé des marques Metricool reliées à ce projet ; null sans marque reliée (ou sans connexion). */
 export async function releveDuProjet(userId: string, projectId: number, maintenant = new Date(), deps: DepsReleve = depsReleve, o: { cache?: boolean } = {}): Promise<Releve | null> {
   return (await lireEnCache(userId, projectId, maintenant, deps, o)).r;

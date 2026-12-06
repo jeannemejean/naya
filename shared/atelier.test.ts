@@ -197,3 +197,12 @@ describe("doitRedigerAutomatiquement", () => {
     expect(doitRedigerAutomatiquement({})).toBe(false);
   });
 });
+
+describe("posts d'essai (atelier v2)", () => {
+  it("Naya rédige d'elle-même un post d'essai", () => {
+    expect(doitRedigerAutomatiquement({ campaignId: null, tendanceProjetId: null, essaiId: 4 })).toBe(true);
+  });
+  it("un post d'essai sans consigne est à rédiger", () => {
+    expect(etatPost({ campaignId: null, essaiId: 4, body: "Décrypter la campagne Noël de Jacquemus", consigne: null })).toBe("a_rediger");
+  });
+});

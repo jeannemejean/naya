@@ -1,0 +1,75 @@
+// Atelier v2 (spec 2026-12-06-atelier-board, objectif 3) : le board « Ta production par étape ».
+// PUR. L'étape d'un post vient de ses vraies tâches « Tourner — … » / « Monter — … » : la tâche
+// gagne sur l'état du texte (un reel validé mais pas tourné reste « à tourner »).
+import type { EtatPost } from "./atelier";
+
+export type ColonneBoard = "a_ecrire" | "a_tourner" | "au_montage" | "pret";
+export const COLONNES_BOARD: ColonneBoard[] = ["a_ecrire", "a_tourner", "au_montage", "pret"];
+export type TacheVideo = { id: number; completed: boolean } | null;
+
+export interface PostBoard {
+  id: number; titre: string; platform: string; postFormat: string | null; scheduledFor: string;
+  projectId: number | null; etat: EtatPost; manques: string[]; sourceId: number | null; essaiId: number | null;
+  tourner: TacheVideo; monter: TacheVideo; regle: string | null; enRedaction?: boolean;
+}
+export type PastilleBoard = "naya_redige" | "a_relire" | "pret_a_valider" | "texte_a_relire" | "texte_valide";
+export interface CarteBoard { post: PostBoard; declinaisons: PostBoard[]; pastille: PastilleBoard | null }
+export interface Board { colonnes: Record<ColonneBoard, CarteBoard[]>; publies: CarteBoard[] }
+export interface ChiffresBoard { aTourner: number; aValider: number; aValiderAvant: string | null }
+
+const ouverte = (t: TacheVideo) => t != null && !t.completed;
+
+export function colonneDuPost(p: PostBoard): ColonneBoard | "publie" {
+  if (p.etat === "publie") return "publie";
+  if (ouverte(p.tourner)) return "a_tourner";
+  if (ouverte(p.monter)) return "au_montage";
+  if (p.etat === "valide") return "pret";
+  return "a_ecrire";
+}
+
+const pretAValider = (p: PostBoard) => p.etat === "brouillon" && p.manques.length === 0;
+
+function pastille(p: PostBoard, col: ColonneBoard | "publie"): PastilleBoard | null {
+  if (col === "a_tourner" || col === "au_montage") return p.etat === "valide" ? "texte_valide" : "texte_a_relire";
+  if (col !== "a_ecrire") return null;
+  if (p.enRedaction) return "naya_redige";
+  return pretAValider(p) ? "pret_a_valider" : "a_relire";
+}
+
+const jourParis = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date(iso));
+const parDate = (a: PostBoard, b: PostBoard) => a.scheduledFor.localeCompare(b.scheduledFor);
+const filtrer = (posts: PostBoard[], projet: number | "tout") => (projet === "tout" ? posts : posts.filter((p) => p.projectId === projet));
+
+export function boardDeLaSemaine(posts: PostBoard[], projet: number | "tout"): Board {
+  const vus = filtrer(posts, projet);
+  // Une déclinaison suit sa source quand celle-ci est dans la semaine et pas encore publiée (une source
+  // publiée est repliée avec les publiés : sa déclinaison à faire y serait introuvable) ; sinon carte à part.
+  const ids = new Set(vus.filter((p) => p.etat !== "publie").map((p) => p.id));
+  const estImbriquee = (p: PostBoard) => p.sourceId != null && p.sourceId !== p.id && ids.has(p.sourceId);
+  const board: Board = { colonnes: { a_ecrire: [], a_tourner: [], au_montage: [], pret: [] }, publies: [] };
+  for (const p of [...vus].sort(parDate)) {
+    if (estImbriquee(p)) continue;
+    const col = colonneDuPost(p);
+    const carte: CarteBoard = {
+      post: p, pastille: pastille(p, col),
+      declinaisons: ids.has(p.id) ? vus.filter((d) => d.sourceId === p.id && d.id !== p.id).sort(parDate) : [],
+    };
+    if (col === "publie") board.publies.push(carte); else board.colonnes[col].push(carte);
+  }
+  return board;
+}
+
+/** Les ids dans l'ordre d'affichage (j/k) : colonnes de gauche à droite, déclinaisons après leur source. */
+export function ordreDuBoard(b: Board): number[] {
+  return COLONNES_BOARD.flatMap((c) => b.colonnes[c].flatMap((carte) => [carte.post.id, ...carte.declinaisons.map((d) => d.id)]));
+}
+
+export function chiffresDuBoard(posts: PostBoard[], projet: number | "tout"): ChiffresBoard {
+  const vus = filtrer(posts, projet);
+  const aValider = vus.filter(pretAValider).sort(parDate);
+  return {
+    aTourner: vus.filter((p) => colonneDuPost(p) === "a_tourner").length,
+    aValider: aValider.length,
+    aValiderAvant: aValider[0] ? jourParis(aValider[0].scheduledFor) : null,
+  };
+}

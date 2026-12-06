@@ -39,12 +39,25 @@ export interface PostAtelier {
   compteConnecte: boolean;
   /** Naya t'écoute : les règles (encore actives) que la rédaction a appliquées, au plus 2. */
   reglesAppliquees?: { id: number; texte: string }[];
+  /** Atelier v2 : la source d'une déclinaison, l'essai, les tâches vidéo (null hors interrupteur). */
+  sourceId?: number | null;
+  essaiId?: number | null;
+  tourner?: { id: number; completed: boolean } | null;
+  monter?: { id: number; completed: boolean } | null;
+}
+
+/** Atelier v2 : le contexte de la semaine (budget par projet, publiés du mois, projets du filtre). */
+export interface ContexteV2 {
+  budgets: { projectId: number; sources: number; plafond: number }[];
+  publiesParProjet: { projectId: number | null; n: number }[];
+  projets: { id: number; nom: string; budget: { habituel: number; max: number } | null }[];
 }
 
 export interface DonneesAtelier {
   semaine: string;
   posts: PostAtelier[];
   taches: Array<{ id: number; title: string; taskType: string; completed: boolean; scheduledDate: string | null; estimatedDuration: number | null }>;
+  v2?: ContexteV2;
 }
 
 export const cleAtelier = (semaine: string) => [`/api/atelier/${semaine}`];

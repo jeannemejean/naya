@@ -120,6 +120,14 @@ describe("placerPostsCampagne", () => {
     expect(r.idsParIndex).toEqual([101, 102]);
   });
 
+  it("une pièce d'essai (atelier v2) : post sans campagne, rattaché à l'essai", async () => {
+    const deps = fabrique();
+    const plan = [{ phase: 1, week: "Week 1", platform: "instagram", format: "Carousel", angle: "Essai", pillar: "", goal: "", copyDirections: "Décrypter", essaiId: 3 }];
+    await placerPostsCampagne(deps, { userId: "u", campaign: { ...campaign, contentPlan: plan }, debut: d("2026-12-07") });
+    const [[c]] = deps.createContent.mock.calls as any[];
+    expect(c).toMatchObject({ campaignId: null, essaiId: 3, body: "Décrypter", autoPost: false });
+  });
+
   it("apartirDe : aucun post un jour déjà passé de la semaine", async () => {
     const deps = fabrique();
     const plan = ["a", "b", "c"].map((angle) => ({ phase: 1, week: "Week 1", platform: "instagram", format: "post", angle, pillar: "p", goal: "g", copyDirections: "" }));

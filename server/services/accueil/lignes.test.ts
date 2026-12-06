@@ -58,3 +58,12 @@ describe("lignesNaya", () => {
     expect(l.every((x) => x.raison.length > 0)).toBe(true);
   });
 });
+
+describe("lignesNaya — bilan d'un essai (atelier v2)", () => {
+  it("un essai en bilan → une question qui mène à l'atelier", () => {
+    expect(lignesNaya({ ...vide, essaisEnBilan: [{ id: 3, titre: "Carrousels décryptage" }] })).toEqual([{
+      cle: "essai-3", genre: "question", titre: "Répondre à Naya : bilan de ton essai « Carrousels décryptage »",
+      raison: "Naya attend ta réponse · 2 min", duree: 2, action: { kind: "lien", href: "/atelier#envies" },
+    }]);
+  });
+});

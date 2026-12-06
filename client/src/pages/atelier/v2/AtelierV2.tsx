@@ -1,0 +1,209 @@
+// Atelier v2 (spec 2026-12-06-atelier-board) : la semaine sur un seul écran — quatre chiffres
+// expliqués, le board par étape, et à droite ce qui marche, ce que Naya a retenu, tes envies.
+// Clic sur une carte : l'éditeur actuel s'ouvre sur le côté, toutes ses fonctions intactes.
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useSearch } from "wouter";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import { CheckCheck, ChevronLeft, ChevronRight } from "lucide-react";
+import type { PropositionVue } from "@shared/agent";
+import { boardDeLaSemaine, chiffresDuBoard, ordreDuBoard, type PostBoard } from "@shared/atelier-board";
+import { plusJours } from "@shared/atelier";
+import Sidebar from "@/components/sidebar";
+import OngletsEspace from "@/components/navigation/OngletsEspace";
+import CeQueNayaARetenu from "@/components/regles/CeQueNayaARetenu";
+import CarteRetenir from "@/components/regles/CarteRetenir";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest } from "@/lib/queryClient";
+import { cn } from "@/lib/utils";
+import { cleAtelier, valider, type DonneesAtelier, type PostAtelier } from "../api";
+import { aujourdhuiParis, postSuivant, semaineDepuisRecherche } from "../navigation";
+import { useRedactionAuto } from "../useRedactionAuto";
+import EditeurPost from "../EditeurPost";
+import { Board } from "./Board";
+import { CeQuiMarche } from "./CeQuiMarche";
+import { TesEnvies } from "./TesEnvies";
+import { Tuiles, type Tuile } from "./Tuiles";
+import { phraseSemaine } from "./phrase";
+import { tacheVideoACocher } from "./video";
+
+const versBoard = (p: PostAtelier, enRedaction: Set<number>): PostBoard => ({
+  id: p.id, titre: p.title || p.consigne || "", platform: p.platform, postFormat: p.postFormat, scheduledFor: p.scheduledFor,
+  projectId: p.projectId, etat: p.etat, manques: p.manques, sourceId: p.sourceId ?? null, essaiId: p.essaiId ?? null,
+  tourner: p.tourner ?? null, monter: p.monter ?? null, regle: p.reglesAppliquees?.[0]?.texte ?? null, enRedaction: enRedaction.has(p.id),
+});
+
+export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => void }) {
+  const { t, i18n } = useTranslation();
+  const { toast } = useToast();
+  const qc = useQueryClient();
+  const [, navigate] = useLocation();
+  const recherche = useSearch();
+  const semaine = semaineDepuisRecherche(recherche, aujourdhuiParis());
+  const projetUrl = new URLSearchParams(recherche).get("projet");
+  const filtre: number | "tout" = projetUrl && /^\d+$/.test(projetUrl) ? Number(projetUrl) : "tout";
+  const { data, isLoading, isError } = useQuery<DonneesAtelier>({ queryKey: cleAtelier(semaine) });
+  const posts = data?.posts ?? [];
+  const rafraichir = () => qc.invalidateQueries({ queryKey: cleAtelier(semaine) });
+  const enRedaction = useRedactionAuto(posts, rafraichir);
+  const [actif, setActif] = useState<number | null>(null);
+  const [regleProposee, setRegleProposee] = useState<PropositionVue | null>(null);
+  const [confirmeTout, setConfirmeTout] = useState(false);
+  const [toutEnCours, setToutEnCours] = useState(false);
+
+  const postsBoard = useMemo(() => posts.map((p) => versBoard(p, enRedaction)), [posts, enRedaction]);
+  const board = useMemo(() => boardDeLaSemaine(postsBoard, filtre), [postsBoard, filtre]);
+  const ordre = useMemo(() => ordreDuBoard(board), [board]);
+  const chiffres = chiffresDuBoard(postsBoard, filtre);
+  const postActif = posts.find((p) => p.id === actif) ?? null;
+  const filtres = Array.from(new Map(posts.filter((p) => p.projectId != null).map((p) => [p.projectId!, p.projet ?? ""])).entries());
+  const v2 = data?.v2;
+  const budgets = (v2?.budgets ?? []).filter((b) => filtre === "tout" || b.projectId === filtre);
+  const budget = budgets.length ? budgets.reduce((a, b) => ({ sources: a.sources + b.sources, plafond: a.plafond + b.plafond }), { sources: 0, plafond: 0 }) : null;
+  const publies = (v2?.publiesParProjet ?? []).filter((x) => filtre === "tout" || x.projectId === filtre).reduce((a, x) => a + x.n, 0);
+  const vus = postsBoard.filter((p) => filtre === "tout" || p.projectId === filtre);
+  const langue = i18n.language.startsWith("en") ? "en" : "fr";
+  const pretsATout = posts.filter((p) => (filtre === "tout" || p.projectId === filtre) && p.etat === "brouillon" && p.manques.length === 0 && !enRedaction.has(p.id));
+
+  useEffect(() => { setActif(null); setConfirmeTout(false); }, [semaine]);
+  // #ce-qui-marche / #envies (accueil, ligne « bilan de ton essai ») : on y descend une fois chargé.
+  useEffect(() => {
+    if (isLoading) return;
+    const id = window.location.hash.slice(1);
+    if (id) document.getElementById(id)?.scrollIntoView({ block: "start" });
+  }, [isLoading]);
+  // j / k (hors saisie) ou Alt + ↑ / ↓ : post suivant / précédent, dans l'ordre du board, panneau ouvert.
+  useEffect(() => {
+    const touche = (e: KeyboardEvent) => {
+      if (actif == null) return;
+      const saisie = (e.target as HTMLElement)?.closest?.("input, textarea, select, [contenteditable=true]");
+      const bas = (e.altKey && e.key === "ArrowDown") || (!saisie && e.key === "j");
+      const haut = (e.altKey && e.key === "ArrowUp") || (!saisie && e.key === "k");
+      if (!bas && !haut) return;
+      const i = ordre.indexOf(actif);
+      const j = bas ? Math.min(ordre.length - 1, i + 1) : Math.max(0, i - 1);
+      if (ordre[j] != null) { e.preventDefault(); setActif(ordre[j]); }
+    };
+    window.addEventListener("keydown", touche);
+    return () => window.removeEventListener("keydown", touche);
+  }, [ordre, actif]);
+
+  const aller = (s: string, projet: number | "tout" = filtre) => navigate(`/atelier?semaine=${s}${projet === "tout" ? "" : `&projet=${projet}`}`);
+  // Une seule bascule à la fois ; décidée sur l'état frais : le bouton coche, il ne décoche jamais.
+  const enCoche = useRef(false);
+  const [cocheEnCours, setCocheEnCours] = useState<number | null>(null);
+  const cocherVideo = async (p: PostBoard, etape: "tourner" | "monter") => {
+    if (enCoche.current) return;
+    enCoche.current = true; setCocheEnCours(p.id);
+    try {
+      const frais = await qc.fetchQuery<DonneesAtelier>({ queryKey: cleAtelier(semaine), staleTime: 0 });
+      const id = tacheVideoACocher(frais.posts, p.id, etape);
+      if (id != null) await apiRequest("POST", `/api/tasks/${id}/toggle`);
+    } catch { toast({ title: t("atelierV2.board.erreurTache"), variant: "destructive" }); }
+    finally {
+      enCoche.current = false; setCocheEnCours(null);
+      void rafraichir();
+      void qc.invalidateQueries({ queryKey: ["/api/tasks"] });
+    }
+  };
+  const toutValider = async () => {
+    if (!confirmeTout) { setConfirmeTout(true); return; }
+    setConfirmeTout(false); setToutEnCours(true);
+    let ok = 0;
+    for (const p of pretsATout) { try { const r = await valider(p.id); if (r.statut !== "manques") ok++; } catch { /* le suivant */ } }
+    setToutEnCours(false);
+    toast({ title: t("atelier.toutValideToast", { count: ok }) });
+    void rafraichir();
+  };
+
+  const jourAValider = chiffres.aValiderAvant
+    ? new Date(`${chiffres.aValiderAvant}T12:00:00Z`).toLocaleDateString(i18n.language, { weekday: "long", timeZone: "UTC" }) : null;
+  const tuiles: Tuile[] = [
+    ...(budget ? [{ cle: "budget", valeur: `${budget.sources} / ${budget.plafond}`, libelle: t("atelierV2.tuiles.budget"), sous: t("atelierV2.tuiles.budgetSous"), aide: t("atelierV2.tuiles.budgetAide"), teinte: "rose" as const }] : []),
+    { cle: "tourner", valeur: String(chiffres.aTourner), libelle: t("atelierV2.tuiles.aTourner"), aide: t("atelierV2.tuiles.aTournerAide"), teinte: "sauge" },
+    { cle: "valider", valeur: String(chiffres.aValider), libelle: jourAValider ? t("atelierV2.tuiles.aValiderAvant", { jour: jourAValider }) : t("atelierV2.tuiles.aValider"), aide: t("atelierV2.tuiles.aValiderAide"), teinte: "sable" },
+    // Ne compte que ce que Naya publie : à 0, la tuile se tait plutôt que d'afficher un 0 trompeur
+    // (ce qui part hors de Naya se lit dans « Ce qui marche »).
+    ...(publies > 0 ? [{ cle: "publies", valeur: String(publies), libelle: t("atelierV2.tuiles.publies"), aide: t("atelierV2.tuiles.publiesAide"), teinte: "blanc" as const }] : []),
+  ];
+
+  return (
+    <div className="flex h-screen bg-background">
+      <Sidebar onSearchClick={onSearchClick} />
+      <div className="flex flex-1 flex-col overflow-hidden">
+        <OngletsEspace />
+        <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+          <div className="mx-auto max-w-[1400px] space-y-4">
+            <header className="flex flex-wrap items-end gap-3">
+              <div className="min-w-0">
+                <h1 className="font-accueil text-[28px] leading-tight text-foreground">{t("atelierV2.titre")}</h1>
+                <p className="text-[14px] text-muted-foreground">{phraseSemaine(semaine, budget ? budget.sources : null, vus.length, langue)}</p>
+              </div>
+              <div className="ml-auto flex items-center gap-1">
+                <Button size="icon" variant="ghost" className="h-11 w-11" onClick={() => aller(plusJours(semaine, -7))} aria-label={t("atelierV2.semainePrecedente")}><ChevronLeft className="h-4 w-4" /></Button>
+                <Button size="icon" variant="ghost" className="h-11 w-11" onClick={() => aller(plusJours(semaine, 7))} aria-label={t("atelierV2.semaineSuivante")}><ChevronRight className="h-4 w-4" /></Button>
+              </div>
+            </header>
+            {filtres.length > 1 && (
+              <nav aria-label={t("atelierV2.filtre")} className="flex flex-wrap gap-2">
+                {[["tout", t("atelierV2.tout")] as const, ...filtres].map(([id, nom]) => (
+                  <button key={String(id)} type="button" onClick={() => aller(semaine, id as number | "tout")} aria-pressed={filtre === id}
+                    className={cn("min-h-[44px] rounded-full border px-4 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)]",
+                      filtre === id ? "border-[var(--v2-vert)] bg-[var(--v2-vert)] text-white" : "border-border bg-card text-foreground hover:bg-muted")}>
+                    {nom}
+                  </button>
+                ))}
+              </nav>
+            )}
+            {isError ? <p className="text-[14px] text-destructive">{t("atelierV2.chargement")}</p> : isLoading ? (
+              <div className="space-y-3"><Skeleton className="h-24 w-full" /><Skeleton className="h-96 w-full" /></div>
+            ) : (
+              <>
+                <Tuiles tuiles={tuiles} />
+                {regleProposee && <CarteRetenir proposition={regleProposee} onFini={() => setRegleProposee(null)} />}
+                <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+                  <section aria-labelledby="titre-board" className="min-w-0 space-y-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 id="titre-board" className="font-accueil text-[18px]">{t("atelierV2.board.titre")}</h2>
+                      {pretsATout.length > 1 && (
+                        <Button size="sm" variant={confirmeTout ? "default" : "outline"} disabled={toutEnCours} onClick={toutValider} onBlur={() => setConfirmeTout(false)} className="ml-auto min-h-[44px]">
+                          <CheckCheck className="mr-1.5 h-4 w-4" />
+                          {confirmeTout ? t("atelier.toutValiderConfirmer", { count: pretsATout.length }) : t("atelier.toutValider", { count: pretsATout.length })}
+                        </Button>
+                      )}
+                    </div>
+                    <Board key={`${semaine}-${filtre}`} board={board} actif={actif} occupe={cocheEnCours} onOuvrir={setActif} onCocherVideo={cocherVideo} />
+                  </section>
+                  <aside className="min-w-0 space-y-4">
+                    <CeQuiMarche projet={filtre} />
+                    <CeQueNayaARetenu key={String(filtre)} projetParDefaut={filtre === "tout" ? null : filtre} masquer={regleProposee?.id} />
+                    <TesEnvies projets={v2?.projets ?? []} filtre={filtre} />
+                  </aside>
+                </div>
+              </>
+            )}
+          </div>
+        </main>
+      </div>
+      <Sheet open={postActif != null} onOpenChange={(o) => { if (!o) setActif(null); }}>
+        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-2xl">
+          <SheetHeader><SheetTitle className="sr-only">{postActif?.title ?? ""}</SheetTitle></SheetHeader>
+          {postActif && (
+            <EditeurPost
+              key={postActif.id}
+              post={postActif}
+              enRedaction={enRedaction.has(postActif.id)}
+              onChange={() => { void rafraichir(); }}
+              onRegleProposee={setRegleProposee}
+              onValide={() => { const s = postSuivant(posts, postActif.id); if (s != null) setActif(s); }}
+              onRetire={(remplacant) => { const s = postSuivant(posts, postActif.id); void rafraichir().then(() => setActif(remplacant ?? s)); }}
+            />
+          )}
+        </SheetContent>
+      </Sheet>
+    </div>
+  );
+}

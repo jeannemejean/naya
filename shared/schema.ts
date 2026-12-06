@@ -209,6 +209,8 @@ export const userPreferences = pgTable("user_preferences", {
   profilJournee: jsonb("profil_journee").$type<ProfilJournee>(),       // { bestTaskTypeByHour, worstCompletionByDayOfWeek, averageCompletionRateByCategory }
   // Accueil v2 : les trois cartes de chiffres choisies et la plateforme favorite (null = défauts).
   accueil: jsonb("accueil").$type<import("./accueil").ChoixAccueil | null>(),
+  // Atelier v2 : constats « Pas maintenant » de « Ce qui marche » (clé → date YYYY-MM-DD de fin).
+  constatsMasques: jsonb("constats_masques").$type<Record<string, string> | null>(),
 
   // Réglages d'envoi de prospection PROPRES À L'UTILISATEUR (jamais l'adresse de l'app).
   // Chaque utilisateur envoie depuis SA propre adresse.
@@ -723,6 +725,8 @@ export const content = pgTable("content", {
   // Déclinaison (spec 2026-12-04) : la source dont ce post reprend le sujet et la matière.
   // null = une source. Une déclinaison ne compte pas dans le budget de production.
   sourceId: integer("source_id").references((): AnyPgColumn => content.id, { onDelete: "set null" }),
+  // Atelier v2 (spec 2026-12-06-atelier-board) : le post d'un essai (« Tes envies »), rédigé par Naya.
+  essaiId: integer("essai_id").references((): AnyPgColumn => essais.id, { onDelete: "set null" }),
   // Naya t'écoute (spec 2026-12-06) : les règles de contenu que la rédaction déclare avoir
   // appliquées (identifiants de regles_contenu, au plus 2).
   reglesAppliquees: jsonb("regles_appliquees").$type<number[] | null>(),
@@ -1870,6 +1874,7 @@ export const insertUserPreferencesSchema = createInsertSchema(userPreferences, {
   apparence: z.custom<Apparence>().optional(),
   profilJournee: z.custom<ProfilJournee>().nullable().optional(),
   accueil: z.custom<import("./accueil").ChoixAccueil>().nullable().optional(),
+  constatsMasques: z.custom<Record<string, string>>().nullable().optional(),
 }).omit({
   id: true,
   updatedAt: true,
@@ -2610,6 +2615,33 @@ export const reglesContenu = pgTable("regles_contenu", {
   parProjet: index("regles_contenu_projet_idx").on(t.userId, t.projectId, t.statut),
 }));
 export type RegleContenu = typeof reglesContenu.$inferSelect;
+
+/**
+ * Atelier v2 (spec 2026-12-06-atelier-board, « Tes envies ») : une envie reformulée en essai de
+ * 3 semaines, 1 contenu par semaine, dans le budget du projet. Rien ne se lance sans accord.
+ */
+export const essais = pgTable("essais", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  envie: text("envie").notNull(),
+  titre: text("titre").notNull(),
+  format: text("format").notNull(), // carrousel | reel | image | texte
+  reseau: text("reseau").notNull(),
+  pilier: text("pilier"),
+  consigne: text("consigne").notNull(),
+  statut: text("statut").notNull().default("propose"), // propose | en_cours | bilan | garde | arrete | annule
+  lundiDebut: date("lundi_debut"),
+  semaines: integer("semaines").notNull().default(3),
+  reprendDe: integer("reprend_de"),
+  bilan: jsonb("bilan"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (t) => ({
+  parProjet: index("essais_projet_idx").on(t.userId, t.projectId, t.statut),
+}));
+export type Essai = typeof essais.$inferSelect;
+export type InsertEssai = typeof essais.$inferInsert;
 
 export const memoryEntries = pgTable("memory_entries", {
   id: serial("id").primaryKey(),

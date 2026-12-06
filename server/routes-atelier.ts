@@ -2,7 +2,8 @@
 //
 // Une semaine de posts sur un seul écran : Naya pré-rédige, l'utilisatrice corrige, ajoute
 // les visuels et valide. Un post d'un autre compte est toujours introuvable (404).
-import { reglesContenuActivesPour } from "./services/fil/interrupteur";
+import { atelierV2ActifPour, reglesContenuActivesPour } from "./services/fil/interrupteur";
+import { tachesVideoParPost } from "./services/atelier/chiffres";
 import type { Express } from "express";
 import { and, eq, sql } from "drizzle-orm";
 import { isAuthenticated } from "./auth";
@@ -42,7 +43,8 @@ function idPositif(v: unknown): number | null {
 }
 
 /** Un post de la semaine, tel que l'écran de l'atelier le montre. */
-async function vuePost(userId: string, p: any, noms: Map<number, string>, comptes: DepsComptes, regles: Map<number, string> = new Map()) {
+type Video = { tourner: { id: number; completed: boolean } | null; monter: { id: number; completed: boolean } | null };
+async function vuePost(userId: string, p: any, noms: Map<number, string>, comptes: DepsComptes, regles: Map<number, string> = new Map(), video: Video | null = null) {
   const [medias, compte] = await Promise.all([
     mediasDuPost(userId, p),
     compteDuPost(userId, p, comptes).catch(() => null),
@@ -79,6 +81,11 @@ async function vuePost(userId: string, p: any, noms: Map<number, string>, compte
     }),
     compteConnecte: !!compte,
     // Naya t'écoute : les règles encore actives que la rédaction a appliquées (au plus 2).
+    // Atelier v2 : source, essai et étapes vidéo (null hors interrupteur).
+    sourceId: p.sourceId ?? null,
+    essaiId: p.essaiId ?? null,
+    tourner: video?.tourner ?? null,
+    monter: video?.monter ?? null,
     reglesAppliquees: (Array.isArray(p.reglesAppliquees) ? p.reglesAppliquees as number[] : [])
       .filter((id) => regles.has(id)).slice(0, 2).map((id) => ({ id, texte: regles.get(id)! })),
   };
@@ -95,6 +102,11 @@ export function registerAtelierRoutes(app: Express): void {
       });
     }
     next();
+  });
+
+  // Atelier v2 : l'interrupteur seul (aucune lecture), pour choisir l'écran.
+  app.get("/api/atelier-v2/actif", isAuthenticated, (req: any, res) => {
+    res.json({ actif: atelierV2ActifPour(req.userId) });
   });
 
   // La semaine (lundi YYYY-MM-DD) : ses posts et ses tâches d'atelier.
@@ -120,10 +132,19 @@ export function registerAtelierRoutes(app: Express): void {
         const { toutesReglesActives } = await import("./services/regles/stockage");
         for (const r of await toutesReglesActives(userId)) regles.set(r.id, r.texte);
       }
-      const vues = await Promise.all(posts.map((p) => vuePost(userId, p, noms, comptes, regles)));
+      const v2Actif = atelierV2ActifPour(userId);
+      const v2deps = v2Actif ? await import("./services/atelier/v2-deps") : null;
+      const [videos, v2] = v2deps
+        ? await Promise.all([
+            v2deps.tachesVideo(userId, posts.map((p) => p.id)).then(tachesVideoParPost),
+            v2deps.contexteV2(userId, semaine, posts as any),
+          ])
+        : [new Map(), undefined];
+      const vues = await Promise.all(posts.map((p) => vuePost(userId, p, noms, comptes, regles, videos.get(p.id) ?? null)));
       res.json({
         semaine,
         posts: vues,
+        ...(v2 ? { v2 } : {}),
         taches: taches.map((t) => ({ id: t.id, title: t.title, taskType: t.taskType, completed: t.completed, scheduledDate: t.scheduledDate, estimatedDuration: t.estimatedDuration })),
       });
     } catch (e: any) {

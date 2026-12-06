@@ -134,8 +134,9 @@ export function planAtelier({ joursPosts, durees, aujourdhui, estTravaille }: {
 // ─── État d'un post et ce qui manque pour le valider ────────────────────────────────────
 
 /** Naya rédige d'elle-même les posts de campagne et ceux issus d'une tendance ; jamais un post manuel. */
-export function doitRedigerAutomatiquement(p: { campaignId?: number | null; tendanceProjetId?: number | null }): boolean {
-  return p.campaignId != null || p.tendanceProjetId != null;
+export function doitRedigerAutomatiquement(p: { campaignId?: number | null; tendanceProjetId?: number | null; essaiId?: number | null }): boolean {
+  // Un post d'essai (atelier v2, « Tes envies ») est écrit par Naya comme un post de campagne.
+  return p.campaignId != null || p.tendanceProjetId != null || p.essaiId != null;
 }
 
 export type EtatPost = "publie" | "valide" | "brouillon" | "a_rediger";
@@ -143,13 +144,14 @@ export type EtatPost = "publie" | "valide" | "brouillon" | "a_rediger";
 export function etatPost(p: {
   publishedAt?: unknown; postStatus?: string | null; contentStatus?: string | null;
   autoPost?: boolean | null; consigne?: string | null; campaignId?: number | null; body?: string | null; tendanceProjetId?: number | null;
+  essaiId?: number | null;
 }): EtatPost {
   if ((p.publishedAt !== null && p.publishedAt !== undefined) || p.postStatus === "posted") return "publie";
   if (p.contentStatus === "ready" || p.autoPost === true) return "valide";
   if (p.consigne || p.contentStatus === "draft") return "brouillon";
   // Un post manuel : son texte est celui de l'utilisatrice, pas une consigne à rédiger. Un post
   // créé depuis une tendance (« En faire un post ») porte, lui, une consigne : il est à rédiger.
-  if (p.campaignId === null && p.tendanceProjetId == null && (p.body ?? "").trim()) return "brouillon";
+  if (p.campaignId === null && p.tendanceProjetId == null && p.essaiId == null && (p.body ?? "").trim()) return "brouillon";
   return "a_rediger";
 }
 

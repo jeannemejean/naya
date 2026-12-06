@@ -19,3 +19,11 @@ describe("assainirPatchPreferences — choix de l'accueil", () => {
     expect(assainirPatchPreferences({ accueil: null }).accueil).toBeNull();
   });
 });
+
+describe("assainirPatchPreferences — constats masqués", () => {
+  it("garde un objet clé → date, retire le reste", () => {
+    expect(assainirPatchPreferences({ constatsMasques: { "format:reel:eviter": "2027-01-05" } }).constatsMasques).toEqual({ "format:reel:eviter": "2027-01-05" });
+    expect(assainirPatchPreferences({ constatsMasques: { a: 3 } })).not.toHaveProperty("constatsMasques");
+    expect(assainirPatchPreferences({ constatsMasques: ["x"] })).not.toHaveProperty("constatsMasques");
+  });
+});

@@ -20,6 +20,8 @@ function deps(over: Partial<DepsSemaine> = {}, plans?: { a: PiecePlan[]; b: Piec
     objectifPrioritaire: vi.fn(async () => ({ campaignIds: [2] })),
     titresPrevus: vi.fn(async () => new Set<string>()),
     placer: vi.fn(async (_u, _c, plan) => ({ ids: plan.map((_: unknown, i: number) => 500 + i) })),
+    essaisDeLaSemaine: vi.fn(async () => []),
+    placerEssai: vi.fn(async () => 900),
     marquerMaterialisees: vi.fn(async (campaignId: number, index: number[], lundi: string) => {
       const plan = campaignId === 1 ? p.a : p.b;
       for (const i of index) plan[i].materialisee = lundi;
@@ -153,5 +155,39 @@ describe("ecrireSemainesCourantes", () => {
     expect((d.projetsAvecBudget as any).mock.calls.length).toBe(1);
     await ecrireSemainesCourantes("u", "2026-12-10", d);
     expect((d.projetsAvecBudget as any).mock.calls.length).toBe(3);
+  });
+});
+
+describe("essais (atelier v2, « Tes envies »)", () => {
+  const essai = { id: 3, titre: "Carrousels décryptage", consigne: "Décrypter une campagne réelle.", format: "carrousel", reseau: "instagram", pilier: null, dejaPlace: false };
+
+  it("agence {1,2} : un essai et une campagne → l'essai d'abord, 2 sources en tout", async () => {
+    const d = deps({ essaisDeLaSemaine: vi.fn(async () => [essai]) });
+    const r = await ecrireSemaine("u", "2026-12-07", "2026-12-04", d);
+    expect(d.placerEssai).toHaveBeenCalledWith("u", 15, essai, "2026-12-07", "2026-12-05");
+    expect(r.sources).toBe(2);
+    expect((d.placer as any).mock.calls.flatMap((c: any[]) => c[2]).filter((x: any) => x.declineDe == null && x.platform !== "instagram-dm")).toHaveLength(1);
+  });
+
+  it("projet sans campagne active : le post d'essai est quand même placé", async () => {
+    const d = deps({ campagnesActives: vi.fn(async () => []), essaisDeLaSemaine: vi.fn(async () => [essai]) });
+    const r = await ecrireSemaine("u", "2026-12-07", "2026-12-04", d);
+    expect(d.placerEssai).toHaveBeenCalledTimes(1);
+    expect(r.sources).toBe(1);
+  });
+
+  it("essai déjà placé ce lundi : pas de second post, mais le plafond reste au max", async () => {
+    const d = deps({
+      essaisDeLaSemaine: vi.fn(async () => [{ ...essai, dejaPlace: true }]),
+      postsDeLaSemaine: vi.fn(async () => [{ scheduledFor: new Date("2026-12-08T09:00:00Z"), sourceId: null, platform: "instagram" }]),
+    });
+    const r = await ecrireSemaine("u", "2026-12-07", "2026-12-04", d);
+    expect(d.placerEssai).not.toHaveBeenCalled();
+    expect(r.sources).toBe(1);
+  });
+
+  it("sans essai : plafond habituel inchangé", async () => {
+    const d = deps();
+    expect((await ecrireSemaine("u", "2026-12-07", "2026-12-04", d)).sources).toBe(1);
   });
 });

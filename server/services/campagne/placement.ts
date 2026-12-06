@@ -438,6 +438,8 @@ export async function placerPostsCampagne(
     angle: string; pillar: string; goal: string; copyDirections: string;
     /** Index, dans ce plan, de la source dont la pièce est une déclinaison (placée avant elle). */
     declineDe?: number;
+    /** Atelier v2 : le post d'un essai (« Tes envies »), hors campagne. */
+    essaiId?: number;
   }>;
   // Id créé de chaque pièce, par index du plan (déclinaisons → sourceId).
   const idParIndex = new Map<number, number>();
@@ -525,7 +527,9 @@ export async function placerPostsCampagne(
       const ligne = {
         userId,
         projectId: campaign.projectId ?? undefined,
-        campaignId: campaign.id,
+        // Un post d'essai n'appartient à aucune campagne (atelier v2).
+        campaignId: piece.essaiId != null ? null : campaign.id,
+        ...(piece.essaiId != null ? { essaiId: piece.essaiId } : {}),
         title: piece.angle,
         body: piece.copyDirections,
         platform: piece.platform,
