@@ -68,7 +68,11 @@ function reprisDuJour(userId: string, jour: string): number[] {
   return m?.jour === jour && Array.isArray(m.ids) ? m.ids : [];
 }
 
-export function BlocMatinFil({ className }: { className?: string }) {
+/** Accueil v2 : n'afficher que certaines parties (panneau d'une ligne, page Bilan). « annulerAllegement » :
+ * seulement le bouton « Annuler » des 24 h après une journée allégée. Absent : tout, comme avant. */
+export type PartieMatin = "pannes" | "chantiersBloques" | "oublis" | "cloture" | "creationAlertes" | "aValider" | "allegement" | "annulerAllegement" | "indicateurs";
+
+export function BlocMatinFil({ className, seulement }: { className?: string; seulement?: PartieMatin[] }) {
   const { t } = useTranslation();
   const fil = useMatinFil();
   const userId = useAuth().user?.id;
@@ -78,8 +82,12 @@ export function BlocMatinFil({ className }: { className?: string }) {
   const [memoTranchees, setMemoTranchees] = useState<{ jour: string; ids: Record<number, Tranchee> }>({ jour: jourCourant, ids: {} });
   const tranchees = trancheesDuJour(memoTranchees, jourCourant);
   if (!fil || !userId) return null;
-  const { phraseUnique, sections, indicateurs } = resumeMatin(fil);
-  const avecCloture = sections.includes("cloture") || Object.keys(tranchees).length > 0;
+  const resume = resumeMatin(fil);
+  const garde = (x: string) => !seulement || (seulement as string[]).includes(x);
+  const phraseUnique = seulement ? null : resume.phraseUnique;
+  const sections = resume.sections.filter((x) => (x === "tachesCles" || x === "nonRattachees") ? !seulement : garde(x));
+  const indicateurs = resume.indicateurs && garde("indicateurs");
+  const avecCloture = sections.includes("cloture") || (garde("cloture") && Object.keys(tranchees).length > 0);
   const propositionId = sections.includes("allegement") ? fil.allegement?.propositionId ?? null : null;
 
   return (
@@ -99,7 +107,9 @@ export function BlocMatinFil({ className }: { className?: string }) {
       {sections.includes("creationAlertes") && <CreationAlertes alertes={fil.creation!.alertes} />}
       {sections.includes("aValider") && <AValider elements={fil.creation!.aValider} />}
       {/* Toujours monté : après validation, la proposition n'est plus dans le fil mais « Annuler » reste 24 h. */}
-      <CarteAllegement propositionId={propositionId} userId={String(userId)} />
+      {(garde("allegement") || garde("annulerAllegement")) && (
+        <CarteAllegement propositionId={garde("allegement") ? propositionId : null} userId={String(userId)} />
+      )}
       {sections.includes("nonRattachees") && (
         <p className="px-1 text-[14px] leading-[1.5] text-muted-foreground">{texteNonRattachees(fil.nonRattachees, (cle, opts) => t(cle, opts))}</p>
       )}

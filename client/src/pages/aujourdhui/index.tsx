@@ -21,6 +21,8 @@ import { QuestionProfilJournee } from "@/components/ProfilJournee";
 import { PropositionsFil } from "./PropositionEtapes";
 import { BlocMatinFil, ReconciliationFil } from "./BlocMatinFil";
 import { estAgenda, sansJalons, useActionsTaches, type TacheJour } from "./useActionsTaches";
+import { useAccueil } from "@/lib/accueil";
+import { AccueilV2 } from "./v2/AccueilV2";
 
 function semaineDe(d: Date): { lundi: string; dimanche: string } {
   const lundi = new Date(d);
@@ -94,6 +96,16 @@ export default function Aujourdhui({ onSearchClick }: { onSearchClick?: () => vo
 
   const prenom = user?.firstName?.trim();
   const etatFil = isLoading ? "chargement" : isError ? "erreur" : "pret";
+
+  // Accueil v2 (sous interrupteur) : ta journée seule. Sinon, l'accueil d'avant, intact.
+  const accueil = useAccueil();
+  if (accueil.data?.actif) {
+    return (
+      <AccueilV2 donnees={accueil.data} taches={taches} today={today} prenom={prenom}
+        enAttente={Array.isArray(enRetard) ? enRetard.length : 0} projets={projets}
+        onCocher={cocher} onOuvrir={ouvrir} estOuvrable={estOuvrable} panneau={panneau} onSearchClick={onSearchClick} />
+    );
+  }
 
   return (
     <div className="flex h-screen bg-background">

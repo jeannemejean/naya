@@ -32,7 +32,7 @@ export default function BarreLaterale({ onSearchClick }: { onSearchClick?: () =>
 
   return (
     <nav aria-label={t("navigation.espaces")} className="flex h-full w-[200px] flex-col bg-[var(--v2-vert)] px-3 py-5 text-[#EEF2EA]">
-      <p className="px-3 pb-6 font-accueil text-[20px]">Naya</p>
+      <p className="px-3 pb-6 font-accueil text-[20px]">{t("navigation.nomApp")}</p>
       <ul className="space-y-1">
         {entreesBarre(ESPACES, true).map((e) => {
           const Icone = ICONES[e.id] ?? Sun;

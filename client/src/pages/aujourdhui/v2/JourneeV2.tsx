@@ -1,0 +1,66 @@
+// Accueil v2 : la journée, liste unique. Chaque ligne : la case, l'heure, le titre, sa raison en gris
+// et, quand il existe, son geste direct. Les urgences en rose, les publications de Naya en grisé.
+import { Link, useLocation } from "wouter";
+import { useTranslation } from "react-i18next";
+import { Check } from "lucide-react";
+import type { LigneNaya } from "@shared/accueil";
+import type { TacheJour } from "../useActionsTaches";
+import type { ElementJournee } from "./journee";
+import { cn } from "@/lib/utils";
+
+export function JourneeV2({ elements, enAttente, onCocher, onOuvrir, estOuvrable, onLigne }: {
+  elements: ElementJournee[]; enAttente: number;
+  onCocher: (t: TacheJour) => void; onOuvrir: (t: TacheJour) => void; estOuvrable: (t: TacheJour) => boolean;
+  onLigne: (l: LigneNaya) => void;
+}) {
+  const { t } = useTranslation();
+  const [, naviguer] = useLocation();
+  const geste = (e: ElementJournee) => {
+    if (e.action === "naya" && e.ligne) return onLigne(e.ligne);
+    if (!e.tache) return;
+    if (estOuvrable(e.tache)) return onOuvrir(e.tache);
+    if (e.action === "relancer") naviguer(`/outreach${e.tache.leadId ? `?lead=${e.tache.leadId}` : ""}`);
+  };
+  return (
+    <section aria-label={t("accueilV2.journee")} className="rounded-2xl border border-border bg-card px-4 py-1 sm:px-5">
+      {elements.length === 0 && <p className="py-6 text-[15px] text-muted-foreground">{t("accueilV2.rien")}</p>}
+      <ul>
+        {elements.map((e) => (
+          <li key={e.cle}
+            className={cn("flex items-center gap-3 border-t border-border/60 py-3 first:border-t-0",
+              e.urgent && !e.fait && "-mx-4 border-l-[3px] border-l-[#D9839B] bg-[#FBEEF1] px-4 sm:-mx-5 sm:px-5",
+              e.genre === "publication" && "opacity-60")}>
+            {e.genre === "tache" && e.tache ? (
+              <button type="button" onClick={() => onCocher(e.tache!)} aria-pressed={e.fait}
+                aria-label={t(e.fait ? "accueilV2.decocher" : "accueilV2.cocher", { titre: e.titre })}
+                className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded-full border",
+                  e.fait ? "border-[var(--v2-vert)] bg-[var(--v2-vert)] text-white" : "border-[#8A857B] hover:border-[var(--v2-vert)]")}>
+                {e.fait && <Check className="h-3 w-3" aria-hidden="true" />}
+              </button>
+            ) : <span className="h-5 w-5 shrink-0" aria-hidden="true" />}
+            <span className="w-11 shrink-0 text-[13px] tabular-nums text-muted-foreground">{e.heure ?? ""}</span>
+            <div className="min-w-0 flex-1">
+              {e.urgent && !e.fait && <span className="mr-2 text-[10px] font-bold uppercase tracking-wide text-[#A3405C]">{t("accueilV2.urgent")}</span>}
+              <span className={cn("text-[15px] text-foreground", e.fait && "text-muted-foreground line-through")}>{e.titre}</span>
+              {e.cleDuJour && !e.fait && <span className="ml-2 rounded-full bg-[var(--v2-sauge)] px-2 py-0.5 text-[11px] text-[#3E5A24]">{t("accueilV2.cle")}</span>}
+              {e.raison && <p className="truncate text-[12px] text-muted-foreground">{e.raison}</p>}
+            </div>
+            {e.genre === "publication" && <span className="shrink-0 rounded-full bg-[var(--v2-sauge)] px-2 py-0.5 text-[11px] text-[#3E5A24]">{t("accueilV2.auto")}</span>}
+            {e.action && !e.fait && (
+              <button type="button" onClick={() => geste(e)}
+                className="shrink-0 rounded-full bg-[var(--v2-vert)] px-3 py-1 text-[12px] text-white hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)] focus-visible:ring-offset-2">
+                {t(`accueilV2.actions.${e.action}`)}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {enAttente > 0 && (
+        <p className="border-t border-border py-3 text-[14px] text-muted-foreground">
+          {t("accueil.fil.enAttente", { count: enAttente })}{" "}
+          <Link href="/semaine" className="font-semibold text-foreground underline underline-offset-4">{t("accueil.fil.voirSemaine")}</Link>
+        </p>
+      )}
+    </section>
+  );
+}

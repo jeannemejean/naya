@@ -3752,6 +3752,7 @@ const fr = {
   multiplicateur: "×{{lift}}",
  },
  navigation: {
+  nomApp: "Naya",
   bilan: "Bilan",
   espaces: "Espaces",
   rechercher: "Rechercher",
@@ -3763,6 +3764,28 @@ const fr = {
   projetPrincipal: "Projet principal",
  },
 
+ accueilV2: {
+  journee: "Ta journée",
+  rien: "Rien de prévu aujourd'hui.",
+  urgent: "Urgent",
+  cle: "clé",
+  auto: "auto",
+  cocher: "Marquer « {{titre}} » comme faite",
+  decocher: "Marquer « {{titre}} » comme à faire",
+  naya: "Naya",
+  panneauAide: "Une fois répondu, la ligne quitte ta journée.",
+  repris_one: "Naya a repris {{count}} tâche · voir",
+  repris_other: "Naya a repris {{count}} tâches · voir",
+  voirBilan: "Bilan de la semaine",
+  erreur: "Ça n'est pas passé. Réessaie.",
+  actions: { repondre: "Répondre", valider: "Valider", relancer: "Relancer", naya: "Répondre" },
+  cartes: {
+   titre: "Tes chiffres",
+   modifier: "Changer la carte « {{libelle}} »",
+   favori: "Plateforme favorite",
+   familles: { reseaux: "Réseaux", fonctionnement: "Ton fonctionnement", prospection: "Prospection et agence" },
+  },
+ },
  regles: {
   erreur: "Ça n'est pas passé. Réessaie.",
   carte: {

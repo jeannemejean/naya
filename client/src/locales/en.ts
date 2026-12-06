@@ -3748,6 +3748,7 @@ const en = {
   multiplicateur: "×{{lift}}",
  },
  navigation: {
+  nomApp: "Naya",
   bilan: "Review",
   espaces: "Spaces",
   rechercher: "Search",
@@ -3759,6 +3760,28 @@ const en = {
   projetPrincipal: "Main project",
  },
 
+ accueilV2: {
+  journee: "Your day",
+  rien: "Nothing planned today.",
+  urgent: "Urgent",
+  cle: "key",
+  auto: "auto",
+  cocher: "Mark “{{titre}}” as done",
+  decocher: "Mark “{{titre}}” as to do",
+  naya: "Naya",
+  panneauAide: "Once answered, the line leaves your day.",
+  repris_one: "Naya took over {{count}} task · see",
+  repris_other: "Naya took over {{count}} tasks · see",
+  voirBilan: "Weekly review",
+  erreur: "That didn't go through. Try again.",
+  actions: { repondre: "Reply", valider: "Approve", relancer: "Follow up", naya: "Answer" },
+  cartes: {
+   titre: "Your numbers",
+   modifier: "Change the “{{libelle}}” card",
+   favori: "Favourite platform",
+   familles: { reseaux: "Social", fonctionnement: "How you work", prospection: "Prospecting and agency" },
+  },
+ },
  regles: {
   erreur: "That didn't go through. Try again.",
   carte: {
