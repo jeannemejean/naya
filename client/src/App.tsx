@@ -60,6 +60,7 @@ const CampaignWorkspace = lazy(() => import("@/pages/outreach/CampaignWorkspace"
 const ProjectPage = lazy(() => import("@/pages/project/ProjectPage"));
 const AppelsOffres = lazy(() => import("@/pages/appels-offres"));
 const ViePerso = lazy(() => import("@/pages/vie-perso"));
+const Communaute = lazy(() => import("@/pages/communaute/CommunautePage"));
 
 // Accueil v2 : le nouveau look, posé sur <html> pour une utilisatrice sous interrupteur.
 function ClasseThemeV2() {
@@ -178,6 +179,9 @@ function Router() {
  </Route>
  <Route path="/vie-perso">
  {() => <ViePerso onSearchClick={openSearch} />}
+ </Route>
+ <Route path="/communaute">
+ {() => <Communaute onSearchClick={openSearch} />}
  </Route>
  </>
  )}

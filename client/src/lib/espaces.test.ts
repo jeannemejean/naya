@@ -90,3 +90,12 @@ describe("libellés des espaces", () => {
     expect(cles.filter((c) => typeof resoudre(dico, c) !== "string")).toEqual([]);
   });
 });
+
+describe("onglet Communauté", () => {
+  it("visible seulement avec l'option communaute", () => {
+    const creer = ESPACES.find((e) => e.id === "creer")!;
+    expect(ongletsVisibles(creer, false).map((o) => o.id)).not.toContain("communaute");
+    expect(ongletsVisibles(creer, false, new Set(["communaute"])).map((o) => o.id)).toContain("communaute");
+    expect(espaceDuChemin("/communaute")).toEqual({ espace: "creer", onglet: "communaute" });
+  });
+});
