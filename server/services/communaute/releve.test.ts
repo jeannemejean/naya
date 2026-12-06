@@ -1,0 +1,180 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { MessageCommunaute, ReglageCommunaute } from "@shared/schema";
+import { IgErreur } from "./instagram";
+import { releverCompte, type CompteCommunaute, type DepsReleve } from "./releve";
+import type { SortieTri } from "./tri-ia";
+
+const MAINTENANT = new Date("2026-12-07T10:00:00Z");
+const H = 3600_000;
+const iso = (msAvant: number) => new Date(MAINTENANT.getTime() - msAvant).toISOString();
+
+const compte: CompteCommunaute = {
+  id: 6, userId: "u", projectId: 15, accountId: "ig6", accountName: "agencejmd", accessToken: "tok",
+  permissions: ["instagram_business_basic", "instagram_business_manage_comments"],
+};
+
+function monde(o: { commentaires?: any[]; reglage?: Partial<ReglageCommunaute>; tri?: (texte: string) => Partial<SortieTri> } = {}) {
+  const base: MessageCommunaute[] = [];
+  let reglage: ReglageCommunaute = {
+    socialAccountId: 6, userId: "u", projectId: 15, repondSeule: true, pauseJusqua: null, rodageJusqua: null, premierReleveLe: null,
+    curseurCommentaires: null, curseurMessages: null, tacheGroupeeId: null, tacheGroupeeDate: null, tacheRevueId: null, revueVueLe: null,
+    updatedAt: null, ...o.reglage,
+  };
+  let commentaires = o.commentaires ?? [];
+  const deps: DepsReleve = {
+    ig: {
+      mediasRecents: vi.fn(async () => [{ id: "m1", timestamp: iso(48 * H), caption: "Le post", permalink: "p", thumbnail: null }]),
+      commentairesDe: vi.fn(async () => commentaires),
+      conversationsDepuis: vi.fn(async () => []),
+      messagesDe: vi.fn(async () => []),
+      masquerCommentaire: vi.fn(async () => {}),
+      usageRecent: () => 0,
+      remettreUsage: () => {},
+    },
+    trier: vi.fn(async (_u, _p, _c, lot) => new Map(lot.map((m: any) => [m.ref, {
+      categorie: "simple", motif: "remerciement", prospect: false, raison: "merci", reponse: "Merci à toi !", ...o.tri?.(m.texte),
+    } as SortieTri]))),
+    reglage: vi.fn(async () => reglage),
+    majReglage: vi.fn(async (_id, patch) => { reglage = { ...reglage, ...patch }; }),
+    inserer: vi.fn(async (lignes) => {
+      const nouveaux: MessageCommunaute[] = [];
+      for (const l of lignes) {
+        if (base.some((b) => b.externalId === l.externalId)) continue;
+        const m = { id: base.length + 1, ...l } as any as MessageCommunaute;
+        base.push(m); nouveaux.push(m);
+      }
+      return nouveaux;
+    }),
+    majMessage: vi.fn(async (id, patch) => { Object.assign(base.find((b) => b.id === id)!, patch); }),
+    auteurConnu: vi.fn(async () => false),
+    texteDe: vi.fn(async () => null),
+    contexteTri: vi.fn(async () => ({ compte: "agencejmd", voix: "", regles: [], exemples: [], dernieresReponses: [] })),
+    idsEtHandlesPropres: vi.fn(async () => ({ ids: new Set(["own"]), handles: new Set(["agencejmd"]) })),
+    handlesProspects: vi.fn(async () => new Set<string>()),
+    reponsesAutoDuJour: vi.fn(async () => 0),
+    postsNaya: vi.fn(async () => new Map([["m1", 77]])),
+    now: () => MAINTENANT,
+  };
+  return { deps, base, get reglage() { return reglage; }, set commentaires(c: any[]) { commentaires = c; } };
+}
+
+const com = (id: string, texte: string, msAvant = H, from = { id: "u9", username: "lea" }, parentId: string | null = null) =>
+  ({ id, texte, recuLe: iso(msAvant), auteurId: from.id, auteurHandle: from.username, parentId });
+
+describe("releverCompte", () => {
+  it("sans permission commentaires et sans messages → rien", async () => {
+    const w = monde({ commentaires: [com("c1", "merci")] });
+    const r = await releverCompte(w.deps, { ...compte, permissions: ["instagram_business_basic"] });
+    expect(r).toEqual({ nouveaux: 0, reportes: false });
+    expect(w.deps.ig.mediasRecents).not.toHaveBeenCalled();
+  });
+
+  it("premier relevé avec 40 « merci » simples → 0 réponse en attente, tous rien, rodage posé", async () => {
+    const w = monde({ commentaires: Array.from({ length: 40 }, (_, i) => com(`c${i}`, "merci", (i + 1) * H)) });
+    const r = await releverCompte(w.deps, compte);
+    expect(r.nouveaux).toBe(40);
+    expect(w.base.filter((m) => m.statut === "reponse_en_attente")).toHaveLength(0);
+    expect(w.base.every((m) => m.statut === "rien")).toBe(true);
+    expect(w.reglage.premierReleveLe).toEqual(MAINTENANT);
+    expect(w.reglage.rodageJusqua?.toISOString()).toBe("2026-12-14T10:00:00.000Z");
+    expect(w.reglage.curseurCommentaires).toEqual(MAINTENANT);
+    expect(w.base[0]).toMatchObject({ contentId: 77, projectId: 15, mediaExternalId: "m1", type: "commentaire" });
+  });
+
+  it("relevé suivant, en rodage : un « merci » → réponse en attente à +2 h", async () => {
+    const w = monde({
+      commentaires: [com("c1", "merci", 10 * 60_000)],
+      reglage: { premierReleveLe: new Date(MAINTENANT.getTime() - 24 * H), rodageJusqua: new Date(MAINTENANT.getTime() + 24 * H), curseurCommentaires: new Date(MAINTENANT.getTime() - H) },
+    });
+    await releverCompte(w.deps, compte);
+    expect(w.base[0]).toMatchObject({ statut: "reponse_en_attente", brouillon: "Merci à toi !", categorie: "simple" });
+    expect(w.base[0].envoyerApres?.toISOString()).toBe("2026-12-07T12:00:00.000Z");
+  });
+
+  it("même commentaire relu deux fois → inséré une fois", async () => {
+    const w = monde({ commentaires: [com("c1", "merci")], reglage: { premierReleveLe: new Date("2026-12-01T00:00:00Z") } });
+    await releverCompte(w.deps, compte);
+    const r2 = await releverCompte(w.deps, compte);
+    expect(w.base).toHaveLength(1);
+    expect(r2.nouveaux).toBe(0);
+  });
+
+  it("spam → commentaire masqué", async () => {
+    const w = monde({ commentaires: [com("c1", "promo crypto")], tri: () => ({ categorie: "spam", motif: "spam", reponse: "" }), reglage: { premierReleveLe: new Date("2026-12-01T00:00:00Z") } });
+    await releverCompte(w.deps, compte);
+    expect(w.deps.ig.masquerCommentaire).toHaveBeenCalledWith("c1", true, "tok");
+    expect(w.base[0].statut).toBe("masque");
+  });
+
+  it("limite Instagram → curseur inchangé et reporté", async () => {
+    const curseur = new Date("2026-12-07T08:00:00Z");
+    const w = monde({ reglage: { premierReleveLe: new Date("2026-12-01T00:00:00Z"), curseurCommentaires: curseur } });
+    (w.deps.ig.commentairesDe as any).mockRejectedValueOnce(new IgErreur("limite", "trop"));
+    const r = await releverCompte(w.deps, compte);
+    expect(r).toEqual({ nouveaux: 0, reportes: true });
+    expect(w.reglage.curseurCommentaires).toEqual(curseur);
+  });
+
+  it("usage ≥ 80 % → reporté sans rien insérer", async () => {
+    const w = monde({ commentaires: [com("c1", "merci")], reglage: { premierReleveLe: new Date("2026-12-01T00:00:00Z") } });
+    w.deps.ig.usageRecent = () => 85;
+    const r = await releverCompte(w.deps, compte);
+    expect(r.reportes).toBe(true);
+    expect(w.base).toHaveLength(0);
+  });
+
+  it("compte sans projet → un simple passe en à toi", async () => {
+    const w = monde({ commentaires: [com("c1", "merci", 10 * 60_000)], reglage: { projectId: null, premierReleveLe: new Date("2026-12-01T00:00:00Z") } });
+    await releverCompte(w.deps, { ...compte, projectId: null });
+    expect(w.base[0]).toMatchObject({ statut: "a_toi", brouillon: "Merci à toi !" });
+  });
+
+  it("réponse de l'auteur propre → rien ; le commentaire auquel elle répond → répondu par toi", async () => {
+    const w = monde({
+      commentaires: [com("c1", "trop bien", 3 * H), com("c2", "merci !", 2 * H, { id: "own", username: "agencejmd" }, "c1")],
+      tri: () => ({ categorie: "a_toi", motif: "question" }),
+      reglage: { premierReleveLe: new Date("2026-12-01T00:00:00Z") },
+    });
+    await releverCompte(w.deps, compte);
+    expect(w.base.find((m) => m.externalId === "c2")).toMatchObject({ statut: "rien", type: "reponse_commentaire", parentExternalId: "c1" });
+    expect(w.base.find((m) => m.externalId === "c1")?.statut).toBe("repondu_toi");
+  });
+
+  it("plafond de 25 réponses auto par jour", async () => {
+    const w = monde({
+      commentaires: Array.from({ length: 5 }, (_, i) => com(`c${i}`, "merci", 10 * 60_000)),
+      reglage: { premierReleveLe: new Date("2026-12-01T00:00:00Z") },
+    });
+    (w.deps.reponsesAutoDuJour as any).mockResolvedValue(23);
+    await releverCompte(w.deps, compte);
+    expect(w.base.filter((m) => m.statut === "reponse_en_attente")).toHaveLength(2);
+    expect(w.base.filter((m) => m.statut === "a_toi")).toHaveLength(3);
+  });
+
+  it("message privé : premier message d'un inconnu → à toi (nouvelle conversation) ; message propre → rien", async () => {
+    process.env.INSTAGRAM_MESSAGES_SCOPE = "1";
+    try {
+      const w = monde({ reglage: { premierReleveLe: new Date("2026-12-01T00:00:00Z") } });
+      (w.deps.ig.conversationsDepuis as any).mockResolvedValue([{ id: "conv1", misAJour: iso(0) }]);
+      (w.deps.ig.messagesDe as any).mockResolvedValue([
+        { id: "x1", texte: "merci pour le post", recuLe: iso(20 * 60_000), auteurId: "u9", auteurHandle: "lea", auteurNom: null },
+        { id: "x2", texte: "avec plaisir", recuLe: iso(10 * 60_000), auteurId: "ig6", auteurHandle: "agencejmd", auteurNom: null },
+      ]);
+      await releverCompte(w.deps, { ...compte, permissions: ["instagram_business_manage_messages"] });
+      expect(w.base.find((m) => m.externalId === "x2")?.statut).toBe("rien");
+      // Déjà répondu par le compte après lui : répondu par toi, pas de réponse auto.
+      expect(w.base.find((m) => m.externalId === "x1")).toMatchObject({ statut: "repondu_toi", type: "message_prive", conversationId: "conv1" });
+      expect(w.reglage.curseurMessages).toEqual(MAINTENANT);
+
+      const w2 = monde({ reglage: { premierReleveLe: new Date("2026-12-01T00:00:00Z") } });
+      (w2.deps.ig.conversationsDepuis as any).mockResolvedValue([{ id: "conv2", misAJour: iso(0) }]);
+      (w2.deps.ig.messagesDe as any).mockResolvedValue([
+        { id: "y1", texte: "merci !", recuLe: iso(20 * 60_000), auteurId: "u7", auteurHandle: "max", auteurNom: null },
+      ]);
+      await releverCompte(w2.deps, { ...compte, permissions: ["instagram_business_manage_messages"] });
+      expect(w2.base[0].statut).toBe("a_toi");
+    } finally {
+      delete process.env.INSTAGRAM_MESSAGES_SCOPE;
+    }
+  });
+});
