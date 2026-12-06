@@ -21,6 +21,7 @@ import { scheduleRoutines } from "./services/routines/ordonnanceur";
 import { scheduleProfilsVeille } from "./services/profils-veille/planificateur";
 import { scheduleVeilleAO } from "./services/veille-ao/planificateur";
 import { scheduleAutolistes } from "./services/autolistes/planificateur";
+import { scheduleCommunaute } from "./services/communaute/planificateur";
 import { suivrePassage } from "./services/fil/etat-taches-fond";
 
 // Prevent unhandled rejections and exceptions from crashing the server
@@ -268,6 +269,9 @@ function demarrerTachesDeFond() {
   // ─── Autolistes : les 7 prochains jours de chaque liste posés en posts programmés (chaque heure) ──
   // Les posts posés sont publiés par le worker ci-dessus, comme tout post programmé.
   scheduleAutolistes();
+
+  // ─── Communauté (chantier 4) : commentaires et messages Instagram (COMMUNAUTE_USERS) ──
+  scheduleCommunaute();
 
   // ─── Worker d'envoi des séquences de prospection (inerte tant que non activé) ──
   scheduleProspectionSender();

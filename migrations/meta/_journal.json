@@ -463,6 +463,13 @@
       "when": 1796574268779,
       "tag": "0065_workable_boomerang",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1796587152507,
+      "tag": "0066_equal_stature",
+      "breakpoints": true
     }
   ]
 }

@@ -8,7 +8,7 @@ export interface Onglet {
   href: string;
   prefixes: string[]; // adresses (et leurs sous-adresses) qui activent l'onglet
   proprietaire?: true; // visible seulement par la propriétaire
-  option?: "viePerso"; // visible seulement si l'option est active pour l'utilisatrice
+  option?: "viePerso" | "communaute"; // visible seulement si l'option est active pour l'utilisatrice
 }
 
 export interface Espace {
@@ -54,6 +54,8 @@ export const ESPACES: Espace[] = [
     onglet("creer", "atelier", "/atelier"),
     onglet("creer", "calendrier", "/content-calendar"),
     onglet("creer", "campagnes", "/campaigns"),
+    // Communauté (chantier 4) : commentaires et messages Instagram, seulement si active.
+    onglet("creer", "communaute", "/communaute", { option: "communaute" }),
   ]),
   espace("veille", "/veille", [
     onglet("veille", "tendances", "/veille"),

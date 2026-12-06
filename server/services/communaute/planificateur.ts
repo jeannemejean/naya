@@ -1,0 +1,87 @@
+// Communauté (chantier 4) : le passage toutes les 5 minutes. Pour chaque utilisatrice active :
+// relevé de chaque compte Instagram (15 min le jour, 1 h la nuit), envoi des réponses échues,
+// fenêtres des messages privés, tâches. Les erreurs sont journalisées par compte, jamais levées.
+import type { CompteCommunaute } from "./releve";
+import { heureParis } from "./pur";
+
+const MIN = 60_000;
+
+/** Relevé dû : le jour (7 h–23 h Paris) toutes les 15 min, la nuit toutes les heures. */
+export function doitRelever(maintenant: Date, dernier: Date | null): boolean {
+  if (!dernier) return true;
+  const h = heureParis(maintenant);
+  const intervalle = h >= 7 && h < 23 ? 15 * MIN : 60 * MIN;
+  return maintenant.getTime() - dernier.getTime() >= intervalle;
+}
+
+export interface DepsTour {
+  utilisateurs(): string[];
+  actif(userId: string): boolean;
+  comptes(userId: string): Promise<CompteCommunaute[]>;
+  relever(compte: CompteCommunaute): Promise<{ nouveaux: number; reportes: boolean }>;
+  passerEnvois(userId: string): Promise<{ envoyes: number; abandons: number }>;
+  passerFenetres(userId: string): Promise<number>;
+  synchroniser(userId: string): Promise<void>;
+  /** Heure du dernier relevé réussi, par compte (en mémoire : un redémarrage relève aussitôt). */
+  derniers: Map<number, Date>;
+}
+
+async function auMieux<T>(quoi: string, f: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await f();
+  } catch (e: any) {
+    console.error(`[communaute] ${quoi} :`, e?.message ?? e);
+    return undefined;
+  }
+}
+
+export async function tourCommunaute(deps: DepsTour, maintenant: Date = new Date()): Promise<void> {
+  for (const userId of deps.utilisateurs()) {
+    if (!deps.actif(userId)) continue;
+    const comptes = (await auMieux(`comptes (${userId})`, () => deps.comptes(userId))) ?? [];
+    for (const compte of comptes) {
+      if (!doitRelever(maintenant, deps.derniers.get(compte.id) ?? null)) continue;
+      const r = await auMieux(`relevé (${compte.accountName})`, () => deps.relever(compte));
+      if (r && !r.reportes) deps.derniers.set(compte.id, maintenant);
+      if (r?.nouveaux) console.log(`[communaute] ${compte.accountName} : ${r.nouveaux} nouveau(x) message(s)`);
+    }
+    const e = await auMieux(`envois (${userId})`, () => deps.passerEnvois(userId));
+    if (e?.envoyes || e?.abandons) console.log(`[communaute] ${e.envoyes} réponse(s) envoyée(s), ${e.abandons} abandon(s)`);
+    await auMieux(`fenêtres (${userId})`, () => deps.passerFenetres(userId));
+    await auMieux(`tâches (${userId})`, () => deps.synchroniser(userId));
+  }
+}
+
+let tourEnCours = false;
+const derniers = new Map<number, Date>();
+
+async function tourReel(): Promise<void> {
+  if (tourEnCours) return;
+  tourEnCours = true;
+  try {
+    const [{ communauteActivePour }, { depsReleve, comptesInstagram }, { releverCompte }, { depsEnvoi }, envoi, { depsTaches }, { synchroniserTaches }] = await Promise.all([
+      import("../fil/interrupteur"), import("./releve-deps"), import("./releve"), import("./envoi-deps"), import("./envoi"),
+      import("./taches-deps"), import("./taches"),
+    ]);
+    await tourCommunaute({
+      utilisateurs: () => (process.env.COMMUNAUTE_USERS ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+      actif: (u) => communauteActivePour(u),
+      comptes: comptesInstagram,
+      relever: (c) => releverCompte(depsReleve, c),
+      passerEnvois: (u) => envoi.passerEnvois(depsEnvoi, u),
+      passerFenetres: (u) => envoi.passerFenetres(depsEnvoi, u),
+      synchroniser: (u) => synchroniserTaches(depsTaches, u),
+      derniers,
+    });
+  } catch (e: any) {
+    console.error("[communaute] tour :", e?.message ?? e);
+  } finally {
+    tourEnCours = false;
+  }
+}
+
+export function scheduleCommunaute(): void {
+  setInterval(() => void tourReel(), 5 * MIN);
+  setTimeout(() => void tourReel(), 90_000);
+  console.log("[communaute] passage planifié toutes les 5 min (relevé 15 min le jour, 1 h la nuit)");
+}

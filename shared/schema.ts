@@ -2609,6 +2609,8 @@ export const reglesContenu = pgTable("regles_contenu", {
   source: text("source").notNull(), // note | refus | conversation | reprise | manuel
   sourceRef: text("source_ref"),
   statut: text("statut").notNull().default("active"), // active | retiree
+  // contenu (écriture des posts) | communaute (réponses aux commentaires et messages, chantier 4)
+  portee: text("portee").notNull().default("contenu"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 }, (t) => ({
@@ -3267,3 +3269,64 @@ export const connexionsMetricool = pgTable("connexions_metricool", {
   verifieLe: timestamp("verifie_le"),
 });
 export type ConnexionMetricool = typeof connexionsMetricool.$inferSelect;
+
+// ─── Communauté (chantier 4, spec 2026-12-06-communaute) ─────────────────────────
+// Chaque commentaire ou message privé reçu, stocké une seule fois (unique par compte + id externe).
+export const messagesCommunaute = pgTable("messages_communaute", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  projectId: integer("project_id"),
+  socialAccountId: integer("social_account_id").notNull().references(() => socialAccounts.id, { onDelete: "cascade" }),
+  type: text("type").notNull(), // commentaire | reponse_commentaire | message_prive
+  externalId: text("external_id").notNull(),
+  parentExternalId: text("parent_external_id"),
+  mediaExternalId: text("media_external_id"),
+  contentId: integer("content_id"),
+  conversationId: text("conversation_id"),
+  auteurId: text("auteur_id").notNull(),
+  auteurHandle: text("auteur_handle").notNull(),
+  auteurNom: text("auteur_nom"),
+  texte: text("texte").notNull(),
+  recuLe: timestamp("recu_le").notNull(),
+  categorie: text("categorie"), // simple | a_toi | spam | rien
+  motif: text("motif"),
+  raison: text("raison"),
+  prospect: boolean("prospect").notNull().default(false),
+  important: boolean("important").notNull().default(false),
+  categorieCorrigee: text("categorie_corrigee"),
+  // nouveau | a_toi | reponse_en_attente | envoi_en_cours | repondu_naya | repondu_toi | a_verifier
+  // | ignore | masque | fenetre_fermee | annule | rien
+  statut: text("statut").notNull().default("nouveau"),
+  brouillon: text("brouillon"),
+  texteEnvoye: text("texte_envoye"),
+  reponseExternalId: text("reponse_external_id"),
+  envoyerApres: timestamp("envoyer_apres"),
+  tacheId: integer("tache_id"),
+  leadId: integer("lead_id"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (t) => ({
+  unique: uniqueIndex("messages_communaute_compte_externe_idx").on(t.socialAccountId, t.externalId),
+  parStatut: index("messages_communaute_statut_idx").on(t.userId, t.statut),
+}));
+export type MessageCommunaute = typeof messagesCommunaute.$inferSelect;
+export type InsertMessageCommunaute = typeof messagesCommunaute.$inferInsert;
+
+// Réglages et curseurs de la communauté, un par compte social.
+export const reglagesCommunaute = pgTable("reglages_communaute", {
+  socialAccountId: integer("social_account_id").primaryKey().references(() => socialAccounts.id, { onDelete: "cascade" }),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  projectId: integer("project_id"),
+  repondSeule: boolean("repond_seule").notNull().default(true),
+  pauseJusqua: timestamp("pause_jusqua"),
+  rodageJusqua: timestamp("rodage_jusqua"),
+  premierReleveLe: timestamp("premier_releve_le"),
+  curseurCommentaires: timestamp("curseur_commentaires"),
+  curseurMessages: timestamp("curseur_messages"),
+  tacheGroupeeId: integer("tache_groupee_id"),
+  tacheGroupeeDate: text("tache_groupee_date"),
+  tacheRevueId: integer("tache_revue_id"),
+  revueVueLe: timestamp("revue_vue_le"),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+export type ReglageCommunaute = typeof reglagesCommunaute.$inferSelect;

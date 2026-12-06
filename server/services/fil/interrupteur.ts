@@ -82,3 +82,13 @@ export function atelierV2ActifPour(userId: string, env: NodeJS.ProcessEnv = proc
   const ids = (env.ATELIER_V2_USERS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   return filActifPour(userId, env) && ids.includes(userId);
 }
+
+/**
+ * Communauté (chantier 4, spec 2026-12-06-communaute) : commentaires et messages Instagram triés,
+ * réponses simples envoyées seules. Pour une utilisatrice listée dans COMMUNAUTE_USERS dont le
+ * fil est actif.
+ */
+export function communauteActivePour(userId: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  const ids = (env.COMMUNAUTE_USERS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  return filActifPour(userId, env) && ids.includes(userId);
+}

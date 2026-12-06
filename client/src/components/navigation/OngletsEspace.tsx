@@ -15,12 +15,14 @@ export default function OngletsEspace() {
   const { user } = useAuth();
   const recherche = useSearch();
   const { data: viePerso } = useQuery<{ active: boolean }>({ queryKey: ["/api/vie-perso/etat"], throwOnError: false, staleTime: 10 * 60_000 });
+  const { data: communaute } = useQuery<{ actif: boolean }>({ queryKey: ["/api/communaute/actif"], throwOnError: false, staleTime: 10 * 60_000 });
   // La requête compte : /projects/4?onglet=veille appartient à l'espace Veille.
   const position = espaceDuChemin(recherche ? `${location}?${recherche}` : location);
   const espace = position ? ESPACES.find((e) => e.id === position.espace) : undefined;
   if (!position || !espace) return null;
 
-  const onglets = ongletsVisibles(espace, user?.role === "owner", new Set(viePerso?.active ? ["viePerso"] : []));
+  const options = new Set([...(viePerso?.active ? ["viePerso"] : []), ...(communaute?.actif ? ["communaute"] : [])]);
+  const onglets = ongletsVisibles(espace, user?.role === "owner", options);
 
   return (
     <div className="flex shrink-0 items-center gap-3 px-4 pb-2 pt-4 sm:px-6">
