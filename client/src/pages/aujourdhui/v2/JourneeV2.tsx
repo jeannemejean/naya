@@ -31,17 +31,28 @@ export function JourneeV2({ elements, enAttente, onCocher, onOuvrir, estOuvrable
               e.urgent && !e.fait && "-mx-4 border-l-[3px] border-l-[#D9839B] bg-[#FBEEF1] px-4 sm:-mx-5 sm:px-5",
               e.genre === "publication" && "opacity-60")}>
             {e.genre === "tache" && e.tache ? (
+              // Zone de 44 px pour le doigt, cercle de 20 px à l'œil ; contour visible au clavier.
               <button type="button" onClick={() => onCocher(e.tache!)} aria-pressed={e.fait}
                 aria-label={t(e.fait ? "accueilV2.decocher" : "accueilV2.cocher", { titre: e.titre })}
-                className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded-full border",
-                  e.fait ? "border-[var(--v2-vert)] bg-[var(--v2-vert)] text-white" : "border-[#8A857B] hover:border-[var(--v2-vert)]")}>
-                {e.fait && <Check className="h-3 w-3" aria-hidden="true" />}
+                className="group -m-3 flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)]">
+                <span className={cn("flex h-5 w-5 items-center justify-center rounded-full border",
+                  e.fait ? "border-[var(--v2-vert)] bg-[var(--v2-vert)] text-white" : "border-[#8A857B] group-hover:border-[var(--v2-vert)]")}>
+                  {e.fait && <Check className="h-3 w-3" aria-hidden="true" />}
+                </span>
               </button>
             ) : <span className="h-5 w-5 shrink-0" aria-hidden="true" />}
             <span className="w-11 shrink-0 text-[13px] tabular-nums text-muted-foreground">{e.heure ?? ""}</span>
             <div className="min-w-0 flex-1">
               {e.urgent && !e.fait && <span className="mr-2 text-[10px] font-bold uppercase tracking-wide text-[#A3405C]">{t("accueilV2.urgent")}</span>}
-              <span className={cn("text-[15px] text-foreground", e.fait && "text-muted-foreground line-through")}>{e.titre}</span>
+              {e.tache && e.genre === "tache" && estOuvrable(e.tache) ? (
+                // Toute tâche ouvrable s'ouvre depuis l'accueil (déposer un livrable, voir le détail).
+                <button type="button" onClick={() => onOuvrir(e.tache!)}
+                  className={cn("rounded-sm text-left text-[15px] text-foreground hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)]", e.fait && "text-muted-foreground line-through")}>
+                  {e.titre}
+                </button>
+              ) : (
+                <span className={cn("text-[15px] text-foreground", e.fait && "text-muted-foreground line-through")}>{e.titre}</span>
+              )}
               {e.cleDuJour && !e.fait && <span className="ml-2 rounded-full bg-[var(--v2-sauge)] px-2 py-0.5 text-[11px] text-[#3E5A24]">{t("accueilV2.cle")}</span>}
               {e.raison && <p className="truncate text-[12px] text-muted-foreground">{e.raison}</p>}
             </div>

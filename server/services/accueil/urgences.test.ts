@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { passerUrgences, rappelOuUrgences, type DepsUrgences, type PostUrgence } from "./urgences";
+import { passerUrgences, rappelOuUrgences, type DepsUrgences, type PostUrgence, type TacheUrgence } from "./urgences";
 
 // Lundi 7 déc. 2026, 07:00 à Paris.
 const maintenant = new Date("2026-12-07T06:00:00Z");
@@ -8,17 +8,21 @@ const post = (o: Partial<PostUrgence> = {}): PostUrgence => ({
   publishedAt: null, postStatus: "pending", contentStatus: "draft", autoPost: false, supprimeLe: null,
   projectId: 16, campaignId: 8, consigne: "x", ...o,
 });
-function fabrique(posts: PostUrgence[], ouvertes: { contentId: number; source: string | null }[] = [], actif = true) {
+function fabrique(posts: PostUrgence[], urgences: TacheUrgence[] = [], actif = true) {
   const crees: any[] = [];
-  const d: DepsUrgences & { crees: any[] } = {
-    crees,
+  const archivees: number[] = [];
+  const d: DepsUrgences & { crees: any[]; archivees: number[] } = {
+    crees, archivees,
     actif: () => actif,
     postsEntre: vi.fn(async () => posts),
-    tachesOuvertesDesPosts: vi.fn(async () => ouvertes),
+    postsParIds: vi.fn(async (_u, ids: number[]) => posts.filter((p) => ids.includes(p.id))),
+    tachesUrgences: vi.fn(async () => urgences),
     creerTache: vi.fn(async (_u, t) => { crees.push(t); return true; }),
+    archiverTache: vi.fn(async (_u, id: number) => { archivees.push(id); }),
   };
   return d;
 }
+const urgence = (o: Partial<TacheUrgence> = {}): TacheUrgence => ({ id: 500, contentId: 12, genre: "valider", ouverte: true, creeLe: "2026-12-07", ...o });
 
 describe("passerUrgences", () => {
   it("un brouillon d'aujourd'hui : une tâche urgente « Valider le post »", async () => {
@@ -31,7 +35,7 @@ describe("passerUrgences", () => {
     });
   });
   it("deuxième passage : rien, la tâche existe déjà", async () => {
-    const d = fabrique([post()], [{ contentId: 12, source: "accueil_urgence" }]);
+    const d = fabrique([post()], [urgence()]);
     expect(await passerUrgences("u", maintenant, d)).toEqual({ aValider: 0, echecs: 0 });
   });
   it("validé ou publié : rien", async () => {
@@ -84,5 +88,55 @@ describe("rappelOuUrgences", () => {
     await rappelOuUrgences("u", maintenant, { actif: () => false, rappel, urgences });
     expect(rappel).toHaveBeenCalled();
     expect(urgences).not.toHaveBeenCalled();
+  });
+});
+
+describe("revue finale : une urgence ne revient pas, ne reste pas, ne se double pas", () => {
+  it("cochée aujourd'hui : pas recréée ; cochée hier : recréée", async () => {
+    expect((await passerUrgences("u", maintenant, fabrique([post()], [urgence({ ouverte: false })]))).aValider).toBe(0);
+    expect((await passerUrgences("u", maintenant, fabrique([post()], [urgence({ ouverte: false, creeLe: "2026-12-06" })]))).aValider).toBe(1);
+  });
+  it("publication échouée déjà traitée une fois : jamais recréée", async () => {
+    const echoue = post({ id: 30, scheduledFor: new Date("2026-12-05T17:00:00Z"), postStatus: "failed", contentStatus: "ready", autoPost: true });
+    const d = fabrique([echoue], [urgence({ id: 501, contentId: 30, genre: "republier", ouverte: false, creeLe: "2026-12-05" })]);
+    expect((await passerUrgences("u", maintenant, d)).echecs).toBe(0);
+  });
+  it("le post a été validé, publié, supprimé : la tâche urgente ouverte est archivée", async () => {
+    const valide = fabrique([post({ contentStatus: "ready" })], [urgence()]);
+    await passerUrgences("u", maintenant, valide);
+    expect(valide.archivees).toEqual([500]);
+    const supprime = fabrique([post({ supprimeLe: new Date() })], [urgence()]);
+    await passerUrgences("u", maintenant, supprime);
+    expect(supprime.archivees).toEqual([500]);
+    const disparu = fabrique([], [urgence()]);
+    await passerUrgences("u", maintenant, disparu);
+    expect(disparu.archivees).toEqual([500]);
+  });
+  it("republié (plus en échec) : la tâche « Republier » est archivée ; toujours en échec : elle reste", async () => {
+    const ok = fabrique([post({ id: 30, postStatus: "pending", contentStatus: "ready", autoPost: true })], [urgence({ id: 501, contentId: 30, genre: "republier" })]);
+    await passerUrgences("u", maintenant, ok);
+    expect(ok.archivees).toEqual([501]);
+    const ko = fabrique([post({ id: 30, postStatus: "failed", contentStatus: "ready", autoPost: true, scheduledFor: new Date("2026-12-05T17:00:00Z") })], [urgence({ id: 501, contentId: 30, genre: "republier" })]);
+    await passerUrgences("u", maintenant, ko);
+    expect(ko.archivees).toEqual([]);
+  });
+  it("deux passages en même temps : une seule tâche", async () => {
+    const d = fabrique([post()]);
+    let cree = false;
+    d.tachesUrgences = vi.fn(async () => (cree ? [urgence()] : []));
+    d.creerTache = vi.fn(async (_u, t) => { await new Promise((r) => setTimeout(r, 20)); d.crees.push(t); cree = true; return true; });
+    await Promise.all([passerUrgences("u3", maintenant, d), passerUrgences("u3", maintenant, d)]);
+    expect(d.crees).toHaveLength(1);
+  });
+  it("après 20 h : aucune création, mais les urgences périmées sont fermées", async () => {
+    const soir = new Date("2026-12-07T19:30:00Z"); // 20:30 à Paris
+    const d = fabrique([post(), post({ id: 13, contentStatus: "ready" })], [urgence({ id: 502, contentId: 13 })]);
+    expect(await passerUrgences("u", soir, d)).toEqual({ aValider: 0, echecs: 0 });
+    expect(d.archivees).toEqual([502]);
+  });
+  it("chaque tâche porte son genre", async () => {
+    const d = fabrique([post()]);
+    await passerUrgences("u", maintenant, d);
+    expect(d.crees[0].actionData).toMatchObject({ genre: "valider" });
   });
 });

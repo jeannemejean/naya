@@ -13,7 +13,7 @@ import { budgetProductionActifPour } from "../fil/interrupteur";
 import { budgetValide, sourcesDeLaSemaine } from "../campagne/budget/budget";
 import { campagnesDeLaSemaine, placesRestantes } from "../campagne/budget/ecrire-semaine";
 import { depsSemaine } from "../campagne/budget/ecrire-semaine-deps";
-import { compteDuFavori, type SourcesCartes } from "./cartes";
+import { compteDuFavori, releveFavori, type SourcesCartes } from "./cartes";
 
 const JOUR = 86400000;
 const plus = (j: string, n: number) => new Date(Date.parse(j + "T00:00:00Z") + n * JOUR).toISOString().slice(0, 10);
@@ -45,8 +45,7 @@ export function sourcesCartes(userId: string, maintenant = new Date()): SourcesC
     },
     async releve(projectId, reseau) {
       const r = await releve(projectId);
-      const l = r?.parReseau.find((x) => x.reseau === reseau);
-      return l ? { publies28j: l.publies28j, prevus7j: l.prevus7j, interactionsMoyennes: l.interactionsMoyennes, porteeMoyenne: l.porteeMoyenne } : null;
+      return r ? releveFavori(r, reseau) : null;
     },
     async meilleur(projectId, reseau) {
       const r = await releve(projectId);

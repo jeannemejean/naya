@@ -21,7 +21,7 @@ import { QuestionProfilJournee } from "@/components/ProfilJournee";
 import { PropositionsFil } from "./PropositionEtapes";
 import { BlocMatinFil, ReconciliationFil } from "./BlocMatinFil";
 import { estAgenda, sansJalons, useActionsTaches, type TacheJour } from "./useActionsTaches";
-import { useAccueil } from "@/lib/accueil";
+import { useAccueil, useAccueilV2Actif } from "@/lib/accueil";
 import { AccueilV2 } from "./v2/AccueilV2";
 
 function semaineDe(d: Date): { lundi: string; dimanche: string } {
@@ -98,10 +98,14 @@ export default function Aujourdhui({ onSearchClick }: { onSearchClick?: () => vo
   const etatFil = isLoading ? "chargement" : isError ? "erreur" : "pret";
 
   // Accueil v2 (sous interrupteur) : ta journée seule. Sinon, l'accueil d'avant, intact.
-  const accueil = useAccueil();
-  if (accueil.data?.actif) {
+  // Décidé par l'interrupteur léger : pas d'attente de la route lourde, pas de rebascule si elle échoue.
+  const v2 = useAccueilV2Actif();
+  const accueil = useAccueil(v2);
+  if (v2) {
+    const donnees = accueil.data?.actif ? accueil.data
+      : { actif: true as const, cartes: [], catalogue: [], favoris: [], choix: null, lignes: [], publications: [], repris: 0 };
     return (
-      <AccueilV2 donnees={accueil.data} taches={taches} today={today} prenom={prenom}
+      <AccueilV2 donnees={donnees} taches={taches} today={today} prenom={prenom}
         enAttente={Array.isArray(enRetard) ? enRetard.length : 0} projets={projets}
         onCocher={cocher} onOuvrir={ouvrir} estOuvrable={estOuvrable} panneau={panneau} onSearchClick={onSearchClick} />
     );

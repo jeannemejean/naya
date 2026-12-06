@@ -5,7 +5,22 @@ import {
   CARTES_PAR_DEFAUT, CLES_CARTES, type Carte, type ChoixAccueil, type CleCarte, type EntreeCatalogue, type FamilleCarte, type FavoriAccueil,
 } from "@shared/accueil";
 
-export type ReleveFavori = { publies28j: number; prevus7j: number; interactionsMoyennes: number | null; porteeMoyenne: number | null };
+/** publies28j / prevus7j : null quand Metricool n'a pas pu lire les posts (jamais un 0 trompeur). */
+export type ReleveFavori = { publies28j: number | null; prevus7j: number | null; interactionsMoyennes: number | null; porteeMoyenne: number | null };
+
+/** PURE. La ligne du réseau favori d'un relevé Metricool. */
+export function releveFavori(
+  r: { publiesParSemaine: number | null; parReseau: { reseau: string; publies28j: number; prevus7j: number; interactionsMoyennes: number | null; porteeMoyenne: number | null }[]; limites: string[] },
+  reseau: string,
+): ReleveFavori | null {
+  const l = r.parReseau.find((x) => x.reseau === reseau);
+  if (!l) return null;
+  const postsLus = r.publiesParSemaine != null && !r.limites.some((x) => x === "posts_refuses" || x === "posts_indisponibles");
+  return {
+    publies28j: postsLus ? l.publies28j : null, prevus7j: postsLus ? l.prevus7j : null,
+    interactionsMoyennes: l.interactionsMoyennes, porteeMoyenne: l.porteeMoyenne,
+  };
+}
 export type Resolu = {
   reseau: string | null;
   releve: ReleveFavori | null;
@@ -72,7 +87,8 @@ function valeurEtEvolution(cle: CleCarte, r: Resolu): { valeur: string; evolutio
     case "reseau_portee":
       return r.releve?.porteeMoyenne != null ? { valeur: nf(r.releve.porteeMoyenne), evolution: "sur 28 jours" } : null;
     case "reseau_publies":
-      return r.releve ? { valeur: nf(r.releve.publies28j), evolution: `${nf(r.releve.prevus7j)} prévus cette semaine` } : null;
+      return r.releve?.publies28j != null
+        ? { valeur: nf(r.releve.publies28j), evolution: r.releve.prevus7j != null ? `${nf(r.releve.prevus7j)} prévus cette semaine` : null } : null;
     case "reseau_meilleur_post": {
       if (!r.meilleur) return null;
       const t = r.meilleur.texte.trim();

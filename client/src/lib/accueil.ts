@@ -11,14 +11,19 @@ export type DonneesAccueil =
 
 export const CLE_ACCUEIL = ["/api/accueil"];
 
-async function lireAccueil(): Promise<DonneesAccueil> {
+/** Lève sur une réponse en erreur : un rechargement raté garde les dernières données (pas de rebascule). */
+export async function lireAccueil(): Promise<DonneesAccueil> {
   const r = await fetch("/api/accueil", { credentials: "include" });
-  if (!r.ok) return { actif: false };
+  if (!r.ok) throw new Error(`accueil_${r.status}`);
   return r.json();
 }
 
-export function useAccueil() {
-  return useQuery<DonneesAccueil>({ queryKey: CLE_ACCUEIL, queryFn: lireAccueil, staleTime: 60_000, refetchInterval: 120_000 });
+/** Les données de l'accueil v2, lues seulement sous interrupteur. */
+export function useAccueil(actif: boolean) {
+  return useQuery<DonneesAccueil>({
+    queryKey: CLE_ACCUEIL, queryFn: lireAccueil, enabled: actif, staleTime: 60_000, refetchInterval: actif ? 120_000 : false,
+    retry: 1, throwOnError: false,
+  });
 }
 
 /** Léger (sans données) : pour la barre latérale et le thème, sur toutes les pages. */

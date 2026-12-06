@@ -9,52 +9,88 @@ export type PostUrgence = {
   postStatus: string | null; contentStatus: string | null; autoPost: boolean | null; supprimeLe: unknown;
   projectId: number | null; campaignId: number | null; consigne?: string | null;
 };
+export type GenreUrgence = "valider" | "republier";
 export type NouvelleTacheUrgente = {
   title: string; scheduledDate: string; estimatedDuration: 5; urgent: true; type: "content"; category: "planning";
-  source: "accueil_urgence"; contentId: number; projectId: number | null; campaignId: number | null; actionData: { lien: string };
+  source: "accueil_urgence"; contentId: number; projectId: number | null; campaignId: number | null;
+  actionData: { lien: string; genre: GenreUrgence };
 };
+/** Une tâche urgente déjà créée pour un post (ouverte, faite ou archivée). */
+export type TacheUrgence = { id: number; contentId: number; genre: GenreUrgence; ouverte: boolean; creeLe: string };
 export interface DepsUrgences {
   actif(userId: string): boolean;
   postsEntre(userId: string, debut: Date, fin: Date): Promise<PostUrgence[]>;
-  tachesOuvertesDesPosts(userId: string, contentIds: number[]): Promise<{ contentId: number; source: string | null }[]>;
+  /** Les posts par identifiant, corbeille comprise (pour fermer une urgence devenue fausse). */
+  postsParIds(userId: string, ids: number[]): Promise<PostUrgence[]>;
+  /** Toutes les tâches urgentes de l'utilisatrice des 8 derniers jours, plus celles encore ouvertes. */
+  tachesUrgences(userId: string): Promise<TacheUrgence[]>;
   /** Vrai si la tâche a été créée (refusée un jour non travaillé, par exemple). */
   creerTache(userId: string, t: NouvelleTacheUrgente): Promise<boolean>;
+  archiverTache(userId: string, taskId: number): Promise<void>;
 }
 
 export const SOURCE_URGENCE = "accueil_urgence";
 const JOUR = 86400000;
+/** Après 20 h, plus de création : la tâche du jour serait déjà en retard demain matin. */
+const HEURE_LIMITE = "20:00";
 const titreCourt = (t: string | null) => { const s = (t ?? "").trim() || "sans titre"; return s.length > 60 ? s.slice(0, 60) : s; };
 
-export async function passerUrgences(userId: string, maintenant: Date, deps: DepsUrgences): Promise<{ aValider: number; echecs: number }> {
+function genreDu(p: PostUrgence, maintenant: Date, aujourdhui: string, demain: string): GenreUrgence | null {
+  if (p.supprimeLe || !p.scheduledFor) return null;
+  const etat = etatPost(p as any);
+  if (p.postStatus === "failed" && etat !== "publie" && new Date(p.scheduledFor).getTime() >= maintenant.getTime() - 7 * JOUR) return "republier";
+  const quand = jourHeureParis(new Date(p.scheduledFor));
+  if ((etat === "a_rediger" || etat === "brouillon") && (quand.jour === aujourdhui || (quand.jour === demain && quand.heure < "12:00"))) return "valider";
+  return null;
+}
+
+// Un passage à la fois par utilisatrice (deux onglets, le matin et un chargement) : un seul processus sert Naya.
+const enCours = new Map<string, Promise<{ aValider: number; echecs: number }>>();
+
+export function passerUrgences(userId: string, maintenant: Date, deps: DepsUrgences): Promise<{ aValider: number; echecs: number }> {
+  const deja = enCours.get(userId);
+  if (deja) return deja;
+  const p = passerUrgencesSeul(userId, maintenant, deps).finally(() => enCours.delete(userId));
+  enCours.set(userId, p);
+  return p;
+}
+
+async function passerUrgencesSeul(userId: string, maintenant: Date, deps: DepsUrgences): Promise<{ aValider: number; echecs: number }> {
   const bilan = { aValider: 0, echecs: 0 };
   if (!deps.actif(userId)) return bilan;
-  const aujourdhui = jourHeureParis(maintenant).jour;
+  const { jour: aujourdhui, heure } = jourHeureParis(maintenant);
   const demain = plusJours(aujourdhui, 1);
-  const posts = (await deps.postsEntre(userId, new Date(maintenant.getTime() - 8 * JOUR), new Date(maintenant.getTime() + 2 * JOUR)))
-    .filter((p) => p.scheduledFor && !p.supprimeLe);
-  if (posts.length === 0) return bilan;
-  const dejaOuvertes = new Set((await deps.tachesOuvertesDesPosts(userId, posts.map((p) => p.id)))
-    .filter((t) => t.source === SOURCE_URGENCE).map((t) => t.contentId));
-  for (const p of posts) {
-    if (dejaOuvertes.has(p.id)) continue;
-    const quand = jourHeureParis(new Date(p.scheduledFor!));
-    const etat = etatPost(p as any);
-    let titre: string | null = null;
-    let genre: "echecs" | "aValider" = "aValider";
-    if (p.postStatus === "failed" && etat !== "publie" && new Date(p.scheduledFor!).getTime() >= maintenant.getTime() - 7 * JOUR) {
-      titre = `Republier ou corriger « ${titreCourt(p.title)} »`;
-      genre = "echecs";
-    } else if ((etat === "a_rediger" || etat === "brouillon")
-      && (quand.jour === aujourdhui || (quand.jour === demain && quand.heure < "12:00"))) {
-      titre = `Valider le post « ${titreCourt(p.title)} »`;
+  const urgences = await deps.tachesUrgences(userId);
+
+  // 1. Fermer ce qui n'est plus vrai : post validé, publié, supprimé, republié.
+  const ouvertes = urgences.filter((u) => u.ouverte);
+  if (ouvertes.length) {
+    const lus = new Map((await deps.postsParIds(userId, Array.from(new Set(ouvertes.map((u) => u.contentId))))).map((p) => [p.id, p]));
+    for (const u of ouvertes) {
+      const p = lus.get(u.contentId);
+      const encore = p ? genreDu(p, maintenant, aujourdhui, demain) === u.genre
+        || (u.genre === "valider" && ["a_rediger", "brouillon"].includes(etatPost(p as any)) && !p.supprimeLe) : false;
+      if (!encore) await deps.archiverTache(userId, u.id);
     }
-    if (!titre) continue;
+  }
+
+  // 2. Créer ce qui manque (jamais le soir).
+  if (heure >= HEURE_LIMITE) return bilan;
+  const posts = await deps.postsEntre(userId, new Date(maintenant.getTime() - 8 * JOUR), new Date(maintenant.getTime() + 2 * JOUR));
+  for (const p of posts) {
+    const genre = genreDu(p, maintenant, aujourdhui, demain);
+    if (!genre) continue;
+    // Une urgence déjà créée aujourd'hui (même faite) ne revient pas ; une publication échouée, une seule fois.
+    const deja = urgences.some((u) => u.contentId === p.id && u.genre === genre && (u.ouverte || genre === "republier" || u.creeLe === aujourdhui));
+    if (deja) continue;
+    const quand = jourHeureParis(new Date(p.scheduledFor!));
     const cree = await deps.creerTache(userId, {
-      title: titre, scheduledDate: aujourdhui, estimatedDuration: 5, urgent: true, type: "content", category: "planning",
+      title: genre === "republier" ? `Republier ou corriger « ${titreCourt(p.title)} »` : `Valider le post « ${titreCourt(p.title)} »`,
+      scheduledDate: aujourdhui, estimatedDuration: 5, urgent: true, type: "content", category: "planning",
       source: SOURCE_URGENCE, contentId: p.id, projectId: p.projectId ?? null, campaignId: p.campaignId ?? null,
-      actionData: { lien: `/atelier?semaine=${lundiDe(quand.jour)}&post=${p.id}` },
+      actionData: { lien: `/atelier?semaine=${lundiDe(quand.jour)}&post=${p.id}`, genre },
     });
-    if (cree) bilan[genre]++;
+    if (cree) bilan[genre === "republier" ? "echecs" : "aValider"]++;
   }
   return bilan;
 }

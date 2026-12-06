@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { calculerCarte, cartesAccueil, compteDuFavori, type Resolu, type SourcesCartes } from "./cartes";
+import { calculerCarte, cartesAccueil, compteDuFavori, releveFavori, type Resolu, type SourcesCartes } from "./cartes";
 
 const vide: Resolu = { reseau: null, releve: null, meilleur: null, abonnes: null, taches: null, reprises: null, budget: null, prospects: null, tauxReponse: null, relances: null, rdv: null };
 
@@ -102,5 +102,21 @@ describe("compteDuFavori", () => {
     expect(compteDuFavori(comptes, 16)).toBe(4);
     expect(compteDuFavori([...comptes, { id: 7, projectId: null }], 16)).toBeNull();
     expect(compteDuFavori([{ id: 5, projectId: 18 }], 16)).toBeNull();
+  });
+});
+
+describe("releveFavori (revue finale I4)", () => {
+  const ligne = { reseau: "instagram", publies28j: 0, prevus7j: 0, postsMesures: 5, porteeMoyenne: 900, interactionsMoyennes: 80 };
+  it("posts illisibles : pas de compte de publications, les moyennes restent", () => {
+    const r = releveFavori({ publiesParSemaine: null, parReseau: [ligne], limites: [] }, "instagram")!;
+    expect(r.publies28j).toBeNull();
+    expect(r.interactionsMoyennes).toBe(80);
+    expect(calculerCarte("reseau_publies", { ...vide, reseau: "instagram", releve: r })).toBeNull();
+  });
+  it("posts lus : le compte est gardé", () => {
+    expect(releveFavori({ publiesParSemaine: 1.5, parReseau: [{ ...ligne, publies28j: 6, prevus7j: 2 }], limites: [] }, "instagram")?.publies28j).toBe(6);
+  });
+  it("réseau absent : null", () => {
+    expect(releveFavori({ publiesParSemaine: 1, parReseau: [ligne], limites: [] }, "tiktok")).toBeNull();
   });
 });
