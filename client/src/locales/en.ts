@@ -3760,6 +3760,10 @@ const en = {
   projetPrincipal: "Main project",
  },
 
+ bilan: {
+  titre: "Review",
+  intro: "What needs no action today: failures, stalled work, forgotten goals, indicators.",
+ },
  accueilV2: {
   journee: "Your day",
   rien: "Nothing planned today.",

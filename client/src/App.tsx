@@ -39,6 +39,7 @@ function LoadingScreen({ label = "Naya" }: { label?: string }) {
 
 // Lazy-loaded pages (chargées à la demande)
 const ContentCalendar = lazy(() => import("@/pages/content-calendar"));
+const Bilan = lazy(() => import("@/pages/bilan"));
 const ReadingHub = lazy(() => import("@/pages/reading-hub"));
 const Outreach = lazy(() => import("@/pages/outreach"));
 const Analytics = lazy(() => import("@/pages/analytics"));
@@ -138,6 +139,9 @@ function Router() {
  </Route>
  <Route path="/projects/:id">
  {(p) => <ProjectPage id={Number(p.id)} onSearchClick={openSearch} />}
+ </Route>
+ <Route path="/bilan">
+ {() => <Bilan onSearchClick={openSearch} />}
  </Route>
  <Route path="/settings">
  {() => <Settings onSearchClick={openSearch} />}

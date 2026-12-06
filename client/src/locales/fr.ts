@@ -3764,6 +3764,10 @@ const fr = {
   projetPrincipal: "Projet principal",
  },
 
+ bilan: {
+  titre: "Bilan",
+  intro: "Ce qui ne demande pas de geste aujourd'hui : pannes, chantiers à l'arrêt, objectifs oubliés, indicateurs.",
+ },
  accueilV2: {
   journee: "Ta journée",
   rien: "Rien de prévu aujourd'hui.",
