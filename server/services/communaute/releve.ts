@@ -9,7 +9,7 @@ import {
 } from "./instagram";
 import * as igReel from "./instagram";
 import {
-  RODAGE_JOURS, bornerCategorie, enRodage, envoyerApres, jourParis, peutRepondreSeule,
+  RODAGE_JOURS, bornerCategorie, enRodage, envoyerApres, jourParis, peutRepondreSeule, reponseAutoSure,
 } from "./pur";
 import type { ContexteTri, ItemTri, SortieTri } from "./tri-ia";
 
@@ -42,6 +42,10 @@ export interface DepsReleve {
   /** Insère en ignorant les doublons (compte, externalId) ; rend seulement les lignes nouvelles. */
   inserer(lignes: InsertMessageCommunaute[]): Promise<MessageCommunaute[]>;
   majMessage(id: number, patch: Partial<MessageCommunaute>): Promise<void>;
+  /** Réponses encore en attente pour ces messages (id externe) → « répondu par toi » : elle a répondu dans l'app. */
+  marquerRepondus(compteId: number, externalIds: string[]): Promise<void>;
+  /** Messages restés « nouveau » (relevé interrompu après l'insertion) : triés de nouveau. */
+  restesNouveaux(compteId: number): Promise<MessageCommunaute[]>;
   /** Un message de cet auteur existe déjà en base pour ce compte, hors `saufIds`. */
   auteurConnu(compteId: number, auteurId: string, saufIds: number[]): Promise<boolean>;
   /** Le texte d'un message déjà en base (contexte d'une réponse). */
@@ -149,8 +153,19 @@ export async function releverCompte(deps: DepsReleve, compte: CompteCommunaute):
     throw e;
   }
 
-  // 2. Insertion (une fois par message) puis tri des seuls nouveaux.
-  const nouveaux = (await deps.inserer(lus.map((l) => l.ligne))).sort((a, b) => a.recuLe.getTime() - b.recuLe.getTime());
+  // 2. Ce que le compte a déjà répondu dans l'app : les réponses de Naya encore en attente n'iront pas.
+  const repondusDansLApp = new Set(Array.from(repondus).map((r) => r.split("@")[0]));
+  for (const fil of Array.from(conversations.values())) {
+    const dernierPropre = fil.map((x) => estPropre(x.auteurId, x.auteurHandle)).lastIndexOf(true);
+    for (const x of fil.slice(0, Math.max(0, dernierPropre))) repondusDansLApp.add(x.id);
+  }
+  if (repondusDansLApp.size) await deps.marquerRepondus(compte.id, Array.from(repondusDansLApp));
+
+  // 3. Insertion (une fois par message) puis tri des nouveaux et de ceux qu'un relevé interrompu a laissés.
+  const restes = await deps.restesNouveaux(compte.id);
+  const inseres = await deps.inserer(lus.map((l) => l.ligne));
+  const ids = new Set(inseres.map((m) => m.id));
+  const nouveaux = [...inseres, ...restes.filter((m) => !ids.has(m.id))].sort((a, b) => a.recuLe.getTime() - b.recuLe.getTime());
   const luPar = new Map(lus.map((l) => [l.ligne.externalId, l]));
   const aTrier: MessageCommunaute[] = [];
   for (const m of nouveaux) {
@@ -226,7 +241,7 @@ export async function releverCompte(deps: DepsReleve, compte: CompteCommunaute):
           reglage: { repondSeule: reglage.repondSeule, pauseJusqua: reglage.pauseJusqua, projectId, premierReleve },
           reponsesAutoDuJour: autoDuJour, dejaRepondu,
         });
-        if (verdict.ok && brouillon) {
+        if (verdict.ok && brouillon && reponseAutoSure(brouillon)) {
           autoDuJour++;
           await deps.majMessage(m.id, { ...base, statut: "reponse_en_attente", brouillon, envoyerApres: envoyerApres(maintenant, rodage) });
         } else if (!verdict.ok && ["ancien", "premier_releve", "deja"].includes(verdict.raison)) {
@@ -238,7 +253,7 @@ export async function releverCompte(deps: DepsReleve, compte: CompteCommunaute):
     }
   }
 
-  // 3. Curseurs avancés après succès ; au premier relevé, le rodage commence.
+  // 4. Curseurs avancés après succès ; au premier relevé, le rodage commence.
   const patch: Partial<ReglageCommunaute> = { updatedAt: maintenant };
   if (commentairesOk) patch.curseurCommentaires = maintenant;
   if (messagesOk) patch.curseurMessages = maintenant;
@@ -247,7 +262,7 @@ export async function releverCompte(deps: DepsReleve, compte: CompteCommunaute):
     patch.rodageJusqua = new Date(maintenant.getTime() + RODAGE_JOURS * J);
   }
   await deps.majReglage(compte.id, patch);
-  return { nouveaux: nouveaux.length, reportes: false };
+  return { nouveaux: inseres.length, reportes: false };
 }
 
 /** Les fonctions Instagram réelles, branchées sur le jeton de chaque appel. */

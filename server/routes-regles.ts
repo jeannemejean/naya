@@ -34,6 +34,8 @@ export function registerReglesRoutes(app: Express) {
         depot.propositionsEnAttente(userId, ["retenir_regle", "reprendre_regles"], new Date()),
       ]);
       const propositions = attente
+        // Les règles de réponse à la communauté (chantier 4) vivent dans l'écran Communauté.
+        .filter((p) => (p.arguments as any)?.portee !== "communaute")
         .filter((p) => p.outil === "reprendre_regles" || ((p.arguments as any)?.projetId ?? null) === projectId)
         .map((p) => ({ id: p.id, outil: p.outil, changements: p.changements, expireA: p.expireA, arguments: p.arguments }));
       res.json({

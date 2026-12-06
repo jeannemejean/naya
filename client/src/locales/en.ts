@@ -3844,6 +3844,9 @@ const en = {
    rodage: "Trial period until {{date}}: replies go out 2 hours later, so you can check them.",
    permissionManquante: "Instagram hasn't granted access to this account's comments yet.",
    reconnecter: "Reconnect the account",
+   regles: "What Naya remembers for its replies",
+   aucuneRegle: "Nothing yet: when you edit a reply, Naya offers to turn it into a rule.",
+   retirer: "Remove",
   },
  },
  regles: {

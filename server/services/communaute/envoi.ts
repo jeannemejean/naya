@@ -3,7 +3,7 @@
 // peuvent pas envoyer deux fois, et une erreur après le CAS laisse « à vérifier », jamais réessayé.
 import type { MessageCommunaute } from "@shared/schema";
 import { IgErreur, ecritureIg } from "./instagram";
-import { estNuit, finFenetre } from "./pur";
+import { AGE_MAX_REPONSE_H, estNuit, finFenetre, reponseAutoSure } from "./pur";
 import type { CompteCommunaute } from "./releve";
 
 export interface DepsEnvoi {
@@ -19,6 +19,10 @@ export interface DepsEnvoi {
   supprimerCommentaire(commentId: string, token: string): Promise<void>;
   masquerCommentaire(commentId: string, masquer: boolean, token: string): Promise<void>;
   prolongerRodage(compteId: number, maintenant: Date): Promise<void>;
+  /** Réglage actuel du compte (relu au moment d'envoyer). */
+  reglage(userId: string, compteId: number): Promise<{ repondSeule: boolean; pauseJusqua: Date | null; projectId: number | null } | null>;
+  /** Envois restés « en cours » depuis avant `avant` (processus tué pendant l'appel). */
+  bloquesEnCours(userId: string, avant: Date): Promise<MessageCommunaute[]>;
   now(): Date;
 }
 
@@ -36,15 +40,31 @@ function envoyer(deps: DepsEnvoi, compte: CompteCommunaute, m: MessageCommunaute
   );
 }
 
+const BLOQUE_MIN = 10;
+
+/** Pourquoi une réponse en attente ne doit plus partir seule (relu au moment d'envoyer), ou null. */
+async function motifDeRetenue(deps: DepsEnvoi, userId: string, m: MessageCommunaute, maintenant: Date): Promise<"a_toi" | "rien" | null> {
+  if (maintenant.getTime() - m.recuLe.getTime() > AGE_MAX_REPONSE_H * 3600_000) return "rien";
+  if (fenetreFermee(m, maintenant) || m.categorieCorrigee === "a_toi" || !reponseAutoSure(m.brouillon ?? "")) return "a_toi";
+  const r = await deps.reglage(userId, m.socialAccountId);
+  if (!r || !r.repondSeule || r.projectId == null || (r.pauseJusqua && r.pauseJusqua > maintenant)) return "a_toi";
+  return null;
+}
+
 export async function passerEnvois(deps: DepsEnvoi, userId: string): Promise<{ envoyes: number; abandons: number }> {
   const maintenant = deps.now();
+  // Un envoi resté « en cours » (redémarrage pendant l'appel) : peut-être parti, jamais réessayé seul.
+  for (const m of await deps.bloquesEnCours(userId, new Date(maintenant.getTime() - BLOQUE_MIN * 60_000))) {
+    await deps.majSiStatut(m.id, ["envoi_en_cours"], { statut: "a_verifier", updatedAt: maintenant });
+  }
   if (estNuit(maintenant)) return { envoyes: 0, abandons: 0 };
   let envoyes = 0;
   let abandons = 0;
   for (const m of await deps.enAttente(userId, maintenant)) {
     if (!m.envoyerApres || m.envoyerApres > maintenant || !m.brouillon) continue;
-    if (fenetreFermee(m, maintenant)) {
-      if (await deps.majSiStatut(m.id, ["reponse_en_attente"], { statut: "a_toi", updatedAt: maintenant })) abandons++;
+    const retenue = await motifDeRetenue(deps, userId, m, maintenant);
+    if (retenue) {
+      if (await deps.majSiStatut(m.id, ["reponse_en_attente"], { statut: retenue, updatedAt: maintenant })) abandons++;
       continue;
     }
     const compte = await deps.compte(userId, m.socialAccountId);

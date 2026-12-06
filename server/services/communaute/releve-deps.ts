@@ -60,6 +60,15 @@ export const depsReleve: DepsReleve = {
       .onConflictDoNothing({ target: [messagesCommunaute.socialAccountId, messagesCommunaute.externalId] }).returning();
   },
   majMessage,
+  async marquerRepondus(compteId, externalIds) {
+    if (!externalIds.length) return;
+    await db.update(messagesCommunaute).set({ statut: "repondu_toi", updatedAt: new Date() }).where(and(
+      eq(messagesCommunaute.socialAccountId, compteId), eq(messagesCommunaute.statut, "reponse_en_attente"),
+      inArray(messagesCommunaute.externalId, externalIds),
+    ));
+  },
+  restesNouveaux: (compteId) => db.select().from(messagesCommunaute)
+    .where(and(eq(messagesCommunaute.socialAccountId, compteId), eq(messagesCommunaute.statut, "nouveau"))),
   async auteurConnu(compteId, auteurId, saufIds) {
     const [l] = await db.select({ id: messagesCommunaute.id }).from(messagesCommunaute).where(and(
       eq(messagesCommunaute.socialAccountId, compteId), eq(messagesCommunaute.auteurId, auteurId),

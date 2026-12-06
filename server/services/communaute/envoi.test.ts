@@ -34,6 +34,8 @@ function monde(messages: MessageCommunaute[], maintenant = MAINTENANT) {
     supprimerCommentaire: vi.fn(async () => {}),
     masquerCommentaire: vi.fn(async () => {}),
     prolongerRodage: vi.fn(async () => {}),
+    reglage: vi.fn(async () => ({ repondSeule: true, pauseJusqua: null as Date | null, projectId: 15 as number | null })),
+    bloquesEnCours: vi.fn(async (_u, avant) => base.filter((m) => m.statut === "envoi_en_cours" && (m.updatedAt ?? new Date(0)) < avant)),
     now: () => maintenant,
   };
   return { deps, base };
@@ -81,6 +83,43 @@ describe("passerEnvois", () => {
     const w = monde([msg({ id: 1, envoyerApres: new Date(nuit.getTime() - 60_000) })], nuit);
     expect(await passerEnvois(w.deps, "u")).toEqual({ envoyes: 0, abandons: 0 });
     expect(w.deps.repondreCommentaire).not.toHaveBeenCalled();
+  });
+});
+
+describe("revérifié au moment d'envoyer", () => {
+  it("réponse non sûre (mention) → à toi, sans appel", async () => {
+    const w = monde([msg({ id: 1, brouillon: "Suivez @promo_xyz !" })]);
+    await passerEnvois(w.deps, "u");
+    expect(w.deps.repondreCommentaire).not.toHaveBeenCalled();
+    expect(w.base[0].statut).toBe("a_toi");
+  });
+  it("pause, répond seule coupé, sans projet, reclassé à toi → à toi, sans appel", async () => {
+    for (const [reglage, extra] of [
+      [{ repondSeule: true, pauseJusqua: new Date(MAINTENANT.getTime() + H), projectId: 15 }, {}],
+      [{ repondSeule: false, pauseJusqua: null, projectId: 15 }, {}],
+      [{ repondSeule: true, pauseJusqua: null, projectId: null }, {}],
+      [{ repondSeule: true, pauseJusqua: null, projectId: 15 }, { categorieCorrigee: "a_toi" }],
+    ] as const) {
+      const w = monde([msg({ id: 1, ...extra })]);
+      (w.deps.reglage as any).mockResolvedValue(reglage);
+      await passerEnvois(w.deps, "u");
+      expect(w.deps.repondreCommentaire).not.toHaveBeenCalled();
+      expect(w.base[0].statut).toBe("a_toi");
+    }
+  });
+  it("message de plus de 48 h (jeton expiré tout le week-end) → rien, sans appel", async () => {
+    const w = monde([msg({ id: 1, recuLe: new Date(MAINTENANT.getTime() - 60 * H) })]);
+    await passerEnvois(w.deps, "u");
+    expect(w.deps.repondreCommentaire).not.toHaveBeenCalled();
+    expect(w.base[0].statut).toBe("rien");
+  });
+  it("envoi resté « en cours » plus de 10 min (redémarrage) → à vérifier", async () => {
+    const w = monde([
+      msg({ id: 1, statut: "envoi_en_cours", updatedAt: new Date(MAINTENANT.getTime() - 20 * 60_000) }),
+      msg({ id: 2, statut: "envoi_en_cours", updatedAt: new Date(MAINTENANT.getTime() - 2 * 60_000) }),
+    ]);
+    await passerEnvois(w.deps, "u");
+    expect(w.base.map((m) => m.statut)).toEqual(["a_verifier", "envoi_en_cours"]);
   });
 });
 

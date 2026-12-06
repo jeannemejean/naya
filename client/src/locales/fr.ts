@@ -3848,6 +3848,9 @@ const fr = {
    rodage: "Rodage jusqu'à {{date}} : les réponses partent 2 h après, le temps que tu les regardes.",
    permissionManquante: "Instagram n'a pas encore donné l'accès aux commentaires de ce compte.",
    reconnecter: "Reconnecter le compte",
+   regles: "Ce que Naya a retenu pour ses réponses",
+   aucuneRegle: "Rien pour l'instant : quand tu corriges une réponse, Naya te propose d'en tirer une règle.",
+   retirer: "Retirer",
   },
  },
  regles: {

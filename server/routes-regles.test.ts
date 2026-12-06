@@ -56,6 +56,8 @@ describe("GET /api/regles", () => {
       { id: 7, outil: "retenir_regle", arguments: { projetId: 16, texte: "x" }, changements: [{ libelle: "Règle", avant: null, apres: "x" }], expireA: new Date("2026-12-20T00:00:00Z") },
       { id: 8, outil: "retenir_regle", arguments: { projetId: 15, texte: "y" }, changements: [], expireA: new Date("2026-12-20T00:00:00Z") },
       { id: 9, outil: "reprendre_regles", arguments: { regles: [] }, changements: [], expireA: new Date("2026-12-20T00:00:00Z") },
+      // Règle de réponse à la communauté : jamais dans l'encadré des règles de contenu.
+      { id: 10, outil: "retenir_regle", arguments: { projetId: 16, texte: "Toujours tutoyer", portee: "communaute" }, changements: [], expireA: new Date("2026-12-20T00:00:00Z") },
     ]);
     const r = await (await appel("GET", "/api/regles?projet=16")).json();
     expect(r.actif).toBe(true);

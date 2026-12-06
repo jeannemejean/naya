@@ -9,6 +9,7 @@ import { communauteActivePour } from "./services/fil/interrupteur";
 import { finFenetre } from "./services/communaute/pur";
 import { PERM_COMMENTAIRES, PERM_MESSAGES } from "./services/communaute/releve";
 import { messagesPriveesActifs } from "./services/social-oauth";
+import type { Regle } from "./services/regles/pur";
 
 export type Onglet = "a_toi" | "journal" | "tout";
 type Resultat = { ok: true } | { ok: false; erreur: string };
@@ -32,6 +33,11 @@ export interface DepsRoutesCommunaute {
   prolongerRodage(compteId: number, maintenant: Date): Promise<void>;
   proposerRegle(userId: string, projectId: number, messageId: number, proposee: string, envoyee: string): Promise<PropositionVue | null>;
   creerLead(lead: InsertLead): Promise<{ id: number }>;
+  reglesCommunaute(userId: string, projectId: number): Promise<Regle[]>;
+  /** Retire une règle de réponse (portée communauté) de l'utilisatrice ; faux si introuvable. */
+  retirerRegle(userId: string, id: number): Promise<boolean>;
+  /** Une réponse encore en attente repasse « à toi » (elle ne partira pas) ; faux sinon. */
+  remettreAToi(id: number): Promise<boolean>;
   now(): Date;
 }
 
@@ -92,6 +98,14 @@ export const depsRoutesCommunaute: DepsRoutesCommunaute = {
     return proposerRegleCommunaute(depsRegleCommunaute, u, p, i, a, b);
   },
   creerLead: async (l) => ({ id: (await (await import("./storage")).storage.createLead(l)).id }),
+  reglesCommunaute: async (u, p) => (await import("./services/regles/stockage")).reglesCommunaute(u, p),
+  retirerRegle: async (u, i) => {
+    const { regleDe, reglesCommunaute, retirerRegle } = await import("./services/regles/stockage");
+    const r = await regleDe(u, i);
+    if (!r || r.projectId == null || !(await reglesCommunaute(u, r.projectId)).some((x) => x.id === i)) return false;
+    return retirerRegle(u, i);
+  },
+  remettreAToi: async (i) => (await import("./services/communaute/envoi-deps")).depsEnvoi.majSiStatut(i, ["reponse_en_attente"], { statut: "a_toi" }),
   now: () => new Date(),
 };
 
@@ -100,7 +114,7 @@ export function registerCommunauteRoutes(app: Express, deps: DepsRoutesCommunaut
     res.json({ actif: deps.actif(req.userId) });
   });
 
-  app.use(["/api/communaute/messages", "/api/communaute/reglages"], isAuthenticated, (req: any, res, next) => {
+  app.use(["/api/communaute/messages", "/api/communaute/reglages", "/api/communaute/regles"], isAuthenticated, (req: any, res, next) => {
     if (!deps.actif(req.userId)) return res.status(404).json({ message: "not_found" });
     next();
   });
@@ -168,7 +182,10 @@ export function registerCommunauteRoutes(app: Express, deps: DepsRoutesCommunaut
     const m = i != null ? await deps.message(req.userId, i) : null;
     if (!m) return res.status(404).json({ message: "not_found" });
     await deps.majMessage(m.id, { categorieCorrigee: categorie });
-    if (categorie === "a_toi") await deps.prolongerRodage(m.socialAccountId, deps.now());
+    if (categorie === "a_toi") {
+      await deps.remettreAToi(m.id);
+      await deps.prolongerRodage(m.socialAccountId, deps.now());
+    }
     res.json({ ok: true });
   }));
 
@@ -185,6 +202,18 @@ export function registerCommunauteRoutes(app: Express, deps: DepsRoutesCommunaut
     } as InsertLead);
     await deps.majMessage(m.id, { leadId: lead.id });
     res.json({ ok: true, leadId: lead.id });
+  }));
+
+  app.get("/api/communaute/regles", prudent(async (req, res) => {
+    const p = id(req.query.projet);
+    if (p == null || !(await deps.projet(req.userId, p))) return res.status(404).json({ message: "not_found" });
+    res.json({ regles: await deps.reglesCommunaute(req.userId, p) });
+  }));
+
+  app.delete("/api/communaute/regles/:id", prudent(async (req, res) => {
+    const i = id(req.params.id);
+    if (i == null || !(await deps.retirerRegle(req.userId, i))) return res.status(404).json({ message: "not_found" });
+    res.json({ ok: true });
   }));
 
   app.patch("/api/communaute/reglages/:compteId", prudent(async (req, res) => {

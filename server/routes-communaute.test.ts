@@ -28,6 +28,9 @@ const deps = {
   prolongerRodage: vi.fn(async () => {}),
   proposerRegle: vi.fn(async () => ({ id: 77, resume: "r", changements: [], expireA: "" }) as any),
   creerLead: vi.fn(async () => ({ id: 501 })),
+  reglesCommunaute: vi.fn(async () => [{ id: 3, projectId: 15, texte: "Toujours tutoyer", sens: "suivre", source: "note" }]),
+  retirerRegle: vi.fn(async () => true),
+  remettreAToi: vi.fn(async () => true),
   now: () => new Date("2026-12-07T10:00:00Z"),
 };
 
@@ -117,5 +120,19 @@ describe("routes de la communauté", () => {
       expect((await req("POST", `/api/communaute/messages/9/${a}`)).status).toBe(200);
     }
     expect(deps.annuler).toHaveBeenCalledWith("user-1", 9);
+  });
+  it("règles de réponse : liste du projet ; projet d'une autre → 404 ; retirer", async () => {
+    const r: any = await (await req("GET", "/api/communaute/regles?projet=15")).json();
+    expect(r.regles.map((x: any) => x.texte)).toEqual(["Toujours tutoyer"]);
+    expect(deps.reglesCommunaute).toHaveBeenCalledWith("user-1", 15);
+    expect((await req("GET", "/api/communaute/regles?projet=99")).status).toBe(404);
+    expect((await req("DELETE", "/api/communaute/regles/3")).status).toBe(200);
+    expect(deps.retirerRegle).toHaveBeenCalledWith("user-1", 3);
+    deps.retirerRegle.mockResolvedValueOnce(false);
+    expect((await req("DELETE", "/api/communaute/regles/4")).status).toBe(404);
+  });
+  it("reclasser vers à toi : une réponse en attente repasse à toi (elle ne partira pas)", async () => {
+    await req("POST", "/api/communaute/messages/9/reclasser", { categorie: "a_toi" });
+    expect(deps.remettreAToi).toHaveBeenCalledWith(9);
   });
 });

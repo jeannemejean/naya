@@ -1,5 +1,5 @@
 // Communauté (chantier 4) : dépendances réelles de l'envoi (Drizzle + API Instagram).
-import { and, eq, inArray, lte } from "drizzle-orm";
+import { and, eq, inArray, lt, lte } from "drizzle-orm";
 import { messagesCommunaute } from "@shared/schema";
 import { db } from "../../db";
 import * as ig from "./instagram";
@@ -37,5 +37,14 @@ export const depsEnvoi: DepsEnvoi = {
     const r = await reglageDe({ id: compteId, userId: m.userId, projectId: null });
     await majReglage(compteId, { rodageJusqua: prolongerRodage(r.rodageJusqua, maintenant) });
   },
+  async reglage(userId, compteId) {
+    const compte = (await comptesInstagram(userId)).find((c) => c.id === compteId);
+    if (!compte) return null;
+    const r = await reglageDe({ id: compte.id, userId, projectId: compte.projectId });
+    return { repondSeule: r.repondSeule, pauseJusqua: r.pauseJusqua, projectId: r.projectId ?? compte.projectId };
+  },
+  bloquesEnCours: (userId, avant) => db.select().from(messagesCommunaute).where(and(
+    eq(messagesCommunaute.userId, userId), eq(messagesCommunaute.statut, "envoi_en_cours"), lt(messagesCommunaute.updatedAt, avant),
+  )),
   now: () => new Date(),
 };

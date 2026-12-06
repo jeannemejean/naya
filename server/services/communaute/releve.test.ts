@@ -40,12 +40,16 @@ function monde(o: { commentaires?: any[]; reglage?: Partial<ReglageCommunaute>; 
       const nouveaux: MessageCommunaute[] = [];
       for (const l of lignes) {
         if (base.some((b) => b.externalId === l.externalId)) continue;
-        const m = { id: base.length + 1, ...l } as any as MessageCommunaute;
+        const m = { id: base.length + 1, statut: "nouveau", ...l } as any as MessageCommunaute;
         base.push(m); nouveaux.push(m);
       }
       return nouveaux;
     }),
     majMessage: vi.fn(async (id, patch) => { Object.assign(base.find((b) => b.id === id)!, patch); }),
+    marquerRepondus: vi.fn(async (_c, ids: string[]) => {
+      for (const b of base) if (ids.includes(b.externalId) && b.statut === "reponse_en_attente") b.statut = "repondu_toi";
+    }),
+    restesNouveaux: vi.fn(async () => base.filter((b) => b.statut === "nouveau")),
     auteurConnu: vi.fn(async () => false),
     texteDe: vi.fn(async () => null),
     contexteTri: vi.fn(async () => ({ compte: "agencejmd", voix: "", regles: [], exemples: [], dernieresReponses: [] })),
@@ -176,5 +180,26 @@ describe("releverCompte", () => {
     } finally {
       delete process.env.INSTAGRAM_MESSAGES_SCOPE;
     }
+  });
+  it("réponse proposée non sûre (mention, lien) → à toi, jamais en attente", async () => {
+    const w = monde({ commentaires: [com("c1", "merci", 10 * 60_000)], tri: () => ({ reponse: "Merci ! Suivez @promo_xyz" }), reglage: { premierReleveLe: new Date("2026-12-01T00:00:00Z") } });
+    await releverCompte(w.deps, compte);
+    expect(w.base[0]).toMatchObject({ statut: "a_toi", brouillon: "Merci ! Suivez @promo_xyz" });
+  });
+  it("réponse en attente, puis Jeanne répond dans l'app → répondu par toi, plus d'envoi", async () => {
+    const w = monde({ commentaires: [com("c1", "merci", 30 * 60_000)], reglage: { premierReleveLe: new Date("2026-12-01T00:00:00Z") } });
+    await releverCompte(w.deps, compte);
+    expect(w.base[0].statut).toBe("reponse_en_attente");
+    w.commentaires = [com("c1", "merci", 30 * 60_000), com("c2", "merci à toi !", 5 * 60_000, { id: "own", username: "agencejmd" }, "c1")];
+    await releverCompte(w.deps, compte);
+    expect(w.base.find((m) => m.externalId === "c1")?.statut).toBe("repondu_toi");
+  });
+  it("messages restés « nouveau » (redémarrage pendant le tri) → triés au relevé suivant", async () => {
+    const w = monde({ commentaires: [com("c1", "c'est combien ?", 30 * 60_000)], tri: () => ({ categorie: "a_toi", motif: "prix" }), reglage: { premierReleveLe: new Date("2026-12-01T00:00:00Z") } });
+    (w.deps.trier as any).mockRejectedValueOnce(new Error("redémarrage"));
+    await expect(releverCompte(w.deps, compte)).rejects.toThrow();
+    expect(w.base[0].statut).toBe("nouveau");
+    await releverCompte(w.deps, compte);
+    expect(w.base[0]).toMatchObject({ statut: "a_toi", important: true });
   });
 });

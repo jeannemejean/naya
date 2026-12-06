@@ -2,19 +2,31 @@
 // « Naya répond seule », pause 24 h, rodage en cours, permissions Instagram manquantes.
 import { useState } from "react";
 import { Link } from "wouter";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { Project } from "@shared/schema";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
+import { apiRequest } from "@/lib/queryClient";
 import { communauteApi, type VueCompte } from "@/lib/communaute";
 
 export default function Reglages({ compte, onChange }: { compte: VueCompte; onChange: () => void }) {
   const { t, i18n } = useTranslation();
   const { toast } = useToast();
   const [occupe, setOccupe] = useState(false);
+  const qc = useQueryClient();
   const { data: projets = [] } = useQuery<Project[]>({ queryKey: ["/api/projects?limit=200"] });
+  const cleRegles = [`/api/communaute/regles?projet=${compte.projectId}`];
+  const { data: regles } = useQuery<{ regles: { id: number; texte: string; sens: string }[] }>({ queryKey: cleRegles, enabled: compte.projectId != null });
+  const retirer = async (id: number) => {
+    try {
+      await apiRequest("DELETE", `/api/communaute/regles/${id}`);
+      qc.invalidateQueries({ queryKey: cleRegles });
+    } catch {
+      toast({ title: t("communaute.erreur"), variant: "destructive" });
+    }
+  };
   const maintenant = new Date();
   const enPause = compte.reglage.pauseJusqua != null && new Date(compte.reglage.pauseJusqua) > maintenant;
   const enRodage = compte.reglage.rodageJusqua != null && new Date(compte.reglage.rodageJusqua) > maintenant;
@@ -72,6 +84,23 @@ export default function Reglages({ compte, onChange }: { compte: VueCompte; onCh
       {compte.projectId == null && <p className="text-[13px] text-muted-foreground">{t("communaute.reglages.sansProjet")}</p>}
       {enPause && <p className="text-[13px] text-muted-foreground">{t("communaute.reglages.enPause", { date: date(compte.reglage.pauseJusqua!) })}</p>}
       {enRodage && <p className="text-[13px] text-muted-foreground">{t("communaute.reglages.rodage", { date: date(compte.reglage.rodageJusqua!) })}</p>}
+      {compte.projectId != null && (
+        <div className="space-y-1">
+          <h3 className="text-[14px] font-medium text-foreground">{t("communaute.reglages.regles")}</h3>
+          {(regles?.regles ?? []).length === 0
+            ? <p className="text-[13px] text-muted-foreground">{t("communaute.reglages.aucuneRegle")}</p>
+            : (
+              <ul className="space-y-1">
+                {regles!.regles.map((r) => (
+                  <li key={r.id} className="flex items-center gap-2 text-[14px] text-foreground">
+                    <span className="min-w-0 flex-1">« {r.texte} »</span>
+                    <Button variant="ghost" className="min-h-[44px]" onClick={() => retirer(r.id)}>{t("communaute.reglages.retirer")}</Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+        </div>
+      )}
     </section>
   );
 }

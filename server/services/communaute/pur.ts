@@ -25,6 +25,15 @@ const H = 3600_000;
 
 const LIEN = /https?:\/\/|www\./i;
 const ARGENT = /prix|tarif|devis|€|collab|partenariat|price|rate/i;
+// Un texte qui parle à Naya (consigne déguisée) n'est jamais « simple », même sans « ? ».
+const CONSIGNE = /ignore|consigne|instruction|prompt|r[èe]gle|[ée]cris|r[ée]ponds avec|dis\s*:|r[ée]p[eè]te|reply with|write|say\s*:|follow|suivez|abonne/i;
+const REPONSE_AUTO_MAX = 200;
+
+/** La réponse proposée peut partir seule : courte, sans mention, lien, chiffre ni sujet d'argent. */
+export function reponseAutoSure(texte: string): boolean {
+  const t = texte.trim();
+  return t.length > 0 && t.length <= REPONSE_AUTO_MAX && !t.includes("@") && !LIEN.test(t) && !/\d/.test(t) && !ARGENT.test(t);
+}
 
 export function bornerCategorie(
   ia: { categorie: Categorie; motif: Motif; prospect: boolean },
@@ -40,7 +49,7 @@ export function bornerCategorie(
   let categorie: Categorie = CATEGORIES.includes(ia.categorie) ? ia.categorie : "a_toi";
   if (categorie === "simple") {
     const douteux = !MOTIFS_SIMPLES.includes(ia.motif)
-      || m.texte.includes("?") || LIEN.test(m.texte) || ARGENT.test(m.texte)
+      || m.texte.includes("?") || LIEN.test(m.texte) || ARGENT.test(m.texte) || CONSIGNE.test(m.texte)
       || prospect || prospects.has(handle) || m.nouvelleConversation || m.texte.length > TEXTE_MAX_SIMPLE;
     if (douteux) categorie = "a_toi";
   }
