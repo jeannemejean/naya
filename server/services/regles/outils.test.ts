@@ -1,0 +1,106 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import type { Regle } from "./pur";
+
+const st = vi.hoisted(() => ({
+  reglesDuProjet: vi.fn(),
+  regleDe: vi.fn(),
+  creerRegle: vi.fn(),
+  retirerRegle: vi.fn(),
+}));
+const s = vi.hoisted(() => ({ getProject: vi.fn(), getProjects: vi.fn() }));
+const actif = vi.hoisted(() => ({ v: true }));
+vi.mock("./stockage", () => st);
+vi.mock("../../storage", () => ({ storage: s }));
+vi.mock("../fil/interrupteur", () => ({ reglesContenuActivesPour: () => actif.v }));
+
+const { OUTIL_RETENIR_REGLE, OUTIL_REPRENDRE_REGLES } = await import("./outils");
+const ctx = { userId: "u", maintenant: new Date("2026-12-07T09:00:00Z"), fuseau: "Europe/Paris" };
+const apercu = (a: any) => OUTIL_RETENIR_REGLE.aValider.apercu(ctx, a);
+const regle = (id: number, texte: string): Regle => ({ id, projectId: 16, texte, sens: "suivre", source: "note" });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  actif.v = true;
+  s.getProject.mockResolvedValue({ id: 16, name: "Jeanne — Personal branding" });
+  s.getProjects.mockResolvedValue([{ id: 16, name: "Jeanne — Personal branding" }, { id: 15, name: "Agence JMD" }]);
+  st.reglesDuProjet.mockResolvedValue([]);
+  st.creerRegle.mockImplementation(async (_u: string, r: any) => ({ id: 50, ...r }));
+  st.retirerRegle.mockResolvedValue(true);
+});
+
+describe("retenir_regle — aperçu", () => {
+  it("interrupteur coupé : fil_inactif", async () => {
+    actif.v = false;
+    expect(await apercu({ projetId: 16, texte: "Plus direct", sens: "suivre" })).toEqual({ erreur: "fil_inactif" });
+  });
+  it("projet d'une autre : introuvable", async () => {
+    s.getProject.mockResolvedValue(undefined);
+    expect(await apercu({ projetId: 99, texte: "Plus direct", sens: "suivre" })).toEqual({ erreur: "introuvable" });
+  });
+  it("texte vide", async () => {
+    expect(await apercu({ projetId: 16, texte: "   ", sens: "suivre" })).toEqual({ erreur: "texte_vide" });
+  });
+  it("doublon : deja_retenue", async () => {
+    st.reglesDuProjet.mockResolvedValue([regle(3, "Jamais de ton corporate")]);
+    expect(await apercu({ projetId: 16, texte: "jamais de ton corporate.", sens: "eviter" })).toEqual({ erreur: "deja_retenue" });
+  });
+  it("20 règles sans remplacement : plafond_atteint ; avec : l'ancienne est montrée", async () => {
+    st.reglesDuProjet.mockResolvedValue(Array.from({ length: 20 }, (_, i) => regle(i + 1, `Règle ${i + 1}`)));
+    expect(await apercu({ projetId: 16, texte: "Plus direct", sens: "suivre" })).toEqual({ erreur: "plafond_atteint" });
+    const a: any = await apercu({ projetId: 16, texte: "Plus direct", sens: "suivre", remplace: 4 });
+    expect(a.changements[0]).toEqual({ libelle: "Règle", avant: "Règle 4", apres: "Plus direct" });
+    expect(a.resume).toBe("Retenir pour Jeanne — Personal branding : « Plus direct »");
+  });
+  it("remplacement inconnu", async () => {
+    expect(await apercu({ projetId: 16, texte: "Plus direct", sens: "suivre", remplace: 77 })).toEqual({ erreur: "remplace_inconnue" });
+  });
+  it("toutes les marques", async () => {
+    const a: any = await apercu({ projetId: null, texte: "Plus direct", sens: "suivre" });
+    expect(a.resume).toBe("Retenir pour toutes tes marques : « Plus direct »");
+    expect(st.reglesDuProjet).toHaveBeenCalledWith("u", null);
+  });
+});
+
+describe("retenir_regle — exécution", () => {
+  it("crée la règle puis retire celle qu'elle remplace", async () => {
+    const b = await OUTIL_RETENIR_REGLE.aValider.executer(ctx, { projetId: 16, texte: "Plus direct", sens: "suivre", remplace: 4, source: "note", sourceRef: "812" });
+    expect(st.creerRegle).toHaveBeenCalledWith("u", { projectId: 16, texte: "Plus direct", sens: "suivre", source: "note", sourceRef: "812" });
+    expect(st.retirerRegle).toHaveBeenCalledWith("u", 4);
+    expect(st.creerRegle.mock.invocationCallOrder[0]).toBeLessThan(st.retirerRegle.mock.invocationCallOrder[0]);
+    expect(b.reussis).toEqual(["Retenu : « Plus direct »"]);
+  });
+  it("source par défaut : conversation", async () => {
+    await OUTIL_RETENIR_REGLE.aValider.executer(ctx, { projetId: 16, texte: "Plus direct", sens: "suivre" });
+    expect(st.creerRegle.mock.calls[0][1].source).toBe("conversation");
+  });
+});
+
+describe("reprendre_regles", () => {
+  const args = { regles: [
+    { projetId: 16, texte: "1 à 2 reels par semaine", sens: "suivre" as const },
+    { projetId: 15, texte: "Pas de post : les actus tournent déjà", sens: "suivre" as const },
+    { projetId: null, texte: "Prioriser l'édito", sens: "suivre" as const },
+  ] };
+  it("aperçu : la phrase de reprise, une ligne par règle", async () => {
+    const a: any = await OUTIL_REPRENDRE_REGLES.aValider.apercu(ctx, args);
+    expect(a.resume).toBe("J'ai retrouvé 3 choses que tu m'as dites sur ton contenu. Lesquelles je garde ?");
+    expect(a.changements.map((c: any) => c.libelle)).toEqual(["Jeanne — Personal branding", "Agence JMD", "Toutes mes marques"]);
+  });
+  it("exécution : seulement les lignes retenues, sans doublon", async () => {
+    await OUTIL_REPRENDRE_REGLES.aValider.executer(ctx, { ...args, lignesRetenues: [1] } as any);
+    expect(st.creerRegle).toHaveBeenCalledTimes(1);
+    expect(st.creerRegle.mock.calls[0][1]).toMatchObject({ projectId: 15, source: "reprise" });
+  });
+  it("exécution : une règle déjà retenue est sautée", async () => {
+    st.reglesDuProjet.mockImplementation(async (_u: string, p: number | null) => (p === 16 ? [regle(1, "1 à 2 reels par semaine")] : []));
+    await OUTIL_REPRENDRE_REGLES.aValider.executer(ctx, args as any);
+    expect(st.creerRegle).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("schémas", () => {
+  it("le projet est facultatif (absent = toutes les marques), pour le validateur d'arguments", () => {
+    expect((OUTIL_RETENIR_REGLE.schema as any).required).toEqual(["texte", "sens"]);
+    expect((OUTIL_REPRENDRE_REGLES.schema as any).properties.regles.items.required).toEqual(["texte", "sens"]);
+  });
+});

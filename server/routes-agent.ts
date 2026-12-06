@@ -4,6 +4,7 @@
 // tâches abandonnées, à venir, jalon actif, résumé business, énergie du jour).
 import type { Express } from "express";
 import { seanceActivePour } from "./services/redemarrage/seance-interrupteur";
+import { reglesContenuActivesPour } from "./services/fil/interrupteur";
 import { isAuthenticated } from "./auth";
 import { storage } from "./storage";
 import { isAiBlocked } from "./services/usage";
@@ -207,6 +208,12 @@ export function registerAgentRoutes(app: Express): void {
         } catch (e: any) {
           console.error("[redemarrage] consigne du chat :", e?.message ?? e);
         }
+      }
+
+      // Naya t'écoute (spec 2026-12-06) : la conversation peut proposer de retenir une règle de contenu.
+      if (reglesContenuActivesPour(userId)) {
+        const { OUTIL_RETENIR_REGLE } = await import("./services/regles/outils");
+        outilsEnPlus = [...(outilsEnPlus ?? []), OUTIL_RETENIR_REGLE];
       }
 
       // prospectLu est interne : retiré de ce qui part au client et en base.
