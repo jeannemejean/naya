@@ -46,13 +46,13 @@ export function CartesChiffres({ cartes, catalogue, favoris, choix }: {
 
   return (
     <>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
         {cartes.map((c, i) => (
           <button key={c.cle} type="button" onClick={() => setOuvert(i)} aria-label={t("accueilV2.cartes.modifier", { libelle: c.libelle })}
-            className={cn("rounded-2xl p-4 text-left text-[#2B2A26] transition-shadow hover:shadow-cocon focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)]", FOND[c.teinte])}>
-            <p className="text-[12px] leading-tight text-[#55514A]">{c.libelle}</p>
-            <p className="mt-1 font-accueil text-[30px] leading-tight">{c.valeur}</p>
-            {c.evolution && <p className="mt-1 text-[12px] text-[#55514A]">{c.evolution}</p>}
+            className={cn("min-w-0 rounded-2xl p-3 text-left sm:p-4 text-[#2B2A26] transition-shadow hover:shadow-cocon focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)]", FOND[c.teinte])}>
+            <p className="text-[11px] leading-tight text-[#55514A] sm:text-[12px]">{c.libelle}</p>
+            <p className="mt-1 truncate font-accueil text-[22px] leading-tight sm:text-[30px]">{c.valeur}</p>
+            {c.evolution && <p className="mt-1 text-[11px] leading-tight text-[#55514A] sm:text-[12px]">{c.evolution}</p>}
           </button>
         ))}
       </div>

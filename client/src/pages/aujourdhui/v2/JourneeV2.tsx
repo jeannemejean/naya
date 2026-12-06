@@ -22,7 +22,7 @@ export function JourneeV2({ elements, enAttente, onCocher, onOuvrir, estOuvrable
     if (e.action === "relancer") naviguer(`/outreach${e.tache.leadId ? `?lead=${e.tache.leadId}` : ""}`);
   };
   return (
-    <section aria-label={t("accueilV2.journee")} className="rounded-2xl border border-border bg-card px-4 py-1 sm:px-5">
+    <section aria-label={t("accueilV2.journee")} className="overflow-hidden rounded-2xl border border-border bg-card px-4 sm:px-5">
       {elements.length === 0 && <p className="py-6 text-[15px] text-muted-foreground">{t("accueilV2.rien")}</p>}
       <ul>
         {elements.map((e) => (
