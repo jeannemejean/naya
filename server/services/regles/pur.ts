@@ -41,14 +41,15 @@ export function sectionRegles(regles: Regle[]): string {
   ].join("\n");
 }
 
-const MARQUEUR = /\[\[REGLES:([\d,\s]*)\]\]/g;
+// Tolérant : « R3 », crochets, espaces, mots ; tout marqueur est retiré du texte publié.
+const MARQUEUR = /\[\[\s*REGLES\s*:([^\]]*(?:\][^\]]*)*?)\]\]/gi;
 
 export function extraireReglesAppliquees(texte: string, idsConnus: number[]): { texte: string; ids: number[] } {
   const brut = texte ?? "";
   const marques = Array.from(brut.matchAll(MARQUEUR));
   if (marques.length === 0) return { texte: brut.trim(), ids: [] };
   const connus = new Set(idsConnus);
-  const ids = marques[marques.length - 1][1].split(",").map((s) => Number(s.trim()))
+  const ids = (marques[marques.length - 1][1].match(/\d+/g) ?? []).map(Number)
     .filter((n, i, a) => Number.isInteger(n) && connus.has(n) && a.indexOf(n) === i)
     .slice(0, MAX_REGLES_AFFICHEES);
   const reste = brut.replace(MARQUEUR, "").replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").trim();

@@ -45,6 +45,13 @@ describe("extraireReglesAppliquees", () => {
   it("sans marqueur", () => {
     expect(extraireReglesAppliquees("Texte seul", [3])).toEqual({ texte: "Texte seul", ids: [] });
   });
+  it("identifiants écrits avec leur R (« R3 ») : lus quand même, marqueur retiré", () => {
+    expect(extraireReglesAppliquees("Texte\n\n[[REGLES:R3, R9]]", [3])).toEqual({ texte: "Texte", ids: [3] });
+  });
+  it("un marqueur malformé ne reste jamais dans le texte publié", () => {
+    expect(extraireReglesAppliquees("Texte\n[[REGLES: aucune]]", [3])).toEqual({ texte: "Texte", ids: [] });
+    expect(extraireReglesAppliquees("Texte\n[[ REGLES : [R3] ]]", [3])).toEqual({ texte: "Texte", ids: [3] });
+  });
   it("marqueur vide", () => {
     expect(extraireReglesAppliquees("Texte\n[[REGLES:]]", [3])).toEqual({ texte: "Texte", ids: [] });
   });

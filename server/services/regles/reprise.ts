@@ -7,7 +7,7 @@ import { normaliserTexte, type Sens } from "./pur";
 import type { ArgsReprise } from "./outils";
 
 export const MAX_SOUVENIRS = 80;
-export const MAX_REGLES_REPRISE = 15;
+export const MAX_REGLES_REPRISE = 10;
 
 export const SCHEMA_REPRISE = z.object({
   regles: z.array(z.object({ projetId: z.number().int().nullable(), texte: z.string(), sens: z.enum(["suivre", "eviter"]) })),
@@ -30,8 +30,9 @@ export async function proposerRepriseSiPremiere(userId: string, deps?: DepsRepri
   const system = [
     "Tu es Naya. Voici des phrases que tu as gardées en mémoire sur l'utilisatrice et ses marques.",
     "Garde seulement celles qui disent une préférence durable sur le CONTENU d'une marque (ton, sujets, formats, plateformes, rythme de publication, ce qui sort déjà ailleurs).",
-    "Écarte tout le reste : organisation de ses journées, tâches, prospection, faits ponctuels.",
-    "Reformule chacune en règle courte (200 caractères au plus), à la manière d'une consigne, sans doublon.",
+    "Écarte tout le reste, même si ça parle de contenu en passant : son énergie, ses jours et heures de travail, quand elle écrit ou tourne, les tâches faites ou archivées, la prospection, les faits ponctuels.",
+    "Une règle dit ce que le contenu publié doit être ou éviter (ce qu'un rédacteur appliquerait en écrivant ou en planifiant un post).",
+    "Reformule chacune en règle courte (une phrase, 120 caractères au plus), à la manière d'une consigne, sans doublon. Garde seulement les plus utiles.",
     `projetId : l'identifiant de la marque concernée parmi la liste, ou null si elle vaut pour toutes ses marques. ${MAX_REGLES_REPRISE} règles au plus.`,
     "Marques :",
     ...projets.map((p) => `- ${p.id} : ${p.nom}`),
