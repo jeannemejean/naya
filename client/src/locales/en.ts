@@ -4484,7 +4484,7 @@ const en = {
    aValiderAvant: "to approve by {{jour}}",
    aValiderAide: "Complete drafts (text, date, visuals) that only need approving. Once approved, a post goes out on its own.",
    publies: "published this month",
-   publiesAide: "Posts published since the 1st of the month.",
+   publiesAide: "Posts published by Naya since the 1st of the month. What goes out elsewhere shows in “What works”.",
    expliquer: "Explain “{{libelle}}”",
   },
   board: {

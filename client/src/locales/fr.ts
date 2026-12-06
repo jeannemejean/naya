@@ -4488,7 +4488,7 @@ const fr = {
    aValiderAvant: "à valider avant {{jour}}",
    aValiderAide: "Les brouillons complets (texte, date, visuels) qu'il ne reste qu'à valider. Validé, un post part tout seul à son heure.",
    publies: "publiés ce mois",
-   publiesAide: "Les posts publiés depuis le 1er du mois.",
+   publiesAide: "Les posts publiés par Naya depuis le 1er du mois. Ce qui part hors de Naya se lit dans « Ce qui marche ».",
    expliquer: "Comprendre « {{libelle}} »",
   },
   board: {

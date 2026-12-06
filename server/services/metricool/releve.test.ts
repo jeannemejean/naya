@@ -99,6 +99,10 @@ describe("statsDuProjet (atelier v2, ce qui marche)", () => {
   it("une lecture refusée ou en erreur → illisible", async () => {
     expect(await statsDuProjet("u", 15, t, deps({ stats: vi.fn(async () => ({ ok: false as const, raison: "refuse" as const })) }), { cache: false })).toBe("illisible");
   });
+  it("TikTok refusé pour une marque sans TikTok : ignoré quand Instagram se lit", async () => {
+    const r = await statsDuProjet("u", 15, t, deps({ stats: vi.fn(async (_c, res) => (res === "tiktok" ? { ok: false as const, raison: "refuse" as const } : { ok: true as const, posts: res === "instagram" ? [stat()] : [] })) }), { cache: false });
+    expect(Array.isArray(r) && r.length).toBe(1);
+  });
   it("réseau indisponible pour la marque : ignoré, pas une panne", async () => {
     const r = await statsDuProjet("u", 15, t, deps({ stats: vi.fn(async (_c, res) => (res === "tiktok" ? { ok: false as const, raison: "indisponible" as const } : { ok: true as const, posts: [] })) }), { cache: false });
     expect(r).toEqual([]);

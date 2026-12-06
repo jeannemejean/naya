@@ -115,7 +115,9 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
     ...(budget ? [{ cle: "budget", valeur: `${budget.sources} / ${budget.plafond}`, libelle: t("atelierV2.tuiles.budget"), sous: t("atelierV2.tuiles.budgetSous"), aide: t("atelierV2.tuiles.budgetAide"), teinte: "rose" as const }] : []),
     { cle: "tourner", valeur: String(chiffres.aTourner), libelle: t("atelierV2.tuiles.aTourner"), aide: t("atelierV2.tuiles.aTournerAide"), teinte: "sauge" },
     { cle: "valider", valeur: String(chiffres.aValider), libelle: jourAValider ? t("atelierV2.tuiles.aValiderAvant", { jour: jourAValider }) : t("atelierV2.tuiles.aValider"), aide: t("atelierV2.tuiles.aValiderAide"), teinte: "sable" },
-    { cle: "publies", valeur: String(publies), libelle: t("atelierV2.tuiles.publies"), aide: t("atelierV2.tuiles.publiesAide"), teinte: "blanc" },
+    // Ne compte que ce que Naya publie : à 0, la tuile se tait plutôt que d'afficher un 0 trompeur
+    // (ce qui part hors de Naya se lit dans « Ce qui marche »).
+    ...(publies > 0 ? [{ cle: "publies", valeur: String(publies), libelle: t("atelierV2.tuiles.publies"), aide: t("atelierV2.tuiles.publiesAide"), teinte: "blanc" as const }] : []),
   ];
 
   return (
