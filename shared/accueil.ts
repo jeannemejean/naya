@@ -26,3 +26,8 @@ export type ActionLigne =
   | { kind: "proposition"; id: number; outil: string }
   | { kind: "profil" } | { kind: "cloture" } | { kind: "reconciliation" };
 export type LigneNaya = { cle: string; genre: "question" | "geste"; titre: string; raison: string; duree: 2 | 5; action: ActionLigne };
+
+export type FamilleCarte = "reseaux" | "fonctionnement" | "prospection";
+export type Carte = { cle: CleCarte; famille: FamilleCarte; libelle: string; valeur: string; evolution: string | null; teinte: "rose" | "sauge" | "sable" };
+export type EntreeCatalogue = { cle: CleCarte; famille: FamilleCarte; libelle: string };
+export type FavoriAccueil = { projectId: number; nom: string; reseaux: string[] };
