@@ -9,7 +9,7 @@ const storage = vi.hoisted(() => ({
   updateSocialAccount: vi.fn(async () => ({})),
 }));
 vi.mock("../storage", () => ({ storage }));
-const { getInstagramAuthUrl, exchangeLinkedInCode } = await import("./social-oauth");
+const { getInstagramAuthUrl, exchangeLinkedInCode, exchangeInstagramCode } = await import("./social-oauth");
 
 const portees = () => decodeURIComponent(new URL(getInstagramAuthUrl("s")).searchParams.get("scope") ?? "");
 
@@ -63,5 +63,39 @@ describe("exchangeLinkedInCode — projet perso ou client", () => {
     brancher();
     await exchangeLinkedInCode("u1", "code", 7);
     expect(storage.createSocialAccount).toHaveBeenCalledWith(expect.objectContaining({ platform: "linkedin_page_300", projectId: 7, isActive: false }));
+  });
+});
+
+describe("exchangeInstagramCode — reconnexion", () => {
+  const brancher = (permissions?: unknown) => vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    const u = String(url);
+    const corps = u.includes("api.instagram.com/oauth/access_token")
+      ? { access_token: "court", user_id: "ig6", ...(permissions !== undefined ? { permissions } : {}) }
+      : u.includes("ig_exchange_token") ? { access_token: "long", expires_in: 5_000_000 }
+      : u.includes("/me?") ? { user_id: "ig6", username: "agencejmd" } : {};
+    return { ok: true, status: 200, json: async () => corps };
+  }));
+
+  it("compte déjà connecté : les permissions accordées remplacent l'ancienne liste", async () => {
+    vi.stubEnv("INSTAGRAM_COMMENTS_SCOPE", "1");
+    brancher(["instagram_business_basic", "instagram_business_content_publish", "instagram_business_manage_comments"]);
+    storage.getSocialAccountByPlatform.mockResolvedValueOnce({ id: 6, platform: "instagram", projectId: 15, permissions: ["instagram_business_basic"] });
+    await exchangeInstagramCode("u1", "code", 15);
+    expect(storage.updateSocialAccount).toHaveBeenCalledWith(6, "u1", expect.objectContaining({
+      permissions: ["instagram_business_basic", "instagram_business_content_publish", "instagram_business_manage_comments"],
+    }));
+  });
+
+  it("Instagram ne dit pas les permissions (ou en chaîne) : on garde les portées demandées", async () => {
+    vi.stubEnv("INSTAGRAM_COMMENTS_SCOPE", "1");
+    brancher();
+    storage.getSocialAccountByPlatform.mockResolvedValueOnce({ id: 6, platform: "instagram", projectId: 15 });
+    await exchangeInstagramCode("u1", "code", 15);
+    expect((storage.updateSocialAccount.mock.calls[0] as any[])[2].permissions).toContain("instagram_business_manage_comments");
+    vi.clearAllMocks();
+    brancher("instagram_business_basic,instagram_business_manage_comments");
+    storage.getSocialAccountByPlatform.mockResolvedValueOnce({ id: 6, platform: "instagram", projectId: 15 });
+    await exchangeInstagramCode("u1", "code", 15);
+    expect((storage.updateSocialAccount.mock.calls[0] as any[])[2].permissions).toEqual(["instagram_business_basic", "instagram_business_manage_comments"]);
   });
 });

@@ -84,6 +84,13 @@ export async function exchangeInstagramCode(userId: string, code: string, projec
   const shortToken = tokenData?.access_token;
   if (!shortToken) throw new Error(`Instagram token exchange failed: ${JSON.stringify(tokenData?.error || tokenData)}`);
   const igUserId = String(tokenData.user_id);
+  // Les permissions réellement accordées (Instagram les renvoie en liste ou en chaîne) ; sinon
+  // les portées demandées. Écrites aussi à la RECONNEXION : une permission ajoutée doit compter.
+  const accordees = Array.isArray(tokenData.permissions)
+    ? tokenData.permissions.map(String)
+    : typeof tokenData.permissions === 'string' && tokenData.permissions.trim()
+      ? tokenData.permissions.split(',').map((p: string) => p.trim()).filter(Boolean)
+      : instagramScopes().split(',');
 
   // 2. Short-lived → long-lived (60 jours) sur graph.instagram.com
   let longToken = shortToken;
@@ -111,12 +118,12 @@ export async function exchangeInstagramCode(userId: string, code: string, projec
   const existing = await storage.getSocialAccountByPlatform(userId, 'instagram', projectId);
   if (existing) {
     await storage.updateSocialAccount(existing.id, userId, {
-      accessToken: longToken, accountId, platformUserId: accountId, accountName, expiresAt, isActive: true, lastSyncAt: new Date(),
+      accessToken: longToken, accountId, platformUserId: accountId, accountName, expiresAt, permissions: accordees, isActive: true, lastSyncAt: new Date(),
     });
   } else {
     await storage.createSocialAccount({
       userId, projectId, platform: 'instagram', accountId, platformUserId: accountId, accountName,
-      accessToken: longToken, expiresAt, permissions: instagramScopes().split(','), isActive: true, lastSyncAt: new Date(),
+      accessToken: longToken, expiresAt, permissions: accordees, isActive: true, lastSyncAt: new Date(),
     });
   }
 }
