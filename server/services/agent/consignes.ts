@@ -3,6 +3,8 @@
 // de session (date, heure, plateforme, projet actif, énergie du jour…).
 import { NAYA_SYSTEM_VOICE } from "../../naya-voice";
 import { buildNayaContext } from "../naya-context";
+import { reglesContenuActivesPour } from "../fil/interrupteur";
+import { CONSIGNE_REGLES_AGENT, sectionReglesPour } from "../regles/contexte";
 
 export const REGLES_AGENT = `## Comment tu travailles (mode companion)
 Tu as des outils pour retrouver ce que l'utilisatrice a écrit, reçu ou décidé. Sers-t'en.
@@ -127,5 +129,8 @@ export async function construireConsignes(
   contexteSession: string,
 ): Promise<string> {
   const contexte = await buildNayaContext(userId, projetActifId, message);
-  return [NAYA_SYSTEM_VOICE, contexte, REGLES_AGENT, contexteSession].filter((x) => x && x.trim()).join("\n\n");
+  const regles = reglesContenuActivesPour(userId)
+    ? [CONSIGNE_REGLES_AGENT, await sectionReglesPour(userId, projetActifId ?? null)].filter(Boolean).join("\n\n")
+    : "";
+  return [NAYA_SYSTEM_VOICE, contexte, REGLES_AGENT, regles, contexteSession].filter((x) => x && x.trim()).join("\n\n");
 }

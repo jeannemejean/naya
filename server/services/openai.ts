@@ -8,6 +8,7 @@ import { formaterArticulation, type Articulation } from "./brand-links/links";
 import { marquerTachesDesJalonsVerrouilles } from "./jalons-verrouilles";
 import { estPourJalonVerrouille } from "./marques-jalons";
 import { formaterPreferences, type Preference } from "./campaign-reject/preferences";
+import { sectionReglesPour } from "./regles/contexte";
 import { TITRE_SAVOIR } from "./memory/savoir-campagne";
 import { imposerLangueDuCompte, langueDuCompte } from "./garde-langue";
 import { consignesGenerateur, exemplesTitres } from "./consignes-generateur";
@@ -1331,13 +1332,14 @@ function buildCampaignBrandContext(bd: CampaignGenerationRequest["brandDna"] | u
 // ÉTAPE 1/3 — Stratégie : structure de la campagne (phases, canaux, messaging, KPIs, prospection).
 // PAS de plan de contenu ni de tâches ici. max_tokens 2500.
 export async function generateCampaignStrategy(request: CampaignGenerationRequest): Promise<CampaignStrategy> {
+  const regles = await sectionReglesPour(request.userId, request.projectId ?? null);
   const prompt = `Generate the STRATEGIC STRUCTURE of a professional digital communication campaign — NOT the content pieces, NOT the tasks. Think like a strategic communications director who deeply understands this brand.
 
 CAMPAIGN REQUEST:
 - Objective: ${request.objective}
 - Duration: ${request.duration}
 ${request.weekContext ? `- Context: ${request.weekContext}` : ''}
-${request.articulation ? `\n${formaterArticulation(request.articulation)}\n` : ''}${request.preferences?.length ? `\n${formaterPreferences(request.preferences)}\n` : ''}${request.savoir ? `\n${TITRE_SAVOIR}:\n${request.savoir}\n` : ''}${sectionConsigne(request.consigne)}
+${request.articulation ? `\n${formaterArticulation(request.articulation)}\n` : ''}${regles ? `\n${regles}\n` : ''}${request.preferences?.length ? `\n${formaterPreferences(request.preferences)}\n` : ''}${request.savoir ? `\n${TITRE_SAVOIR}:\n${request.savoir}\n` : ''}${sectionConsigne(request.consigne)}
 
 STRATEGIC RULES:
 - Infer the campaign type: lead_generation | authority_building | product_launch | nurturing | visibility | conversion.
@@ -1402,6 +1404,7 @@ export async function generateCampaignContent(
   request: CampaignGenerationRequest,
   strategy: CampaignStrategy,
 ): Promise<GeneratedCampaign["contentPlan"]> {
+  const regles = await sectionReglesPour(request.userId, request.projectId ?? null);
   const phasesSummary = (strategy.phases || [])
     .map((p) => `- Phase ${p.number} "${p.name}" (${p.duration}): ${p.objective}`).join('\n');
   const channelsSummary = (strategy.channels || [])
@@ -1418,7 +1421,7 @@ ${phasesSummary}
 
 CHANNELS (respect each channel's declared frequency and formats):
 ${channelsSummary}
-${request.articulation ? `\n${formaterArticulation(request.articulation)}\n` : ''}${request.preferences?.length ? `\n${formaterPreferences(request.preferences)}\n` : ''}${request.savoir ? `\n${TITRE_SAVOIR}:\n${request.savoir}\n` : ''}${sectionConsigne(request.consigne)}
+${request.articulation ? `\n${formaterArticulation(request.articulation)}\n` : ''}${regles ? `\n${regles}\n` : ''}${request.preferences?.length ? `\n${formaterPreferences(request.preferences)}\n` : ''}${request.savoir ? `\n${TITRE_SAVOIR}:\n${request.savoir}\n` : ''}${sectionConsigne(request.consigne)}
 
 CONTENT RULES:
 - For EACH phase, generate 2-3 representative pieces PER active channel (aim for 10-16 pieces total across the campaign — a representative plan, not every single week).
@@ -1455,6 +1458,7 @@ export async function generateCampaignTasks(
   request: CampaignGenerationRequest,
   strategy: CampaignStrategy,
 ): Promise<GeneratedCampaign["tasks"]> {
+  const regles = await sectionReglesPour(request.userId, request.projectId ?? null);
   const phasesSummary = (strategy.phases || [])
     .map((p) => `- Phase ${p.number} "${p.name}" (${p.duration}): ${p.objective} — key actions: ${(p.keyActions || []).join('; ')}`).join('\n');
 
@@ -1465,7 +1469,7 @@ Core message: ${strategy.coreMessage}
 
 PHASES:
 ${phasesSummary}
-${request.articulation ? `\n${formaterArticulation(request.articulation)}\n` : ''}${request.preferences?.length ? `\n${formaterPreferences(request.preferences)}\n` : ''}${request.savoir ? `\n${TITRE_SAVOIR}:\n${request.savoir}\n` : ''}${sectionConsigne(request.consigne)}
+${request.articulation ? `\n${formaterArticulation(request.articulation)}\n` : ''}${regles ? `\n${regles}\n` : ''}${request.preferences?.length ? `\n${formaterPreferences(request.preferences)}\n` : ''}${request.savoir ? `\n${TITRE_SAVOIR}:\n${request.savoir}\n` : ''}${sectionConsigne(request.consigne)}
 TASK RULES:
 - Generate 8-15 concrete, executable tasks distributed across the phases (use the phase "number" in each task).
 - Executable by a founder working alone or with a small team. No vague "create content" tasks.

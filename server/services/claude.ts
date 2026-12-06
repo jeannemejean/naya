@@ -2,6 +2,7 @@
 // routeur, registre, journal). Les signatures publiques exportées ici sont
 // STRICTEMENT inchangées : aucun site d'appel ne doit être modifié.
 
+import { sectionReglesPour } from "./regles/contexte";
 import type { Response } from "express";
 import type Anthropic from "@anthropic-ai/sdk";
 import { NAYA_SYSTEM_VOICE } from "../naya-voice";
@@ -81,7 +82,9 @@ export async function callClaudeWithContext(options: {
   const nayaContext = await buildNayaContext(userId, projectId, userMessage, { destinataire });
 
   // Assemble system prompt with voice + context + optional additional context
-  const systemPrompt = systemPromptPour(destinataire, nayaContext, additionalSystemContext);
+  // Naya t'écoute (spec 2026-12-06) : un post de la marque applique toutes ses règles actives.
+  const regles = destinataire === "audience" ? await sectionReglesPour(userId, projectId ?? null) : "";
+  const systemPrompt = systemPromptPour(destinataire, nayaContext, [additionalSystemContext, regles].filter((x) => x && x.trim()).join("\n\n"));
 
   return callClaude({
     model,
