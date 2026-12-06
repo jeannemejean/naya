@@ -63,6 +63,7 @@ describe("retenir_regle — aperçu", () => {
 
 describe("retenir_regle — exécution", () => {
   it("crée la règle puis retire celle qu'elle remplace", async () => {
+    st.reglesDuProjet.mockResolvedValue([regle(4, "Ton neutre")]);
     const b = await OUTIL_RETENIR_REGLE.aValider.executer(ctx, { projetId: 16, texte: "Plus direct", sens: "suivre", remplace: 4, source: "note", sourceRef: "812" });
     expect(st.creerRegle).toHaveBeenCalledWith("u", { projectId: 16, texte: "Plus direct", sens: "suivre", source: "note", sourceRef: "812" });
     expect(st.retirerRegle).toHaveBeenCalledWith("u", 4);
@@ -102,5 +103,43 @@ describe("schémas", () => {
   it("le projet est facultatif (absent = toutes les marques), pour le validateur d'arguments", () => {
     expect((OUTIL_RETENIR_REGLE.schema as any).required).toEqual(["texte", "sens"]);
     expect((OUTIL_REPRENDRE_REGLES.schema as any).properties.regles.items.required).toEqual(["texte", "sens"]);
+  });
+});
+
+describe("relecture à la validation (revue finale I1)", () => {
+  const exec = (a: any) => OUTIL_RETENIR_REGLE.aValider.executer(ctx, a);
+  it("une règle identique validée entre-temps : rien n'est créé", async () => {
+    st.reglesDuProjet.mockResolvedValue([regle(9, "Plus direct")]);
+    const b = await exec({ projetId: 16, texte: "plus direct.", sens: "suivre" });
+    expect(st.creerRegle).not.toHaveBeenCalled();
+    expect(b.echecs.length).toBe(1);
+  });
+  it("plafond atteint entre-temps : rien n'est créé", async () => {
+    st.reglesDuProjet.mockResolvedValue(Array.from({ length: 20 }, (_, i) => regle(i + 1, `Règle ${i + 1}`)));
+    const b = await exec({ projetId: 16, texte: "Plus direct", sens: "suivre" });
+    expect(st.creerRegle).not.toHaveBeenCalled();
+    expect(b.echecs.length).toBe(1);
+  });
+  it("la règle à remplacer a déjà été retirée : rien n'est créé", async () => {
+    st.reglesDuProjet.mockResolvedValue([regle(5, "Autre")]);
+    const b = await exec({ projetId: 16, texte: "Plus direct", sens: "suivre", remplace: 4 });
+    expect(st.creerRegle).not.toHaveBeenCalled();
+    expect(st.retirerRegle).not.toHaveBeenCalled();
+    expect(b.echecs.length).toBe(1);
+  });
+  it("interrupteur coupé entre-temps : rien n'est créé", async () => {
+    actif.v = false;
+    const b = await exec({ projetId: 16, texte: "Plus direct", sens: "suivre" });
+    expect(st.creerRegle).not.toHaveBeenCalled();
+    expect(b.echecs.length).toBe(1);
+  });
+  it("reprise : le plafond vaut aussi à la validation", async () => {
+    const base = Array.from({ length: 19 }, (_, i) => regle(i + 1, `Règle ${i + 1}`));
+    st.reglesDuProjet.mockImplementation(async (_u: string, p: number | null) => (p === 16 ? base : []));
+    st.creerRegle.mockImplementation(async (_u: string, r: any) => { const n = { id: 60 + base.length, ...r }; base.push(n); return n; });
+    await OUTIL_REPRENDRE_REGLES.aValider.executer(ctx, { regles: [
+      { projetId: 16, texte: "A", sens: "suivre" }, { projetId: 16, texte: "B", sens: "suivre" },
+    ] } as any);
+    expect(st.creerRegle).toHaveBeenCalledTimes(1);
   });
 });

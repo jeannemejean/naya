@@ -15,17 +15,31 @@ export const SCHEMA_REPRISE = z.object({
 
 export interface DepsReprise {
   dejaProposee(userId: string): Promise<boolean>;
+  /** Marque la tentative AVANT l'appel au modèle : même sans résultat, la reprise n'a lieu qu'une fois. */
+  marquerTentee(userId: string): Promise<void>;
   souvenirs(userId: string): Promise<string[]>;
   projets(userId: string): Promise<{ id: number; nom: string }[]>;
   generer(system: string, prompt: string, userId: string): Promise<z.infer<typeof SCHEMA_REPRISE> | null>;
   proposer(userId: string, args: ArgsReprise): Promise<PropositionVue | { erreur: string }>;
 }
 
-export async function proposerRepriseSiPremiere(userId: string, deps?: DepsReprise): Promise<boolean> {
+// Une reprise à la fois par utilisatrice (deux onglets, un changement de marque) : un seul processus sert Naya.
+const enCours = new Map<string, Promise<boolean>>();
+
+export function proposerRepriseSiPremiere(userId: string, deps?: DepsReprise): Promise<boolean> {
+  const deja = enCours.get(userId);
+  if (deja) return deja;
+  const p = reprise(userId, deps).finally(() => enCours.delete(userId));
+  enCours.set(userId, p);
+  return p;
+}
+
+async function reprise(userId: string, deps?: DepsReprise): Promise<boolean> {
   const d = deps ?? (await import("./reprise-deps")).depsReprise;
   if (await d.dejaProposee(userId)) return false;
   const souvenirs = (await d.souvenirs(userId)).slice(0, MAX_SOUVENIRS);
   if (souvenirs.length === 0) return false;
+  await d.marquerTentee(userId);
   const projets = await d.projets(userId);
   const system = [
     "Tu es Naya. Voici des phrases que tu as gardées en mémoire sur l'utilisatrice et ses marques.",

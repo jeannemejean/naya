@@ -25,7 +25,8 @@ export function registerReglesRoutes(app: Express) {
       const projectId = brut === "tous" ? null : idPositif(brut);
       if (brut !== "tous" && projectId == null) return res.status(400).json({ message: "projet_invalide" });
       if (projectId != null && !(await storage.getProject(projectId, userId))) return res.status(404).json({ message: "not_found" });
-      await proposerRepriseSiPremiere(userId).catch((e: any) => console.error("[regles] reprise :", e?.message ?? e));
+      // En arrière-plan : la carte de reprise apparaîtra à la relecture suivante de l'encadré.
+      void proposerRepriseSiPremiere(userId).catch((e: any) => console.error("[regles] reprise :", e?.message ?? e));
       const [projets, regles, rythme, attente] = await Promise.all([
         storage.getProjects(userId),
         reglesDuProjet(userId, projectId),

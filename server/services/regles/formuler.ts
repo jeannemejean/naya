@@ -17,12 +17,16 @@ export type SortieRegle = z.infer<typeof SCHEMA_REGLE>;
 
 export interface DepsFormuler {
   actif(userId: string): boolean;
+  /** Les règles d'une portée exacte (un projet, ou null = toutes les marques). */
   regles(userId: string, projectId: number | null): Promise<Regle[]>;
   generer(system: string, prompt: string, userId: string, projectId: number | null): Promise<SortieRegle | null>;
   proposer(userId: string, args: ArgsRetenir): Promise<PropositionVue | { erreur: string }>;
 }
 
-export function systemeRegle(regles: Regle[]): string {
+const ligne = (r: Regle) => `- [R${r.id}] ${normaliserTexte(r.texte)} (${r.sens === "eviter" ? "à éviter" : "à suivre"})`;
+
+/** `regles` : la portée exacte (remplaçables, comptées dans le plafond) ; `autres` : toutes les marques (lecture seule). */
+export function systemeRegle(regles: Regle[], autres: Regle[] = []): string {
   return [
     "Tu es Naya. L'utilisatrice vient de faire une remarque sur un de ses posts. Décide si elle dit une préférence DURABLE sur le contenu de sa marque (un ton, des sujets, des formats, des plateformes, un rythme), à appliquer aux prochains posts.",
     "retenir : faux pour un fait ponctuel (une date, un post déjà programmé ailleurs, une info à corriger dans ce post), ou si une règle ci-dessous dit déjà la même chose.",
@@ -32,8 +36,9 @@ export function systemeRegle(regles: Regle[]): string {
     regles.length >= PLAFOND_REGLES
       ? `La marque a déjà ${regles.length} règles : si tu retiens, remplace est obligatoire (fusionne avec la plus proche).`
       : "",
-    "Règles actives de la marque :",
-    regles.length ? regles.map((r) => `- [R${r.id}] ${normaliserTexte(r.texte)} (${r.sens === "eviter" ? "à éviter" : "à suivre"})`).join("\n") : "(aucune)",
+    "Règles actives de la marque (remplace ne peut viser que l'une d'elles) :",
+    regles.length ? regles.map(ligne).join("\n") : "(aucune)",
+    ...(autres.length ? ["Règles de toutes ses marques (déjà appliquées ; si l'une dit la même chose, retenir est faux ; ne les remplace pas) :", ...autres.map(ligne)] : []),
   ].filter(Boolean).join("\n");
 }
 
@@ -44,7 +49,8 @@ export async function proposerRegleDepuis(
   if (!texteRemarque || !deps.actif(userId)) return null;
   try {
     const regles = await deps.regles(userId, projectId);
-    const sortie = await deps.generer(systemeRegle(regles), `La remarque de l'utilisatrice : ${texteRemarque}`, userId, projectId);
+    const autres = projectId != null ? await deps.regles(userId, null) : [];
+    const sortie = await deps.generer(systemeRegle(regles, autres), `La remarque de l'utilisatrice : ${texteRemarque}`, userId, projectId);
     const texte = normaliserTexte(sortie?.texte ?? "");
     if (!sortie?.retenir || !texte) return null;
     const r = await deps.proposer(userId, { projetId: projectId, texte, sens: sortie.sens, remplace: sortie.remplace, source, sourceRef });
@@ -58,8 +64,8 @@ export async function proposerRegleDepuis(
 export const depsFormuler: DepsFormuler = {
   actif: (u) => reglesContenuActivesPour(u),
   async regles(userId, projectId) {
-    const { reglesActives } = await import("./stockage");
-    return reglesActives(userId, projectId);
+    const { reglesDuProjet } = await import("./stockage");
+    return reglesDuProjet(userId, projectId);
   },
   async generer(system, prompt, userId, projectId) {
     const [{ isAiBlocked }, { genererStructure }, { CLAUDE_MODELS }] = await Promise.all([

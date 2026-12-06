@@ -7,6 +7,7 @@ import { storage } from "../../storage";
 import { isAiBlocked } from "../usage";
 import { callClaudeWithContext, CLAUDE_MODELS } from "../claude";
 import { tendancesPourLeContenu } from "../profils-veille/tri";
+import { sectionReglesPour } from "../regles/contexte";
 import { depsQuotidien } from "../atelier/deps";
 import { joursTravailles } from "../campagne/placement";
 import { comptesDuPerimetre, porteeDe, porteeReseauxDe } from "../connexions/portee";
@@ -79,7 +80,12 @@ export const depsPresence: DepsPresence = {
   ia: async (userId, projectId, consigne, plateformes) => callClaudeWithContext({
     userId, projectId, userMessage: consigne, model: CLAUDE_MODELS.smart, max_tokens: 1500, temperature: 0.6,
     // Ce qui marche en ce moment dans le secteur (profils de veille), pour les plateformes visées.
-    additionalSystemContext: await tendancesPourLeContenu(userId, projectId, plateformes),
+    // Naya t'écoute (spec 2026-12-06) : les règles de la marque, ajoutées ici (destinataire laissé tel quel
+    // pour ne pas changer la voix de ces posts).
+    additionalSystemContext: [
+      await tendancesPourLeContenu(userId, projectId, plateformes),
+      await sectionReglesPour(userId, projectId ?? null),
+    ].filter((x) => x && x.trim()).join("\n\n"),
   }),
   creerPost: (valeurs) => storage.createContent(valeurs as any) as any,
   placer: (userId, posts) => depsQuotidien.placer(userId, posts),

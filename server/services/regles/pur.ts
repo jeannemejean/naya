@@ -42,7 +42,7 @@ export function sectionRegles(regles: Regle[]): string {
 }
 
 // Tolérant : « R3 », crochets, espaces, mots ; tout marqueur est retiré du texte publié.
-const MARQUEUR = /\[\[\s*REGLES\s*:([^\]]*(?:\][^\]]*)*?)\]\]/gi;
+const MARQUEUR = /\[\[\s*R[EÈÉ]GLES?\s*:([^\]]*(?:\][^\]]*)*?)\]\]/gi;
 
 export function extraireReglesAppliquees(texte: string, idsConnus: number[]): { texte: string; ids: number[] } {
   const brut = texte ?? "";

@@ -40,3 +40,21 @@ describe("proposerRegleDepuis", () => {
     expect(await proposerRegleDepuis(deps({ proposer: vi.fn(async () => ({ erreur: "deja_retenue" })) }), "u", 16, "x", "note", "1")).toBeNull();
   });
 });
+
+describe("portée des règles montrées au classement (revue finale I2)", () => {
+  it("les règles de toutes les marques sont listées à part, et ne comptent pas dans le plafond de la marque", async () => {
+    let vu = "";
+    const autres = Array.from({ length: 8 }, (_, i) => ({ id: 100 + i, projectId: null, texte: `Toutes ${i}`, sens: "suivre" as const, source: "note" }));
+    const propres = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, projectId: 16, texte: `Marque ${i}`, sens: "suivre" as const, source: "note" }));
+    const d = deps({
+      regles: async (_u: string, p: number | null) => (p === 16 ? propres : autres),
+      generer: async (system: string) => { vu = system; return null; },
+    } as any);
+    await proposerRegleDepuis(d, "u", 16, "x", "note", "1");
+    expect(vu).not.toContain("remplace est obligatoire");
+    expect(vu).toContain("[R1] Marque 0");
+    const [avant, apres] = vu.split("Règles de toutes ses marques");
+    expect(apres).toContain("Toutes 0");
+    expect(avant).not.toContain("Toutes 0");
+  });
+});

@@ -104,3 +104,14 @@ describe("modifier, retirer, rythme", () => {
     expect((await appel("PUT", "/api/regles/rythme/16", { postsParSemaine: 2 })).status).toBe(404);
   });
 });
+
+describe("la reprise ne retient pas l'encadré (revue finale I3)", () => {
+  it("GET répond même si la reprise ne se termine jamais", async () => {
+    rp.proposerRepriseSiPremiere.mockImplementation(() => new Promise<boolean>(() => {}));
+    const r = await Promise.race([
+      appel("GET", "/api/regles?projet=16").then((x) => x.status),
+      new Promise((ok) => setTimeout(() => ok("bloqué"), 1000)),
+    ]);
+    expect(r).toBe(200);
+  });
+});

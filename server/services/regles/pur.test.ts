@@ -52,6 +52,10 @@ describe("extraireReglesAppliquees", () => {
     expect(extraireReglesAppliquees("Texte\n[[REGLES: aucune]]", [3])).toEqual({ texte: "Texte", ids: [] });
     expect(extraireReglesAppliquees("Texte\n[[ REGLES : [R3] ]]", [3])).toEqual({ texte: "Texte", ids: [3] });
   });
+  it("marqueur accentué (« RÈGLES ») : retiré aussi", () => {
+    expect(extraireReglesAppliquees("Texte\n[[RÈGLES:3]]", [3])).toEqual({ texte: "Texte", ids: [3] });
+    expect(extraireReglesAppliquees("Texte\n[[Règle:3]]", [3])).toEqual({ texte: "Texte", ids: [3] });
+  });
   it("marqueur vide", () => {
     expect(extraireReglesAppliquees("Texte\n[[REGLES:]]", [3])).toEqual({ texte: "Texte", ids: [] });
   });

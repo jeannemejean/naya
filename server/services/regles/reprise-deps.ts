@@ -13,6 +13,14 @@ export const depsReprise: DepsReprise = {
       .where(and(eq(agentPropositions.userId, userId), eq(agentPropositions.outil, "reprendre_regles"))).limit(1);
     return !!l;
   },
+  async marquerTentee(userId) {
+    // Une ligne close (statut « annulee », déjà expirée) : jamais montrée, elle suffit à dejaProposee.
+    const maintenant = new Date();
+    await db.insert(agentPropositions).values({
+      userId, outil: "reprendre_regles", arguments: { regles: [], tentative: true }, changements: [], empreinte: [],
+      statut: "annulee", expireA: maintenant,
+    });
+  },
   async souvenirs(userId) {
     const lignes = await db.select({ content: memoryEntries.content }).from(memoryEntries).where(and(
       eq(memoryEntries.userId, userId),

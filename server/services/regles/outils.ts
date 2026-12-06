@@ -18,6 +18,15 @@ export type ArgsReprise = { regles: { projetId?: number | null; texte: string; s
 const erreur = (message: string) => ({ erreur: message });
 const TOUTES = "Toutes mes marques";
 
+async function refusALaValidation(userId: string, args: ArgsRetenir): Promise<string | null> {
+  if (!reglesContenuActivesPour(userId)) return "Les règles de contenu ne sont pas actives : rien n'a été retenu.";
+  const actives = await reglesDuProjet(userId, args.projetId ?? null);
+  if (estDoublon(args.texte, actives)) return "Une règle dit déjà la même chose : rien n'a été ajouté.";
+  if (args.remplace != null && !actives.some((r) => r.id === args.remplace)) return "La règle à remplacer a déjà changé : rien n'a été retenu.";
+  if (args.remplace == null && actives.length >= PLAFOND_REGLES) return `Cette marque a déjà ${PLAFOND_REGLES} règles : retire-en une pour en ajouter.`;
+  return null;
+}
+
 export const OUTIL_RETENIR_REGLE = outilAValider<ArgsRetenir>({
   nom: "retenir_regle",
   description: "Propose de retenir une règle de contenu d'une marque (ou de toutes ses marques), en une phrase courte : un ton, un sujet, un format, une plateforme, un rythme. Elle s'appliquera à chaque post et chaque campagne écrits ensuite.",
@@ -60,6 +69,9 @@ export const OUTIL_RETENIR_REGLE = outilAValider<ArgsRetenir>({
   async executer(ctx, args) {
     const bilan: BilanExecution = { reussis: [], echecs: [] };
     try {
+      // Relu à la validation : d'autres règles ont pu être retenues entre l'aperçu et le « Oui ».
+      const refus = await refusALaValidation(ctx.userId, args);
+      if (refus) { bilan.echecs.push(refus); return bilan; }
       const r = await creerRegle(ctx.userId, {
         projectId: args.projetId ?? null, texte: args.texte, sens: args.sens,
         source: args.source ?? "conversation", sourceRef: args.sourceRef ?? null,
@@ -110,9 +122,12 @@ export const OUTIL_REPRENDRE_REGLES = outilAValider<ArgsReprise>({
     const toutes = Array.isArray(args.regles) ? args.regles : [];
     const retenues = (args as ArgsReprise & { lignesRetenues?: number[] }).lignesRetenues;
     const choisies = retenues ? retenues.map((i) => toutes[i]).filter(Boolean) : toutes;
+    if (!reglesContenuActivesPour(ctx.userId)) { bilan.echecs.push("Les règles de contenu ne sont pas actives : rien n'a été retenu."); return bilan; }
     for (const r of choisies) {
       try {
-        if (estDoublon(r.texte, await reglesDuProjet(ctx.userId, r.projetId ?? null))) continue;
+        const actives = await reglesDuProjet(ctx.userId, r.projetId ?? null);
+        if (estDoublon(r.texte, actives)) continue;
+        if (actives.length >= PLAFOND_REGLES) { bilan.echecs.push(`« ${normaliserTexte(r.texte)} » : déjà ${PLAFOND_REGLES} règles pour cette marque`); continue; }
         const cree = await creerRegle(ctx.userId, { projectId: r.projetId ?? null, texte: r.texte, sens: r.sens, source: "reprise" });
         bilan.reussis.push(`Retenu : « ${cree.texte} »`);
       } catch (e: any) {
