@@ -2,6 +2,7 @@
 //
 // Une semaine de posts sur un seul écran : Naya pré-rédige, l'utilisatrice corrige, ajoute
 // les visuels et valide. Un post d'un autre compte est toujours introuvable (404).
+import { reglesContenuActivesPour } from "./services/fil/interrupteur";
 import type { Express } from "express";
 import { and, eq, sql } from "drizzle-orm";
 import { isAuthenticated } from "./auth";
@@ -41,7 +42,7 @@ function idPositif(v: unknown): number | null {
 }
 
 /** Un post de la semaine, tel que l'écran de l'atelier le montre. */
-async function vuePost(userId: string, p: any, noms: Map<number, string>, comptes: DepsComptes) {
+async function vuePost(userId: string, p: any, noms: Map<number, string>, comptes: DepsComptes, regles: Map<number, string> = new Map()) {
   const [medias, compte] = await Promise.all([
     mediasDuPost(userId, p),
     compteDuPost(userId, p, comptes).catch(() => null),
@@ -77,6 +78,9 @@ async function vuePost(userId: string, p: any, noms: Map<number, string>, compte
       genre: genreDuPost(p), body: p.body, scheduledFor: p.scheduledFor, medias: medias.map((m) => m.genre), maintenant: new Date(),
     }),
     compteConnecte: !!compte,
+    // Naya t'écoute : les règles encore actives que la rédaction a appliquées (au plus 2).
+    reglesAppliquees: (Array.isArray(p.reglesAppliquees) ? p.reglesAppliquees as number[] : [])
+      .filter((id) => regles.has(id)).slice(0, 2).map((id) => ({ id, texte: regles.get(id)! })),
   };
 }
 
@@ -111,7 +115,12 @@ export function registerAtelierRoutes(app: Express): void {
       ]);
       const noms = new Map<number, string>();
       projets.forEach((pr, i) => { if (pr) noms.set(pids[i], pr.name); });
-      const vues = await Promise.all(posts.map((p) => vuePost(userId, p, noms, comptes)));
+      const regles = new Map<number, string>();
+      if (reglesContenuActivesPour(userId) && posts.some((p: any) => Array.isArray(p.reglesAppliquees) && p.reglesAppliquees.length)) {
+        const { toutesReglesActives } = await import("./services/regles/stockage");
+        for (const r of await toutesReglesActives(userId)) regles.set(r.id, r.texte);
+      }
+      const vues = await Promise.all(posts.map((p) => vuePost(userId, p, noms, comptes, regles)));
       res.json({
         semaine,
         posts: vues,

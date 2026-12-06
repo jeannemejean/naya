@@ -54,3 +54,10 @@ export async function retirerRegle(userId: string, id: number): Promise<boolean>
     .where(and(eq(reglesContenu.id, id), eq(reglesContenu.userId, userId), eq(reglesContenu.statut, "active"))).returning({ id: reglesContenu.id });
   return l.length > 0;
 }
+
+/** Toutes les règles actives de l'utilisatrice, toutes portées confondues (affichage). */
+export async function toutesReglesActives(userId: string): Promise<Regle[]> {
+  const lignes = await db.select().from(reglesContenu)
+    .where(and(eq(reglesContenu.userId, userId), eq(reglesContenu.statut, "active"))).orderBy(asc(reglesContenu.id));
+  return lignes.map(versRegle);
+}

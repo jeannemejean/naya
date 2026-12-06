@@ -194,3 +194,29 @@ describe("separerLegende", () => {
     expect(separerLegende("Juste un texte")).toEqual({ legende: "Juste un texte", annexe: null });
   });
 });
+
+describe("Naya t'écoute : règles appliquées", () => {
+  it("le marqueur est retiré du texte ; au plus 2 règles connues sont gardées", async () => {
+    const deps = fabrique(post(), { ia: vi.fn(async () => "Légende\n[[REGLES:7,8,9]]"), reglesIds: vi.fn(async () => [7, 8, 9]) });
+    const r = await redigerPost(deps, "u", 5);
+    expect(r).toEqual({ statut: "redige", body: "Légende" });
+    expect(deps.ecrireBrouillon.mock.calls[0][3]).toMatchObject({ reglesAppliquees: [7, 8] });
+    expect(deps.reglesIds).toHaveBeenCalledWith("u", 9);
+    expect(deps.ia.mock.calls[0][2]).toContain("[[REGLES:");
+  });
+  it("sans règle : pas de consigne de marqueur, rien d'enregistré", async () => {
+    const deps = fabrique(post(), { reglesIds: vi.fn(async () => []) });
+    await redigerPost(deps, "u", 5);
+    expect(deps.ia.mock.calls[0][2]).not.toContain("[[REGLES");
+    expect(deps.ecrireBrouillon.mock.calls[0][3]).not.toHaveProperty("reglesAppliquees");
+  });
+  it("une réécriture sous règles sans marqueur efface les anciennes", async () => {
+    const deps = fabrique(post({ consigne: "L'idée", body: "Ancien" }), { reglesIds: vi.fn(async () => [7]) });
+    await refairePost(deps, "u", 5, "plus court");
+    expect(deps.ecrireBrouillon.mock.calls[0][3]).toMatchObject({ reglesAppliquees: [] });
+  });
+  it("consigneRedaction avecRegles ajoute la consigne du marqueur", () => {
+    expect(consigneRedaction(post() as any, "idée", null, null, true)).toContain("[[REGLES:id,id]]");
+    expect(consigneRedaction(post() as any, "idée", null, null)).not.toContain("[[REGLES");
+  });
+});

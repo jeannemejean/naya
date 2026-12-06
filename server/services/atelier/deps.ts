@@ -60,11 +60,17 @@ export const depsRedaction: DepsRedaction = {
       .returning({ id: content.id });
     return r.length > 0;
   },
-  async ecrireBrouillon(id, userId, body, { siCorps, annexe }) {
+  async reglesIds(userId, projectId) {
+    if (!reglesContenuActivesPour(userId)) return [];
+    const { reglesActives } = await import("../regles/stockage");
+    return (await reglesActives(userId, projectId)).map((r) => r.id);
+  },
+  async ecrireBrouillon(id, userId, body, { siCorps, annexe, reglesAppliquees }) {
     // Jamais par-dessus un post validé, programmé ou publié entre-temps ; et, pour une rédaction
     // automatique, jamais par-dessus ce que l'utilisatrice a écrit pendant ce temps (`siCorps`).
     const r = await db.update(content).set({
       body, contentStatus: "draft", updatedAt: new Date(),
+      ...(reglesAppliquees ? { reglesAppliquees } : {}),
       ...(annexe ? { consigne: sql`coalesce(${content.consigne}, '') || ${"\n\n" + annexe}` } : {}),
     }).where(and(eq(content.id, id), eq(content.userId, userId), sql`coalesce(${content.contentStatus}, '') <> 'ready'`,
       sql`coalesce(${content.autoPost}, false) = false`, isNull(content.publishedAt),
