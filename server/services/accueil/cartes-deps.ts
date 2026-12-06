@@ -13,7 +13,7 @@ import { budgetProductionActifPour } from "../fil/interrupteur";
 import { budgetValide, sourcesDeLaSemaine } from "../campagne/budget/budget";
 import { campagnesDeLaSemaine, placesRestantes } from "../campagne/budget/ecrire-semaine";
 import { depsSemaine } from "../campagne/budget/ecrire-semaine-deps";
-import type { SourcesCartes } from "./cartes";
+import { compteDuFavori, type SourcesCartes } from "./cartes";
 
 const JOUR = 86400000;
 const plus = (j: string, n: number) => new Date(Date.parse(j + "T00:00:00Z") + n * JOUR).toISOString().slice(0, 10);
@@ -54,12 +54,14 @@ export function sourcesCartes(userId: string, maintenant = new Date()): SourcesC
         .sort((a, b) => (b.interactions ?? 0) - (a.interactions ?? 0))[0];
       return m ? { texte: m.texte, interactions: m.interactions! } : null;
     },
-    async abonnes(reseau) {
+    async abonnes(projectId, reseau) {
       const plateforme = reseau.startsWith("instagram") ? "instagram" : reseau;
-      const comptes = await db.select({ id: socialAccounts.id }).from(socialAccounts)
+      const comptes = await db.select({ id: socialAccounts.id, projectId: socialAccounts.projectId }).from(socialAccounts)
         .where(and(eq(socialAccounts.userId, userId), eq(socialAccounts.platform, plateforme), eq(socialAccounts.isActive, true)));
-      if (comptes.length === 0) return null;
-      const cles = comptes.map((c) => `audience_abonnes_${c.id}`);
+      // Le compte de la marque favorite seulement : jamais le relevé d'un autre compte du même réseau.
+      const compte = compteDuFavori(comptes.map((c) => ({ id: c.id, projectId: c.projectId ?? null })), projectId);
+      if (compte == null) return null;
+      const cles = [`audience_abonnes_${compte}`];
       const lignes = await db.select({ cle: indicateursReleves.cle, valeur: indicateursReleves.valeur, le: indicateursReleves.releveLe })
         .from(indicateursReleves)
         .where(and(eq(indicateursReleves.userId, userId), inArray(indicateursReleves.cle, cles), isNull(indicateursReleves.indisponible)))

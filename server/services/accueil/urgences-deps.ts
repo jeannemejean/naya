@@ -16,7 +16,8 @@ export const depsUrgences: DepsUrgences = {
   async creerTache(userId, t) {
     // Date sans heure : le chemin d'écriture la pose au premier créneau libre du jour.
     const r = await creerTache(userId, t as unknown as Record<string, unknown>);
-    if (!r.ok) { console.error(`[accueil] tâche urgente refusée (user=${userId}) : ${r.message}`); return; }
+    if (!r.ok) { console.error(`[accueil] tâche urgente refusée (user=${userId}) : ${r.message}`); return false; }
     await storage.fixOverlappingTasks(userId, t.scheduledDate).catch((e: any) => console.error("[accueil] re-tassage :", e?.message ?? e));
+    return true;
   },
 };

@@ -17,7 +17,8 @@ export interface DepsUrgences {
   actif(userId: string): boolean;
   postsEntre(userId: string, debut: Date, fin: Date): Promise<PostUrgence[]>;
   tachesOuvertesDesPosts(userId: string, contentIds: number[]): Promise<{ contentId: number; source: string | null }[]>;
-  creerTache(userId: string, t: NouvelleTacheUrgente): Promise<void>;
+  /** Vrai si la tâche a été créée (refusée un jour non travaillé, par exemple). */
+  creerTache(userId: string, t: NouvelleTacheUrgente): Promise<boolean>;
 }
 
 export const SOURCE_URGENCE = "accueil_urgence";
@@ -39,20 +40,21 @@ export async function passerUrgences(userId: string, maintenant: Date, deps: Dep
     const quand = jourHeureParis(new Date(p.scheduledFor!));
     const etat = etatPost(p as any);
     let titre: string | null = null;
+    let genre: "echecs" | "aValider" = "aValider";
     if (p.postStatus === "failed" && etat !== "publie" && new Date(p.scheduledFor!).getTime() >= maintenant.getTime() - 7 * JOUR) {
       titre = `Republier ou corriger « ${titreCourt(p.title)} »`;
-      bilan.echecs++;
+      genre = "echecs";
     } else if ((etat === "a_rediger" || etat === "brouillon")
       && (quand.jour === aujourdhui || (quand.jour === demain && quand.heure < "12:00"))) {
       titre = `Valider le post « ${titreCourt(p.title)} »`;
-      bilan.aValider++;
     }
     if (!titre) continue;
-    await deps.creerTache(userId, {
+    const cree = await deps.creerTache(userId, {
       title: titre, scheduledDate: aujourdhui, estimatedDuration: 5, urgent: true, type: "content", category: "planning",
       source: SOURCE_URGENCE, contentId: p.id, projectId: p.projectId ?? null, campaignId: p.campaignId ?? null,
       actionData: { lien: `/atelier?semaine=${lundiDe(quand.jour)}&post=${p.id}` },
     });
+    if (cree) bilan[genre]++;
   }
   return bilan;
 }

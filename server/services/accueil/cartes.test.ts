@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { calculerCarte, cartesAccueil, type Resolu, type SourcesCartes } from "./cartes";
+import { calculerCarte, cartesAccueil, compteDuFavori, type Resolu, type SourcesCartes } from "./cartes";
 
 const vide: Resolu = { reseau: null, releve: null, meilleur: null, abonnes: null, taches: null, reprises: null, budget: null, prospects: null, tauxReponse: null, relances: null, rdv: null };
 
@@ -85,5 +85,22 @@ describe("cartesAccueil", () => {
     await cartesAccueil({ cartes: ["reseau_interactions", "taches_semaine", "rendez_vous"], favori: { projectId: 15, reseau: "tiktok" } }, maintenant,
       sources({ releve, favoris: async () => [{ projectId: 16, nom: "Jeanne", reseaux: ["instagram"] }, { projectId: 15, nom: "Agence", reseaux: ["tiktok"] }] }));
     expect(releve).toHaveBeenCalledWith(15, "tiktok");
+  });
+  it("les abonnés sont lus pour le projet favori, pas pour n'importe quel compte", async () => {
+    const abonnes = vi.fn(async () => null);
+    await cartesAccueil({ cartes: ["abonnes_gagnes", "taches_semaine", "rendez_vous"], favori: { projectId: 16, reseau: "instagram" } }, maintenant, sources({ abonnes }));
+    expect(abonnes).toHaveBeenCalledWith(16, "instagram");
+  });
+});
+
+describe("compteDuFavori", () => {
+  const comptes = [
+    { id: 4, projectId: null }, { id: 5, projectId: 18 }, { id: 6, projectId: 15 },
+  ];
+  it("le compte rattaché au projet, sinon le seul compte sans projet, sinon aucun", () => {
+    expect(compteDuFavori(comptes, 15)).toBe(6);
+    expect(compteDuFavori(comptes, 16)).toBe(4);
+    expect(compteDuFavori([...comptes, { id: 7, projectId: null }], 16)).toBeNull();
+    expect(compteDuFavori([{ id: 5, projectId: 18 }], 16)).toBeNull();
   });
 });

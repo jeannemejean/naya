@@ -25,7 +25,7 @@ export interface SourcesCartes {
   favoris(): Promise<FavoriAccueil[]>;
   releve(projectId: number, reseau: string): Promise<ReleveFavori | null>;
   meilleur(projectId: number, reseau: string): Promise<{ texte: string; interactions: number } | null>;
-  abonnes(reseau: string): Promise<{ actuel: number; ilYa7j: number | null } | null>;
+  abonnes(projectId: number, reseau: string): Promise<{ actuel: number; ilYa7j: number | null } | null>;
   tachesSemaine(lundi: string): Promise<Resolu["taches"]>;
   reprisesSemaine(lundi: string): Promise<number | null>;
   budget(lundi: string): Promise<Resolu["budget"]>;
@@ -100,6 +100,14 @@ function valeurEtEvolution(cle: CleCarte, r: Resolu): { valeur: string; evolutio
   }
 }
 
+/** PURE. Le compte relié de la marque favorite : celui du projet, sinon le seul compte sans projet. */
+export function compteDuFavori(comptes: { id: number; projectId: number | null }[], projectId: number): number | null {
+  const duProjet = comptes.find((c) => c.projectId === projectId);
+  if (duProjet) return duProjet.id;
+  const libres = comptes.filter((c) => c.projectId == null);
+  return libres.length === 1 ? libres[0].id : null;
+}
+
 /** PURE. La carte, ou null si la donnée manque. */
 export function calculerCarte(cle: CleCarte, r: Resolu): Carte | null {
   const v = valeurEtEvolution(cle, r);
@@ -129,7 +137,7 @@ export async function cartesAccueil(choix: ChoixAccueil | null, maintenant: Date
   const [releve, meilleur, abonnes, taches, reprises, budget, prospects, tauxReponse, relances, rdv] = await Promise.all([
     favori ? prudent("releve", () => s.releve(favori.projectId, favori.reseau)) : null,
     favori ? prudent("meilleur", () => s.meilleur(favori.projectId, favori.reseau)) : null,
-    favori ? prudent("abonnes", () => s.abonnes(favori.reseau)) : null,
+    favori ? prudent("abonnes", () => s.abonnes(favori.projectId, favori.reseau)) : null,
     prudent("taches", () => s.tachesSemaine(lundi)),
     prudent("reprises", () => s.reprisesSemaine(lundi)),
     prudent("budget", () => s.budget(lundi)),

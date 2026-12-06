@@ -15,7 +15,7 @@ function fabrique(posts: PostUrgence[], ouvertes: { contentId: number; source: s
     actif: () => actif,
     postsEntre: vi.fn(async () => posts),
     tachesOuvertesDesPosts: vi.fn(async () => ouvertes),
-    creerTache: vi.fn(async (_u, t) => { crees.push(t); }),
+    creerTache: vi.fn(async (_u, t) => { crees.push(t); return true; }),
   };
   return d;
 }
@@ -61,6 +61,14 @@ describe("passerUrgences", () => {
     const d = fabrique([post()], [], false);
     expect(await passerUrgences("u", maintenant, d)).toEqual({ aValider: 0, echecs: 0 });
     expect(d.postsEntre).not.toHaveBeenCalled();
+  });
+});
+
+describe("bilan honnête", () => {
+  it("une création refusée (jour non travaillé) n'est pas comptée", async () => {
+    const d = fabrique([post()]);
+    d.creerTache = vi.fn(async () => false);
+    expect(await passerUrgences("u", maintenant, d)).toEqual({ aValider: 0, echecs: 0 });
   });
 });
 
