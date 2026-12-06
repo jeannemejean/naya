@@ -1,4 +1,5 @@
 // Les vraies dépendances de l'atelier de contenu (base, IA, comptes sociaux).
+import { reglesContenuActivesPour } from "../fil/interrupteur";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "../../db";
 import { content, tasks } from "@shared/schema";
@@ -186,4 +187,9 @@ export const depsNote: DepsNote = {
   devalider: (userId, id) => devaliderPost(depsValidation, userId, id),
   refaire: (userId, id, consigne) => refairePost(depsRedaction, userId, id, consigne),
   refuser: (userId, id, o) => refuserPost(refusPostDeps, { userId, contentId: id, raison: "other", ...o }),
+  reglesActives: (userId) => reglesContenuActivesPour(userId),
+  async proposerRegle(userId, post, note) {
+    const { depsFormuler, proposerRegleDepuis } = await import("../regles/formuler");
+    return proposerRegleDepuis(depsFormuler, userId, (post as any).projectId ?? null, note, "note", String(post.id));
+  },
 };

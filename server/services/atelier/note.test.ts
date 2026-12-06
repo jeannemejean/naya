@@ -46,7 +46,7 @@ describe("décision", () => {
   });
   it("une réécriture ne va jamais dans la mémoire ; une consigne vide reprend la note", () => {
     expect(normaliserDecisionNote({ action: "reecrire", consigne: "", apprendre: true }, "moins vendeur"))
-      .toEqual({ action: "reecrire", consigne: "moins vendeur", souvenir: false });
+      .toEqual({ action: "reecrire", consigne: "moins vendeur", souvenir: false, apprendre: true });
     expect(normaliserDecisionNote({ action: "remplacer", consigne: "Pas de promo", apprendre: true }, "n").souvenir).toBe(true);
   });
   it("le prompt donne le post, son texte et la note", () => {
@@ -109,5 +109,64 @@ describe("supprimerPostAtelier", () => {
     const d = faire();
     expect(await supprimerPostAtelier(d, "u1", 12)).toEqual({ statut: "supprime", remplacementEchoue: false });
     expect(d.refus).toEqual({ explication: null, remplacer: false, souvenir: false });
+  });
+});
+
+describe("Naya t'écoute : « Je retiens ça pour la suite ? »", () => {
+  const prop = { id: 7, resume: "Retenir pour Jeanne : « Plus direct »", changements: [], expireA: "2026-12-20T00:00:00Z" };
+  it("interrupteur actif, note libre durable, réécriture : la proposition revient avec le texte", async () => {
+    const vus: string[] = [];
+    const d = faire(brouillon(), {
+      decider: async () => ({ action: "reecrire", consigne: "Plus direct", apprendre: true }),
+      reglesActives: () => true,
+      proposerRegle: async (_u, _p, note) => { vus.push(note); return prop; },
+    });
+    expect(await traiterNote(d, "u", 12, { motif: null, note: "trop scolaire, je parle plus directement" }))
+      .toEqual({ statut: "reecrit", body: "Nouveau texte", propositionRegle: prop });
+    expect(vus).toEqual(["trop scolaire, je parle plus directement"]);
+  });
+  it("interrupteur actif : un remplacement n'écrit jamais de souvenir", async () => {
+    const d = faire(brouillon(), {
+      decider: async () => ({ action: "remplacer", consigne: "Pas de promo", apprendre: true }),
+      reglesActives: () => true,
+      proposerRegle: async () => prop,
+    });
+    const r = await traiterNote(d, "u", 12, { motif: null, note: "jamais de promo" });
+    expect(d.refus.souvenir).toBe(false);
+    expect(r).toMatchObject({ statut: "remplace", propositionRegle: prop });
+  });
+  it("un motif prêt à cliquer ne propose rien", async () => {
+    let appels = 0;
+    const d = faire(brouillon(), { reglesActives: () => true, proposerRegle: async () => { appels++; return prop; } });
+    const r = await traiterNote(d, "u", 12, { motif: "deja_programme", note: "" });
+    expect(appels).toBe(0);
+    expect(r).not.toHaveProperty("propositionRegle");
+  });
+  it("note ponctuelle (apprendre faux) : rien n'est proposé", async () => {
+    let appels = 0;
+    const d = faire(brouillon(), {
+      decider: async () => ({ action: "reecrire", consigne: "Changer la date", apprendre: false }),
+      reglesActives: () => true, proposerRegle: async () => { appels++; return prop; },
+    });
+    await traiterNote(d, "u", 12, { motif: null, note: "change la date" });
+    expect(appels).toBe(0);
+  });
+  it("la proposition qui échoue n'empêche pas la réécriture", async () => {
+    const d = faire(brouillon(), {
+      decider: async () => ({ action: "reecrire", consigne: "Plus direct", apprendre: true }),
+      reglesActives: () => true, proposerRegle: async () => { throw new Error("boom"); },
+    });
+    expect(await traiterNote(d, "u", 12, { motif: null, note: "plus direct" })).toEqual({ statut: "reecrit", body: "Nouveau texte" });
+  });
+  it("interrupteur coupé : comportement d'avant (souvenir du remplacement, aucune proposition)", async () => {
+    let appels = 0;
+    const d = faire(brouillon(), {
+      decider: async () => ({ action: "remplacer", consigne: "Pas de promo", apprendre: true }),
+      reglesActives: () => false, proposerRegle: async () => { appels++; return prop; },
+    });
+    const r = await traiterNote(d, "u", 12, { motif: null, note: "jamais de promo" });
+    expect(d.refus.souvenir).toBe(true);
+    expect(appels).toBe(0);
+    expect(r).not.toHaveProperty("propositionRegle");
   });
 });

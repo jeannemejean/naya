@@ -114,7 +114,7 @@ import { requireActiveSubscription, gateNayaAccess } from "./middleware/require-
 import { checkAndUnlockMilestones } from "./services/milestone-engine";
 import { registerAgentRoutes } from "./routes-agent";
 import { registerFilRoutes } from "./routes-fil";
-import { filActifPour, planReboursActifPour } from "./services/fil/interrupteur";
+import { filActifPour, planReboursActifPour, reglesContenuActivesPour } from "./services/fil/interrupteur";
 import { avecLiens } from "./services/fil/lien";
 import { oublierCarteDe } from "./services/fil/carte";
 import { proposerEtapesPour } from "./services/fil/etapes";
@@ -4838,10 +4838,19 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const explication = typeof brut === 'string' && brut.trim() ? brut.trim() : null;
       const remplacer = brutRemplacer === undefined ? true : brutRemplacer;
 
-      const r = await refuserPost(refusPostDeps, { userId, contentId, raison: reason, explication, remplacer });
+      // Naya t'écoute (spec 2026-12-06) : sous interrupteur, pas de souvenir silencieux ; une
+      // explication peut devenir une règle proposée (« Je retiens ça pour la suite ? »).
+      const regles = reglesContenuActivesPour(userId);
+      const projetDuPost = regles && explication ? ((await storage.getContentById(contentId, userId)) as any)?.projectId ?? null : null;
+      const r = await refuserPost(refusPostDeps, { userId, contentId, raison: reason, explication, remplacer, ...(regles ? { souvenir: false } : {}) });
       if (r.statut === 'introuvable') return res.status(404).json({ message: 'Content not found' });
       if (r.statut === 'deja_publie') return res.status(409).json({ message: 'already_published' });
-      res.json({ refuse: true, remplacement: r.remplacement, ...(r.raison ? { raison: r.raison } : {}) });
+      let propositionRegle = null;
+      if (regles && explication) {
+        const { depsFormuler, proposerRegleDepuis } = await import('./services/regles/formuler');
+        propositionRegle = await proposerRegleDepuis(depsFormuler, userId, projetDuPost, explication, 'refus', String(contentId));
+      }
+      res.json({ refuse: true, remplacement: r.remplacement, ...(r.raison ? { raison: r.raison } : {}), ...(propositionRegle ? { propositionRegle } : {}) });
     } catch (error: any) {
       console.error('POST /api/content/:id/refuser error:', error?.message);
       res.status(500).json({ message: 'refus_failed' });

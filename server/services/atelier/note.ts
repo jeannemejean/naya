@@ -9,6 +9,7 @@ import { z } from "zod/v4";
 import { etatPost } from "@shared/atelier";
 import type { ResultatRedaction } from "./redaction";
 import type { ResultatRefusPost } from "../refus-post/service";
+import type { PropositionVue } from "@shared/agent";
 
 export const MOTIFS_NOTE = ["deja_programme", "plus_actuel"] as const;
 export type MotifNote = typeof MOTIFS_NOTE[number];
@@ -29,6 +30,8 @@ export interface DecisionNote {
   consigne: string;
   /** La note dit quelque chose de durable sur la marque : elle va dans la mémoire. */
   souvenir: boolean;
+  /** La note dit une préférence durable (quelle que soit la suite) : sous interrupteur, on demande si on la retient. */
+  apprendre?: boolean;
 }
 
 /** Le corps de la requête : un motif connu et/ou une note, jamais rien. null si invalide. */
@@ -56,7 +59,7 @@ export function decisionDuMotif(motif: MotifNote, note: string): DecisionNote {
 export function normaliserDecisionNote(sortie: SortieNote | null, note: string): DecisionNote {
   if (!sortie) return { action: "reecrire", consigne: note, souvenir: false };
   const consigne = (sortie.consigne ?? "").replace(/\s+/g, " ").trim() || note;
-  return { action: sortie.action, consigne, souvenir: sortie.apprendre === true && sortie.action !== "reecrire" };
+  return { action: sortie.action, consigne, souvenir: sortie.apprendre === true && sortie.action !== "reecrire", apprendre: sortie.apprendre === true };
 }
 
 export const SYSTEME_NOTE = [
@@ -95,13 +98,18 @@ export interface DepsNote {
   devalider(userId: string, id: number): Promise<{ statut: string }>;
   refaire(userId: string, id: number, consigne: string): Promise<ResultatRedaction>;
   refuser(userId: string, id: number, o: { explication: string | null; remplacer: boolean; souvenir: boolean }): Promise<ResultatRefusPost>;
+  /** Naya t'écoute (spec 2026-12-06) : interrupteur des règles de contenu. Absent = coupé. */
+  reglesActives?(userId: string): boolean;
+  /** Propose de retenir la note comme règle de la marque du post (null : rien à proposer). */
+  proposerRegle?(userId: string, post: PostNote, note: string): Promise<PropositionVue | null>;
 }
 
+type AvecRegle = { propositionRegle?: PropositionVue };
 export type ResultatNote =
   | { statut: "introuvable" | "deja_publie" | "refus" | "erreur" }
-  | { statut: "reecrit"; body: string }
-  | { statut: "remplace"; remplacement: { id: number; title: string } }
-  | { statut: "supprime"; remplacementEchoue: boolean };
+  | ({ statut: "reecrit"; body: string } & AvecRegle)
+  | ({ statut: "remplace"; remplacement: { id: number; title: string } } & AvecRegle)
+  | ({ statut: "supprime"; remplacementEchoue: boolean } & AvecRegle);
 
 const EN_COURS = ["uploading", "processing", "posting"];
 
@@ -117,7 +125,24 @@ export async function supprimerPostAtelier(deps: DepsNote, userId: string, id: n
   return { statut: "supprime", remplacementEchoue: false };
 }
 
-export async function traiterNote(deps: DepsNote, userId: string, id: number, { motif, note }: { motif: MotifNote | null; note: string }): Promise<ResultatNote> {
+export async function traiterNote(deps: DepsNote, userId: string, id: number, entree: { motif: MotifNote | null; note: string }): Promise<ResultatNote> {
+  const regles = deps.reglesActives?.(userId) === true;
+  let apprendre = false;
+  let postLu: PostNote | undefined;
+  const r = await traiterNoteSeule(deps, userId, id, entree, regles, (d, p) => { apprendre = d.apprendre === true; postLu = p; });
+  if (!regles || entree.motif || !apprendre || !postLu || !deps.proposerRegle) return r;
+  if (r.statut !== "reecrit" && r.statut !== "remplace" && r.statut !== "supprime") return r;
+  const propositionRegle = await deps.proposerRegle(userId, postLu, entree.note).catch((e: any) => {
+    console.error(`[atelier] règle proposée depuis la note du post ${id} :`, e?.message ?? e);
+    return null;
+  });
+  return propositionRegle ? { ...r, propositionRegle } : r;
+}
+
+async function traiterNoteSeule(
+  deps: DepsNote, userId: string, id: number, { motif, note }: { motif: MotifNote | null; note: string },
+  regles: boolean, vu: (d: DecisionNote, p: PostNote) => void,
+): Promise<ResultatNote> {
   const post = await deps.lirePost(id, userId);
   if (!post) return { statut: "introuvable" };
   if (publieOuEnCours(post)) return { statut: "deja_publie" };
@@ -132,6 +157,9 @@ export async function traiterNote(deps: DepsNote, userId: string, id: number, { 
     });
     decision = normaliserDecisionNote(sortie, note);
   }
+  vu(decision, post);
+  // Sous interrupteur, plus d'apprentissage silencieux : seule une règle acceptée apprend.
+  if (regles) decision = { ...decision, souvenir: false };
 
   if (decision.action === "reecrire") {
     if (await deps.garde(userId)) return { statut: "refus" };
