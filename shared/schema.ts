@@ -207,6 +207,8 @@ export const userPreferences = pgTable("user_preferences", {
   behaviorPatterns: jsonb("behavior_patterns"),
   // Profil de journée (spec 2026-12-02 §4) : null = jamais demandé, {} = tout « peu importe ».
   profilJournee: jsonb("profil_journee").$type<ProfilJournee>(),       // { bestTaskTypeByHour, worstCompletionByDayOfWeek, averageCompletionRateByCategory }
+  // Accueil v2 : les trois cartes de chiffres choisies et la plateforme favorite (null = défauts).
+  accueil: jsonb("accueil").$type<import("./accueil").ChoixAccueil | null>(),
 
   // Réglages d'envoi de prospection PROPRES À L'UTILISATEUR (jamais l'adresse de l'app).
   // Chaque utilisateur envoie depuis SA propre adresse.
@@ -547,6 +549,8 @@ export const tasks = pgTable("tasks", {
   milestoneId: integer("milestone_id").references(() => projectMilestones.id),
   // Plan à rebours : tâche critique (spec 2026-12-02).
   critique: boolean("critique").notNull().default(false),
+  // Accueil v2 (spec 2026-12-06) : réponse de prospect, post à valider, publication échouée ; placée en tête de journée.
+  urgent: boolean("urgent").notNull().default(false),
   ritualId: integer("ritual_id").references(() => recurringRituals.id),
   isBlockedByMilestone: boolean("is_blocked_by_milestone").default(false),
   campaignId: integer("campaign_id").references(() => campaigns.id),
@@ -1865,6 +1869,7 @@ export const insertProjectStrategyProfileSchema = createInsertSchema(projectStra
 export const insertUserPreferencesSchema = createInsertSchema(userPreferences, {
   apparence: z.custom<Apparence>().optional(),
   profilJournee: z.custom<ProfilJournee>().nullable().optional(),
+  accueil: z.custom<import("./accueil").ChoixAccueil>().nullable().optional(),
 }).omit({
   id: true,
   updatedAt: true,

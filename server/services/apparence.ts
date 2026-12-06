@@ -1,5 +1,6 @@
 import { normaliserApparence } from "@shared/saisons";
 import { schemaProfilJournee } from "@shared/profil-journee";
+import { choixAccueilValide } from "@shared/accueil";
 
 // Le corps du PATCH /api/preferences est écrit tel quel en base : on ne laisse
 // passer qu'une apparence valide (saison connue, decor booléen), jamais du libre.
@@ -12,5 +13,7 @@ export function assainirPatchPreferences(corps: unknown): Record<string, unknown
     const p = schemaProfilJournee.safeParse(patch.profilJournee);
     if (p.success) patch.profilJournee = p.data; else delete patch.profilJournee;
   }
+  // Choix de l'accueil (cartes de chiffres, plateforme favorite) : valide ou null (retour aux défauts).
+  if ("accueil" in patch && patch.accueil !== null && !choixAccueilValide(patch.accueil)) delete patch.accueil;
   return patch;
 }

@@ -26,7 +26,7 @@ vi.mock("../../db", () => ({
   },
 }));
 
-import { budgetProductionActifPour, filActifPour, mailsActifsPour, miseEnRoute, planReboursActifPour, reglesContenuActivesPour } from "./interrupteur";
+import { accueilV2ActifPour, budgetProductionActifPour, filActifPour, mailsActifsPour, miseEnRoute, planReboursActifPour, reglesContenuActivesPour } from "./interrupteur";
 
 describe("filActifPour", () => {
   it("reconnaît les ids de la liste, espaces tolérés", () => {
@@ -87,5 +87,13 @@ describe("reglesContenuActivesPour", () => {
     expect(reglesContenuActivesPour("u", { FIL_CONDUCTEUR_USERS: "u", REGLES_CONTENU_USERS: "u" } as NodeJS.ProcessEnv)).toBe(true);
     expect(reglesContenuActivesPour("u", { REGLES_CONTENU_USERS: "u" } as NodeJS.ProcessEnv)).toBe(false);
     expect(reglesContenuActivesPour("u", { FIL_CONDUCTEUR_USERS: "u" } as NodeJS.ProcessEnv)).toBe(false);
+  });
+});
+
+describe("accueilV2ActifPour", () => {
+  it("exige le fil et ACCUEIL_V2_USERS", () => {
+    expect(accueilV2ActifPour("u", { FIL_CONDUCTEUR_USERS: "u", ACCUEIL_V2_USERS: "u" } as NodeJS.ProcessEnv)).toBe(true);
+    expect(accueilV2ActifPour("u", { ACCUEIL_V2_USERS: "u" } as NodeJS.ProcessEnv)).toBe(false);
+    expect(accueilV2ActifPour("u", { FIL_CONDUCTEUR_USERS: "u" } as NodeJS.ProcessEnv)).toBe(false);
   });
 });

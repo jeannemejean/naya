@@ -64,3 +64,12 @@ export function reglesContenuActivesPour(userId: string, env: NodeJS.ProcessEnv 
   const ids = (env.REGLES_CONTENU_USERS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   return filActifPour(userId, env) && ids.includes(userId);
 }
+
+/**
+ * Accueil « ta journée seule » et nouveau look (spec 2026-12-06-accueil-nouveau-look) : pour une
+ * utilisatrice listée dans ACCUEIL_V2_USERS dont le fil est actif.
+ */
+export function accueilV2ActifPour(userId: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  const ids = (env.ACCUEIL_V2_USERS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  return filActifPour(userId, env) && ids.includes(userId);
+}
