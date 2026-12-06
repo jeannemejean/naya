@@ -42,7 +42,7 @@ function LigneConstat({ c, projetId, onPropose }: { c: Constat; projetId: number
           className="min-h-[44px] rounded-full px-3 font-semibold text-[var(--v2-vert)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)]">
           {t("atelierV2.ceQuiMarche.oui")}
         </button>
-        <button type="button" disabled={occupe} onClick={() => agir(async () => { await constatsApi.masquer(c.cle); await qc.invalidateQueries({ queryKey: ["/api/atelier-v2/ce-qui-marche"] }); })}
+        <button type="button" disabled={occupe} onClick={() => agir(async () => { await constatsApi.masquer(projetId, c.cle); await qc.invalidateQueries({ queryKey: ["/api/atelier-v2/ce-qui-marche"] }); })}
           className="min-h-[44px] rounded-full px-3 text-muted-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)]">
           {t("atelierV2.ceQuiMarche.pasMaintenant")}
         </button>
@@ -75,6 +75,7 @@ export function CeQuiMarche({ projet }: { projet: number | "tout" }) {
             ) : (
               <p className="text-[13px] text-muted-foreground">
                 {b.etat.statut === "pas_assez" ? t("atelierV2.ceQuiMarche.pasAssez", { count: b.etat.mesures })
+                  : b.etat.statut === "rien_de_net" ? t("atelierV2.ceQuiMarche.rienDeNet", { count: b.etat.mesures })
                   : b.etat.statut === "illisible" ? t("atelierV2.ceQuiMarche.illisible") : t("atelierV2.ceQuiMarche.nonConnecte")}
               </p>
             )}

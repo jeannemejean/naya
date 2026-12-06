@@ -17,6 +17,7 @@ export type Constat = { cle: string; sens: "suivre" | "eviter"; groupe: GroupeCo
 export type EtatCeQuiMarche =
   | { statut: "ok"; mesures: number; constats: Constat[] }
   | { statut: "pas_assez"; mesures: number }
+  | { statut: "rien_de_net"; mesures: number }
   | { statut: "illisible" }
   | { statut: "non_connecte" };
 export type BlocCeQuiMarche = { projectId: number; nom: string; etat: EtatCeQuiMarche; linkedin: boolean };
@@ -40,6 +41,8 @@ export type BilanEssai = { publies: number; prevus: number; engagement: number |
 export interface Essai {
   id: number; projectId: number; envie: string; titre: string; format: string; reseau: string; pilier: string | null;
   consigne: string; statut: StatutEssai; lundiDebut: string | null; semaines: number; reprendDe: number | null; bilan: BilanEssai | null;
+  /** Posts que l'écriture de la semaine lui a posés (moins que de semaines commencées : budget plein). */
+  postsPlaces?: number;
 }
 export const CLE_ESSAIS = ["/api/essais"];
 
@@ -73,5 +76,5 @@ export const essaisApi = {
 
 export const constatsApi = {
   retenir: (projetId: number, cle: string) => envoyer<PropositionVue>("POST", "/api/atelier-v2/constats/retenir", { projetId, cle }),
-  masquer: (cle: string) => envoyer<{ ok: true }>("POST", "/api/atelier-v2/constats/masquer", { cle }),
+  masquer: (projetId: number, cle: string) => envoyer<{ ok: true }>("POST", "/api/atelier-v2/constats/masquer", { projetId, cle }),
 };

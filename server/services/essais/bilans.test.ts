@@ -25,9 +25,14 @@ describe("passerBilansEssais", () => {
     expect(await passerBilansEssais("u", "2027-01-04", d)).toBe(0);
     expect(d.passerEnBilan).not.toHaveBeenCalled();
   });
-  it("Metricool illisible → bilan sans chiffres, jamais d'erreur", async () => {
+  it("Metricool illisible le jour du bilan → on réessaie le lendemain, rien n'est figé", async () => {
     const d = deps({ mesuresProjet: vi.fn(async () => { throw new Error("metricool"); }) });
-    expect(await passerBilansEssais("u", "2027-01-06", d)).toBe(1);
+    expect(await passerBilansEssais("u", "2027-01-06", d)).toBe(0);
+    expect(d.passerEnBilan).not.toHaveBeenCalled();
+  });
+  it("toujours illisible 3 semaines après la fin prévue → bilan sans chiffres, jamais d'erreur", async () => {
+    const d = deps({ mesuresProjet: vi.fn(async () => { throw new Error("metricool"); }) });
+    expect(await passerBilansEssais("u", "2027-01-25", d)).toBe(1);
     expect(d.passerEnBilan).toHaveBeenCalledWith("u", 3, expect.objectContaining({ verdict: "sans_chiffres", engagement: null }));
   });
 });

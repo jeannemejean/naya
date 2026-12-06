@@ -42,8 +42,9 @@ const filtrer = (posts: PostBoard[], projet: number | "tout") => (projet === "to
 
 export function boardDeLaSemaine(posts: PostBoard[], projet: number | "tout"): Board {
   const vus = filtrer(posts, projet);
-  const ids = new Set(vus.map((p) => p.id));
-  // Une déclinaison suit sa source quand celle-ci est dans la semaine ; sinon c'est une carte à part.
+  // Une déclinaison suit sa source quand celle-ci est dans la semaine et pas encore publiée (une source
+  // publiée est repliée avec les publiés : sa déclinaison à faire y serait introuvable) ; sinon carte à part.
+  const ids = new Set(vus.filter((p) => p.etat !== "publie").map((p) => p.id));
   const estImbriquee = (p: PostBoard) => p.sourceId != null && p.sourceId !== p.id && ids.has(p.sourceId);
   const board: Board = { colonnes: { a_ecrire: [], a_tourner: [], au_montage: [], pret: [] }, publies: [] };
   for (const p of [...vus].sort(parDate)) {
@@ -51,7 +52,7 @@ export function boardDeLaSemaine(posts: PostBoard[], projet: number | "tout"): B
     const col = colonneDuPost(p);
     const carte: CarteBoard = {
       post: p, pastille: pastille(p, col),
-      declinaisons: vus.filter((d) => d.sourceId === p.id && d.id !== p.id).sort(parDate),
+      declinaisons: ids.has(p.id) ? vus.filter((d) => d.sourceId === p.id && d.id !== p.id).sort(parDate) : [],
     };
     if (col === "publie") board.publies.push(carte); else board.colonnes[col].push(carte);
   }

@@ -13,8 +13,8 @@ export function jourCourt(iso: string, langue: string, avecHeure = false) {
   return avecHeure ? `${jour}, ${d.toLocaleTimeString(langue, { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" })}` : jour;
 }
 
-export function CarteBoard({ carte, colonne, actif, onOuvrir, onCocherVideo }: {
-  carte: Carte; colonne: ColonneBoard | "publie"; actif: boolean;
+export function CarteBoard({ carte, colonne, actif, occupe = false, onOuvrir, onCocherVideo }: {
+  carte: Carte; colonne: ColonneBoard | "publie"; actif: boolean; occupe?: boolean;
   onOuvrir: (id: number) => void; onCocherVideo: (p: PostBoard, etape: "tourner" | "monter") => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -54,8 +54,8 @@ export function CarteBoard({ carte, colonne, actif, onOuvrir, onCocherVideo }: {
         </button>
       )}
       {(colonne === "a_tourner" || colonne === "au_montage") && (
-        <button type="button" onClick={() => onCocherVideo(p, colonne === "a_tourner" ? "tourner" : "monter")}
-          className="mt-2 flex min-h-[44px] items-center gap-1.5 rounded-full bg-[var(--v2-vert)] px-3 text-[12px] text-white hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)] focus-visible:ring-offset-2">
+        <button type="button" disabled={occupe} aria-busy={occupe} onClick={() => onCocherVideo(p, colonne === "a_tourner" ? "tourner" : "monter")}
+          className="mt-2 flex min-h-[44px] items-center gap-1.5 rounded-full bg-[var(--v2-vert)] px-3 text-[12px] text-white hover:opacity-90 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)] focus-visible:ring-offset-2">
           <Check className="h-3.5 w-3.5" aria-hidden="true" />{t(colonne === "a_tourner" ? "atelierV2.board.tourne" : "atelierV2.board.monte")}
         </button>
       )}

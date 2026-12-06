@@ -103,6 +103,10 @@ describe("statsDuProjet (atelier v2, ce qui marche)", () => {
     const r = await statsDuProjet("u", 15, t, deps({ stats: vi.fn(async (_c, res) => (res === "tiktok" ? { ok: false as const, raison: "refuse" as const } : { ok: true as const, posts: res === "instagram" ? [stat()] : [] })) }), { cache: false });
     expect(Array.isArray(r) && r.length).toBe(1);
   });
+  it("une panne passagère d'un réseau (erreur) → illisible, jamais une liste partielle", async () => {
+    const r = await statsDuProjet("u", 15, t, deps({ stats: vi.fn(async (_c, res) => (res === "instagram" ? { ok: false as const, raison: "erreur" as const } : { ok: true as const, posts: [stat()] })) }), { cache: false });
+    expect(r).toBe("illisible");
+  });
   it("réseau indisponible pour la marque : ignoré, pas une panne", async () => {
     const r = await statsDuProjet("u", 15, t, deps({ stats: vi.fn(async (_c, res) => (res === "tiktok" ? { ok: false as const, raison: "indisponible" as const } : { ok: true as const, posts: [] })) }), { cache: false });
     expect(r).toEqual([]);

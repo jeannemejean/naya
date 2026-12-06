@@ -47,6 +47,13 @@ describe("routes des essais", () => {
     expect((await req("POST", "/api/essais/3/lancer")).status).toBe(200);
     expect(deps.maj).toHaveBeenCalledWith("user-1", 3, "propose", { statut: "en_cours", lundiDebut: "2026-12-14" });
   });
+  it("un autre essai déjà en cours sur ce projet : lancement refusé (409), rien n'est écrit", async () => {
+    deps.liste.mockResolvedValueOnce([essai({ id: 8, statut: "en_cours", lundiDebut: "2026-12-07" })]);
+    const r = await req("POST", "/api/essais/3/lancer");
+    expect(r.status).toBe(409);
+    expect(((await r.json()) as any).message).toBe("essai_en_cours");
+    expect(deps.maj).not.toHaveBeenCalled();
+  });
   it("envie vide : 400", async () => {
     expect((await req("POST", "/api/essais", { projectId: 15, envie: "  " })).status).toBe(400);
   });

@@ -59,9 +59,17 @@ describe("ce qui marche — routes", () => {
     expect(deps.proposerRegle).toHaveBeenCalledWith("user-1", { projetId: 15, sens: "suivre", texte: "Faire plus de reels : 7 % d'engagement contre 4,5 % en moyenne." });
     expect(r).toEqual({ id: 77 });
   });
-  it("masquer : 30 jours", async () => {
-    expect((await req("POST", "/api/atelier-v2/constats/masquer", { cle: "format:reel:suivre" })).status).toBe(200);
-    expect(deps.masquer).toHaveBeenCalledWith("user-1", "format:reel:suivre", "2027-01-19");
+  it("masquer : 30 jours, pour ce projet seulement", async () => {
+    expect((await req("POST", "/api/atelier-v2/constats/masquer", { projetId: 15, cle: "format:reel:suivre" })).status).toBe(200);
+    expect(deps.masquer).toHaveBeenCalledWith("user-1", "15:format:reel:suivre", "2027-01-19");
+  });
+  it("un constat masqué dans un projet reste visible dans un autre", async () => {
+    deps.masques.mockResolvedValueOnce({ "16:format:reel:suivre": "2027-01-19" } as any);
+    const r: any = await (await req("GET", "/api/atelier-v2/ce-qui-marche?projet=15")).json();
+    expect(r.blocs[0].etat.constats.map((c: any) => c.cle)).toContain("format:reel:suivre");
+    deps.masques.mockResolvedValueOnce({ "15:format:reel:suivre": "2027-01-19" } as any);
+    const r2: any = await (await req("GET", "/api/atelier-v2/ce-qui-marche?projet=15")).json();
+    expect((r2.blocs[0].etat.constats ?? []).map((c: any) => c.cle)).not.toContain("format:reel:suivre");
   });
 });
 

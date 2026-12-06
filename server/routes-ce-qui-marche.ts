@@ -42,6 +42,11 @@ export function texteDuConstat(c: Constat): string {
 
 export type BlocCeQuiMarche = { projectId: number; nom: string; etat: EtatCeQuiMarche; linkedin: boolean };
 
+/** Les constats masqués d'un projet (clés rangées « projet:dimension:valeur:sens »). */
+const masquesDu = (masques: Record<string, string>, projectId: number) => Object.fromEntries(
+  Object.entries(masques).filter(([k]) => k.startsWith(`${projectId}:`)).map(([k, v]) => [k.slice(String(projectId).length + 1), v]),
+);
+
 async function bloc(deps: DepsCeQuiMarche, userId: string, p: { id: number; nom: string }, masques: Record<string, string>): Promise<BlocCeQuiMarche> {
   const [stats, posts] = await Promise.all([
     deps.stats(userId, p.id).catch(() => "illisible" as const),
@@ -49,7 +54,7 @@ async function bloc(deps: DepsCeQuiMarche, userId: string, p: { id: number; nom:
   ]);
   return {
     projectId: p.id, nom: p.nom,
-    etat: etatCeQuiMarche(stats, posts, masques, deps.aujourdhui()),
+    etat: etatCeQuiMarche(stats, posts, masquesDu(masques, p.id), deps.aujourdhui()),
     linkedin: posts.some((x) => x.platform.toLowerCase() === "linkedin"),
   };
 }
@@ -96,9 +101,12 @@ export function registerCeQuiMarcheRoutes(app: Express, deps: DepsCeQuiMarche = 
   }));
 
   app.post("/api/atelier-v2/constats/masquer", isAuthenticated, garde, prudent(async (req, res) => {
-    const cle = typeof req.body?.cle === "string" && req.body.cle.length <= 120 ? req.body.cle : "";
+    const cle = typeof req.body?.cle === "string" && req.body.cle.length <= 100 ? req.body.cle : "";
+    const projetId = Number(req.body?.projetId);
     if (!cle) return res.status(400).json({ message: "cle" });
-    await deps.masquer(req.userId, cle, plus(deps.aujourdhui(), 30));
+    if (!(await deps.projets(req.userId)).some((p) => p.id === projetId)) return res.status(404).json({ message: "not_found" });
+    // Masqué pour ce projet seulement : le même constat reste visible ailleurs.
+    await deps.masquer(req.userId, `${projetId}:${cle}`, plus(deps.aujourdhui(), 30));
     res.json({ ok: true });
   }));
 }

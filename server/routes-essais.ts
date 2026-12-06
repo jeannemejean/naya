@@ -81,6 +81,10 @@ export function registerEssaisRoutes(app: Express, deps: DepsRoutesEssais = deps
   app.post("/api/essais/:id/lancer", prudent(async (req, res) => {
     const e = await charger(req, res, "propose");
     if (!e) return;
+    // Un essai à la fois par projet : deux essais se disputeraient la même place du budget.
+    if ((await deps.liste(req.userId, e.projectId)).some((x) => x.statut === "en_cours" && x.id !== e.id)) {
+      return res.status(409).json({ message: "essai_en_cours" });
+    }
     const lundiDebut = lundiDeDebut(deps.aujourdhui());
     if (!(await deps.maj(req.userId, e.id, "propose", { statut: "en_cours", lundiDebut }))) return res.status(409).json({ message: "statut" });
     res.json({ ...e, statut: "en_cours", lundiDebut });

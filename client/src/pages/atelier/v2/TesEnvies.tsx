@@ -9,17 +9,11 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { CLE_ESSAIS, essaisApi, useEssais, type Essai } from "@/lib/atelier-v2";
 import { nomReseau } from "./CarteBoard";
+import { semaineDeLEssai, semaineSansPlace } from "@shared/essais";
 
 type Projet = { id: number; nom: string; budget: { habituel: number; max: number } | null };
-const JOUR = 86400000;
 const pct = (x: number | null, langue: string) => (x == null ? "—" : `${(Math.round(x * 1000) / 10).toLocaleString(langue)} %`);
 const aujourdhui = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
-
-/** Semaine en cours de l'essai (1 à semaines), ou 0 s'il n'a pas commencé. */
-export function semaineDeLEssai(e: Pick<Essai, "lundiDebut" | "semaines">, jour: string): number {
-  if (!e.lundiDebut || jour < e.lundiDebut) return 0;
-  return Math.min(e.semaines, Math.floor((Date.parse(jour) - Date.parse(e.lundiDebut)) / (7 * JOUR)) + 1);
-}
 
 function CarteProposee({ e, projet, mesurable }: { e: Essai; projet: Projet | undefined; mesurable: boolean }) {
   const { t } = useTranslation();
@@ -27,10 +21,12 @@ function CarteProposee({ e, projet, mesurable }: { e: Essai; projet: Projet | un
   const [consigne, setConsigne] = useState(e.consigne);
   const [reseau, setReseau] = useState(e.reseau);
   const [occupe, setOccupe] = useState(false);
-  const [erreur, setErreur] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
   const agir = async (f: () => Promise<unknown>) => {
-    setOccupe(true); setErreur(false);
-    try { await f(); await qc.invalidateQueries({ queryKey: CLE_ESSAIS }); } catch { setErreur(true); } finally { setOccupe(false); }
+    setOccupe(true); setErreur(null);
+    try { await f(); await qc.invalidateQueries({ queryKey: CLE_ESSAIS }); }
+    catch (x: any) { setErreur(x?.message === "essai_en_cours" ? t("atelierV2.envies.dejaEnCours") : t("atelierV2.envies.erreurAction")); }
+    finally { setOccupe(false); }
   };
   const lancer = () => agir(async () => {
     if (consigne.trim() !== e.consigne || reseau !== e.reseau) await essaisApi.modifier(e.id, { consigne: consigne.trim(), reseau });
@@ -57,7 +53,7 @@ function CarteProposee({ e, projet, mesurable }: { e: Essai; projet: Projet | un
         <Button size="sm" disabled={occupe || !consigne.trim()} onClick={lancer} className="min-h-[44px] bg-[var(--v2-vert)] text-white">{t("atelierV2.envies.lancer")}</Button>
         <Button size="sm" variant="ghost" disabled={occupe} onClick={() => agir(() => essaisApi.annuler(e.id))} className="min-h-[44px]">{t("atelierV2.envies.annuler")}</Button>
       </div>
-      {erreur && <p className="mt-1 text-[12px] text-destructive">{t("atelierV2.envies.erreurAction")}</p>}
+      {erreur && <p className="mt-1 text-[12px] text-destructive">{erreur}</p>}
     </div>
   );
 }
@@ -169,6 +165,7 @@ export function TesEnvies({ projets, filtre }: { projets: Projet[]; filtre: numb
                   <span className="text-muted-foreground">· {n === 0
                     ? t("atelierV2.envies.aVenir", { jour: new Date(`${e.lundiDebut}T12:00:00Z`).toLocaleDateString(i18n.language, { day: "numeric", month: "long", timeZone: "UTC" }) })
                     : t("atelierV2.envies.enCours", { n, total: e.semaines })}</span>
+                  {semaineSansPlace(e, e.postsPlaces ?? 0, jour) && <p className="text-[12px] text-[#A3405C]">{t("atelierV2.envies.sansPlace")}</p>}
                 </li>
               );
             })}

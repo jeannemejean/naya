@@ -40,6 +40,15 @@ describe("boardDeLaSemaine", () => {
     expect(b.colonnes.a_ecrire[0].declinaisons.map((d) => d.id)).toEqual([2]);
     expect(b.colonnes.pret).toHaveLength(0);
   });
+  it("déclinaison d'une source déjà publiée → carte à part, visible et dans l'ordre j/k", () => {
+    const b = boardDeLaSemaine([
+      post({ id: 1, etat: "publie" }),
+      post({ id: 2, platform: "linkedin", sourceId: 1, scheduledFor: "2026-12-16T09:00:00.000Z" }),
+    ], "tout");
+    expect(b.colonnes.a_ecrire.map((c) => c.post.id)).toEqual([2]);
+    expect(b.publies[0].declinaisons).toEqual([]);
+    expect(ordreDuBoard(b)).toEqual([2]);
+  });
   it("déclinaison dont la source est hors semaine → carte à part", () => {
     const b = boardDeLaSemaine([post({ id: 2, platform: "linkedin", sourceId: 77, etat: "valide" })], "tout");
     expect(b.colonnes.pret.map((c) => c.post.id)).toEqual([2]);

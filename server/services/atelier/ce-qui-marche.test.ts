@@ -65,6 +65,10 @@ describe("etatCeQuiMarche", () => {
     expect(etatCeQuiMarche("illisible", [], {}, "2026-12-20")).toEqual({ statut: "illisible" });
     expect(etatCeQuiMarche("non_connecte", [], {}, "2026-12-20")).toEqual({ statut: "non_connecte" });
   });
+  it("assez de mesures mais aucun écart net → « rien de net », pas « pas assez »", () => {
+    const stats = Array.from({ length: 6 }, () => ({ reseau: "instagram", type: "post" as const, publieLe: "2026-12-02T10:00:00.000Z", texte: "x", url: null, portee: 100, vues: null, interactions: 3, enregistrements: null, partages: null }));
+    expect(etatCeQuiMarche(stats, [], {}, "2026-12-20")).toEqual({ statut: "rien_de_net", mesures: 6 });
+  });
   it("aucune stat → pas assez, 0 mesure", () => {
     expect(etatCeQuiMarche([], [], {}, "2026-12-20")).toEqual({ statut: "pas_assez", mesures: 0 });
   });

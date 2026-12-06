@@ -15,6 +15,8 @@ export type Constat = {
 export type EtatCeQuiMarche =
   | { statut: "ok"; mesures: number; constats: Constat[] }
   | { statut: "pas_assez"; mesures: number }
+  /** Assez de posts mesurés, mais aucun groupe ne s'écarte nettement de la moyenne. */
+  | { statut: "rien_de_net"; mesures: number }
   | { statut: "illisible" }
   | { statut: "non_connecte" };
 
@@ -121,5 +123,7 @@ export function etatCeQuiMarche(
   if (stats === "illisible" || stats === "non_connecte") return { statut: stats };
   const mesures = rapprocher(stats, posts);
   const liste = constats(mesures, masques, aujourdhui);
-  return liste.length ? { statut: "ok", mesures: mesures.length, constats: liste } : { statut: "pas_assez", mesures: mesures.length };
+  if (liste.length) return { statut: "ok", mesures: mesures.length, constats: liste };
+  // Moins de 2 groupes possibles de 3 posts : trop peu pour comparer ; sinon, rien de net.
+  return mesures.length >= 2 * MIN_POSTS ? { statut: "rien_de_net", mesures: mesures.length } : { statut: "pas_assez", mesures: mesures.length };
 }

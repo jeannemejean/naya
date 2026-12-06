@@ -1,13 +1,19 @@
 // Les essais (« Tes envies ») en base. Toute lecture et écriture porte le userId.
-import { and, desc, eq, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, ne, or } from "drizzle-orm";
 import { db } from "../../db";
-import { essais, projectStrategyProfiles, projects, socialAccounts, type Essai, type InsertEssai } from "@shared/schema";
+import { content, essais, projectStrategyProfiles, projects, socialAccounts, type Essai, type InsertEssai } from "@shared/schema";
 
-export async function essaisDe(userId: string, projectId: number | null): Promise<Essai[]> {
-  return db.select().from(essais).where(and(
+/** Les essais (sauf annulés), chacun avec le nombre de posts que l'écriture de la semaine lui a posés. */
+export async function essaisDe(userId: string, projectId: number | null): Promise<(Essai & { postsPlaces: number })[]> {
+  const liste = await db.select().from(essais).where(and(
     eq(essais.userId, userId), ne(essais.statut, "annule"),
     ...(projectId != null ? [eq(essais.projectId, projectId)] : []),
   )).orderBy(desc(essais.createdAt));
+  if (liste.length === 0) return [];
+  const places = await db.select({ essaiId: content.essaiId, n: count() }).from(content)
+    .where(and(eq(content.userId, userId), inArray(content.essaiId, liste.map((e) => e.id)))).groupBy(content.essaiId);
+  const parEssai = new Map(places.map((p) => [p.essaiId, Number(p.n)]));
+  return liste.map((e) => ({ ...e, postsPlaces: parEssai.get(e.id) ?? 0 }));
 }
 
 export async function essaiDe(userId: string, id: number): Promise<Essai | null> {

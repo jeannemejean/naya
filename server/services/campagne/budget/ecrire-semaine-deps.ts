@@ -57,9 +57,10 @@ export const depsSemaine: DepsSemaine = {
     ]);
     const actifs = lignes.filter((e) => essaiActifSemaine({ statut: e.statut, lundiDebut: e.lundiDebut ? String(e.lundiDebut) : null, semaines: e.semaines }, lundi));
     if (actifs.length === 0) return [];
+    // Un post d'essai mis à la corbeille compte comme posé : sa semaine a eu sa place, il ne revient pas.
     const places = await db.select({ essaiId: content.essaiId }).from(content)
       .where(and(eq(content.userId, userId), inArray(content.essaiId, actifs.map((e) => e.id)),
-        gte(content.scheduledFor, instant(lundi, -1)), lt(content.scheduledFor, instant(lundi, 8)), isNull(content.supprimeLe)));
+        gte(content.scheduledFor, instant(lundi, -1)), lt(content.scheduledFor, instant(lundi, 8))));
     const deja = new Set(places.map((p) => p.essaiId));
     return actifs.map((e) => ({ id: e.id, titre: e.titre, consigne: e.consigne, format: e.format, reseau: e.reseau, pilier: e.pilier, dejaPlace: deja.has(e.id) }));
   },

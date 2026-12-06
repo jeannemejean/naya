@@ -173,13 +173,14 @@ async function lireStats(userId: string, projectId: number, maintenant: Date, de
   const reels: StatPostMc[] = [];
   const autres: StatPostMc[] = [];
   for (const m of marques) {
-    // Metricool REFUSE la lecture d'un réseau que la marque n'a pas (TikTok de l'agence) : un réseau
-    // en échec est ignoré si un autre se lit ; tout en échec → illisible (jeton, panne).
+    // Metricool REFUSE (ou dit indisponible) la lecture d'un réseau que la marque n'a pas (TikTok de
+    // l'agence) : ignoré si un autre se lit. Une panne (erreur) rend tout illisible : jamais de liste
+    // partielle prise pour complète. Tout refusé → illisible (jeton).
     let lus = 0;
     for (const r of ["instagram_reels", "instagram", "tiktok"] as ReseauStatsMc[]) {
       const s = await deps.stats({ jeton: cx.jeton, mcUserId: cx.mcUserId, blogId: m.blogId }, r, debut, maintenant)
         .catch(() => ({ ok: false as const, raison: "erreur" as const }));
-      if (!s.ok) continue;
+      if (!s.ok) { if (s.raison === "erreur") return "illisible" as const; continue; }
       lus++;
       (r === "instagram" ? autres : reels).push(...s.posts);
     }

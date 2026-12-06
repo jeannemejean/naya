@@ -1,7 +1,7 @@
 // Atelier v2 (spec 2026-12-06-atelier-board) : la semaine sur un seul écran — quatre chiffres
 // expliqués, le board par étape, et à droite ce qui marche, ce que Naya a retenu, tes envies.
 // Clic sur une carte : l'éditeur actuel s'ouvre sur le côté, toutes ses fonctions intactes.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -28,6 +28,7 @@ import { CeQuiMarche } from "./CeQuiMarche";
 import { TesEnvies } from "./TesEnvies";
 import { Tuiles, type Tuile } from "./Tuiles";
 import { phraseSemaine } from "./phrase";
+import { tacheVideoACocher } from "./video";
 
 const versBoard = (p: PostAtelier, enRedaction: Set<number>): PostBoard => ({
   id: p.id, titre: p.title || p.consigne || "", platform: p.platform, postFormat: p.postFormat, scheduledFor: p.scheduledFor,
@@ -91,13 +92,22 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
   }, [ordre, actif]);
 
   const aller = (s: string, projet: number | "tout" = filtre) => navigate(`/atelier?semaine=${s}${projet === "tout" ? "" : `&projet=${projet}`}`);
+  // Une seule bascule à la fois ; décidée sur l'état frais : le bouton coche, il ne décoche jamais.
+  const enCoche = useRef(false);
+  const [cocheEnCours, setCocheEnCours] = useState<number | null>(null);
   const cocherVideo = async (p: PostBoard, etape: "tourner" | "monter") => {
-    const tache = p[etape];
-    if (!tache) return;
-    try { await apiRequest("POST", `/api/tasks/${tache.id}/toggle`); }
-    catch { toast({ title: t("atelierV2.board.erreurTache"), variant: "destructive" }); }
-    void rafraichir();
-    void qc.invalidateQueries({ queryKey: ["/api/tasks"] });
+    if (enCoche.current) return;
+    enCoche.current = true; setCocheEnCours(p.id);
+    try {
+      const frais = await qc.fetchQuery<DonneesAtelier>({ queryKey: cleAtelier(semaine), staleTime: 0 });
+      const id = tacheVideoACocher(frais.posts, p.id, etape);
+      if (id != null) await apiRequest("POST", `/api/tasks/${id}/toggle`);
+    } catch { toast({ title: t("atelierV2.board.erreurTache"), variant: "destructive" }); }
+    finally {
+      enCoche.current = false; setCocheEnCours(null);
+      void rafraichir();
+      void qc.invalidateQueries({ queryKey: ["/api/tasks"] });
+    }
   };
   const toutValider = async () => {
     if (!confirmeTout) { setConfirmeTout(true); return; }
@@ -165,7 +175,7 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
                         </Button>
                       )}
                     </div>
-                    <Board key={`${semaine}-${filtre}`} board={board} actif={actif} onOuvrir={setActif} onCocherVideo={cocherVideo} />
+                    <Board key={`${semaine}-${filtre}`} board={board} actif={actif} occupe={cocheEnCours} onOuvrir={setActif} onCocherVideo={cocherVideo} />
                   </section>
                   <aside className="min-w-0 space-y-4">
                     <CeQuiMarche projet={filtre} />
