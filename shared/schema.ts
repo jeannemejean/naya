@@ -2592,7 +2592,8 @@ export type InsertAiInvocation = typeof aiInvocations.$inferInsert;
 export const reglesContenu = pgTable("regles_contenu", {
   id: serial("id").primaryKey(),
   userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  projectId: integer("project_id").references(() => projects.id, { onDelete: "set null" }),
+  // Cascade : sans son projet, une règle ne doit pas devenir une règle « toutes marques ».
+  projectId: integer("project_id").references(() => projects.id, { onDelete: "cascade" }),
   texte: text("texte").notNull(),
   sens: text("sens").notNull(), // suivre | eviter
   source: text("source").notNull(), // note | refus | conversation | reprise | manuel
