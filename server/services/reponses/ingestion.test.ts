@@ -645,3 +645,16 @@ describe("traiterEvenement — fil conducteur", () => {
     expect(db.tasks[0]).not.toHaveProperty("milestoneId");
   });
 });
+
+describe("traiterEvenement — accueil v2 (urgences)", () => {
+  it("sous interrupteur : la tâche « Répondre à » est urgente", async () => {
+    const { db, deps } = fausseBase();
+    await traiterEvenement(reponseLinkedIn(), { ...deps, urgentPour: () => true });
+    expect(db.tasks[0]).toMatchObject({ urgent: true, source: "reponse_prospect" });
+  });
+  it("hors interrupteur : aucun champ urgent", async () => {
+    const { db, deps } = fausseBase();
+    await traiterEvenement(reponseLinkedIn(), { ...deps, urgentPour: () => false });
+    expect(db.tasks[0]).not.toHaveProperty("urgent");
+  });
+});

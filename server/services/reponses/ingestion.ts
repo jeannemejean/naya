@@ -13,6 +13,7 @@
  *  - jamais coupée par PROSPECTION_SENDING_ENABLED (c'est de la lecture) ;
  *  - on ne journalise jamais le sujet ni le corps d'un message.
  */
+import { accueilV2ActifPour } from "../fil/interrupteur";
 import { classerTonalite, type Tonalite } from "../prospection/ce-qui-marche";
 import { estLeadTest } from "../prospection-mode-test";
 import { suspendreCollegues } from "../prospection-enrolement";
@@ -58,6 +59,8 @@ export type Canal = "email" | "linkedin";
 export interface CompteUnipile { userId: string; projectId: number | null; canal: Canal }
 
 export interface DepsIngestion {
+  /** Accueil v2 : vrai si la tâche « Répondre à » doit être urgente (interrupteur). Absent = non. */
+  urgentPour?(userId: string): boolean;
   now: () => Date;
   compteParId: (accountId: string) => Promise<CompteUnipile | null>;
   leadParFil: (userId: string, ids: string[]) => Promise<number | null>;
@@ -506,6 +509,8 @@ export async function traiterEvenement(evt: EvenementNormalise, deps: DepsIngest
       estimatedDuration: 10,
       source: "reponse_prospect",
       actionData: { lien: `/outreach?onglet=reponses&conversation=${conv.id}` },
+      // Accueil v2 : une réponse de prospect est urgente, placée en tête de journée.
+      ...(deps.urgentPour?.(userId) ? { urgent: true } : {}),
     });
     // Deux réponses simultanées : la seconde perd le compare-and-set et retire sa tâche.
     if (!(await deps.attacherTache(conv.id, ancien, tache.id))) await deps.supprimerTache(tache.id);
@@ -581,6 +586,7 @@ export function depsDepuisStorage(s: IStorage): DepsIngestion {
     updateOutreachMessage: (id, p) => s.updateOutreachMessage(id, p),
     getTask: (id) => s.getTask(id),
     createTask: (t) => s.createTask(t),
+    urgentPour: (u) => accueilV2ActifPour(u),
     rattacher: (u, b) => rattacheurDuPassage(u)(b),
     completeTask: (id) => s.completeTask(id),
     markFeedbackReplied: (u, l) => s.markFeedbackReplied(u, l),

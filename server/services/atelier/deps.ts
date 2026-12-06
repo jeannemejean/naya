@@ -155,7 +155,14 @@ export async function passageAtelierMatin(userId: string): Promise<void> {
     console.log(`[atelier] bascule user=${userId} : ${b.convertis.length} post(s), ${b.archivees.length} étape(s) archivée(s), ${b.creees} tâche(s) d'atelier`);
   }
   const langue = (await langueDuCompte(userId)) === "en" ? "en" : "fr";
-  await rappelVeille(depsQuotidien, userId, maintenant, langue);
+  // Accueil v2 : sous interrupteur, les tâches urgentes du matin remplacent le rappel de la veille.
+  const { rappelOuUrgences, passerUrgences } = await import("../accueil/urgences");
+  const { depsUrgences } = await import("../accueil/urgences-deps");
+  await rappelOuUrgences(userId, maintenant, {
+    actif: depsUrgences.actif,
+    rappel: () => rappelVeille(depsQuotidien, userId, maintenant, langue),
+    urgences: () => passerUrgences(userId, maintenant, depsUrgences),
+  });
 }
 
 /** Pré-rédaction des ateliers d'aujourd'hui et du prochain jour travaillé (appels IA). */
