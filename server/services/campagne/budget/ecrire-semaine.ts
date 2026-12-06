@@ -27,7 +27,12 @@ export interface DepsSemaine {
   /** `ids` aligné sur `plan` : null pour une pièce qui n'a pas pu être placée (plus de jour libre). */
   placer(userId: string, campaign: CampagneSemaine, plan: PieceAPlacer[], lundi: string, apartirDe: string): Promise<{ ids: (number | null)[] }>;
   marquerMaterialisees(campaignId: number, index: number[], lundi: string): Promise<void>;
+  /** Atelier v2 : les essais en cours qui occupent la semaine `lundi` ; `dejaPlace` si leur post existe. */
+  essaisDeLaSemaine(userId: string, projectId: number, lundi: string): Promise<EssaiSemaine[]>;
+  /** Crée le post « à rédiger » de l'essai au premier jour libre ≥ `apartirDe` ; null si aucun jour. */
+  placerEssai(userId: string, projectId: number, essai: EssaiSemaine, lundi: string, apartirDe: string): Promise<number | null>;
 }
+export type EssaiSemaine = { id: number; titre: string; consigne: string; format: string; reseau: string; pilier: string | null; dejaPlace: boolean };
 
 const JOUR = 86400000;
 const plus = (j: string, n: number) => new Date(Date.parse(j + "T00:00:00Z") + n * JOUR).toISOString().slice(0, 10);
@@ -47,9 +52,10 @@ export function campagnesDeLaSemaine<C extends { startDate: string; endDate: str
 export function placesRestantes(
   budget: Budget, campagnes: { startDate: string; endDate: string | null }[],
   posts: { scheduledFor: Date | string | null; sourceId?: number | null; platform?: string | null }[], lundi: string,
+  essaiEnCours = false,
 ): number {
   const enLancement = campagnesDeLaSemaine(campagnes, lundi).some((c) => [1, 2].includes(semaineDeCampagne(c.startDate, lundi)));
-  return Math.max(0, plafondDeLaSemaine(budget, { enLancement, essaiEnCours: false }) - sourcesDeLaSemaine(posts, lundi));
+  return Math.max(0, plafondDeLaSemaine(budget, { enLancement, essaiEnCours }) - sourcesDeLaSemaine(posts, lundi));
 }
 
 /** La semaine en cours (à partir de demain), et la suivante à partir du jeudi. */
@@ -85,8 +91,15 @@ async function ecrireSemaineSeule(
   const apartirDe = plus(aujourdhui, 1);
   for (const projet of await deps.projetsAvecBudget(userId)) {
     const campagnes = campagnesDeLaSemaine(await deps.campagnesActives(userId, projet.id), lundi);
+    const essais = await deps.essaisDeLaSemaine(userId, projet.id, lundi);
+    if (campagnes.length === 0 && essais.length === 0) continue;
+    // Un essai en cours porte la semaine à son maximum et prend la première place (priorité « essai »).
+    let places = placesRestantes(projet.budget, campagnes, await deps.postsDeLaSemaine(userId, projet.id, lundi), lundi, essais.length > 0);
+    for (const e of essais) {
+      if (e.dejaPlace || places <= 0) continue;
+      if ((await deps.placerEssai(userId, projet.id, e, lundi, apartirDe)) != null) { places--; bilan.sources++; }
+    }
     if (campagnes.length === 0) continue;
-    const places = placesRestantes(projet.budget, campagnes, await deps.postsDeLaSemaine(userId, projet.id, lundi), lundi);
     const prioritaires = new Set((await deps.objectifPrioritaire(userId, projet.id)).campaignIds);
 
     const candidates: PieceCandidate[] = [];

@@ -1,6 +1,6 @@
 // Branchement réel de l'écriture hebdomadaire (spec 2026-12-04). La logique est dans ecrire-semaine.ts.
-import { and, eq, gte, isNotNull, lt } from "drizzle-orm";
-import { campaigns, content, plansObjectif, projectGoals, projects } from "@shared/schema";
+import { and, eq, gte, inArray, isNotNull, isNull, lt } from "drizzle-orm";
+import { campaigns, content, essais, plansObjectif, projectGoals, projects } from "@shared/schema";
 import { db } from "../../../db";
 import { storage } from "../../../storage";
 import { placerPostsCampagne } from "../placement";
@@ -48,6 +48,33 @@ export const depsSemaine: DepsSemaine = {
       debut: new Date(lundi + "T00:00:00"), apartirDe, plafondParSemaine: null,
     });
     return { ids: r.idsParIndex };
+  },
+  // Atelier v2 : les essais en cours de la semaine, et s'ils ont déjà leur post ce lundi-là.
+  essaisDeLaSemaine: async (userId, projectId, lundi) => {
+    const [{ essaiActifSemaine }, lignes] = await Promise.all([
+      import("../../essais/pur"),
+      db.select().from(essais).where(and(eq(essais.userId, userId), eq(essais.projectId, projectId), eq(essais.statut, "en_cours"))),
+    ]);
+    const actifs = lignes.filter((e) => essaiActifSemaine({ statut: e.statut, lundiDebut: e.lundiDebut ? String(e.lundiDebut) : null, semaines: e.semaines }, lundi));
+    if (actifs.length === 0) return [];
+    const places = await db.select({ essaiId: content.essaiId }).from(content)
+      .where(and(eq(content.userId, userId), inArray(content.essaiId, actifs.map((e) => e.id)),
+        gte(content.scheduledFor, instant(lundi, -1)), lt(content.scheduledFor, instant(lundi, 8)), isNull(content.supprimeLe)));
+    const deja = new Set(places.map((p) => p.essaiId));
+    return actifs.map((e) => ({ id: e.id, titre: e.titre, consigne: e.consigne, format: e.format, reseau: e.reseau, pilier: e.pilier, dejaPlace: deja.has(e.id) }));
+  },
+  // Le post de l'essai : même placement qu'une pièce de campagne (jour libre, heure du réseau, tâches
+  // de tournage pour une vidéo), sans campagne ni déclinaison ; son texte est la consigne, rédigée par Naya.
+  placerEssai: async (userId, projectId, essai, lundi, apartirDe) => {
+    const FORMATS: Record<string, string> = { carrousel: "Carousel", reel: "Reel", image: "Image", texte: "Text" };
+    const r = await placerPostsCampagne(storage as any, {
+      userId, campaign: { id: 0, projectId, contentPlan: [{
+        phase: 1, week: "Week 1", platform: essai.reseau, format: FORMATS[essai.format] ?? essai.format,
+        angle: essai.titre, pillar: essai.pilier ?? "", goal: "", copyDirections: essai.consigne, essaiId: essai.id,
+      }] } as any,
+      debut: new Date(lundi + "T00:00:00"), apartirDe, plafondParSemaine: null,
+    });
+    return r.idsParIndex[0] ?? null;
   },
   marquerMaterialisees: async (campaignId, index, lundi) => {
     if (index.length === 0) return;
