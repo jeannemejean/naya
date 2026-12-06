@@ -11,7 +11,7 @@ import { extraireTendance } from "@shared/profils-veille";
 import { extraireReglesAppliquees } from "../regles/pur";
 
 export interface PostARediger {
-  id: number; projectId?: number | null; campaignId?: number | null; tendanceProjetId?: number | null;
+  id: number; projectId?: number | null; campaignId?: number | null; tendanceProjetId?: number | null; essaiId?: number | null;
   title?: string | null; body?: string | null; consigne?: string | null;
   platform?: string | null; postFormat?: string | null; contentType?: string | null;
   pillar?: string | null; goal?: string | null;

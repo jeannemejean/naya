@@ -15,5 +15,12 @@ export function assainirPatchPreferences(corps: unknown): Record<string, unknown
   }
   // Choix de l'accueil (cartes de chiffres, plateforme favorite) : valide ou null (retour aux défauts).
   if ("accueil" in patch && patch.accueil !== null && !choixAccueilValide(patch.accueil)) delete patch.accueil;
+  // Atelier v2 : constats « Pas maintenant » (clé → date ISO de fin de masquage).
+  if ("constatsMasques" in patch && patch.constatsMasques !== null && !constatsMasquesValides(patch.constatsMasques)) delete patch.constatsMasques;
   return patch;
+}
+
+function constatsMasquesValides(v: unknown): v is Record<string, string> {
+  return !!v && typeof v === "object" && !Array.isArray(v)
+    && Object.entries(v as Record<string, unknown>).every(([k, d]) => k.length <= 120 && typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d));
 }

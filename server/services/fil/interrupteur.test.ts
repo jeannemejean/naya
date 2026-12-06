@@ -26,7 +26,7 @@ vi.mock("../../db", () => ({
   },
 }));
 
-import { accueilV2ActifPour, budgetProductionActifPour, filActifPour, mailsActifsPour, miseEnRoute, planReboursActifPour, reglesContenuActivesPour } from "./interrupteur";
+import { accueilV2ActifPour, atelierV2ActifPour, budgetProductionActifPour, filActifPour, mailsActifsPour, miseEnRoute, planReboursActifPour, reglesContenuActivesPour } from "./interrupteur";
 
 describe("filActifPour", () => {
   it("reconnaît les ids de la liste, espaces tolérés", () => {
@@ -95,5 +95,13 @@ describe("accueilV2ActifPour", () => {
     expect(accueilV2ActifPour("u", { FIL_CONDUCTEUR_USERS: "u", ACCUEIL_V2_USERS: "u" } as NodeJS.ProcessEnv)).toBe(true);
     expect(accueilV2ActifPour("u", { ACCUEIL_V2_USERS: "u" } as NodeJS.ProcessEnv)).toBe(false);
     expect(accueilV2ActifPour("u", { FIL_CONDUCTEUR_USERS: "u" } as NodeJS.ProcessEnv)).toBe(false);
+  });
+});
+
+describe("atelierV2ActifPour", () => {
+  it("exige le fil et ATELIER_V2_USERS", () => {
+    expect(atelierV2ActifPour("u", { FIL_CONDUCTEUR_USERS: "u", ATELIER_V2_USERS: " u " } as NodeJS.ProcessEnv)).toBe(true);
+    expect(atelierV2ActifPour("u", { ATELIER_V2_USERS: "u" } as NodeJS.ProcessEnv)).toBe(false);
+    expect(atelierV2ActifPour("v", { FIL_CONDUCTEUR_USERS: "v", ATELIER_V2_USERS: "u" } as NodeJS.ProcessEnv)).toBe(false);
   });
 });
