@@ -135,4 +135,11 @@ describe("routes de la communauté", () => {
     await req("POST", "/api/communaute/messages/9/reclasser", { categorie: "a_toi" });
     expect(deps.remettreAToi).toHaveBeenCalledWith(9);
   });
+  it("via Metricool : commentaires et messages affichés comme lisibles, sans permission Instagram", async () => {
+    (deps as any).viaMetricool = vi.fn(() => true);
+    deps.comptes.mockResolvedValueOnce([{ id: 7, nom: "jeanne.mejean", projectId: null, permissions: [] }]);
+    const r: any = await (await req("GET", "/api/communaute/messages")).json();
+    expect(r.comptes[0].permissions).toEqual({ commentaires: true, messages: true });
+    delete (deps as any).viaMetricool;
+  });
 });

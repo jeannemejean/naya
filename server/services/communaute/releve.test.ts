@@ -202,4 +202,20 @@ describe("releverCompte", () => {
     await releverCompte(w.deps, compte);
     expect(w.base[0]).toMatchObject({ statut: "a_toi", important: true });
   });
+  it("source Metricool : lit sans permission Instagram ; spam mis de côté sans masquer", async () => {
+    const w = monde({ commentaires: [com("c1", "promo crypto")], tri: () => ({ categorie: "spam", motif: "spam", reponse: "" }), reglage: { premierReleveLe: new Date("2026-12-01T00:00:00Z") } });
+    const source = { ...w.deps.ig, capacites: { commentaires: true, messages: false, masquer: false } };
+    w.deps.sourcePour = vi.fn(async () => source);
+    await releverCompte(w.deps, { ...compte, permissions: [] });
+    expect(w.deps.ig.masquerCommentaire).not.toHaveBeenCalled();
+    expect(w.base[0]).toMatchObject({ categorie: "spam", statut: "rien" });
+  });
+  it("source Metricool : messages privés lus sans INSTAGRAM_MESSAGES_SCOPE", async () => {
+    const w = monde({ reglage: { premierReleveLe: new Date("2026-12-01T00:00:00Z") }, tri: () => ({ categorie: "a_toi", motif: "question" }) });
+    (w.deps.ig.conversationsDepuis as any).mockResolvedValue([{ id: "conv9", misAJour: iso(0) }]);
+    (w.deps.ig.messagesDe as any).mockResolvedValue([{ id: "z1", texte: "tu fais des audits ?", recuLe: iso(10 * 60_000), auteurId: "u7", auteurHandle: "max", auteurNom: null }]);
+    w.deps.sourcePour = vi.fn(async () => ({ ...w.deps.ig, capacites: { commentaires: true, messages: true, masquer: false } }));
+    await releverCompte(w.deps, { ...compte, permissions: [] });
+    expect(w.base.find((m) => m.externalId === "z1")).toMatchObject({ type: "message_prive", statut: "a_toi" });
+  });
 });

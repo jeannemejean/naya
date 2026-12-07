@@ -135,3 +135,8 @@ export const depsReleve: DepsReleve = {
   },
   now: () => new Date(),
 };
+
+/** Dépendances du relevé d'une utilisatrice : sous COMMUNAUTE_METRICOOL_USERS, lecture par Metricool. */
+export function depsRelevePour(sources: import("./source").SourcesMetricool | null): DepsReleve {
+  return sources ? { ...depsReleve, sourcePour: (c) => sources.lecteurPour(c) } : depsReleve;
+}

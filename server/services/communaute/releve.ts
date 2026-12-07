@@ -56,8 +56,13 @@ export interface DepsReleve {
   reponsesAutoDuJour(compteId: number, jour: string): Promise<number>;
   /** id du média Instagram publié → id du contenu Naya. */
   postsNaya(userId: string): Promise<Map<string, number>>;
+  /** Source de lecture propre au compte (Metricool) ; null ou absent : lecture Instagram directe. */
+  sourcePour?(compte: CompteCommunaute): Promise<SourceReleve | null>;
   now(): Date;
 }
+
+/** Une source qui lit à la place de l'API Instagram directe, avec ce qu'elle sait faire. */
+export type SourceReleve = DepsReleve["ig"] & { capacites: { commentaires: boolean; messages: boolean; masquer: boolean } };
 
 class Report extends Error {}
 
@@ -69,8 +74,11 @@ type Lu = {
 };
 
 export async function releverCompte(deps: DepsReleve, compte: CompteCommunaute): Promise<{ nouveaux: number; reportes: boolean }> {
-  const commentairesOk = compte.permissions.includes(PERM_COMMENTAIRES);
-  const messagesOk = messagesPriveesActifs() && compte.permissions.includes(PERM_MESSAGES);
+  const source = deps.sourcePour ? await deps.sourcePour(compte) : null;
+  const ig = source ?? deps.ig;
+  const commentairesOk = source ? source.capacites.commentaires : compte.permissions.includes(PERM_COMMENTAIRES);
+  const messagesOk = source ? source.capacites.messages : messagesPriveesActifs() && compte.permissions.includes(PERM_MESSAGES);
+  const peutMasquer = source ? source.capacites.masquer : true;
   if (!commentairesOk && !messagesOk) return { nouveaux: 0, reportes: false };
 
   const maintenant = deps.now();
@@ -87,16 +95,16 @@ export async function releverCompte(deps: DepsReleve, compte: CompteCommunaute):
   // Réponses propres aux commentaires (« parentId@date ») et fils privés lus : pour « déjà répondu ».
   const repondus = new Set<string>();
   const conversations = new Map<string, MessagePriveIg[]>();
-  const surveiller = () => { if (deps.ig.usageRecent() >= USAGE_MAX) throw new Report("usage"); };
-  deps.ig.remettreUsage();
+  const surveiller = () => { if (ig.usageRecent() >= USAGE_MAX) throw new Report("usage"); };
+  ig.remettreUsage();
   try {
     if (commentairesOk) {
       const depuis = depuisDe(reglage.curseurCommentaires);
       const posts = await deps.postsNaya(compte.userId);
-      const medias = await deps.ig.mediasRecents(compte.accountId, new Date(maintenant.getTime() - JOURS_MEDIAS * J), compte.accessToken);
+      const medias = await ig.mediasRecents(compte.accountId, new Date(maintenant.getTime() - JOURS_MEDIAS * J), compte.accessToken);
       surveiller();
       for (const media of medias) {
-        const commentaires = await deps.ig.commentairesDe(media.id, compte.accessToken);
+        const commentaires = await ig.commentairesDe(media.id, compte.accessToken);
         surveiller();
         const parId = new Map(commentaires.map((c) => [c.id, c]));
         for (const c of commentaires) {
@@ -121,10 +129,10 @@ export async function releverCompte(deps: DepsReleve, compte: CompteCommunaute):
     }
     if (messagesOk) {
       const depuis = depuisDe(reglage.curseurMessages);
-      const convs = await deps.ig.conversationsDepuis(depuis, compte.accessToken);
+      const convs = await ig.conversationsDepuis(depuis, compte.accessToken);
       surveiller();
       for (const conv of convs) {
-        const messages = (await deps.ig.messagesDe(conv.id, compte.accessToken)).sort((a, b) => a.recuLe.localeCompare(b.recuLe));
+        const messages = (await ig.messagesDe(conv.id, compte.accessToken)).sort((a, b) => a.recuLe.localeCompare(b.recuLe));
         surveiller();
         messages.forEach((m, i) => {
           if (new Date(m.recuLe) < depuis) return;
@@ -218,11 +226,14 @@ export async function releverCompte(deps: DepsReleve, compte: CompteCommunaute):
       const ancienPremier = premierReleve && maintenant.getTime() - m.recuLe.getTime() > JOURS_PREMIER_RELEVE * J;
 
       if (borne.categorie === "spam") {
-        if (m.type === "message_prive") {
+        if (!peutMasquer) {
+          // Source sans masquage (Metricool) : le spam est seulement mis de côté (visible dans « Tout »).
+          await deps.majMessage(m.id, { ...base, statut: "rien" });
+        } else if (m.type === "message_prive") {
           await deps.majMessage(m.id, { ...base, statut: "masque" });
         } else {
           try {
-            await ecritureIg(() => deps.ig.masquerCommentaire(m.externalId, true, compte.accessToken), undefined);
+            await ecritureIg(() => ig.masquerCommentaire(m.externalId, true, compte.accessToken), undefined);
             await deps.majMessage(m.id, { ...base, statut: "masque" });
           } catch (e) {
             console.log(`[communaute] masquage impossible (${m.externalId}) : ${(e as Error).message}`);

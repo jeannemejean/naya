@@ -48,3 +48,9 @@ export const depsEnvoi: DepsEnvoi = {
   )),
   now: () => new Date(),
 };
+
+/** Dépendances d'envoi d'une utilisatrice : sous COMMUNAUTE_METRICOOL_USERS, écriture par Metricool. */
+export async function depsEnvoiPour(userId: string, sources?: import("./source").SourcesMetricool | null): Promise<DepsEnvoi> {
+  const s = sources !== undefined ? sources : (await import("./source")).sourcesDuTour(userId);
+  return s ? { ...depsEnvoi, ecrivainPour: (_u, c) => s.ecrivainPour(c) } : depsEnvoi;
+}
