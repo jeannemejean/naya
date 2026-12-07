@@ -62,9 +62,11 @@ export function journeeV2(
 
 const NOMBRES = ["Zéro", "Une", "Deux", "Trois", "Quatre", "Cinq"];
 
-export function resumeJournee(elements: ElementJournee[], date: string): string {
+export function resumeJournee(elements: ElementJournee[], date: string, etat: "chargement" | "erreur" | "pret" = "pret"): string {
   const jour = new Date(`${date}T12:00:00Z`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
   const titre = jour.charAt(0).toUpperCase() + jour.slice(1);
+  // Tant que la journée n'est pas lue, on ne dit pas « rien de prévu » (faux le temps du chargement).
+  if (etat !== "pret") return titre;
   const aFaire = elements.filter((e) => (e.genre === "tache" || e.genre === "ligne") && !e.fait);
   if (aFaire.length === 0) return `${titre} : rien de prévu.`;
   const minutes = aFaire.reduce((s, e) => s + (e.duree ?? 0), 0);

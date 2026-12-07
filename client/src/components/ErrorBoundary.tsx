@@ -1,5 +1,6 @@
 import { Component, createElement as h, type ReactNode, type CSSProperties } from "react";
 import { oublierMarqueStockee } from "@/lib/marque-active-stockee";
+import { estErreurDeChargement, rechargerUneFois } from "@/lib/rechargement";
 
 // Écran affiché quand une erreur non gérée remonte (crash de rendu, ou erreur de query
 // propagée). Jamais de page blanche / crash brut. Écrit en createElement (pas de JSX)
@@ -35,6 +36,8 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
 
   componentDidCatch(error: unknown, info: unknown) {
     console.error("[ErrorBoundary] Uncaught error:", error, info);
+    // Page de l'ancienne version introuvable après une mise en ligne : on recharge, une fois.
+    if (estErreurDeChargement(error)) rechargerUneFois(window.sessionStorage, Date.now(), () => window.location.reload());
   }
 
   handleRetry = () => {

@@ -8,8 +8,8 @@ import type { TacheJour } from "../useActionsTaches";
 import type { ElementJournee } from "./journee";
 import { cn } from "@/lib/utils";
 
-export function JourneeV2({ elements, enAttente, onCocher, onOuvrir, estOuvrable, onLigne }: {
-  elements: ElementJournee[]; enAttente: number;
+export function JourneeV2({ elements, etat = "pret", enAttente, onCocher, onOuvrir, estOuvrable, onLigne }: {
+  elements: ElementJournee[]; etat?: "chargement" | "erreur" | "pret"; enAttente: number;
   onCocher: (t: TacheJour) => void; onOuvrir: (t: TacheJour) => void; estOuvrable: (t: TacheJour) => boolean;
   onLigne: (l: LigneNaya) => void;
 }) {
@@ -23,7 +23,13 @@ export function JourneeV2({ elements, enAttente, onCocher, onOuvrir, estOuvrable
   };
   return (
     <section aria-label={t("accueilV2.journee")} className="overflow-hidden rounded-2xl border border-border bg-card px-4 sm:px-5">
-      {elements.length === 0 && <p className="py-6 text-[15px] text-muted-foreground">{t("accueilV2.rien")}</p>}
+      {etat === "chargement" && elements.length === 0 && (
+        <div aria-busy="true" aria-label={t("accueilV2.chargement")} className="space-y-4 py-5">
+          {[0, 1, 2, 3].map((i) => <div key={i} className="h-6 animate-pulse rounded-full bg-muted motion-reduce:animate-none" />)}
+        </div>
+      )}
+      {etat === "erreur" && elements.length === 0 && <p className="py-6 text-[15px] text-muted-foreground">{t("accueil.fil.erreur")}</p>}
+      {etat === "pret" && elements.length === 0 && <p className="py-6 text-[15px] text-muted-foreground">{t("accueilV2.rien")}</p>}
       <ul>
         {elements.map((e) => (
           <li key={e.cle}

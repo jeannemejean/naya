@@ -3092,6 +3092,8 @@ const en = {
  veille: {
   titre: "Market watch",
   description: "What your customers say, what your competitors do, where you show up on Google and in AI answers. Naya checks it every week and uses it in your content and messages.",
+  projets: "Projects",
+  aucunProjet: "Create a project to set up its market watch.",
   choisirProjet: "Pick a project in the sidebar: market watch is set up project by project.",
   proposition: {
    bouton: "Let Naya suggest my list",
@@ -3767,6 +3769,7 @@ const en = {
  accueilV2: {
   journee: "Your day",
   rien: "Nothing planned today.",
+  chargement: "Loading your day…",
   urgent: "Urgent",
   cle: "key",
   auto: "auto",
@@ -4321,8 +4324,8 @@ const en = {
 
  espaces: {
   aujourdhui: { nom: "Today", onglets: { aujourdhui: "Today", semaine: "Week", viePerso: "Personal life" } },
-  projets: { nom: "Projects", onglets: { projets: "Projects", strategie: "Strategy", fondations: "Foundations", prospection: "Prospecting", appelsOffres: "Tenders" } },
-  creer: { nom: "Create", onglets: { atelier: "Studio", calendrier: "Calendar", campagnes: "Campaigns", communaute: "Community" } },
+  projets: { nom: "Projects", onglets: { projets: "Projects", strategie: "Strategy", fondations: "Foundations", appelsOffres: "Tenders" } },
+  creer: { nom: "Create", onglets: { atelier: "Studio", calendrier: "Calendar", campagnes: "Campaigns", prospection: "Prospecting", communaute: "Community" } },
   veille: { nom: "Watch", onglets: { tendances: "Trends", lecture: "Reading", savoir: "Knowledge", profils: "Watch profiles" } },
   chiffres: { nom: "Numbers", onglets: { chiffres: "Numbers", mesure: "Measurement" } },
  },
