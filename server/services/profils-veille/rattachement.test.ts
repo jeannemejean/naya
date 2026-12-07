@@ -52,4 +52,23 @@ describe("rattacherProjet", () => {
     expect(await rattacherProjet(d, projet)).toBe("erreur");
     expect(d.enregistrer).not.toHaveBeenCalled();
   });
+  it("comptes suggérés par Naya ajoutés après ceux de la recherche, sans doublon, au plus 15", async () => {
+    const d = deps({
+      catalogue: vi.fn(async () => []),
+      proposer: vi.fn(async () => ({ nom: "Céramistes", description: "d", criteres: { typesBusiness: [], cibles: [], motsCles: [] }, requetes: ["céramiste"], comptesInstagram: ["@Argile_Co", "studio.terre", "https://www.instagram.com/poterie.lyon/", "pas un compte !", ...Array.from({ length: 20 }, (_, i) => `compte${i}`)] })),
+    });
+    await rattacherProjet(d, projet);
+    const comptes = (d.creerProposition as any).mock.calls[0][1].map((c: any) => c.compte);
+    expect(comptes.slice(0, 4)).toEqual(["terre.atelier", "argile_co", "studio.terre", "poterie.lyon"]);
+    expect(comptes).toHaveLength(15);
+  });
+  it("recherche en panne (clé refusée) : les comptes suggérés par Naya suffisent", async () => {
+    const d = deps({
+      catalogue: vi.fn(async () => []),
+      chercher: vi.fn(async () => []),
+      proposer: vi.fn(async () => ({ nom: "C", description: "d", criteres: { typesBusiness: [], cibles: [], motsCles: [] }, requetes: ["x"], comptesInstagram: ["studio.terre"] })),
+    });
+    await rattacherProjet(d, projet);
+    expect((d.creerProposition as any).mock.calls[0][1]).toEqual([{ plateforme: "instagram", compte: "studio.terre", url: "https://www.instagram.com/studio.terre/" }]);
+  });
 });

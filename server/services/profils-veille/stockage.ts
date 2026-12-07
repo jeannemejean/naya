@@ -1,4 +1,5 @@
 // Requêtes Drizzle du module profils de veille. Toute la base du module passe par ici.
+import { projetAssezDecrit } from "./contexte";
 import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "../../db";
 import { profilComptes, profilPassages, profilPosts, profilAnalyses, profilTendances, profilsVeille, profilRattachements, profilEtiquettes, tendancesProjet, projects, brandDna, fondations, type InsertProfilPost, type InsertProfilTendance, type InsertTendanceProjet } from "@shared/schema";
@@ -115,17 +116,19 @@ export const stockageProfils = {
    * (jamais tentés d'abord), pour qu'un projet qui échoue ne bloque pas les autres.
    */
   async projetsARattacher(userIds: string[]) {
-    const out: Array<{ userId: string; projectId: number; nom: string; dna: any; fond: any; exclus: number[]; rattachementId: number | null }> = [];
+    const out: Array<{ userId: string; projectId: number; nom: string; description: string | null; dna: any; fond: any; exclus: number[]; rattachementId: number | null }> = [];
     for (const userId of userIds) {
-      const projets = await db.select().from(projects).where(and(eq(projects.userId, userId), eq(projects.projectStatus, "active")));
+      // Actifs et en incubation (une marque qui publie déjà, comme Encore Merci, profite de la veille).
+      const projets = await db.select().from(projects).where(and(eq(projects.userId, userId), inArray(projects.projectStatus, ["active", "incubating"])));
       for (const pr of projets) {
         const [dna] = await db.select().from(brandDna).where(and(eq(brandDna.userId, userId), eq(brandDna.projectId, pr.id))).limit(1);
-        if (!dna) continue;
-        const [r] = await db.select().from(profilRattachements).where(eq(profilRattachements.projectId, pr.id)).limit(1);
-        const aRefaire = !r || r.statut === "refuse" || (r.statut === "propose" && !!dna.updatedAt && !!r.updatedAt && dna.updatedAt > r.updatedAt);
-        if (!aRefaire) continue;
         const [fond] = await db.select().from(fondations).where(and(eq(fondations.userId, userId), eq(fondations.projectId, pr.id))).limit(1);
-        out.push({ userId, projectId: pr.id, nom: pr.name, dna, fond, exclus: (r?.exclus as number[]) ?? [], rattachementId: r?.id ?? null });
+        // Sans Brand DNA, la description du projet ou ses Fondations suffisent (Agence JMD).
+        if (!projetAssezDecrit({ nom: pr.name, description: pr.description }, dna, fond)) continue;
+        const [r] = await db.select().from(profilRattachements).where(eq(profilRattachements.projectId, pr.id)).limit(1);
+        const aRefaire = !r || r.statut === "refuse" || (r.statut === "propose" && !!dna?.updatedAt && !!r.updatedAt && dna.updatedAt > r.updatedAt);
+        if (!aRefaire) continue;
+        out.push({ userId, projectId: pr.id, nom: pr.name, description: pr.description ?? null, dna: dna ?? null, fond: fond ?? null, exclus: (r?.exclus as number[]) ?? [], rattachementId: r?.id ?? null });
       }
     }
     return out;
@@ -253,10 +256,12 @@ export const stockageProfils = {
     for (const p of profils) {
       const [comptes, rattachements, passages] = await Promise.all([
         db.select().from(profilComptes).where(eq(profilComptes.profilId, p.id)).orderBy(profilComptes.plateforme, profilComptes.id),
-        db.select({ id: profilRattachements.id, statut: profilRattachements.statut }).from(profilRattachements).where(eq(profilRattachements.profilId, p.id)),
+        db.select({ id: profilRattachements.id, statut: profilRattachements.statut, projectId: profilRattachements.projectId, nom: projects.name })
+          .from(profilRattachements).leftJoin(projects, eq(projects.id, profilRattachements.projectId)).where(eq(profilRattachements.profilId, p.id)),
         db.select().from(profilPassages).where(eq(profilPassages.profilId, p.id)).orderBy(desc(profilPassages.createdAt)).limit(6),
       ]);
-      out.push({ ...p, comptes, nbProjets: rattachements.filter((r) => r.statut === "propose" || r.statut === "confirme").length, nbEnAttente: rattachements.filter((r) => r.statut === "en_attente").length, depenseMois: await this.depenseDuMois(p.id, mois), passages });
+      out.push({ ...p, comptes, nbProjets: rattachements.filter((r) => r.statut === "propose" || r.statut === "confirme").length, nbEnAttente: rattachements.filter((r) => r.statut === "en_attente").length,
+        marques: rattachements.filter((r) => r.statut !== "refuse").map((r) => ({ projectId: r.projectId, nom: r.nom ?? "", statut: r.statut })), depenseMois: await this.depenseDuMois(p.id, mois), passages });
     }
     return out;
   },
