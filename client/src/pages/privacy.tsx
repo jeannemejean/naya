@@ -1,6 +1,8 @@
 import { Link } from "wouter";
+import { useTitrePage } from "@/hooks/useTitrePage";
 
 export default function Privacy() {
+  useTitrePage("Confidentialité — Naya");
   return (
     <div className="min-h-screen naya-paper text-naya-olive">
       {/* Header */}

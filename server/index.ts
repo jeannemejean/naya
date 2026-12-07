@@ -2,6 +2,7 @@ import express, { type Request, Response, NextFunction } from "express";
 import { cheminJournal, corpsJournalisable, estPagePrivee } from "./journal-requetes";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
+import { entetesSecurite, apiIntrouvable } from "./securite-http";
 import { seedUserPersonaArchetypes } from "./services/persona-intelligence";
 import { scheduleAutoPlanner, scheduleEndOfDayRollover } from "./services/auto-planner";
 import { scheduleTokenRefresh } from "./services/social-token-refresh";
@@ -33,6 +34,7 @@ process.on('uncaughtException', (err) => {
 });
 
 const app = express();
+app.use(entetesSecurite(process.env.NODE_ENV === "production"));
 // Stripe exige le corps BRUT pour vérifier la signature du webhook — monté avant express.json().
 app.use("/api/stripe/webhook", express.raw({ type: "application/json" }));
 // Webhook Unipile : JSON quel que soit le Content-Type, jusqu'à 2 Mo (emails volumineux).
@@ -198,6 +200,9 @@ function scheduleReadingRoom() {
   } else {
     demarrerTachesDeFond();
   }
+
+  // Après toutes les routes : une adresse d'API inconnue répond 404 (et non la page de l'app).
+  app.use("/api", apiIntrouvable);
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
