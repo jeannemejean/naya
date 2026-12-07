@@ -19,7 +19,7 @@ export function PanneauLigne({ ligne, onFermer }: { ligne: LigneNaya | null; onF
   return (
     <Sheet open={!!ligne} onOpenChange={(o) => { if (!o) fermer(); }}>
       <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
-        <SheetHeader><SheetTitle className="font-accueil">{ligne?.titre ?? t("accueilV2.naya")}</SheetTitle></SheetHeader>
+        <SheetHeader><SheetTitle className="font-intertitre text-[22px]">{ligne?.titre ?? t("accueilV2.naya")}</SheetTitle></SheetHeader>
         <div className="mt-4 space-y-4">
           {a?.kind === "proposition" && a.outil === "alleger_journee" && <BlocMatinFil seulement={["allegement"]} />}
           {a?.kind === "proposition" && REGLES.includes(a.outil) && <CeQueNayaARetenu projetParDefaut={null} />}

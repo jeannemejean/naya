@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 
 const STATUS_CFG: Record<string, { icon: React.ReactNode; label: string; dot: string; row: string; text: string }> = {
  locked: { icon: <Lock className="h-3 w-3" />, label: "Bloqué", dot: "bg-border text-muted-foreground", row: "opacity-50", text: "text-muted-foreground" },
- unlocked: { icon: <Unlock className="h-3 w-3" />, label: "Débloqué", dot: "bg-[rgba(125,143,168,0.20)] text-[#354963] ", row: "", text: "text-foreground" },
+ unlocked: { icon: <Unlock className="h-3 w-3" />, label: "Débloqué", dot: "bg-[rgba(125,143,168,0.20)] text-[#2D4683] ", row: "", text: "text-foreground" },
  active: { icon: <Zap className="h-3 w-3" />, label: "Actif", dot: "bg-primary/10 text-primary", row: "", text: "text-foreground font-medium" },
  completed: { icon: <Check className="h-3 w-3" />, label: "Complété", dot: "bg-naya-olive-10 text-naya-olive ", row: "opacity-70", text: "text-muted-foreground line-through" },
  skipped: { icon: <ChevronRight className="h-3 w-3" />, label: "Ignoré", dot: "bg-muted text-muted-foreground", row: "opacity-40", text: "text-muted-foreground" },

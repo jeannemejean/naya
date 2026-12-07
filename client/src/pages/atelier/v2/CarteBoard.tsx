@@ -26,7 +26,7 @@ export function CarteBoard({ carte, colonne, actif, occupe = false, onOuvrir, on
         className="block w-full rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)]">
         <p className="text-[11px] text-muted-foreground">
           {format} · {nomReseau(p.platform)} · {jourCourt(p.scheduledFor, i18n.language, colonne === "pret" || colonne === "publie")}
-          {p.essaiId != null && <span className="ml-1 rounded-full bg-[var(--v2-rose)] px-1.5 text-[10px] text-[#7A2E45]">{t("atelierV2.board.essai")}</span>}
+          {p.essaiId != null && <span className="ml-1 rounded-full bg-[var(--v2-rose)] px-1.5 text-[10px] text-[#6E2F3A]">{t("atelierV2.board.essai")}</span>}
         </p>
         <p className="mt-1 line-clamp-3 text-[14px] leading-snug text-foreground">{p.titre}</p>
         {carte.pastille && (

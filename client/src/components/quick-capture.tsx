@@ -16,12 +16,12 @@ import type { QuickCaptureEntry, MilestoneTrigger } from "@shared/schema";
 
 const CLASSIFIED_TYPE_CONFIG: Record<string, { icon: string; label: string; colorClass: string; noteKey?: string }> = {
   task:               { icon: "✓",  label: "Task",    colorClass: "bg-naya-olive-10 text-naya-olive border-naya-olive-18" },
-  idea:               { icon: "◆",  label: "Idea",    colorClass: "bg-[rgba(212,201,122,0.18)] text-[#6f6526] border-[rgba(212,201,122,0.35)]" },
+  idea:               { icon: "◆",  label: "Idea",    colorClass: "bg-[rgba(212,201,122,0.18)] text-[#2E4652] border-[rgba(212,201,122,0.35)]" },
   note:               { icon: "—",  label: "Note",    colorClass: "bg-naya-olive-06 text-naya-olive-70 border-naya-olive-10" },
-  reminder:           { icon: "○",  label: "Reminder",colorClass: "bg-[rgba(212,201,122,0.12)] text-[#6f6526] border-[rgba(212,201,122,0.25)]" },
+  reminder:           { icon: "○",  label: "Reminder",colorClass: "bg-[rgba(212,201,122,0.12)] text-[#2E4652] border-[rgba(212,201,122,0.25)]" },
   unknown:            { icon: "?",  label: "Unknown", colorClass: "bg-naya-olive-06 text-naya-olive-55 border-naya-olive-10" },
-  emotional_signal:   { icon: "♥",  label: "Heard",   colorClass: "bg-[rgba(158,126,135,0.18)] text-[#6e4b53] border-[rgba(158,126,135,0.35)]", noteKey: "nayaNotedEmotional" },
-  behavioral_insight: { icon: "◈",  label: "Noted",   colorClass: "bg-[rgba(125,143,168,0.18)] text-[#46556d] border-[rgba(125,143,168,0.35)]", noteKey: "nayaLoggedPattern" },
+  emotional_signal:   { icon: "♥",  label: "Heard",   colorClass: "bg-[rgba(158,126,135,0.18)] text-[#6E2F3A] border-[rgba(158,126,135,0.35)]", noteKey: "nayaNotedEmotional" },
+  behavioral_insight: { icon: "◈",  label: "Noted",   colorClass: "bg-[rgba(125,143,168,0.18)] text-[#2D4683] border-[rgba(125,143,168,0.35)]", noteKey: "nayaLoggedPattern" },
   milestone_trigger:  { icon: "⬡",  label: "Trigger", colorClass: "bg-naya-olive-10 text-naya-olive border-naya-olive-18", noteKey: "nayaCreatedRule" },
 };
 

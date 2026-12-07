@@ -120,7 +120,7 @@ export default function ValidationClientCard({ projectId }: { projectId: number 
             {enregistrer.isPending && <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />}{t("validationClient.enregistrer")}
           </Button>
         </div>
-        {!valides && <p className="text-[11px] text-[#5c3d45]">{t("validationClient.invalide", { max: RELECTEURS_MAX })}</p>}
+        {!valides && <p className="text-[11px] text-[#6E2F3A]">{t("validationClient.invalide", { max: RELECTEURS_MAX })}</p>}
         <p className="text-[11px] text-naya-olive-35">{t("validationClient.pasDeNotification")}</p>
       </div>
 

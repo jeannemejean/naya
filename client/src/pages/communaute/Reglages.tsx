@@ -47,7 +47,7 @@ export default function Reglages({ compte, onChange }: { compte: VueCompte; onCh
 
   return (
     <section aria-labelledby={`reglages-${compte.id}`} className="rounded-2xl border border-border bg-card p-4 space-y-3">
-      <h2 id={`reglages-${compte.id}`} className="font-accueil text-[17px] text-foreground">{arobase(compte.nom)}</h2>
+      <h2 id={`reglages-${compte.id}`} className="font-intertitre text-[20px] text-foreground">{arobase(compte.nom)}</h2>
       {(!compte.permissions.commentaires) && (
         <p className="text-[14px] text-foreground">
           {t("communaute.reglages.permissionManquante")}{" "}

@@ -5,94 +5,110 @@
 /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
    NAYA — Design System « cocon »
    Papier chaud, encre brune, une saison à la fois.
-   Typo : Lora 500 (accueil, 28 px et plus) · Nunito Sans 400 / 600 (partout ailleurs)
+   Typo : Petit Formal Script (logo, grands titres) · Cormorant italique (intertitres) · Questrial (partout ailleurs)
    Les polices sont chargées dans client/index.html (un seul chargement).
    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
 
-/* ── MODE CLAIR (défaut — pas de dark mode) ── */
+/* ── MODE CLAIR (défaut — pas de dark mode) ──
+   Palette « Dusk » (7 déc. 2026) : Dusk Blue #3957A3 (agir), Burnt Rose #833945 (prévenir),
+   Powder Blue #A4BCC8 (adoucir), Slate Grey #687390 (accompagner), nuit #1F2B4D (encadrer),
+   sur un crème rosé. Les saisons ne colorent plus l'interface : leurs variables posées en ligne
+   par JavaScript sont écrasées ici (!important bat un style en ligne non important). */
 :root {
-  /* ── Saison : valeurs par défaut = automne, écrasées en JavaScript ── */
-  --fond:    #F3EADB;
-  --fond-rgb: 243 234 219;   /* mêmes canaux, pour les opacités Tailwind */
-  --touche-1: #C07A47;
-  --touche-2: #D9B98A;
-  --motif:   repeating-linear-gradient(0deg, transparent 0 8px, rgba(192, 122, 71, 0.22) 8px 10px), repeating-linear-gradient(90deg, transparent 0 8px, rgba(192, 122, 71, 0.22) 8px 10px), #FFFBF3;
+  --fond:    #F8F3EE;
+  --fond-rgb: 248 243 238;
+  --touche-1: #3957A3;
+  --touche-2: #A4BCC8;
+  --motif:   repeating-linear-gradient(90deg, transparent 0 10px, rgba(164, 188, 200, 0.30) 10px 14px), #FFFDFB;
 
   /* ── Fond et texte ── */
-  --background:    var(--fond);
-  --foreground:    #2F2A22;
+  --background:    #F8F3EE;
+  --foreground:    #22273A;
 
   /* ── Surfaces ── */
-  --card:           #FFFBF3;
-  --card-foreground: #2F2A22;
-  --popover:        #FFFBF3;
-  --popover-foreground: #2F2A22;
+  --card:           #FFFDFB;
+  --card-foreground: #22273A;
+  --popover:        #FFFDFB;
+  --popover-foreground: #22273A;
 
   /* ── Muted ── */
-  --muted:          #EFE7D9;
-  --muted-foreground: #5E5546;
+  --muted:          #EEE9E6;
+  --muted-foreground: #5A6480; /* slate assombri : 5,3:1 sur le fond */
 
   /* ── Borders & inputs ── */
-  --border: rgba(47, 42, 34, 0.10);
-  --input:  #FFFBF3;
+  --border: rgba(34, 39, 58, 0.10);
+  --input:  #FFFDFB;
 
-  /* ── Primary : ancre sombre ── */
-  --primary:          #2E2A24;
-  --primary-foreground: #F6EFE3;
+  /* ── Primary : Dusk Blue, ce qui fait agir ── */
+  --primary:          #3957A3;
+  --primary-foreground: #FFFFFF;
 
   /* ── Secondary ── */
-  --secondary:          #FFFBF3;
-  --secondary-foreground: #2F2A22;
+  --secondary:          #FFFDFB;
+  --secondary-foreground: #22273A;
 
-  /* ── Accent : touche 2 de la saison ── */
-  --accent:           var(--touche-2);
-  --accent-foreground: #2F2A22;
+  /* ── Accent : Powder Blue ── */
+  --accent:           #DCE7ED;
+  --accent-foreground: #22273A;
 
-  /* ── Destructive ── */
-  --destructive:          #9E7E87;
-  --destructive-foreground: #F7F4EC;
+  /* ── Destructive : Burnt Rose ── */
+  --destructive:          #833945;
+  --destructive-foreground: #FFFFFF;
 
   /* ── Ring (focus) ── */
-  --ring: #2E2A24; /* ancre sombre : focus ≥ 3:1 sur carte et fond de saison */
+  --ring: #3957A3;
 
   /* ── Border radius ── */
   --radius: 1.25rem;   /* 20px : cartes */
 
   /* ── Ombre douce des cartes ── */
-  --ombre-cocon: 0 8px 24px rgba(90, 65, 30, 0.08);
+  --ombre-cocon: 0 8px 24px rgba(31, 43, 77, 0.08);
 
-  /* ── Charts — accents Sanzo Wada ── */
-  --chart-1: #D4C97A;   /* sulphur yellow */
-  --chart-2: #7D8FA8;   /* salvia blue */
-  --chart-3: #9E7E87;   /* dusty mauve */
-  --chart-4: #2B2D1C;   /* olive */
-  --chart-5: #5C6040;   /* olive muted */
+  /* ── Charts ── */
+  --chart-1: #3957A3;   /* dusk */
+  --chart-2: #A4BCC8;   /* powder */
+  --chart-3: #833945;   /* burnt rose */
+  --chart-4: #1F2B4D;   /* nuit */
+  --chart-5: #687390;   /* slate */
 
-  /* ── Sidebar ── */
-  --sidebar-background:        #EFE7D9;
-  --sidebar-foreground:        #5E5546;
-  --sidebar-primary:           #2E2A24;
-  --sidebar-primary-foreground: #F6EFE3;
-  --sidebar-accent:            #E6DCC9;
-  --sidebar-accent-foreground: #2F2A22;
-  --sidebar-border:            rgba(47, 42, 34, 0.10);
-  --sidebar-ring:              #2E2A24;
+  /* ── Sidebar : nuit ── */
+  --sidebar-background:        #1F2B4D;
+  --sidebar-foreground:        #E3EAF0;
+  --sidebar-primary:           #3957A3;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent:            rgba(164, 188, 200, 0.14);
+  --sidebar-accent-foreground: #FFFFFF;
+  --sidebar-border:            rgba(164, 188, 200, 0.18);
+  --sidebar-ring:              #A4BCC8;
 
-  /* ── Tâches — tons sur fond crème ── */
-  --task-sulphur:      rgba(212, 201, 122, 0.20);
-  --task-sulphur-text: #6A5C10;
-  --task-salvia:       rgba(125, 143, 168, 0.20);
-  --task-salvia-text:  #2A3F58;
-  --task-mauve:        rgba(158, 126, 135, 0.20);
-  --task-mauve-text:   #4E2030;
-  --task-olive:        rgba(43, 45, 28, 0.10);
-  --task-olive-text:   #2B2D1C;
+  /* ── Tâches — teintes sur crème ── */
+  --task-sulphur:      rgba(164, 188, 200, 0.24);
+  --task-sulphur-text: #2E4652;
+  --task-salvia:       rgba(57, 87, 163, 0.12);
+  --task-salvia-text:  #2D4683;
+  --task-mauve:        rgba(131, 57, 69, 0.12);
+  --task-mauve-text:   #6E2F3A;
+  --task-olive:        rgba(34, 39, 58, 0.08);
+  --task-olive-text:   #22273A;
 
   /* ── Accents nommés ── */
-  --sulphur: #D4C97A;
-  --salvia:  #7D8FA8;
-  --mauve:   #9E7E87;
+  --sulphur: #A4BCC8;
+  --salvia:  #3957A3;
+  --mauve:   #833945;
 }
+
+/* Les saisons ne recolorent plus l'interface (voir plus haut). */
+html {
+  --fond: #F8F3EE !important;
+  --fond-rgb: 248 243 238 !important;
+  --touche-1: #3957A3 !important;
+  --touche-2: #A4BCC8 !important;
+  --motif: repeating-linear-gradient(90deg, transparent 0 10px, rgba(164, 188, 200, 0.30) 10px 14px), #FFFDFB !important;
+}
+
+/* Petit Formal Script a de grandes hampes : un interligne serré les couperait. */
+.font-accueil { line-height: 1.35 !important; font-weight: 400 !important; }
+.font-intertitre { font-style: italic; font-weight: 600; }
 
 /* Pas de dark mode — Naya est une marque crème/olive */
 
@@ -128,7 +144,7 @@
   body {
     background-color: var(--background);
     color: var(--foreground);
-    font-family: "Nunito Sans", system-ui, -apple-system, sans-serif;
+    font-family: "Questrial", system-ui, -apple-system, sans-serif;
     font-weight: 400;
     font-size: 16px;
     line-height: 1.6;
@@ -137,11 +153,11 @@
     text-rendering: optimizeLegibility;
   }
 
-  ::selection { background: var(--touche-2); color: #2F2A22; }
+  ::selection { background: var(--touche-2); color: #22273A; }
 
-  /* Titres : Nunito Sans 600, casse normale, échelle 28 / 22 / 17 / 16 / 13 */
+  /* Titres : Questrial 600, casse normale, échelle 28 / 22 / 17 / 16 / 13 */
   h1, h2, h3, h4 {
-    font-family: "Nunito Sans", system-ui, -apple-system, sans-serif;
+    font-family: "Questrial", system-ui, -apple-system, sans-serif;
     font-weight: 600;
     letter-spacing: 0;
     text-transform: none;
@@ -153,7 +169,7 @@
   h4 { font-size: 16px; line-height: 1.5; }
 
   h5, h6 {
-    font-family: "Nunito Sans", system-ui, -apple-system, sans-serif;
+    font-family: "Questrial", system-ui, -apple-system, sans-serif;
     font-weight: 600;
     font-size: 13px;
     line-height: 1.5;
@@ -180,15 +196,15 @@
    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
 
 @layer utilities {
-  /* ── Titres utilitaires : Nunito Sans, casse normale ── */
+  /* ── Titres utilitaires : Questrial, casse normale ── */
   .wordmark {
-    font-family: "Nunito Sans", system-ui, -apple-system, sans-serif;
+    font-family: "Questrial", system-ui, -apple-system, sans-serif;
     font-weight: 600;
     color: var(--foreground);
   }
 
   .titre-accueil {
-    font-family: "Lora", Georgia, serif;
+    font-family: "Petit Formal Script", "Snell Roundhand", cursive;
     font-weight: 500;
     font-size: 36px;
     line-height: 1.15;
@@ -196,7 +212,7 @@
   }
 
   .h1 {
-    font-family: "Nunito Sans", system-ui, -apple-system, sans-serif;
+    font-family: "Questrial", system-ui, -apple-system, sans-serif;
     font-weight: 600;
     font-size: 28px;
     line-height: 1.2;
@@ -204,7 +220,7 @@
   }
 
   .h2 {
-    font-family: "Nunito Sans", system-ui, -apple-system, sans-serif;
+    font-family: "Questrial", system-ui, -apple-system, sans-serif;
     font-weight: 600;
     font-size: 22px;
     line-height: 1.3;
@@ -212,7 +228,7 @@
   }
 
   .h3 {
-    font-family: "Nunito Sans", system-ui, -apple-system, sans-serif;
+    font-family: "Questrial", system-ui, -apple-system, sans-serif;
     font-weight: 600;
     font-size: 17px;
     line-height: 1.4;
@@ -220,7 +236,7 @@
   }
 
   .eyebrow {
-    font-family: "Nunito Sans", system-ui, -apple-system, sans-serif;
+    font-family: "Questrial", system-ui, -apple-system, sans-serif;
     font-size: 13px;
     font-weight: 600;
     color: var(--muted-foreground);
@@ -228,18 +244,18 @@
 
   /* ── Paper texture — fond crème papier légèrement grainé ── */
   .naya-paper {
-    background-color: #F7F4EC;
+    background-color: #F8F3EE;
     background-image:
-      radial-gradient(rgba(43, 45, 28, 0.025) 1px, transparent 1px),
-      radial-gradient(rgba(43, 45, 28, 0.018) 1px, transparent 1px);
+      radial-gradient(rgba(34, 39, 58, 0.025) 1px, transparent 1px),
+      radial-gradient(rgba(34, 39, 58, 0.018) 1px, transparent 1px);
     background-size: 3px 3px, 7px 7px;
     background-position: 0 0, 1px 2px;
   }
 
   .naya-paper-inverse {
-    background-color: #2B2D1C;
-    color: #F7F4EC;
-    background-image: radial-gradient(rgba(247, 244, 236, 0.04) 1px, transparent 1px);
+    background-color: #1F2B4D;
+    color: #F8F3EE;
+    background-image: radial-gradient(rgba(248, 243, 238, 0.04) 1px, transparent 1px);
     background-size: 4px 4px;
   }
 
@@ -248,25 +264,25 @@
     outline: none;
   }
   .focus-naya:focus-visible {
-    box-shadow: 0 0 0 1px #2B2D1C, 0 0 0 3px #F7F4EC;
+    box-shadow: 0 0 0 1px #1F2B4D, 0 0 0 3px #F8F3EE;
   }
 
-  /* font-display : Nunito Sans, casse normale (16 fichiers l'utilisent) */
+  /* font-display : Questrial, casse normale (16 fichiers l'utilisent) */
   .font-display {
-    font-family: "Nunito Sans", system-ui, -apple-system, sans-serif;
+    font-family: "Questrial", system-ui, -apple-system, sans-serif;
     font-weight: 600;
   }
 
   /* Labels / métadonnées : 13 px, casse normale */
   .font-label {
-    font-family: "Nunito Sans", system-ui, -apple-system, sans-serif;
+    font-family: "Questrial", system-ui, -apple-system, sans-serif;
     font-weight: 600;
     font-size: 13px;
   }
 
   /* Chiffres / stats */
   .text-stat {
-    font-family: "Nunito Sans", system-ui, -apple-system, sans-serif;
+    font-family: "Questrial", system-ui, -apple-system, sans-serif;
     font-weight: 600;
     letter-spacing: -0.03em;
     font-variant-numeric: tabular-nums;
@@ -277,14 +293,14 @@
     background: var(--card);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    box-shadow: 0 1px 3px rgba(43, 45, 28, 0.06);
+    box-shadow: 0 1px 3px rgba(34, 39, 58, 0.06);
   }
 
   .card-elevated {
     background: var(--card);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    box-shadow: 0 4px 16px rgba(43, 45, 28, 0.10);
+    box-shadow: 0 4px 16px rgba(34, 39, 58, 0.10);
   }
 
   /* ── Tâches ── */
@@ -322,12 +338,12 @@
 
   /* ── Tag / Badge ── */
   .tag {
-    font-family: "Nunito Sans", system-ui, sans-serif;
+    font-family: "Questrial", system-ui, sans-serif;
     font-weight: 600;
     font-size: 13px;
     padding: 2px 8px;
     border-radius: 4px;
-    background: rgba(43, 45, 28, 0.08);
+    background: rgba(34, 39, 58, 0.08);
     color: var(--muted-foreground);
     display: inline-block;
     line-height: 1.6;
@@ -345,7 +361,7 @@
 
   .view-toggle-btn {
     padding: 4px 14px;
-    font-family: "Nunito Sans", system-ui, -apple-system, sans-serif;
+    font-family: "Questrial", system-ui, -apple-system, sans-serif;
     font-size: 0.75rem;
     font-weight: 500;
     color: var(--muted-foreground);
@@ -359,12 +375,12 @@
   .view-toggle-btn.active {
     background: var(--card);
     color: var(--foreground);
-    box-shadow: 0 1px 3px rgba(43, 45, 28, 0.08);
+    box-shadow: 0 1px 3px rgba(34, 39, 58, 0.08);
   }
 
   /* ── Numbers / stats ── */
   .num-xl {
-    font-family: "Nunito Sans", system-ui, -apple-system, sans-serif;
+    font-family: "Questrial", system-ui, -apple-system, sans-serif;
     font-size: clamp(2.5rem, 5vw, 4rem);
     font-weight: 700;
     letter-spacing: -0.04em;
@@ -372,7 +388,7 @@
   }
 
   .num-lg {
-    font-family: "Nunito Sans", system-ui, -apple-system, sans-serif;
+    font-family: "Questrial", system-ui, -apple-system, sans-serif;
     font-size: 2rem;
     font-weight: 700;
     letter-spacing: -0.03em;
@@ -380,11 +396,11 @@
   }
 
   /* ── Shadows utilitaires ── */
-  .shadow-card       { box-shadow: 0 1px 3px rgba(43, 45, 28, 0.08); }
-  .shadow-card-hover { box-shadow: 0 4px 16px rgba(43, 45, 28, 0.12); }
-  .shadow-float      { box-shadow: 0 8px 28px rgba(43, 45, 28, 0.16); }
+  .shadow-card       { box-shadow: 0 1px 3px rgba(34, 39, 58, 0.08); }
+  .shadow-card-hover { box-shadow: 0 4px 16px rgba(34, 39, 58, 0.12); }
+  .shadow-float      { box-shadow: 0 8px 28px rgba(34, 39, 58, 0.16); }
   .hover-lift        { transition: transform 150ms ease, box-shadow 150ms ease; }
-  .hover-lift:hover  { transform: translateY(-1px); box-shadow: 0 4px 16px rgba(43, 45, 28, 0.12); }
+  .hover-lift:hover  { transform: translateY(-1px); box-shadow: 0 4px 16px rgba(34, 39, 58, 0.12); }
 
   /* ── Overrides globaux — remapper les classes Tailwind hardcodées ── */
 
@@ -433,7 +449,7 @@
   .text-gray-800,
   .text-slate-800 { color: var(--foreground) !important; }
   /* NB : `.text-white` était inclus ici et forçait TOUT texte blanc en olive foncé
-     (#2B2D1C) → texte sombre invisible sur les boutons/fonds sombres. Retiré : le blanc
+     (#1F2B4D) → texte sombre invisible sur les boutons/fonds sombres. Retiré : le blanc
      redevient blanc. Les rares `text-white` sur fond clair ont été migrés vers un token sombre. */
 
   .text-gray-300,
@@ -540,7 +556,7 @@
     border: 1px solid var(--border);
     border-radius: 12px;
     outline: none;
-    font-family: "Nunito Sans", system-ui, -apple-system, sans-serif;
+    font-family: "Questrial", system-ui, -apple-system, sans-serif;
     /* 16 px : en dessous, iOS zoome au focus */
     font-size: 16px;
     font-weight: 400;
@@ -553,7 +569,7 @@
   input:where(:not([type="checkbox"]):not([type="radio"]):not([type="range"])):focus,
   textarea:focus {
     border-color: var(--foreground);
-    box-shadow: 0 0 0 3px rgba(43, 45, 28, 0.08);
+    box-shadow: 0 0 0 3px rgba(34, 39, 58, 0.08);
   }
 
   input::placeholder,
@@ -562,7 +578,7 @@
     opacity: 0.6;
   }
 
-  /* Police, taille et graisse héritées : les boutons restent en Nunito Sans */
+  /* Police, taille et graisse héritées : les boutons restent en Questrial */
   button {
     cursor: pointer;
   }
@@ -703,17 +719,17 @@
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(43, 45, 28, 0.18) transparent;
+  scrollbar-color: rgba(34, 39, 58, 0.18) transparent;
 }
 
 *::-webkit-scrollbar        { width: 12px; height: 12px; }
 *::-webkit-scrollbar-track  { background: transparent; }
 *::-webkit-scrollbar-thumb  {
-  background: rgba(43, 45, 28, 0.18);
+  background: rgba(34, 39, 58, 0.18);
   border-radius: 9999px;
-  border: 3px solid #F7F4EC;
+  border: 3px solid #F8F3EE;
 }
-*::-webkit-scrollbar-thumb:hover { background: rgba(43, 45, 28, 0.35); }
+*::-webkit-scrollbar-thumb:hover { background: rgba(34, 39, 58, 0.35); }
 
 /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
    Radix UI / shadcn
@@ -756,14 +772,14 @@
    Les variables de saison posées en ligne (--fond, --touche-*) ne sont pas touchées : l'accueil v2
    n'utilise plus le décor de saison. Ne jamais remettre .text-white dans l'override de index.css. */
 html.theme-v2 {
-  --v2-rose: #F6D5DD;
-  --v2-sauge: #DFE6C9;
-  --v2-sable: #ECE3CF;
-  --v2-vert: #24382C;
-  --background: #F7F3EC;
-  --primary: #24382C;
-  --primary-foreground: #F7F3EC;
-  --ring: #24382C;
-  --sidebar-background: #24382C;
-  --sidebar-foreground: #EEF2EA;
+  --v2-rose: #F0DADE;
+  --v2-sauge: #DCE7ED;
+  --v2-sable: #EEE7E2;
+  --v2-vert: #3957A3; /* nom historique : c'est désormais la couleur d'action (Dusk Blue) */
+  --background: #F8F3EE;
+  --primary: #3957A3;
+  --primary-foreground: #FFFFFF;
+  --ring: #3957A3;
+  --sidebar-background: #1F2B4D;
+  --sidebar-foreground: #E3EAF0;
 }

@@ -27,9 +27,9 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground hover:bg-[#3D372F] rounded-full",
+          "bg-primary text-primary-foreground hover:bg-[#2B3247] rounded-full",
         primary:
-          "bg-primary text-primary-foreground hover:bg-[#3D372F] rounded-full",
+          "bg-primary text-primary-foreground hover:bg-[#2B3247] rounded-full",
         destructive:
           "bg-destructive text-destructive-foreground hover:brightness-95 rounded-full",
         outline:
@@ -39,7 +39,7 @@ const buttonVariants = cva(
         ghost:
           "bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground rounded-full",
         display:
-          "bg-primary text-primary-foreground hover:bg-[#3D372F] rounded-full font-display",
+          "bg-primary text-primary-foreground hover:bg-[#2B3247] rounded-full font-display",
         link:
           "text-naya-olive border-b border-naya-olive-35 hover:border-naya-olive rounded-none px-0 h-auto",
       },

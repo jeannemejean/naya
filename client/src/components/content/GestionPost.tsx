@@ -127,7 +127,7 @@ export default function GestionPost({ postId, projets, projetCourantId }: { post
           )}
           <Textarea value={texte} onChange={(e) => setTexte(e.target.value)} rows={2} placeholder={t("gestionPost.notes.placeholder")} />
           <div className="flex items-center justify-between">
-            <span className={`text-[10px] ${trop ? "text-[#5c3d45]" : "text-naya-olive-35"}`}>{t("gestionPost.notes.compteur", { n: texte.trim().length, max: TEXTE_NOTE_MAX })}</span>
+            <span className={`text-[10px] ${trop ? "text-[#6E2F3A]" : "text-naya-olive-35"}`}>{t("gestionPost.notes.compteur", { n: texte.trim().length, max: TEXTE_NOTE_MAX })}</span>
             <Button size="sm" type="button" disabled={!texte.trim() || trop || ajouter.isPending} onClick={() => ajouter.mutate()}>
               {t("gestionPost.notes.ajouter")}
             </Button>

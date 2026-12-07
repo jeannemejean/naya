@@ -8,19 +8,19 @@ import { estErreurDeChargement, rechargerUneFois } from "@/lib/rechargement";
 const wrap: CSSProperties = {
   display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
   minHeight: "100vh", gap: 16, padding: 24, textAlign: "center",
-  background: "var(--background, #F7F4EC)", fontFamily: "Inter, system-ui, sans-serif",
+  background: "var(--background, #F8F3EE)", fontFamily: "Inter, system-ui, sans-serif",
 };
 
 export function ErrorScreen({ onRetry }: { onRetry?: () => void }) {
   return h("div", { role: "alert", style: wrap },
     h("img", { src: "/naya-mark-elephant.png", alt: "", width: 56, height: 56, style: { objectFit: "contain", opacity: 0.9 } }),
-    h("h2", { style: { fontSize: "1.25rem", fontWeight: 600, color: "#2B2D1C", margin: 0 } },
+    h("h2", { style: { fontSize: "1.25rem", fontWeight: 600, color: "#1F2B4D", margin: 0 } },
       "Naya cherche la meilleure réponse…"),
     h("p", { style: { fontSize: "0.9rem", color: "rgba(43,45,28,0.55)", maxWidth: 360, margin: 0 } },
       "Un petit accroc de notre côté. Réessaie dans un instant — tes données sont en sécurité."),
     h("button", {
       onClick: onRetry ?? (() => window.location.reload()),
-      style: { marginTop: 8, padding: "8px 20px", borderRadius: 10, border: "none", background: "#2B2D1C", color: "#F7F4EC", fontSize: "0.875rem", fontWeight: 600, cursor: "pointer" },
+      style: { marginTop: 8, padding: "8px 20px", borderRadius: 10, border: "none", background: "#1F2B4D", color: "#F8F3EE", fontSize: "0.875rem", fontWeight: 600, cursor: "pointer" },
     }, "Réessayer"),
   );
 }
