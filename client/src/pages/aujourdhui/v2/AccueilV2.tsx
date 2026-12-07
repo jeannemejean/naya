@@ -18,8 +18,8 @@ import { journeeV2, resumeJournee, type TacheV2 } from "./journee";
 
 type Actif = Extract<DonneesAccueil, { actif: true }>;
 
-export function AccueilV2({ donnees, taches, today, prenom, enAttente, projets, onCocher, onOuvrir, estOuvrable, panneau, onSearchClick }: {
-  donnees: Actif; taches: TacheJour[]; today: string; prenom: string | undefined; enAttente: number;
+export function AccueilV2({ donnees, taches, etat = "pret", today, prenom, enAttente, projets, onCocher, onOuvrir, estOuvrable, panneau, onSearchClick }: {
+  donnees: Actif; taches: TacheJour[]; etat?: "chargement" | "erreur" | "pret"; today: string; prenom: string | undefined; enAttente: number;
   projets: Array<{ id: number; name: string }>;
   onCocher: (t: TacheJour) => void; onOuvrir: (t: TacheJour) => void; estOuvrable: (t: TacheJour) => boolean;
   panneau: React.ReactNode; onSearchClick?: () => void;
@@ -48,11 +48,11 @@ export function AccueilV2({ donnees, taches, today, prenom, enAttente, projets, 
               <h1 className="font-accueil text-[30px] leading-tight text-foreground sm:text-[34px]">
                 {prenom ? t("accueil.bonjour", { prenom }) : t("accueil.bonjourSansPrenom")}
               </h1>
-              <p className="mt-1 text-[15px] text-muted-foreground">{resumeJournee(elements, today)}</p>
+              <p className="mt-1 text-[15px] text-muted-foreground">{resumeJournee(elements, today, etat)}</p>
             </header>
             <CartesChiffres cartes={donnees.cartes} catalogue={donnees.catalogue} favoris={donnees.favoris} choix={donnees.choix} />
             <QuickCapture variante="pilule" />
-            <JourneeV2 elements={elements} enAttente={enAttente} onCocher={onCocher} onOuvrir={onOuvrir} estOuvrable={estOuvrable} onLigne={ouvrirLigne} />
+            <JourneeV2 elements={elements} etat={etat} enAttente={enAttente} onCocher={onCocher} onOuvrir={onOuvrir} estOuvrable={estOuvrable} onLigne={ouvrirLigne} />
             {/* Après une journée allégée : « Annuler » reste 24 h (rien d'autre du matin ici). */}
             <BlocMatinFil seulement={["annulerAllegement"]} />
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-[13px] text-muted-foreground">

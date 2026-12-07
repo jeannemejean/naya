@@ -105,7 +105,7 @@ export default function Aujourdhui({ onSearchClick }: { onSearchClick?: () => vo
     const donnees = accueil.data?.actif ? accueil.data
       : { actif: true as const, cartes: [], catalogue: [], favoris: [], choix: null, lignes: [], publications: [], repris: 0 };
     return (
-      <AccueilV2 donnees={donnees} taches={taches} today={today} prenom={prenom}
+      <AccueilV2 donnees={donnees} taches={taches} etat={etatFil} today={today} prenom={prenom}
         enAttente={Array.isArray(enRetard) ? enRetard.length : 0} projets={projets}
         onCocher={cocher} onOuvrir={ouvrir} estOuvrable={estOuvrable} panneau={panneau} onSearchClick={onSearchClick} />
     );

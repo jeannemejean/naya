@@ -1,7 +1,9 @@
 // Page « Veille » d'un projet (dossier Acquisition 360, étape 1) : ce que Naya surveille
 // (liste proposée par Naya, validée ici), les quatre routines hebdomadaires, ce qu'elles ont
 // relevé, et les tableaux « réponses des IA » et « positions Google ».
-import RedirectionOnglet from "@/pages/project/RedirectionOnglet";
+import { useLocation, useSearch } from "wouter";
+import OngletsEspace from "@/components/navigation/OngletsEspace";
+import { cn } from "@/lib/utils";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -44,9 +46,50 @@ function corpsErreur(e: unknown): { message?: string; raison?: string } {
 
 interface VeilleProps { onSearchClick?: () => void }
 
-/** Ancienne adresse : renvoie vers l'onglet « veille » de la page projet. */
-export default function PageVeille(_props: { onSearchClick?: () => void }) {
-  return <RedirectionOnglet onglet="veille" />;
+/**
+ * Veille › Tendances (retour du 7 déc.) : une page à part, plus une redirection vers la page projet.
+ * Le projet se choisit ici (pastilles) ; par défaut ?projet=, sinon le projet actif, sinon le premier.
+ */
+export default function PageVeille({ onSearchClick }: { onSearchClick?: () => void }) {
+  const { t } = useTranslation();
+  const [location, navigate] = useLocation();
+  const recherche = new URLSearchParams(useSearch());
+  const { data: projets = [], isLoading } = useQuery<Array<{ id: number; name: string }>>({ queryKey: ["/api/projects?limit=200"] });
+  const { data: prefs } = useQuery<{ activeProjectId: number | null }>({ queryKey: ["/api/preferences"] });
+  const demande = Number(recherche.get("projet"));
+  const choisi = projets.find((p) => p.id === demande)?.id
+    ?? projets.find((p) => p.id === prefs?.activeProjectId)?.id
+    ?? projets[0]?.id ?? null;
+  return (
+    <div className="flex h-screen bg-background">
+      <Sidebar onSearchClick={onSearchClick} />
+      <div className="flex flex-1 flex-col overflow-hidden">
+        <OngletsEspace />
+        <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+          <div className="mx-auto max-w-5xl space-y-4">
+            <header className="space-y-1">
+              <h1 className="font-accueil text-[28px] leading-tight text-foreground">{t("veille.titre")}</h1>
+              <p className="max-w-[760px] text-[14px] text-muted-foreground">{t("veille.description")}</p>
+            </header>
+            {projets.length > 1 && (
+              <nav aria-label={t("veille.projets")} className="flex flex-wrap gap-2">
+                {projets.map((p) => (
+                  <button key={p.id} type="button" aria-pressed={choisi === p.id} onClick={() => navigate(`${location}?projet=${p.id}`, { replace: true })}
+                    className={cn("min-h-[44px] rounded-full border px-4 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      choisi === p.id ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-foreground hover:bg-muted")}>
+                    {p.name}
+                  </button>
+                ))}
+              </nav>
+            )}
+            {isLoading ? <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
+              : choisi == null ? <p className="text-[14px] text-muted-foreground">{t("veille.aucunProjet")}</p>
+              : <VeilleProjet key={choisi} projectId={choisi} />}
+          </div>
+        </main>
+      </div>
+    </div>
+  );
 }
 
 export function VeilleProjet({ projectId }: { projectId: number }) {

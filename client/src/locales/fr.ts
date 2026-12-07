@@ -3096,6 +3096,8 @@ const fr = {
  veille: {
   titre: "Veille",
   description: "Ce que disent tes clients, ce que font tes concurrents, où tu apparais dans Google et dans les réponses des IA. Naya relève tout ça chaque semaine et s'en sert dans ses contenus et ses messages.",
+  projets: "Projets",
+  aucunProjet: "Crée un projet pour régler sa veille.",
   choisirProjet: "Choisis un projet dans la barre latérale : la veille se règle projet par projet.",
   proposition: {
    bouton: "Naya propose ma liste",
@@ -3771,6 +3773,7 @@ const fr = {
  accueilV2: {
   journee: "Ta journée",
   rien: "Rien de prévu aujourd'hui.",
+  chargement: "Ta journée se charge…",
   urgent: "Urgent",
   cle: "clé",
   auto: "auto",
@@ -4325,8 +4328,8 @@ const fr = {
 
  espaces: {
   aujourdhui: { nom: "Aujourd'hui", onglets: { aujourdhui: "Aujourd'hui", semaine: "Semaine", viePerso: "Vie perso" } },
-  projets: { nom: "Projets", onglets: { projets: "Projets", strategie: "Stratégie", fondations: "Fondations", prospection: "Prospection", appelsOffres: "Appels d'offres" } },
-  creer: { nom: "Créer", onglets: { atelier: "Atelier", calendrier: "Calendrier", campagnes: "Campagnes", communaute: "Communauté" } },
+  projets: { nom: "Projets", onglets: { projets: "Projets", strategie: "Stratégie", fondations: "Fondations", appelsOffres: "Appels d'offres" } },
+  creer: { nom: "Créer", onglets: { atelier: "Atelier", calendrier: "Calendrier", campagnes: "Campagnes", prospection: "Prospection", communaute: "Communauté" } },
   veille: { nom: "Veille", onglets: { tendances: "Tendances", lecture: "Lecture", savoir: "Savoir", profils: "Profils de veille" } },
   chiffres: { nom: "Chiffres", onglets: { chiffres: "Chiffres", mesure: "Mesure" } },
  },

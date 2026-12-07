@@ -6,7 +6,7 @@ import en from "@/locales/en";
 describe("espaces", () => {
   it.each([
     ["/", "aujourdhui", "aujourdhui"], ["/planning", "aujourdhui", "semaine"], ["/semaine", "aujourdhui", "semaine"],
-    ["/projects/12", "projets", "projets"], ["/outreach/campaigns/3", "projets", "prospection"],
+    ["/projects/12", "projets", "projets"], ["/outreach/campaigns/3", "creer", "prospection"],
     ["/fondations?projet=2", "projets", "fondations"], ["/atelier", "creer", "atelier"],
     ["/campaigns", "creer", "campagnes"], ["/admin/profils-veille", "veille", "profils"],
     ["/mesure", "chiffres", "mesure"],
@@ -46,10 +46,10 @@ describe("espaces", () => {
 
   describe("hrefEspace", () => {
     const e = (id: string) => ESPACES.find((x) => x.id === id)!;
-    it("Veille : /veille avec un projet actif, sinon le premier onglet qui n'est pas une redirection", () => {
+    it("Veille : ouvre toujours Tendances (/veille est une page à part, plus une redirection)", () => {
       expect(hrefEspace(e("veille"), 4)).toBe("/veille");
-      expect(hrefEspace(e("veille"), null)).toBe("/reading-hub");
-      expect(hrefEspace(e("veille"), null, true)).toBe("/reading-hub");
+      expect(hrefEspace(e("veille"), null)).toBe("/veille");
+      expect(hrefEspace(e("veille"), null, true)).toBe("/veille");
     });
     it("les autres espaces gardent leur adresse, projet actif ou non", () => {
       for (const id of ["aujourdhui", "projets", "creer", "chiffres"]) {
@@ -97,5 +97,18 @@ describe("onglet Communauté", () => {
     expect(ongletsVisibles(creer, false).map((o) => o.id)).not.toContain("communaute");
     expect(ongletsVisibles(creer, false, new Set(["communaute"])).map((o) => o.id)).toContain("communaute");
     expect(espaceDuChemin("/communaute")).toEqual({ espace: "creer", onglet: "communaute" });
+  });
+});
+
+describe("retours du 7 déc.", () => {
+  it("Prospection est dans Créer, juste après Campagnes", () => {
+    const creer = ESPACES.find((x) => x.id === "creer")!;
+    const ids = creer.onglets.map((o) => o.id);
+    expect(ids.indexOf("prospection")).toBe(ids.indexOf("campagnes") + 1);
+    expect(ESPACES.find((x) => x.id === "projets")!.onglets.map((o) => o.id)).not.toContain("prospection");
+    expect(espaceDuChemin("/outreach")).toEqual({ espace: "creer", onglet: "prospection" });
+  });
+  it("Tendances : /veille reste dans Veille › Tendances", () => {
+    expect(espaceDuChemin("/veille?projet=15")).toEqual({ espace: "veille", onglet: "tendances" });
   });
 });

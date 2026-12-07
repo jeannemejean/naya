@@ -64,3 +64,11 @@ describe("resumeJournee", () => {
     expect([dureeLisible(45), dureeLisible(60), dureeLisible(202)]).toEqual(["45 min", "1 h", "3 h 22"]);
   });
 });
+
+describe("resumeJournee pendant le chargement (retour du 7 déc.)", () => {
+  it("ne dit jamais « rien de prévu » tant que la journée n'est pas chargée", () => {
+    expect(resumeJournee([], "2026-12-07", "chargement")).toBe("Lundi 7 décembre");
+    expect(resumeJournee([], "2026-12-07", "pret")).toBe("Lundi 7 décembre : rien de prévu.");
+    expect(resumeJournee([], "2026-12-07")).toBe("Lundi 7 décembre : rien de prévu.");
+  });
+});

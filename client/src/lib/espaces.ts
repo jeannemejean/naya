@@ -45,7 +45,6 @@ export const ESPACES: Espace[] = [
     onglet("projets", "projets", "/projects"),
     onglet("projets", "strategie", "/strategy"),
     onglet("projets", "fondations", "/fondations"),
-    onglet("projets", "prospection", "/outreach"),
     // Marchés publics de l'agence (veille appels d'offres). Propriétaire seulement : rien ne
     // les alimente encore pour les autres comptes, l'onglet serait vide.
     onglet("projets", "appelsOffres", "/appels-offres", { proprietaire: true }),
@@ -54,6 +53,8 @@ export const ESPACES: Espace[] = [
     onglet("creer", "atelier", "/atelier"),
     onglet("creer", "calendrier", "/content-calendar"),
     onglet("creer", "campagnes", "/campaigns"),
+    // Campagnes de prospection (retour du 7 déc. : cherchées à côté des campagnes de communication).
+    onglet("creer", "prospection", "/outreach"),
     // Communauté (chantier 4) : commentaires et messages Instagram, seulement si active.
     onglet("creer", "communaute", "/communaute", { option: "communaute" }),
   ]),
@@ -117,7 +118,8 @@ export function ongletsVisibles(espace: Espace, estProprietaire: boolean, option
 
 // Anciennes adresses qui redirigent vers un onglet du projet actif (pages/project/onglets.ts),
 // ou vers /projects s'il n'y en a pas.
-const REDIRECTIONS_PROJET = new Set(["/fondations", "/veille", "/mesure"]);
+// /veille n'en est plus une (7 déc.) : c'est la page Tendances, avec son choix de projet.
+const REDIRECTIONS_PROJET = new Set(["/fondations", "/mesure"]);
 
 /**
  * Lien du bouton d'un espace. Sans projet actif, une cible qui redirige vers la page projet
