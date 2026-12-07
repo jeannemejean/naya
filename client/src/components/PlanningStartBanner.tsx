@@ -55,7 +55,7 @@ export default function PlanningStartBanner() {
  <div style={{ flex: 1 }}>
  <p
  style={{
- fontFamily: 'Inter, system-ui, sans-serif',
+ fontFamily: '"Questrial", system-ui, sans-serif',
  fontSize: '0.875rem',
  fontWeight: 500,
  color: 'var(--foreground)',
@@ -66,7 +66,7 @@ export default function PlanningStartBanner() {
  </p>
  <p
  style={{
- fontFamily: 'Inter, system-ui, sans-serif',
+ fontFamily: '"Questrial", system-ui, sans-serif',
  fontSize: '0.75rem',
  fontWeight: 400,
  color: 'var(--muted-foreground)',
@@ -80,7 +80,7 @@ export default function PlanningStartBanner() {
  <Link
  href="/settings"
  style={{
- fontFamily: 'Inter, system-ui, sans-serif',
+ fontFamily: '"Questrial", system-ui, sans-serif',
  fontSize: '0.75rem',
  fontWeight: 400,
  color: 'var(--muted-foreground)',
@@ -95,7 +95,7 @@ export default function PlanningStartBanner() {
  onClick={() => clearMutation.mutate()}
  disabled={clearMutation.isPending}
  style={{
- fontFamily: 'Inter, system-ui, sans-serif',
+ fontFamily: '"Questrial", system-ui, sans-serif',
  fontSize: '0.75rem',
  fontWeight: 500,
  color: 'var(--primary-foreground)',

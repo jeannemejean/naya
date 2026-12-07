@@ -83,7 +83,7 @@ export default function Semaine({ onSearchClick }: { onSearchClick?: () => void 
           <main className="px-4 pb-10 pt-2 sm:px-6">
             <header className="flex flex-col gap-3 sm:flex-row sm:items-center">
               <div className="min-w-0 flex-1">
-                <h1 className="font-['Lora'] text-[28px] font-medium leading-tight text-foreground [text-wrap:balance]">{titre}</h1>
+                <h1 className="font-accueil text-[28px] leading-tight text-foreground [text-wrap:balance]">{titre}</h1>
                 <p className="mt-1 text-[16px] text-muted-foreground">
                   {toutes.length > 0 ? t("semaine.compte", { faites, total: toutes.length }) : isLoading ? " " : t("semaine.vide")}
                 </p>

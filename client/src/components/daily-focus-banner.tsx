@@ -63,7 +63,7 @@ export default function DailyFocusBanner() {
  <div>
  <p
  style={{
- fontFamily: 'Inter, system-ui, sans-serif',
+ fontFamily: '"Questrial", system-ui, sans-serif',
  fontSize: '0.875rem',
  fontWeight: 500,
  color: 'var(--foreground)',

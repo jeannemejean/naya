@@ -67,7 +67,7 @@ export function ModernDashboardLayout({
  {headerTitle && (
  <h1
  style={{
- fontFamily: '"Montserrat", system-ui, sans-serif',
+ fontFamily: '"Questrial", system-ui, sans-serif',
  fontWeight: 500,
  fontSize: '1.75rem',
  letterSpacing: '-0.01em',
@@ -117,7 +117,7 @@ export function ModernDashboardLayout({
  background: 'var(--muted)',
  border: '1px solid var(--border)',
  borderRadius: 20,
- fontFamily: 'Inter, system-ui, sans-serif',
+ fontFamily: '"Questrial", system-ui, sans-serif',
  fontSize: '0.75rem',
  fontWeight: 300,
  color: 'var(--foreground)',
@@ -141,7 +141,7 @@ export function ModernDashboardLayout({
  color: 'var(--primary-foreground)',
  border: 'none',
  borderRadius: 4,
- fontFamily: 'Inter, system-ui, sans-serif',
+ fontFamily: '"Questrial", system-ui, sans-serif',
  fontSize: '0.8125rem',
  letterSpacing: '-0.01em',
  fontWeight: 500,
@@ -189,7 +189,7 @@ export function ModernDashboardLayout({
  </span>
  <span
  style={{
- fontFamily: '"Montserrat", system-ui, sans-serif',
+ fontFamily: '"Questrial", system-ui, sans-serif',
  fontSize: '0.875rem',
  fontWeight: 500,
  color: 'var(--muted-foreground)',
