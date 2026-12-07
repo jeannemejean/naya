@@ -694,6 +694,12 @@ const en = {
  },
 
  contentCalendar: {
+ composer: "Multi-network composer",
+ outils: "Tools",
+ outilsAide: "More tools for this calendar",
+ outilsImporter: "Import",
+ outilsOrganiser: "Organise",
+ outilsAnalyser: "Analyse",
  title: "Content Calendar",
  subtitle: "Plan, create, and schedule your content across all platforms",
  limitReachedWarning: "{{n}} items shown; this brand may have more.",

@@ -26,7 +26,7 @@ import { getDay } from 'date-fns/getDay';
 import { enUS } from 'date-fns/locale/en-US';
 import { fr } from 'date-fns/locale/fr';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Calendar as CalendarIcon, List, Search, Settings, Check, X, ExternalLink, Image, Upload, Trash2, ChevronLeft, ChevronRight, ChevronDown, Sparkles, Lightbulb, RefreshCw, Target, ThumbsDown, PenLine, Library, LayoutGrid, Repeat, Clock, Layers } from 'lucide-react';
+import { Plus, Calendar as CalendarIcon, List, Search, Settings, Check, X, ExternalLink, Image, Upload, Trash2, ChevronLeft, ChevronRight, ChevronDown, Sparkles, Lightbulb, RefreshCw, Target, ThumbsDown, PenLine, Library, LayoutGrid, Repeat, Clock, Layers, MoreHorizontal, ClipboardPaste } from 'lucide-react';
 import 'react-big-calendar/lib/css/react-big-calendar.css';
 import 'react-big-calendar/lib/addons/dragAndDrop/styles.css';
 
@@ -40,7 +40,8 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
@@ -221,6 +222,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  // Bibliothèque (textes enregistrés, modèles) et aperçu de la grille Instagram de la marque.
  const [showBibliotheque, setShowBibliotheque] = useState(false);
  const [showAutolistes, setShowAutolistes] = useState(false);
+ const [showImportCalendrier, setShowImportCalendrier] = useState(false);
  const [showApercuInstagram, setShowApercuInstagram] = useState(false);
  // Meilleures heures pour publier (lot 7) : grille jour × heure du réseau choisi.
  const [showMeilleuresHeures, setShowMeilleuresHeures] = useState(false);
@@ -1601,53 +1603,74 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  <Sidebar onSearchClick={onSearchClick} />
  <div className="flex-1 flex flex-col overflow-hidden">
  <OngletsEspace />
- <header className="bg-white border-b border-border px-6 py-4 relative overflow-hidden flex-shrink-0">
- <div className="absolute top-0 left-0 right-0 h-[3px]" style={{ background: 'linear-gradient(90deg, #6C5CE7, #a78bfa, #fd79a8, #fdcb6e)' }} />
- <div className="flex items-center justify-between">
- <div>
- <h1 className="text-2xl font-bold tracking-tight text-foreground">
- {t('contentCalendar.title')}{groupe ? ` — ${groupe.nom}` : selectedProject ? ` — ${selectedProject.name}` : ''}
+ <header className="bg-card border-b border-border px-6 pt-5 pb-4 flex-shrink-0">
+ <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+ <div className="min-w-0">
+ <h1 className="font-accueil text-[28px] leading-tight text-foreground whitespace-nowrap">
+ {t('contentCalendar.title')}
  </h1>
  <p className="text-sm text-muted-foreground mt-1">{t('contentCalendar.subtitle')}</p>
  </div>
- <div className="flex items-center gap-2">
- <Button asChild variant="outline" className="flex items-center gap-2">
+ <div className="flex flex-wrap items-center gap-2">
+ <Button asChild variant="outline" className="flex items-center gap-2 whitespace-nowrap">
  <Link href="/atelier"><PenLine className="h-4 w-4" />{t('atelier.lienCalendrier')}</Link>
  </Button>
- <Button variant="default" className="flex items-center gap-2" onClick={() => setShowComposer(true)}>
+ <Button variant="outline" className="flex items-center gap-2 whitespace-nowrap" onClick={() => setShowCreateDialog(true)}>
+ <Plus className="h-4 w-4" />
+ {t('contentCalendar.newPiece')}
+ </Button>
+ <Button variant="default" className="flex items-center gap-2 whitespace-nowrap" onClick={() => setShowComposer(true)}>
  <Sparkles className="h-4 w-4" />
- Composer multi-réseaux
+ {t('contentCalendar.composer')}
  </Button>
- <Button variant="outline" className="flex items-center gap-2" onClick={openReceptionImport}>
- <Upload className="h-4 w-4" />
- {t('contentCalendar.reception.openImport')}
+ {/* Les outils moins quotidiens, rangés dans un menu plutôt qu'en rangée de boutons. */}
+ <DropdownMenu modal={false}>
+ <DropdownMenuTrigger asChild>
+ <Button variant="outline" className="flex items-center gap-2 whitespace-nowrap" aria-label={t('contentCalendar.outilsAide')} data-testid="ouvrir-outils">
+ <MoreHorizontal className="h-4 w-4" />
+ {t('contentCalendar.outils')}
+ <ChevronDown className="h-3.5 w-3.5 opacity-60" />
  </Button>
- <ImportCalendrier projectId={selectedProjectId} />
+ </DropdownMenuTrigger>
+ <DropdownMenuContent align="end" className="w-60">
+ <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{t('contentCalendar.outilsImporter')}</DropdownMenuLabel>
+ <DropdownMenuItem onSelect={() => openReceptionImport()}>
+ <Upload className="h-4 w-4 mr-2" />{t('contentCalendar.reception.openImport')}
+ </DropdownMenuItem>
+ <DropdownMenuItem onSelect={() => setShowImportCalendrier(true)}>
+ <ClipboardPaste className="h-4 w-4 mr-2" />{t('contentCalendar.importCalendrier.openImport')}
+ </DropdownMenuItem>
+ <DropdownMenuSeparator />
+ <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{t('contentCalendar.outilsOrganiser')}</DropdownMenuLabel>
+ <DropdownMenuItem onSelect={() => setShowBibliotheque(true)} data-testid="ouvrir-bibliotheque">
+ <Library className="h-4 w-4 mr-2" />{t('bibliotheque.ouvrir')}
+ </DropdownMenuItem>
+ <DropdownMenuItem onSelect={() => setShowAutolistes(true)} data-testid="ouvrir-autolistes">
+ <Repeat className="h-4 w-4 mr-2" />{t('autolistes.ouvrir')}
+ </DropdownMenuItem>
+ <DropdownMenuItem onSelect={() => setShowCorbeille(true)} data-testid="ouvrir-corbeille">
+ <Trash2 className="h-4 w-4 mr-2" />{t('gestionPost.corbeille.ouvrir')}
+ </DropdownMenuItem>
+ <DropdownMenuSeparator />
+ <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{t('contentCalendar.outilsAnalyser')}</DropdownMenuLabel>
+ <DropdownMenuItem onSelect={() => setShowApercuInstagram(true)} data-testid="ouvrir-apercu-instagram">
+ <LayoutGrid className="h-4 w-4 mr-2" />{t('apercuInstagram.ouvrir')}
+ </DropdownMenuItem>
+ <DropdownMenuItem onSelect={() => setShowMeilleuresHeures(true)} data-testid="ouvrir-meilleures-heures">
+ <Clock className="h-4 w-4 mr-2" />{t('meilleuresHeures.ouvrir')}
+ </DropdownMenuItem>
+ </DropdownMenuContent>
+ </DropdownMenu>
+ </div>
+ </div>
+ <ImportCalendrier projectId={selectedProjectId} open={showImportCalendrier} onOpenChange={setShowImportCalendrier} />
  <Dialog open={showBibliotheque} onOpenChange={setShowBibliotheque}>
- <DialogTrigger asChild>
- <Button variant="outline" className="flex items-center gap-2" data-testid="ouvrir-bibliotheque">
- <Library className="h-4 w-4" />
- {t('bibliotheque.ouvrir')}
- </Button>
- </DialogTrigger>
  {showBibliotheque && <Bibliotheque projets={projects.map(p => ({ id: p.id, name: p.name }))} projetCourantId={selectedProjectId} marquesFiltre={groupe ? groupe.projectIds : null} />}
  </Dialog>
  <Dialog open={showAutolistes} onOpenChange={setShowAutolistes}>
- <DialogTrigger asChild>
- <Button variant="outline" className="flex items-center gap-2" data-testid="ouvrir-autolistes">
- <Repeat className="h-4 w-4" />
- {t('autolistes.ouvrir')}
- </Button>
- </DialogTrigger>
  {showAutolistes && <Autolistes projets={projects.map(p => ({ id: p.id, name: p.name }))} projetCourantId={selectedProjectId} marquesFiltre={groupe ? groupe.projectIds : null} />}
  </Dialog>
  <Dialog open={showApercuInstagram} onOpenChange={setShowApercuInstagram}>
- <DialogTrigger asChild>
- <Button variant="outline" className="flex items-center gap-2" data-testid="ouvrir-apercu-instagram">
- <LayoutGrid className="h-4 w-4" />
- {t('apercuInstagram.ouvrir')}
- </Button>
- </DialogTrigger>
  {showApercuInstagram && (
  <ApercuInstagram
  projectId={selectedProjectId}
@@ -1662,34 +1685,14 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  )}
  </Dialog>
  <Dialog open={showMeilleuresHeures} onOpenChange={setShowMeilleuresHeures}>
- <DialogTrigger asChild>
- <Button variant="outline" className="flex items-center gap-2" data-testid="ouvrir-meilleures-heures">
- <Clock className="h-4 w-4" />
- {t('meilleuresHeures.ouvrir')}
- </Button>
- </DialogTrigger>
  {showMeilleuresHeures && <PanneauMeilleuresHeures projectId={selectedProjectId} groupeId={groupe ? groupe.id : null} />}
  </Dialog>
  <Dialog open={showCorbeille} onOpenChange={setShowCorbeille}>
- <DialogTrigger asChild>
- <Button variant="outline" className="flex items-center gap-2" data-testid="ouvrir-corbeille">
- <Trash2 className="h-4 w-4" />
- {t('gestionPost.corbeille.ouvrir')}
- </Button>
- </DialogTrigger>
  {showCorbeille && <CorbeillePosts />}
  </Dialog>
  <Dialog open={showCreateDialog} onOpenChange={(open) => { setShowCreateDialog(open); if (!open) resetForm(); }}>
- <DialogTrigger asChild>
- <Button variant="outline" className="flex items-center gap-2">
- <Plus className="h-4 w-4" />
- {t('contentCalendar.newPiece')}
- </Button>
- </DialogTrigger>
  {renderCreateEditModal()}
  </Dialog>
- </div>
- </div>
  <SocialComposer open={showComposer} onClose={() => setShowComposer(false)} projectId={selectedProjectId}
  groupe={groupe ? { id: groupe.id, marques: marquesGroupe.map(p => ({ id: p.id, name: p.name, color: p.color })) } : null} />
 
