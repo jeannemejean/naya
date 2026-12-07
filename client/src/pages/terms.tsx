@@ -1,6 +1,8 @@
 import { Link } from "wouter";
+import { useTitrePage } from "@/hooks/useTitrePage";
 
 export default function Terms() {
+  useTitrePage("Conditions d'utilisation — Naya");
   return (
     <div className="min-h-screen naya-paper text-naya-olive">
       {/* Header */}

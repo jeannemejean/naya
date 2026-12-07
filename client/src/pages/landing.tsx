@@ -60,10 +60,11 @@ function WaitlistForm() {
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       <div>
-        <label className="block font-mono text-[10px] text-naya-cream/40 mb-2">
+        <label htmlFor="liste-attente-email" className="block font-mono text-[10px] text-naya-cream/40 mb-2">
           {t("landing.waitlistEmailLabel")}
         </label>
         <input
+          id="liste-attente-email"
           type="email"
           value={email}
           onChange={e => setEmail(e.target.value)}
@@ -73,10 +74,11 @@ function WaitlistForm() {
         />
       </div>
       <div>
-        <label className="block font-mono text-[10px] text-naya-cream/40 mb-2">
+        <label htmlFor="liste-attente-projet" className="block font-mono text-[10px] text-naya-cream/40 mb-2">
           {t("landing.waitlistDescLabel")}
         </label>
         <input
+          id="liste-attente-projet"
           type="text"
           value={description}
           onChange={e => setDescription(e.target.value)}
