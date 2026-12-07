@@ -694,6 +694,19 @@ const fr = {
  },
 
  contentCalendar: {
+ cal: {
+ aujourdhui: "Aujourd'hui",
+ mois: "Mois",
+ semaine: "Semaine",
+ jour: "Jour",
+ liste: "Liste",
+ date: "Date",
+ heure: "Heure",
+ post: "Post",
+ journee: "Journée",
+ rien: "Aucun post sur cette période.",
+ plus: "+ {{n}} autres",
+ },
  composer: "Composer multi-réseaux",
  outils: "Outils",
  outilsAide: "Plus d'outils pour ce calendrier",
