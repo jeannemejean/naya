@@ -131,6 +131,9 @@ export interface ChampsRepenses {
   kpis: unknown;
   contentPlan: unknown;
   generatedTasks: unknown;
+  /** Campagne en cours ou en pause : repensée, elle repart d'aujourd'hui pour toute sa durée. */
+  startDate?: string;
+  endDate?: string;
 }
 
 /** Opérations disponibles DANS la transaction ; toutes scopées userId + campaignId. */
@@ -165,6 +168,8 @@ export interface RepenserDeps {
   ecrireDansLeBudget?: (userId: string, projectId: number | null) => Promise<{ sources: number; declinaisons: number } | null>;
   /** Sous budget de production : le nouveau plan est recalé sur la semaine en cours. */
   budgetActif?: (userId: string, projectId: number | null) => Promise<boolean>;
+  /** Posts de la campagne encore à venir, lus après le travail pour le message final. */
+  postsAVenir?: (userId: string, campaignId: number) => Promise<number>;
 }
 
 // ─── Pur ─────────────────────────────────────────────────────────────────────
@@ -243,6 +248,8 @@ export interface ResultatRepenser {
   tachesCreees: number;
   postsSupprimes: number;
   tachesSupprimees: number;
+  /** L'état réel après coup : posts de la campagne encore à venir dans le calendrier. */
+  postsAVenir?: number;
 }
 
 /** Contrôles synchrones : propriété (404) et statut (409). */
@@ -272,6 +279,21 @@ export async function repenserCampagne(
 }
 
 async function executer(
+  deps: RepenserDeps,
+  userId: string,
+  campaignId: number,
+  campaign: CampagneRepensable,
+  opts: { consigne?: string; surEtape?: (etape: EtapeRepenser) => void },
+): Promise<ResultatRepenser> {
+  const r = await travailler(deps, userId, campaignId, campaign, opts);
+  if (!deps.postsAVenir) return r;
+  // Une donnée d'affichage : son échec ne doit jamais faire échouer le travail fait.
+  let postsAVenir: number | undefined;
+  try { postsAVenir = await deps.postsAVenir(userId, campaignId); } catch { postsAVenir = undefined; }
+  return postsAVenir === undefined ? r : { ...r, postsAVenir };
+}
+
+async function travailler(
   deps: RepenserDeps,
   userId: string,
   campaignId: number,
@@ -337,12 +359,6 @@ async function executer(
   // Une liste vide supprimerait toutes les tâches non faites sans rien proposer à la place.
   if (!Array.isArray(generatedTasks) || generatedTasks.length === 0) throw new GenerationEchouee("taches");
 
-  // Sous budget, les semaines du plan se lisent depuis le début de la campagne : la « Week 1 »
-  // du plan repensé devient la semaine en cours (sinon ses premières semaines tombent dans le passé).
-  if (deps.budgetActif && campaign.startDate && await deps.budgetActif(userId, (campaign as any).projectId ?? null).catch(() => false)) {
-    const decalage = semaineDeCampagne(String(campaign.startDate).slice(0, 10), lundiDe(deps.aujourdhuiParis())) - 1;
-    contentPlan = decalerSemaines(contentPlan as any, decalage) as any;
-  }
   const champs: ChampsRepenses = {
     coreMessage: strategy.coreMessage,
     targetAudience: strategy.targetAudience,
@@ -368,6 +384,15 @@ async function executer(
     if (!fraiche) throw new CampagneIntrouvable(campaignId);
     // Lève avant toute écriture : la transaction est annulée, rien n'est modifié.
     if (!statutRepensable(fraiche.status)) throw new StatutIncompatible(fraiche.status ?? null);
+    // Repensée en cours ou en pause, la campagne repart d'aujourd'hui pour toute sa durée : la
+    // Week 1 du nouveau plan est la semaine en cours (demande de Jeanne, 7 déc. 2026). Un
+    // brouillon garde ses dates prévues : le lancement les fixera.
+    const aujourdhui = deps.aujourdhuiParis();
+    const dates = placementPourStatut(fraiche.status) === "lancement" ? {} : {
+      startDate: aujourdhui,
+      endDate: formatDate(addDays(new Date(aujourdhui + "T00:00:00"), DUREE_JOURS[fraiche.duration || "3_months"] || 90)),
+    };
+    Object.assign(champs, dates);
     const ok = await ops.mettreAJourCampagne(userId, campaignId, champs);
     if (!ok) throw new CampagneIntrouvable(campaignId);
     const tri = trierPourRepenser(
@@ -379,7 +404,7 @@ async function executer(
       ? await ops.supprimerTaches(userId, campaignId, tri.tachesPartantes) : 0;
     const postsSupprimes = tri.contenusPartants.length
       ? await ops.supprimerContenus(userId, campaignId, tri.contenusPartants) : 0;
-    return { postsSupprimes, tachesSupprimees, fraiche };
+    return { postsSupprimes, tachesSupprimees, fraiche: { ...fraiche, ...dates } };
   });
 
   // 4. Brouillon : seul le plan change, le lancement placera. En pause : l'état que laisse

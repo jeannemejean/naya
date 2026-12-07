@@ -20,6 +20,8 @@ export interface ResultatRepenser {
   tachesCreees: number;
   postsSupprimes: number;
   tachesSupprimees: number;
+  /** L'état réel après coup : posts de la campagne encore à venir dans le calendrier. */
+  postsAVenir?: number;
 }
 
 export type ErreurRepenser = { code: string; [k: string]: unknown };

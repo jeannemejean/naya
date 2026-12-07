@@ -76,3 +76,15 @@ describe("deleteCampaign avec des posts", () => {
     expect(iSuppr).toBeGreaterThan(iDetache);
   });
 });
+
+describe("compterPostsAVenir", () => {
+  it("compte les posts de la campagne encore à venir : ni corbeille, ni publiés, datés d'aujourd'hui ou après", async () => {
+    h.resultats = [[{ n: 4 }]];
+    expect(await storage.compterPostsAVenir("u1", 7)).toBe(4);
+    const w = q(h.appels[0].where);
+    expect(w.sql).toContain('"content"."supprime_le" is null');
+    expect(w.sql).toContain('"content"."published_at" is null');
+    expect(w.sql).toContain('"content"."scheduled_for" >= $');
+    expect(w.params).toEqual(expect.arrayContaining(["u1", 7]));
+  });
+});

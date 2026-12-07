@@ -179,6 +179,12 @@ interface Articulation {
 
 type RightPanelState = "empty" | "creating" | "generated" | "detail";
 
+/** Le message dit l'état réel du calendrier (posts à venir), pas seulement ce que ce clic a créé. */
+function etatCampagne(t: (k: string, o?: any) => string, postsAVenir: number | undefined, parSemaine: boolean | undefined): string {
+  if (postsAVenir === undefined) return "";
+  return [t('campaigns.etatCalendrier', { posts: postsAVenir }), parSemaine ? t('campaigns.etatParSemaine') : ""].filter(Boolean).join(" ");
+}
+
 const STATUS_BADGES: Record<string, { variant: "outline" | "default" | "secondary" | "destructive"; labelKey: string }> = {
  draft: { variant: "outline", labelKey: "campaigns.draft" },
  active: { variant: "default", labelKey: "campaigns.active" },
@@ -786,14 +792,16 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  });
  return res.json();
  },
- onSuccess: (data: { campaign: Campaign; tasksCreated: number; contentCreated: number; remplacees?: Array<{ id: number; name: string }>; postsRetires?: number }) => {
+ onSuccess: (data: { campaign: Campaign; tasksCreated: number; contentCreated: number; remplacees?: Array<{ id: number; name: string }>; postsRetires?: number; postsAVenir?: number; parSemaine?: boolean }) => {
  queryClient.invalidateQueries({ queryKey: ["/api/campaigns", selectedProjectId] });
  queryClient.invalidateQueries({ queryKey: ["/api/tasks"] });
  queryClient.invalidateQueries({ queryKey: ["/api/content"] });
  setPanelState("detail");
  toast({
  title: t('campaigns.campaignDeployed'),
- description: t('campaigns.campaignDeployedDescription', { tasksCreated: data.tasksCreated, contentCreated: data.contentCreated }),
+ description: data.postsAVenir === undefined
+ ? t('campaigns.campaignDeployedDescription', { tasksCreated: data.tasksCreated, contentCreated: data.contentCreated })
+ : `${t('campaigns.deployedEtat', { tasks: data.tasksCreated })} ${etatCampagne(t, data.postsAVenir, data.parSemaine)}`,
  });
  if (data.remplacees?.length) {
  toast({ title: t('campaigns.campaignReplaced', { noms: data.remplacees.map((c) => c.name).join(", "), posts: data.postsRetires ?? 0 }) });
@@ -1013,12 +1021,12 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  const res = await apiRequest("POST", `/api/campaigns/${id}/regenerate-content`, {});
  return res.json();
  },
- onSuccess: (data: { deleted: number; contentCreated: number }) => {
+ onSuccess: (data: { deleted: number; contentCreated: number; postsAVenir?: number; parSemaine?: boolean }) => {
  queryClient.invalidateQueries({ queryKey: ["/api/campaigns", selectedProjectId] });
  queryClient.invalidateQueries({ queryKey: ["/api/content"] });
- toast({ title: "Calendrier régénéré", description: `${data.deleted} anciens posts supprimés, ${data.contentCreated} nouveaux posts créés.` });
+ toast({ title: t('campaigns.regeneratedTitle'), description: `${t('campaigns.regeneratedEtat', { deleted: data.deleted })} ${etatCampagne(t, data.postsAVenir, data.parSemaine)}`.trim() });
  },
- onError: () => toast({ title: "Impossible de régénérer le calendrier", variant: "destructive" }),
+ onError: () => toast({ title: t('campaigns.regenerateFailed'), variant: "destructive" }),
  });
 
  // « Déployer dans le calendrier » : un clic = les tâches du plan (redeploy) PUIS ses posts
@@ -1029,11 +1037,16 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  const r1 = await apiRequest("POST", `/api/campaigns/${id}/redeploy`, {});
  const taches = await r1.json() as { tasksCreated: number };
  let posts: number | null = null;
+ let parSemaine: boolean | undefined;
+ let etatReel = false;
  try {
  const r2 = await apiRequest("POST", `/api/campaigns/${id}/regenerate-content`, {});
- posts = (await r2.json() as { contentCreated: number }).contentCreated;
+ const r2Json = await r2.json() as { contentCreated: number; postsAVenir?: number; parSemaine?: boolean };
+ posts = r2Json.postsAVenir ?? r2Json.contentCreated;
+ parSemaine = r2Json.parSemaine;
+ etatReel = r2Json.postsAVenir !== undefined;
  } catch { /* plan de contenu absent ou erreur : les tâches restent déployées */ }
- return { taches: taches.tasksCreated, posts };
+ return { taches: taches.tasksCreated, posts, parSemaine, etatReel };
  },
  onSuccess: (data) => {
  queryClient.invalidateQueries({ queryKey: ["/api/campaigns", selectedProjectId] });
@@ -1043,6 +1056,8 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  title: t('campaigns.deployed'),
  description: data.posts === null
  ? t('campaigns.deployedTasksOnly', { tasks: data.taches })
+ : data.etatReel
+ ? `${t('campaigns.deployedEtat', { tasks: data.taches })} ${etatCampagne(t, data.posts, data.parSemaine)}`
  : t('campaigns.deployedDescription', { tasks: data.taches, posts: data.posts }),
  });
  triggerAutoRebalance();

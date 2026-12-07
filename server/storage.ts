@@ -913,6 +913,7 @@ export interface IStorage {
   updateCampaign(id: number, userId: string, data: Partial<Campaign>): Promise<Campaign>;
   deleteCampaign(id: number, userId: string): Promise<void>;
   remplacerCampagnesDuProjet(userId: string, projectId: number, nouvelleId: number): Promise<{ remplacees: Array<{ id: number; name: string }>; posts: number }>;
+  compterPostsAVenir(userId: string, campaignId: number): Promise<number>;
   deleteCampaignFutureTasks(campaignId: number, fromDate: string): Promise<number>;
   deleteAllIncompleteCampaignTasks(campaignId: number): Promise<number>;
 
@@ -5268,6 +5269,15 @@ export class DatabaseStorage implements IStorage {
       .where(and(eq(tasks.userId, userId), eq(tasks.completed, false), isNull(tasks.archivedAt),
         idsPosts.length ? or(inArray(tasks.contentId, idsPosts), inArray(tasks.campaignId, ids)) : inArray(tasks.campaignId, ids)));
     return idsPosts.length;
+  }
+
+  /** Les posts de la campagne encore à venir dans le calendrier (pour dire l'état réel après une action). */
+  async compterPostsAVenir(userId: string, campaignId: number): Promise<number> {
+    const debutDuJour = new Date(); debutDuJour.setHours(0, 0, 0, 0);
+    const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(content).where(and(
+      eq(content.userId, userId), eq(content.campaignId, campaignId), isNull(content.supprimeLe),
+      isNull(content.publishedAt), gte(content.scheduledFor, debutDuJour)));
+    return Number(r?.n ?? 0);
   }
 
   /**
