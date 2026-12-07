@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/hooks/useAuth";
 import { resolveLanguage } from "@shared/language";
+import { titreDeLOnglet } from "./useTitrePage";
 
 /**
  * Aligne la langue de l'interface sur celle du compte dès que /api/auth/user répond.
@@ -30,7 +31,7 @@ export function useLanguageSync(): void {
   useEffect(() => {
     const appliquer = (langue: string) => {
       document.documentElement.lang = langue;
-      document.title = i18n.t("app.documentTitle");
+      document.title = titreDeLOnglet(i18n.t("app.documentTitle"));
     };
     appliquer(i18n.language);
     i18n.on("languageChanged", appliquer);
