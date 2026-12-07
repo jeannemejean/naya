@@ -28,7 +28,7 @@ export const depsSemaine: DepsSemaine = {
   },
   postsDeLaSemaine: async (userId, projectId, lundi) => db.select({ scheduledFor: content.scheduledFor, sourceId: content.sourceId, platform: content.platform })
     .from(content)
-    .where(and(eq(content.userId, userId), eq(content.projectId, projectId),
+    .where(and(eq(content.userId, userId), eq(content.projectId, projectId), isNull(content.supprimeLe),
       gte(content.scheduledFor, instant(lundi, -1)), lt(content.scheduledFor, instant(lundi, 8)))),
   objectifPrioritaire: async (userId, projectId) => {
     const [plan] = await db.select({ id: plansObjectif.id }).from(plansObjectif)
