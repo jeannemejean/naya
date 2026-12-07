@@ -229,4 +229,14 @@ describe("releverCompte", () => {
     expect(w.base.find((m) => m.externalId === "li2")?.statut).toBe("rien");
     expect(w.base.find((m) => m.externalId === "li1")?.statut).toBe("repondu_toi");
   });
+  it("page LinkedIn : un commentaire signé de l'identifiant de la page (lu par la source) est le sien → rien", async () => {
+    const w = monde({
+      commentaires: [com("li3", "La lecture complète : https://agencejmd.com/article", 2 * H, { id: "urn:li:organization:839", username: "urn:li:organization:839" })],
+      reglage: { premierReleveLe: new Date("2026-12-01T00:00:00Z") },
+    });
+    w.deps.sourcePour = vi.fn(async () => ({ ...w.deps.ig, selfId: () => "urn:li:organization:839", capacites: { commentaires: true, messages: false, masquer: false } }));
+    await releverCompte(w.deps, { ...compte, id: -6238528, accountId: "linkedin:6238528", permissions: [], nomsPropres: ["Agence JMD"] });
+    expect(w.base[0]).toMatchObject({ statut: "rien", categorie: "rien" });
+    expect(w.deps.trier).not.toHaveBeenCalled();
+  });
 });
