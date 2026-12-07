@@ -90,4 +90,13 @@ describe("realignerPlan — la date de début change, les semaines du plan suive
     expect(canauxADecliner(c, 1)).toEqual([]);
     expect(canauxADecliner(c, 2)).toEqual(["linkedin"]);
   });
+
+  it("un message de prospection du plan ne prend pas de place d'original : il est hors budget, comme un DM", () => {
+    const c = { id: 7, startDate: "2026-12-07", contentPlan: [
+      piece({ week: "Week 1", angle: "Original" }),
+      piece({ week: "Week 1", angle: "Premier contact", platform: "email / message direct" }),
+    ] };
+    expect(candidatesDeLaSemaine(c, "2026-12-07", "campagne").map((x) => x.piece.angle)).toEqual(["Original"]);
+    expect(piecesInstagramDm(c, 1).map((x) => x.piece.angle)).toEqual(["Premier contact"]);
+  });
 });

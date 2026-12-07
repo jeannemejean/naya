@@ -1400,11 +1400,26 @@ The "prospection" field: null if the objective is purely content/visibility/auth
 }
 
 // ÉTAPE 2/3 — Plan de contenu par phase et par canal, à partir de la stratégie. max_tokens 3000.
+/** Sous budget de production, la règle de rythme du plan (semaine par semaine) ; sinon null. */
+async function rythmeDuPlan(request: CampaignGenerationRequest): Promise<string | null> {
+  try {
+    const [{ budgetSiActif }, { regleRythmePlan }, { DUREE_JOURS }] = await Promise.all([
+      import("./campagne/budget/ecrire-semaine-deps"), import("./campagne/budget/budget"), import("./campagne/phases"),
+    ]);
+    const budget = await budgetSiActif(request.userId, request.projectId ?? null);
+    const jours = (DUREE_JOURS as Record<string, number>)[request.duration] ?? 90;
+    return regleRythmePlan(budget, Math.ceil(jours / 7));
+  } catch {
+    return null; // sans base (tests) ou budget illisible : le plan reste représentatif
+  }
+}
+
 export async function generateCampaignContent(
   request: CampaignGenerationRequest,
   strategy: CampaignStrategy,
 ): Promise<GeneratedCampaign["contentPlan"]> {
   const regles = await sectionReglesPour(request.userId, request.projectId ?? null);
+  const rythme = await rythmeDuPlan(request);
   const phasesSummary = (strategy.phases || [])
     .map((p) => `- Phase ${p.number} "${p.name}" (${p.duration}): ${p.objective}`).join('\n');
   const channelsSummary = (strategy.channels || [])
@@ -1423,8 +1438,9 @@ CHANNELS (respect each channel's declared frequency and formats):
 ${channelsSummary}
 ${request.articulation ? `\n${formaterArticulation(request.articulation)}\n` : ''}${regles ? `\n${regles}\n` : ''}${request.preferences?.length ? `\n${formaterPreferences(request.preferences)}\n` : ''}${request.savoir ? `\n${TITRE_SAVOIR}:\n${request.savoir}\n` : ''}${sectionConsigne(request.consigne)}
 
+${rythme ? `\n${rythme}\n` : ''}
 CONTENT RULES:
-- For EACH phase, generate 2-3 representative pieces PER active channel (aim for 10-16 pieces total across the campaign — a representative plan, not every single week).
+${rythme ? '- Follow the PUBLISHING RHYTHM above exactly: one entry per original piece, every week.' : '- For EACH phase, generate 2-3 representative pieces PER active channel (aim for 10-16 pieces total across the campaign — a representative plan, not every single week).'}
 - Each piece must have a DISTINCT angle. No two pieces on the same platform share the same angle.
 - Pieces demonstrate the brand's OWN expertise/positioning — never "brand critique" or competitor commentary.
 - Keep "copyDirections" to ONE concise sentence.
@@ -1441,7 +1457,7 @@ Return ONLY this JSON object:
     model: CLAUDE_MODELS.smart,
     system: CAMPAIGN_SYSTEM,
     messages: [{ role: 'user', content: prompt + buildCampaignBrandContext(request.brandDna) + (tendances ? `\n\n${tendances}` : "") }],
-    max_tokens: 4500, // marge sous 6000 ; le plan représentatif (~10-16 pièces) finit bien avant
+    max_tokens: rythme ? 9000 : 4500, // plan semaine par semaine (jusqu'à ~30 pièces) / plan représentatif (~10-16)
     projectId: request.projectId ?? null,
   });
   assertNotTruncated(stopReason, "plan de contenu");

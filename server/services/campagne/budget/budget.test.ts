@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { budgetValide, choisirPieces, estSource, lundiDe, plafondDeLaSemaine, sourcesDeLaSemaine, type Demande } from "./budget";
+import { budgetValide, choisirPieces, estSource, lundiDe, plafondDeLaSemaine, regleRythmePlan, sourcesDeLaSemaine, type Demande } from "./budget";
 
 describe("budget de production", () => {
   it("budgetValide : entiers, 0 ≤ habituel ≤ max ≤ 7", () => {
@@ -48,5 +48,22 @@ describe("budget de production", () => {
     expect(choisirPieces([...d, { cle: "e", priorite: "essai", ordre: 9 }], 1).map((x) => x.cle)).toEqual(["e"]);
     expect(choisirPieces(d, 0)).toEqual([]);
     expect(choisirPieces(d, -1)).toEqual([]);
+  });
+});
+
+describe("regleRythmePlan — le plan de campagne suit le rythme de la marque", () => {
+  it("sans rythme réglé : rien (le plan reste représentatif)", () => {
+    expect(regleRythmePlan(null, 13)).toBeNull();
+  });
+  it("Agence (2 par semaine, 13 semaines) : chaque semaine, 2 originaux ; ni repurposing ni prospection", () => {
+    const r = regleRythmePlan({ habituel: 2, max: 2 }, 13)!;
+    expect(r).toMatch(/EVERY week from Week 1 to Week 13/);
+    expect(r).toMatch(/exactly 2 ORIGINAL pieces per week/);
+    expect(r).toMatch(/do NOT add repurposing/i);
+    expect(r).toMatch(/prospection/i);
+  });
+  it("le lancement (semaines 1 et 2) prend le maximum quand il est plus haut", () => {
+    expect(regleRythmePlan({ habituel: 1, max: 3 }, 4)).toMatch(/3 in Week 1 and Week 2/);
+    expect(regleRythmePlan({ habituel: 2, max: 2 }, 4)).not.toMatch(/in Week 1 and Week 2/);
   });
 });

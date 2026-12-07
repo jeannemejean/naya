@@ -16,7 +16,11 @@ export type PiecePlan = {
 export interface PieceCandidate extends Demande { campaignId: number; index: number; piece: PiecePlan }
 
 const JOUR = 86400000;
-const estDm = (platform: string | null | undefined) => (platform ?? "").trim().toLowerCase() === "instagram-dm";
+/** Un message (DM Instagram, e-mail, prospection) : hors budget, écrit tel quel, jamais décliné. */
+const estDm = (platform: string | null | undefined) => {
+  const p = (platform ?? "").trim().toLowerCase();
+  return p === "instagram-dm" || /\bdm\b|message|e-?mail|newsletter|prospection/.test(p);
+};
 
 /** 1 pour la semaine du début de la campagne ; 0 ou moins avant. */
 export function semaineDeCampagne(debutCampagne: string, lundi: string): number {
@@ -59,14 +63,11 @@ export function canauxDeCampagne(c: { channels?: unknown; contentPlan: PiecePlan
   const vus = new Set<string>();
   return bruts.filter((p) => {
     const k = p.toLowerCase();
-    if (!p || estDm(p) || horsPublication(p) || vus.has(k)) return false;
+    if (!p || estDm(p) || vus.has(k)) return false;
     vus.add(k);
     return true;
   });
 }
-
-/** Un canal de prospection ou d'envoi (e-mail, message direct, newsletter) : on n'y publie pas, on n'y décline rien. */
-const horsPublication = (canal: string) => /\bdm\b|message|e-?mail|newsletter|prospection/i.test(canal);
 
 /**
  * Les canaux où décliner les sources de la semaine `semaine` : ceux de la campagne, moins ceux que
