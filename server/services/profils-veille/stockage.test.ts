@@ -137,8 +137,15 @@ describe("purge", () => {
 describe("rattachement", () => {
   it("projetsARattacher rend tous les candidats (la sélection des 10 du tour se fait au planificateur)", async () => {
     const projets = Array.from({ length: 11 }, (_, i) => ({ id: i + 1, name: `P${i + 1}`, userId: "u" }));
-    h.resultats = [projets, ...projets.flatMap(() => [[{ id: 1, updatedAt: null }], [], [{}]])];
+    // Par projet : Brand DNA, Fondations, puis rattachement (aucun).
+    h.resultats = [projets, ...projets.flatMap(() => [[{ id: 1, updatedAt: null }], [{}], []])];
     expect((await s.projetsARattacher(["u"])).length).toBe(11);
+  });
+  it("projetsARattacher : sans Brand DNA mais avec une description, le projet est rangé ; sans rien, non", async () => {
+    h.resultats = [[{ id: 15, name: "Agence JMD", userId: "u", description: "Je pars de ce que les gens ont envie de vivre." }, { id: 20, name: "Vide", userId: "u", description: "" }], [], [], [], [], []];
+    const r = await s.projetsARattacher(["u"]);
+    expect(r.map((p: any) => p.projectId)).toEqual([15]);
+    expect(r[0]).toMatchObject({ description: "Je pars de ce que les gens ont envie de vivre.", dna: null, fond: null });
   });
 });
 

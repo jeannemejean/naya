@@ -8,6 +8,8 @@ export const SCHEMA_PROPOSITION = z.object({
   nom: z.string().min(2), description: z.string(),
   criteres: z.object({ typesBusiness: z.array(z.string()), cibles: z.array(z.string()), motsCles: z.array(z.string()) }),
   requetes: z.array(z.string()).max(4),
+  /** Comptes Instagram de marques de ce type que Naya connaît (proposés, validés un par un par Jeanne). */
+  comptesInstagram: z.array(z.string()).optional(),
 });
 
 export interface ProjetARattacher { userId: string; projectId: number; nom: string; contexte: string; exclus: number[]; rattachementId: number | null }
@@ -37,8 +39,13 @@ export async function rattacherProjet(deps: DepsRattachement, projet: ProjetARat
     }
     const p = await deps.proposer({ userId: projet.userId, projectId: projet.projectId, contexte: projet.contexte });
     const liens = p.requetes.length ? await deps.chercher(projet.userId, p.requetes.map((q) => `site:instagram.com ${q}`)) : [];
+    // La recherche d'abord ; puis les comptes que Naya connaît (utiles aussi quand la recherche est en panne).
+    const handles = Array.from(new Set([
+      ...handlesInstagram(liens),
+      ...(p.comptesInstagram ?? []).map((c) => normaliserCompteInstagram(c)?.compte).filter((c): c is string => !!c),
+    ]));
     const comptes = PLATEFORMES_LOT1.includes("instagram")
-      ? handlesInstagram(liens).slice(0, REGLES.comptesMaxParPlateforme).map((h) => ({ plateforme: "instagram", ...normaliserCompteInstagram(h)! }))
+      ? handles.slice(0, REGLES.comptesMaxParPlateforme).map((h) => ({ plateforme: "instagram", ...normaliserCompteInstagram(h)! }))
       : [];
     const profilId = await deps.creerProposition({ nom: p.nom, description: p.description, criteres: p.criteres }, comptes);
     await deps.enregistrer({ userId: projet.userId, projectId: projet.projectId, profilId, confiance: 0, raison: "Nouveau profil proposé à Jeanne.", statut: "en_attente" });

@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
 type Compte = { id: number; plateforme: string; compte: string; url: string; statut: string; origine: string };
-type Profil = { id: number; nom: string; description: string; statut: string; origine: string; comptes: Compte[]; nbProjets: number; nbEnAttente: number; depenseMois: number; passages: Array<{ id: number; jour: string; statut: string; postsNouveaux: number; echecs: number; erreur: string | null }> };
+type Profil = { id: number; nom: string; description: string; statut: string; origine: string; comptes: Compte[]; nbProjets: number; nbEnAttente: number; marques?: Array<{ projectId: number; nom: string; statut: string }>; depenseMois: number; passages: Array<{ id: number; jour: string; statut: string; postsNouveaux: number; echecs: number; erreur: string | null }> };
 const CLE = ["/api/admin/profils-veille"];
 
 // apiRequest lève une Error dont le message commence par le statut HTTP puis le corps ("409: {...}").
@@ -25,7 +25,10 @@ export default function AdminProfilsVeille({ onSearchClick }: { onSearchClick?: 
   const { toast } = useToast();
   const { user } = useAuth();
   const estOwner = (user as any)?.role === "owner";
-  const { data } = useQuery<{ profils: Profil[]; plafond: number }>({ queryKey: CLE, enabled: estOwner });
+  const { data, isLoading } = useQuery<{ profils: Profil[]; plafond: number }>({ queryKey: CLE, enabled: estOwner });
+  const profils = data?.profils ?? [];
+  const aValider = profils.filter((p) => p.statut === "propose");
+  const enService = profils.filter((p) => p.statut === "actif" || p.statut === "en_pause");
   const rafraichir = () => queryClient.invalidateQueries({ queryKey: CLE });
   const surErreurCompte = (e: unknown) => { if (estPlafond(e)) toast({ title: t("adminProfils.plafondComptes"), variant: "destructive" }); };
   const [nom, setNom] = useState(""); const [description, setDescription] = useState("");
@@ -40,18 +43,40 @@ export default function AdminProfilsVeille({ onSearchClick }: { onSearchClick?: 
       <Sidebar onSearchClick={onSearchClick} />
       <div className="flex-1 flex flex-col overflow-hidden">
         <OngletsEspace />
-        <main className="flex-1 overflow-y-auto p-6 space-y-6">
-          <h1 className="text-2xl font-semibold">{t("adminProfils.titre")}</h1>
-          <Card>
-            <CardHeader><CardTitle>{t("adminProfils.nouveau")}</CardTitle></CardHeader>
-            <CardContent className="space-y-2">
+        <main className="flex-1 overflow-y-auto p-6">
+          <div className="mx-auto max-w-5xl space-y-6">
+          <header className="space-y-2">
+            <h1 className="text-2xl font-semibold">{t("adminProfils.titre")}</h1>
+            <p className="max-w-[760px] text-[14px] text-muted-foreground">{t("adminProfils.intro")}</p>
+          </header>
+          {isLoading && <p className="text-[14px] text-muted-foreground">{t("adminProfils.chargement")}</p>}
+          {!isLoading && profils.length === 0 && (
+            <p className="rounded-2xl border border-dashed border-border p-6 text-[14px] text-muted-foreground">{t("adminProfils.vide")}</p>
+          )}
+          {aValider.length > 0 && (
+            <section aria-labelledby="a-valider" className="space-y-3">
+              <h2 id="a-valider" className="text-lg font-semibold">{t("adminProfils.aValider", { n: aValider.length })}</h2>
+              <p className="text-[13px] text-muted-foreground">{t("adminProfils.aValiderAide")}</p>
+              {aValider.map((p) => <CarteProfil key={p.id} p={p} plafond={data!.plafond} onStatut={(statut) => majProfil.mutate({ id: p.id, statut })} onCompte={(id, statut) => majCompte.mutate({ id, statut })} onLancer={(etape) => lancer.mutate({ id: p.id, etape })} onRafraichir={rafraichir} onErreurCompte={surErreurCompte} />)}
+            </section>
+          )}
+          {enService.length > 0 && (
+            <section aria-labelledby="en-service" className="space-y-3">
+              <h2 id="en-service" className="text-lg font-semibold">{t("adminProfils.enService")}</h2>
+              {enService.map((p) => <CarteProfil key={p.id} p={p} plafond={data!.plafond} onStatut={(statut) => majProfil.mutate({ id: p.id, statut })} onCompte={(id, statut) => majCompte.mutate({ id, statut })} onLancer={(etape) => lancer.mutate({ id: p.id, etape })} onRafraichir={rafraichir} onErreurCompte={surErreurCompte} />)}
+            </section>
+          )}
+          <Etiquetage />
+          <details className="rounded-2xl border border-border bg-card p-4">
+            <summary className="cursor-pointer text-[14px] font-medium">{t("adminProfils.nouveau")}</summary>
+            <div className="mt-3 space-y-2">
+              <p className="text-[13px] text-muted-foreground">{t("adminProfils.nouveauAide")}</p>
               <Input value={nom} onChange={(e) => setNom(e.target.value)} placeholder={t("adminProfils.nom")} />
               <Textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t("adminProfils.description")} />
               <Button onClick={() => creer.mutate()} disabled={nom.trim().length < 2}>{t("adminProfils.creer")}</Button>
-            </CardContent>
-          </Card>
-          {data?.profils.map((p) => <CarteProfil key={p.id} p={p} plafond={data.plafond} onStatut={(statut) => majProfil.mutate({ id: p.id, statut })} onCompte={(id, statut) => majCompte.mutate({ id, statut })} onLancer={(etape) => lancer.mutate({ id: p.id, etape })} onRafraichir={rafraichir} onErreurCompte={surErreurCompte} />)}
-          <Etiquetage />
+            </div>
+          </details>
+          </div>
         </main>
       </div>
     </div>
@@ -74,7 +99,15 @@ function CarteProfil({ p, plafond, onStatut, onCompte, onLancer, onRafraichir, o
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
         <p className="text-muted-foreground">{p.description}</p>
-        <p>{t("adminProfils.projets", { n: p.nbProjets })}{p.nbEnAttente ? ` · ${t("adminProfils.enAttente", { n: p.nbEnAttente })}` : ""}</p>
+        {(p.marques ?? []).length > 0
+          ? <p>{t("adminProfils.pour", { marques: (p.marques ?? []).map((m) => m.nom).join(", ") })}</p>
+          : <p>{t("adminProfils.projets", { n: p.nbProjets })}</p>}
+        {p.statut === "propose" ? (
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => onStatut("actif")}>{t("adminProfils.valider")}</Button>
+            <Button size="sm" variant="ghost" onClick={() => onStatut("archive")}>{t("adminProfils.refuser")}</Button>
+          </div>
+        ) : (
         <div className="flex flex-wrap gap-2">
           {p.statut !== "actif" && <Button size="sm" onClick={() => onStatut("actif")}>{t("adminProfils.activer")}</Button>}
           {p.statut === "actif" && <Button size="sm" variant="outline" onClick={() => onStatut("en_pause")}>{t("adminProfils.pause")}</Button>}
@@ -82,9 +115,17 @@ function CarteProfil({ p, plafond, onStatut, onCompte, onLancer, onRafraichir, o
           <Button size="sm" variant="outline" onClick={() => onLancer("collecte")}>{t("adminProfils.lancerCollecte")}</Button>
           <Button size="sm" variant="outline" onClick={() => onLancer("analyse")}>{t("adminProfils.lancerAnalyse")}</Button>
         </div>
+        )}
         <div>
-          <div className="font-medium">{t("adminProfils.comptes")}</div>
-          <p className="text-xs text-muted-foreground">{t("adminProfils.plafondComptes")}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="font-medium">{t(p.statut === "propose" ? "adminProfils.comptesProposes" : "adminProfils.comptes")}</div>
+            {p.comptes.some((c) => c.statut === "propose") && (
+              <Button size="sm" variant="outline" onClick={() => p.comptes.filter((c) => c.statut === "propose").slice(0, 15).forEach((c) => onCompte(c.id, "suivi"))}>
+                {t("adminProfils.toutSuivre")}
+              </Button>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground">{t("adminProfils.plafondComptes")} {t("adminProfils.comptesAide")}</p>
           <ul className="mt-1 space-y-1">
             {p.comptes.map((c) => (
               <li key={c.id} className="flex flex-wrap items-center gap-2">
@@ -100,11 +141,12 @@ function CarteProfil({ p, plafond, onStatut, onCompte, onLancer, onRafraichir, o
             <Button size="sm" type="submit">{t("adminProfils.ajouterCompte")}</Button>
           </form>
         </div>
-        <div>
+        {p.statut !== "propose" && <div>
           <div className="font-medium">{t("adminProfils.passages")}</div>
           <ul className="text-xs">{p.passages.map((x) => <li key={x.id}>{x.jour} · {x.statut} · +{x.postsNouveaux} · {x.echecs}{x.erreur ? ` · ${x.erreur}` : ""}</li>)}</ul>
-        </div>
-        <div>
+          {p.passages.length === 0 && <p className="text-xs text-muted-foreground">{t("adminProfils.aucunPassage")}</p>}
+        </div>}
+        {p.statut !== "propose" && <div>
           <div className="font-medium">{t("adminProfils.tendances")}</div>
           <ul className="space-y-1">
             {tend?.tendances.map((x) => (
@@ -114,7 +156,8 @@ function CarteProfil({ p, plafond, onStatut, onCompte, onLancer, onRafraichir, o
               </li>
             ))}
           </ul>
-        </div>
+          {(tend?.tendances ?? []).length === 0 && <p className="text-xs text-muted-foreground">{t("adminProfils.aucuneTendance")}</p>}
+        </div>}
       </CardContent>
     </Card>
   );

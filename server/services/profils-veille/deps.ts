@@ -1,4 +1,5 @@
 // Les vraies dépendances du module (base, IA, Bright Data, recherche Google).
+import { contexteProjet } from "./contexte";
 import { storage } from "../../storage";
 import { CLAUDE_MODELS } from "../claude";
 import { gardeDepense } from "../routines/garde";
@@ -55,18 +56,6 @@ export const depsAnalyse: DepsAnalyse = {
   modeleRaisonnement: CLAUDE_MODELS.smart, modeleRapide: CLAUDE_MODELS.fast,
 };
 
-function contexteProjet(nom: string, dna: any, fond: any): string {
-  const motivations = Array.isArray(fond?.motivations) ? fond.motivations.map((m: any) => m?.nom).filter(Boolean).join(", ") : "";
-  return [
-    `Marque : ${dna?.businessName || nom}`,
-    dna?.businessType ? `Type de business : ${dna.businessType}` : "",
-    dna?.businessDescription ? `Description : ${dna.businessDescription}` : "",
-    dna?.primaryAudience ? `Cible : ${dna.primaryAudience}` : "",
-    dna?.platformPriority ? `Plateformes : ${dna.platformPriority}` : "",
-    fond?.offre?.nom ? `Offre d'entrée : ${fond.offre.nom}` : "",
-    motivations ? `Motivations d'achat : ${motivations}` : "",
-  ].filter(Boolean).join("\n");
-}
 
 export const depsRattachement: DepsRattachement = {
   garde: gardeDepense,
@@ -78,8 +67,8 @@ export const depsRattachement: DepsRattachement = {
   })).valeur,
   enregistrer: s.enregistrerRattachement,
   proposer: async ({ userId, projectId, contexte }) => (await genererStructure({
-    schema: SCHEMA_PROPOSITION, model: CLAUDE_MODELS.smart, maxTokens: 800, taskKind: "strategic_reasoning", etape: "proposition de profil", userId, projectId,
-    system: "Tu définis un profil de veille : un TYPE de marque (jamais une marque précise), assez large pour regrouper des marques comparables. Nom court en français, description d'une phrase, critères, et jusqu'à 4 requêtes de recherche pour trouver des comptes Instagram de marques de ce type, en France de préférence.",
+    schema: SCHEMA_PROPOSITION, model: CLAUDE_MODELS.smart, maxTokens: 1200, taskKind: "strategic_reasoning", etape: "proposition de profil", userId, projectId,
+    system: "Tu définis un profil de veille : un TYPE de marque (jamais une marque précise), assez large pour regrouper des marques comparables. Nom court en français, description d'une phrase, critères, et jusqu'à 4 requêtes de recherche pour trouver des comptes Instagram de marques de ce type, en France de préférence. comptesInstagram : jusqu'à 15 identifiants Instagram de marques ou créateurs professionnels de ce type que tu connais avec certitude (comptes publics actifs, inspirants pour la marque décrite), sans @ ; n'invente jamais un identifiant, liste plutôt moins.",
     prompt: contexte,
   })).valeur,
   chercher: async (userId, requetes) => {
@@ -114,7 +103,7 @@ export const depsTri: DepsTri = {
 export const depsTour: DepsTour = {
   // Rattachement (IA + recherche payantes) : seulement les utilisatrices pour qui la diffusion est ouverte.
   projetsARattacher: async () => (await s.projetsARattacher(await utilisatricesOuvertes(await storage.getActiveUserIds(), estOuvertPour)))
-    .map((p) => ({ ...p, contexte: contexteProjet(p.nom, p.dna, p.fond) })),
+    .map((p) => ({ ...p, contexte: contexteProjet({ nom: p.nom, description: p.description }, p.dna, p.fond) })),
   rattacher: (p) => rattacherProjet(depsRattachement, { userId: p.userId, projectId: p.projectId, nom: p.nom, contexte: p.contexte, exclus: p.exclus, rattachementId: p.rattachementId }),
   profilsCollectables: s.profilsCollectables,
   collecter: (id, pl, m) => collecterProfil(depsCollecte, id, pl, m),
