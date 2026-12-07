@@ -161,4 +161,32 @@ describe("serpSearchStrict — les erreurs Bright Data ne sont plus muettes", ()
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ body: "pas du json" }) })));
     await expect(serpSearchStrict("q")).rejects.toThrow(/illisible/);
   });
+  it("un blocage passager de Bright Data (captcha) est relancé une fois après 16 s", async () => {
+    process.env.BRIGHT_DATA_API_KEY = "test";
+    vi.useFakeTimers();
+    const body = JSON.stringify({ organic: [{ link: "https://www.instagram.com/x", title: "X" }] });
+    const f = vi.fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ status_code: 502, headers: { "x-brd-error-code": "captcha" }, body: "" }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ status_code: 200, body }) });
+    vi.stubGlobal("fetch", f);
+    const p = serpSearchStrict("q");
+    await vi.advanceTimersByTimeAsync(16_000);
+    const r = await p;
+    vi.useRealTimers();
+    expect(f).toHaveBeenCalledTimes(2);
+    expect(r[0].link).toBe("https://www.instagram.com/x");
+  });
+
+  it("deux blocages de suite : erreur qui nomme la cause Bright Data, pas « illisible »", async () => {
+    process.env.BRIGHT_DATA_API_KEY = "test";
+    vi.useFakeTimers();
+    const f = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ status_code: 429, headers: { "x-brd-error-code": "failed_query_rejected" }, body: "" }) }));
+    vi.stubGlobal("fetch", f);
+    const p = serpSearchStrict("q");
+    const attendu = expect(p).rejects.toThrow(/Google a bloqué.*failed_query_rejected/);
+    await vi.advanceTimersByTimeAsync(16_000);
+    await attendu;
+    vi.useRealTimers();
+    expect(f).toHaveBeenCalledTimes(2);
+  });
 });

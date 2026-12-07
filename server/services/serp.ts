@@ -78,6 +78,20 @@ export function parseSerpBody(body: any): SerpResult[] {
  * refusé la recherche (HTTP 401) » au lieu d'afficher « 0 prospect » en silence.
  */
 export async function serpSearchStrict(query: string, userId?: string, opts: SerpOptions = {}): Promise<SerpResult[]> {
+  const premier = await tentativeSerp(query, userId, opts);
+  if (Array.isArray(premier)) return premier;
+  // Bright Data se fait parfois bloquer par Google (captcha) puis refuse la même requête
+  // pendant au moins 15 s : une seule relance, après 16 s.
+  await new Promise((r) => setTimeout(r, SERP_RELANCE_MS));
+  const second = await tentativeSerp(query, userId, opts);
+  if (Array.isArray(second)) return second;
+  throw new Error(`Bright Data SERP : Google a bloqué la recherche (${second.bloque})`);
+}
+
+const SERP_RELANCE_MS = 16_000;
+
+/** Une requête : les résultats, ou `{ bloque }` quand Bright Data signale un blocage passager. */
+async function tentativeSerp(query: string, userId: string | undefined, opts: SerpOptions): Promise<SerpResult[] | { bloque: string }> {
   const apiKey = process.env.BRIGHT_DATA_API_KEY;
   if (!apiKey) throw new Error("Bright Data SERP : BRIGHT_DATA_API_KEY absente");
   const zone = process.env.BRIGHT_DATA_SERP_ZONE || "naya";
@@ -101,6 +115,8 @@ export async function serpSearchStrict(query: string, userId?: string, opts: Ser
   let wrapper: any;
   try { wrapper = await res.json(); } catch { throw new Error("Bright Data SERP : réponse illisible"); }
   // La réponse SERP API : { status_code, headers, body } où body est une STRING JSON.
+  const code = Number(wrapper?.status_code ?? 200);
+  if (code >= 400) return { bloque: String(wrapper?.headers?.["x-brd-error-code"] ?? `HTTP ${code}`) };
   let body: any = wrapper?.body;
   if (typeof body === "string") {
     try { body = JSON.parse(body); } catch { throw new Error("Bright Data SERP : réponse illisible"); }
