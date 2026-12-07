@@ -52,17 +52,17 @@ export function CartesChiffres({ cartes, catalogue, favoris, choix }: {
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
         {cartes.map((c, i) => (
           <button key={c.cle} type="button" onClick={() => setOuvert(i)} aria-label={t("accueilV2.cartes.modifier", { libelle: c.libelle })}
-            className={cn("min-w-0 rounded-2xl p-3 text-left sm:p-4 text-[#2B2A26] transition-shadow hover:shadow-cocon focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)]", FOND[c.teinte])}>
-            <p className="text-[11px] leading-tight text-[#55514A] sm:text-[12px]">{c.libelle}</p>
-            <p className="mt-1 truncate font-accueil text-[22px] leading-tight sm:text-[30px]">{c.valeur}</p>
-            {c.evolution && <p className="mt-1 text-[11px] leading-tight text-[#55514A] sm:text-[12px]">{c.evolution}</p>}
+            className={cn("min-w-0 rounded-2xl p-3 text-left sm:p-4 text-[#22273A] transition-shadow hover:shadow-cocon focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)]", FOND[c.teinte])}>
+            <p className="text-[11px] leading-tight text-[#4B5269] sm:text-[12px]">{c.libelle}</p>
+            <p className="mt-1 truncate font-intertitre text-[24px] leading-tight sm:text-[32px]">{c.valeur}</p>
+            {c.evolution && <p className="mt-1 text-[11px] leading-tight text-[#4B5269] sm:text-[12px]">{c.evolution}</p>}
           </button>
         ))}
       </div>
       {erreur && <p className="mt-2 text-[13px] text-destructive">{t("accueilV2.erreur")}</p>}
       <Sheet open={ouvert != null} onOpenChange={(o) => { if (!o) setOuvert(null); }}>
         <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
-          <SheetHeader><SheetTitle className="font-accueil">{t("accueilV2.cartes.titre")}</SheetTitle></SheetHeader>
+          <SheetHeader><SheetTitle className="font-intertitre text-[22px]">{t("accueilV2.cartes.titre")}</SheetTitle></SheetHeader>
           {favoris.length > 0 && (
             <label className="mt-4 block text-[14px]">
               <span className="text-muted-foreground">{t("accueilV2.cartes.favori")}</span>

@@ -172,7 +172,7 @@ export default function TaskWorkspace({ task, project, open, onClose, onDeleted,
  onClick={() => setEditionOuverte(true)}
  aria-label={t('taskEdit.edit')}
  title={t('taskEdit.edit')}
- className="p-1.5 rounded-md text-naya-olive-35 hover:text-[#354963] hover:bg-naya-olive-06 transition-colors"
+ className="p-1.5 rounded-md text-naya-olive-35 hover:text-[#2D4683] hover:bg-naya-olive-06 transition-colors"
  >
  <Pencil className="h-4 w-4" />
  </button>
@@ -183,21 +183,21 @@ export default function TaskWorkspace({ task, project, open, onClose, onDeleted,
  disabled={refuserMutation.isPending}
  aria-label={t('taskFeedback.refuse')}
  title={t('taskFeedback.refuse')}
- className="p-1.5 rounded-md text-naya-olive-35 hover:text-[#5c3d45] hover:bg-[rgba(158,126,135,0.12)] transition-colors disabled:opacity-50"
+ className="p-1.5 rounded-md text-naya-olive-35 hover:text-[#6E2F3A] hover:bg-[rgba(158,126,135,0.12)] transition-colors disabled:opacity-50"
  >
  <ThumbsDown className="h-4 w-4" />
  </button>
  )}
  <button
  onClick={() => { setShowReschedule(v => !v); setShowDeleteConfirm(false); }}
- className="p-1.5 rounded-md text-naya-olive-35 hover:text-[#354963] hover:bg-naya-olive-06 transition-colors"
+ className="p-1.5 rounded-md text-naya-olive-35 hover:text-[#2D4683] hover:bg-naya-olive-06 transition-colors"
  title="Reprogrammer"
  >
  <CalendarClock className="h-4 w-4" />
  </button>
  <button
  onClick={() => { setShowDeleteConfirm(v => !v); setShowReschedule(false); }}
- className="p-1.5 rounded-md text-naya-olive-35 hover:text-[#5c3d45] hover:bg-[rgba(158,126,135,0.12)] transition-colors"
+ className="p-1.5 rounded-md text-naya-olive-35 hover:text-[#6E2F3A] hover:bg-[rgba(158,126,135,0.12)] transition-colors"
  title="Supprimer"
  >
  <Trash2 className="h-4 w-4" />
@@ -208,7 +208,7 @@ export default function TaskWorkspace({ task, project, open, onClose, onDeleted,
  {/* Reprogrammer */}
  {showReschedule && (
  <div className="mt-3 p-3 bg-naya-olive-06 rounded-lg border border-naya-olive-18 space-y-2">
- <p className="text-xs font-medium text-[#354963] ">Reprogrammer</p>
+ <p className="text-xs font-medium text-[#2D4683] ">Reprogrammer</p>
  <div className="flex gap-2">
  <input
  type="date"
@@ -239,7 +239,7 @@ export default function TaskWorkspace({ task, project, open, onClose, onDeleted,
  {/* Confirmation suppression */}
  {showDeleteConfirm && (
  <div className="mt-3 p-3 bg-[rgba(158,126,135,0.12)] rounded-lg border border-[rgba(158,126,135,0.35)] ">
- <p className="text-xs text-[#5c3d45] mb-2">Supprimer cette tâche définitivement ?</p>
+ <p className="text-xs text-[#6E2F3A] mb-2">Supprimer cette tâche définitivement ?</p>
  <div className="flex gap-2 justify-end">
  <button onClick={() => setShowDeleteConfirm(false)} className="text-xs text-naya-cream0 hover:text-naya-olive-70 px-2 py-1">Annuler</button>
  <button
@@ -261,7 +261,7 @@ export default function TaskWorkspace({ task, project, open, onClose, onDeleted,
  <Link
  href={lienInterneDeTache(task as any)!}
  onClick={onClose}
- className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-naya-olive-10 text-[#354963] hover:bg-naya-olive-18 transition-colors"
+ className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-naya-olive-10 text-[#2D4683] hover:bg-naya-olive-18 transition-colors"
  >
  <ExternalLink className="h-3 w-3" />
  {t('taskWorkspace.openAction')}
@@ -270,13 +270,13 @@ export default function TaskWorkspace({ task, project, open, onClose, onDeleted,
  )}
  {task?.source === 'campaign' && (
  <div className="flex items-center gap-2 px-5 pt-3 flex-wrap">
- <span className="text-[10px] px-2 py-0.5 rounded-full bg-[rgba(212,201,122,0.20)] text-[#5a4f0d] flex items-center gap-1">
+ <span className="text-[10px] px-2 py-0.5 rounded-full bg-[rgba(212,201,122,0.20)] text-[#2E4652] flex items-center gap-1">
  ◆ {t('taskWorkspace.fromCampaign')}
  </span>
  {(task as any).campaignId && (
  <Link
  href={`/content-calendar?campaignId=${(task as any).campaignId}`}
- className="text-[10px] px-2 py-0.5 rounded-full bg-naya-olive-10 text-[#354963] flex items-center gap-1 hover:bg-naya-olive-18 transition-colors cursor-pointer"
+ className="text-[10px] px-2 py-0.5 rounded-full bg-naya-olive-10 text-[#2D4683] flex items-center gap-1 hover:bg-naya-olive-18 transition-colors cursor-pointer"
  >
  <ExternalLink className="h-2.5 w-2.5" />
  Voir le post dans le content calendar

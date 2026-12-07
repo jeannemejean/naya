@@ -187,10 +187,10 @@ const STATUS_BADGES: Record<string, { variant: "outline" | "default" | "secondar
 };
 
 const TYPE_COLORS: Record<string, string> = {
- content: "bg-[rgba(158,126,135,0.20)] text-[#5c3d45]",
- outreach: "bg-[rgba(125,143,168,0.20)] text-[#354963]",
+ content: "bg-[rgba(158,126,135,0.20)] text-[#6E2F3A]",
+ outreach: "bg-[rgba(125,143,168,0.20)] text-[#2D4683]",
  admin: "bg-naya-olive-10 text-naya-olive-70",
- planning: "bg-[rgba(212,201,122,0.20)] text-[#5a4f0d]",
+ planning: "bg-[rgba(212,201,122,0.20)] text-[#2E4652]",
 };
 
 const ENERGY_ICONS: Record<string, typeof Brain> = {
@@ -324,7 +324,7 @@ function CampaignArchitectureSections({ campaign }: { campaign: Campaign }) {
  <p className="text-[10px] text-naya-olive-35 mb-0.5">{t('campaigns.tone')}</p>
  <div className="flex flex-wrap gap-1">
  {mf.toneKeywords.map((kw, i) => (
- <span key={i} className="px-2 py-0.5 rounded-full bg-naya-olive-06 text-[#354963] text-[10px]">{kw}</span>
+ <span key={i} className="px-2 py-0.5 rounded-full bg-naya-olive-06 text-[#2D4683] text-[10px]">{kw}</span>
  ))}
  </div>
  </div>
@@ -334,7 +334,7 @@ function CampaignArchitectureSections({ campaign }: { campaign: Campaign }) {
  <p className="text-[10px] text-naya-olive-35 mb-0.5">{t('campaigns.avoid')}</p>
  <div className="flex flex-wrap gap-1">
  {mf.thingsToAvoid.map((item, i) => (
- <span key={i} className="px-2 py-0.5 rounded-full bg-[rgba(158,126,135,0.12)] text-[#5c3d45] text-[10px]">{item}</span>
+ <span key={i} className="px-2 py-0.5 rounded-full bg-[rgba(158,126,135,0.12)] text-[#6E2F3A] text-[10px]">{item}</span>
  ))}
  </div>
  </div>
@@ -1299,7 +1299,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  {durationWarning && (
  <div className="flex items-start gap-2 mt-2 p-2 rounded-lg bg-[rgba(212,201,122,0.12)] border border-[rgba(212,201,122,0.35)] ">
  <AlertTriangle className="h-3.5 w-3.5 text-naya-sulphur mt-0.5 flex-shrink-0" />
- <p className="text-xs text-[#5a4f0d] ">{durationWarning}</p>
+ <p className="text-xs text-[#2E4652] ">{durationWarning}</p>
  </div>
  )}
  </div>
@@ -1442,7 +1442,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  {selectedCampaign.objective && selectedCampaign.duration && getDurationWarning(selectedCampaign.objective, selectedCampaign.duration) && (
  <div className="flex items-center gap-2 mt-2 p-2.5 bg-[rgba(212,201,122,0.12)] border border-[rgba(212,201,122,0.35)] rounded-lg">
  <AlertTriangle className="h-4 w-4 text-naya-sulphur flex-shrink-0" />
- <p className="text-xs text-[#5a4f0d] ">{getDurationWarning(selectedCampaign.objective, selectedCampaign.duration)}</p>
+ <p className="text-xs text-[#2E4652] ">{getDurationWarning(selectedCampaign.objective, selectedCampaign.duration)}</p>
  </div>
  )}
  </div>
@@ -1452,8 +1452,8 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  <div className="bg-[rgba(158,126,135,0.12)] rounded-lg p-3 border border-[rgba(158,126,135,0.35)] flex items-center gap-3">
  <span className="text-lg font-display">→</span>
  <div className="flex-1 min-w-0">
- <p className="text-xs font-medium text-[#5c3d45]">Campagne de prospection associée</p>
- <p className="text-[11px] text-[#5c3d45] mt-0.5">Naya a créé une campagne de prospection liée à cet objectif.</p>
+ <p className="text-xs font-medium text-[#6E2F3A]">Campagne de prospection associée</p>
+ <p className="text-[11px] text-[#6E2F3A] mt-0.5">Naya a créé une campagne de prospection liée à cet objectif.</p>
  </div>
  <a href="/outreach" className="text-xs px-2.5 py-1 bg-naya-olive text-white rounded-md hover:opacity-90 transition-colors flex-shrink-0">
  Voir →
@@ -1464,7 +1464,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  {/* Core Message */}
  {selectedCampaign.coreMessage && (
  <div className="bg-naya-olive-06 rounded-lg p-4 border-l-4 border-naya-salvia ">
- <p className="text-[10px] text-[#354963] mb-1">{t('campaigns.coreMessage')}</p>
+ <p className="text-[10px] text-[#2D4683] mb-1">{t('campaigns.coreMessage')}</p>
  <p className="text-sm text-naya-olive-70 leading-relaxed">{selectedCampaign.coreMessage}</p>
  </div>
  )}
@@ -1616,14 +1616,14 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  {selectedCampaign.objective && selectedCampaign.duration && getDurationWarning(selectedCampaign.objective, selectedCampaign.duration) && (
  <div className="flex items-center gap-2 p-2.5 bg-[rgba(212,201,122,0.12)] border border-[rgba(212,201,122,0.35)] rounded-lg">
  <AlertTriangle className="h-4 w-4 text-naya-sulphur flex-shrink-0" />
- <p className="text-xs text-[#5a4f0d] ">{getDurationWarning(selectedCampaign.objective, selectedCampaign.duration)}</p>
+ <p className="text-xs text-[#2E4652] ">{getDurationWarning(selectedCampaign.objective, selectedCampaign.duration)}</p>
  </div>
  )}
  </div>
  <div className="flex flex-col gap-2">
  {selectedCampaign.status === "active" && showPauseDialog && (
  <div className="rounded-lg border border-[rgba(212,201,122,0.35)] bg-[rgba(212,201,122,0.12)] p-3 space-y-2">
- <p className="text-xs text-[#5a4f0d] ">{t('campaigns.pauseThisCampaign')}</p>
+ <p className="text-xs text-[#2E4652] ">{t('campaigns.pauseThisCampaign')}</p>
  <p className="text-xs text-naya-olive-55">{t('campaigns.pauseDescription')}</p>
  <Textarea
  placeholder={t('campaigns.pauseAIInstruction')}
@@ -1632,7 +1632,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  className="text-xs min-h-[60px] resize-none"
  />
  <div className="flex gap-2">
- <Button size="sm" variant="outline" className="text-[#5a4f0d] border-[rgba(212,201,122,0.45)] hover:bg-[rgba(212,201,122,0.20)] "
+ <Button size="sm" variant="outline" className="text-[#2E4652] border-[rgba(212,201,122,0.45)] hover:bg-[rgba(212,201,122,0.20)] "
  onClick={() => pauseMutation.mutate({ id: selectedCampaign.id, note: pauseNoteInput })}
  disabled={pauseMutation.isPending}>
  {pauseMutation.isPending ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <Pause className="h-3.5 w-3.5 mr-1" />}
@@ -1646,7 +1646,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  )}
  {selectedCampaign.status === "paused" && (
  <div className="rounded-lg border border-naya-olive-18 bg-naya-olive-06 p-3 space-y-2">
- <p className="text-xs text-[#354963] ">{t('campaigns.campaignPausedLabel')}</p>
+ <p className="text-xs text-[#2D4683] ">{t('campaigns.campaignPausedLabel')}</p>
  {selectedCampaign.pauseNote && (
  <div className="rounded bg-naya-olive-10 px-2 py-1.5">
  <p className="text-[10px] text-naya-salvia mb-0.5">{t('campaigns.savedNote')}</p>
@@ -1721,7 +1721,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  {/* Core Message */}
  {selectedCampaign.coreMessage && (
  <div className="bg-naya-olive-06 rounded-lg p-4 border-l-4 border-naya-salvia ">
- <p className="text-[10px] text-[#354963] mb-1">{t('campaigns.coreMessage')}</p>
+ <p className="text-[10px] text-[#2D4683] mb-1">{t('campaigns.coreMessage')}</p>
  <p className="text-sm text-naya-olive-70 leading-relaxed">{selectedCampaign.coreMessage}</p>
  </div>
  )}

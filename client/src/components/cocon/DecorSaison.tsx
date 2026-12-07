@@ -87,11 +87,11 @@ function BonhommeDeNeige() {
       {/* écharpe caramel, avec un pan qui tombe */}
       <path d="M14.5 20.5Q22 24 29.5 20.5V23.5Q22 27 14.5 23.5Z" fill="#C07A47" />
       <path d="M25 23.5L27.5 23L28.5 30L25.8 30.4Z" fill="#B06C3C" />
-      <circle cx="19.2" cy="13" r="1.1" fill="#2E2A24" />
-      <circle cx="24.8" cy="13" r="1.1" fill="#2E2A24" />
+      <circle cx="19.2" cy="13" r="1.1" fill="#1F2B4D" />
+      <circle cx="24.8" cy="13" r="1.1" fill="#1F2B4D" />
       <path d="M22 15L27 16.4L22 17.2Z" fill="#E2853A" />
-      <circle cx="22" cy="30" r="0.9" fill="#2E2A24" opacity=".7" />
-      <circle cx="22" cy="34" r="0.9" fill="#2E2A24" opacity=".7" />
+      <circle cx="22" cy="30" r="0.9" fill="#1F2B4D" opacity=".7" />
+      <circle cx="22" cy="34" r="0.9" fill="#1F2B4D" opacity=".7" />
     </svg>
   );
 }

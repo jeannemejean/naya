@@ -34,7 +34,7 @@ export function JourneeV2({ elements, etat = "pret", enAttente, onCocher, onOuvr
         {elements.map((e) => (
           <li key={e.cle}
             className={cn("flex items-center gap-3 border-t border-border/60 py-3 first:border-t-0",
-              e.urgent && !e.fait && "-mx-4 border-l-[3px] border-l-[#D9839B] bg-[#FBEEF1] px-4 sm:-mx-5 sm:px-5",
+              e.urgent && !e.fait && "-mx-4 border-l-[3px] border-l-[#D9839B] bg-[#F6E9EC] px-4 sm:-mx-5 sm:px-5",
               e.genre === "publication" && "opacity-60")}>
             {e.genre === "tache" && e.tache ? (
               // Zone de 44 px pour le doigt, cercle de 20 px à l'œil ; contour visible au clavier.
@@ -42,14 +42,14 @@ export function JourneeV2({ elements, etat = "pret", enAttente, onCocher, onOuvr
                 aria-label={t(e.fait ? "accueilV2.decocher" : "accueilV2.cocher", { titre: e.titre })}
                 className="group -m-3 flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)]">
                 <span className={cn("flex h-5 w-5 items-center justify-center rounded-full border",
-                  e.fait ? "border-[var(--v2-vert)] bg-[var(--v2-vert)] text-white" : "border-[#8A857B] group-hover:border-[var(--v2-vert)]")}>
+                  e.fait ? "border-[var(--v2-vert)] bg-[var(--v2-vert)] text-white" : "border-[#9AA1B3] group-hover:border-[var(--v2-vert)]")}>
                   {e.fait && <Check className="h-3 w-3" aria-hidden="true" />}
                 </span>
               </button>
             ) : <span className="h-5 w-5 shrink-0" aria-hidden="true" />}
             <span className="w-11 shrink-0 text-[13px] tabular-nums text-muted-foreground">{e.heure ?? ""}</span>
             <div className="min-w-0 flex-1">
-              {e.urgent && !e.fait && <span className="mr-2 text-[10px] font-bold uppercase tracking-wide text-[#A3405C]">{t("accueilV2.urgent")}</span>}
+              {e.urgent && !e.fait && <span className="mr-2 text-[10px] font-bold uppercase tracking-wide text-[#833945]">{t("accueilV2.urgent")}</span>}
               {e.tache && e.genre === "tache" && estOuvrable(e.tache) ? (
                 // Toute tâche ouvrable s'ouvre depuis l'accueil (déposer un livrable, voir le détail).
                 <button type="button" onClick={() => onOuvrir(e.tache!)}

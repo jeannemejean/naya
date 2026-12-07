@@ -1184,12 +1184,12 @@ export default function Onboarding() {
  {/* Operating profile summary */}
  {(opProfile.energyRhythm || opProfile.planningStyle || opProfile.activationStyle) && (
  <div className="rounded-lg border border-[rgba(158,126,135,0.35)] bg-[rgba(158,126,135,0.12)] p-4">
- <p className="text-xs text-[#5c3d45] mb-2">{t('onboarding.howYouWorkSummary')}</p>
+ <p className="text-xs text-[#6E2F3A] mb-2">{t('onboarding.howYouWorkSummary')}</p>
  <div className="flex flex-wrap gap-1.5">
- {opProfile.energyRhythm && <Badge variant="outline" className="text-xs border-[rgba(158,126,135,0.45)] text-[#5c3d45]">{opProfile.energyRhythm.replace(/-/g, ' ')}</Badge>}
- {opProfile.planningStyle && <Badge variant="outline" className="text-xs border-[rgba(158,126,135,0.45)] text-[#5c3d45]">{opProfile.planningStyle.replace(/-/g, ' ')} {t('onboarding.plannerSuffix')}</Badge>}
- {opProfile.activationStyle && <Badge variant="outline" className="text-xs border-[rgba(158,126,135,0.45)] text-[#5c3d45]">{opProfile.activationStyle.replace(/-/g, ' ')}</Badge>}
- {opProfile.avoidanceTriggers.length > 0 && <Badge variant="outline" className="text-xs border-[rgba(158,126,135,0.45)] text-[#5c3d45]">{t('onboarding.avoidancePatternsNoted', { count: opProfile.avoidanceTriggers.length })}</Badge>}
+ {opProfile.energyRhythm && <Badge variant="outline" className="text-xs border-[rgba(158,126,135,0.45)] text-[#6E2F3A]">{opProfile.energyRhythm.replace(/-/g, ' ')}</Badge>}
+ {opProfile.planningStyle && <Badge variant="outline" className="text-xs border-[rgba(158,126,135,0.45)] text-[#6E2F3A]">{opProfile.planningStyle.replace(/-/g, ' ')} {t('onboarding.plannerSuffix')}</Badge>}
+ {opProfile.activationStyle && <Badge variant="outline" className="text-xs border-[rgba(158,126,135,0.45)] text-[#6E2F3A]">{opProfile.activationStyle.replace(/-/g, ' ')}</Badge>}
+ {opProfile.avoidanceTriggers.length > 0 && <Badge variant="outline" className="text-xs border-[rgba(158,126,135,0.45)] text-[#6E2F3A]">{t('onboarding.avoidancePatternsNoted', { count: opProfile.avoidanceTriggers.length })}</Badge>}
  </div>
  </div>
  )}

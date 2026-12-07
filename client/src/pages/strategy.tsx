@@ -390,7 +390,7 @@ export default function Strategy({ onSearchClick }: StrategyProps) {
  {projectDna.nayaIntelligenceSummary.length > 400 && (
  <button
  onClick={() => setShowFullSummary(!showFullSummary)}
- className="text-xs text-[#354963] mt-2 hover:underline"
+ className="text-xs text-[#2D4683] mt-2 hover:underline"
  >
  {showFullSummary ? t('strategy.showLess') : t('strategy.readMore')}
  </button>
@@ -782,9 +782,9 @@ export default function Strategy({ onSearchClick }: StrategyProps) {
 }
 
 const MEMORY_TYPES = [
- { value: 'decision', label: 'Decision', icon: '—', color: 'bg-[rgba(125,143,168,0.20)] text-[#354963] ' },
- { value: 'lesson', label: 'Lesson', icon: '◇', color: 'bg-[rgba(212,201,122,0.20)] text-[#5a4f0d] ' },
- { value: 'pivot', label: 'Pivot', icon: '▷', color: 'bg-[rgba(158,126,135,0.20)] text-[#5c3d45] ' },
+ { value: 'decision', label: 'Decision', icon: '—', color: 'bg-[rgba(125,143,168,0.20)] text-[#2D4683] ' },
+ { value: 'lesson', label: 'Lesson', icon: '◇', color: 'bg-[rgba(212,201,122,0.20)] text-[#2E4652] ' },
+ { value: 'pivot', label: 'Pivot', icon: '▷', color: 'bg-[rgba(158,126,135,0.20)] text-[#6E2F3A] ' },
  { value: 'milestone', label: 'Milestone', icon: '◆', color: 'bg-naya-olive-10 text-naya-olive ' },
  { value: 'observation', label: 'Observation', icon: '◯', color: 'bg-naya-olive-10 text-naya-olive-55 ' },
 ];
@@ -1116,7 +1116,7 @@ function TriggerCard({
  ? "bg-naya-olive-10 text-naya-olive border-0"
  : isDismissed
  ? "bg-naya-olive-10 text-naya-cream0 "
- : "border-[rgba(212,201,122,0.45)] text-[#5a4f0d] "
+ : "border-[rgba(212,201,122,0.45)] text-[#2E4652] "
  }>
  {isTriggered ? t('strategy.triggered') : isDismissed ? t('strategy.dismissed') : t('strategy.watching')}
  </Badge>
@@ -1149,7 +1149,7 @@ function TriggerCard({
  <Button size="sm" variant="ghost" onClick={onStartEdit} className="h-7 w-7 p-0 text-naya-olive-35 hover:text-naya-olive-70">
  <Edit2 className="h-3.5 w-3.5" />
  </Button>
- <Button size="sm" variant="ghost" onClick={onDismiss} className="h-7 w-7 p-0 text-naya-olive-35 hover:text-[#5a4f0d]">
+ <Button size="sm" variant="ghost" onClick={onDismiss} className="h-7 w-7 p-0 text-naya-olive-35 hover:text-[#2E4652]">
  <X className="h-3.5 w-3.5" />
  </Button>
  </>

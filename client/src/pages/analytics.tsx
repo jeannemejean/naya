@@ -208,7 +208,7 @@ export default function Analytics({ onSearchClick }: AnalyticsProps) {
  <p className="text-sm text-naya-olive-55 mt-1">{t('analytics.tasksCompleted')}</p>
  </div>
  <div className="p-2 bg-naya-olive-10 rounded-lg">
- <CheckCircle2 className="h-5 w-5 text-[#354963] " />
+ <CheckCircle2 className="h-5 w-5 text-[#2D4683] " />
  </div>
  </div>
  <p className="text-xs text-naya-olive-35 mt-2">{data.tasks.completed} of {data.tasks.total}</p>
@@ -223,7 +223,7 @@ export default function Analytics({ onSearchClick }: AnalyticsProps) {
  <p className="text-sm text-naya-olive-55 mt-1">{t('analytics.contentPieces')}</p>
  </div>
  <div className="p-2 bg-[rgba(158,126,135,0.20)] rounded-lg">
- <FileText className="h-5 w-5 text-[#5c3d45] " />
+ <FileText className="h-5 w-5 text-[#6E2F3A] " />
  </div>
  </div>
  </CardContent>
@@ -237,7 +237,7 @@ export default function Analytics({ onSearchClick }: AnalyticsProps) {
  <p className="text-sm text-naya-olive-55 mt-1">{t('analytics.activeCampaigns')}</p>
  </div>
  <div className="p-2 bg-[rgba(212,201,122,0.20)] rounded-lg">
- <Rocket className="h-5 w-5 text-[#5a4f0d] " />
+ <Rocket className="h-5 w-5 text-[#2E4652] " />
  </div>
  </div>
  </CardContent>
@@ -251,7 +251,7 @@ export default function Analytics({ onSearchClick }: AnalyticsProps) {
  <p className="text-sm text-naya-olive-55 mt-1">{t('analytics.contentPipeline')}</p>
  </div>
  <div className="p-2 bg-[rgba(125,143,168,0.20)] rounded-lg">
- <Layers className="h-5 w-5 text-[#354963] " />
+ <Layers className="h-5 w-5 text-[#2D4683] " />
  </div>
  </div>
  </CardContent>

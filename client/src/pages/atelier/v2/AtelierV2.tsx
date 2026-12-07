@@ -167,7 +167,7 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
                 <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
                   <section aria-labelledby="titre-board" className="min-w-0 space-y-3">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 id="titre-board" className="font-accueil text-[18px]">{t("atelierV2.board.titre")}</h2>
+                      <h2 id="titre-board" className="font-intertitre text-[21px]">{t("atelierV2.board.titre")}</h2>
                       {pretsATout.length > 1 && (
                         <Button size="sm" variant={confirmeTout ? "default" : "outline"} disabled={toutEnCours} onClick={toutValider} onBlur={() => setConfirmeTout(false)} className="ml-auto min-h-[44px]">
                           <CheckCheck className="mr-1.5 h-4 w-4" />

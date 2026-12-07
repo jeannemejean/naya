@@ -57,9 +57,9 @@ const PROJECT_TYPE_ICONS: Record<string, string> = {
 };
 
 const MONETIZATION_LABELS: Record<string, { labelKey: string; color: string }> = {
- "revenue-now": { labelKey: "projectsPage.monetization.revenueNow", color: "bg-[rgba(158,126,135,0.20)] text-[#5c3d45] " },
- "authority-building": { labelKey: "projectsPage.monetization.authorityBuilding", color: "bg-[rgba(125,143,168,0.20)] text-[#354963] " },
- "exploratory": { labelKey: "projectsPage.monetization.exploratory", color: "bg-[rgba(212,201,122,0.20)] text-[#5a4f0d] " },
+ "revenue-now": { labelKey: "projectsPage.monetization.revenueNow", color: "bg-[rgba(158,126,135,0.20)] text-[#6E2F3A] " },
+ "authority-building": { labelKey: "projectsPage.monetization.authorityBuilding", color: "bg-[rgba(125,143,168,0.20)] text-[#2D4683] " },
+ "exploratory": { labelKey: "projectsPage.monetization.exploratory", color: "bg-[rgba(212,201,122,0.20)] text-[#2E4652] " },
  "none": { labelKey: "projectsPage.monetization.nonCommercial", color: "bg-naya-olive-10 text-naya-olive " },
 };
 
@@ -112,7 +112,7 @@ const CATEGORY_COLORS: Record<string, string> = {
  conversion: 'bg-accent/10 text-accent',
  engagement: 'bg-info/10 text-info',
  visibility: 'bg-primary/10 text-primary',
- planning: 'bg-[rgba(158,126,135,0.20)] text-[#5c3d45] ',
+ planning: 'bg-[rgba(158,126,135,0.20)] text-[#6E2F3A] ',
 };
 
 function ClientsTab({ project }: { project: Project }) {
@@ -505,7 +505,7 @@ function ProjectCard({ project, overcommitted = false }: { project: Project; ove
  {project.type}
  </Badge>
  {overcommitted && (
- <Badge variant="outline" className="text-[10px] h-5 border-[rgba(212,201,122,0.55)] bg-[rgba(212,201,122,0.18)] text-[#6f6526]" title={t("projectsPage.planningChargeTitre")}>
+ <Badge variant="outline" className="text-[10px] h-5 border-[rgba(212,201,122,0.55)] bg-[rgba(212,201,122,0.18)] text-[#2E4652]" title={t("projectsPage.planningChargeTitre")}>
  {t("projectsPage.planningCharge")}
  </Badge>
  )}
@@ -540,7 +540,7 @@ function ProjectCard({ project, overcommitted = false }: { project: Project; ove
  </span>
  <span className={`text-[10px] px-2 py-0.5 rounded-full ${
  project.projectStatus === 'active' ? 'bg-naya-olive-10 text-naya-olive ' :
- project.projectStatus === 'paused' ? 'bg-[rgba(212,201,122,0.20)] text-[#5a4f0d]' :
+ project.projectStatus === 'paused' ? 'bg-[rgba(212,201,122,0.20)] text-[#2E4652]' :
  'bg-naya-olive-10 text-naya-olive-55'
  }`}>
  {project.projectStatus}
@@ -1116,7 +1116,7 @@ export default function Projects({ onSearchClick }: ProjectsProps) {
  <Button
  size="sm"
  variant="ghost"
- className="gap-1 text-naya-mauve hover:text-[#5c3d45]"
+ className="gap-1 text-naya-mauve hover:text-[#6E2F3A]"
  onClick={() => deleteProjectMutation.mutate(selectedProject.id)}
  disabled={deleteProjectMutation.isPending}
  >
@@ -1204,7 +1204,7 @@ export default function Projects({ onSearchClick }: ProjectsProps) {
  <Button
  size="sm"
  variant="outline"
- className="gap-1.5 h-7 text-xs border-naya-olive-18 text-[#354963] hover:bg-naya-olive-06 :bg-indigo-900/30"
+ className="gap-1.5 h-7 text-xs border-naya-olive-18 text-[#2D4683] hover:bg-naya-olive-06 :bg-indigo-900/30"
  onClick={() => generateTasksMutation.mutate(goal.id)}
  disabled={generateTasksMutation.isPending}
  >

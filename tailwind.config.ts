@@ -6,59 +6,62 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        /* Lora : accueil seulement (28 px et plus). Nunito Sans partout ailleurs. */
-        accueil: ['"Lora"', 'Georgia', 'serif'],
-        display: ['"Nunito Sans"', 'system-ui', 'sans-serif'],
-        body:    ['"Nunito Sans"', 'system-ui', 'sans-serif'],
-        sans:    ['"Nunito Sans"', 'system-ui', '-apple-system', 'sans-serif'],
-        inter:   ['"Nunito Sans"', 'system-ui', 'sans-serif'],
+        /* Petit Formal Script : logo et grands titres de page (26 px et plus) seulement.
+           Cormorant italique : intertitres, chiffres mis en avant, titres de panneaux.
+           Questrial partout ailleurs. */
+        accueil:    ['"Petit Formal Script"', '"Snell Roundhand"', 'cursive'],
+        intertitre: ['"Cormorant Garamond"', 'Georgia', 'serif'],
+        display: ['"Questrial"', 'system-ui', 'sans-serif'],
+        body:    ['"Questrial"', 'system-ui', 'sans-serif'],
+        sans:    ['"Questrial"', 'system-ui', '-apple-system', 'sans-serif'],
+        inter:   ['"Questrial"', 'system-ui', 'sans-serif'],
         mono:    ['ui-monospace', '"SF Mono"', 'Menlo', 'Consolas', 'monospace'],
       },
       colors: {
         /* ── Palette Naya — namespace direct (brand kit) ── */
         naya: {
           cream:      "rgb(var(--fond-rgb) / <alpha-value>)",
-          olive:      "#2F2A22",
-          sulphur:    "#D4C97A",
-          salvia:     "#7D8FA8",
-          mauve:      "#9E7E87",
-          "olive-90": "rgb(47 42 34 / 0.90)",
-          "olive-70": "rgb(47 42 34 / 0.70)",
-          "olive-55": "rgb(47 42 34 / 0.70)", // texte secondaire : ≥ 4,5:1 sur carte et fond de saison
-          "olive-35": "rgb(47 42 34 / 0.35)",
-          "olive-18": "rgb(47 42 34 / 0.18)",
-          "olive-10": "rgb(47 42 34 / 0.10)",
-          "olive-06": "rgb(47 42 34 / 0.06)",
+          olive:      "#22273A",
+          sulphur:    "#A4BCC8",
+          salvia:     "#3957A3",
+          mauve:      "#833945",
+          "olive-90": "rgb(34 39 58 / 0.90)",
+          "olive-70": "rgb(34 39 58 / 0.75)",
+          "olive-55": "rgb(34 39 58 / 0.75)", // texte secondaire : ≥ 4,5:1 sur carte et fond
+          "olive-35": "rgb(34 39 58 / 0.35)",
+          "olive-18": "rgb(34 39 58 / 0.18)",
+          "olive-10": "rgb(34 39 58 / 0.10)",
+          "olive-06": "rgb(34 39 58 / 0.06)",
         },
 
         /* ── Palette principale Naya (legacy) ── */
         cream: {
           DEFAULT: "rgb(var(--fond-rgb) / <alpha-value>)",
-          dark:    "#EDE9DC",
-          light:   "#FAFAF5",
+          dark:    "#EEE7E2",
+          light:   "#FBF8F5",
         },
         olive: {
-          DEFAULT: "#2F2A22",
-          light:   "#3D4028",
-          muted:   "#5C6040",
-          faint:   "rgba(43, 45, 28, 0.08)",
+          DEFAULT: "#22273A",
+          light:   "#2B3247",
+          muted:   "#5A6480",
+          faint:   "rgba(34, 39, 58, 0.08)",
         },
 
         /* ── Accents Sanzo Wada ── */
         sulphur: {
-          DEFAULT: "#D4C97A",
-          subtle:  "rgba(212, 201, 122, 0.15)",
-          text:    "#7A6C1A",
+          DEFAULT: "#A4BCC8",
+          subtle:  "rgba(164, 188, 200, 0.24)",
+          text:    "#2E4652",
         },
         salvia: {
-          DEFAULT: "#7D8FA8",
-          subtle:  "rgba(125, 143, 168, 0.15)",
-          text:    "#3A4F68",
+          DEFAULT: "#3957A3",
+          subtle:  "rgba(57, 87, 163, 0.12)",
+          text:    "#2D4683",
         },
         mauve: {
-          DEFAULT: "#9E7E87",
-          subtle:  "rgba(158, 126, 135, 0.15)",
-          text:    "#5E3040",
+          DEFAULT: "#833945",
+          subtle:  "rgba(131, 57, 69, 0.12)",
+          text:    "#6E2F3A",
         },
 
         /* ── Variables shadcn/ui ── */
@@ -115,10 +118,10 @@ export default {
 
         /* ── Tâches — tons sur fond crème ── */
         task: {
-          sulphur: "rgba(212, 201, 122, 0.18)",
-          salvia:  "rgba(125, 143, 168, 0.18)",
-          mauve:   "rgba(158, 126, 135, 0.18)",
-          olive:   "rgba(43, 45, 28, 0.10)",
+          sulphur: "rgba(164, 188, 200, 0.24)",
+          salvia:  "rgba(57, 87, 163, 0.12)",
+          mauve:   "rgba(131, 57, 69, 0.12)",
+          olive:   "rgba(34, 39, 58, 0.08)",
         },
       },
       letterSpacing: {

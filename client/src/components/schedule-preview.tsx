@@ -256,13 +256,13 @@ function WeekTab({ data }: { data: SchedulePreviewData }) {
  : "bg-naya-olive-06 border-naya-olive-18 "
  }`}
  >
- <p className={`text-[10px] ${label.isToday ? "text-[#354963] " : "text-naya-cream0 "}`}>
+ <p className={`text-[10px] ${label.isToday ? "text-[#2D4683] " : "text-naya-cream0 "}`}>
  {label.day}
  </p>
  <p className="text-[10px] text-naya-olive-35 ">{label.date}</p>
 
  {badge && (
- <span className="inline-block mt-1 text-[9px] bg-[rgba(212,201,122,0.20)] text-[#5a4f0d] px-1 py-0.5 rounded">
+ <span className="inline-block mt-1 text-[9px] bg-[rgba(212,201,122,0.20)] text-[#2E4652] px-1 py-0.5 rounded">
  {badge}
  </span>
  )}
@@ -361,7 +361,7 @@ export default function SchedulePreview() {
  {data && tab === "week" && <WeekTab data={data} />}
 
  <div className="mt-3 pt-2 border-t border-naya-olive-18 ">
- <Link href="/semaine" className="flex items-center gap-1 text-xs text-naya-salvia hover:text-[#354963] transition-colors">
+ <Link href="/semaine" className="flex items-center gap-1 text-xs text-naya-salvia hover:text-[#2D4683] transition-colors">
  {t('schedulePreview.openPlanner')}
  <ArrowRight className="h-3 w-3" />
  </Link>

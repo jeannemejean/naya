@@ -54,12 +54,12 @@ interface Task {
 }
 
 const ENERGY_BADGES: Record<string, { icon: React.ElementType; label: string; cls: string }> = {
- deep_work: { icon: Target, label: 'Focus', cls: 'bg-naya-olive-06 text-[#354963] ' },
- creative: { icon: Sparkles, label: 'Créatif', cls: 'bg-[rgba(158,126,135,0.12)] text-[#5c3d45] ' },
+ deep_work: { icon: Target, label: 'Focus', cls: 'bg-naya-olive-06 text-[#2D4683] ' },
+ creative: { icon: Sparkles, label: 'Créatif', cls: 'bg-[rgba(158,126,135,0.12)] text-[#6E2F3A] ' },
  admin: { icon: ClipboardList, label: 'Admin', cls: 'bg-naya-olive-10 text-naya-cream0 ' },
  social: { icon: MessageCircle, label: 'Social', cls: 'bg-naya-olive-06 text-naya-olive ' },
- logistics: { icon: Package, label: 'Logistique', cls: 'bg-[rgba(212,201,122,0.12)] text-[#5a4f0d] ' },
- execution: { icon: Zap, label: 'Action', cls: 'bg-[rgba(212,201,122,0.12)] text-[#5a4f0d] ' },
+ logistics: { icon: Package, label: 'Logistique', cls: 'bg-[rgba(212,201,122,0.12)] text-[#2E4652] ' },
+ execution: { icon: Zap, label: 'Action', cls: 'bg-[rgba(212,201,122,0.12)] text-[#2E4652] ' },
 };
 
 const TIME_OF_DAY_HINTS: Record<string, { icon: React.ElementType; label: string }> = {
@@ -90,7 +90,7 @@ const CATEGORY_COLORS: Record<string, string> = {
  conversion: 'bg-accent/10 text-accent',
  engagement: 'bg-info/10 text-info',
  visibility: 'bg-primary/10 text-primary',
- planning: 'bg-[rgba(158,126,135,0.20)] text-[#5c3d45] ',
+ planning: 'bg-[rgba(158,126,135,0.20)] text-[#6E2F3A] ',
 };
 
 // Icône par type de tâche (vue planner) — retourne un composant JSX
@@ -161,7 +161,7 @@ function PlannerTaskPopover({ task, projects, onToggle, onOpen, onRefuse, onEdit
 
  {(task as any).activationPrompt && !task.completed && (
  <div className="bg-naya-olive-06 border border-naya-olive-10 rounded-md px-2.5 py-2">
- <p className="text-[11px] text-[#354963] leading-snug">
+ <p className="text-[11px] text-[#2D4683] leading-snug">
  <span className="font-medium">{t('todaysTasks.toStart')} </span>{(task as any).activationPrompt}
  </p>
  </div>
@@ -623,7 +623,7 @@ export default function TodaysTasks() {
  onClick={() => generateTasksMutation.mutate()}
  disabled={isGenerating}
  title="Générer des tâches avec Naya"
- style={{ backgroundColor: '#2B2D1C', color: '#F7F4EC' }}
+ style={{ backgroundColor: '#1F2B4D', color: '#F8F3EE' }}
  className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold shadow-sm hover:brightness-125 hover:shadow-md transition-all disabled:opacity-60 disabled:cursor-wait"
  >
  {isGenerating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
@@ -873,7 +873,7 @@ export default function TodaysTasks() {
  </p>
  )}
  {isBlocked && !isMilestoneBlocked && blockerTask && (
- <p className="text-xs text-[#5a4f0d] mt-0.5 flex items-center gap-1">
+ <p className="text-xs text-[#2E4652] mt-0.5 flex items-center gap-1">
  <Lock className="h-3 w-3 flex-shrink-0" />
  {t('todaysTasks.blockedBy', { title: blockerTask.title })}
  </p>
@@ -1163,7 +1163,7 @@ export default function TodaysTasks() {
  {(replanPreview.blockedCount > 0 || replanPreview.deferredCount > 0) && (
  <div className="space-y-1.5">
  {replanPreview.blockedCount > 0 && (
- <p className="text-xs text-[#5a4f0d] ">
+ <p className="text-xs text-[#2E4652] ">
  ⚠ {t('todaysTasks.blockedTasksWarning', { count: replanPreview.blockedCount })}
  </p>
  )}

@@ -31,8 +31,8 @@ export default function BarreLaterale({ onSearchClick }: { onSearchClick?: () =>
   const initiale = (user?.firstName?.charAt(0) || user?.email?.charAt(0) || "N").toUpperCase();
 
   return (
-    <nav aria-label={t("navigation.espaces")} className="flex h-full w-[200px] flex-col bg-[var(--v2-vert)] px-3 py-5 text-[#EEF2EA]">
-      <p className="px-3 pb-6 font-accueil text-[20px]">{t("navigation.nomApp")}</p>
+    <nav aria-label={t("navigation.espaces")} className="flex h-full w-[200px] flex-col bg-sidebar px-3 py-5 text-[#E3EAF0]">
+      <p className="px-3 pb-6 font-accueil text-[28px]">{t("navigation.nomApp")}</p>
       <ul className="space-y-1">
         {entreesBarre(ESPACES, true).map((e) => {
           const Icone = ICONES[e.id] ?? Sun;
@@ -45,7 +45,7 @@ export default function BarreLaterale({ onSearchClick }: { onSearchClick?: () =>
                 href={href}
                 aria-current={estActif ? "page" : undefined}
                 onClick={() => { if (href === "/") setActiveProjectId(null); }}
-                className={cn(LIGNE, estActif ? "bg-[var(--v2-rose)] font-semibold text-[var(--v2-vert)]" : "text-[#EEF2EA] hover:bg-white/10")}
+                className={cn(LIGNE, estActif ? "bg-primary font-semibold text-white" : "text-[#E3EAF0] hover:bg-white/10")}
               >
                 <Icone className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} aria-hidden="true" />
                 <span className="truncate">{t(e.cle)}</span>
@@ -56,13 +56,13 @@ export default function BarreLaterale({ onSearchClick }: { onSearchClick?: () =>
       </ul>
       <div className="mt-auto space-y-1">
         {onSearchClick && (
-          <button type="button" onClick={onSearchClick} className={cn(LIGNE, "text-[#EEF2EA] hover:bg-white/10")}>
+          <button type="button" onClick={onSearchClick} className={cn(LIGNE, "text-[#E3EAF0] hover:bg-white/10")}>
             <Search className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
             <span>{t("navigation.rechercher")}</span>
           </button>
         )}
         <DropdownMenu>
-          <DropdownMenuTrigger aria-label={t("navigation.compte")} className={cn(LIGNE, location === "/settings" ? "bg-[var(--v2-rose)] text-[var(--v2-vert)]" : "text-[#EEF2EA] hover:bg-white/10")}>
+          <DropdownMenuTrigger aria-label={t("navigation.compte")} className={cn(LIGNE, location === "/settings" ? "bg-primary text-white" : "text-[#E3EAF0] hover:bg-white/10")}>
             <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/15 text-[13px] font-semibold" aria-hidden="true">{initiale}</span>
             <span className="truncate">{user?.firstName || t("navigation.compte")}</span>
           </DropdownMenuTrigger>

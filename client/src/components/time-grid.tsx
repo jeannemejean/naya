@@ -64,7 +64,7 @@ const MILESTONE_PALETTE: Record<string, { bg: string; border: string; text: stri
   active:    { bg: 'rgba(212,201,122,0.28)', border: '#c9bc60',  text: '#453b06' }, // sulphur — texte foncé fort
   unlocked:  { bg: 'rgba(125,143,168,0.28)', border: '#6a7f9a',  text: '#243450' }, // salvia — texte foncé fort
   locked:    { bg: 'rgba(43,45,28,0.10)',    border: 'rgba(43,45,28,0.28)', text: 'rgba(43,45,28,0.55)' }, // olive fantôme — lisible
-  completed: { bg: 'rgba(43,45,28,0.14)',    border: 'rgba(43,45,28,0.40)', text: '#2B2D1C' }, // olive
+  completed: { bg: 'rgba(43,45,28,0.14)',    border: 'rgba(43,45,28,0.40)', text: '#1F2B4D' }, // olive
 };
 
 // Couleur DÉDIÉE par jalon (déterministe) — utilisée à la fois sur le marqueur du jalon
@@ -76,7 +76,7 @@ function milestoneAccent(id?: number | null): string {
 }
 
 // Google Calendar events → salvia (ton info)
-const GCAL_PALETTE = { bg: 'rgba(125,143,168,0.12)', border: '#7D8FA8', text: '#354963' };
+const GCAL_PALETTE = { bg: 'rgba(125,143,168,0.12)', border: '#7D8FA8', text: '#2D4683' };
 
 // Tâches bloquées → olive fantôme
 const BLOCKED_PALETTE = { bg: 'rgba(43,45,28,0.05)', border: 'rgba(43,45,28,0.15)', text: 'rgba(43,45,28,0.35)' };
@@ -144,11 +144,11 @@ function DayAvailabilityBadge({
 
   const BADGE_STYLES: Record<string, string> = {
     full:       'bg-naya-olive-06 text-naya-olive-35 border border-naya-olive-10',
-    'half-am':  'bg-[rgba(125,143,168,0.15)] text-[#354963] border border-[rgba(125,143,168,0.35)]',
-    'half-pm':  'bg-[rgba(125,143,168,0.15)] text-[#354963] border border-[rgba(125,143,168,0.35)]',
+    'half-am':  'bg-[rgba(125,143,168,0.15)] text-[#2D4683] border border-[rgba(125,143,168,0.35)]',
+    'half-pm':  'bg-[rgba(125,143,168,0.15)] text-[#2D4683] border border-[rgba(125,143,168,0.35)]',
     'deep-work':'bg-naya-olive-10 text-naya-olive border border-naya-olive-18',
-    travel:     'bg-[rgba(212,201,122,0.20)] text-[#5a4f0d] border border-[rgba(212,201,122,0.40)]',
-    off:        'bg-[rgba(158,126,135,0.20)] text-[#5c3d45] border border-[rgba(158,126,135,0.40)]',
+    travel:     'bg-[rgba(212,201,122,0.20)] text-[#2E4652] border border-[rgba(212,201,122,0.40)]',
+    off:        'bg-[rgba(158,126,135,0.20)] text-[#6E2F3A] border border-[rgba(158,126,135,0.40)]',
   };
 
   const currentOpt = OPTIONS.find(o => o.key === current) || OPTIONS[0];
@@ -558,7 +558,7 @@ export default function TimeGrid({
                 {isToday ? (
                   <div
                     className="w-8 h-8 flex items-center justify-center"
-                    style={{ background: '#2B2D1C', borderRadius: 4 }}
+                    style={{ background: '#1F2B4D', borderRadius: 4 }}
                   >
                     <span className="font-display text-sm font-light text-naya-cream leading-none">
                       {dayNum}

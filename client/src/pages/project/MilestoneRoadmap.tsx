@@ -98,8 +98,8 @@ export function BandeauEcheance({ objectifId, echeance, suggeree }: { objectifId
 
 const MILESTONE_STATUS_CONFIG: Record<string, { icon: React.ReactNode; label: string; color: string; bg: string }> = {
   locked: { icon: <Lock className="h-3.5 w-3.5" />, label: "Bloqué", color: "text-naya-olive-35 ", bg: "bg-naya-olive-10" },
-  unlocked: { icon: <Unlock className="h-3.5 w-3.5" />, label: "Débloqué", color: "text-[#354963] ", bg: "bg-[rgba(125,143,168,0.12)] " },
-  active: { icon: <Zap className="h-3.5 w-3.5" />, label: "Actif", color: "text-[#354963] ", bg: "bg-naya-olive-06 " },
+  unlocked: { icon: <Unlock className="h-3.5 w-3.5" />, label: "Débloqué", color: "text-[#2D4683] ", bg: "bg-[rgba(125,143,168,0.12)] " },
+  active: { icon: <Zap className="h-3.5 w-3.5" />, label: "Actif", color: "text-[#2D4683] ", bg: "bg-naya-olive-06 " },
   completed: { icon: <Check className="h-3.5 w-3.5" />, label: "Complété", color: "text-naya-olive ", bg: "bg-naya-olive-06 " },
   skipped: { icon: <ChevronRight className="h-3.5 w-3.5" />, label: "Ignoré", color: "text-naya-olive-18 ", bg: "bg-naya-olive-06" },
 };

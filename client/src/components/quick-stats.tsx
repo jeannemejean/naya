@@ -28,7 +28,7 @@ export default function QuickStats() {
  className={`text-xs px-2 py-1 rounded-full ${
  stat.isPositive 
  ? 'text-secondary bg-secondary/10' 
- : 'text-[#5c3d45] bg-[rgba(158,126,135,0.12)]'
+ : 'text-[#6E2F3A] bg-[rgba(158,126,135,0.12)]'
  }`}
  >
  {stat.change}

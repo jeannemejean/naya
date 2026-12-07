@@ -56,23 +56,23 @@ type ViewScope = 'day' | 'week' | 'month';
 
 const ENERGY_BADGES: Record<string, { symbol: string; label: string; cls: string }> = {
   deep_work:  { symbol: '◆', label: 'Focus',       cls: 'bg-naya-olive-10 text-naya-olive border border-naya-olive-18' },
-  creative:   { symbol: '◇', label: 'Créatif',     cls: 'bg-[rgba(212,201,122,0.18)] text-[#5a4f0d] border border-[rgba(212,201,122,0.40)]' },
+  creative:   { symbol: '◇', label: 'Créatif',     cls: 'bg-[rgba(212,201,122,0.18)] text-[#2E4652] border border-[rgba(212,201,122,0.40)]' },
   admin:      { symbol: '—', label: 'Admin',       cls: 'bg-naya-olive-06 text-naya-olive-55 border border-naya-olive-10' },
-  social:     { symbol: '◯', label: 'Social',      cls: 'bg-[rgba(125,143,168,0.18)] text-[#354963] border border-[rgba(125,143,168,0.40)]' },
-  logistics:  { symbol: '▷', label: 'Logistique',  cls: 'bg-[rgba(158,126,135,0.18)] text-[#5c3d45] border border-[rgba(158,126,135,0.40)]' },
-  execution:  { symbol: '▶', label: 'Exécution',   cls: 'bg-[rgba(212,201,122,0.12)] text-[#4a3e08] border border-[rgba(212,201,122,0.30)]' },
+  social:     { symbol: '◯', label: 'Social',      cls: 'bg-[rgba(125,143,168,0.18)] text-[#2D4683] border border-[rgba(125,143,168,0.40)]' },
+  logistics:  { symbol: '▷', label: 'Logistique',  cls: 'bg-[rgba(158,126,135,0.18)] text-[#6E2F3A] border border-[rgba(158,126,135,0.40)]' },
+  execution:  { symbol: '▶', label: 'Exécution',   cls: 'bg-[rgba(212,201,122,0.12)] text-[#2E4652] border border-[rgba(212,201,122,0.30)]' },
 };
 
 const CATEGORY_COLORS: Record<string, string> = {
-  revenue:       'bg-[rgba(212,201,122,0.18)] text-[#5a4f0d] border border-[rgba(212,201,122,0.40)]',
-  visibility:    'bg-[rgba(125,143,168,0.18)] text-[#354963] border border-[rgba(125,143,168,0.40)]',
-  relationships: 'bg-[rgba(158,126,135,0.18)] text-[#5c3d45] border border-[rgba(158,126,135,0.40)]',
+  revenue:       'bg-[rgba(212,201,122,0.18)] text-[#2E4652] border border-[rgba(212,201,122,0.40)]',
+  visibility:    'bg-[rgba(125,143,168,0.18)] text-[#2D4683] border border-[rgba(125,143,168,0.40)]',
+  relationships: 'bg-[rgba(158,126,135,0.18)] text-[#6E2F3A] border border-[rgba(158,126,135,0.40)]',
   operations:    'bg-naya-olive-06 text-naya-olive-55 border border-naya-olive-10',
   growth:        'bg-naya-olive-10 text-naya-olive border border-naya-olive-18',
 };
 
 const PROJECT_COLORS = [
-  '#D4C97A', '#7D8FA8', '#9E7E87', '#2B2D1C',
+  '#D4C97A', '#7D8FA8', '#9E7E87', '#1F2B4D',
   '#b8af6a', '#6d7e93', '#8e6e76',
 ];
 
@@ -435,13 +435,13 @@ export default function Planning({ onSearchClick }: Props) {
     }
 
     const TASK_PALETTES = [
-      { bg: 'rgba(212,201,122,0.18)', text: '#5a4f0d', border: 'rgba(212,201,122,0.45)' },
-      { bg: 'rgba(125,143,168,0.18)', text: '#354963', border: 'rgba(125,143,168,0.45)' },
-      { bg: 'rgba(158,126,135,0.18)', text: '#5c3d45', border: 'rgba(158,126,135,0.45)' },
-      { bg: 'rgba(43,45,28,0.08)',    text: '#2B2D1C', border: 'rgba(43,45,28,0.22)'   },
-      { bg: 'rgba(212,201,122,0.11)', text: '#4a3e08', border: 'rgba(212,201,122,0.30)' },
-      { bg: 'rgba(125,143,168,0.11)', text: '#354963', border: 'rgba(125,143,168,0.30)' },
-      { bg: 'rgba(158,126,135,0.11)', text: '#5c3d45', border: 'rgba(158,126,135,0.30)' },
+      { bg: 'rgba(212,201,122,0.18)', text: '#2E4652', border: 'rgba(212,201,122,0.45)' },
+      { bg: 'rgba(125,143,168,0.18)', text: '#2D4683', border: 'rgba(125,143,168,0.45)' },
+      { bg: 'rgba(158,126,135,0.18)', text: '#6E2F3A', border: 'rgba(158,126,135,0.45)' },
+      { bg: 'rgba(43,45,28,0.08)',    text: '#1F2B4D', border: 'rgba(43,45,28,0.22)'   },
+      { bg: 'rgba(212,201,122,0.11)', text: '#2E4652', border: 'rgba(212,201,122,0.30)' },
+      { bg: 'rgba(125,143,168,0.11)', text: '#2D4683', border: 'rgba(125,143,168,0.30)' },
+      { bg: 'rgba(158,126,135,0.11)', text: '#6E2F3A', border: 'rgba(158,126,135,0.30)' },
     ];
     const palette = task.projectId && !isBlocked && !task.completed
       ? TASK_PALETTES[task.projectId % TASK_PALETTES.length]
@@ -662,10 +662,10 @@ export default function Planning({ onSearchClick }: Props) {
                       <div className="space-y-0.5 flex-1 overflow-hidden">
                         {visible.map((task: Task) => {
                           const MONTH_PALETTES = [
-                            { bg: 'rgba(212,201,122,0.18)', text: '#5a4f0d' },
-                            { bg: 'rgba(125,143,168,0.18)', text: '#354963' },
-                            { bg: 'rgba(158,126,135,0.18)', text: '#5c3d45' },
-                            { bg: 'rgba(43,45,28,0.08)',    text: '#2B2D1C' },
+                            { bg: 'rgba(212,201,122,0.18)', text: '#2E4652' },
+                            { bg: 'rgba(125,143,168,0.18)', text: '#2D4683' },
+                            { bg: 'rgba(158,126,135,0.18)', text: '#6E2F3A' },
+                            { bg: 'rgba(43,45,28,0.08)',    text: '#1F2B4D' },
                           ];
                           const pal = MONTH_PALETTES[(task.projectId || 0) % MONTH_PALETTES.length];
                           return (
@@ -746,11 +746,11 @@ export default function Planning({ onSearchClick }: Props) {
                   <div className="mx-1 mb-2 bg-[rgba(125,143,168,0.10)] border border-[rgba(125,143,168,0.28)] rounded-lg px-3 py-1.5 flex-shrink-0">
                     <div className="flex items-center gap-2">
                       <Brain className="h-3.5 w-3.5 text-naya-salvia flex-shrink-0" />
-                      <p className="text-[11px] text-[#354963] truncate flex-1">{lastStrategySignal.focus}</p>
+                      <p className="text-[11px] text-[#2D4683] truncate flex-1">{lastStrategySignal.focus}</p>
                       {lastStrategySignal.reasoning && (
                         <button
                           onClick={() => setStrategyExpanded(!strategyExpanded)}
-                          className="text-[10px] text-naya-salvia hover:text-[#354963] flex-shrink-0 whitespace-nowrap"
+                          className="text-[10px] text-naya-salvia hover:text-[#2D4683] flex-shrink-0 whitespace-nowrap"
                         >
                           {strategyExpanded ? t('planning.less') : 'Why these tasks?'}
                         </button>
@@ -758,9 +758,9 @@ export default function Planning({ onSearchClick }: Props) {
                     </div>
                     {strategyExpanded && lastStrategySignal.reasoning && (
                       <div className="mt-1.5 space-y-1.5 border-t border-[rgba(125,143,168,0.20)] pt-1.5">
-                        <p className="text-[11px] text-[#354963] leading-relaxed">{lastStrategySignal.reasoning}</p>
+                        <p className="text-[11px] text-[#2D4683] leading-relaxed">{lastStrategySignal.reasoning}</p>
                         {lastStrategySignal.bottleneck && (
-                          <p className="text-[10px] text-[#5a4f0d]"><span className="font-medium">! Bottleneck:</span> {lastStrategySignal.bottleneck}</p>
+                          <p className="text-[10px] text-[#2E4652]"><span className="font-medium">! Bottleneck:</span> {lastStrategySignal.bottleneck}</p>
                         )}
                         {lastStrategySignal.suggestedNextMove && (
                           <p className="text-[10px] text-naya-olive"><span className="font-medium">→ Next move:</span> {lastStrategySignal.suggestedNextMove}</p>

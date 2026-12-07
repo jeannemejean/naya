@@ -98,7 +98,7 @@ function GoogleCalendarCard() {
  size="sm"
  onClick={() => disconnectMutation.mutate()}
  disabled={disconnectMutation.isPending}
- className="text-[#5c3d45] border-[rgba(158,126,135,0.35)] hover:bg-[rgba(158,126,135,0.12)] "
+ className="text-[#6E2F3A] border-[rgba(158,126,135,0.35)] hover:bg-[rgba(158,126,135,0.12)] "
  >
  {disconnectMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : t('settingsPage.disconnect')}
  </Button>
@@ -271,7 +271,7 @@ function SocialConnectionsCard() {
  <div className="flex-1 min-w-0">
  <p className="text-sm font-medium text-foreground">{name}</p>
  {estExpiree ? (
- <p className="text-xs text-[#5c3d45] flex items-center gap-1 mt-0.5">
+ <p className="text-xs text-[#6E2F3A] flex items-center gap-1 mt-0.5">
  <AlertCircle className="h-3 w-3 flex-shrink-0" />
  {t('settingsPage.connectionExpired', { compte: info?.accountName || name })}
  </p>
@@ -279,7 +279,7 @@ function SocialConnectionsCard() {
  <p className="text-xs text-naya-olive flex items-center gap-1 mt-0.5">
  <CheckCircle2 className="h-3 w-3" />
  {info?.accountName || t('settingsPage.connected')}
- {expireBientot && <span className="text-[#6f6526]"> · {t('settingsPage.expiresSoon')}</span>}
+ {expireBientot && <span className="text-[#2E4652]"> · {t('settingsPage.expiresSoon')}</span>}
  </p>
  ) : (
  <p className="text-xs text-muted-foreground mt-0.5">{t(descriptionKey)}</p>
@@ -308,7 +308,7 @@ function SocialConnectionsCard() {
  <Button
  variant="outline"
  size="sm"
- className="text-[#5c3d45] border-[rgba(158,126,135,0.35)] hover:bg-[rgba(158,126,135,0.12)] flex-shrink-0"
+ className="text-[#6E2F3A] border-[rgba(158,126,135,0.35)] hover:bg-[rgba(158,126,135,0.12)] flex-shrink-0"
  onClick={() => disconnectMutation.mutate(id)}
  disabled={isPending}
  >
@@ -1251,8 +1251,8 @@ function ProspectionSenderCard() {
   const status = data?.verificationStatus;
   const statusBadge =
     status === "verified" ? { labelKey: "settingsPage.senderVerified", cls: "bg-naya-olive-10 text-naya-olive" }
-    : status === "pending" ? { labelKey: "settingsPage.senderPending", cls: "bg-[rgba(212,201,122,0.20)] text-[#5a4f0d]" }
-    : { labelKey: "settingsPage.senderUnverified", cls: "bg-[rgba(158,126,135,0.15)] text-[#5c3d45]" };
+    : status === "pending" ? { labelKey: "settingsPage.senderPending", cls: "bg-[rgba(212,201,122,0.20)] text-[#2E4652]" }
+    : { labelKey: "settingsPage.senderUnverified", cls: "bg-[rgba(158,126,135,0.15)] text-[#6E2F3A]" };
 
   return (
     <Card>

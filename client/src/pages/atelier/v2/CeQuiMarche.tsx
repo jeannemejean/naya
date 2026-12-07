@@ -30,7 +30,7 @@ function LigneConstat({ c, projetId, onPropose }: { c: Constat; projetId: number
   return (
     <li className="border-t border-border/60 py-3 first:border-t-0">
       <p className="flex gap-2 text-[14px] font-semibold text-foreground">
-        <Icone className={c.sens === "suivre" ? "mt-0.5 h-4 w-4 shrink-0 text-[#3E5A24]" : "mt-0.5 h-4 w-4 shrink-0 text-[#A3405C]"} aria-hidden="true" />
+        <Icone className={c.sens === "suivre" ? "mt-0.5 h-4 w-4 shrink-0 text-[#3E5A24]" : "mt-0.5 h-4 w-4 shrink-0 text-[#833945]"} aria-hidden="true" />
         {titre}
       </p>
       <p className="mt-0.5 pl-6 text-[12px] text-muted-foreground">
@@ -60,7 +60,7 @@ export function CeQuiMarche({ projet }: { projet: number | "tout" }) {
   const blocs = data?.blocs ?? [];
   return (
     <section id="ce-qui-marche" aria-labelledby="titre-ce-qui-marche" className="scroll-mt-4 rounded-2xl border border-border bg-card p-4">
-      <h2 id="titre-ce-qui-marche" className="flex items-baseline justify-between font-accueil text-[18px]">
+      <h2 id="titre-ce-qui-marche" className="flex items-baseline justify-between font-intertitre text-[21px]">
         {t("atelierV2.ceQuiMarche.titre")}<span className="font-sans text-[12px] text-muted-foreground">{t("atelierV2.ceQuiMarche.periode")}</span>
       </h2>
       {proposition && <div className="mt-3"><CarteRetenir proposition={proposition} onFini={() => setProposition(null)} /></div>}

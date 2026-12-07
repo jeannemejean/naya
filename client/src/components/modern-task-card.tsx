@@ -76,7 +76,7 @@ export function ModernTaskCard({ task, onClick, onToggle }: ModernTaskCardProps)
  border: task.completed
  ? 'none'
  : '1px solid var(--border)',
- background: task.completed ? '#2B2D1C' : 'transparent',
+ background: task.completed ? '#1F2B4D' : 'transparent',
  cursor: 'pointer',
  display: 'flex',
  alignItems: 'center',
@@ -86,7 +86,7 @@ export function ModernTaskCard({ task, onClick, onToggle }: ModernTaskCardProps)
  >
  {task.completed && (
  <svg width="8" height="6" viewBox="0 0 8 6" fill="none">
- <path d="M1 3L3 5L7 1" stroke="#F7F4EC" strokeWidth="1.2" strokeLinecap="square" />
+ <path d="M1 3L3 5L7 1" stroke="#F8F3EE" strokeWidth="1.2" strokeLinecap="square" />
  </svg>
  )}
  </button>

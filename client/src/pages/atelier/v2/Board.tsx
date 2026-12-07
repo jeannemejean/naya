@@ -21,8 +21,8 @@ export function Board({ board, actif, occupe = null, onOuvrir, onCocherVideo }: 
         const ferme = fermees.has(c);
         const libelle = t(`atelierV2.board.colonnes.${c}`);
         return (
-          <section key={c} aria-label={libelle} className="min-w-0 rounded-2xl bg-[#EFE9DF] p-2 sm:p-3">
-            <h3 className="flex items-center justify-between px-1 text-[12px] font-semibold uppercase tracking-wide text-[#55514A]">
+          <section key={c} aria-label={libelle} className="min-w-0 rounded-2xl bg-[#EEE7E2] p-2 sm:p-3">
+            <h3 className="flex items-center justify-between px-1 text-[12px] font-semibold uppercase tracking-wide text-[#4B5269]">
               <span>{libelle} <span className="font-normal">· {cartes.length}</span></span>
               <button type="button" onClick={() => basculer(c)} aria-expanded={!ferme} aria-label={t("atelierV2.board.ouvrirColonne", { colonne: libelle })}
                 className="flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)] lg:hidden">
