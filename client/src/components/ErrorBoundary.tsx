@@ -8,7 +8,7 @@ import { estErreurDeChargement, rechargerUneFois } from "@/lib/rechargement";
 const wrap: CSSProperties = {
   display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
   minHeight: "100vh", gap: 16, padding: 24, textAlign: "center",
-  background: "var(--background, #F8F3EE)", fontFamily: "Inter, system-ui, sans-serif",
+  background: "var(--background, #F8F3EE)", fontFamily: "\"Questrial\", system-ui, sans-serif",
 };
 
 export function ErrorScreen({ onRetry }: { onRetry?: () => void }) {
