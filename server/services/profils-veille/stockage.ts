@@ -167,7 +167,7 @@ export const stockageProfils = {
       .from(profilsVeille)
       .innerJoin(profilRattachements, eq(profilRattachements.profilId, profilsVeille.id))
       .innerJoin(projects, eq(projects.id, profilRattachements.projectId))
-      .where(and(eq(profilsVeille.statut, "actif"), inArray(profilRattachements.statut, ["propose", "confirme"]), eq(projects.projectStatus, "active")));
+      .where(and(eq(profilsVeille.statut, "actif"), inArray(profilRattachements.statut, ["propose", "confirme"]), inArray(projects.projectStatus, ["active", "incubating"])));
   },
   /** Rattachements actifs dont le profil a des tendances terminées pour cette semaine et pas encore triés. */
   async rattachementsATrier(semaine: string) {
@@ -175,7 +175,7 @@ export const stockageProfils = {
       .from(profilRattachements)
       .innerJoin(profilAnalyses, and(eq(profilAnalyses.profilId, profilRattachements.profilId), eq(profilAnalyses.semaine, semaine), inArray(profilAnalyses.statut, ["termine", "rien"])))
       .innerJoin(projects, eq(projects.id, profilRattachements.projectId))
-      .where(and(inArray(profilRattachements.statut, ["propose", "confirme"]), eq(projects.projectStatus, "active"),
+      .where(and(inArray(profilRattachements.statut, ["propose", "confirme"]), inArray(projects.projectStatus, ["active", "incubating"]),
         sql`coalesce(${profilRattachements.dernierTri}, '') <> ${semaine}`));
   },
   async purgerPosts(maintenant: Date): Promise<number> {
@@ -274,6 +274,10 @@ export const stockageProfils = {
     if (p && patch.statut === "actif") {
       // Un profil proposé validé : les projets en attente de lui deviennent rattachés.
       await db.update(profilRattachements).set({ statut: "propose", updatedAt: new Date() }).where(and(eq(profilRattachements.profilId, id), eq(profilRattachements.statut, "en_attente")));
+      // Valider le profil vaut validation des comptes que Naya a proposés pour lui (15 au plus
+      // par proposition, donc sous le plafond) : sans cela, rien ne serait collecté.
+      await db.update(profilComptes).set({ statut: "suivi", echecsConsecutifs: 0 })
+        .where(and(eq(profilComptes.profilId, id), eq(profilComptes.statut, "propose"), eq(profilComptes.origine, "naya")));
     }
     if (p && patch.statut === "archive") {
       // Une proposition archivée (rejetée) : ses projets en attente ne restent pas bloqués. Ils
