@@ -123,6 +123,24 @@ describe("profil archivé", () => {
     const maj = h.appels.find((a) => a.op === "update" && a.table === "profil_rattachements")!;
     expect(maj.set).toMatchObject({ statut: "propose" });
   });
+  it("valider un profil fait suivre les comptes que Naya a proposés pour lui", async () => {
+    h.resultats = [[{ id: 12, statut: "actif" }]];
+    await s.majProfil(12, { statut: "actif" });
+    const maj = h.appels.find((a) => a.op === "update" && a.table === "profil_comptes")!;
+    expect(maj.set).toMatchObject({ statut: "suivi", echecsConsecutifs: 0 });
+    const w = q(maj.where);
+    expect(w.sql).toContain('"profil_comptes"."statut" = $');
+    expect(w.params).toEqual(expect.arrayContaining([12, "propose", "naya"]));
+  });
+  it("un projet en incubation reçoit le tri de la semaine comme un projet actif", async () => {
+    await s.rattachementsATrier("2026-12-07");
+    expect(q(h.appels[0].where).params).toEqual(expect.arrayContaining(["active", "incubating"]));
+  });
+  it("un projet en incubation est collecté comme un projet actif", async () => {
+    await s.profilsCollectables();
+    const w = q(h.appels[0].where);
+    expect(w.params).toEqual(expect.arrayContaining(["active", "incubating"]));
+  });
 });
 
 describe("purge", () => {
