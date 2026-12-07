@@ -8,7 +8,7 @@ import { IgErreur, type CommentaireIg, type KindErreurIg, type MediaIg, type Mes
 
 const URL_MC = "https://app.metricool.com/api";
 const PAGES_MAX = 5;
-const PROVIDER = "INSTAGRAM";
+export type ProviderMc = "INSTAGRAM" | "LINKEDIN";
 
 export interface CxMc { jeton: string; mcUserId: string }
 export interface MarqueMcInbox { blogId: string; nom: string; projectId?: number | null }
@@ -33,12 +33,12 @@ async function appeler(f: typeof fetch, url: string, cx: CxMc, init: RequestInit
   return corps;
 }
 
-const requete = (cx: CxMc, m: MarqueMcInbox, extra: Record<string, string> = {}) =>
-  new URLSearchParams({ userId: cx.mcUserId, blogId: m.blogId, provider: PROVIDER, ...extra }).toString();
+const requete = (cx: CxMc, m: MarqueMcInbox, provider: ProviderMc) =>
+  new URLSearchParams({ userId: cx.mcUserId, blogId: m.blogId, provider }).toString();
 
-async function lireTout(f: typeof fetch, cx: CxMc, m: MarqueMcInbox, chemin: string): Promise<any[]> {
+async function lireTout(f: typeof fetch, cx: CxMc, m: MarqueMcInbox, chemin: string, provider: ProviderMc): Promise<any[]> {
   const sortie: any[] = [];
-  let url: string | null = `${URL_MC}/v2/inbox/${chemin}?${requete(cx, m)}`;
+  let url: string | null = `${URL_MC}/v2/inbox/${chemin}?${requete(cx, m, provider)}`;
   for (let n = 0; n < PAGES_MAX && url; n++) {
     const corps = await appeler(f, url, cx);
     sortie.push(...(corps.data ?? []));
@@ -48,17 +48,27 @@ async function lireTout(f: typeof fetch, cx: CxMc, m: MarqueMcInbox, chemin: str
   return sortie;
 }
 
-export function lecteurMetricool(cx: CxMc, marque: MarqueMcInbox, f: typeof fetch = fetch) {
+export function lecteurMetricool(cx: CxMc, marque: MarqueMcInbox, f: typeof fetch = fetch, provider: ProviderMc = "INSTAGRAM") {
+  // LinkedIn : l'Inbox Metricool n'a pas de messages privés pour ce réseau (« provider invalid »).
+  const messages = provider === "INSTAGRAM";
   let fils: Promise<any[]> | null = null;
   let convs: Promise<any[]> | null = null;
   let self: string | null = null;
-  const lesFils = () => (fils ??= lireTout(f, cx, marque, "post-comments").then((d) => { self ??= d[0]?.self ?? null; return d; }));
-  const lesConvs = () => (convs ??= lireTout(f, cx, marque, "conversations").then((d) => { self ??= d[0]?.self ?? null; return d; }));
+  let selfNom: string | null = null;
+  const noter = (d: any[]) => {
+    self ??= d[0]?.self ?? null;
+    if (self && !selfNom) selfNom = d.flatMap((x) => x.participants ?? []).find((p: any) => String(p.id) === self)?.name ?? null;
+    return d;
+  };
+  const lesFils = () => (fils ??= lireTout(f, cx, marque, "post-comments", provider).then(noter));
+  const lesConvs = () => (convs ??= (messages ? lireTout(f, cx, marque, "conversations", provider) : Promise.resolve([] as any[])).then(noter));
 
   return {
-    capacites: { commentaires: true, messages: true, masquer: false },
+    capacites: { commentaires: true, messages, masquer: false },
     /** Identifiant Instagram du compte de la marque (connu après une lecture). */
     selfId: () => self,
+    /** Nom affiché du compte de la marque (ses propres réponses portent ce nom sur LinkedIn). */
+    selfNom: () => selfNom,
     async mediasRecents(_compteIgId: string, depuis: Date, _token: string): Promise<MediaIg[]> {
       const parMedia = new Map<string, MediaIg>();
       for (const t of await lesFils()) {
@@ -118,7 +128,8 @@ export interface Ecrivain {
   masquer?: (externalId: string, masquer: boolean) => Promise<void>;
 }
 
-export function ecrivainMetricool(cx: CxMc, marque: MarqueMcInbox, f: typeof fetch = fetch): Ecrivain {
+export function ecrivainMetricool(cx: CxMc, marque: MarqueMcInbox, f: typeof fetch = fetch, provider: ProviderMc = "INSTAGRAM"): Ecrivain {
+  const PROVIDER = provider;
   const url = (chemin: string, extra: Record<string, string> = {}) =>
     `${URL_MC}/v2/inbox/${chemin}?${new URLSearchParams({ userId: cx.mcUserId, blogId: marque.blogId, ...extra })}`;
   return {

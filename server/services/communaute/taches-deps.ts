@@ -4,10 +4,10 @@ import { messagesCommunaute } from "@shared/schema";
 import { db } from "../../db";
 import { storage } from "../../storage";
 import type { DepsTaches } from "./taches";
-import { comptesInstagram, majMessage, majReglage, reglageDe } from "./releve-deps";
+import { comptesCommunaute, majMessage, majReglage, reglageDe } from "./releve-deps";
 
 export const depsTaches: DepsTaches = {
-  comptes: async (userId) => (await comptesInstagram(userId)).map((c) => ({ id: c.id, accountName: c.accountName, projectId: c.projectId })),
+  comptes: async (userId) => (await comptesCommunaute(userId)).map((c) => ({ id: c.id, accountName: c.accountName, projectId: c.projectId })),
   reglage: reglageDe,
   majReglage,
   messagesDuCompte: (userId, compteId) => db.select().from(messagesCommunaute).where(and(

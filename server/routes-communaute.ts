@@ -62,7 +62,7 @@ export type VueMessage = ReturnType<typeof vueMessage>;
 
 export const depsRoutesCommunaute: DepsRoutesCommunaute = {
   actif: (u) => communauteActivePour(u),
-  comptes: async (u) => (await (await import("./services/communaute/releve-deps")).comptesInstagram(u))
+  comptes: async (u) => (await (await import("./services/communaute/releve-deps")).comptesCommunaute(u))
     .map((c) => ({ id: c.id, nom: c.accountName, projectId: c.projectId, permissions: c.permissions })),
   reglage: async (u, c) => (await import("./services/communaute/releve-deps")).reglageDe({ id: c.id, userId: u, projectId: c.projectId }),
   majReglage: async (c, p) => (await import("./services/communaute/releve-deps")).majReglage(c, p),
@@ -148,7 +148,7 @@ export function registerCommunauteRoutes(app: Express, deps: DepsRoutesCommunaut
         id: c.id, nom: c.nom, projectId, projetNom: projet?.name ?? null,
         reglage: { repondSeule: reglage.repondSeule, pauseJusqua: reglage.pauseJusqua?.toISOString() ?? null, rodageJusqua: reglage.rodageJusqua?.toISOString() ?? null },
         permissions: metricool
-          ? { commentaires: true, messages: true }
+          ? { commentaires: true, messages: c.id > 0 }
           : { commentaires: c.permissions.includes(PERM_COMMENTAIRES), messages: messagesPriveesActifs() && c.permissions.includes(PERM_MESSAGES) },
       });
       if (onglet === "journal" && (compteId == null || compteId === c.id)) await deps.majReglage(c.id, { revueVueLe: maintenant });

@@ -104,3 +104,27 @@ describe("choisirMarque", () => {
     expect(choisirMarque(marques, new Map([["3", "autre"]]), { accountId: "x", projectId: 18 })).toBeNull();
   });
 });
+
+describe("page LinkedIn (provider LINKEDIN)", () => {
+  const filLi = {
+    id: "urn:li:ugcPost:1_urn:li:comment:9", self: "urn:li:organization:839", provider: "LINKEDIN", lastUpdateTime: "2026-12-04T15:05:08+0100",
+    participants: [{ id: "urn:li:organization:839", name: "Agence JMD" }],
+    root: { element: { id: "urn:li:ugcPost:1", link: "https://www.linkedin.com/feed/update/urn:li:ugcPost:1", text: "Le post" }, id: "urn:li:ugcPost:1_urn:li:comment:9", creationDate: "2026-12-04T15:05:08+0100", owner: "Camille Durand", text: "Super analyse", comments: [] },
+  };
+  it("lit les commentaires LinkedIn ; pas de messages privés, jamais appelés", async () => {
+    const f = vi.fn(async (url: string) => rep({ data: url.includes("post-comments") ? [filLi] : [] }));
+    const l = lecteurMetricool(cx, marque, f as any, "LINKEDIN");
+    expect(l.capacites).toEqual({ commentaires: true, messages: false, masquer: false });
+    expect(await l.conversationsDepuis(new Date(0), "")).toEqual([]);
+    const medias = await l.mediasRecents("", new Date(0), "");
+    expect(medias[0]).toMatchObject({ id: "urn:li:ugcPost:1", caption: "Le post" });
+    expect((await l.commentairesDe("urn:li:ugcPost:1", ""))[0]).toMatchObject({ auteurHandle: "Camille Durand", texte: "Super analyse" });
+    expect(f.mock.calls.every((c) => String(c[0]).includes("provider=LINKEDIN") && String(c[0]).includes("post-comments"))).toBe(true);
+    expect(l.selfId()).toBe("urn:li:organization:839");
+  });
+  it("répond sur LinkedIn avec le provider LINKEDIN", async () => {
+    const f = vi.fn(async (_u: string, _i: RequestInit) => rep({ data: "c-li" }));
+    await ecrivainMetricool(cx, marque, f as any, "LINKEDIN").repondre({ type: "commentaire", externalId: "urn:li:ugcPost:1_urn:li:comment:9", parentExternalId: null } as any, "Merci Camille !");
+    expect(JSON.parse(String(f.mock.calls[0][1].body))).toEqual({ provider: "LINKEDIN", objectId: "urn:li:ugcPost:1_urn:li:comment:9", text: "Merci Camille !" });
+  });
+});

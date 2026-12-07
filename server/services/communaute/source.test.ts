@@ -37,4 +37,27 @@ describe("source Metricool", () => {
     const s = sourcesMetricool({ lire: async () => null, f: vi.fn() as any });
     expect(await s.lecteurPour({ id: 1, userId: "u", projectId: 15, accountId: "a", accountName: "", accessToken: "", permissions: [] })).toBeNull();
   });
+
+  it("pages LinkedIn : découvertes par marque (organisation seulement), lues et servies en LINKEDIN", async () => {
+    const f = vi.fn(async (url: string) => {
+      const u = new URL(url);
+      const blog = u.searchParams.get("blogId"), prov = u.searchParams.get("provider");
+      if (prov === "LINKEDIN") {
+        if (blog === "2") return rep({ data: [{ id: "t", self: "urn:li:organization:839", root: { element: { id: "p" }, comments: [] } }] });
+        if (blog === "1") return rep({ data: [{ id: "t", self: "urn:li:person:abc", root: { element: { id: "p" }, comments: [] } }] });
+        return rep({ data: [] });
+      }
+      return rep({ data: [] });
+    });
+    const s = sourcesMetricool({
+      lire: async () => ({ jeton: "jt", mcUserId: "9", marques: [{ blogId: "1", nom: "jeanne__md", projectId: 16 }, { blogId: "2", nom: "Agence JMD", projectId: 15 }] }),
+      f: f as any,
+    });
+    expect(await s.pagesLinkedin()).toEqual([{ id: -2, blogId: "2", nom: "Agence JMD", projectId: 15, self: "urn:li:organization:839", nomPage: null }]);
+    const page = { id: -2, userId: "u", projectId: 15, accountId: "urn:li:organization:839", accountName: "Agence JMD · LinkedIn", accessToken: "", permissions: [] };
+    const l = await s.lecteurPour(page);
+    expect(l?.capacites.messages).toBe(false);
+    expect(await s.ecrivainPour(page)).not.toBeNull();
+    expect(await s.lecteurPour({ ...page, id: -5 })).toBeNull();
+  });
 });

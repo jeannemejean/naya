@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
-import { communauteApi, tempsRestant, type OngletCommunaute, type VueMessage } from "@/lib/communaute";
+import { arobase, communauteApi, tempsRestant, type OngletCommunaute, type VueMessage } from "@/lib/communaute";
 
 const MESSAGES_A_TOI = ["a_toi", "a_verifier", "fenetre_fermee"];
 
@@ -65,7 +65,7 @@ export default function CarteMessage({
       )}
     >
       <header className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
-        <span id={`auteur-${message.id}`} className="text-[15px] font-semibold text-foreground">@{message.auteurHandle}</span>
+        <span id={`auteur-${message.id}`} className="text-[15px] font-semibold text-foreground">{arobase(message.auteurHandle)}</span>
         <span>· {compte}</span>
         <span>· {heure(message.recuLe)}</span>
         {message.important && <span className="rounded-full bg-[var(--v2-rose,#f4dcd6)] px-2 py-0.5 text-[12px] font-medium text-foreground">{t("communaute.important")}</span>}

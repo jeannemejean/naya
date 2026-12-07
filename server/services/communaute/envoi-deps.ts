@@ -5,7 +5,7 @@ import { db } from "../../db";
 import * as ig from "./instagram";
 import { prolongerRodage } from "./pur";
 import type { DepsEnvoi } from "./envoi";
-import { comptesInstagram, majMessage, majReglage, reglageDe } from "./releve-deps";
+import { comptesCommunaute, majMessage, majReglage, reglageDe } from "./releve-deps";
 
 export const depsEnvoi: DepsEnvoi = {
   enAttente: (userId, maintenant) => db.select().from(messagesCommunaute).where(and(
@@ -19,7 +19,7 @@ export const depsEnvoi: DepsEnvoi = {
     return m ?? null;
   },
   async compte(userId, socialAccountId) {
-    return (await comptesInstagram(userId)).find((c) => c.id === socialAccountId) ?? null;
+    return (await comptesCommunaute(userId)).find((c) => c.id === socialAccountId) ?? null;
   },
   async majSiStatut(id, attendus, patch) {
     const l = await db.update(messagesCommunaute).set({ ...patch, updatedAt: new Date() })
@@ -38,7 +38,7 @@ export const depsEnvoi: DepsEnvoi = {
     await majReglage(compteId, { rodageJusqua: prolongerRodage(r.rodageJusqua, maintenant) });
   },
   async reglage(userId, compteId) {
-    const compte = (await comptesInstagram(userId)).find((c) => c.id === compteId);
+    const compte = (await comptesCommunaute(userId)).find((c) => c.id === compteId);
     if (!compte) return null;
     const r = await reglageDe({ id: compte.id, userId, projectId: compte.projectId });
     return { repondSeule: r.repondSeule, pauseJusqua: r.pauseJusqua, projectId: r.projectId ?? compte.projectId };

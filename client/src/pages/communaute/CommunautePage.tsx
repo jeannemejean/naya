@@ -10,7 +10,7 @@ import OngletsEspace from "@/components/navigation/OngletsEspace";
 import CarteRetenir from "@/components/regles/CarteRetenir";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { useCommunaute, useRafraichirCommunaute, type OngletCommunaute } from "@/lib/communaute";
+import { arobase, useCommunaute, useRafraichirCommunaute, type OngletCommunaute } from "@/lib/communaute";
 import CarteMessage from "./CarteMessage";
 import Reglages from "./Reglages";
 
@@ -65,7 +65,7 @@ export default function CommunautePage({ onSearchClick }: { onSearchClick?: () =
 
             {comptes.length > 1 && (
               <nav aria-label={t("communaute.comptes")} className="flex flex-wrap gap-2">
-                {[{ id: null as number | null, nom: t("communaute.tous") }, ...comptes.map((c) => ({ id: c.id as number | null, nom: `@${c.nom}` }))].map((c) => (
+                {[{ id: null as number | null, nom: t("communaute.tous") }, ...comptes.map((c) => ({ id: c.id as number | null, nom: arobase(c.nom) }))].map((c) => (
                   <button
                     key={String(c.id)} type="button" aria-pressed={compte === c.id} onClick={() => aller(onglet, c.id)}
                     className={cn("min-h-[44px] rounded-full border px-4 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert,var(--primary))]",
@@ -109,7 +109,7 @@ export default function CommunautePage({ onSearchClick }: { onSearchClick?: () =
                 : messages.length === 0 ? <p className="rounded-2xl border border-dashed border-border p-6 text-center text-[14px] text-muted-foreground">{t(`communaute.vide.${onglet}`)}</p>
                 : messages.map((m) => (
                   <CarteMessage
-                    key={m.id} message={m} compte={`@${nomCompte.get(m.socialAccountId) ?? ""}`} onglet={onglet} enAvant={m.id === enAvant}
+                    key={m.id} message={m} compte={arobase(nomCompte.get(m.socialAccountId) ?? "")} onglet={onglet} enAvant={m.id === enAvant}
                     onChange={rafraichir} onRegle={setRegle}
                   />
                 ))}
