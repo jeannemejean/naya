@@ -57,3 +57,20 @@ export function choisirPieces<D extends Demande>(demandes: D[], places: number):
     .sort((a, b) => RANG[a.priorite] - RANG[b.priorite] || a.ordre - b.ordre)
     .slice(0, places);
 }
+
+/**
+ * PURE. La règle de rythme du plan de campagne sous budget : un plan semaine par semaine, avec
+ * exactement le nombre d'originaux voulus (Naya les décline elle-même sur les autres réseaux).
+ * Sans budget : null, le plan reste « représentatif » comme avant.
+ */
+export function regleRythmePlan(budget: Budget | null, semaines: number): string | null {
+  if (!budget) return null;
+  const lancement = budget.max > budget.habituel ? ` (${budget.max} in Week 1 and Week 2, the launch)` : "";
+  return [
+    "PUBLISHING RHYTHM (set by the user — it overrides the channel frequencies above):",
+    `- Cover EVERY week from Week 1 to Week ${semaines}: exactly ${budget.habituel} ORIGINAL pieces per week${lancement}.`,
+    "- Originals go on publishing networks only (Instagram, LinkedIn, Facebook, TikTok…), alternating between them over the weeks.",
+    "- Do NOT add repurposing or adaptation pieces: Naya automatically adapts each original to the other networks.",
+    "- Do NOT put prospection messages (email, direct message, proposals) in the content plan: they live in the prospection pipeline.",
+  ].join("\n");
+}
