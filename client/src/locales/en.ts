@@ -1009,6 +1009,8 @@ const en = {
  active: "Active",
  completed: "Completed",
  paused: "Paused",
+ remplacee: "Replaced",
+ campaignReplaced: "“{{noms}}” replaced: {{posts}} unpublished post(s) removed from your calendar, recoverable from the trash for 30 days.",
  draft: "Draft",
  noCampaigns: "No campaigns yet",
  noCampaignsDescription: "Create your first campaign to get started.",

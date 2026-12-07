@@ -1013,6 +1013,8 @@ const fr = {
  active: "Active",
  completed: "Terminée",
  paused: "En pause",
+ remplacee: "Remplacée",
+ campaignReplaced: "« {{noms}} » remplacée : {{posts}} post(s) non publié(s) retiré(s) du calendrier, récupérables 30 jours dans la corbeille.",
  draft: "Brouillon",
  noCampaigns: "Aucune campagne",
  noCampaignsDescription: "Crée ta première campagne pour commencer.",

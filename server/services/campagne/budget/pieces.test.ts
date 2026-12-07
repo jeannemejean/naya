@@ -56,3 +56,23 @@ describe("decalerSemaines (Repenser en cours de campagne)", () => {
     expect(decalerSemaines([piece({ week: "Week 2" })], 0)[0].week).toBe("Week 2");
   });
 });
+
+describe("realignerPlan — la date de début change, les semaines du plan suivent", () => {
+  const plan = [{ week: "Week 10", angle: "a" }, { week: "Week 11", angle: "b" }, { week: "Week 20", angle: "c" }] as any[];
+
+  it("début repoussé du 5 oct. au 7 déc. : la Week 10 (semaine du 7 déc.) devient la Week 1", async () => {
+    const { realignerPlan } = await import("./pieces");
+    expect(realignerPlan(plan, "2026-10-05", "2026-12-07").map((p: any) => p.week)).toEqual(["Week 1", "Week 2", "Week 11"]);
+  });
+
+  it("une pièce d'une semaine déjà passée sort du plan (sinon elle serait lue comme la Week 1)", async () => {
+    const { realignerPlan } = await import("./pieces");
+    const r = realignerPlan([{ week: "Week 3", angle: "passe" }, { week: "Week 12", angle: "ok" }] as any[], "2026-10-05", "2026-12-07");
+    expect(r.map((p: any) => p.angle)).toEqual(["ok"]);
+  });
+
+  it("même semaine de début : plan inchangé", async () => {
+    const { realignerPlan } = await import("./pieces");
+    expect(realignerPlan(plan, "2026-12-07", "2026-12-09")).toBe(plan);
+  });
+});

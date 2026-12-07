@@ -26,6 +26,7 @@ vi.mock("./auth", () => ({
 let prochainPost = 100;
 const storageMock = {
   getCampaign: vi.fn(),
+  remplacerCampagnesDuProjet: vi.fn(async () => ({ remplacees: [], posts: 0 })),
   updateCampaign: vi.fn(async (_id: number, _u: string, d: any) => ({ id: 3, ...d })),
   getTasksInRange: vi.fn(async () => []),
   getUserPreferences: vi.fn(async () => ({ workDays: "mon,tue,wed,thu,fri" })),
@@ -168,6 +169,27 @@ describe("placement de campagne : caractérisation des routes", () => {
     expect(budgetMock.dematerialiserPlan).toHaveBeenCalledWith(3);
   });
 
+  it("launch : la nouvelle campagne remplace celle qui tournait sur le projet, avant l'écriture de la semaine", async () => {
+    storageMock.getCampaign.mockResolvedValue(campagne());
+    storageMock.remplacerCampagnesDuProjet.mockResolvedValueOnce({ remplacees: [{ id: 7, name: "Ancienne" }], posts: 5 });
+    budgetMock.budgetSiActif.mockResolvedValueOnce({ habituel: 1, max: 2 });
+    budgetMock.ecrireDansLeBudget.mockResolvedValueOnce({ sources: 1, declinaisons: 0 });
+    const res = await call("launch", { startDate: "2026-10-12" });
+    const json: any = await res.json();
+    expect(storageMock.remplacerCampagnesDuProjet).toHaveBeenCalledWith("user-1", 9, 3);
+    expect(storageMock.remplacerCampagnesDuProjet.mock.invocationCallOrder[0]).toBeLessThan(budgetMock.ecrireDansLeBudget.mock.invocationCallOrder[0]);
+    expect(json.remplacees).toEqual([{ id: 7, name: "Ancienne" }]);
+    expect(json.postsRetires).toBe(5);
+  });
+
+  it("launch : lancée plus tard que sa date prévue, le plan suit la date de lancement", async () => {
+    storageMock.getCampaign.mockResolvedValue(campagne({ startDate: "2026-09-28", contentPlan: [piece("Week 3", "x1"), piece("Week 1", "passee")] }));
+    await call("launch", { startDate: "2026-10-12" });
+    const avecPlan = storageMock.updateCampaign.mock.calls.map((c: any[]) => c[2]).find((d: any) => d.contentPlan);
+    expect(avecPlan.contentPlan.map((p: any) => [p.week, p.angle])).toEqual([["Week 1", "x1"]]);
+    expect(storageMock.createContent.mock.calls.map(([c]: any[]) => c.title)).toEqual(["x1"]);
+  });
+
   it("launch : tâches et posts placés, campagne activée", async () => {
     storageMock.getCampaign.mockResolvedValue(campagne());
     const res = await call("launch", { startDate: "2026-10-12" });
@@ -257,6 +279,23 @@ describe("placement de campagne : caractérisation des routes", () => {
       { status: "active", tasksGenerated: false, startDate: "2026-10-12", endDate: "2026-11-11" },
       { tasksGenerated: true },
     ]);
+  });
+
+  it("resume : reprise aujourd'hui, les semaines du plan suivent la nouvelle date de début", async () => {
+    storageMock.getCampaign.mockResolvedValue(campagne({ status: "paused", startDate: "2026-09-28", contentPlan: [piece("Week 3", "x1"), piece("Week 4", "x2")] }));
+    await call("resume");
+    const avecDebut = storageMock.updateCampaign.mock.calls.map((c: any[]) => c[2]).find((d: any) => d.startDate);
+    expect(avecDebut.startDate).toBe("2026-10-12");
+    expect(avecDebut.contentPlan.map((p: any) => p.week)).toEqual(["Week 1", "Week 2"]);
+  });
+
+  it("redeploy : la date de début remise à aujourd'hui, les semaines du plan suivent (plan repensé en Week 3…)", async () => {
+    // Campagne démarrée le 28 sept. : la semaine du 12 oct. est sa Week 3.
+    storageMock.getCampaign.mockResolvedValue(campagne({ status: "active", startDate: "2026-09-28", contentPlan: [piece("Week 3", "x1"), piece("Week 4", "x2"), piece("Week 1", "passee")] }));
+    await call("redeploy");
+    const premier = storageMock.updateCampaign.mock.calls[0][2];
+    expect(premier.startDate).toBe("2026-10-12");
+    expect(premier.contentPlan.map((p: any) => [p.week, p.angle])).toEqual([["Week 1", "x1"], ["Week 2", "x2"]]);
   });
 
   it("redeploy : les posts à venir retrouvent leurs tâches de production (retirées avec les tâches non faites)", async () => {

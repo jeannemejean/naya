@@ -184,6 +184,7 @@ const STATUS_BADGES: Record<string, { variant: "outline" | "default" | "secondar
  active: { variant: "default", labelKey: "campaigns.active" },
  completed: { variant: "secondary", labelKey: "campaigns.completed" },
  paused: { variant: "outline", labelKey: "campaigns.paused" },
+ remplacee: { variant: "secondary", labelKey: "campaigns.remplacee" },
 };
 
 const TYPE_COLORS: Record<string, string> = {
@@ -785,7 +786,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  });
  return res.json();
  },
- onSuccess: (data: { campaign: Campaign; tasksCreated: number; contentCreated: number }) => {
+ onSuccess: (data: { campaign: Campaign; tasksCreated: number; contentCreated: number; remplacees?: Array<{ id: number; name: string }>; postsRetires?: number }) => {
  queryClient.invalidateQueries({ queryKey: ["/api/campaigns", selectedProjectId] });
  queryClient.invalidateQueries({ queryKey: ["/api/tasks"] });
  queryClient.invalidateQueries({ queryKey: ["/api/content"] });
@@ -794,6 +795,9 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  title: t('campaigns.campaignDeployed'),
  description: t('campaigns.campaignDeployedDescription', { tasksCreated: data.tasksCreated, contentCreated: data.contentCreated }),
  });
+ if (data.remplacees?.length) {
+ toast({ title: t('campaigns.campaignReplaced', { noms: data.remplacees.map((c) => c.name).join(", "), posts: data.postsRetires ?? 0 }) });
+ }
  triggerAutoRebalance();
  },
  onError: () => toast({ title: t('campaigns.failedToLaunch'), variant: "destructive" }),
