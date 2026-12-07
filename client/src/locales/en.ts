@@ -1111,7 +1111,7 @@ const en = {
   },
   title: "Rethink the campaign",
   button: "Rethink the campaign",
-  intro: "Naya redoes the strategy, content and tasks of this campaign. The frame (name, objective, duration, dates) stays. Anything already published or done stays attached to the campaign.",
+  intro: "Naya redoes the strategy, content and tasks of this campaign. Name, objective and duration stay; a running campaign restarts today for its full duration. Anything already published or done stays attached to the campaign.",
   previewPostsReplaced: "Posts replaced: {{count}}",
   previewPostsKept: "Posts kept (published): {{count}}",
   previewTasksReplaced: "Tasks replaced: {{count}}",

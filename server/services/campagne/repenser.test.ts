@@ -112,12 +112,29 @@ describe("repenser sous budget de production", () => {
     expect(r.tachesCreees).toBeGreaterThan(0);
   });
 
-  it("sous budget, en cours de campagne : la Week 1 du nouveau plan devient la semaine en cours", async () => {
-    // Campagne débutée le 14 sept. ; le 7 oct. tombe dans sa semaine 4 → décalage de 3.
+  it("en cours de campagne : repensée, elle repart d'aujourd'hui pour toute sa durée, Week 1 = semaine en cours", async () => {
+    // Campagne débutée le 14 sept. ; repensée le 7 oct. : elle repart du 7 oct. pour 1 mois.
     const { deps, ops } = fabrique({ campaign: campagne({ startDate: "2026-09-14" }), budgetActif: vi.fn(async () => true), ecrireDansLeBudget: vi.fn(async () => ({ sources: 0, declinaisons: 0 })) });
     await repenserCampagne(deps, "u1", 7);
     const champs = (ops.mettreAJourCampagne as any).mock.calls[0][2];
-    expect(champs.contentPlan.map((p: any) => p.week)).toEqual(plan().map((p: any) => `Week ${parseInt(p.week.replace(/\D/g, "")) + 3}`));
+    expect(champs.startDate).toBe("2026-10-07");
+    expect(champs.endDate).toBe("2026-11-06");
+    expect(champs.contentPlan).toEqual(plan()); // pas de décalage : la Week 1 est la semaine du nouveau début
+  });
+
+  it("en pause : repensée, elle repart aussi d'aujourd'hui (la reprise réalignera sur sa date)", async () => {
+    const { deps, ops } = fabrique({ campaign: campagne({ status: "paused", startDate: "2026-09-14" }), fraiche: campagne({ status: "paused", startDate: "2026-09-14" }) });
+    await repenserCampagne(deps, "u1", 7);
+    const champs = (ops.mettreAJourCampagne as any).mock.calls[0][2];
+    expect(champs.startDate).toBe("2026-10-07");
+  });
+
+  it("brouillon : ses dates prévues ne bougent pas (le lancement décidera)", async () => {
+    const { deps, ops } = fabrique({ campaign: campagne({ status: "draft", startDate: "2026-11-02" }), fraiche: campagne({ status: "draft", startDate: "2026-11-02" }) });
+    await repenserCampagne(deps, "u1", 7);
+    const champs = (ops.mettreAJourCampagne as any).mock.calls[0][2];
+    expect(champs).not.toHaveProperty("startDate");
+    expect(champs).not.toHaveProperty("endDate");
   });
 
   it("hors budget (null) : comportement historique", async () => {
@@ -196,10 +213,12 @@ describe("repenserCampagne — génération", () => {
     expect((deps.genererTaches as any).mock.calls[0][1].name).toBe("Ma campagne");
     const champs = (ops.mettreAJourCampagne as any).mock.calls[0][2];
     expect(Object.keys(champs).sort()).toEqual([
-      "audienceSegment", "campaignType", "channels", "contentPlan", "coreMessage", "generatedTasks",
-      "insights", "kpis", "messagingFramework", "phases", "targetAudience",
+      "audienceSegment", "campaignType", "channels", "contentPlan", "coreMessage", "endDate", "generatedTasks",
+      "insights", "kpis", "messagingFramework", "phases", "startDate", "targetAudience",
     ]);
-    for (const cadre of ["name", "objective", "duration", "projectId", "startDate", "endDate", "status",
+    // Campagne active : elle repart d'aujourd'hui pour sa durée (1 mois) ; le reste du cadre ne bouge pas.
+    expect([champs.startDate, champs.endDate]).toEqual(["2026-10-07", "2026-11-06"]);
+    for (const cadre of ["name", "objective", "duration", "projectId", "status",
       "articuleAvecCampaignId", "articulationIndependante"]) {
       expect(champs).not.toHaveProperty(cadre);
     }
@@ -395,21 +414,20 @@ describe("repenserCampagne — écritures", () => {
     expect(new Set(titres).size).toBe(titres.length); // aucun doublon
   });
 
-  it("aucun post ni tâche n'est placé après endDate (fenêtre courte)", async () => {
+  it("aucun post ni tâche n'est placé après la nouvelle fin (aujourd'hui + durée), même si l'ancienne était plus courte", async () => {
     const { deps, placement } = fabrique({ campaign: campagne({ endDate: "2026-10-09" }) });
     await repenserCampagne(deps, "u1", 7);
-    for (const [t] of placement.createTask.mock.calls as any[]) expect(t.scheduledDate <= "2026-10-09").toBe(true);
+    for (const [t] of placement.createTask.mock.calls as any[]) expect(t.scheduledDate >= "2026-10-07" && t.scheduledDate <= "2026-11-06").toBe(true);
     for (const [c] of placement.createContent.mock.calls as any[]) {
-      expect(c.scheduledFor < new Date("2026-10-10T00:00:00")).toBe(true);
+      expect(c.scheduledFor < new Date("2026-11-07T00:00:00")).toBe(true);
     }
   });
 
-  it("active dont la fin est passée → fenêtre vide : 0 créé, pas d'erreur", async () => {
+  it("active dont la fin est passée : repensée, elle repart d'aujourd'hui et son plan est placé", async () => {
     const { deps, placement } = fabrique({ campaign: campagne({ startDate: "2026-09-01", endDate: "2026-09-30" }) });
     const r = await repenserCampagne(deps, "u1", 7);
-    expect(r).toEqual({ postsCrees: 0, tachesCreees: 0, postsSupprimes: 2, tachesSupprimees: 2 });
-    expect(placement.createTask).not.toHaveBeenCalled();
-    expect(placement.createContent).not.toHaveBeenCalled();
+    expect(r.postsCrees).toBeGreaterThan(0);
+    expect(placement.createTask).toHaveBeenCalled();
   });
 
   it("active sans dates → fenêtre aujourd'hui + durée, ne plante pas", async () => {
@@ -501,20 +519,21 @@ describe("repenserCampagne — campagne relue dans la transaction", () => {
     expect(ops.mettreAJourCampagne).not.toHaveBeenCalled();
   });
 
-  it("brouillon lancé pendant la génération → placement sur la fenêtre de la ligne fraîche", async () => {
+  it("brouillon lancé pendant la génération → active à l'enregistrement : elle repart d'aujourd'hui", async () => {
     const { deps, placement } = fabrique({
       campaign: campagne({ status: "draft", startDate: null, endDate: null }),
       fraiche: campagne({ status: "active", startDate: "2026-10-10", endDate: "2026-10-20" }),
     });
     const r = await repenserCampagne(deps, "u1", 7);
     expect(r.tachesCreees).toBeGreaterThan(0);
+    // Lancée entre-temps, elle est active : elle repart d'aujourd'hui (7 oct.) pour sa durée.
     for (const [t] of placement.createTask.mock.calls as any[]) {
-      expect(t.scheduledDate >= "2026-10-10" && t.scheduledDate <= "2026-10-20").toBe(true);
+      expect(t.scheduledDate >= "2026-10-07" && t.scheduledDate <= "2026-11-06").toBe(true);
     }
     for (const [c] of placement.createContent.mock.calls as any[]) {
-      expect(c.scheduledFor < new Date("2026-10-21T00:00:00")).toBe(true);
+      expect(c.scheduledFor < new Date("2026-11-07T00:00:00")).toBe(true);
     }
-    expect(deps.fixOverlappingTasks).toHaveBeenCalledWith("u1", "2026-10-10");
+    expect(deps.fixOverlappingTasks).toHaveBeenCalledWith("u1", "2026-10-07");
   });
 
   it("active mise en pause pendant la génération → rien n'est placé", async () => {

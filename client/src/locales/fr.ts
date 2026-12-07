@@ -1115,7 +1115,7 @@ const fr = {
   },
   title: "Repenser la campagne",
   button: "Repenser la campagne",
-  intro: "Naya refait la stratégie, le contenu et les tâches de cette campagne. Le cadre (nom, objectif, durée, dates) ne bouge pas. Ce qui est déjà publié ou fait reste rattaché à la campagne.",
+  intro: "Naya refait la stratégie, le contenu et les tâches de cette campagne. Le nom, l'objectif et la durée ne bougent pas ; une campagne en cours repart d'aujourd'hui pour toute sa durée. Ce qui est déjà publié ou fait reste rattaché à la campagne.",
   previewPostsReplaced: "Posts remplacés : {{count}}",
   previewPostsKept: "Posts conservés (publiés) : {{count}}",
   previewTasksReplaced: "Tâches remplacées : {{count}}",
