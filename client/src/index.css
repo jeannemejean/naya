@@ -783,3 +783,44 @@ html.theme-v2 {
   --sidebar-background: #1F2B4D;
   --sidebar-foreground: #E3EAF0;
 }
+
+/* ── Vue calendrier du contenu (react-big-calendar) aux couleurs Dusk ── */
+.calendrier-naya .rbc-calendar { font-family: "Questrial", system-ui, sans-serif; color: #22273A; }
+.calendrier-naya .rbc-toolbar { margin-bottom: 14px; gap: 10px; flex-wrap: wrap; }
+.calendrier-naya .rbc-toolbar .rbc-toolbar-label { font-family: "Cormorant Garamond", serif; font-style: italic; font-weight: 600; font-size: 26px; text-transform: capitalize; order: -1; flex: 1 1 auto; text-align: left; padding: 0; }
+.calendrier-naya .rbc-btn-group { display: inline-flex; gap: 4px; background: #F1EBE4; border-radius: 999px; padding: 3px; }
+.calendrier-naya .rbc-btn-group > button { border: none !important; border-radius: 999px !important; background: transparent; color: #5A6480; font-size: 13px; padding: 6px 14px; margin: 0 !important; box-shadow: none !important; }
+.calendrier-naya .rbc-btn-group > button:hover { background: #FFFDFB; color: #22273A; }
+.calendrier-naya .rbc-toolbar .rbc-btn-group > button.rbc-active, .calendrier-naya .rbc-toolbar .rbc-btn-group > button.rbc-active:hover, .calendrier-naya .rbc-toolbar .rbc-btn-group > button.rbc-active:focus { background: #3957A3 !important; color: #fff !important; }
+.calendrier-naya .rbc-time-view .rbc-event.post-cal { min-height: 44px; }
+.calendrier-naya .rbc-month-view, .calendrier-naya .rbc-time-view, .calendrier-naya .rbc-agenda-view table.rbc-agenda-table { border: 1px solid #ECE4DB; border-radius: 14px; overflow: hidden; }
+.calendrier-naya .rbc-header { border-bottom: 1px solid #ECE4DB !important; border-left-color: #ECE4DB !important; padding: 8px 6px; font-weight: 400; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: #5A6480; }
+.calendrier-naya .rbc-month-row + .rbc-month-row, .calendrier-naya .rbc-day-bg + .rbc-day-bg, .calendrier-naya .rbc-time-content > * + * > *, .calendrier-naya .rbc-timeslot-group, .calendrier-naya .rbc-time-header-content { border-color: #F1EBE4 !important; }
+.calendrier-naya .rbc-off-range-bg { background: #FAF6F2; }
+.calendrier-naya .rbc-off-range { color: #B4B9C8; }
+.calendrier-naya .rbc-today { background: rgba(164, 188, 200, 0.16); }
+.calendrier-naya .rbc-date-cell { padding: 6px 8px 2px; font-size: 13px; color: #5A6480; text-align: left; }
+.calendrier-naya .rbc-date-cell.rbc-now > * { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; border-radius: 999px; background: #3957A3; color: #fff; }
+.calendrier-naya .rbc-month-row { flex: 1 0 auto !important; height: auto; min-height: 118px; overflow: visible; }
+.calendrier-naya .rbc-month-row .rbc-row-content-scrollable { height: auto; }
+.calendrier-naya .rbc-month-row .rbc-row-content-scroll-container { height: auto; overflow: visible; }
+.calendrier-naya .rbc-row-segment { padding: 1px 5px 2px; }
+.calendrier-naya .rbc-event.post-cal, .calendrier-naya .rbc-day-slot .rbc-event.post-cal {
+  background: color-mix(in srgb, var(--reseau) 11%, #FFFDFB); color: #22273A;
+  border: none; border-left: 3px solid var(--reseau); border-radius: 8px; padding: 4px 7px; box-shadow: none; }
+.calendrier-naya .rbc-event.post-cal:hover { background: color-mix(in srgb, var(--reseau) 18%, #FFFDFB); }
+.calendrier-naya .rbc-event.post-cal.rbc-selected { background: color-mix(in srgb, var(--reseau) 24%, #FFFDFB); outline: 1.5px solid var(--reseau); }
+.calendrier-naya .rbc-event-label { display: none; }
+.calendrier-naya .post-cal-contenu { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.calendrier-naya .post-cal-meta { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #5A6480; min-width: 0; }
+.calendrier-naya .post-cal-point { width: 6px; height: 6px; border-radius: 999px; background: var(--reseau); flex-shrink: 0; }
+.calendrier-naya .post-cal-heure { font-variant-numeric: tabular-nums; color: #22273A; }
+.calendrier-naya .post-cal-titre { font-size: 12.5px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; }
+.calendrier-naya .post-cal-marque { font-size: 10.5px; color: #5A6480; }
+.calendrier-naya .rbc-show-more { color: #3957A3; background: transparent; font-size: 12px; padding-left: 6px; }
+.calendrier-naya .rbc-time-view .rbc-label { font-size: 11px; color: #5A6480; }
+.calendrier-naya .rbc-current-time-indicator { background: #3957A3; }
+.calendrier-naya .rbc-agenda-view table.rbc-agenda-table thead > tr > th { font-weight: 400; color: #5A6480; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+.calendrier-naya .rbc-agenda-view table.rbc-agenda-table tbody > tr > td { border-color: #F1EBE4; padding: 8px 10px; }
+.calendrier-naya .rbc-agenda-event-cell .post-cal-titre { -webkit-line-clamp: 1; }
+.calendrier-naya .rbc-month-view { overflow-y: auto; }

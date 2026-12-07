@@ -59,10 +59,22 @@ export function canauxDeCampagne(c: { channels?: unknown; contentPlan: PiecePlan
   const vus = new Set<string>();
   return bruts.filter((p) => {
     const k = p.toLowerCase();
-    if (!p || estDm(p) || vus.has(k)) return false;
+    if (!p || estDm(p) || horsPublication(p) || vus.has(k)) return false;
     vus.add(k);
     return true;
   });
+}
+
+/** Un canal de prospection ou d'envoi (e-mail, message direct, newsletter) : on n'y publie pas, on n'y décline rien. */
+const horsPublication = (canal: string) => /\bdm\b|message|e-?mail|newsletter|prospection/i.test(canal);
+
+/**
+ * Les canaux où décliner les sources de la semaine `semaine` : ceux de la campagne, moins ceux que
+ * le plan de cette semaine couvre déjà (sa pièce LinkedIn EST déjà la reprise du post Instagram).
+ */
+export function canauxADecliner(c: { channels?: unknown; contentPlan: PiecePlan[] }, semaine: number): string[] {
+  const couverts = new Set((c.contentPlan ?? []).filter((p) => numeroSemainePiece(p) === semaine).map((p) => p.platform.trim().toLowerCase()));
+  return canauxDeCampagne(c).filter((canal) => !couverts.has(canal.trim().toLowerCase()));
 }
 
 const estVideo = (format: string) => ["reel", "short", "feed_video"].includes(mapFormatToPostFormat(format));

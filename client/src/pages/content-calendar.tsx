@@ -49,6 +49,7 @@ import { ObjectUploader } from '@/components/ObjectUploader';
 
 import type { Content, ContentReception, SocialAccount, MediaLibrary, TargetPersona, PersonaAnalysisResult, Project } from '@shared/schema';
 import { PLATFORMS, CONTENT_TYPES } from './content-calendar-platforms';
+import { reseauDuCalendrier } from './content-calendar-reseau';
 import { normalizeReceptionImportErrors, type ReceptionImportRawError } from '@/lib/reception-import-errors';
 import { apiRequest } from '@/lib/queryClient';
 import RefusPostModal from '@/components/refus-post-modal';
@@ -57,10 +58,12 @@ import CarteRetenir from '@/components/regles/CarteRetenir';
 import type { PropositionVue } from '@shared/agent';
 import { postRefusable } from '@/lib/refus-post';
 import { LIMITE_CONTENUS_PAGE, plafondAtteint } from './content-calendar-limit';
-const locales = { 'en-US': enUS };
+const locales = { 'en-US': enUS, fr };
 
+// Semaine du lundi au dimanche, comme le reste de Naya.
 const localizer = dateFnsLocalizer({
- format, parse, startOfWeek, getDay, locales,
+ format, parse, getDay, locales,
+ startOfWeek: (d: Date) => startOfWeek(d, { weekStartsOn: 1 }),
 });
 
 const DragAndDropCalendar = withDragAndDrop(Calendar);
@@ -198,7 +201,7 @@ function VignettesMedias({ medias }: { medias: MediaDuPost[] }) {
 }
 
 export default function ContentCalendar({ onSearchClick }: ContentCalendarProps) {
- const { t } = useTranslation();
+ const { t, i18n } = useTranslation();
  const queryClient = useQueryClient();
  const { toast } = useToast();
  const [location] = useLocation();
@@ -1955,9 +1958,28 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  </div>
  ) : view === 'calendar' ? (
  <div className="h-full p-6">
- <div className="h-full bg-white rounded-lg border border-naya-olive-18 p-4">
+ <div className="calendrier-naya h-full bg-card rounded-2xl border border-border p-4 sm:p-5">
  <DragAndDropCalendar
  localizer={localizer}
+ culture={i18n.language?.startsWith('en') ? 'en-US' : 'fr'}
+ messages={{
+ today: t('contentCalendar.cal.aujourdhui'), previous: '‹', next: '›',
+ month: t('contentCalendar.cal.mois'), week: t('contentCalendar.cal.semaine'), day: t('contentCalendar.cal.jour'),
+ agenda: t('contentCalendar.cal.liste'), date: t('contentCalendar.cal.date'), time: t('contentCalendar.cal.heure'),
+ event: t('contentCalendar.cal.post'), allDay: t('contentCalendar.cal.journee'),
+ noEventsInRange: t('contentCalendar.cal.rien'),
+ showMore: (n: number) => t('contentCalendar.cal.plus', { n }),
+ }}
+ formats={{
+ weekdayFormat: (d: Date, c?: string, l?: any) => l.format(d, 'EEE', c),
+ timeGutterFormat: (d: Date, c?: string, l?: any) => l.format(d, 'HH:mm', c),
+ eventTimeRangeFormat: () => '',
+ }}
+ views={['month', 'week', 'agenda']}
+ min={new Date(1970, 0, 1, 7, 0)}
+ max={new Date(1970, 0, 1, 23, 0)}
+ scrollToTime={new Date(1970, 0, 1, 8, 0)}
+ showAllEvents
  events={events}
  startAccessor={(event: object) => (event as ContentEvent).start}
  endAccessor={(event: object) => (event as ContentEvent).end}
@@ -1967,36 +1989,28 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  onEventResize={handleEventResize as any}
  onSelectSlot={handleSelectSlot as any}
  selectable
- resizable
+ resizable={false}
  draggableAccessor={(e: any) => !((e as ContentEvent).resource?.publishedAt || ['posted', 'posting', 'processing'].includes(((e as ContentEvent).resource as any)?.postStatus ?? ''))}
- resizableAccessor={() => true}
  eventPropGetter={(event: object) => {
  const ce = event as ContentEvent;
- const platform = getPlatformInfo(ce.resource.platform);
- return {
- style: {
- backgroundColor: platform.dotColor,
- border: 'none',
- borderRadius: '4px',
- fontSize: '12px',
- color: 'white' as const,
- cursor: 'move' as const,
- },
- };
+ const r = reseauDuCalendrier(ce.resource.platform);
+ return { className: 'post-cal', style: { '--reseau': r.couleur } as React.CSSProperties };
  }}
  components={{
  event: ({ event }: { event: object }) => {
  const ce = event as ContentEvent;
+ const r = reseauDuCalendrier(ce.resource.platform);
+ const marque = groupe ? marqueDe(ce.resource.projectId) : null;
  return (
- <div className="text-xs p-1">
- <div className="font-medium truncate">{ce.title}</div>
- <div className="text-xs opacity-75 flex items-center gap-1">{ce.resource.platform}<BadgeValidation statut={(ce.resource as any).validationStatut} compact /></div>
- {groupe && marqueDe(ce.resource.projectId) && (
- <div className="text-[10px] flex items-center gap-1 truncate">
- <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-white" style={{ boxShadow: `0 0 0 1.5px ${marqueDe(ce.resource.projectId)!.color || '#fff'}` }} />
- <span className="truncate">{marqueDe(ce.resource.projectId)!.name}</span>
+ <div className="post-cal-contenu">
+ <div className="post-cal-meta">
+ <span className="post-cal-point" />
+ <span className="post-cal-heure">{format(ce.start, 'HH:mm')}</span>
+ <span className="truncate">{r.libelle}</span>
+ <BadgeValidation statut={(ce.resource as any).validationStatut} compact />
  </div>
- )}
+ <div className="post-cal-titre">{ce.title}</div>
+ {marque && <div className="post-cal-marque truncate">{marque.name}</div>}
  </div>
  );
  },

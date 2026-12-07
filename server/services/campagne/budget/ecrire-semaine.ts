@@ -7,7 +7,7 @@
  */
 import { choisirPieces, lundiDe, plafondDeLaSemaine, sourcesDeLaSemaine, type Budget } from "./budget";
 import {
-  canauxDeCampagne, candidatesDeLaSemaine, declinaisons, piecesInstagramDm, semaineDeCampagne,
+  canauxADecliner, candidatesDeLaSemaine, declinaisons, piecesInstagramDm, semaineDeCampagne,
   type PieceCandidate, type PiecePlan,
 } from "./pieces";
 
@@ -116,7 +116,7 @@ async function ecrireSemaineSeule(
       const genre: ("source" | "declinaison" | "dm")[] = [];
       const indexFil: (number | null)[] = [];
       const sources = choisies.filter((x) => x.campaignId === c.id);
-      const canaux = canauxDeCampagne(c);
+      const canaux = canauxADecliner(c, semaineDeCampagne(c.startDate, lundi));
       const declinees: PieceAPlacer[] = [];
       for (const s of sources) {
         const at = plan.length;

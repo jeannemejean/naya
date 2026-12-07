@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decalerSemaines, canauxDeCampagne, candidatesDeLaSemaine, declinaisons, numeroSemainePiece, piecesInstagramDm, semaineDeCampagne, type PiecePlan } from "./pieces";
+import { decalerSemaines, canauxDeCampagne, canauxADecliner, candidatesDeLaSemaine, declinaisons, numeroSemainePiece, piecesInstagramDm, semaineDeCampagne, type PiecePlan } from "./pieces";
 
 const piece = (o: Partial<PiecePlan>): PiecePlan => ({
   phase: 1, week: "Week 1", platform: "instagram", format: "Carousel", angle: "Sujet", pillar: "P", goal: "engagement", copyDirections: "Écrire.", ...o,
@@ -74,5 +74,20 @@ describe("realignerPlan — la date de début change, les semaines du plan suive
   it("même semaine de début : plan inchangé", async () => {
     const { realignerPlan } = await import("./pieces");
     expect(realignerPlan(plan, "2026-12-07", "2026-12-09")).toBe(plan);
+  });
+
+  it("canauxDeCampagne : un canal de prospection (e-mail, message direct) ne reçoit pas de déclinaison", () => {
+    const channels = [{ platform: "instagram" }, { platform: "linkedin" }, { platform: "email / message direct" }, { platform: "Newsletter" }];
+    expect(canauxDeCampagne({ channels, contentPlan: [] })).toEqual(["instagram", "linkedin"]);
+  });
+
+  it("canauxADecliner : pas de déclinaison vers un canal que le plan de la semaine couvre déjà (Agence, 7 déc.)", () => {
+    const c = { channels: [{ platform: "instagram" }, { platform: "linkedin" }, { platform: "email / message direct" }], contentPlan: [
+      piece({ week: "Week 1", platform: "instagram", angle: "Une affirmation tranchée" }),
+      piece({ week: "Week 1", platform: "linkedin", angle: "Repurposing du post Instagram Week 1" }),
+      piece({ week: "Week 2", platform: "instagram", angle: "Autre" }),
+    ] };
+    expect(canauxADecliner(c, 1)).toEqual([]);
+    expect(canauxADecliner(c, 2)).toEqual(["linkedin"]);
   });
 });
