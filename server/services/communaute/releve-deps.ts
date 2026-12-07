@@ -1,6 +1,6 @@
 // Communauté (chantier 4) : implémentation réelle des dépendances du relevé (Drizzle). Tout filtre
 // sur userId ou sur un compte déjà résolu pour l'utilisatrice.
-import { and, desc, eq, gte, inArray, isNotNull, notInArray, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, lt, notInArray, sql } from "drizzle-orm";
 import {
   brandDna, content, leads, messagesCommunaute, reglagesCommunaute, socialAccounts,
   type InsertMessageCommunaute, type MessageCommunaute, type ReglageCommunaute,
@@ -139,4 +139,29 @@ export const depsReleve: DepsReleve = {
 /** Dépendances du relevé d'une utilisatrice : sous COMMUNAUTE_METRICOOL_USERS, lecture par Metricool. */
 export function depsRelevePour(sources: import("./source").SourcesMetricool | null): DepsReleve {
   return sources ? { ...depsReleve, sourcePour: (c) => sources.lecteurPour(c) } : depsReleve;
+}
+
+/**
+ * Les comptes de la Communauté : Instagram connectés, plus (sous COMMUNAUTE_METRICOOL_USERS) les
+ * pages LinkedIn d'entreprise découvertes par Metricool, identifiées par −blogId dans les réglages.
+ */
+export async function comptesCommunaute(userId: string): Promise<CompteCommunaute[]> {
+  const ig = await comptesInstagram(userId);
+  const { metricoolCommunautePour } = await import("./source");
+  if (!metricoolCommunautePour(userId)) return ig;
+  const lignes = await db.select().from(reglagesCommunaute)
+    .where(and(eq(reglagesCommunaute.userId, userId), lt(reglagesCommunaute.socialAccountId, 0)));
+  if (!lignes.length) return ig;
+  const { lireConnexionMetricool } = await import("../metricool/store");
+  const cx = await lireConnexionMetricool(userId);
+  const pages: CompteCommunaute[] = [];
+  for (const r of lignes) {
+    const m = cx?.marques.find((x) => -Number(x.blogId) === r.socialAccountId);
+    if (!m) continue;
+    pages.push({
+      id: r.socialAccountId, userId, projectId: r.projectId ?? m.projectId ?? null, accountId: `linkedin:${m.blogId}`,
+      accountName: `${m.nom} · LinkedIn`, accessToken: "", permissions: [], nomsPropres: [m.nom],
+    });
+  }
+  return [...ig, ...pages];
 }

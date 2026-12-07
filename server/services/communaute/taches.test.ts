@@ -132,4 +132,11 @@ describe("synchroniserTaches", () => {
     await synchroniserTaches(w.deps, "u");
     expect(w.deps.createTask).not.toHaveBeenCalled();
   });
+  it("LinkedIn : un nom avec espace n'a pas d'@ dans le titre", async () => {
+    const m = msg({ important: true, motif: "collab", auteurHandle: "Camille Durand", raison: "propose un partenariat" });
+    const w = monde([m]);
+    (w.deps.comptes as any).mockResolvedValue([{ id: -6238528, accountName: "Agence JMD · LinkedIn", projectId: 15 }]);
+    await synchroniserTaches(w.deps, "u");
+    expect([...w.taches.values()][0].title).toBe("Répondre à Camille Durand (Agence JMD · LinkedIn) — propose un partenariat");
+  });
 });

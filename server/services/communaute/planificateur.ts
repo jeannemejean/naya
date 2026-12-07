@@ -53,23 +53,36 @@ export async function tourCommunaute(deps: DepsTour, maintenant: Date = new Date
 }
 
 let tourEnCours = false;
+const pagesVuesLe = new Map<string, number>();
 const derniers = new Map<number, Date>();
 
 async function tourReel(): Promise<void> {
   if (tourEnCours) return;
   tourEnCours = true;
   try {
-    const [{ communauteActivePour }, { depsRelevePour, comptesInstagram }, { releverCompte }, { depsEnvoiPour }, envoi, { depsTaches }, { synchroniserTaches }, { sourcesDuTour }] = await Promise.all([
+    const [{ communauteActivePour }, { depsRelevePour, comptesCommunaute }, { releverCompte }, { depsEnvoiPour }, envoi, { depsTaches }, { synchroniserTaches }, { sourcesDuTour }] = await Promise.all([
       import("../fil/interrupteur"), import("./releve-deps"), import("./releve"), import("./envoi-deps"), import("./envoi"),
       import("./taches-deps"), import("./taches"), import("./source"),
     ]);
     // Une lecture Metricool par utilisatrice et par tour, partagée entre relevé et envoi.
     const sources = new Map<string, ReturnType<typeof sourcesDuTour>>();
     const sourcesDe = (u: string) => { if (!sources.has(u)) sources.set(u, sourcesDuTour(u)); return sources.get(u)!; };
+    // Pages LinkedIn par Metricool : découvertes au plus une fois par heure, réglage créé si nouveau.
+    for (const u of (process.env.COMMUNAUTE_USERS ?? "").split(",").map((x) => x.trim()).filter(Boolean)) {
+      const s = communauteActivePour(u) ? sourcesDe(u) : null;
+      if (!s || Date.now() - (pagesVuesLe.get(u) ?? 0) < 60 * MIN) continue;
+      pagesVuesLe.set(u, Date.now());
+      try {
+        const { reglageDe } = await import("./releve-deps");
+        for (const p of await s.pagesLinkedin()) await reglageDe({ id: p.id, userId: u, projectId: p.projectId });
+      } catch (e: any) {
+        console.error("[communaute] pages LinkedIn :", e?.message ?? e);
+      }
+    }
     await tourCommunaute({
       utilisateurs: () => (process.env.COMMUNAUTE_USERS ?? "").split(",").map((s) => s.trim()).filter(Boolean),
       actif: (u) => communauteActivePour(u),
-      comptes: comptesInstagram,
+      comptes: comptesCommunaute,
       relever: (c) => releverCompte(depsRelevePour(sourcesDe(c.userId)), c),
       passerEnvois: async (u) => envoi.passerEnvois(await depsEnvoiPour(u, sourcesDe(u)), u),
       passerFenetres: async (u) => envoi.passerFenetres(await depsEnvoiPour(u, sourcesDe(u)), u),

@@ -54,3 +54,6 @@ export function tempsRestant(finFenetre: string, maintenant: Date): string {
   if (minutes < 60) return `${minutes} min`;
   return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")}`;
 }
+
+/** « @handle » pour un identifiant Instagram ; un nom avec espace (LinkedIn, page) reste tel quel. */
+export const arobase = (nom: string): string => (/\s/.test(nom) ? nom : `@${nom}`);

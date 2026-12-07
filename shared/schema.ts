@@ -3276,7 +3276,9 @@ export const messagesCommunaute = pgTable("messages_communaute", {
   id: serial("id").primaryKey(),
   userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   projectId: integer("project_id"),
-  socialAccountId: integer("social_account_id").notNull().references(() => socialAccounts.id, { onDelete: "cascade" }),
+  // Compte social (Instagram) ; ou, négatif, une page LinkedIn lue par Metricool (−blogId). Pas de
+  // clé étrangère : le nettoyage est explicite dans storage.deleteSocialAccount*.
+  socialAccountId: integer("social_account_id").notNull(),
   type: text("type").notNull(), // commentaire | reponse_commentaire | message_prive
   externalId: text("external_id").notNull(),
   parentExternalId: text("parent_external_id"),
@@ -3314,7 +3316,8 @@ export type InsertMessageCommunaute = typeof messagesCommunaute.$inferInsert;
 
 // Réglages et curseurs de la communauté, un par compte social.
 export const reglagesCommunaute = pgTable("reglages_communaute", {
-  socialAccountId: integer("social_account_id").primaryKey().references(() => socialAccounts.id, { onDelete: "cascade" }),
+  // Même convention que messages_communaute (négatif : page LinkedIn via Metricool).
+  socialAccountId: integer("social_account_id").primaryKey(),
   userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   projectId: integer("project_id"),
   repondSeule: boolean("repond_seule").notNull().default(true),

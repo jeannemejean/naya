@@ -34,7 +34,9 @@ function titreMessage(m: MessageCommunaute, compte: string): string {
   const raison = (m.raison ?? "").trim();
   const court = raison.length > RAISON_MAX ? `${raison.slice(0, RAISON_MAX - 1).trimEnd()}…` : raison;
   const avant = m.type === "message_prive" ? ` avant ${heureMinuteParis(finFenetre(m.recuLe))}` : "";
-  return `Répondre à @${m.auteurHandle} (${compte})${court ? ` — ${court}` : ""}${avant}`;
+  // Un nom LinkedIn (« Prénom Nom ») n'est pas un identifiant : pas d'@.
+  const qui = /\s/.test(m.auteurHandle) ? m.auteurHandle : `@${m.auteurHandle}`;
+  return `Répondre à ${qui} (${compte})${court ? ` — ${court}` : ""}${avant}`;
 }
 
 const titreGroupe = (n: number, compte: string) => `Répondre à ${n} message${n > 1 ? "s" : ""} — ${compte}`;

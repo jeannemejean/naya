@@ -470,6 +470,13 @@
       "when": 1796587152507,
       "tag": "0066_equal_stature",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796634036866,
+      "tag": "0067_daffy_bill_hollister",
+      "breakpoints": true
     }
   ]
 }

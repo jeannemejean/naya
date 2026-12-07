@@ -48,8 +48,23 @@ describe("GET /api/accueil", () => {
     expect(r.lignes).toEqual([{ cle: "profil" }]);
     expect(ur.passerUrgences).toHaveBeenCalled();
   });
+  it("juste après minuit à Paris : un post automatique du jour est bien listé", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-06T23:38:00Z")); // 00 h 38 à Paris, le 7
+    try {
+      sm.getPostsEntre.mockResolvedValue([
+        { id: 1, title: "Auto", platform: "linkedin", scheduledFor: new Date("2026-12-07T14:00:00Z"), autoPost: true, contentStatus: "ready", publishedAt: null, postStatus: "pending" },
+      ]);
+      const r = await (await get()).json();
+      expect(r.publications.map((p: any) => p.id)).toEqual([1]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it("publications : seulement les posts automatiques validés, non publiés", async () => {
-    const auj = new Date(); auj.setUTCHours(15, 0, 0, 0);
+    // Midi à Paris, le jour de Paris (et non le jour UTC : faux entre minuit et 1 h).
+    const jour = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
+    const auj = new Date(`${jour}T11:00:00Z`);
     sm.getPostsEntre.mockResolvedValue([
       { id: 1, title: "Auto", platform: "linkedin", scheduledFor: auj, autoPost: true, contentStatus: "ready", publishedAt: null, postStatus: "pending" },
       { id: 2, title: "Brouillon", platform: "instagram", scheduledFor: auj, autoPost: false, contentStatus: "draft", publishedAt: null, postStatus: "pending" },

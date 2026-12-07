@@ -293,7 +293,8 @@ describe("routes du fil", () => {
 });
 
 describe("plan à rebours", () => {
-  const PLAN = { methodeId: "m", echeance: "2027-03-08", reglages: [], ajouts: [], aujourdhui: "2026-12-07" };
+  // Une date passée fixe : le test vérifie que l'ajustement réancre le plan sur aujourd'hui.
+  const PLAN = { methodeId: "m", echeance: "2027-03-08", reglages: [], ajouts: [], aujourdhui: "2025-01-06" };
   const FRISE = { phases: [{ numero: 1 }] };
   const ancienne = (o: any = {}) => ({ id: 7, userId: "u1", outil: "proposer_plan", statut: "en_attente", arguments: { objectifId: 1, plan: PLAN }, ...o });
 
@@ -313,7 +314,7 @@ describe("plan à rebours", () => {
     expect(h.proposerHorsConversation).toHaveBeenCalledWith("u1", "proposer_plan", {
       objectifId: 1, plan: { ...PLAN, echeance: "2027-04-30", echeanceProposee: false, reglages: [{ id: "presse", actif: false }], aujourdhui: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) },
     }, expect.any(Date));
-    expect(h.proposerHorsConversation.mock.calls[0][2].plan.aujourdhui).not.toBe("2026-12-07"); // réancré sur aujourd'hui
+    expect(h.proposerHorsConversation.mock.calls[0][2].plan.aujourdhui).not.toBe("2025-01-06"); // réancré sur aujourd'hui
     expect(h.annulerProposition).toHaveBeenCalledWith("u1", 7);
   });
 

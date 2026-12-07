@@ -23,6 +23,8 @@ const JOURS_MEDIAS = 30;
 
 export interface CompteCommunaute {
   id: number; userId: string; projectId: number | null; accountId: string; accountName: string; accessToken: string; permissions: string[];
+  /** Noms sous lesquels le compte signe (page LinkedIn : son nom affiché) : jamais répondus. */
+  nomsPropres?: string[];
 }
 
 export interface DepsReleve {
@@ -62,7 +64,11 @@ export interface DepsReleve {
 }
 
 /** Une source qui lit à la place de l'API Instagram directe, avec ce qu'elle sait faire. */
-export type SourceReleve = DepsReleve["ig"] & { capacites: { commentaires: boolean; messages: boolean; masquer: boolean } };
+export type SourceReleve = DepsReleve["ig"] & {
+  capacites: { commentaires: boolean; messages: boolean; masquer: boolean };
+  /** Identifiant du compte tel que la source le rend (page LinkedIn : urn:li:organization:…), connu après une lecture. */
+  selfId?: () => string | null;
+};
 
 class Report extends Error {}
 
@@ -88,7 +94,9 @@ export async function releverCompte(deps: DepsReleve, compte: CompteCommunaute):
   const depuisDe = (curseur: Date | null) =>
     premierReleve || !curseur ? new Date(maintenant.getTime() - JOURS_PREMIER_RELEVE * J) : new Date(curseur.getTime() - H);
   const propres = await deps.idsEtHandlesPropres(compte.userId);
-  const estPropre = (id: string, handle: string) => id === compte.accountId || propres.ids.has(id) || propres.handles.has(handle.toLowerCase());
+  const nomsPropres = new Set((compte.nomsPropres ?? []).map((n) => n.toLowerCase()));
+  const estPropre = (id: string, handle: string) =>
+    id === compte.accountId || (source?.selfId?.() != null && (id === source.selfId() || handle === source.selfId())) || propres.ids.has(id) || propres.handles.has(handle.toLowerCase()) || nomsPropres.has(handle.toLowerCase());
 
   // 1. Lecture complète, avant toute écriture en base.
   const lus: Lu[] = [];
@@ -195,7 +203,7 @@ export async function releverCompte(deps: DepsReleve, compte: CompteCommunaute):
     const contexte = await deps.contexteTri(compte, projectId);
     const tri = await deps.trier(compte.userId, projectId, contexte, items);
     const prospects = await deps.handlesProspects(compte.userId);
-    const ctx = { idsPropres: new Set([...Array.from(propres.ids), compte.accountId]), handlesPropres: propres.handles, handlesProspects: prospects };
+    const ctx = { idsPropres: new Set([...Array.from(propres.ids), compte.accountId, ...(source?.selfId?.() ? [source.selfId()!] : [])]), handlesPropres: new Set([...Array.from(propres.handles), ...Array.from(nomsPropres)]), handlesProspects: prospects };
     const jour = jourParis(maintenant);
     let autoDuJour = await deps.reponsesAutoDuJour(compte.id, jour);
     const rodage = enRodage(reglage.rodageJusqua, maintenant);

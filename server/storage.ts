@@ -9,6 +9,8 @@ import {
   strategyReports,
   savedArticles,
   socialAccounts,
+  messagesCommunaute,
+  reglagesCommunaute,
   mediaLibrary,
   livrables,
   evenementsAgendaFaits,
@@ -3452,9 +3454,19 @@ export class DatabaseStorage implements IStorage {
     return updated ? this.decryptSocialAccount(updated) : null;
   }
 
+  /** Communauté (chantier 4) : pas de clé étrangère vers social_accounts depuis 0067, nettoyage explicite. */
+  private async supprimerCommunauteDesComptes(ex: any, ids: number[]): Promise<void> {
+    if (ids.length === 0) return;
+    await ex.delete(messagesCommunaute).where(inArray(messagesCommunaute.socialAccountId, ids));
+    await ex.delete(reglagesCommunaute).where(inArray(reglagesCommunaute.socialAccountId, ids));
+  }
+
   async deleteSocialAccount(id: number, userId: string): Promise<boolean> {
     return await db.transaction(async (tx) => {
       await this.detacherPostsDesComptes(tx, userId, [id]);
+      const [compte] = await tx.select({ id: socialAccounts.id }).from(socialAccounts)
+        .where(and(eq(socialAccounts.id, id), eq(socialAccounts.userId, userId)));
+      if (compte) await this.supprimerCommunauteDesComptes(tx, [compte.id]);
       const result = await tx.delete(socialAccounts)
         .where(and(eq(socialAccounts.id, id), eq(socialAccounts.userId, userId)));
       return (result.rowCount ?? 0) > 0;
@@ -3464,9 +3476,14 @@ export class DatabaseStorage implements IStorage {
   // Suppression de tous les comptes liés à un identifiant utilisateur de plateforme
   // (utilisé par le callback Meta data deletion : signed_request.user_id).
   async deleteSocialAccountsByPlatformUserId(platformUserId: string): Promise<number> {
-    const result = await db.delete(socialAccounts)
-      .where(eq(socialAccounts.platformUserId, platformUserId));
-    return result.rowCount ?? 0;
+    return await db.transaction(async (tx) => {
+      const vises = await tx.select({ id: socialAccounts.id }).from(socialAccounts)
+        .where(eq(socialAccounts.platformUserId, platformUserId));
+      await this.supprimerCommunauteDesComptes(tx, vises.map((v) => v.id));
+      const result = await tx.delete(socialAccounts)
+        .where(eq(socialAccounts.platformUserId, platformUserId));
+      return result.rowCount ?? 0;
+    });
   }
 
   // ─── Abonnement & accès (Stripe) ───────────────────────────────────────────

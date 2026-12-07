@@ -218,4 +218,25 @@ describe("releverCompte", () => {
     await releverCompte(w.deps, { ...compte, permissions: [] });
     expect(w.base.find((m) => m.externalId === "z1")).toMatchObject({ type: "message_prive", statut: "a_toi" });
   });
+  it("page LinkedIn : une réponse signée du nom de la page est la sienne → rien", async () => {
+    const w = monde({
+      commentaires: [com("li1", "Super analyse", 3 * H, { id: "Camille Durand", username: "Camille Durand" }), com("li2", "Merci Camille !", 2 * H, { id: "Agence JMD", username: "Agence JMD" }, "li1")],
+      tri: () => ({ categorie: "a_toi", motif: "question" }),
+      reglage: { premierReleveLe: new Date("2026-12-01T00:00:00Z") },
+    });
+    w.deps.sourcePour = vi.fn(async () => ({ ...w.deps.ig, capacites: { commentaires: true, messages: false, masquer: false } }));
+    await releverCompte(w.deps, { ...compte, id: -6238528, accountId: "urn:li:organization:839", permissions: [], nomsPropres: ["Agence JMD"] });
+    expect(w.base.find((m) => m.externalId === "li2")?.statut).toBe("rien");
+    expect(w.base.find((m) => m.externalId === "li1")?.statut).toBe("repondu_toi");
+  });
+  it("page LinkedIn : un commentaire signé de l'identifiant de la page (lu par la source) est le sien → rien", async () => {
+    const w = monde({
+      commentaires: [com("li3", "La lecture complète : https://agencejmd.com/article", 2 * H, { id: "urn:li:organization:839", username: "urn:li:organization:839" })],
+      reglage: { premierReleveLe: new Date("2026-12-01T00:00:00Z") },
+    });
+    w.deps.sourcePour = vi.fn(async () => ({ ...w.deps.ig, selfId: () => "urn:li:organization:839", capacites: { commentaires: true, messages: false, masquer: false } }));
+    await releverCompte(w.deps, { ...compte, id: -6238528, accountId: "linkedin:6238528", permissions: [], nomsPropres: ["Agence JMD"] });
+    expect(w.base[0]).toMatchObject({ statut: "rien", categorie: "rien" });
+    expect(w.deps.trier).not.toHaveBeenCalled();
+  });
 });
