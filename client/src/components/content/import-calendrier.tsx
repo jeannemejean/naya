@@ -46,6 +46,9 @@ import { construireRecu, type ReponseImportCalendrier } from "./import-calendrie
 
 interface ImportCalendrierProps {
   projectId: number | null;
+  /** Ouverture pilotée de l'extérieur (menu « Outils » du calendrier) : pas de bouton alors. */
+  open?: boolean;
+  onOpenChange?: (ouvert: boolean) => void;
 }
 
 // Un échec HTTP arrive ici sous la forme posée par `throwIfResNotOk`
@@ -83,9 +86,12 @@ function messageEchec(error: unknown): string {
   return messageDefinitif(error, [400, 404, 502]) ?? "L'import a échoué : réessaie.";
 }
 
-export function ImportCalendrier({ projectId }: ImportCalendrierProps) {
+export function ImportCalendrier({ projectId, open: ouvertExterne, onOpenChange }: ImportCalendrierProps) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
+  const [ouvertInterne, setOuvertInterne] = useState(false);
+  const pilote = ouvertExterne !== undefined;
+  const open = pilote ? ouvertExterne : ouvertInterne;
+  const setOpen = (v: boolean) => (pilote ? onOpenChange?.(v) : setOuvertInterne(v));
   const [texte, setTexte] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
   const [recu, setRecu] = useState<string[] | null>(null);
@@ -166,14 +172,16 @@ export function ImportCalendrier({ projectId }: ImportCalendrierProps) {
 
   return (
     <Dialog open={open} onOpenChange={changerOuverture}>
-      <Button
-        variant="outline"
-        className="flex items-center gap-2"
-        onClick={() => setOpen(true)}
-      >
-        <ClipboardPaste className="h-4 w-4" />
-        {t("contentCalendar.importCalendrier.openImport")}
-      </Button>
+      {!pilote && (
+        <Button
+          variant="outline"
+          className="flex items-center gap-2"
+          onClick={() => setOpen(true)}
+        >
+          <ClipboardPaste className="h-4 w-4" />
+          {t("contentCalendar.importCalendrier.openImport")}
+        </Button>
+      )}
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>{t("contentCalendar.importCalendrier.title")}</DialogTitle>

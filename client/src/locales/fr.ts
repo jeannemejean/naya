@@ -694,6 +694,12 @@ const fr = {
  },
 
  contentCalendar: {
+ composer: "Composer multi-réseaux",
+ outils: "Outils",
+ outilsAide: "Plus d'outils pour ce calendrier",
+ outilsImporter: "Importer",
+ outilsOrganiser: "Organiser",
+ outilsAnalyser: "Analyser",
  title: "Calendrier de contenu",
  subtitle: "Planifie, crée et programme ton contenu sur toutes les plateformes",
  // Tâche 5 (saisie manuelle) : le plafond de chargement s'annonce quand il mord,
