@@ -90,3 +90,18 @@ export function decalerSemaines<P extends PiecePlan>(plan: P[], decalage: number
   if (decalage <= 0) return plan;
   return plan.map((p) => ({ ...p, week: `Week ${numeroSemainePiece(p) + decalage}` }));
 }
+
+/**
+ * La date de début d'une campagne change (« Déployer » la remet à aujourd'hui) : ses semaines
+ * de plan se lisent depuis ce début, donc elles sont renumérotées pour rester sur les mêmes
+ * dates. Sans cela, un plan repensé en « Week 10… » sur une campagne remise au 7 déc. ne
+ * produisait plus rien avant février. Une pièce d'une semaine déjà passée sort du plan.
+ */
+export function realignerPlan<P extends PiecePlan>(plan: P[], ancienDebut: string, nouveauDebut: string): P[] {
+  const ecart = semaineDeCampagne(ancienDebut, lundiDe(nouveauDebut)) - 1;
+  if (ecart === 0) return plan;
+  return plan
+    .map((p) => ({ p, n: numeroSemainePiece(p) - ecart }))
+    .filter(({ n }) => n >= 1)
+    .map(({ p, n }) => ({ ...p, week: `Week ${n}` }));
+}

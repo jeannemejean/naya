@@ -10862,6 +10862,24 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       const endDate = campaignAddDays(startDate, campaignDays);
       const endDateStr = campaignDateToStr(endDate);
 
+      // Lancée à une autre date que prévu : le plan (lu en semaines depuis le début) suit.
+      const { realignerPlan } = await import("./services/campagne/budget/pieces");
+      const planPrevu = Array.isArray(campaign.contentPlan) ? campaign.contentPlan as any[] : null;
+      if (planPrevu && campaign.startDate) {
+        const planRealigne = realignerPlan(planPrevu, String(campaign.startDate).slice(0, 10), campaignDateToStr(startDate));
+        if (planRealigne !== planPrevu) {
+          await storage.updateCampaign(id, userId, { contentPlan: planRealigne } as any);
+          (campaign as any).contentPlan = planRealigne;
+        }
+      }
+
+      // Une nouvelle campagne remplace celle qui tournait sur le même projet : l'ancienne
+      // passe « remplacee » et ses posts non publiés quittent le calendrier (corbeille).
+      // Avant l'écriture de la semaine, qui lit toutes les campagnes actives du projet.
+      const remplacement = campaign.projectId != null
+        ? await storage.remplacerCampagnesDuProjet(userId, campaign.projectId, id)
+        : { remplacees: [], posts: 0 };
+
       const budgetCampagnes = await import("./services/campagne/budget/ecrire-semaine-deps");
       let contentCreated: number;
       let tasksCreated: number;
@@ -10899,7 +10917,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       // Toujours éliminer les chevauchements générés par la campagne
       await storage.fixOverlappingTasks(userId, campaignDateToStr(startDate)).catch(() => {});
 
-      res.json({ campaign: updated, tasksCreated, contentCreated });
+      res.json({ campaign: updated, tasksCreated, contentCreated, remplacees: remplacement.remplacees, postsRetires: remplacement.posts });
     } catch (error) {
       console.error("Error launching campaign:", error);
       if (error instanceof Error && error.message.includes('Phase capacity exceeded')) {
@@ -11027,12 +11045,18 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       const rDays = rDurMap[campaign.duration || '3_months'] || 90;
       const computedEndDate = campaignAddDays(new Date(resumeStartDate + 'T00:00:00'), rDays);
 
+      // Le plan se lit en semaines depuis le début : il suit la date de reprise.
+      const { realignerPlan } = await import("./services/campagne/budget/pieces");
+      const planAvantReprise = Array.isArray(campaign.contentPlan) ? campaign.contentPlan as any[] : null;
+      const planRepris = planAvantReprise && campaign.startDate
+        ? realignerPlan(planAvantReprise, String(campaign.startDate).slice(0, 10), resumeStartDate) : planAvantReprise;
       await storage.updateCampaign(id, userId, {
         status: 'active',
         pauseNote: null,
         startDate: resumeStartDate,
         endDate: campaignDateToStr(computedEndDate),
-      });
+        ...(planRepris !== planAvantReprise ? { contentPlan: planRepris } : {}),
+      } as any);
       const refreshedCampaign = await storage.getCampaign(id, userId);
       if (!refreshedCampaign) return res.status(500).json({ message: "Campaign lost after resume" });
 
@@ -11077,12 +11101,18 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       const rdEndDate = campaignAddDays(rdStartDate, rdDays);
       const rdEndDateStr = campaignDateToStr(rdEndDate);
 
+      // Le plan se lit en semaines depuis le début : il suit la nouvelle date de début.
+      const { realignerPlan } = await import("./services/campagne/budget/pieces");
+      const planActuel = Array.isArray(campaign.contentPlan) ? campaign.contentPlan as any[] : null;
+      const planRealigne = planActuel && campaign.startDate
+        ? realignerPlan(planActuel, String(campaign.startDate).slice(0, 10), rdStartDateStr) : planActuel;
       await storage.updateCampaign(id, userId, {
         status: 'active',
         tasksGenerated: false,
         startDate: rdStartDateStr,
         endDate: rdEndDateStr,
-      });
+        ...(planRealigne !== planActuel ? { contentPlan: planRealigne } : {}),
+      } as any);
 
       // Les tâches non faites viennent d'être retirées, production comprise : les posts à
       // venir retrouvent leurs tâches de production, puis les autres tâches sont replacées.

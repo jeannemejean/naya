@@ -912,6 +912,7 @@ export interface IStorage {
   createCampaign(campaign: InsertCampaign): Promise<Campaign>;
   updateCampaign(id: number, userId: string, data: Partial<Campaign>): Promise<Campaign>;
   deleteCampaign(id: number, userId: string): Promise<void>;
+  remplacerCampagnesDuProjet(userId: string, projectId: number, nouvelleId: number): Promise<{ remplacees: Array<{ id: number; name: string }>; posts: number }>;
   deleteCampaignFutureTasks(campaignId: number, fromDate: string): Promise<number>;
   deleteAllIncompleteCampaignTasks(campaignId: number): Promise<number>;
 
@@ -5241,8 +5242,50 @@ export class DatabaseStorage implements IStorage {
     for (const pcId of Array.from(linkedIds)) {
       await this.deleteProspectionCampaign(pcId, userId);
     }
-    await db.delete(campaigns)
-      .where(and(eq(campaigns.id, id), eq(campaigns.userId, userId)));
+    await db.transaction(async (tx) => {
+      // Ses posts non publiés vont à la corbeille (récupérables 30 jours) avec leurs tâches
+      // non faites ; puis posts et tâches sont détachés : sans cela la suppression était
+      // refusée par la base dès qu'une campagne avait des posts.
+      await this.corbeilleDesCampagnes(tx, userId, [id], new Date());
+      await tx.update(content).set({ campaignId: null } as any).where(and(eq(content.userId, userId), eq(content.campaignId, id)));
+      await tx.update(tasks).set({ campaignId: null } as any).where(and(eq(tasks.userId, userId), eq(tasks.campaignId, id)));
+      await tx.delete(campaigns).where(and(eq(campaigns.id, id), eq(campaigns.userId, userId)));
+    });
+  }
+
+  /**
+   * Corbeille des posts non publiés de ces campagnes, et archivage de leurs tâches non faites
+   * (celles des posts et celles de la campagne) AU MÊME INSTANT, comme `mettreALaCorbeille` :
+   * restaurer un post ramène ses tâches. Jamais un post publié ou en train de partir.
+   */
+  private async corbeilleDesCampagnes(tx: any, userId: string, ids: number[], maintenant: Date): Promise<number> {
+    const posts: Array<{ id: number }> = await tx.update(content)
+      .set({ supprimeLe: maintenant, autoPost: false, updatedAt: maintenant } as any)
+      .where(and(eq(content.userId, userId), inArray(content.campaignId, ids), isNull(content.supprimeLe), contenuSupprimable()))
+      .returning({ id: content.id });
+    const idsPosts = posts.map((x) => x.id);
+    await tx.update(tasks).set({ archivedAt: maintenant } as any)
+      .where(and(eq(tasks.userId, userId), eq(tasks.completed, false), isNull(tasks.archivedAt),
+        idsPosts.length ? or(inArray(tasks.contentId, idsPosts), inArray(tasks.campaignId, ids)) : inArray(tasks.campaignId, ids)));
+    return idsPosts.length;
+  }
+
+  /**
+   * Une nouvelle campagne lancée sur un projet remplace celles qui y tournaient encore
+   * (active ou en pause) : elles passent « remplacee », sortent de l'écriture de la semaine,
+   * et leurs posts non publiés quittent le calendrier (corbeille).
+   */
+  async remplacerCampagnesDuProjet(userId: string, projectId: number, nouvelleId: number) {
+    return db.transaction(async (tx) => {
+      const anciennes: Array<{ id: number; name: string }> = await tx.select({ id: campaigns.id, name: campaigns.name }).from(campaigns)
+        .where(and(eq(campaigns.userId, userId), eq(campaigns.projectId, projectId), ne(campaigns.id, nouvelleId), inArray(campaigns.status, ["active", "paused"])));
+      if (anciennes.length === 0) return { remplacees: [], posts: 0 };
+      const maintenant = new Date();
+      const ids = anciennes.map((c) => c.id);
+      await tx.update(campaigns).set({ status: "remplacee", updatedAt: maintenant } as any).where(and(eq(campaigns.userId, userId), inArray(campaigns.id, ids)));
+      const posts = await this.corbeilleDesCampagnes(tx, userId, ids, maintenant);
+      return { remplacees: anciennes, posts };
+    });
   }
 
   async deleteCampaignFutureTasks(campaignId: number, fromDate: string): Promise<number> {
