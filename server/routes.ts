@@ -10480,6 +10480,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       (await import("./services/campagne/budget/ecrire-semaine-deps")).ecrireDansLeBudget(userId, projectId),
     budgetActif: async (userId, projectId) =>
       !!(await (await import("./services/campagne/budget/ecrire-semaine-deps")).budgetSiActif(userId, projectId)),
+    postsAVenir: (userId, campaignId) => storage.compterPostsAVenir(userId, campaignId),
     getCampaign: (id, userId) => storage.getCampaign(id, userId) as any,
     lireContenus: lecturesRepenser.lireContenus,
     lireTaches: lecturesRepenser.lireTaches,
@@ -10884,7 +10885,8 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       let contentCreated: number;
       let tasksCreated: number;
       let updated: any;
-      if (await budgetCampagnes.budgetSiActif(userId, campaign.projectId)) {
+      const parSemaine = !!(await budgetCampagnes.budgetSiActif(userId, campaign.projectId));
+      if (parSemaine) {
         // Budget de production (spec 2026-12-04) : rien n'est créé d'avance. La campagne est
         // activée, puis la semaine en cours (et la suivante à partir du jeudi) est écrite.
         const { creees: autresTaches } = await placerTachesCampagne(storage, { userId, campaign, debut: startDate, fin: endDate });
@@ -10917,7 +10919,8 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       // Toujours éliminer les chevauchements générés par la campagne
       await storage.fixOverlappingTasks(userId, campaignDateToStr(startDate)).catch(() => {});
 
-      res.json({ campaign: updated, tasksCreated, contentCreated, remplacees: remplacement.remplacees, postsRetires: remplacement.posts });
+      const postsAVenir = await storage.compterPostsAVenir(userId, id);
+      res.json({ campaign: updated, tasksCreated, contentCreated, remplacees: remplacement.remplacees, postsRetires: remplacement.posts, postsAVenir, parSemaine });
     } catch (error) {
       console.error("Error launching campaign:", error);
       if (error instanceof Error && error.message.includes('Phase capacity exceeded')) {
@@ -10960,7 +10963,8 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       const budgetCampagnes = await import("./services/campagne/budget/ecrire-semaine-deps");
       let contentCreated: number;
       let tachesProduction: number;
-      if (await budgetCampagnes.budgetSiActif(userId, campaign.projectId)) {
+      const parSemaine = !!(await budgetCampagnes.budgetSiActif(userId, campaign.projectId));
+      if (parSemaine) {
         // Budget de production : les pièces redeviennent des sujets, la semaine est réécrite.
         await budgetCampagnes.dematerialiserPlan(id);
         const ecrit = await budgetCampagnes.ecrireDansLeBudget(userId, campaign.projectId);
@@ -10975,7 +10979,9 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       }
       await storage.fixOverlappingTasks(userId, campaignDateToStr(new Date())).catch(() => {});
 
-      res.json({ deleted, contentCreated, tasksCreated: tachesProduction });
+      // L'état réel du calendrier : sous budget, « créés » ne compte que la semaine écrite ici.
+      const postsAVenir = await storage.compterPostsAVenir(userId, id);
+      res.json({ deleted, contentCreated, tasksCreated: tachesProduction, postsAVenir, parSemaine });
     } catch (error) {
       console.error("Error regenerating campaign content:", error);
       res.status(500).json({ message: "Failed to regenerate content" });

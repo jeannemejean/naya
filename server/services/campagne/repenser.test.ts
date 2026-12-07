@@ -714,3 +714,22 @@ describe("lancerRepenser (arrière-plan) et registre", () => {
     }
   });
 });
+
+describe("repenser : le message final dit l'état réel du calendrier", () => {
+  it("le résultat porte les posts de la campagne encore à venir, lus après le travail", async () => {
+    const postsAVenir = vi.fn(async () => 5);
+    const { deps } = fabrique({ postsAVenir } as any);
+    const r = await repenserCampagne(deps, "u1", 7);
+    expect(r.postsAVenir).toBe(5);
+    expect(postsAVenir).toHaveBeenCalledWith("u1", 7);
+  });
+});
+
+describe("repenser : le comptage final ne casse jamais le travail", () => {
+  it("si la lecture des posts à venir lève, le résultat est rendu sans elle", async () => {
+    const { deps } = fabrique({ postsAVenir: () => { throw new Error("boum"); } } as any);
+    const r = await repenserCampagne(deps, "u1", 7);
+    expect(r.postsAVenir).toBeUndefined();
+    expect(r.postsSupprimes).toBeGreaterThanOrEqual(0);
+  });
+});

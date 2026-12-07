@@ -27,6 +27,7 @@ let prochainPost = 100;
 const storageMock = {
   getCampaign: vi.fn(),
   remplacerCampagnesDuProjet: vi.fn(async () => ({ remplacees: [], posts: 0 })),
+  compterPostsAVenir: vi.fn(async () => 0),
   updateCampaign: vi.fn(async (_id: number, _u: string, d: any) => ({ id: 3, ...d })),
   getTasksInRange: vi.fn(async () => []),
   getUserPreferences: vi.fn(async () => ({ workDays: "mon,tue,wed,thu,fri" })),
@@ -190,6 +191,19 @@ describe("placement de campagne : caractérisation des routes", () => {
     expect(storageMock.createContent.mock.calls.map(([c]: any[]) => c.title)).toEqual(["x1"]);
   });
 
+  it("regenerate-content et launch disent l'état réel : les posts à venir de la campagne, et si Naya écrit semaine par semaine", async () => {
+    storageMock.getCampaign.mockResolvedValue(campagne({ status: "active" }));
+    storageMock.compterPostsAVenir.mockResolvedValueOnce(7).mockResolvedValueOnce(7);
+    budgetMock.budgetSiActif.mockResolvedValueOnce({ habituel: 1, max: 2 });
+    budgetMock.ecrireDansLeBudget.mockResolvedValueOnce({ sources: 0, declinaisons: 0 });
+    const r1: any = await (await call("regenerate-content", {})).json();
+    expect([r1.postsAVenir, r1.parSemaine]).toEqual([7, true]);
+    storageMock.getCampaign.mockResolvedValue(campagne());
+    const r2: any = await (await call("launch", { startDate: "2026-10-12" })).json();
+    expect([r2.postsAVenir, r2.parSemaine]).toEqual([7, false]);
+    expect(storageMock.compterPostsAVenir).toHaveBeenCalledWith("user-1", 3);
+  });
+
   it("launch : tâches et posts placés, campagne activée", async () => {
     storageMock.getCampaign.mockResolvedValue(campagne());
     const res = await call("launch", { startDate: "2026-10-12" });
@@ -256,7 +270,7 @@ describe("placement de campagne : caractérisation des routes", () => {
     expect(res.status).toBe(200);
     expect(storageMock.deleteCampaignContentItems).toHaveBeenCalledWith(3, [1, 6]);
     expect(storageMock.deleteAllCampaignContent).not.toHaveBeenCalled();
-    expect(json).toEqual({ deleted: 2, contentCreated: 6, tasksCreated: ATELIERS_LANCEMENT.length });
+    expect(json).toEqual({ deleted: 2, contentCreated: 6, tasksCreated: ATELIERS_LANCEMENT.length, postsAVenir: 0, parSemaine: false });
   });
 
   it("regenerate-content : sans date de fin, disponibilités sur 365 jours", async () => {

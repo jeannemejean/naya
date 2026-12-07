@@ -102,7 +102,9 @@ export default function RepenserCampagneDialog({ campaignId, open, onClose }: Pr
       const r = d.resultat;
       toast({
         title: t("campaigns.repenser.successTitle"),
-        description: r ? t("campaigns.repenser.successCounts", { ...r }) : undefined,
+        // L'état réel du calendrier quand Naya le connaît : « N posts créés » ne compte que la
+        // semaine écrite (budget de production), d'où des « 0 » trompeurs.
+        description: r ? t(r.postsAVenir !== undefined ? "campaigns.repenser.successEtat" : "campaigns.repenser.successCounts", { ...r }) : undefined,
       });
       onClose();
     } else if (d.etat === "echec") {

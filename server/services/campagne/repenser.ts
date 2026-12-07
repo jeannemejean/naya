@@ -168,6 +168,8 @@ export interface RepenserDeps {
   ecrireDansLeBudget?: (userId: string, projectId: number | null) => Promise<{ sources: number; declinaisons: number } | null>;
   /** Sous budget de production : le nouveau plan est recalé sur la semaine en cours. */
   budgetActif?: (userId: string, projectId: number | null) => Promise<boolean>;
+  /** Posts de la campagne encore à venir, lus après le travail pour le message final. */
+  postsAVenir?: (userId: string, campaignId: number) => Promise<number>;
 }
 
 // ─── Pur ─────────────────────────────────────────────────────────────────────
@@ -246,6 +248,8 @@ export interface ResultatRepenser {
   tachesCreees: number;
   postsSupprimes: number;
   tachesSupprimees: number;
+  /** L'état réel après coup : posts de la campagne encore à venir dans le calendrier. */
+  postsAVenir?: number;
 }
 
 /** Contrôles synchrones : propriété (404) et statut (409). */
@@ -275,6 +279,21 @@ export async function repenserCampagne(
 }
 
 async function executer(
+  deps: RepenserDeps,
+  userId: string,
+  campaignId: number,
+  campaign: CampagneRepensable,
+  opts: { consigne?: string; surEtape?: (etape: EtapeRepenser) => void },
+): Promise<ResultatRepenser> {
+  const r = await travailler(deps, userId, campaignId, campaign, opts);
+  if (!deps.postsAVenir) return r;
+  // Une donnée d'affichage : son échec ne doit jamais faire échouer le travail fait.
+  let postsAVenir: number | undefined;
+  try { postsAVenir = await deps.postsAVenir(userId, campaignId); } catch { postsAVenir = undefined; }
+  return postsAVenir === undefined ? r : { ...r, postsAVenir };
+}
+
+async function travailler(
   deps: RepenserDeps,
   userId: string,
   campaignId: number,
