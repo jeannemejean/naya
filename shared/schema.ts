@@ -3372,3 +3372,51 @@ export const relais = pgTable("relais", {
   updatedAt: timestamp("updated_at").defaultNow(),
 }, (t) => [uniqueIndex("relais_user_source_idx").on(t.userId, t.sourceCle)]);
 export type Relais = typeof relais.$inferSelect;
+
+// Chantier C (spec 2026-12-08-engagement-prospection) : une ligne par personne qui a réagi
+// (like, commentaire, abonnement) sur un compte du projet personnel ou de l'entreprise liée.
+export const engagementPersonnes = pgTable("engagement_personnes", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }), // projet entreprise
+  cle: text("cle").notNull(),                 // li:<providerId> | ig:<handle>
+  nom: text("nom"),
+  titre: text("titre"),
+  profilUrl: text("profil_url"),
+  linkedinProviderId: text("linkedin_provider_id"),
+  instagramHandle: text("instagram_handle"),
+  reseau: text("reseau").notNull(),           // linkedin | instagram
+  compte: text("compte").notNull(),           // perso | page | instagram
+  reaction: text("reaction").notNull(),       // like | commentaire | abonne
+  postCle: text("post_cle"),
+  postForme: text("post_forme"),
+  postIdee: text("post_idee"),
+  relationDirecte: boolean("relation_directe").notNull().default(false),
+  statut: text("statut").notNull().default("vu"), // vu | hors_cible | en_attente | retenu | ecarte | expire | introuvable
+  raison: text("raison"),
+  campagneId: integer("campagne_id"),
+  leadId: integer("lead_id"),
+  enrichiLe: timestamp("enrichi_le"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (t) => [uniqueIndex("engagement_personne_cle_idx").on(t.userId, t.cle)]);
+export type EngagementPersonne = typeof engagementPersonnes.$inferSelect;
+
+export const engagementPosts = pgTable("engagement_posts", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  cle: text("cle").notNull(),
+  compte: text("compte").notNull(),           // perso | page
+  socialId: text("social_id"),
+  texte: text("texte"),
+  forme: text("forme"),                       // regard | coulisses | news | lifestyle | autre
+  publieLe: timestamp("publie_le"),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (t) => [uniqueIndex("engagement_post_cle_idx").on(t.userId, t.cle)]);
+
+export const engagementAbonnes = pgTable("engagement_abonnes", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  providerId: text("provider_id").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (t) => [uniqueIndex("engagement_abonne_idx").on(t.userId, t.providerId)]);
