@@ -3586,6 +3586,12 @@ const en = {
    indicateurs: { ca: "Revenue", nouveaux_clients: "New customers", depense_totale: "Marketing spend", mer: "MER (revenue ÷ marketing spend)", cac: "Cost per new customer", panier_moyen: "Average order value" },
   },
  },
+ articles: {
+  script: {
+   titre: "Script",
+   aide: "Paste the script you filmed here. Naya uses it for the article of the week.",
+  },
+ },
  engagement: {
   titre: "People who reacted",
   intro: "They reacted to your posts and match the target. Tick the ones who go into a campaign; their messages are ready and you can edit them.",

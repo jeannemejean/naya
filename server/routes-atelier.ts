@@ -64,6 +64,7 @@ async function vuePost(userId: string, p: any, noms: Map<number, string>, compte
     campaignId: p.campaignId ?? null,
     tendanceProjetId: p.tendanceProjetId ?? null,
     raison: p.raison ?? null,
+    script: p.script ?? null,
     etat,
     // Naya publiera seule ce post (programmé) ; sinon, validé, il attend une publication à la main.
     programme: p.autoPost === true && etat === "valide" && p.finirSurTelephone !== true,
@@ -209,6 +210,26 @@ export function registerAtelierRoutes(app: Express): void {
     } catch (e: any) {
       console.error("[Atelier] enregistrement:", e?.message);
       res.status(500).json({ message: "atelier_save_failed" });
+    }
+  });
+
+  // Chantier D : le script tourné d'un Reel, collé à tout moment (même publié). Ne touche qu'au script.
+  app.put("/api/atelier/posts/:id/script", isAuthenticated, async (req: any, res) => {
+    try {
+      const id = idPositif(req.params.id);
+      if (id == null) return res.status(404).json({ message: "introuvable" });
+      const { enregistrerScript } = await import("./services/articles/script");
+      const r = await enregistrerScript(req.userId, id, String(req.body?.script ?? ""), {
+        lirePost: (userId, i) => storage.getContentById(i, userId) as any,
+        majScript: async (userId, i, script) => {
+          await db.update(content).set({ script, updatedAt: new Date() } as any).where(and(eq(content.id, i), eq(content.userId, userId)));
+        },
+      });
+      if ("erreur" in r) return res.status(r.erreur === "introuvable" ? 404 : 400).json({ message: r.erreur });
+      res.json(r);
+    } catch (e: any) {
+      console.error("[Atelier] script:", e?.message);
+      res.status(500).json({ message: "erreur" });
     }
   });
 

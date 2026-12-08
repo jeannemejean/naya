@@ -3590,6 +3590,12 @@ const fr = {
    indicateurs: { ca: "Chiffre d'affaires", nouveaux_clients: "Nouveaux clients", depense_totale: "Dépense marketing", mer: "MER (CA ÷ dépense marketing)", cac: "Coût d'un nouveau client", panier_moyen: "Panier moyen" },
   },
  },
+ articles: {
+  script: {
+   titre: "Script",
+   aide: "Colle ici le script que tu as tourné. Naya s'en sert pour l'article de la semaine.",
+  },
+ },
  engagement: {
   titre: "Les personnes qui ont réagi",
   intro: "Elles ont réagi à vos posts et entrent dans la cible. Coche celles qui partent en campagne ; leurs messages sont prêts, tu peux les retoucher.",

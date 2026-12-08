@@ -22,6 +22,8 @@ export interface PostAtelier {
   projet: string | null;
   /** Cerveau : en quoi le post sert l'objectif (petit point de la carte). */
   raison?: string | null;
+  /** Chantier D : le script tourné, collé par l'utilisatrice (vidéos). */
+  script?: string | null;
   campaignId: number | null;
   tendanceProjetId: number | null;
   etat: EtatPost;

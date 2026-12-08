@@ -15,6 +15,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { televerser } from "@/lib/livrables-api";
 import { genreDuPost, manquesPourValider } from "@shared/atelier";
+import { peutAvoirScript } from "@shared/articles";
+import { apiRequest } from "@/lib/queryClient";
 import { formatDePublication } from "@shared/programmation";
 import { ALT_TEXTE_MAX, NOM_AUDIO_MAX, lireCollaborateurs } from "@shared/options-post";
 import { Switch } from "@/components/ui/switch";
@@ -36,6 +38,29 @@ function versChampLocal(iso: string): string {
   const d = new Date(iso);
   const p = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** Chantier D : le script tourné, collé à tout moment (même après publication). */
+function ChampScript({ postId, initial }: { postId: number; initial: string }) {
+  const { t } = useTranslation();
+  const [script, setScript] = useState(initial);
+  const [etat, setEtat] = useState<"" | "ok" | "erreur">("");
+  useEffect(() => { setScript(initial); }, [initial]);
+  const sauver = async () => {
+    if (script === initial) return;
+    try { await apiRequest("PUT", `/api/atelier/posts/${postId}/script`, { script }); setEtat("ok"); } catch { setEtat("erreur"); }
+  };
+  return (
+    <section className="space-y-1.5">
+      <div className="flex items-center justify-between">
+        <Label htmlFor={`script-${postId}`} className="text-sm font-medium">{t("articles.script.titre")}</Label>
+        <span className="text-[11px] text-muted-foreground" aria-live="polite">{etat === "ok" ? t("atelier.enregistre") : etat === "erreur" ? t("atelier.nonEnregistre") : ""}</span>
+      </div>
+      <p className="text-[12px] text-muted-foreground">{t("articles.script.aide")}</p>
+      <Textarea id={`script-${postId}`} value={script} onChange={(e) => { setScript(e.target.value); setEtat(""); }} onBlur={() => { void sauver(); }}
+        rows={6} maxLength={20000} className="text-sm leading-relaxed resize-y" />
+    </section>
+  );
 }
 
 export default function EditeurPost({ post, enRedaction, onChange, onValide, onRetire, onRegleProposee }: {
@@ -371,6 +396,8 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
           </p>
         )}
       </section>
+
+      {peutAvoirScript(format) && <ChampScript postId={post.id} initial={post.script ?? ""} />}
 
       {modifiable && !enRedaction && (
         <section className="space-y-2">
