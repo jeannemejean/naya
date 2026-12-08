@@ -24,7 +24,6 @@ import { z } from "zod";
 import { db } from "./db";
 import { eq } from "drizzle-orm";
 import { plansObjectif } from "@shared/schema";
-import { proposerCouchePour } from "./services/cerveau/outil-couche";
 
 const JOUR_ISO = /^\d{4}-\d{2}-\d{2}$/;
 const OUTILS_ETAPES = new Set(["proposer_etapes", "proposer_plan"]);
@@ -97,6 +96,7 @@ export function registerFilRoutes(app: Express): void {
         if (!ancienne || ancienne.outil !== "proposer_couche" || Number((ancienne.arguments as any)?.objectifId) !== id) return res.status(404).json({ message: "introuvable" });
         if (ancienne.statut === "en_attente") await annulerProposition(userId, ancienne.id);
       }
+      const { proposerCouchePour } = await import("./services/cerveau/outil-couche");
       const r = await proposerCouchePour(userId, id, new Date());
       if ("erreur" in r) return res.status(r.erreur === "deja_en_attente" ? 409 : 422).json({ message: r.erreur });
       res.json(r);

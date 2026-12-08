@@ -11,11 +11,13 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { grouperParObjectif, objectifPeutRecevoirEtapes } from "@/pages/aujourdhui/fil-logique";
-import { BoutonProposerEtapes, PropositionsFil, usePropositionsFil } from "@/pages/aujourdhui/PropositionEtapes";
+import { BoutonProposerCouche, BoutonProposerEtapes, PropositionsFil, usePropositionsFil } from "@/pages/aujourdhui/PropositionEtapes";
+import { CoucheProspection } from "@/pages/aujourdhui/CoucheProspection";
+import type { CoucheVue } from "@/pages/aujourdhui/couche-logique";
 import { FrisePlan } from "@/pages/aujourdhui/FrisePlan";
 import { phaseAConfirmer, type FriseVue } from "@/pages/aujourdhui/frise-logique";
 
-type PlanLu = { plan: { id: number; provisoire: boolean; echeance: string; echeanceSuggeree?: string | null }; frise: FriseVue; jalons: { phase: number; milestoneId: number; status: string | null }[] };
+type PlanLu = { plan: { id: number; provisoire: boolean; echeance: string; echeanceSuggeree?: string | null; couche?: CoucheVue | null }; frise: FriseVue; jalons: { phase: number; milestoneId: number; status: string | null }[] };
 
 /** Plan à rebours validé de l'objectif (frise en lecture), sinon la liste des étapes. */
 function PlanOuEtapes({ objectifId, repli }: { objectifId: number; repli: React.ReactNode }) {
@@ -39,6 +41,8 @@ function PlanOuEtapes({ objectifId, repli }: { objectifId: number; repli: React.
       <FrisePlan frise={data.frise} mode="lecture" provisoire={data.plan.provisoire} jalons={data.jalons}
         aujourdhui={new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Paris" })} />
       <ConfirmerPhase objectifId={objectifId} jalons={data.jalons} />
+      {data.plan.couche?.campagnes.length ? <CoucheProspection couche={data.plan.couche} mode="lecture" /> : null}
+      <BoutonProposerCouche objectifId={objectifId} dejaUne={!!data.plan.couche?.campagnes.length} />
     </>
   );
 }

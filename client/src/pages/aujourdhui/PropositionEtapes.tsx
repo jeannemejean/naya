@@ -11,6 +11,8 @@ import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { FrisePlan } from "./FrisePlan";
+import { CoucheProspection } from "./CoucheProspection";
+import { basculerLigne, lignesParDefaut, type CoucheVue } from "./couche-logique";
 import { lireCorrectionProfil, paramsCarteProfil } from "@/components/profil-journee-logique";
 import type { FriseVue, Reglage } from "./frise-logique";
 import {
@@ -70,6 +72,8 @@ export function PropositionsFil({ projetId, className, seulementId }: { projetId
         ? <CarteProfil key={p.id} proposition={p} />
         : p.outil === "rattacher_chaine"
         ? <CarteRattachement key={p.id} proposition={p} />
+        : p.outil === "proposer_couche" && (p as any).couche
+        ? <CarteCouche key={p.id} proposition={p} />
         : p.outil === "proposer_plan" && (p as any).frise
           ? <CartePlan key={p.id} proposition={p} />
           : <CartePropositionEtapes key={p.id} proposition={p} />))}
@@ -379,6 +383,67 @@ function CarteBascule({ proposition }: { proposition: PropositionFil }) {
         </button>
       </div>
     </section>
+  );
+}
+
+/** Cerveau, lot 2 : la prospection proposée pour un objectif (campagnes, vagues, pistes), validable par ligne. */
+function CarteCouche({ proposition }: { proposition: PropositionFil }) {
+  const { t } = useTranslation();
+  const { toast } = useToast();
+  const qc = useQueryClient();
+  const couche = (proposition as any).couche as CoucheVue;
+  const [lignes, setLignes] = useState(() => lignesParDefaut(couche));
+  const [erreur, setErreur] = useState(false);
+  const objectifId = proposition.objectif?.id ?? Number((proposition.arguments as any)?.objectifId);
+  const valider = useMutation({
+    mutationFn: () => apiRequest("POST", `/api/agent/propositions/${proposition.id}/valider`, { lignes: [...lignes].sort((a, b) => a - b) }),
+    onSuccess: () => { toast({ title: t("cerveauCouche.valide") }); rafraichir(qc); },
+    onError: () => setErreur(true),
+  });
+  const refaire = useMutation({
+    mutationFn: () => apiRequest("POST", `/api/fil/objectifs/${objectifId}/proposer-couche`, { remplace: proposition.id }),
+    onSuccess: () => rafraichir(qc),
+    onError: () => setErreur(true),
+  });
+  const occupe = valider.isPending || refaire.isPending;
+  return (
+    <section aria-label={t("cerveauCouche.titre")} className="rounded-carte bg-card p-5 shadow-cocon sm:p-6">
+      <h2 className="text-[22px] font-semibold leading-tight text-foreground">{t("cerveauCouche.titre")}</h2>
+      <p className="mt-1 text-[16px] leading-[1.5] text-muted-foreground">{t("cerveauCouche.chapo", { objectif: proposition.objectif?.titre ?? "" })}</p>
+      <CoucheProspection couche={couche} mode="proposition" lignes={lignes} onBasculer={(i) => setLignes((l) => basculerLigne(l, i))} />
+      {erreur && <p role="alert" className="mt-2 text-[14px] text-destructive">{t("cerveauCouche.erreur")}</p>}
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <button type="button" className={boutonPrincipal} disabled={occupe || lignes.size === 0} onClick={() => { setErreur(false); valider.mutate(); }}>
+          {t("cerveauCouche.valider")}
+        </button>
+        <button type="button" className={boutonSecondaire} disabled={occupe || !objectifId} onClick={() => { setErreur(false); refaire.mutate(); }}>
+          {t("cerveauCouche.refaire")}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** Cerveau, lot 2 : « Proposer la prospection » sous la frise d'un plan validé. */
+export function BoutonProposerCouche({ objectifId, dejaUne }: { objectifId: number; dejaUne: boolean }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const [message, setMessage] = useState<string | null>(null);
+  const proposer = useMutation({
+    mutationFn: () => apiRequest("POST", `/api/fil/objectifs/${objectifId}/proposer-couche`, {}),
+    onSuccess: () => { setMessage(t("cerveauCouche.envoyee")); qc.invalidateQueries({ queryKey: CLE_PROPOSITIONS_FIL }); },
+    onError: (e) => {
+      const code = codeErreur(e);
+      setMessage(t(code === "deja_en_attente" ? "cerveauCouche.dejaEnAttente" : code === "couche_vide" ? "cerveauCouche.aucune" : "cerveauCouche.erreur"));
+    },
+  });
+  return (
+    <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+      {message && <p role="status" className="text-[13px] text-muted-foreground">{message}</p>}
+      <button type="button" className={boutonSecondaire} disabled={proposer.isPending} onClick={() => { setMessage(null); proposer.mutate(); }}>
+        {t(dejaUne ? "cerveauCouche.repenser" : "cerveauCouche.proposer")}
+      </button>
+    </div>
   );
 }
 

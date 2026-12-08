@@ -333,7 +333,7 @@ describe("plan à rebours", () => {
     h.planValide.mockResolvedValue({ id: 3, methodeId: "m", methodeVersion: 1, provisoire: false, methode: null, pointDeDepart: {}, ajouts: [], reglages: [], echeance: "2027-03-08", aujourdhui: "2026-12-07", jalons: [{ phase: 1, milestoneId: 100 }] });
     h.friseDuPlan.mockReturnValue(FRISE);
     const r = await (await appel("GET", "/api/fil/objectifs/1/plan")).json();
-    expect(r).toEqual({ plan: { id: 3, provisoire: false, echeance: "2027-03-08", echeanceSuggeree: null }, frise: FRISE, jalons: [{ phase: 1, milestoneId: 100, status: "active" }] });
+    expect(r).toEqual({ plan: { id: 3, provisoire: false, echeance: "2027-03-08", echeanceSuggeree: null, couche: null }, frise: FRISE, jalons: [{ phase: 1, milestoneId: 100, status: "active" }] });
     h.planValide.mockResolvedValue(undefined);
     expect((await appel("GET", "/api/fil/objectifs/1/plan")).status).toBe(404);
   });
