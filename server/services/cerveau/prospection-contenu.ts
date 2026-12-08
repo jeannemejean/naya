@@ -16,6 +16,8 @@ export type CampagneProspectionContenu = {
   marche: string | null; langue: "fr" | "en" | null;
   /** Dates ISO des vagues envoyées, la plus récente d'abord (3 au plus). */
   dernieresVagues: string[];
+  /** Lot 2 : dates ISO des vagues prévues par la couche de l'objectif, à venir (3 au plus). */
+  prochainesVagues: string[];
 };
 
 const LIBELLES_FORMES: Record<string, string> = {
@@ -37,6 +39,7 @@ function ligneCampagne(c: CampagneProspectionContenu): string {
     c.brief ? `brief: ${c.brief}` : "",
     c.marche ? `market: ${c.marche}` : "",
     c.langue ? `language: ${c.langue}` : "",
+    c.prochainesVagues.length ? `next waves: ${c.prochainesVagues.join(", ")}` : "",
     c.dernieresVagues.length ? `last waves: ${c.dernieresVagues.join(", ")}` : "no wave sent yet",
   ].filter(Boolean);
   return morceaux.join(" — ");
@@ -57,7 +60,7 @@ export function sectionProspection(campagnes: CampagneProspectionContenu[], form
   }
   lignes.push(
     "RULES FOR THIS:",
-    ...(campagnes.length ? ["- Carry the theme of the campaign whose next wave is closest, before and during the wave."] : []),
+    ...(campagnes.length ? ["- Carry the theme of the campaign whose next wave is closest (before and during the wave); if none is planned, the most recent one."] : []),
     "- Never a purely commercial post, never pitch publicly.",
     '- Never argue with "a French voice" or "a French point of view".',
     "- A targeted brand may be named only to compliment it, adding the brand's own touch (what we see in it, how we would extend it); never criticise it.",

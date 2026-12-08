@@ -49,3 +49,20 @@ describe("formesDuProjet", () => {
   });
   it("sans plan validé : []", async () => expect(await formesDuProjet("u1", 15)).toEqual([]));
 });
+
+describe("vagues prévues par la couche", () => {
+  it("les vagues de la couche sont associées à la bonne campagne, futures seulement, 3 au plus", async () => {
+    h.lignes = [
+      [{ id: 1, name: "UK", targetSector: null, offer: null, campaignBrief: null, messageAngle: null, marche: "GB", langue: "en" },
+       { id: 2, name: "FR", targetSector: null, offer: null, campaignBrief: null, messageAngle: null, marche: null, langue: null }],
+      [],
+      [{ couche: { proposeeLe: "2026-12-01", campagnes: [
+        { cle: "uk", prospectionCampaignId: 1, vagues: [{ date: "2026-12-01", nombre: 15 }, { date: "2027-01-11", nombre: 15 }, { date: "2027-02-15", nombre: 15 }, { date: "2027-03-01", nombre: 15 }, { date: "2027-03-02", nombre: 15 }] },
+        { cle: "piste", prospectionCampaignId: null, vagues: [] },
+      ] } }],
+    ];
+    const r = await campagnesProspectionDuProjet("u1", 15, "2026-12-08");
+    expect(r.find((x) => x.nom === "UK")!.prochainesVagues).toEqual(["2027-01-11", "2027-02-15", "2027-03-01"]);
+    expect(r.find((x) => x.nom === "FR")!.prochainesVagues).toEqual([]);
+  });
+});

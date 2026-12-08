@@ -3,7 +3,7 @@ import { languesPermises, sectionProspection, sectionThemeLie, type CampagnePros
 
 const c = (o: Partial<CampagneProspectionContenu> = {}): CampagneProspectionContenu => ({
   nom: "UK fashion founders", cible: "Marques de mode britanniques", offre: "Concept de saison", brief: null,
-  angle: "Leur saison en Angleterre", marche: "GB", langue: "en", dernieresVagues: ["2026-12-01"], ...o,
+  angle: "Leur saison en Angleterre", marche: "GB", langue: "en", dernieresVagues: ["2026-12-01"], prochainesVagues: [], ...o,
 });
 
 describe("section prospection du plan de contenu", () => {
@@ -74,5 +74,14 @@ describe("marché et langue d'une campagne de prospection", () => {
   });
   it("un code pays illisible ne remplit rien", () => {
     expect(marcheDepuisIcp({ marche: null, langue: null }, { searchCountry: "France" })).toBeNull();
+  });
+});
+
+describe("vagues à venir (lot 2)", () => {
+  it("la section nomme les prochaines vagues", () => {
+    expect(sectionProspection([c({ prochainesVagues: ["2027-02-15", "2027-03-01"] })], [], "2026-12-08")).toContain("next waves: 2027-02-15, 2027-03-01");
+  });
+  it("sans vague prévue : la règle retombe sur la plus récente", () => {
+    expect(sectionProspection([c()], [], "2026-12-08")).toContain("if none is planned, the most recent one");
   });
 });
