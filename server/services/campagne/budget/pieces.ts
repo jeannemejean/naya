@@ -24,7 +24,7 @@ export const RAISON_MAX = 160;
 const texte = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
 /** Une ligne, au plus RAISON_MAX caractères, coupée au dernier espace avec « … ». */
-function raisonCourte(v: unknown): string {
+export function raisonCourte(v: unknown): string {
   const r = texte(v).replace(/\s+/g, " ");
   if (r.length <= RAISON_MAX) return r;
   const coupe = r.slice(0, RAISON_MAX - 1);
