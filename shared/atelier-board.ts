@@ -10,7 +10,7 @@ export type TacheVideo = { id: number; completed: boolean } | null;
 export interface PostBoard {
   id: number; titre: string; platform: string; postFormat: string | null; scheduledFor: string;
   projectId: number | null; etat: EtatPost; manques: string[]; sourceId: number | null; essaiId: number | null;
-  tourner: TacheVideo; monter: TacheVideo; regle: string | null; enRedaction?: boolean;
+  tourner: TacheVideo; monter: TacheVideo; regle: string | null; enRedaction?: boolean; projet?: string | null;
 }
 export type PastilleBoard = "naya_redige" | "a_relire" | "pret_a_valider" | "texte_a_relire" | "texte_valide";
 export interface CarteBoard { post: PostBoard; declinaisons: PostBoard[]; pastille: PastilleBoard | null }

@@ -33,7 +33,7 @@ import { tacheVideoACocher } from "./video";
 const versBoard = (p: PostAtelier, enRedaction: Set<number>): PostBoard => ({
   id: p.id, titre: p.title || p.consigne || "", platform: p.platform, postFormat: p.postFormat, scheduledFor: p.scheduledFor,
   projectId: p.projectId, etat: p.etat, manques: p.manques, sourceId: p.sourceId ?? null, essaiId: p.essaiId ?? null,
-  tourner: p.tourner ?? null, monter: p.monter ?? null, regle: p.reglesAppliquees?.[0]?.texte ?? null, enRedaction: enRedaction.has(p.id),
+  tourner: p.tourner ?? null, monter: p.monter ?? null, regle: p.reglesAppliquees?.[0]?.texte ?? null, enRedaction: enRedaction.has(p.id), projet: p.projet,
 });
 
 export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => void }) {
@@ -175,7 +175,7 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
                         </Button>
                       )}
                     </div>
-                    <Board key={`${semaine}-${filtre}`} board={board} actif={actif} occupe={cocheEnCours} onOuvrir={setActif} onCocherVideo={cocherVideo} />
+                    <Board key={`${semaine}-${filtre}`} board={board} avecProjet={filtre === "tout"} actif={actif} occupe={cocheEnCours} onOuvrir={setActif} onCocherVideo={cocherVideo} />
                   </section>
                   <aside className="min-w-0 space-y-4">
                     <CeQuiMarche projet={filtre} />

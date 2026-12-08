@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Check, Upload } from "lucide-react";
 import type { CarteBoard as Carte, ColonneBoard, PostBoard } from "@shared/atelier-board";
 import { cn } from "@/lib/utils";
+import { teintePastilleProjet } from "./projet-pastille";
 
 const RESEAUX: Record<string, string> = { instagram: "Instagram", linkedin: "LinkedIn", tiktok: "TikTok", facebook: "Facebook", pinterest: "Pinterest", substack: "Substack", "instagram-dm": "Instagram (DM)" };
 export const nomReseau = (p: string) => RESEAUX[p.toLowerCase()] ?? p;
@@ -13,8 +14,8 @@ export function jourCourt(iso: string, langue: string, avecHeure = false) {
   return avecHeure ? `${jour}, ${d.toLocaleTimeString(langue, { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" })}` : jour;
 }
 
-export function CarteBoard({ carte, colonne, actif, occupe = false, onOuvrir, onCocherVideo }: {
-  carte: Carte; colonne: ColonneBoard | "publie"; actif: boolean; occupe?: boolean;
+export function CarteBoard({ carte, colonne, actif, occupe = false, avecProjet = false, onOuvrir, onCocherVideo }: {
+  carte: Carte; colonne: ColonneBoard | "publie"; actif: boolean; occupe?: boolean; avecProjet?: boolean;
   onOuvrir: (id: number) => void; onCocherVideo: (p: PostBoard, etape: "tourner" | "monter") => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -24,6 +25,12 @@ export function CarteBoard({ carte, colonne, actif, occupe = false, onOuvrir, on
     <div className={cn("rounded-xl border border-border bg-card p-3 text-left transition-shadow", actif && "ring-2 ring-[var(--v2-vert)]", colonne === "publie" && "opacity-60")}>
       <button type="button" onClick={() => onOuvrir(p.id)} aria-label={t("atelierV2.board.ouvrir", { titre: p.titre })}
         className="block w-full rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)]">
+        {avecProjet && p.projet && (
+          <span className="mb-1.5 inline-block max-w-full truncate rounded-full px-2 py-0.5 text-[11px] font-medium"
+            style={{ backgroundColor: teintePastilleProjet(p.projectId).fond, color: teintePastilleProjet(p.projectId).texte }}>
+            {p.projet}
+          </span>
+        )}
         <p className="text-[11px] text-muted-foreground">
           {format} · {nomReseau(p.platform)} · {jourCourt(p.scheduledFor, i18n.language, colonne === "pret" || colonne === "publie")}
           {p.essaiId != null && <span className="ml-1 rounded-full bg-[var(--v2-rose)] px-1.5 text-[10px] text-[#6E2F3A]">{t("atelierV2.board.essai")}</span>}

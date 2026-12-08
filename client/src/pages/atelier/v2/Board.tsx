@@ -7,8 +7,8 @@ import { COLONNES_BOARD, type Board as LeBoard, type ColonneBoard, type PostBoar
 import { CarteBoard } from "./CarteBoard";
 import { cn } from "@/lib/utils";
 
-export function Board({ board, actif, occupe = null, onOuvrir, onCocherVideo }: {
-  board: LeBoard; actif: number | null; occupe?: number | null; onOuvrir: (id: number) => void; onCocherVideo: (p: PostBoard, etape: "tourner" | "monter") => void;
+export function Board({ board, actif, occupe = null, avecProjet = false, onOuvrir, onCocherVideo }: {
+  board: LeBoard; avecProjet?: boolean; actif: number | null; occupe?: number | null; onOuvrir: (id: number) => void; onCocherVideo: (p: PostBoard, etape: "tourner" | "monter") => void;
 }) {
   const { t } = useTranslation();
   const [fermees, setFermees] = useState<Set<ColonneBoard>>(() => new Set(COLONNES_BOARD.filter((c) => board.colonnes[c].length === 0)));
@@ -32,7 +32,7 @@ export function Board({ board, actif, occupe = null, onOuvrir, onCocherVideo }: 
             <div className={cn("mt-2 space-y-2", ferme && "hidden lg:block")}>
               {cartes.length === 0 && <p className="px-1 py-2 text-[12px] text-muted-foreground">{t("atelierV2.board.vide")}</p>}
               {cartes.map((carte) => (
-                <CarteBoard key={carte.post.id} carte={carte} colonne={c} actif={actif === carte.post.id} occupe={occupe === carte.post.id} onOuvrir={onOuvrir} onCocherVideo={onCocherVideo} />
+                <CarteBoard key={carte.post.id} carte={carte} colonne={c} actif={actif === carte.post.id} occupe={occupe === carte.post.id} avecProjet={avecProjet} onOuvrir={onOuvrir} onCocherVideo={onCocherVideo} />
               ))}
               {c === "pret" && board.publies.length > 0 && (
                 <>
@@ -41,7 +41,7 @@ export function Board({ board, actif, occupe = null, onOuvrir, onCocherVideo }: 
                     {voirPublies ? t("atelierV2.board.masquerPublies") : t("atelierV2.board.voirPublies", { count: board.publies.length })}
                   </button>
                   {voirPublies && board.publies.map((carte) => (
-                    <CarteBoard key={carte.post.id} carte={carte} colonne="publie" actif={actif === carte.post.id} onOuvrir={onOuvrir} onCocherVideo={onCocherVideo} />
+                    <CarteBoard key={carte.post.id} carte={carte} colonne="publie" actif={actif === carte.post.id} avecProjet={avecProjet} onOuvrir={onOuvrir} onCocherVideo={onCocherVideo} />
                   ))}
                 </>
               )}
