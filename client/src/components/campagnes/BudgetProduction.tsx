@@ -3,14 +3,16 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Minus, Plus, X } from "lucide-react";
+import { ChevronDown, Minus, Plus, X } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 import { fetchJson } from "@/lib/fetchJson";
-import { pasBudget, BUDGET_MAX, type Budget } from "./budget-pas";
+import { pasBudget, resumeBudgets, BUDGET_MAX, type Budget } from "./budget-pas";
 
 type Reponse = { actif: boolean; projets: { id: number; nom: string; budget: Budget | null }[] };
 
 const CLE = ["/api/campagnes/budget"];
+const CLE_OUVERT = "naya.budgetProduction.ouvert";
+const lireOuvert = () => { try { return localStorage.getItem(CLE_OUVERT) === "1"; } catch { return false; } };
 
 function Cran({ valeur, onPas, libelle }: { valeur: number; onPas: (d: number) => void; libelle: string }) {
   const { t } = useTranslation();
@@ -32,6 +34,8 @@ export default function BudgetProduction() {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const [erreur, setErreur] = useState(false);
+  const [ouvert, setOuvert] = useState(lireOuvert);
+  const basculer = () => setOuvert((o) => { try { localStorage.setItem(CLE_OUVERT, o ? "0" : "1"); } catch { /* sans stockage */ } return !o; });
   const { data } = useQuery<Reponse>({ queryKey: CLE, queryFn: () => fetchJson("/api/campagnes/budget") });
   const regler = useMutation({
     mutationFn: ({ id, budget }: { id: number; budget: Budget | null }) =>
@@ -50,9 +54,23 @@ export default function BudgetProduction() {
   const entete = "text-[12px] font-semibold uppercase tracking-wide text-muted-foreground";
 
   return (
-    <section aria-label={t("campagnesBudget.reglage.titre")} className="border-b border-border bg-card px-4 py-5 sm:px-6">
-      <h2 className="text-[16px] font-semibold text-foreground">{t("campagnesBudget.reglage.titre")}</h2>
-      <p className="mt-1 max-w-[640px] text-[14px] leading-[1.5] text-muted-foreground">{t("campagnesBudget.reglage.intro")}</p>
+    <section aria-label={t("campagnesBudget.reglage.titre")} className="border-b border-border bg-card px-4 sm:px-6">
+      <button type="button" onClick={basculer} aria-expanded={ouvert} aria-controls="budget-production-detail"
+        className="flex w-full items-center gap-3 py-3 text-left">
+        <ChevronDown className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${ouvert ? "" : "-rotate-90"}`} />
+        <span className="shrink-0 text-[15px] font-semibold text-foreground">{t("campagnesBudget.reglage.titre")}</span>
+        {!ouvert && (
+          <span className="min-w-0 truncate text-[14px] text-muted-foreground">
+            {resumeBudgets(data.projets) || t("campagnesBudget.reglage.aucun")}
+          </span>
+        )}
+        <span className="ml-auto shrink-0 text-[13px] text-muted-foreground">
+          {ouvert ? t("campagnesBudget.reglage.replier") : t("campagnesBudget.reglage.regler")}
+        </span>
+      </button>
+      {ouvert && (
+      <div id="budget-production-detail" className="pb-5">
+      <p className="max-w-[640px] text-[14px] leading-[1.5] text-muted-foreground">{t("campagnesBudget.reglage.intro")}</p>
 
       <div className="mt-4 max-w-[720px] overflow-hidden rounded-xl border border-border">
         <div className="hidden grid-cols-[minmax(0,1fr)_170px_170px_36px] items-end gap-3 border-b border-border bg-muted/40 px-4 py-2 sm:grid">
@@ -95,7 +113,9 @@ export default function BudgetProduction() {
           ))}
         </ul>
       </div>
-      {erreur && <p role="alert" className="mt-2 text-[14px] text-destructive">{t("campagnesBudget.reglage.erreur")}</p>}
+      </div>
+      )}
+      {erreur && <p role="alert" className="pb-3 text-[14px] text-destructive">{t("campagnesBudget.reglage.erreur")}</p>}
     </section>
   );
 }

@@ -16,3 +16,17 @@ describe("pasBudget", () => {
     expect(pasBudget({ habituel: BUDGET_MAX, max: BUDGET_MAX }, "max", 1)).toEqual({ habituel: BUDGET_MAX, max: BUDGET_MAX });
   });
 });
+
+import { resumeBudgets } from "./budget-pas";
+describe("resumeBudgets", () => {
+  it("résume les projets avec budget, lancement entre parenthèses s'il diffère", () => {
+    expect(resumeBudgets([
+      { nom: "Agence JMD", budget: { habituel: 2, max: 2 } },
+      { nom: "Jeanne", budget: { habituel: 1, max: 3 } },
+      { nom: "Naya", budget: null },
+    ])).toBe("Agence JMD 2 · Jeanne 1 (3)");
+  });
+  it("vide quand aucun projet n'a de budget", () => {
+    expect(resumeBudgets([{ nom: "Naya", budget: null }])).toBe("");
+  });
+});

@@ -3944,6 +3944,8 @@ const en = {
    plus: "One more",
    retirer: "Remove the budget",
    fixer: "Set a budget",
+   regler: "Adjust",
+   replier: "Collapse",
   },
   bascule: {
    titre: "Your production budget",

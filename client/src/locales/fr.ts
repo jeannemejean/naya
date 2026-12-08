@@ -3948,6 +3948,8 @@ const fr = {
    plus: "Un contenu de plus",
    retirer: "Retirer le budget",
    fixer: "Fixer un budget",
+   regler: "Régler",
+   replier: "Replier",
   },
   bascule: {
    titre: "Ton budget de production",
