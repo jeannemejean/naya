@@ -1,5 +1,5 @@
 {
-  "id": "a491018c-01d6-4edd-9a32-2b38db98b192",
+  "id": "720c81fc-adbe-4cc9-ba84-9059cfe18b5e",
   "prevId": "b6cb38b6-56c7-4ffc-a579-10acde96dd7e",
   "version": "7",
   "dialect": "postgresql",
@@ -11926,17 +11926,41 @@
           "primaryKey": false,
           "notNull": true
         },
-        "source_content_id": {
-          "name": "source_content_id",
-          "type": "integer",
+        "source_cle": {
+          "name": "source_cle",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "source_instagram_id": {
-          "name": "source_instagram_id",
-          "type": "integer",
+        "linkedin_urn": {
+          "name": "linkedin_urn",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "instagram_url": {
+          "name": "instagram_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "source_texte": {
+          "name": "source_texte",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_media": {
+          "name": "source_media",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "publie_le": {
+          "name": "publie_le",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true
         },
         "semaine": {
           "name": "semaine",
@@ -12031,7 +12055,7 @@
               "nulls": "last"
             },
             {
-              "expression": "source_content_id",
+              "expression": "source_cle",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

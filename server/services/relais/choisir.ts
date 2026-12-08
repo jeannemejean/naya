@@ -7,7 +7,7 @@ export const SEUIL = 6;
 export const ARCHIVE_JOURS_OUVRES = 5;
 
 export type Candidat = {
-  contentId: number; instagramId: number | null; linkedinUrn: string | null; publieLe: string;
+  cle: string; instagramUrl: string | null; linkedinUrn: string | null; publieLe: string;
   forme: string | null; scoreIa: number; raison: string | null; procheVague: boolean;
   interactionsIg: number | null; medianeIg: number | null;
 };
@@ -26,7 +26,7 @@ export function scoreFinal(c: Candidat): number {
 export function choisirRelais(candidats: Candidat[], dejaCetteSemaine: number): Candidat[] {
   const places = Math.max(0, RELAIS_PAR_SEMAINE - dejaCetteSemaine);
   return candidats
-    .filter((c) => (c.linkedinUrn || c.instagramId != null) && scoreFinal(c) >= SEUIL)
+    .filter((c) => (c.linkedinUrn || c.instagramUrl) && scoreFinal(c) >= SEUIL)
     .sort((a, b) => scoreFinal(b) - scoreFinal(a) || a.publieLe.localeCompare(b.publieLe))
     .slice(0, places);
 }

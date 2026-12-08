@@ -3349,8 +3349,14 @@ export const relais = pgTable("relais", {
   id: serial("id").primaryKey(),
   userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
-  sourceContentId: integer("source_content_id").notNull(),
-  sourceInstagramId: integer("source_instagram_id"),
+  // Le post de l'entreprise, lu dans Metricool (publié hors de Naya) : son id Metricool, l'URN
+  // LinkedIn à repartager, l'adresse Instagram (stories), son texte et son premier visuel.
+  sourceCle: text("source_cle").notNull(),
+  linkedinUrn: text("linkedin_urn"),
+  instagramUrl: text("instagram_url"),
+  sourceTexte: text("source_texte").notNull(),
+  sourceMedia: text("source_media"),
+  publieLe: timestamp("publie_le").notNull(),
   semaine: date("semaine").notNull(),
   score: integer("score").notNull(),
   question: text("question").notNull(),
@@ -3364,5 +3370,5 @@ export const relais = pgTable("relais", {
   tacheStoriesId: integer("tache_stories_id"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
-}, (t) => [uniqueIndex("relais_user_source_idx").on(t.userId, t.sourceContentId)]);
+}, (t) => [uniqueIndex("relais_user_source_idx").on(t.userId, t.sourceCle)]);
 export type Relais = typeof relais.$inferSelect;
