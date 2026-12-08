@@ -718,6 +718,8 @@ export const content = pgTable("content", {
   // devient le brouillon. Sert aussi de verrou — rédiger = poser la consigne si elle est vide :
   // un post n'est jamais rédigé deux fois automatiquement.
   consigne: text("consigne"),
+  // Chantier D : le script tourné (collé par l'utilisatrice), source de l'article de la semaine.
+  script: text("script"),
   // Profils de veille : la tendance dont le post s'inspire (null = aucune), et la tendance de
   // la marque d'où il a été créé (« En faire un post »). Entiers simples, sans clé étrangère :
   // les tendances ne sont jamais supprimées, et le post ne doit jamais dépendre d'elles.
