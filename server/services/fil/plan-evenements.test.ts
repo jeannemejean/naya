@@ -166,6 +166,20 @@ describe("traiterEvenements : réel", () => {
   });
 });
 
+describe("traiterEvenements : réel, articles actifs (chantier D)", () => {
+  it("article actif : plus de tâche Prolonger le réel", async () => {
+    const avant = process.env.ARTICLES_USERS;
+    process.env.ARTICLES_USERS = "u";
+    try {
+      const d = deps({ reponses: [], reels: [...habituels, reel(2300, 2)] });
+      await traiterEvenements("u", 9, NOW, d);
+      expect(d.creer).not.toHaveBeenCalled();
+    } finally {
+      if (avant === undefined) delete process.env.ARTICLES_USERS; else process.env.ARTICLES_USERS = avant;
+    }
+  });
+});
+
 describe("traiterEvenements : toutes les étapes de la phase faites (3 déc. 2026)", () => {
   const MAINTENANT = new Date("2026-12-07T06:00:00Z");
   const etapesP1 = frise.phases[0].etapes.map((e) => `${e.id}|etape`);

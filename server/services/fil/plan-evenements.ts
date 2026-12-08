@@ -9,6 +9,7 @@ import type { Frise } from "../methodes/frise";
 import { etapeEnCours, jourPlus, planPrepareDe } from "./plan-placement";
 import { depsEvenements, type DepsEvenements } from "./plan-evenements-deps";
 import type { StatPostMc } from "../metricool/client";
+import { articlesActifPour } from "../articles/interrupteur";
 
 const JOUR = 86_400_000;
 /** Réels mesurés au minimum pour qu'une médiane ait un sens. */
@@ -73,6 +74,8 @@ async function reelQuiMarche(
   userId: string, planId: number, ligne: { goalId: number; jalons: unknown }, projectId: number,
   vus: Set<string>, maintenant: Date, aujourdhui: string, deps: DepsEvenements,
 ): Promise<void> {
+  // Chantier D : l'article de la semaine prolonge déjà le Reel qui a marché (pas de doublon).
+  if (articlesActifPour(userId)) return;
   if (deps.estPremierPlan && !(await deps.estPremierPlan(userId, planId, projectId))) return;
   const stats = await deps.reels(userId, projectId, maintenant).catch(() => null);
   if (!stats) return;

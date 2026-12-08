@@ -769,6 +769,15 @@ export async function runDailyAutoPlanner(dateStr?: string): Promise<{ processed
             .catch((e: any) => console.error(`[AutoPlanner] Engagement failed for ${userId}:`, e?.message));
         }
 
+        // 1 undecies. Article de la semaine (chantier D) : tiré du Reel qui a marché, posé en
+        //             brouillon dans l'atelier. Un ou deux appels IA. Un échec n'arrête rien.
+        if ((await import("./articles/interrupteur")).articlesActifPour(userId)) {
+          await Promise.all([import("./articles/semaine"), import("./articles/semaine-deps")])
+            .then(([{ articleDeLaSemaine }, { depsArticles }]) => articleDeLaSemaine(userId, new Date(), depsArticles))
+            .then((r) => console.log(`[AutoPlanner] Article ${userId}: ${r.statut}`))
+            .catch((e: any) => console.error(`[AutoPlanner] Article failed for ${userId}:`, e?.message));
+        }
+
         // 2. Générer les 7 prochains jours de travail
         const workDays = parseWorkDays(prefs?.workDays);
         const dates = nextWorkingDates(debutUtilisateur, 7, workDays);
