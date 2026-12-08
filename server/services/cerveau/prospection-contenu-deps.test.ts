@@ -12,7 +12,7 @@ vi.mock("../../db", () => {
   return { db: { select: () => suite }, pool: { query: vi.fn(), on: vi.fn() } };
 });
 
-const { campagnesProspectionDuProjet } = await import("./prospection-contenu-deps");
+const { campagnesProspectionDuProjet, formesDuProjet } = await import("./prospection-contenu-deps");
 const sql = (w: any) => new PgDialect().sqlToQuery(w);
 beforeEach(() => { h.where = []; h.lignes = []; });
 
@@ -38,4 +38,14 @@ describe("campagnesProspectionDuProjet", () => {
     expect(r.dernieresVagues).toEqual(["2026-12-04", "2026-12-03", "2026-12-02"]);
     expect(r).toMatchObject({ nom: "UK", marche: "GB", langue: "en" });
   });
+});
+
+describe("formesDuProjet", () => {
+  it("lit le plan validé de ce projet et renvoie les formes de sa méthode", async () => {
+    h.lignes = [[{ methodeId: "premier-client-agence-creative", methode: null }]];
+    expect(await formesDuProjet("u1", 15)).toEqual(["regard", "coulisses"]);
+    const q = sql(h.where[0]);
+    expect(q.params).toEqual(expect.arrayContaining(["u1", "valide", 15]));
+  });
+  it("sans plan validé : []", async () => expect(await formesDuProjet("u1", 15)).toEqual([]));
 });

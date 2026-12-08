@@ -1,8 +1,9 @@
 /** Cerveau, lot 1 : lecture en base des campagnes de prospection qui nourrissent le contenu. */
 import { and, desc, eq, inArray, or } from "drizzle-orm";
 import { db } from "../../db";
-import { projectLinks, prospectionCampaigns, prospectionSalves } from "@shared/schema";
-import type { CampagneProspectionContenu } from "./prospection-contenu";
+import { plansObjectif, projectGoals, projectLinks, prospectionCampaigns, prospectionSalves } from "@shared/schema";
+import { methodeDuPlan } from "../methodes/preparer";
+import { formesDuPlan, type CampagneProspectionContenu } from "./prospection-contenu";
 
 const VAGUES_MAX = 3;
 const langue = (v: string | null): "fr" | "en" | null => (v === "fr" || v === "en" ? v : null);
@@ -39,4 +40,15 @@ export async function campagnesProspectionLiees(userId: string, projectId: numbe
     .where(and(eq(projectLinks.userId, userId), or(eq(projectLinks.fromProjectId, projectId), eq(projectLinks.toProjectId, projectId))));
   const autres = Array.from(new Set(liens.map((l) => (l.from === projectId ? l.to : l.from)).filter((id) => id !== projectId)));
   return campagnesActives(userId, autres);
+}
+
+/** Les formes de contenu du plan validé le plus récent d'un objectif de ce projet ; [] sinon. */
+export async function formesDuProjet(userId: string, projectId: number | null): Promise<string[]> {
+  if (projectId == null) return [];
+  const [plan] = await db.select({ methodeId: plansObjectif.methodeId, methode: plansObjectif.methode })
+    .from(plansObjectif).innerJoin(projectGoals, eq(projectGoals.id, plansObjectif.goalId))
+    .where(and(eq(plansObjectif.userId, userId), eq(plansObjectif.statut, "valide"), eq(projectGoals.projectId, projectId)))
+    .orderBy(desc(plansObjectif.createdAt)).limit(1);
+  if (!plan) return [];
+  return formesDuPlan(methodeDuPlan({ methodeId: plan.methodeId, methode: (plan.methode as any) ?? null }));
 }

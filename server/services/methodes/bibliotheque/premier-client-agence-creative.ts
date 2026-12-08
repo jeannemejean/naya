@@ -12,7 +12,7 @@ const NS = { sources: [] as string[], nonSource: true };
 
 export const premierClientAgenceCreative: Methode = {
   id: "premier-client-agence-creative",
-  version: 1,
+  version: 2,
   famille: "premier_client",
   titre: "Premier client pour une agence créative",
 
@@ -58,6 +58,8 @@ export const premierClientAgenceCreative: Methode = {
     {
       id: "contenu-agence", nature: "creation", nom: "Contenu de l'agence",
       cadence: { min: 3, max: 5, par: "semaine", unite: "posts" },
+      // Ce qui fait que les gens contactent l'agence : son point de vue, et son travail montré (Jeanne, 8 déc.).
+      formes: ["regard", "coulisses"],
       dependDe: [], declenche: [], module: "campagnes", critique: false, sources: ["s10"],
     },
     {

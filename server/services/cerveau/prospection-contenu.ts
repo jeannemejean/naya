@@ -3,6 +3,14 @@
  * PUR : la section du prompt, les langues qu'elle ouvre. Aucune règle propre à une marque : les
  * formes viennent de la méthode du plan, les langues des campagnes de prospection du projet.
  */
+import type { Methode } from "../methodes/types";
+
+/** Les formes du premier levier de contenu (module « campagnes ») de la méthode qui en porte. */
+export function formesDuPlan(methode: Methode | null): string[] {
+  const levier = methode?.leviers.find((l) => l.module === "campagnes" && l.formes?.length);
+  return levier?.formes ? [...levier.formes] : [];
+}
+
 export type CampagneProspectionContenu = {
   nom: string; cible: string | null; offre: string | null; brief: string | null; angle: string | null;
   marche: string | null; langue: "fr" | "en" | null;

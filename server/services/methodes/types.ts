@@ -61,6 +61,8 @@ export const schemaLevier = z.object({
   sousObjectif: z.enum(FAMILLES).optional(),
   module: z.enum(MODULES).optional(),
   nature,
+  /** Cerveau (spec 2026-12-08) : formes de contenu qui alternent chaque semaine (ex. regard, coulisses). */
+  formes: z.array(z.string().min(1)).optional(),
   ...sourcage,
 });
 

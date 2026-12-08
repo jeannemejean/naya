@@ -41,3 +41,18 @@ describe("section prospection du plan de contenu", () => {
     expect(sectionThemeLie([])).toBeNull();
   });
 });
+
+import { formesDuPlan } from "./prospection-contenu";
+import { BIBLIOTHEQUE } from "../methodes/bibliotheque";
+
+describe("formes de contenu de la méthode", () => {
+  it("formesDuPlan lit le levier campagnes", () => {
+    const m = BIBLIOTHEQUE.find((x) => x.id === "premier-client-agence-creative")!;
+    expect(formesDuPlan(m)).toEqual(["regard", "coulisses"]);
+  });
+  it("sans méthode : []", () => expect(formesDuPlan(null)).toEqual([]));
+  it("méthode sans formes : []", () => {
+    const m = BIBLIOTHEQUE.find((x) => x.id === "premier-client-agence-creative")!;
+    expect(formesDuPlan({ ...m, leviers: m.leviers.map(({ formes, ...l }: any) => l) })).toEqual([]);
+  });
+});
