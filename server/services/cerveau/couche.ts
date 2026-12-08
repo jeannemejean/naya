@@ -129,3 +129,11 @@ export function tachesDeLaCouche(couche: Couche, ctx: { aujourdhui: string; jour
   }
   return out.filter((t) => t.date <= ctx.jusqua);
 }
+
+const JOURS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+/** PURE. Les jours travaillés de l'utilisatrice (« mon,tue,… ») ; lundi-vendredi par défaut. */
+export function ouvreDe(workDays: string | null | undefined): (iso: string) => boolean {
+  const jours = new Set((workDays || "mon,tue,wed,thu,fri").toLowerCase().split(/[,\s]+/).filter(Boolean));
+  return (iso) => jours.has(JOURS[new Date(iso + "T12:00:00Z").getUTCDay()]);
+}
+

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 vi.mock("../../db", () => ({ db: {}, pool: { query: vi.fn(), on: vi.fn() } }));
 vi.mock("../../storage", () => ({ storage: {} }));
+vi.mock("../agent/depot", () => ({ depot: {} }));
 const { apercuCouche, executerCouche, proposerCouchePour } = await import("./outil-couche");
 import type { Couche } from "./couche";
 
@@ -86,5 +87,13 @@ describe("proposer-couche", () => {
     const d = deps();
     expect(await proposerCouchePour("u1", 7, new Date(), d)).toEqual({ id: 99 });
     expect(d.proposer).toHaveBeenCalledWith("u1", 7, 1, couche, expect.any(Date));
+  });
+});
+
+describe("validation réelle de la couche", () => {
+  it("l'empreinte ne cite que des tables que validerProposition sait relire (sinon 409 expiree)", async () => {
+    const { tableLisible } = await import("../agent/propositions");
+    const a: any = await apercuCouche(ctx, args, deps());
+    for (const e of a.empreinte) expect(tableLisible(e.table)).toBe(true);
   });
 });

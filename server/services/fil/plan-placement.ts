@@ -239,14 +239,18 @@ export async function placerFenetre(
   const couche = (ligne as any).couche as Couche | null | undefined;
   if (couche?.campagnes?.length) {
     const vus = new Set<string>(((ligne.evenements as string[] | null) ?? []));
-    for (const t of tachesDeLaCouche(couche, { aujourdhui, joursTravailles: () => true, jusqua: a })) {
+    const ouvre = deps.joursTravailles ? await deps.joursTravailles(userId).catch(() => () => true) : () => true;
+    for (const t of tachesDeLaCouche(couche, { aujourdhui, joursTravailles: ouvre, jusqua: a })) {
       const c = couche.campagnes.find((x) => x.cle === t.campagneCle);
       const jourVague = t.cle.split("|")[2];
       if (t.genre === "activer_routine") {
-        if (t.date > aujourdhui || vus.has(t.cle) || jourVague < aujourdhui || c?.prospectionCampaignId == null) continue;
+        // Une seule activation par campagne : si Jeanne remet la recherche en pause, les vagues
+        // suivantes ne la relancent pas.
+        const cleCampagne = `couche|${t.campagneCle}|activer`;
+        if (t.date > aujourdhui || vus.has(cleCampagne) || jourVague < aujourdhui || c?.prospectionCampaignId == null) continue;
         await deps.activerSourcing?.(userId, c.prospectionCampaignId, maintenant).catch((e: any) => console.error("[cerveau] activation du sourcing :", e?.message ?? e));
-        await deps.noterEvenement?.(planId, t.cle);
-        vus.add(t.cle);
+        await deps.noterEvenement?.(planId, cleCampagne);
+        vus.add(cleCampagne);
         continue;
       }
       if (ids.has(t.cle)) continue;

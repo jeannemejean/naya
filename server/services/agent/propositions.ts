@@ -197,6 +197,13 @@ const LECTEURS: Record<string, Lecteur> = {
     const etapes = (await storage.getMilestones(objectif.projectId, userId)).filter((j) => j.goalId === id);
     return { nombre: etapes.length, ouvertes: etapes.filter((j) => !ETAPE_CLOSE.has(j.status)).length };
   },
+  // Cerveau, lot 2 : la couche prospection se pose sur un plan d'objectif encore valide.
+  async plans_objectif(userId, id) {
+    const [{ db }, { plansObjectif }, { and, eq }] = await Promise.all([import("../../db"), import("@shared/schema"), import("drizzle-orm")]);
+    const [l] = await db.select({ statut: plansObjectif.statut }).from(plansObjectif)
+      .where(and(eq(plansObjectif.id, id), eq(plansObjectif.userId, userId)));
+    return l ? { statut: l.statut } : undefined;
+  },
   // id = 0 (pas une ligne) ; champs = { date, ids } : la liste des tâches à faire du jour.
   // Une tâche ajoutée, cochée ou partie depuis l'aperçu la change.
   async taches_du_jour(userId, _id, champs) {
@@ -205,6 +212,9 @@ const LECTEURS: Record<string, Lecteur> = {
     return { date: champs.date, ids };
   },
 };
+
+/** Une table que la validation sait relire (une empreinte sur une autre table rend la proposition expirée). */
+export const tableLisible = (table: string): boolean => Object.prototype.hasOwnProperty.call(LECTEURS, table);
 
 async function empreinteIntacte(userId: string, empreinte: unknown, retenues?: number[]): Promise<boolean> {
   if (!Array.isArray(empreinte)) return false;

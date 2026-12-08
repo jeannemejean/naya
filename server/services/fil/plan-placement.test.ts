@@ -334,7 +334,7 @@ describe("placerFenetre — couche du cerveau", () => {
     await placerFenetre("u", 9, DIX, d);
     expect(d.activerSourcing).toHaveBeenCalledTimes(1);
     expect(d.activerSourcing).toHaveBeenCalledWith("u", 42, DIX);
-    expect(d.ligne.evenements).toContain("couche|uk|2026-12-17|activer");
+    expect(d.ligne.evenements).toContain("couche|uk|activer");
   });
   it("avant J-7 : la routine n'est pas activée", async () => {
     const d = avecCouche();
@@ -351,5 +351,29 @@ describe("placerFenetre — couche du cerveau", () => {
     d.aujourdhui = () => "2026-12-18";
     await placerFenetre("u", 9, new Date("2026-12-18T08:00:00Z"), d);
     expect(deCouche(d)).toEqual([]);
+  });
+});
+
+describe("placerFenetre — couche : relecture finale", () => {
+  const semaine = (iso: string) => { const j = new Date(iso + "T12:00:00Z").getUTCDay(); return j !== 0 && j !== 6; };
+  const coucheDe = (vagues: string[]) => ({ proposeeLe: AUJ, campagnes: [
+    { cle: "uk", origine: "nouvelle", prospectionCampaignId: 42, nom: "UK", cible: null, offre: null, angle: null, marche: "GB", langue: "en", raison: "R.", vagues: vagues.map((date) => ({ date, nombre: 15 })) },
+  ] });
+  it("une vague un lundi garde sa tâche « Valider les messages » (reculée au vendredi)", async () => {
+    const d = deps({ refuser: (x: any) => !semaine(x.scheduledDate) });
+    d.ligne.couche = coucheDe(["2026-12-21"]);
+    (d as any).joursTravailles = async () => semaine;
+    await placerFenetre("u", 9, new Date("2026-12-07T08:00:00Z"), d);
+    const v = d.creees.find((c: any) => c.actionData.cle === "couche|uk|2026-12-21|valider");
+    expect(v?.scheduledDate).toBe("2026-12-18");
+  });
+  it("la recherche de prospects n'est réactivée qu'une fois par campagne (une pause de Jeanne tient aux vagues suivantes)", async () => {
+    const d = deps();
+    d.ligne.couche = coucheDe(["2026-12-17", "2026-12-24"]);
+    d.aujourdhui = () => "2026-12-10";
+    await placerFenetre("u", 9, new Date("2026-12-10T08:00:00Z"), d);
+    d.aujourdhui = () => "2026-12-17";
+    await placerFenetre("u", 9, new Date("2026-12-17T08:00:00Z"), d);
+    expect(d.activerSourcing).toHaveBeenCalledTimes(1);
   });
 });

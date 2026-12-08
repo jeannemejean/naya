@@ -8,7 +8,8 @@ import { db } from "../../db";
 import { memoryEntries, prospectionCampaigns, tasks, type PlanObjectif } from "@shared/schema";
 import { callClaudeWithContext, CLAUDE_MODELS } from "../claude";
 import { friseDuPlan } from "../methodes/preparer";
-import { normaliserCouche, type Couche } from "./couche";
+import { normaliserCouche, ouvreDe, type Couche } from "./couche";
+export { ouvreDe } from "./couche";
 
 export type ContexteCouche = {
   objectif: string; echeance: string; aujourdhui: string;
@@ -28,13 +29,6 @@ export interface DepsCouche {
   pistesExplorees(userId: string, goalId: number): Promise<string[]>;
   workDays(userId: string): Promise<string | null>;
   ia(userId: string, projectId: number, consigne: string): Promise<string>;
-}
-
-const JOURS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
-/** PURE. Les jours travaillés de l'utilisatrice (« mon,tue,… ») ; lundi-vendredi par défaut. */
-export function ouvreDe(workDays: string | null | undefined): (iso: string) => boolean {
-  const jours = new Set((workDays || "mon,tue,wed,thu,fri").toLowerCase().split(/[,\s]+/).filter(Boolean));
-  return (iso) => jours.has(JOURS[new Date(iso + "T12:00:00Z").getUTCDay()]);
 }
 
 /** PURE. La consigne donnée à l'IA (en anglais, comme les autres consignes de génération). */

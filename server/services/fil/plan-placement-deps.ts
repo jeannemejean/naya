@@ -25,6 +25,8 @@ export interface DepsPlacementPlan {
   activerSourcing?: (userId: string, prospectionCampaignId: number, maintenant: Date) => Promise<boolean>;
   /** Note une clé traitée dans plans_objectif.evenements (ne pas refaire). */
   noterEvenement?: (planId: number, cle: string) => Promise<void>;
+  /** Jours travaillés de l'utilisatrice (couche : la validation d'une vague du lundi recule au vendredi). */
+  joursTravailles?: (userId: string) => Promise<(iso: string) => boolean>;
 }
 
 export const depsPlacementPlan: DepsPlacementPlan = {
@@ -78,6 +80,10 @@ export const depsPlacementPlan: DepsPlacementPlan = {
     if (!r || r.actif) return false;
     await storage.updateRoutine(r.id, userId, { actif: true, prochainPassage: ligne.prochainPassage } as any);
     return true;
+  },
+  async joursTravailles(userId) {
+    const [{ storage }, { ouvreDe }] = await Promise.all([import("../../storage"), import("../cerveau/couche")]);
+    return ouvreDe(((await storage.getUserPreferences(userId)) as any)?.workDays ?? null);
   },
   async noterEvenement(planId, cle) {
     await db.update(plansObjectif)
