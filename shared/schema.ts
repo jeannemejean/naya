@@ -665,6 +665,7 @@ export const content = pgTable("content", {
   raison: text("raison"),                                  // cerveau (2026-12-08) : en quoi le post sert l'objectif, une phrase
   langue: text("langue"),                                  // cerveau : « en » si le post entier est en anglais ; vide = langue de la marque
   forme: text("forme"),                                    // cerveau : forme de contenu (regard, coulisses…)
+  reshareParent: text("reshare_parent"),                   // chantier B : URN du post LinkedIn repartagé (relais de l'Agence)
   reelDansLeFil: boolean("reel_dans_le_fil"),
   nomAudio: text("nom_audio"),
   linkedinDocument: boolean("linkedin_document"),
@@ -3340,3 +3341,28 @@ export const reglagesCommunaute = pgTable("reglages_communaute", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 export type ReglageCommunaute = typeof reglagesCommunaute.$inferSelect;
+
+// ─── Relais (chantier B, spec 2026-12-08) ──────────────────────────────────────
+// Un post de l'Agence que Jeanne relaie : la question posée, sa réponse, le texte écrit, puis
+// la publication (repartage LinkedIn) et la tâche des stories.
+export const relais = pgTable("relais", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  sourceContentId: integer("source_content_id").notNull(),
+  sourceInstagramId: integer("source_instagram_id"),
+  semaine: date("semaine").notNull(),
+  score: integer("score").notNull(),
+  question: text("question").notNull(),
+  reponse: text("reponse"),
+  texteLinkedin: text("texte_linkedin"),
+  textesStories: jsonb("textes_stories").$type<string[]>(),
+  statut: text("statut").notNull().default("propose"), // propose | ecrit | valide | sans_avis | archive
+  raison: text("raison"),
+  tacheId: integer("tache_id"),
+  contentId: integer("content_id"),
+  tacheStoriesId: integer("tache_stories_id"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (t) => [uniqueIndex("relais_user_source_idx").on(t.userId, t.sourceContentId)]);
+export type Relais = typeof relais.$inferSelect;
