@@ -1519,6 +1519,8 @@ export const plansObjectif = pgTable("plans_objectif", {
   evenements: jsonb("evenements").$type<string[]>().notNull().default([]),
   // Échéance proposée quand un retard ne tient plus en 3 semaines (Repousser / Garder).
   echeanceSuggeree: date("echeance_suggeree"),
+  // Cerveau, lot 2 (spec 2026-12-08) : couche prospection validée (campagnes, vagues prévues, pistes).
+  couche: jsonb("couche"),
   createdAt: timestamp("created_at").defaultNow(),
 }, (t) => [index("plans_objectif_user_goal_idx").on(t.userId, t.goalId)]);
 

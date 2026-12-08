@@ -1,0 +1,1 @@
+ALTER TABLE "plans_objectif" ADD COLUMN "couche" jsonb;

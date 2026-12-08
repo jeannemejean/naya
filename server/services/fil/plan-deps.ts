@@ -6,6 +6,7 @@ import { plansObjectif, type PlanObjectif } from "@shared/schema";
 import { storage } from "../../storage";
 import { createMilestoneChain } from "../milestone-engine";
 import { preparerPlan, depsPreparer, type ObjectifAPlanifier, type PlanPrepare } from "../methodes/preparer";
+import type { Couche } from "../cerveau/couche";
 
 export interface DepsPlan {
   preparer: (o: ObjectifAPlanifier, maintenant: Date) => ReturnType<typeof preparerPlan>;
@@ -17,6 +18,8 @@ export interface DepsPlan {
   }) => Promise<{ id: number }>;
   planValide: (userId: string, goalId: number) => Promise<PlanObjectif | undefined>;
   placer: (userId: string, planId: number, maintenant: Date) => Promise<{ creees: number }>;
+  /** Cerveau, lot 2 : la couche prospection validée remplace la précédente sur ce plan. */
+  ecrireCouche: (userId: string, planId: number, couche: Couche) => Promise<void>;
 }
 
 export const depsPlan: DepsPlan = {
@@ -42,4 +45,7 @@ export const depsPlan: DepsPlan = {
   },
   placer: async (userId, planId, maintenant) =>
     (await import("./plan-placement")).placerFenetre(userId, planId, maintenant),
+  async ecrireCouche(userId, planId, couche) {
+    await db.update(plansObjectif).set({ couche }).where(and(eq(plansObjectif.userId, userId), eq(plansObjectif.id, planId)));
+  },
 };

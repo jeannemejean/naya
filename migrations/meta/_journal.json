@@ -484,6 +484,13 @@
       "when": 1796733681138,
       "tag": "0068_ancient_deathstrike",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1796736786830,
+      "tag": "0069_fluffy_wolfpack",
+      "breakpoints": true
     }
   ]
 }
