@@ -197,6 +197,7 @@ async function publishOne(item: any, opts?: { malgreValidation?: boolean }): Pro
         texteAlternatif: item.texteAlternatif ?? null, collaborateurs: item.collaborateurs ?? null,
         reelDansLeFil: item.reelDansLeFil ?? null, nomAudio: item.nomAudio ?? null,
         linkedinDocument: item.linkedinDocument ?? null, titre: item.title ?? null,
+        reshareParent: item.reshareParent ?? null,
       },
     });
 

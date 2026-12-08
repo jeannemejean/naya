@@ -201,3 +201,37 @@ describe("igContainerParams : vidéo dans un carrousel", () => {
     expect(p.is_carousel_item).toBe(true);
   });
 });
+
+describe("LinkedIn : repartage (chantier B)", () => {
+  function stub() {
+    const appels: { url: string; init?: any }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: any) => {
+      appels.push({ url, init });
+      if (url.endsWith("/rest/posts")) return new Response(null, { status: 201, headers: { "x-restli-id": "urn:li:share:77" } });
+      return new Response("inattendu", { status: 500 });
+    }));
+    return appels;
+  }
+  const texte = { platform: "linkedin", format: "text", caption: "Mon avis", media: [] as any[], credentials: { accessToken: "tok", accountId: "P1", accountPlatform: "linkedin" } };
+  it("un repartage envoie reshareContext.parent et aucun média", async () => {
+    const appels = stub();
+    const r = await publishPost({ ...texte, media: [{ url: "https://cdn/1.png", kind: "image" as const }], options: { reshareParent: "urn:li:share:123" } });
+    const corps = JSON.parse(appels.find((a) => a.url.endsWith("/rest/posts"))!.init.body);
+    expect(corps.reshareContext).toEqual({ parent: "urn:li:share:123" });
+    expect(corps.content).toBeUndefined();
+    expect(corps.commentary).toBe("Mon avis");
+    expect(corps.author).toBe("urn:li:person:P1");
+    expect(appels).toHaveLength(1);
+    expect(r).toMatchObject({ state: "posted", platformPostId: "urn:li:share:77" });
+  });
+  it("sans reshareParent, le corps est inchangé", async () => {
+    const appels = stub();
+    await publishPost({ ...texte });
+    expect(JSON.parse(appels[0].init.body).reshareContext).toBeUndefined();
+  });
+  it("un reshareParent qui n'est pas une URN est ignoré", async () => {
+    const appels = stub();
+    await publishPost({ ...texte, options: { reshareParent: "posted" } });
+    expect(JSON.parse(appels[0].init.body).reshareContext).toBeUndefined();
+  });
+});

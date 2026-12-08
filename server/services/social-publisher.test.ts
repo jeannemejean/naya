@@ -139,7 +139,7 @@ describe("publishDueContent", () => {
     publishPost.mockResolvedValue({ state: "posted", platformPostId: "p1" });
     await publishDueContent();
     expect(publishPost).toHaveBeenCalledWith(expect.objectContaining({ options: {
-      texteAlternatif: "alt", collaborateurs: ["a.b"], reelDansLeFil: false, nomAudio: "Son", linkedinDocument: true, titre: "Post de lundi",
+      texteAlternatif: "alt", collaborateurs: ["a.b"], reelDansLeFil: false, nomAudio: "Son", linkedinDocument: true, titre: "Post de lundi", reshareParent: null,
     } }));
   });
 });

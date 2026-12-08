@@ -39,7 +39,8 @@ export interface PubInput {
   /** Options du post (alt, collaborateurs, Reel, document LinkedIn) et titre du post. */
   options?: OptionsPub;
 }
-export type OptionsPub = Partial<OptionsPost> & { titre?: string | null };
+/** `reshareParent` (chantier B) : URN du post LinkedIn repartagé ; jamais éditable par l'utilisatrice. */
+export type OptionsPub = Partial<OptionsPost> & { titre?: string | null; reshareParent?: string | null };
 export interface PubResult {
   state: "posted" | "processing" | "failed";
   platformPostId?: string;
@@ -347,11 +348,15 @@ function titreDocument(input: PubInput): string {
 async function publishLinkedIn(input: PubInput): Promise<PubResult> {
   const token = input.credentials.accessToken;
   const author = linkedinAuthorUrn(input.credentials.accountPlatform, input.credentials.accountId);
+  // Repartage (API Posts, « Reshare a post ») : le commentaire au-dessus, le post parent dessous, sans média.
+  const parent = typeof input.options?.reshareParent === "string" && input.options.reshareParent.startsWith("urn:li:") ? input.options.reshareParent : null;
 
   let content: any;
   const video = input.media.find((m) => m.kind === "video");
   const images = input.media.filter((m) => m.kind === "image");
-  if (!video && images.length > 0 && input.format === "carousel" && input.options?.linkedinDocument === true) {
+  if (parent) {
+    // pas de média : le post repartagé s'affiche sous le commentaire
+  } else if (!video && images.length > 0 && input.format === "carousel" && input.options?.linkedinDocument === true) {
     const octets: Uint8Array[] = [];
     for (const m of images) {
       if (!estMediaDeLaMediatheque(m.url)) throw new Error("li_document_media_hors_mediatheque : image hors de la médiathèque de Naya");
@@ -380,6 +385,7 @@ async function publishLinkedIn(input: PubInput): Promise<PubResult> {
     isReshareDisabledByAuthor: false,
   };
   if (content) body.content = content;
+  if (parent) body.reshareContext = { parent };
 
   const res = await fetch(`${LI_API}/posts`, { method: "POST", headers: liHeaders(token), body: JSON.stringify(body) });
   if (!res.ok) throw new Error(`li_post_${res.status}: ${(await res.text()).slice(0, 150)}`);
