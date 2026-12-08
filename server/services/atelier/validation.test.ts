@@ -30,6 +30,17 @@ function fabrique(p: any = post(), over: any = {}) {
 }
 
 describe("validerPost", () => {
+  it("un article validé n'est jamais programmé, une tâche Publier est créée", async () => {
+    const deps = fabrique(post({ id: 7, platform: "substack", postFormat: "article", contentType: "article", title: "Le titre" }));
+    const r = await validerPost(deps, "u", 7, {});
+    expect(r).toEqual({ statut: "a_publier_soi_meme" });
+    expect(deps.ecrits.some((e: any) => e.autoPost === true)).toBe(false);
+    expect(deps.creerTache).toHaveBeenCalledWith(expect.objectContaining({
+      title: "Publier — Le titre", estimatedDuration: 10,
+      actionData: expect.objectContaining({ lien: "/article/7" }),
+    }));
+  });
+
   it("compte connecté, rien ne manque : programmé (Naya publie seule) et validé", async () => {
     const deps = fabrique();
     const r = await validerPost(deps, "u", 5, {});

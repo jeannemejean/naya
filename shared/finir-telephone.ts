@@ -9,7 +9,7 @@
 // compte expiré). PUR : aucun accès base.
 import { formatDePublication, plateformeDe, type GenreMedia } from "./programmation";
 
-export type RaisonTelephone = "demande" | "sans_publication_auto" | "sans_compte" | "compte_expire";
+export type RaisonTelephone = "demande" | "sans_publication_auto" | "sans_compte" | "compte_expire" | "article";
 
 export interface MediaATelecharger { ordre: number; url: string; nom: string; genre: GenreMedia }
 
@@ -57,8 +57,10 @@ export function extraireHashtags(...textes: Array<string | null | undefined>): s
  * Pourquoi ce post se finit sur le téléphone, d'après les problèmes de programmation
  * (shared/programmation.ts). Liste vide : Naya peut le publier seule.
  */
-export function raisonsTelephone(post: Pick<PostTelephone, "finirSurTelephone">, problemes: readonly string[]): RaisonTelephone[] {
+export function raisonsTelephone(post: Pick<PostTelephone, "finirSurTelephone"> & { postFormat?: string | null }, problemes: readonly string[]): RaisonTelephone[] {
   const r: RaisonTelephone[] = [];
+  // Chantier D : un article (Substack, article LinkedIn) se colle toujours à la main, même avec un compte.
+  if (post.postFormat === "article") r.push("article");
   if (post.finirSurTelephone === true) r.push("demande");
   if (problemes.includes("plateforme_non_supportee")) r.push("sans_publication_auto");
   if (problemes.includes("compte_absent")) r.push("sans_compte");

@@ -12,8 +12,10 @@ import { contenuTelephone, raisonsTelephone, type RaisonTelephone } from "@share
 import { estEtapeEcran, estTachePublier, jourDuPost, postAProduire } from "../campagne/production";
 
 const EN_COURS = ["posting", "uploading", "processing"];
-export const FORMATS_POST = ["feed_image", "text", "carousel", "feed_video", "reel", "short", "story"] as const;
+export const FORMATS_POST = ["feed_image", "text", "carousel", "feed_video", "reel", "short", "story", "article"] as const;
 const DUREE_PUBLIER = 5;
+/** Deux copier-coller (Substack, puis LinkedIn). */
+const DUREE_ARTICLE = 10;
 
 export interface DepsValidation {
   lirePost(id: number, userId: string): Promise<any | undefined>;
@@ -106,6 +108,7 @@ export const plusMinutes = (hhmm: string, n: number) => {
 
 /** Le brief de la tâche « Publier » : pourquoi elle existe, et ce qu'elle contient. */
 export function descriptionPublier(raisons: RaisonTelephone[]): string {
+  if (raisons.includes("article")) return "Ton article est prêt sur sa page : copie-le dans Substack, puis dans un article LinkedIn, et coche quand c'est publié.";
   const pourquoi = raisons.includes("demande")
     ? "À finir sur le téléphone : ce post utilise ce que les API ne permettent pas (stickers, mentions, musique…)."
     : raisons.includes("sans_publication_auto")
@@ -187,9 +190,9 @@ export async function validerPost(deps: DepsValidation, userId: string, id: numb
     const fichiers = deps.fichiersDuPost ? await deps.fichiersDuPost(userId, post) : [];
     const telephone = contenuTelephone({ post, medias: fichiers, raisons });
     const champs = {
-      scheduledDate: jour, scheduledTime: heure, scheduledEndTime: plusMinutes(heure, DUREE_PUBLIER),
-      estimatedDuration: DUREE_PUBLIER, description: descriptionPublier(raisons),
-      actionData: { postContent: post.body, platform: plateformeDe(post.platform), contentId: id, telephone },
+      scheduledDate: jour, scheduledTime: heure, scheduledEndTime: plusMinutes(heure, raisons.includes("article") ? DUREE_ARTICLE : DUREE_PUBLIER),
+      estimatedDuration: raisons.includes("article") ? DUREE_ARTICLE : DUREE_PUBLIER, description: descriptionPublier(raisons),
+      actionData: { postContent: post.body, platform: plateformeDe(post.platform), contentId: id, telephone, ...(raisons.includes("article") ? { lien: `/article/${id}` } : {}) },
     };
     if (publierExistante) await deps.majTache(userId, publierExistante.id, { ...champs, taskType: "post_publish" });
     else {

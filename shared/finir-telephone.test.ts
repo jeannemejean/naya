@@ -56,3 +56,11 @@ describe("contenuTelephone — nom de fichier mal encodé", () => {
     expect(c.medias[0].nom).toBe("photo%E0%A4.jpg");
   });
 });
+
+describe("article (chantier D)", () => {
+  it("un article se publie toujours à la main", async () => {
+    const { raisonsTelephone } = await import("./finir-telephone");
+    expect(raisonsTelephone({ finirSurTelephone: false, postFormat: "article" } as any, [])).toContain("article");
+    expect(raisonsTelephone({ finirSurTelephone: false, postFormat: "text" } as any, [])).not.toContain("article");
+  });
+});

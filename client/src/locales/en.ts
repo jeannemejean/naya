@@ -2236,6 +2236,7 @@ const en = {
  titre: "Finish on the phone",
  raisons: {
  demande: "This post uses what the APIs can't do (stickers, mentions, music…).",
+ article: "An article is pasted by hand into Substack and LinkedIn.",
  sans_publication_auto: "Naya doesn't publish on this network on its own yet.",
  sans_compte: "No account is connected for this network.",
  compte_expire: "The account connection has expired.",
@@ -3587,6 +3588,20 @@ const en = {
   },
  },
  articles: {
+  tics: { triade: "Three-item enumeration", pas_mais: "“not…, but…”", ce_nest_pas: "“it's not…, it's…”", questions: "Back-to-back questions", formule: "Formula ending" },
+  page: {
+   titre: "Your article",
+   sousTitre: "Ready to paste into Substack, then into a LinkedIn article.",
+   copierSubstack: "Copy for Substack",
+   copierLinkedin: "Copy for LinkedIn",
+   copie: "Copied",
+   autreTitre: "Other possible title: {{titre}}",
+   utiliserAutre: "Use this one",
+   aRevoir: "Passages to reread before publishing",
+   publie: "This article is published.",
+   finir: "Once it is published on both, tick the “Publier” task in your day.",
+   erreur: "Could not load the article.",
+  },
   script: {
    titre: "Script",
    aide: "Paste the script you filmed here. Naya uses it for the article of the week.",
@@ -3748,7 +3763,7 @@ const en = {
   ajouterVisuel: "Add",
   visuelsAide: "Drop your images or videos here. For a carousel, in publishing order.",
   format: "Format",
-  formats: { feed_image: "Image", text: "Text only", carousel: "Carousel", reel: "Short video (reel)", story: "Story", feed_video: "Video", short: "Short video" },
+  formats: { feed_image: "Image", text: "Text only", article: "Article", carousel: "Carousel", reel: "Short video (reel)", story: "Story", feed_video: "Video", short: "Short video" },
   date: "Publication",
   manquesTitre: "This post can't go out yet",
   manques: {
@@ -4703,7 +4718,7 @@ const en = {
    erreurTache: "The task couldn't be checked. Try again.",
    essai: "trial",
   },
-  formats: { reel: "Reel", carousel: "Carousel", feed_image: "Image", feed_video: "Video", story: "Story", short: "Short", text: "Text" },
+  formats: { reel: "Reel", carousel: "Carousel", feed_image: "Image", feed_video: "Video", story: "Story", short: "Short", text: "Text", article: "Article" },
   ceQuiMarche: {
    titre: "What works",
    periode: "30 days",

@@ -58,6 +58,7 @@ const Campaigns = lazy(() => import("@/pages/campaigns"));
 const Atelier = lazy(() => import("@/pages/atelier/AtelierPage"));
 const RelaisPage = lazy(() => import("@/pages/relais/RelaisPage"));
 const RevueEngagement = lazy(() => import("@/pages/engagement/RevuePage"));
+const ArticlePage = lazy(() => import("@/pages/articles/ArticlePage"));
 const CampaignWorkspace = lazy(() => import("@/pages/outreach/CampaignWorkspace"));
 const ProjectPage = lazy(() => import("@/pages/project/ProjectPage"));
 const AppelsOffres = lazy(() => import("@/pages/appels-offres"));
@@ -181,6 +182,9 @@ function Router() {
  </Route>
  <Route path="/engagement/revue">
  {() => <RevueEngagement onSearchClick={openSearch} />}
+ </Route>
+ <Route path="/article/:id">
+ {(params) => <ArticlePage id={Number(params.id)} onSearchClick={openSearch} />}
  </Route>
  <Route path="/appels-offres">
  {() => <AppelsOffres onSearchClick={openSearch} />}

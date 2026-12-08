@@ -2240,6 +2240,7 @@ const fr = {
  titre: "À finir sur le téléphone",
  raisons: {
  demande: "Ce post utilise ce que les API ne permettent pas (stickers, mentions, musique…).",
+ article: "Un article se colle à la main dans Substack et LinkedIn.",
  sans_publication_auto: "Naya ne publie pas encore seule sur ce réseau.",
  sans_compte: "Aucun compte n'est connecté pour ce réseau.",
  compte_expire: "La connexion au compte a expiré.",
@@ -3591,6 +3592,20 @@ const fr = {
   },
  },
  articles: {
+  tics: { triade: "Énumération en trois", pas_mais: "« pas…, mais… »", ce_nest_pas: "« ce n'est pas…, c'est… »", questions: "Questions à la suite", formule: "Chute en formule" },
+  page: {
+   titre: "Ton article",
+   sousTitre: "Prêt à coller dans Substack, puis dans un article LinkedIn.",
+   copierSubstack: "Copier pour Substack",
+   copierLinkedin: "Copier pour LinkedIn",
+   copie: "Copié",
+   autreTitre: "Autre titre possible : {{titre}}",
+   utiliserAutre: "Prendre celui-ci",
+   aRevoir: "Passages à relire avant de publier",
+   publie: "Cet article est publié.",
+   finir: "Quand c'est publié sur les deux, coche la tâche « Publier » de ta journée.",
+   erreur: "Impossible de charger l'article.",
+  },
   script: {
    titre: "Script",
    aide: "Colle ici le script que tu as tourné. Naya s'en sert pour l'article de la semaine.",
@@ -3752,7 +3767,7 @@ const fr = {
   ajouterVisuel: "Ajouter",
   visuelsAide: "Glisse tes images ou vidéos ici. Pour un carrousel, dans l'ordre de publication.",
   format: "Format",
-  formats: { feed_image: "Image", text: "Texte seul", carousel: "Carrousel", reel: "Vidéo courte (reel)", story: "Story", feed_video: "Vidéo", short: "Vidéo courte" },
+  formats: { feed_image: "Image", text: "Texte seul", article: "Article", carousel: "Carrousel", reel: "Vidéo courte (reel)", story: "Story", feed_video: "Vidéo", short: "Vidéo courte" },
   date: "Publication",
   manquesTitre: "Ce post ne peut pas encore partir",
   manques: {
@@ -4707,7 +4722,7 @@ const fr = {
    erreurTache: "La tâche n'a pas pu être cochée. Réessaie.",
    essai: "essai",
   },
-  formats: { reel: "Reel", carousel: "Carrousel", feed_image: "Image", feed_video: "Vidéo", story: "Story", short: "Short", text: "Texte" },
+  formats: { reel: "Reel", carousel: "Carrousel", feed_image: "Image", feed_video: "Vidéo", story: "Story", short: "Short", text: "Texte", article: "Article" },
   ceQuiMarche: {
    titre: "Ce qui marche",
    periode: "30 jours",
