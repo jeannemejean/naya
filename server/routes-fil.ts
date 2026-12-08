@@ -24,6 +24,7 @@ import { z } from "zod";
 import { db } from "./db";
 import { eq } from "drizzle-orm";
 import { plansObjectif } from "@shared/schema";
+import { proposerCouchePour } from "./services/cerveau/outil-couche";
 
 const JOUR_ISO = /^\d{4}-\d{2}-\d{2}$/;
 const OUTILS_ETAPES = new Set(["proposer_etapes", "proposer_plan"]);
@@ -68,6 +69,7 @@ export function registerFilRoutes(app: Express): void {
         return {
           id: p.id, outil: p.outil, arguments: p.arguments, changements: p.changements, expireA: p.expireA,
           ...(p.outil === "proposer_plan" ? { frise: friseOuNull((p.arguments as any)?.plan) } : {}),
+          ...(p.outil === "proposer_couche" ? { couche: (p.arguments as any)?.couche ?? null } : {}),
           objectif: objectif ? { id: objectif.id, titre: objectif.title, projetId: objectif.projectId } : null,
         };
       }));
@@ -81,6 +83,29 @@ export function registerFilRoutes(app: Express): void {
   // À la demande, et « Refaire » avec `remplace` : la proposition en attente que la nouvelle
   // remplace. Elle n'est annulée qu'une fois la nouvelle créée : plafond IA, génération ratée
   // ou autre échec, l'ancienne reste intacte et Jeanne peut toujours la valider.
+  // Cerveau, lot 2 : Naya propose la prospection de l'objectif (couche par-dessus le plan validé).
+  // `remplace` : « Refaire » annule la proposition en attente avant d'en préparer une autre.
+  app.post("/api/fil/objectifs/:id/proposer-couche", isAuthenticated, reserveAuFil, async (req: any, res) => {
+    try {
+      const userId: string = req.userId;
+      const id = idValide(req.params.id);
+      if (!id || !(await objectifDe(userId, id))) return res.status(404).json({ message: "introuvable" });
+      if (await isAiBlocked(userId)) return res.status(429).json({ message: "ai_monthly_limit_reached" });
+      if (req.body?.remplace !== undefined) {
+        const rid = idValide(req.body.remplace);
+        const ancienne = rid ? await depot.getProposition(rid, userId) : undefined;
+        if (!ancienne || ancienne.outil !== "proposer_couche" || Number((ancienne.arguments as any)?.objectifId) !== id) return res.status(404).json({ message: "introuvable" });
+        if (ancienne.statut === "en_attente") await annulerProposition(userId, ancienne.id);
+      }
+      const r = await proposerCouchePour(userId, id, new Date());
+      if ("erreur" in r) return res.status(r.erreur === "deja_en_attente" ? 409 : 422).json({ message: r.erreur });
+      res.json(r);
+    } catch (error: any) {
+      console.error("Proposer la prospection :", error?.message || error);
+      res.status(500).json({ message: "Erreur lors de la proposition de prospection" });
+    }
+  });
+
   app.post("/api/fil/objectifs/:id/proposer-etapes", isAuthenticated, reserveAuFil, async (req: any, res) => {
     try {
       const userId: string = req.userId;
@@ -205,7 +230,7 @@ export function registerFilRoutes(app: Express): void {
       const jalons = ((ligne.jalons as { phase: number; milestoneId: number }[]) ?? [])
         .map((j) => ({ ...j, status: statuts.get(j.milestoneId) ?? null }));
       res.json({
-        plan: { id: ligne.id, provisoire: ligne.provisoire, echeance: plan.echeance, echeanceSuggeree: ligne.echeanceSuggeree ? String(ligne.echeanceSuggeree) : null },
+        plan: { id: ligne.id, provisoire: ligne.provisoire, echeance: plan.echeance, echeanceSuggeree: ligne.echeanceSuggeree ? String(ligne.echeanceSuggeree) : null, couche: (ligne as any).couche ?? null },
         frise, jalons,
       });
     } catch (error: any) {

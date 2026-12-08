@@ -9,6 +9,7 @@ import { OUTILS_A_VALIDER } from "./outils/a-valider";
 import { consulterViePerso, planifierActiviteOutil, preparerRepasSemaine } from "./outils/vie-perso";
 import { OUTILS_FIL } from "../fil/etapes";
 import { OUTIL_PLAN } from "../fil/plan";
+import { OUTIL_COUCHE } from "../cerveau/outil-couche";
 import { OUTIL_ALLEGEMENT } from "../fil/allegement";
 import { OUTIL_CORRIGER_PROFIL } from "../apprentissage/corriger-profil";
 import { OUTIL_BASCULER_CAMPAGNES } from "../campagne/budget/basculer";
@@ -54,7 +55,7 @@ export const DIRECTS_AUTORISES: ReadonlySet<string> = new Set([
 // validerProposition les retrouve, mais ne sont JAMAIS offerts au modèle de la conversation :
 // ce sont des propositions faites hors conversation (proposerHorsConversation).
 export const REGISTRE: Outil[] = [
-  ...OUTILS_LECTURE, ...OUTILS_DIRECTS, ...OUTILS_A_VALIDER, ...OUTILS_FIL, OUTIL_PLAN, OUTIL_ALLEGEMENT, OUTIL_CORRIGER_PROFIL, OUTIL_BASCULER_CAMPAGNES,
+  ...OUTILS_LECTURE, ...OUTILS_DIRECTS, ...OUTILS_A_VALIDER, ...OUTILS_FIL, OUTIL_PLAN, OUTIL_COUCHE, OUTIL_ALLEGEMENT, OUTIL_CORRIGER_PROFIL, OUTIL_BASCULER_CAMPAGNES,
   OUTIL_RETENIR_REGLE, OUTIL_REPRENDRE_REGLES,
   consulterViePerso, preparerRepasSemaine, planifierActiviteOutil,
   appliquerBilanProjet,
@@ -62,7 +63,7 @@ export const REGISTRE: Outil[] = [
 
 // La proposition groupée de la séance de redémarrage est faite par la séance (proposer_bilan_projet),
 // jamais appelée telle quelle par le modèle.
-export const HORS_CONVERSATION: ReadonlySet<string> = new Set([...OUTILS_FIL, OUTIL_PLAN, OUTIL_ALLEGEMENT, OUTIL_CORRIGER_PROFIL, OUTIL_BASCULER_CAMPAGNES, appliquerBilanProjet,
+export const HORS_CONVERSATION: ReadonlySet<string> = new Set([...OUTILS_FIL, OUTIL_PLAN, OUTIL_COUCHE, OUTIL_ALLEGEMENT, OUTIL_CORRIGER_PROFIL, OUTIL_BASCULER_CAMPAGNES, appliquerBilanProjet,
   // Règles de contenu : offert à la conversation par routes-agent, pour les utilisatrices sous interrupteur seulement.
   OUTIL_RETENIR_REGLE, OUTIL_REPRENDRE_REGLES].map((o) => o.nom));
 

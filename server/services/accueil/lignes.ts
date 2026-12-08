@@ -24,6 +24,7 @@ function titreDe(p: PropositionLue): string | null {
   switch (p.outil) {
     case "proposer_etapes":
     case "proposer_plan": return `Répondre à Naya : les étapes de « ${p.objectif?.titre ?? "ton objectif"} »`;
+    case "proposer_couche": return `Répondre à Naya : la prospection de « ${p.objectif?.titre ?? "ton objectif"} »`;
     case "rattacher_chaine": return "Répondre à Naya : rattacher une chaîne";
     case "corriger_profil": return "Répondre à Naya : ton profil";
     case "basculer_campagnes": return "Répondre à Naya : alléger tes campagnes";
@@ -70,7 +71,7 @@ export async function chargerLignesNaya(userId: string, maintenant: Date): Promi
   const propositions = await prudent("propositions", async () => {
     const liste = await depot.propositionsEnAttente(userId, [...OUTILS_FIL_PROPOSITIONS, "retenir_regle", "reprendre_regles"], maintenant);
     return Promise.all(liste.map(async (p) => {
-      const o = ["proposer_etapes", "proposer_plan"].includes(p.outil) ? await objectifDe(userId, (p.arguments as any)?.objectifId).catch(() => undefined) : undefined;
+      const o = ["proposer_etapes", "proposer_plan", "proposer_couche"].includes(p.outil) ? await objectifDe(userId, (p.arguments as any)?.objectifId).catch(() => undefined) : undefined;
       return { id: p.id, outil: p.outil, changements: p.changements, objectif: o ? { titre: o.objectif.title } : null };
     }));
   }, [] as PropositionLue[]);
