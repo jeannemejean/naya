@@ -45,6 +45,8 @@ describe("exclusions", () => {
   it("une personne expirée peut revenir", () => {
     expect(exclusion(p(), ctx({ dejaVues: new Map([["li:P1", "expire"]]) }))).toBeNull();
     expect(exclusion(p(), ctx({ dejaVues: new Map([["li:P1", "introuvable"]]) }))).toBeNull();
+    expect(exclusion(p(), ctx({ dejaVues: new Map([["li:P1", "vu"]]) }))).toBeNull(); // au-delà du plafond, retentée
+    expect(exclusion(p(), ctx({ dejaVues: new Map([["li:P1", "ancien"]]) }))).toBe("deja_vue"); // premier passage
   });
   it("un écart de Jeanne est définitif", () => {
     expect(exclusion(p(), ctx({ dejaVues: new Map([["li:P1", "ecarte"]]) }))).toBe("ecartee");

@@ -35,6 +35,7 @@ export interface ProspectPourValidation {
   stage?: string | null;
   validatedAt?: Date | null;
   archivedAt?: Date | null;
+  tags?: string[] | null;
 }
 
 /** Prospects d'une campagne dont Naya a préparé les messages et que personne n'a validés. */
@@ -44,7 +45,9 @@ export function prospectsAValider<T extends ProspectPourValidation>(leads: T[], 
       l.prospectionCampaignId === campaignId &&
       l.stage === ETAPE_EN_ATTENTE_DE_VALIDATION &&
       !estValide(l.validatedAt ?? null) &&
-      !l.archivedAt,
+      !l.archivedAt &&
+      // Chantier C : les personnes venues de l'engagement passent par la revue de la semaine.
+      !(l.tags ?? []).includes("engagement"),
   );
 }
 

@@ -45,7 +45,8 @@ export interface Contexte {
   dejaVues: Map<string, string>;
 }
 
-const REVIENNENT = new Set(["expire", "introuvable"]);
+// « vu » : retenue au tri mais au-delà du plafond de la semaine, retentée ; « ancien » : premier passage.
+const REVIENNENT = new Set(["vu", "expire", "introuvable"]);
 
 export function exclusion(p: PersonneJugee, ctx: Contexte): Exclusion | null {
   if (p.entreprise) return "entreprise";

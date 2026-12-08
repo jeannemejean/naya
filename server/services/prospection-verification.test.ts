@@ -30,6 +30,14 @@ function lead(id: number, over: Record<string, any> = {}) {
 }
 
 describe("prospectsAValider", () => {
+  it("les personnes de l'engagement attendent la revue de la semaine, pas cette tâche", () => {
+    const l = [
+      { id: 1, prospectionCampaignId: 7, stage: "messages_ready", validatedAt: null, archivedAt: null, tags: ["engagement"] },
+      { id: 2, prospectionCampaignId: 7, stage: "messages_ready", validatedAt: null, archivedAt: null, tags: null },
+    ];
+    expect(prospectsAValider(l, 7).map((x) => x.id)).toEqual([2]);
+  });
+
   it("messages prêts, jamais validés, de CETTE campagne, non archivés", () => {
     const leads = [
       lead(1),

@@ -39,6 +39,7 @@ CREATE TABLE "engagement_posts" (
 	"social_id" text,
 	"texte" text,
 	"forme" text,
+	"idee" text,
 	"publie_le" timestamp,
 	"created_at" timestamp DEFAULT now()
 );

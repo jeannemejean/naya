@@ -3392,7 +3392,7 @@ export const engagementPersonnes = pgTable("engagement_personnes", {
   postForme: text("post_forme"),
   postIdee: text("post_idee"),
   relationDirecte: boolean("relation_directe").notNull().default(false),
-  statut: text("statut").notNull().default("vu"), // vu | hors_cible | en_attente | retenu | ecarte | expire | introuvable
+  statut: text("statut").notNull().default("vu"), // ancien | vu | hors_cible | en_attente | retenu | ecarte | expire | introuvable
   raison: text("raison"),
   campagneId: integer("campagne_id"),
   leadId: integer("lead_id"),
@@ -3410,6 +3410,7 @@ export const engagementPosts = pgTable("engagement_posts", {
   socialId: text("social_id"),
   texte: text("texte"),
   forme: text("forme"),                       // regard | coulisses | news | lifestyle | autre
+  idee: text("idee"),                         // l'idée du post en une phrase
   publieLe: timestamp("publie_le"),
   createdAt: timestamp("created_at").defaultNow(),
 }, (t) => [uniqueIndex("engagement_post_cle_idx").on(t.userId, t.cle)]);

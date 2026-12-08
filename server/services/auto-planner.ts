@@ -759,6 +759,16 @@ export async function runDailyAutoPlanner(dateStr?: string): Promise<{ processed
             .catch((e: any) => console.error(`[AutoPlanner] Relais failed for ${userId}:`, e?.message));
         }
 
+        // 1 decies. Engagement (chantier C) : qui a réagi, dans la cible, prospects préparés et
+        //           revue de la semaine. Lectures LinkedIn espacées (jusqu'à plusieurs minutes) :
+        //           lancé sans attendre, pour ne pas retarder le plan des autres journées.
+        if ((await import("./engagement/interrupteur")).engagementActifPour(userId)) {
+          void Promise.all([import("./engagement/jour"), import("./engagement/jour-deps")])
+            .then(([{ engagementDuJour }, { depsEngagement }]) => engagementDuJour(userId, new Date(), depsEngagement))
+            .then((b) => console.log(`[AutoPlanner] Engagement ${userId}:`, JSON.stringify(b)))
+            .catch((e: any) => console.error(`[AutoPlanner] Engagement failed for ${userId}:`, e?.message));
+        }
+
         // 2. Générer les 7 prochains jours de travail
         const workDays = parseWorkDays(prefs?.workDays);
         const dates = nextWorkingDates(debutUtilisateur, 7, workDays);

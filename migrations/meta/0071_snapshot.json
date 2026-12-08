@@ -1,5 +1,5 @@
 {
-  "id": "8069d279-83cf-43e6-a08d-eb723c23bd02",
+  "id": "9d191c7b-138d-4a2c-bbbc-1606669dc610",
   "prevId": "720c81fc-adbe-4cc9-ba84-9059cfe18b5e",
   "version": "7",
   "dialect": "postgresql",
@@ -3879,6 +3879,12 @@
         },
         "forme": {
           "name": "forme",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "idee": {
+          "name": "idee",
           "type": "text",
           "primaryKey": false,
           "notNull": false
