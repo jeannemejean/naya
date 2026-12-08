@@ -9,7 +9,8 @@ function monde(o: {
   reactions?: PersonneLi[]; commentaires?: PersonneLi[]; abonnes?: PersonneLi[]; abonnesConnus?: string[];
   forme?: string; tri?: (cles: string[]) => any[]; dejaVues?: [string, string][]; enrichis?: number;
   lecteurErreur?: Error; commentairesIg?: { handle: string; postCle: string; texteDuPost: string }[];
-  identite?: any; enAttente?: { cle: string; leadId: number; createdAt: string }[]; revueDeja?: boolean; actif?: boolean;
+  identite?: any; enAttente?: { cle: string; leadId: number; createdAt: string; valide?: boolean; vivant?: boolean }[]; revueDeja?: boolean; actif?: boolean;
+  jour?: "deja" | "premier" | "suite"; erreurPost?: Error;
 } = {}) {
   const notes = new Map<string, any>();
   const leads: any[] = [];
@@ -29,6 +30,7 @@ function monde(o: {
     socialIdDe: async (urn) => urn,
     reactions: async () => {
       appelsReactions++;
+      if (o.erreurPost && appelsReactions === 1) throw o.erreurPost;
       if (o.lecteurErreur && appelsReactions > 1) throw o.lecteurErreur;
       return o.reactions ?? [];
     },
@@ -56,7 +58,9 @@ function monde(o: {
     enrichisDepuis: async () => o.enrichis ?? 0,
     creerLead: async (_u, data) => { leads.push(data); return { id: 100 + leads.length }; },
     enrichir,
-    enAttente: async () => o.enAttente ?? [...notes.values()].filter((n) => n.statut === "en_attente").map((n) => ({ cle: n.cle, leadId: n.leadId, createdAt: "2026-12-08T07:00:00Z" })),
+    reserverJour: async () => o.jour ?? (o.abonnesConnus && o.abonnesConnus.length === 0 ? "premier" : "suite"),
+    enAttente: async () => (o.enAttente ?? [...notes.values()].filter((n) => n.statut === "en_attente").map((n) => ({ cle: n.cle, leadId: n.leadId, createdAt: "2026-12-08T07:00:00Z" })))
+      .map((e) => ({ valide: false, vivant: true, ...e })),
     marquer: async (_u, cle, statut) => { notes.set(cle, { ...notes.get(cle), cle, statut }); },
     archiverLead,
     revueCetteSemaine: async () => o.revueDeja ?? false,
@@ -202,5 +206,72 @@ describe("engagementDuJour", () => {
     expect(m.notes.get("li:W")).toBeUndefined();
     expect(m.archiverLead).toHaveBeenCalledWith("u", 55);
     expect(r.expirees).toBe(1);
+  });
+
+  it("expiration : une personne validée ailleurs passe retenue, jamais archivée", async () => {
+    const m = monde({ enAttente: [{ cle: "li:V", leadId: 55, createdAt: "2026-11-10T09:00:00Z", valide: true }] });
+    await engagementDuJour("u", MAINTENANT, m.deps);
+    expect(m.notes.get("li:V")?.statut).toBe("retenu");
+    expect(m.archiverLead).not.toHaveBeenCalled();
+  });
+
+  it("expiration : un prospect déjà supprimé n'est pas archivé de nouveau", async () => {
+    const m = monde({ enAttente: [{ cle: "li:V", leadId: 55, createdAt: "2026-11-10T09:00:00Z", vivant: false }] });
+    await engagementDuJour("u", MAINTENANT, m.deps);
+    expect(m.notes.get("li:V")?.statut).toBe("expire");
+    expect(m.archiverLead).not.toHaveBeenCalled();
+  });
+
+  it("la tâche de revue ne compte que les personnes encore à revoir", async () => {
+    const m = monde({ enAttente: [{ cle: "li:V", leadId: 55, createdAt: "2026-12-07T09:00:00Z", vivant: false }, { cle: "li:W", leadId: 56, createdAt: "2026-12-07T09:00:00Z", valide: true }] });
+    await engagementDuJour("u", MAINTENANT, m.deps);
+    expect(m.creerRevue).not.toHaveBeenCalled();
+  });
+
+  it("déjà passé aujourd'hui : rien ne tourne", async () => {
+    const m = monde({ jour: "deja", reactions: [pers("A")] });
+    const r = await engagementDuJour("u", MAINTENANT, m.deps);
+    expect(r.vues).toBe(0);
+    expect(m.leads).toHaveLength(0);
+  });
+
+  it("sans abonné connu, ce n'est pas pour autant un premier passage", async () => {
+    const m = monde({ jour: "suite", abonnesConnus: [], commentairesIg: [{ handle: "maisonlu", postCle: "ig:m1", texteDuPost: "x" }],
+      identite: { nom: "Lucie Durand", titre: "fondatrice", marque: "Maison Lu", linkedinUrl: "https://linkedin.com/in/lucie", providerId: null } });
+    await engagementDuJour("u", MAINTENANT, m.deps);
+    expect(m.leads).toHaveLength(1);
+  });
+
+  it("un 403 sur un post : on saute ce post, le compte n'est pas mis en pause", async () => {
+    const m = monde({ reactions: [pers("A")], erreurPost: new ErreurUnipile(403, { type: "errors/forbidden" }) });
+    await engagementDuJour("u", MAINTENANT, m.deps);
+    expect(m.restriction).not.toHaveBeenCalled();
+    expect(m.leads).toHaveLength(1); // le post suivant a été lu
+  });
+
+  it("un vrai signal de restriction met le compte en pause", async () => {
+    const m = monde({ reactions: [pers("A")], erreurPost: new ErreurUnipile(403, { type: "errors/account_restricted" }) });
+    await engagementDuJour("u", MAINTENANT, m.deps);
+    expect(m.restriction).toHaveBeenCalled();
+  });
+
+  it("chaque identification Instagram compte dans le plafond de la semaine", async () => {
+    const m = monde({ enrichis: 19, commentairesIg: [{ handle: "a", postCle: "ig:1", texteDuPost: "x" }, { handle: "b", postCle: "ig:1", texteDuPost: "x" }] });
+    const ident = vi.fn(async () => null);
+    m.deps.identifierIg = ident;
+    await engagementDuJour("u", MAINTENANT, m.deps);
+    expect(ident).toHaveBeenCalledTimes(1);
+    expect(m.notes.get("ig:a")).toMatchObject({ statut: "introuvable" });
+    expect(m.notes.get("ig:a")?.enrichiLe).toBeInstanceOf(Date);
+  });
+
+  it("deux personnes, la même au nom près (Instagram puis LinkedIn) : un seul prospect", async () => {
+    const m = monde({
+      reactions: [pers("L", { nom: "Lucie Durand", profilUrl: "https://linkedin.com/in/lucie" })],
+      commentairesIg: [{ handle: "maisonlu", postCle: "ig:m1", texteDuPost: "x" }],
+      identite: { nom: "Lucie Durand", titre: "fondatrice", marque: "Maison Lu", linkedinUrl: "https://linkedin.com/in/lucie", providerId: null },
+    });
+    await engagementDuJour("u", MAINTENANT, m.deps);
+    expect(m.leads).toHaveLength(1);
   });
 });

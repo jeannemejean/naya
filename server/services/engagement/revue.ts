@@ -59,11 +59,11 @@ export async function vueRevue(userId: string, deps: DepsRevue): Promise<{ perso
 
 export async function validerRevue(
   userId: string, corps: { retenus: number[]; campagnes?: Record<number, number> }, deps: DepsRevue,
-): Promise<{ retenus: number; ecartes: number }> {
+): Promise<{ retenus: number; ecartes: number; aRelire: number }> {
   const vis = await visibles(userId, deps);
   const coches = new Set((corps.retenus ?? []).map(Number));
   const campagnesValides = new Set((await deps.campagnes(userId)).map((c) => c.id));
-  const bilan = { retenus: 0, ecartes: 0 };
+  const bilan = { retenus: 0, ecartes: 0, aRelire: 0 };
   for (const { a, lead } of vis) {
     if (!coches.has(a.id)) {
       // Validée ailleurs (page de la campagne) : elle part déjà, on ne l'écarte pas.
@@ -74,14 +74,16 @@ export async function validerRevue(
       continue;
     }
     const voulue = corps.campagnes?.[a.id];
-    let campagneId: number | undefined;
     if (voulue != null && campagnesValides.has(voulue) && voulue !== lead.prospectionCampaignId) {
-      if (!(await deps.deplacer(userId, lead.id, voulue))) continue;
-      campagneId = voulue;
+      // Nouvelle campagne = nouveaux messages, que l'utilisatrice n'a pas lus : la personne reste
+      // dans la revue, à relire. Valider, c'est avoir vu les messages qui partiront.
+      if (await deps.deplacer(userId, lead.id, voulue)) await deps.majPersonne(a.id, { campagneId: voulue });
+      bilan.aRelire++;
+      continue;
     }
     await deps.accepterARevoir(userId, lead.id);
     await deps.valider(userId, lead.id);
-    await deps.majPersonne(a.id, campagneId != null ? { statut: "retenu", campagneId } : { statut: "retenu" });
+    await deps.majPersonne(a.id, { statut: "retenu" });
     bilan.retenus++;
   }
   await deps.cocherRevue(userId);

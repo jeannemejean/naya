@@ -44,7 +44,7 @@ describe("validerRevue", () => {
   it("valider : cochées validées, autres écartées et archivées", async () => {
     const d = deps([ligne(1, 11), ligne(2, 12)], [lead(11), lead(12)]);
     const r = await validerRevue("u", { retenus: [1] }, d);
-    expect(r).toEqual({ retenus: 1, ecartes: 1 });
+    expect(r).toEqual({ retenus: 1, ecartes: 1, aRelire: 0 });
     expect(d.accepterARevoir).toHaveBeenCalledWith("u", 11);
     expect(d.valider).toHaveBeenCalledWith("u", 11);
     expect(d.majPersonne).toHaveBeenCalledWith(1, { statut: "retenu" });
@@ -53,22 +53,20 @@ describe("validerRevue", () => {
     expect(d.valider).not.toHaveBeenCalledWith("u", 12);
     expect(d.cocherRevue).toHaveBeenCalled();
   });
-  it("changer de campagne : prospect déplacé et messages refaits avant validation", async () => {
+  it("changer de campagne : messages réécrits, la personne reste à relire, rien n'est validé", async () => {
     const d = deps([ligne(1, 11)], [lead(11)]);
-    const ordre: string[] = [];
-    d.deplacer.mockImplementation(async () => { ordre.push("deplacer"); return true; });
-    d.valider.mockImplementation(async () => { ordre.push("valider"); });
-    await validerRevue("u", { retenus: [1], campagnes: { 1: 7 } }, d);
+    const r = await validerRevue("u", { retenus: [1], campagnes: { 1: 7 } }, d);
     expect(d.deplacer).toHaveBeenCalledWith("u", 11, 7);
-    expect(ordre).toEqual(["deplacer", "valider"]);
-    expect(d.majPersonne).toHaveBeenCalledWith(1, { statut: "retenu", campagneId: 7 });
+    expect(d.valider).not.toHaveBeenCalled();
+    expect(d.majPersonne).toHaveBeenCalledWith(1, { campagneId: 7 });
+    expect(r).toEqual({ retenus: 0, ecartes: 0, aRelire: 1 });
   });
   it("un déplacement qui échoue : la personne reste en attente, rien n'est validé", async () => {
     const d = deps([ligne(1, 11)], [lead(11)]);
     d.deplacer.mockResolvedValue(false);
     const r = await validerRevue("u", { retenus: [1], campagnes: { 1: 7 } }, d);
     expect(d.valider).not.toHaveBeenCalled();
-    expect(r).toEqual({ retenus: 0, ecartes: 0 });
+    expect(r).toEqual({ retenus: 0, ecartes: 0, aRelire: 1 });
   });
   it("une campagne inconnue est ignorée", async () => {
     const d = deps([ligne(1, 11)], [lead(11)]);
@@ -85,7 +83,7 @@ describe("validerRevue", () => {
   it("un prospect déjà validé ailleurs et non coché n'est pas écarté", async () => {
     const d = deps([ligne(1, 11)], [lead(11, { validatedAt: new Date() })]);
     const r = await validerRevue("u", { retenus: [] }, d);
-    expect(r).toEqual({ retenus: 0, ecartes: 0 });
+    expect(r).toEqual({ retenus: 0, ecartes: 0, aRelire: 0 });
     expect(d.archiverLead).not.toHaveBeenCalled();
     expect(d.majPersonne).toHaveBeenCalledWith(1, { statut: "retenu" });
   });

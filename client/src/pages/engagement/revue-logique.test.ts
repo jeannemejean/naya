@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { basculer, nouvellesCoches, etatInitial, libelleBouton, libelleOrigine, type LigneRevue } from "./revue-logique";
+import { RegistreSauvegardes, basculer, nouvellesCoches, etatInitial, libelleBouton, libelleOrigine, type LigneRevue } from "./revue-logique";
 
 const t = (k: string, o?: any) => (o ? `${k}:${JSON.stringify(o)}` : k);
 const l = (x: Partial<LigneRevue> = {}): LigneRevue => ({
@@ -28,5 +28,20 @@ describe("revue — logique", () => {
   it("le bouton : écarter tout le monde quand rien n'est coché", () => {
     expect(libelleBouton(0, t)).toBe("engagement.ecarterTout");
     expect(libelleBouton(2, t)).toBe(`engagement.valider:{"n":2}`);
+  });
+});
+
+describe("sauvegardes en cours", () => {
+  it("valider attend la fin des enregistrements de messages", async () => {
+    const reg = new RegistreSauvegardes();
+    let fini = false;
+    reg.ajouter(new Promise<void>((r) => setTimeout(() => { fini = true; r(); }, 20)));
+    await reg.attendre();
+    expect(fini).toBe(true);
+  });
+  it("une sauvegarde en échec n'empêche pas d'attendre les autres", async () => {
+    const reg = new RegistreSauvegardes();
+    reg.ajouter(Promise.reject(new Error("x")));
+    await expect(reg.attendre()).resolves.toBeUndefined();
   });
 });

@@ -1,6 +1,6 @@
 // Chantier C : la revue de la semaine, en atelier. Une case devant chaque personne, ses messages
 // déjà écrits et modifiables sur place, la campagne qu'on peut changer ; puis valider la sélection.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ExternalLink } from "lucide-react";
@@ -9,12 +9,12 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiRequest } from "@/lib/queryClient";
-import { basculer, etatInitial, nouvellesCoches, libelleBouton, libelleOrigine, type LigneRevue, type MessageRevue } from "./revue-logique";
+import { RegistreSauvegardes, basculer, etatInitial, nouvellesCoches, libelleBouton, libelleOrigine, type LigneRevue, type MessageRevue } from "./revue-logique";
 
 type Vue = { personnes: LigneRevue[]; campagnes: { id: number; nom: string }[] };
 const CLE = ["/api/engagement/revue"];
 
-function Message({ leadId, m }: { leadId: number; m: MessageRevue }) {
+function Message({ leadId, m, registre }: { leadId: number; m: MessageRevue; registre: RegistreSauvegardes }) {
   const { t } = useTranslation();
   const [texte, setTexte] = useState(m.texte);
   const [enregistre, setEnregistre] = useState(false);
@@ -32,7 +32,7 @@ function Message({ leadId, m }: { leadId: number; m: MessageRevue }) {
       <Textarea
         value={texte}
         onChange={(e) => { setTexte(e.target.value); setEnregistre(false); }}
-        onBlur={() => { if (texte.trim() && texte !== m.texte) sauver.mutate(); }}
+        onBlur={() => { if (texte.trim() && texte !== m.texte) registre.ajouter(sauver.mutateAsync()); }}
         className="min-h-[110px] text-[14px]"
         aria-label={t(`engagement.message.${m.canal}`)}
       />
@@ -46,12 +46,19 @@ export default function RevuePage({ onSearchClick }: { onSearchClick?: () => voi
   const { data, isLoading, isError } = useQuery<Vue>({ queryKey: CLE, retry: false });
   const [coches, setCoches] = useState<Set<number>>(new Set());
   const [campagnes, setCampagnes] = useState<Record<number, number>>({});
-  const [fait, setFait] = useState<{ retenus: number; ecartes: number } | null>(null);
+  const [fait, setFait] = useState<{ retenus: number; ecartes: number; aRelire: number } | null>(null);
+  const registre = useRef(new RegistreSauvegardes()).current;
   useEffect(() => { if (data) setCoches(etatInitial(data.personnes)); }, [data]);
 
   const valider = useMutation({
-    mutationFn: async () => (await apiRequest("POST", "/api/engagement/revue/valider", { retenus: [...coches], campagnes })).json(),
-    onSuccess: (r: { retenus: number; ecartes: number }) => {
+    mutationFn: async () => {
+      // Un message en cours de frappe s'enregistre d'abord : c'est ce texte-là qui doit partir.
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      await registre.attendre();
+      return (await apiRequest("POST", "/api/engagement/revue/valider", { retenus: [...coches], campagnes })).json();
+    },
+    onSuccess: (r: { retenus: number; ecartes: number; aRelire: number }) => {
+      setCampagnes({});
       setFait(r);
       qc.invalidateQueries({ queryKey: CLE });
       qc.invalidateQueries({ queryKey: ["/api/tasks/range"] });
@@ -71,7 +78,7 @@ export default function RevuePage({ onSearchClick }: { onSearchClick?: () => voi
           </header>
           {isLoading && <Skeleton className="h-40 w-full" />}
           {isError && <p className="text-muted-foreground">{t("engagement.erreur")}</p>}
-          {fait && <p role="status" className="rounded-xl bg-muted p-4 text-[15px] text-foreground">{t("engagement.fait", fait)}</p>}
+          {fait && <p role="status" className="rounded-xl bg-muted p-4 text-[15px] text-foreground">{t("engagement.fait", fait)}{fait.aRelire > 0 ? ` ${t("engagement.aRelire", { n: fait.aRelire })}` : ""}</p>}
           {data && data.personnes.length === 0 && !fait && <p className="text-muted-foreground">{t("engagement.vide")}</p>}
 
           {data?.personnes.map((p) => {
@@ -118,7 +125,7 @@ export default function RevuePage({ onSearchClick }: { onSearchClick?: () => voi
                         {data.campagnes.map((c) => <option key={c.id} value={c.id}>{c.nom}</option>)}
                       </select>
                     </label>
-                    {p.messages.map((m) => <Message key={`${p.leadId}-${m.canal}`} leadId={p.leadId} m={m} />)}
+                    {p.messages.map((m) => <Message key={`${p.leadId}-${m.canal}-${m.texte.length}`} leadId={p.leadId} m={m} registre={registre} />)}
                   </div>
                 </div>
               </article>

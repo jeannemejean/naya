@@ -3606,6 +3606,7 @@ const fr = {
   cocher: "Faire partir {{nom}}",
   valider: "Valider la sélection ({{n}})",
   ecarterTout: "Écarter tout le monde",
+  aRelire: "{{n}} personne(s) changent de campagne : leurs messages sont réécrits, relis-les avant de valider.",
   fait: "{{retenus}} personne(s) partent en campagne, {{ecartes}} écartée(s).",
   origine: {
    like: { perso: "A aimé ton post LinkedIn", page: "A aimé un post LinkedIn de l'entreprise", instagram: "A aimé un post Instagram" },

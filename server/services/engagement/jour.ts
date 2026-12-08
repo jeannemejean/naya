@@ -11,12 +11,14 @@ import { lundiIso } from "../cerveau/couche";
 import { lireFormesEtIdees, lireTri, promptFormes, promptTri, type Forme } from "./ia";
 import type { IdentiteIg } from "./instagram";
 import {
-  AUDITS_MAX_SEMAINE, FENETRE_JOURS, aExpirer, campagnesPermises, cleDePersonne, exclusion, parleDuPost, revueDue,
+  AUDITS_MAX_SEMAINE, FENETRE_JOURS, aExpirer, campagnesPermises, cleDePersonne, cleUrl, exclusion, normaliserNom, parleDuPost, revueDue,
   type Contexte,
 } from "./regles";
 import { BudgetEpuise, ErreurUnipile, type PersonneLi, type PostLi } from "./unipile";
 
 const JOUR = 86400000;
+/** Dans le corps d'une réponse Unipile : un vrai signal de restriction du compte. */
+const SIGNAL_RESTRICTION = /checkpoint|challenge|captcha|restrict|security[_ ]verification/i;
 
 export interface LecteurLi {
   lectures: number;
@@ -39,6 +41,8 @@ export interface Personne {
   reseau: "linkedin" | "instagram"; compte: "perso" | "page" | "instagram"; reaction: "like" | "commentaire" | "abonne";
   postCle: string | null; postForme: string | null; postIdee: string | null;
   relationDirecte: boolean; entreprise: boolean; marque?: string | null;
+  /** Instagram : la recherche « qui est derrière » a déjà compté dans le plafond de la semaine. */
+  identifie?: boolean;
 }
 export type Note = Partial<Personne> & { cle: string; statut: string; raison?: string | null; campagneId?: number | null; leadId?: number | null; enrichiLe?: Date | null };
 
@@ -65,10 +69,16 @@ export interface DepsEngagement {
   creerLead(userId: string, data: Record<string, unknown>): Promise<{ id: number }>;
   /** Analyse complète et messages ; false si le prospect n'est pas gardé (écarté, sans message). */
   enrichir(userId: string, campagneId: number, leadId: number, idee: string | null): Promise<boolean>;
-  enAttente(userId: string): Promise<{ cle: string; leadId: number | null; createdAt: string }[]>;
+  /** valide : validé ailleurs (page de campagne) ; vivant : le prospect existe et n'est pas archivé. */
+  enAttente(userId: string): Promise<{ cle: string; leadId: number | null; createdAt: string; valide: boolean; vivant: boolean }[]>;
   marquer(userId: string, cle: string, statut: string): Promise<void>;
   archiverLead(userId: string, leadId: number): Promise<void>;
   revueCetteSemaine(userId: string, lundi: string): Promise<boolean>;
+  /**
+   * Réserve le passage du jour, une fois pour toutes (atomique : deux déclenchements le même jour
+   * n'en font qu'un). « deja » : déjà passé ; « premier » : jamais passé ; « suite » sinon.
+   */
+  reserverJour(userId: string, aujourdhui: string): Promise<"deja" | "premier" | "suite">;
   creerRevue(userId: string, aujourdhui: string, lundi: string, n: number): Promise<void>;
   restriction(userId: string, erreur: string): Promise<void>;
 }
@@ -103,14 +113,18 @@ export async function engagementDuJour(userId: string, maintenant: Date, deps: D
   const bilan: Bilan = { vues: 0, retenues: 0, enrichies: 0, expirees: 0, revue: false };
   if (!deps.actif(userId)) return bilan;
   const aujourdhui = deps.aujourdhui(maintenant);
+  const jour = await deps.reserverJour(userId, aujourdhui);
+  if (jour === "deja") return bilan;
   const lundi = lundiIso(aujourdhui);
   const depuis = new Date(maintenant.getTime() - FENETRE_JOURS * JOUR);
 
   // 1. Expiration : 21 jours dans la liste sans réponse, retirée sans bruit.
   for (const e of await deps.enAttente(userId)) {
     if (!aExpirer(e.createdAt, aujourdhui)) continue;
+    // Validée depuis la page de la campagne : elle est partie, on ne la cache surtout pas.
+    if (e.valide) { await deps.marquer(userId, e.cle, "retenu"); continue; }
     await deps.marquer(userId, e.cle, "expire");
-    if (e.leadId != null) await deps.archiverLead(userId, e.leadId);
+    if (e.leadId != null && e.vivant) await deps.archiverLead(userId, e.leadId);
     bilan.expirees++;
   }
 
@@ -119,23 +133,34 @@ export async function engagementDuJour(userId: string, maintenant: Date, deps: D
   let lectureOuverte = lecteur !== null;
   let monProviderId: string | null = null;
   const abonnesConnus = await deps.abonnesConnus(userId);
-  const premierPassage = abonnesConnus.size === 0;
+  const premierPassage = jour === "premier";
   let enrichis = await deps.enrichisDepuis(userId, lundi);
 
-  /** Une lecture LinkedIn ; une erreur ferme le relevé du jour (restriction signalée). */
-  const lire = async <T>(f: () => Promise<T>): Promise<T | null> => {
+  /**
+   * Une lecture LinkedIn. Un vrai signal de restriction (ou un refus sur une lecture du compte
+   * lui-même) met le compte en pause et ferme le relevé ; un refus sur UN post (post retiré,
+   * invisible pour ce compte) saute ce post ; un 429, un budget épuisé ou une panne ferment le
+   * relevé du jour sans rien mettre en pause.
+   */
+  const lire = async <T>(f: () => Promise<T>, duCompte = false): Promise<T | null> => {
     if (!lectureOuverte || !lecteur) return null;
     try {
       return await f();
     } catch (e) {
-      lectureOuverte = false;
-      if (e instanceof BudgetEpuise) return null;
-      const texte = e instanceof ErreurUnipile ? `${e.status} ${JSON.stringify(e.body ?? "")}` : String((e as any)?.message ?? e);
-      if (e instanceof ErreurUnipile && (e.status === 401 || e.status === 403 || isLinkedInRestrictionSignal(texte))) {
-        await deps.restriction(userId, texte).catch(() => {});
-      } else {
-        console.error("[engagement] lecture LinkedIn", userId, texte);
+      if (e instanceof BudgetEpuise) { lectureOuverte = false; return null; }
+      const corps = e instanceof ErreurUnipile ? JSON.stringify(e.body ?? "") : String((e as any)?.message ?? e);
+      const statut = e instanceof ErreurUnipile ? e.status : 0;
+      if (SIGNAL_RESTRICTION.test(corps) || (duCompte && (statut === 401 || statut === 403) && isLinkedInRestrictionSignal(`${statut}`))) {
+        lectureOuverte = false;
+        await deps.restriction(userId, `${statut} ${corps}`.slice(0, 300)).catch(() => {});
+        return null;
       }
+      if (!duCompte && (statut === 403 || statut === 404)) {
+        console.error("[engagement] post illisible, ignoré", userId, statut);
+        return null;
+      }
+      lectureOuverte = false;
+      console.error("[engagement] lecture LinkedIn arrêtée", userId, statut || corps.slice(0, 120));
       return null;
     }
   };
@@ -145,7 +170,7 @@ export async function engagementDuJour(userId: string, maintenant: Date, deps: D
     const releve: Personne[] = [];
 
     // 2. Les posts récents : les siens (Unipile) et ceux de l'entreprise (Metricool → URN).
-    if (i === 0) monProviderId = await lire(() => lecteur!.moi());
+    if (i === 0) monProviderId = await lire(() => lecteur!.moi(), true);
     const mesPosts = monProviderId ? (await lire(() => lecteur!.posts(monProviderId!, depuis))) ?? [] : [];
     const postsEnt = (await deps.postsEntreprise(userId, entreprise, depuis, maintenant).catch(() => [] as PostSource[])).filter((p) => p.linkedinUrn);
     const commentairesIg = await deps.commentairesIg(userId, entreprise, depuis).catch(() => [] as CommentaireIg[]);
@@ -170,7 +195,7 @@ export async function engagementDuJour(userId: string, maintenant: Date, deps: D
     // 3. Abonnés (une fois par jour, compte de l'utilisatrice), puis réactions et commentaires.
     if (!abonnesLus) {
       abonnesLus = true;
-      const abonnes = await lire(() => lecteur!.abonnes());
+      const abonnes = await lire(() => lecteur!.abonnes(), true);
       if (abonnes) {
         const neufs = abonnes.filter((a) => !abonnesConnus.has(a.providerId));
         if (neufs.length) await deps.ajouterAbonnes(userId, neufs.map((a) => a.providerId));
@@ -222,13 +247,14 @@ export async function engagementDuJour(userId: string, maintenant: Date, deps: D
     let identifiables = Math.max(0, AUDITS_MAX_SEMAINE - enrichis);
     for (const p of restants) {
       if (p.reseau !== "instagram") { prets.push(p); continue; }
-      if (identifiables <= 0) { await deps.noter(userId, entreprise, { ...p, statut: "vu" }); continue; }
+      if (identifiables <= 0 || enrichis >= AUDITS_MAX_SEMAINE) { await deps.noter(userId, entreprise, { ...p, statut: "vu" }); continue; }
       identifiables--;
+      enrichis++; // recherche payante : elle compte dans les 20 de la semaine (enrichiLe)
       const id = await deps.identifierIg(userId, p.instagramHandle ?? "").catch(() => null);
-      if (!id) { await deps.noter(userId, entreprise, { ...p, statut: "introuvable" }); continue; }
-      const ident: Personne = { ...p, nom: id.nom, titre: id.titre, profilUrl: id.linkedinUrl, marque: id.marque };
+      if (!id) { await deps.noter(userId, entreprise, { ...p, statut: "introuvable", enrichiLe: maintenant }); continue; }
+      const ident: Personne = { ...p, nom: id.nom, titre: id.titre, profilUrl: id.linkedinUrl, marque: id.marque, identifie: true };
       const ex = exclusion(ident, ctx);
-      if (ex && ex !== "deja_vue") { await deps.noter(userId, entreprise, { ...ident, statut: "hors_cible", raison: ex }); continue; }
+      if (ex && ex !== "deja_vue") { await deps.noter(userId, entreprise, { ...ident, statut: "hors_cible", raison: ex, enrichiLe: maintenant }); continue; }
       prets.push(ident);
     }
 
@@ -260,8 +286,13 @@ export async function engagementDuJour(userId: string, maintenant: Date, deps: D
     retenus.sort((a, b) => a.rang - b.rang);
     bilan.retenues += retenus.length;
     for (const r of retenus) {
-      if (enrichis >= AUDITS_MAX_SEMAINE) { await deps.noter(userId, entreprise, { ...r.p, statut: "vu", raison: r.raison }); continue; }
       const { p } = r;
+      // La même personne vue sur deux réseaux (Instagram identifiée, puis LinkedIn) : un seul prospect.
+      if (exclusion({ ...p, cle: `${p.cle}#neuf` }, ctx) === "deja_prospect") {
+        await deps.noter(userId, entreprise, { ...p, statut: "hors_cible", raison: "deja_prospect" });
+        continue;
+      }
+      if (!p.identifie && enrichis >= AUDITS_MAX_SEMAINE) { await deps.noter(userId, entreprise, { ...p, statut: "vu", raison: r.raison }); continue; }
       const lead = await deps.creerLead(userId, {
         userId, projectId: entreprise, prospectionCampaignId: r.campagneId,
         name: p.nom, role: p.titre, company: p.marque ?? null,
@@ -271,7 +302,10 @@ export async function engagementDuJour(userId: string, maintenant: Date, deps: D
         profileUrl: p.profilUrl,
         platform: p.reseau, status: "discovered", stage: "identified", tags: ["engagement"],
       });
-      enrichis++;
+      for (const k of [`li:${p.linkedinProviderId}`, cleUrl(p.profilUrl), normaliserNom(p.nom).includes(" ") ? `nom:${normaliserNom(p.nom)}` : null]) {
+        if (k && !k.endsWith(":null")) ctx.clesLeads.add(k);
+      }
+      if (!p.identifie) enrichis++;
       bilan.enrichies++;
       const idee = parleDuPost(p.postForme) && p.postIdee ? p.postIdee : null;
       let garde = false;
@@ -294,7 +328,7 @@ export async function engagementDuJour(userId: string, maintenant: Date, deps: D
   }
 
   // 9. La revue de la semaine.
-  const attente = (await deps.enAttente(userId)).length;
+  const attente = (await deps.enAttente(userId)).filter((e) => e.vivant && !e.valide).length;
   const ouvre = await deps.ouvre(userId);
   if (revueDue(aujourdhui, ouvre, await deps.revueCetteSemaine(userId, lundi), attente)) {
     await deps.creerRevue(userId, aujourdhui, lundi, attente);

@@ -3602,6 +3602,7 @@ const en = {
   cocher: "Send {{nom}} into the campaign",
   valider: "Approve selection ({{n}})",
   ecarterTout: "Set everyone aside",
+  aRelire: "{{n}} person(s) changed campaign: their messages were rewritten, read them before approving.",
   fait: "{{retenus}} person(s) go into a campaign, {{ecartes}} set aside.",
   origine: {
    like: { perso: "Liked your LinkedIn post", page: "Liked a company LinkedIn post", instagram: "Liked an Instagram post" },

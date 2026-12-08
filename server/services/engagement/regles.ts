@@ -46,7 +46,8 @@ export interface Contexte {
 }
 
 // « vu » : retenue au tri mais au-delà du plafond de la semaine, retentée ; « ancien » : premier passage.
-const REVIENNENT = new Set(["vu", "expire", "introuvable"]);
+// « introuvable » ne revient pas : chaque recherche Instagram est payante.
+const REVIENNENT = new Set(["vu", "expire"]);
 
 export function exclusion(p: PersonneJugee, ctx: Contexte): Exclusion | null {
   if (p.entreprise) return "entreprise";
@@ -55,9 +56,9 @@ export function exclusion(p: PersonneJugee, ctx: Contexte): Exclusion | null {
   if (vu === "ecarte") return "ecartee";
   if (vu && !REVIENNENT.has(vu)) return "deja_vue";
   const url = cleUrl(p.profilUrl);
-  if (ctx.clesLeads.has(p.cle) || (url && ctx.clesLeads.has(url))) return "deja_prospect";
-  if (ctx.bloque(p)) return "bloque";
   const nom = normaliserNom(p.nom);
+  if (ctx.clesLeads.has(p.cle) || (url && ctx.clesLeads.has(url)) || (nom && ctx.clesLeads.has(`nom:${nom}`))) return "deja_prospect";
+  if (ctx.bloque(p)) return "bloque";
   if (nom && ctx.clientes.has(nom)) return "cliente";
   return null;
 }
@@ -80,4 +81,30 @@ export function aExpirer(createdAt: string, aujourdhui: string): boolean {
   const debut = new Date(createdAt).getTime();
   const fin = new Date(`${aujourdhui}T23:59:59Z`).getTime();
   return (fin - debut) / JOUR > EXPIRATION_JOURS;
+}
+
+const handleDe = (url: string | null | undefined) => /instagram\.com\/([^/?#]+)/i.exec(url ?? "")?.[1]?.toLowerCase() ?? null;
+
+export type LeadConnu = {
+  linkedinProviderId: string | null; linkedinUrl: string | null; instagramUrl: string | null; profileUrl: string | null;
+  name: string | null; archivedAt: Date | string | null; tags: string[] | null;
+};
+
+/**
+ * Les clés des prospects existants. Un prospect archivé PAR CE FLUX (expiré, écarté par l'analyse,
+ * enrichissement en panne) ne compte pas : la personne peut revenir. Le nom normalisé rattrape un
+ * profil dont l'URL n'a pas la même forme (identifiant public ou interne).
+ */
+export function clesDesLeads(ls: LeadConnu[]): Set<string> {
+  const out = new Set<string>();
+  for (const l of ls) {
+    if (l.archivedAt && (l.tags ?? []).includes("engagement")) continue;
+    if (l.linkedinProviderId) out.add(`li:${l.linkedinProviderId}`);
+    const h = handleDe(l.instagramUrl) ?? handleDe(l.profileUrl);
+    if (h) out.add(`ig:${h}`);
+    for (const u of [l.linkedinUrl, l.profileUrl]) { const k = cleUrl(u); if (k) out.add(k); }
+    const n = normaliserNom(l.name);
+    if (n && !n.startsWith("@") && n.includes(" ")) out.add(`nom:${n}`);
+  }
+  return out;
 }

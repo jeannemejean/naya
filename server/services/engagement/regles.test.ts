@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aEnrichirCetteSemaine, aExpirer, campagnesPermises, cleDePersonne, cleUrl, exclusion, parleDuPost, revueDue, type Contexte } from "./regles";
+import { clesDesLeads, aEnrichirCetteSemaine, aExpirer, campagnesPermises, cleDePersonne, cleUrl, exclusion, parleDuPost, revueDue, type Contexte } from "./regles";
 
 const ctx = (x: Partial<Contexte> = {}): Contexte => ({
   monProviderId: "MOI", clesLeads: new Set(), bloque: () => false, clientes: new Set(), dejaVues: new Map(), ...x,
@@ -44,7 +44,6 @@ describe("exclusions", () => {
   });
   it("une personne expirée peut revenir", () => {
     expect(exclusion(p(), ctx({ dejaVues: new Map([["li:P1", "expire"]]) }))).toBeNull();
-    expect(exclusion(p(), ctx({ dejaVues: new Map([["li:P1", "introuvable"]]) }))).toBeNull();
     expect(exclusion(p(), ctx({ dejaVues: new Map([["li:P1", "vu"]]) }))).toBeNull(); // au-delà du plafond, retentée
     expect(exclusion(p(), ctx({ dejaVues: new Map([["li:P1", "ancien"]]) }))).toBe("deja_vue"); // premier passage
   });
@@ -74,5 +73,24 @@ describe("post, plafond, revue, expiration", () => {
   it("expire au-delà de 21 jours", () => {
     expect(aExpirer("2026-11-16T09:00:00Z", "2026-12-08")).toBe(true);
     expect(aExpirer("2026-11-18T09:00:00Z", "2026-12-08")).toBe(false);
+  });
+});
+
+describe("corrections de la relecture", () => {
+  it("un compte Instagram introuvable n'est pas recherché chaque jour", () => {
+    expect(exclusion(p(), ctx({ dejaVues: new Map([["li:P1", "introuvable"]]) }))).toBe("deja_vue");
+  });
+  it("les prospects archivés par ce flux ne bloquent pas un retour", () => {
+    const cles = clesDesLeads([
+      { linkedinProviderId: "P1", linkedinUrl: null, instagramUrl: null, profileUrl: null, name: "Ana Lima", archivedAt: new Date(), tags: ["engagement"] },
+      { linkedinProviderId: "P2", linkedinUrl: null, instagramUrl: null, profileUrl: null, name: null, archivedAt: new Date(), tags: null },
+    ]);
+    expect(cles.has("li:P1")).toBe(false);
+    expect(cles.has("nom:ana lima")).toBe(false);
+    expect(cles.has("li:P2")).toBe(true); // archivé à la main ailleurs : il compte toujours
+  });
+  it("un prospect existant reconnu par son nom quand l'URL diffère", () => {
+    const cles = clesDesLeads([{ linkedinProviderId: null, linkedinUrl: "https://linkedin.com/in/ana-lima", instagramUrl: null, profileUrl: null, name: "Ána Lima", archivedAt: null, tags: null }]);
+    expect(exclusion(p({ profilUrl: "https://www.linkedin.com/in/ACoAAB123" }), ctx({ clesLeads: cles }))).toBe("deja_prospect");
   });
 });

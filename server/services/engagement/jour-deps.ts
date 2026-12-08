@@ -7,10 +7,8 @@ import {
 import { depsRelais } from "../relais/matin";
 import { engagementActifPour } from "./interrupteur";
 import type { DepsEngagement } from "./jour";
-import { LECTURES_MAX_JOUR, PAUSE_LECTURE_MS, cleUrl, normaliserNom } from "./regles";
+import { LECTURES_MAX_JOUR, PAUSE_LECTURE_MS, clesDesLeads, normaliserNom } from "./regles";
 import { LecteurUnipile } from "./unipile";
-
-const handleDe = (url: string | null | undefined) => /instagram\.com\/([^/?#]+)/i.exec(url ?? "")?.[1]?.toLowerCase() ?? null;
 
 export const depsEngagement: DepsEngagement = {
   actif: (userId) => engagementActifPour(userId),
@@ -83,18 +81,15 @@ export const depsEngagement: DepsEngagement = {
     const { storage } = await import("../../storage");
     const { clesBlocage } = await import("../prospection-suppression");
     const [ls, cs, vues, bloques] = await Promise.all([
-      db.select({ pid: leads.linkedinProviderId, li: leads.linkedinUrl, ig: leads.instagramUrl, url: leads.profileUrl }).from(leads).where(eq(leads.userId, userId)),
+      db.select({
+        linkedinProviderId: leads.linkedinProviderId, linkedinUrl: leads.linkedinUrl, instagramUrl: leads.instagramUrl,
+        profileUrl: leads.profileUrl, name: leads.name, archivedAt: leads.archivedAt, tags: leads.tags,
+      }).from(leads).where(eq(leads.userId, userId)),
       db.select({ nom: clients.name, contact: clients.contactName }).from(clients).where(eq(clients.userId, userId)),
       db.select({ cle: engagementPersonnes.cle, statut: engagementPersonnes.statut }).from(engagementPersonnes).where(eq(engagementPersonnes.userId, userId)),
       storage.getProspectsBloques(userId),
     ]);
-    const clesLeads = new Set<string>();
-    for (const l of ls) {
-      if (l.pid) clesLeads.add(`li:${l.pid}`);
-      const h = handleDe(l.ig) ?? handleDe(l.url);
-      if (h) clesLeads.add(`ig:${h}`);
-      for (const u of [l.li, l.url]) { const k = cleUrl(u); if (k) clesLeads.add(k); }
-    }
+    const clesLeads = clesDesLeads(ls as any);
     const clientes = new Set<string>();
     for (const c of cs) for (const n of [c.nom, c.contact]) { const k = normaliserNom(n); if (k) clientes.add(k); }
     return {
@@ -156,16 +151,34 @@ export const depsEngagement: DepsEngagement = {
     const [{ storage }, { enrichProspects }] = await Promise.all([import("../../storage"), import("../prospection-pipeline")]);
     const campagne = await storage.getProspectionCampaign(campagneId);
     if (!campagne || (campagne as any).userId !== userId) return false;
-    await enrichProspects(userId, campagne, [leadId], { angleNotrePost: idee ? { [leadId]: idee } : {} });
+    const r = await enrichProspects(userId, campagne, [leadId], { angleNotrePost: idee ? { [leadId]: idee } : {} });
+    // Une panne (IA, Bright Data) n'est pas un « non » : l'appelant la retentera un autre jour.
+    if (r.failed > 0) throw new Error("enrichissement en panne");
     const lead: any = await storage.getLead(leadId, userId);
     // Gardé : toujours dans la campagne (« retirer » la détache) avec au moins un message prêt.
     return !!lead && lead.prospectionCampaignId === campagneId && !lead.archivedAt && !!(lead.linkedinMessage || lead.emailMessage);
   },
 
   async enAttente(userId) {
-    const l = await db.select({ cle: engagementPersonnes.cle, leadId: engagementPersonnes.leadId, enrichiLe: engagementPersonnes.enrichiLe, createdAt: engagementPersonnes.createdAt })
-      .from(engagementPersonnes).where(and(eq(engagementPersonnes.userId, userId), eq(engagementPersonnes.statut, "en_attente")));
-    return l.map((x) => ({ cle: x.cle, leadId: x.leadId, createdAt: new Date((x.enrichiLe ?? x.createdAt ?? new Date()) as Date).toISOString() }));
+    const l = await db.select({
+      cle: engagementPersonnes.cle, leadId: engagementPersonnes.leadId, enrichiLe: engagementPersonnes.enrichiLe, createdAt: engagementPersonnes.createdAt,
+      leadExiste: leads.id, archive: leads.archivedAt, valideLe: leads.validatedAt,
+    }).from(engagementPersonnes)
+      .leftJoin(leads, and(eq(leads.id, engagementPersonnes.leadId), eq(leads.userId, userId)))
+      .where(and(eq(engagementPersonnes.userId, userId), eq(engagementPersonnes.statut, "en_attente")));
+    return l.map((x) => ({
+      cle: x.cle, leadId: x.leadId, createdAt: new Date((x.enrichiLe ?? x.createdAt ?? new Date()) as Date).toISOString(),
+      valide: !!x.valideLe, vivant: x.leadExiste != null && !x.archive,
+    }));
+  },
+
+  async reserverJour(userId, aujourdhui) {
+    const cle = `jour:${aujourdhui}`;
+    const [avant] = await db.select({ n: sql<number>`count(*)::int` }).from(engagementPosts)
+      .where(and(eq(engagementPosts.userId, userId), eq(engagementPosts.compte, "marqueur")));
+    const [pris] = await db.insert(engagementPosts).values({ userId, cle, compte: "marqueur" }).onConflictDoNothing().returning({ id: engagementPosts.id });
+    if (!pris) return "deja";
+    return (avant?.n ?? 0) === 0 ? "premier" : "suite";
   },
 
   async marquer(userId, cle, statut) {

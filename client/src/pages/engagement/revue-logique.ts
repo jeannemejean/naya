@@ -30,3 +30,15 @@ export function libelleBouton(n: number, t: T): string {
 export function nouvellesCoches(coches: Set<number>, lignes: LigneRevue[]): number {
   return lignes.filter((l) => coches.has(l.id) && !l.dejaValide).length;
 }
+
+/** Les enregistrements de messages en cours : valider attend qu'ils soient tous arrivés. */
+export class RegistreSauvegardes {
+  private enCours = new Set<Promise<unknown>>();
+  ajouter(p: Promise<unknown>): void {
+    const suivi = p.catch(() => {}).finally(() => this.enCours.delete(suivi));
+    this.enCours.add(suivi);
+  }
+  async attendre(): Promise<void> {
+    await Promise.all([...this.enCours]);
+  }
+}
