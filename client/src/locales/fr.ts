@@ -3590,6 +3590,16 @@ const fr = {
    indicateurs: { ca: "Chiffre d'affaires", nouveaux_clients: "Nouveaux clients", depense_totale: "Dépense marketing", mer: "MER (CA ÷ dépense marketing)", cac: "Coût d'un nouveau client", panier_moyen: "Panier moyen" },
   },
  },
+ cerveauMarche: {
+  titre: "Marché et langue",
+  aide: "Les posts qui servent cette campagne sont écrits dans cette langue (posts de la marque seulement).",
+  marche: "Marché (code pays, ex. GB)",
+  langue: "Langue des posts liés",
+  francais: "Français",
+  anglais: "Anglais",
+  enregistre: "Marché et langue enregistrés",
+  erreur: "Impossible d'enregistrer",
+ },
  atelier: {
   raison: { voir: "Pourquoi ce post", titre: "Pourquoi" },
   texteAlternatif: "Texte alternatif des images",

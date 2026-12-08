@@ -17,6 +17,7 @@ import { ProspectionAccessError, LinkedInWeeklyLimitError, assertEnrichmentAcces
 import { storage } from "../storage";
 import { callClaude, CLAUDE_MODELS } from "./claude";
 import { generateLeadCriteria } from "./prospection";
+import { marcheDepuisIcp } from "./cerveau/prospection-contenu";
 import { buildSearchStrategy } from "./prospection-strategy";
 import {
   classifyProjectType,
@@ -274,6 +275,9 @@ export async function sourcerCampagne(
   } else {
     const genere = await generateLeadCriteria(userId, campaign.id, { cible: besoin, raisonCible: cible.detail });
     icp = genere;
+    // Cerveau : l'ICP renseigne le marché et la langue de la campagne s'ils sont encore vides.
+    const patchMarche = marcheDepuisIcp({ marche: (campaign as any).marche ?? null, langue: (campaign as any).langue ?? null }, genere);
+    if (patchMarche) await storage.updateProspectionCampaign(campaign.id, userId, patchMarche as any).catch(() => {});
     requetes = buildSearchStrategy(campaign, dna, genere).queries;
   }
 

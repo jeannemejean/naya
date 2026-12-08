@@ -11,6 +11,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { useToast } from '@/hooks/use-toast';
+import { MarcheCampagne } from './MarcheCampagne';
 import {
   useGenerateSequence,
   useSaveSequence,
@@ -235,6 +236,7 @@ export default function SequenceTab({ campaignId }: SequenceTabProps) {
   return (
     <div className="p-6 space-y-5">
       <WritingInstructionsPanel campaignId={campaignId} />
+      <MarcheCampagne campaignId={campaignId} />
 
       <div className="rounded-lg border border-naya-olive-18 bg-naya-sulphur/10 p-4 flex flex-col sm:flex-row sm:items-start gap-3">
         <Sparkles className="w-4 h-4 text-naya-sulphur mt-0.5 flex-shrink-0" />

@@ -56,3 +56,21 @@ describe("formes de contenu de la méthode", () => {
     expect(formesDuPlan({ ...m, leviers: m.leviers.map(({ formes, ...l }: any) => l) })).toEqual([]);
   });
 });
+
+import { normaliserMarche, normaliserLangue, marcheDepuisIcp } from "./prospection-contenu";
+
+describe("marché et langue d'une campagne de prospection", () => {
+  it("gb devient GB", () => expect(normaliserMarche("gb")).toBe("GB"));
+  it("France n'est pas un code : null", () => expect(normaliserMarche("France")).toBeNull());
+  it("vide : null", () => expect(normaliserMarche("")).toBeNull());
+  it("EN devient en", () => expect(normaliserLangue("EN")).toBe("en"));
+  it("de devient null", () => expect(normaliserLangue("de")).toBeNull());
+  it("l'ICP remplit seulement ce qui est vide", () => {
+    expect(marcheDepuisIcp({ marche: null, langue: null }, { searchCountry: "GB", searchLanguage: "en" })).toEqual({ marche: "GB", langue: "en" });
+    expect(marcheDepuisIcp({ marche: "FR", langue: null }, { searchCountry: "GB", searchLanguage: "en" })).toEqual({ langue: "en" });
+    expect(marcheDepuisIcp({ marche: "FR", langue: "fr" }, { searchCountry: "GB", searchLanguage: "en" })).toBeNull();
+  });
+  it("une langue d'ICP non prise en charge ne remplit rien", () => {
+    expect(marcheDepuisIcp({ marche: "DE", langue: null }, { searchCountry: "DE", searchLanguage: "de" })).toBeNull();
+  });
+});

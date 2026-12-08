@@ -3586,6 +3586,16 @@ const en = {
    indicateurs: { ca: "Revenue", nouveaux_clients: "New customers", depense_totale: "Marketing spend", mer: "MER (revenue ÷ marketing spend)", cac: "Cost per new customer", panier_moyen: "Average order value" },
   },
  },
+ cerveauMarche: {
+  titre: "Market and language",
+  aide: "Posts that serve this campaign are written in this language (brand posts only).",
+  marche: "Market (country code, e.g. GB)",
+  langue: "Language of linked posts",
+  francais: "French",
+  anglais: "English",
+  enregistre: "Market and language saved",
+  erreur: "Could not save",
+ },
  atelier: {
   raison: { voir: "Why this post", titre: "Why" },
   texteAlternatif: "Image alt text",

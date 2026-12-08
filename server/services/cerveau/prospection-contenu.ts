@@ -76,3 +76,28 @@ export function sectionThemeLie(campagnes: CampagneProspectionContenu[]): string
     "Write in this brand's own language; never pitch.",
   ].join("\n");
 }
+
+/** Code pays ISO à 2 lettres, en majuscules ; sinon null. */
+export function normaliserMarche(v: unknown): string | null {
+  const t = typeof v === "string" ? v.trim() : "";
+  return /^[A-Za-z]{2}$/.test(t) ? t.toUpperCase() : null;
+}
+
+/** « fr » ou « en » (seules langues prises en charge au lot 1) ; sinon null. */
+export function normaliserLangue(v: unknown): "fr" | "en" | null {
+  const t = typeof v === "string" ? v.trim().toLowerCase() : "";
+  return t === "fr" || t === "en" ? t : null;
+}
+
+/** Ce que l'ICP généré peut remplir sur la campagne : seulement les champs encore vides ; null si rien. */
+export function marcheDepuisIcp(
+  campagne: { marche: string | null; langue: string | null },
+  icp: { searchCountry?: string; searchLanguage?: string },
+): { marche?: string; langue?: "fr" | "en" } | null {
+  const patch: { marche?: string; langue?: "fr" | "en" } = {};
+  const m = normaliserMarche(icp.searchCountry);
+  const l = normaliserLangue(icp.searchLanguage);
+  if (!campagne.marche && m && l) patch.marche = m;
+  if (!campagne.langue && l) patch.langue = l;
+  return Object.keys(patch).length ? patch : null;
+}

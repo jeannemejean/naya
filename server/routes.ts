@@ -279,6 +279,7 @@ import { tachesARebalancer } from "./services/schedule-repack";
 import { assainirPatchPreferences } from "./services/apparence";
 import { publicationManuelle } from "./services/atelier/validation";
 import { etapesActives } from "./services/fil/carte";
+import { normaliserLangue, normaliserMarche } from "./services/cerveau/prospection-contenu";
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
 // Helper: fetch project + persona context for AI generation
@@ -8396,6 +8397,9 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
         projetChange = ctl.change;
         req.body.projectId = req.body.projectId ? Number(req.body.projectId) : null;
       }
+      // Cerveau : marché (ISO 2 lettres) et langue (fr | en) normalisés ; une valeur illisible vide le champ.
+      if (req.body && 'marche' in req.body) req.body.marche = normaliserMarche(req.body.marche);
+      if (req.body && 'langue' in req.body) req.body.langue = normaliserLangue(req.body.langue);
       const updated = await storage.updateProspectionCampaign(campaignId, userId, req.body);
       if (!updated) return res.status(404).json({ message: "Campaign not found" });
       // Consignes par campagne modifiées → cache périmé pour cette campagne : purge ciblée.
