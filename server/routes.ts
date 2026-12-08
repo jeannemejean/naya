@@ -3483,7 +3483,8 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const openaiClient = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
       // Créer un File à partir du buffer (Node.js 20+ global File)
-      const audioFile = new File([req.file.buffer], 'recording.m4a', { type: req.file.mimetype || 'audio/m4a' });
+      const { nomAudio } = await import('./services/transcription/nom-audio');
+      const audioFile = new File([req.file.buffer], nomAudio(req.file.mimetype), { type: req.file.mimetype || 'audio/m4a' });
 
       const transcription = await openaiClient.audio.transcriptions.create({
         file: audioFile,
