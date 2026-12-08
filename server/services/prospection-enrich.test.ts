@@ -252,3 +252,36 @@ describe("enrichProspects — condition 3 (données + coûts enregistrés)", () 
     expect(access.logProspectionUsage).not.toHaveBeenCalled();
   });
 });
+
+describe("enrichProspects — l'idée de notre post comme angle (chantier C)", () => {
+  const IDEE = "Une saison se prépare six mois avant, pas six semaines";
+  const briefs = () => (claude.callClaudeWithContext as any).mock.calls.map((c: any[]) => c[0].userMessage).filter((m: string) => m.includes("BRIEF d'une prise de contact"));
+  const briefEnregistre = () => (storage.updateLead as any).mock.calls.map((c: any[]) => c[2]?.prospectBrief).find(Boolean);
+
+  it("l'idée du post n'entre dans le prompt que si elle est fournie", async () => {
+    await enrichProspects("u1", campaign, [10]);
+    expect(briefs()[0]).not.toContain("NOTRE POST");
+    vi.clearAllMocks();
+    (storage.getLead as any).mockResolvedValue({ id: 10, userId: "u1", name: "Marie Dupont", role: "Directrice marketing", company: "Maison X", linkedinUrl: "https://linkedin.com/in/marie" });
+    await enrichProspects("u1", campaign, [10], { angleNotrePost: { 10: IDEE } });
+    expect(briefs()[0]).toContain("NOTRE POST");
+    expect(briefs()[0]).toContain(IDEE);
+  });
+
+  it("brief sans déclencheur + idée → déclencheur notre_post", async () => {
+    const ia = (claude.callClaudeWithContext as any).getMockImplementation();
+    (claude.callClaudeWithContext as any).mockImplementation(async (a: any) => {
+      if (a.userMessage.includes("BRIEF d'une prise de contact")) {
+        return JSON.stringify({ declencheur: null, raison: "r", proposition: { type: "echange", contenu: "c" }, angles: ["a", "b", "c"], langue: "fr", registre: "vous" });
+      }
+      return ia(a);
+    });
+    await enrichProspects("u1", campaign, [10], { angleNotrePost: { 10: IDEE } });
+    expect(briefEnregistre()?.declencheur).toMatchObject({ fait: IDEE, source: "notre_post" });
+  });
+
+  it("brief avec un déclencheur du prospect : gardé, l'idée ne le remplace pas", async () => {
+    await enrichProspects("u1", campaign, [10], { angleNotrePost: { 10: IDEE } });
+    expect(briefEnregistre()?.declencheur).toMatchObject({ source: "profil" });
+  });
+});

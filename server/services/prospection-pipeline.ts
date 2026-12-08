@@ -376,6 +376,7 @@ export async function enrichProspects(
   userId: string,
   campaign: any,
   prospectIds: number[],
+  options: { angleNotrePost?: Record<number, string> } = {},
 ): Promise<EnrichResult> {
   // PHASE 3 — garde d'accès en entrée (plan + limite LinkedIn). Throw → 403.
   await assertEnrichmentAccess(userId);
@@ -458,11 +459,18 @@ export async function enrichProspects(
       const briefExistant = lireBrief((lead as any).prospectBrief);
       let brief = briefExistant?.edite ? briefExistant : await genererBrief(userId, {
         lead, campaign, projectId: (project as any)?.id ?? null, enrichText: text, audit, preuves, nbTouches,
+        angleNotrePost: options.angleNotrePost?.[lead.id] ?? null,
       }).catch((e: any) => {
         console.error("[prospection] brief", lead.id, e?.message || e);
         return null;
       });
       if (!briefExistant?.edite) await logProspectionUsage(userId, "claude_audit", { prospectId: lead.id, campaignId: campaign.id });
+      // Chantier C : sans déclencheur côté prospect, l'idée de notre post (regard, coulisses) en tient lieu.
+      const idee = options.angleNotrePost?.[lead.id]?.trim();
+      if (!briefActionnable(brief) && idee) {
+        const r = appliquerEditionBrief(brief, { declencheur: { fait: idee.slice(0, 400), source: "notre_post", date: new Date().toISOString().slice(0, 10) } }, []);
+        if (r.ok) brief = { ...r.brief, edite: (brief as any)?.edite ?? false };
+      }
       // Filet : une note de l'utilisatrice est un déclencheur réel, même si le brief a échoué.
       const note = typeof (lead as any).notes === "string" ? (lead as any).notes.trim() : "";
       if (!briefActionnable(brief) && note) {

@@ -3084,7 +3084,7 @@ const en = {
     ligne: "{{positives}} interested reply(ies) out of {{envoyes}} sent",
     cles: {
      actualite: "Brand news", post: "Recent post", profil: "Profile", observation: "Observation of their account",
-     site: "Their website", note: "Your note", inconnue: "Not set",
+     site: "Their website", note: "Your note", notre_post: "Our post they reacted to", inconnue: "Not set",
      preuve: "A past project", idee: "An idea for them", echange: "A simple conversation",
      moins_14j: "Under 14 days", "14_60j": "14 to 60 days", plus_60j: "Over 60 days",
     },

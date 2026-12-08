@@ -3088,7 +3088,7 @@ const fr = {
     ligne: "{{positives}} réponse(s) intéressée(s) sur {{envoyes}} envoi(s)",
     cles: {
      actualite: "Actualité de la marque", post: "Post récent", profil: "Profil", observation: "Observation de leur compte",
-     site: "Leur site", note: "Ta note", inconnue: "Non renseigné",
+     site: "Leur site", note: "Ta note", notre_post: "Notre post qui l’a fait réagir", inconnue: "Non renseigné",
      preuve: "Un projet déjà réalisé", idee: "Une idée pour eux", echange: "Un simple échange",
      moins_14j: "Moins de 14 jours", "14_60j": "14 à 60 jours", plus_60j: "Plus de 60 jours",
     },

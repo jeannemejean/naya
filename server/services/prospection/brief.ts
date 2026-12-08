@@ -70,7 +70,7 @@ function lireAngles(a: unknown, nbTouches: number, repli: string): string[] {
  * sur les réponses réelles. Date inconnue = périmé. La note de l'utilisatrice reste toujours
  * valable : c'est elle qui l'a vérifiée.
  */
-export const FRAICHEUR_JOURS: Record<string, number> = { post: 60, profil: 60, observation: 60, actualite: 90, site: 90 };
+export const FRAICHEUR_JOURS: Record<string, number> = { post: 60, profil: 60, observation: 60, actualite: 90, site: 90, notre_post: 30 };
 const FRAICHEUR_DEFAUT = 90;
 const JOUR_MS = 86_400_000;
 
@@ -219,6 +219,8 @@ async function actualiteEntreprise(userId: string, company: string, campaignId: 
 export async function genererBrief(userId: string, args: {
   lead: any; campaign: any; projectId: number | null; enrichText: string; audit: Record<string, string>;
   preuves: ProjectProof[]; nbTouches: number;
+  /** Chantier C : l'idée d'un de nos posts (regard, coulisses) auquel la personne a réagi. */
+  angleNotrePost?: string | null;
 }): Promise<BriefProspect> {
   const { lead, campaign } = args;
   const actu = await actualiteEntreprise(userId, lead?.company || "", campaign?.id, lead?.id);
@@ -244,7 +246,7 @@ ${Object.entries(args.audit || {}).map(([k, v]) => `${k} : ${v}`).join("\n") || 
 
 ACTUALITÉ RÉCENTE DE L'ENTREPRISE
 ${actu || "(rien trouvé)"}
-${note ? `\nNOTE DE L'UTILISATRICE SUR CE PROSPECT (fait vérifié, utilisable comme déclencheur) : ${note}\n` : ""}
+${note ? `\nNOTE DE L'UTILISATRICE SUR CE PROSPECT (fait vérifié, utilisable comme déclencheur) : ${note}\n` : ""}${args.angleNotrePost ? `\nNOTRE POST : cette personne a réagi à l'un de nos posts, dont l'idée est : « ${args.angleNotrePost} ». Cette idée peut servir d'angle. Ne mentionne JAMAIS la réaction elle-même (like, commentaire, abonnement). Un fait du côté du prospect reste un meilleur déclencheur s'il existe.\n` : ""}
 PREUVES DISPONIBLES (réalisations réelles de l'utilisatrice ; choisis-en au plus une, la plus proche de ce prospect, ou aucune)
 ${preuves.length ? preuves.map((p) => `[id ${p.id}]\n${texteDePreuve(p)}`).join("\n\n") : "(aucune preuve validée)"}
 

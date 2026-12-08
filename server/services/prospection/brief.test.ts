@@ -140,3 +140,12 @@ describe("fraîcheur du déclencheur", () => {
     expect(briefPerime(parseBrief("{}", [], 3, AUJ), AUJ)).toBe(false);
   });
 });
+
+describe("déclencheur « notre_post » (chantier C)", () => {
+  it("notre_post reste frais 30 jours", () => {
+    const j = new Date("2026-12-08T12:00:00Z");
+    const jour = (n: number) => new Date(j.getTime() - n * 86_400_000).toISOString().slice(0, 10);
+    expect(declencheurFrais({ fait: "x", source: "notre_post", date: jour(29) }, j)).toBe(true);
+    expect(declencheurFrais({ fait: "x", source: "notre_post", date: jour(31) }, j)).toBe(false);
+  });
+});
