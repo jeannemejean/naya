@@ -9,6 +9,7 @@ import { doitRedigerAutomatiquement, etatPost } from "@shared/atelier";
 import { postModifiable } from "@shared/livrables";
 import { extraireTendance } from "@shared/profils-veille";
 import { extraireReglesAppliquees } from "../regles/pur";
+import { articlesActifPour } from "../articles/interrupteur";
 
 export interface PostARediger {
   id: number; projectId?: number | null; campaignId?: number | null; tendanceProjetId?: number | null; essaiId?: number | null;
@@ -66,7 +67,11 @@ export function separerLegende(texte: string): { legende: string; annexe: string
 }
 
 /** La demande faite à l'IA. `actuel` + `retouche` : on réécrit un brouillon selon une consigne courte. */
-export function consigneRedaction(post: PostARediger, idee: string, actuel: string | null, retouche: string | null, avecRegles = false): string {
+/**
+ * `sansScript` (chantier D) : l'utilisatrice tourne ses propres scripts, Naya n'écrit que la légende
+ * d'une vidéo (le script tourné est collé à part, dans `content.script`).
+ */
+export function consigneRedaction(post: PostARediger, idee: string, actuel: string | null, retouche: string | null, avecRegles = false, sansScript = false): string {
   const format = FORMATS[(post.postFormat || "").toLowerCase()] ?? "post";
   const lignes = [
     `Écris le texte d'un ${format} pour ${post.platform || "les réseaux sociaux"}.`,
@@ -76,7 +81,8 @@ export function consigneRedaction(post: PostARediger, idee: string, actuel: stri
     post.goal ? `Objectif : ${post.goal}` : "",
     post.raison ? `Pourquoi ce post : ${post.raison}` : "",
   ].filter(Boolean);
-  const annexe = ANNEXES[(post.postFormat || "").toLowerCase()];
+  const annexeBrute = ANNEXES[(post.postFormat || "").toLowerCase()];
+  const annexe = sansScript && annexeBrute === "SCRIPT" ? undefined : annexeBrute;
   if (actuel) {
     lignes.push("", annexe ? "La légende actuelle, à réécrire (la légende seulement) :" : "Le texte actuel, à réécrire :", actuel);
     lignes.push("", `Ce qu'il faut changer : ${retouche || "propose une autre version, meilleure"}`);
@@ -162,7 +168,7 @@ export async function redigerPost(deps: DepsRedaction, userId: string, id: numbe
   const idee = (post.body ?? "").trim() || (post.title ?? "").trim();
   if (!(await deps.reserverRedaction(id, userId, idee))) return { statut: "deja" };
   const reglesIds = (await deps.reglesIds?.(userId, post.projectId ?? null)) ?? [];
-  return ecrire(deps, userId, post, consigneRedaction(post, idee, null, null, reglesIds.length > 0), { liberer: true, siCorps: post.body ?? "", separer: true, reglesIds });
+  return ecrire(deps, userId, post, consigneRedaction(post, idee, null, null, reglesIds.length > 0, articlesActifPour(userId)), { liberer: true, siCorps: post.body ?? "", separer: true, reglesIds });
 }
 
 /** « Refaire » : nouvelle version, demandée par l'utilisatrice, avec une consigne courte facultative. */
@@ -177,11 +183,11 @@ export async function refairePost(deps: DepsRedaction, userId: string, id: numbe
     // Jamais rédigé : la consigne d'origine est mise de côté avant d'être remplacée.
     const idee = (post.body ?? "").trim() || (post.title ?? "").trim();
     if (await deps.reserverRedaction(id, userId, idee)) {
-      return ecrire(deps, userId, post, consigneRedaction(post, idee, null, retouche || null, reglesIds.length > 0), { liberer: true, separer: true, reglesIds });
+      return ecrire(deps, userId, post, consigneRedaction(post, idee, null, retouche || null, reglesIds.length > 0, articlesActifPour(userId)), { liberer: true, separer: true, reglesIds });
     }
     // Un autre passage vient de la poser : on relit une fois, sans boucler.
     post = (await deps.lirePost(id, userId)) ?? post;
   }
   const idee = (post.consigne ?? "").trim() || (post.title ?? "").trim();
-  return ecrire(deps, userId, post, consigneRedaction(post, idee, (post.body ?? "").trim() || null, retouche || null, reglesIds.length > 0), { liberer: false, separer: false, reglesIds });
+  return ecrire(deps, userId, post, consigneRedaction(post, idee, (post.body ?? "").trim() || null, retouche || null, reglesIds.length > 0, articlesActifPour(userId)), { liberer: false, separer: false, reglesIds });
 }

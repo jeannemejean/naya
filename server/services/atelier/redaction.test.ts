@@ -249,3 +249,17 @@ describe("cerveau : un post en anglais passe outre la langue du compte", () => {
     expect((deps.ia as any).mock.calls[0][3]?.langue).toBeUndefined();
   });
 });
+
+describe("chantier D : plus de script de Reel écrit par Naya", () => {
+  it("sans script : un réel ne demande que la légende", () => {
+    const c = consigneRedaction(post({ postFormat: "reel" }) as any, "idée", null, null, false, true);
+    expect(c).not.toMatch(/SCRIPT :/);
+    expect(c).not.toMatch(/LÉGENDE :/);
+  });
+  it("un carrousel garde ses slides même sans script", () => {
+    expect(consigneRedaction(post({ postFormat: "carousel" }) as any, "idée", null, null, false, true)).toMatch(/SLIDES :/);
+  });
+  it("par défaut le réel demande toujours son script", () => {
+    expect(consigneRedaction(post({ postFormat: "reel" }) as any, "idée", null, null)).toMatch(/SCRIPT :/);
+  });
+});
