@@ -65,12 +65,14 @@ describe("marché et langue d'une campagne de prospection", () => {
   it("vide : null", () => expect(normaliserMarche("")).toBeNull());
   it("EN devient en", () => expect(normaliserLangue("EN")).toBe("en"));
   it("de devient null", () => expect(normaliserLangue("de")).toBeNull());
-  it("l'ICP remplit seulement ce qui est vide", () => {
-    expect(marcheDepuisIcp({ marche: null, langue: null }, { searchCountry: "GB", searchLanguage: "en" })).toEqual({ marche: "GB", langue: "en" });
-    expect(marcheDepuisIcp({ marche: "FR", langue: null }, { searchCountry: "GB", searchLanguage: "en" })).toEqual({ langue: "en" });
-    expect(marcheDepuisIcp({ marche: "FR", langue: "fr" }, { searchCountry: "GB", searchLanguage: "en" })).toBeNull();
+  it("l'ICP remplit seulement le marché vide, jamais la langue", () => {
+    expect(marcheDepuisIcp({ marche: null, langue: null }, { searchCountry: "GB", searchLanguage: "en" })).toEqual({ marche: "GB" });
+    expect(marcheDepuisIcp({ marche: "FR", langue: null }, { searchCountry: "GB", searchLanguage: "en" })).toBeNull();
   });
-  it("une langue d'ICP non prise en charge ne remplit rien", () => {
-    expect(marcheDepuisIcp({ marche: "DE", langue: null }, { searchCountry: "DE", searchLanguage: "de" })).toBeNull();
+  it("des profils en anglais sur un marché français n'ouvrent jamais l'anglais aux posts", () => {
+    expect(marcheDepuisIcp({ marche: null, langue: null }, { searchCountry: "FR", searchLanguage: "en" })).toEqual({ marche: "FR" });
+  });
+  it("un code pays illisible ne remplit rien", () => {
+    expect(marcheDepuisIcp({ marche: null, langue: null }, { searchCountry: "France" })).toBeNull();
   });
 });

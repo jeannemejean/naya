@@ -275,8 +275,8 @@ export async function sourcerCampagne(
   } else {
     const genere = await generateLeadCriteria(userId, campaign.id, { cible: besoin, raisonCible: cible.detail });
     icp = genere;
-    // Cerveau : l'ICP renseigne le marché et la langue de la campagne s'ils sont encore vides.
-    const patchMarche = marcheDepuisIcp({ marche: (campaign as any).marche ?? null, langue: (campaign as any).langue ?? null }, genere);
+    // Cerveau : l'ICP renseigne le marché de la campagne s'il est encore vide (jamais la langue des posts).
+    const patchMarche = marcheDepuisIcp({ marche: (campaign as any).marche ?? null }, genere);
     if (patchMarche) await storage.updateProspectionCampaign(campaign.id, userId, patchMarche as any).catch(() => {});
     requetes = buildSearchStrategy(campaign, dna, genere).queries;
   }

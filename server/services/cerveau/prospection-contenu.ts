@@ -89,15 +89,15 @@ export function normaliserLangue(v: unknown): "fr" | "en" | null {
   return t === "fr" || t === "en" ? t : null;
 }
 
-/** Ce que l'ICP généré peut remplir sur la campagne : seulement les champs encore vides ; null si rien. */
+/**
+ * Ce que l'ICP généré peut remplir sur la campagne : seulement le marché, s'il est vide ; null si rien.
+ * Jamais la langue : `searchLanguage` est la langue des profils des prospects, pas celle des posts
+ * (une cible parisienne aux profils en anglais ne doit pas faire passer la marque en anglais).
+ */
 export function marcheDepuisIcp(
-  campagne: { marche: string | null; langue: string | null },
-  icp: { searchCountry?: string; searchLanguage?: string },
-): { marche?: string; langue?: "fr" | "en" } | null {
-  const patch: { marche?: string; langue?: "fr" | "en" } = {};
+  campagne: { marche: string | null },
+  icp: { searchCountry?: string },
+): { marche: string } | null {
   const m = normaliserMarche(icp.searchCountry);
-  const l = normaliserLangue(icp.searchLanguage);
-  if (!campagne.marche && m && l) patch.marche = m;
-  if (!campagne.langue && l) patch.langue = l;
-  return Object.keys(patch).length ? patch : null;
+  return !campagne.marche && m ? { marche: m } : null;
 }
