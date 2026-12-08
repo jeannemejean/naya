@@ -751,6 +751,14 @@ export async function runDailyAutoPlanner(dateStr?: string): Promise<{ processed
             .catch((e: any) => console.error(`[AutoPlanner] Plan à rebours failed for ${userId}:`, e?.message));
         }
 
+        // 1 nonies. Relais (chantier B) : les posts de l'entreprise à relayer, la question posée,
+        //           la tâche placée ; les relais périmés archivés. Un échec n'arrête rien.
+        if ((await import("./relais/interrupteur")).relaisActifPour(userId)) {
+          await import("./relais/matin")
+            .then(({ relaisDuMatin }) => relaisDuMatin(userId, new Date()))
+            .catch((e: any) => console.error(`[AutoPlanner] Relais failed for ${userId}:`, e?.message));
+        }
+
         // 2. Générer les 7 prochains jours de travail
         const workDays = parseWorkDays(prefs?.workDays);
         const dates = nextWorkingDates(debutUtilisateur, 7, workDays);

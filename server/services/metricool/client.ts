@@ -27,7 +27,7 @@ const local = (d: Date, fuseau = FUSEAU) =>
     .format(d).replace(" ", "T");
 
 /** « 2026-11-12T09:00:00 » + « Europe/Paris » → l'instant ISO (sans quoi un serveur en UTC décale d'une heure). */
-function instantMc(dateTime: string, fuseau: string | undefined): string {
+export function instantMc(dateTime: string, fuseau: string | undefined): string {
   if (/[zZ]|[+-]\d{2}:?\d{2}$/.test(dateTime)) return new Date(dateTime).toISOString();
   const [jour, heure = "00:00"] = dateTime.split("T");
   try {
