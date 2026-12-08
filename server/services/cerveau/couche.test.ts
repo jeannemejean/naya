@@ -52,3 +52,31 @@ describe("normaliserCouche", () => {
   });
   it("entrée illisible : couche vide", () => expect(normaliserCouche("x", ctx()).campagnes).toEqual([]));
 });
+
+import { tachesDeLaCouche, type Couche } from "./couche";
+
+describe("tachesDeLaCouche", () => {
+  const couche: Couche = { proposeeLe: "2026-12-08", campagnes: [
+    { cle: "uk", origine: "nouvelle", prospectionCampaignId: 12, nom: "UK", cible: null, offre: null, angle: null, marche: "GB", langue: "en", raison: "Saison anglaise.", vagues: [{ date: "2026-12-21", nombre: 15 }] },
+    { cle: "piste-be", origine: "piste", prospectionCampaignId: null, nom: "Belgique", cible: null, offre: null, angle: null, marche: null, langue: null, raison: "Marché voisin.", vagues: [] },
+  ] };
+  const ctxT = { aujourdhui: "2026-12-08", joursTravailles: ouvre, jusqua: "2026-12-31" };
+  const t = tachesDeLaCouche(couche, ctxT);
+  it("une vague donne activer à J-7, valider à J-2 (reculé au vendredi), lancer à J", () => {
+    const uk = t.filter((x) => x.campagneCle === "uk").map((x) => [x.genre, x.date]);
+    expect(uk).toEqual([["activer_routine", "2026-12-14"], ["valider", "2026-12-18"], ["lancer", "2026-12-21"]]);
+  });
+  it("lancer est critique et de nature prospection, avec la raison", () => {
+    const l = t.find((x) => x.genre === "lancer")!;
+    expect(l).toMatchObject({ critique: true, nature: "prospection", titre: "Lancer la vague « UK » (15 contacts)" });
+    expect(l.pourquoi).toContain("Saison anglaise.");
+  });
+  it("une piste donne une seule tâche de recherche", () => {
+    const p = t.filter((x) => x.campagneCle === "piste-be");
+    expect(p).toHaveLength(1);
+    expect(p[0]).toMatchObject({ genre: "recherche", nature: "reflexion", titre: "Recherche : Belgique", pourquoi: "Piste de Naya : Marché voisin.", date: "2026-12-09", critique: false });
+  });
+  it("hors fenêtre : rien", () => expect(tachesDeLaCouche(couche, { ...ctxT, jusqua: "2026-12-10" }).map((x) => x.genre)).toEqual(["recherche"]));
+  it("les clés sont stables d'un appel à l'autre", () => expect(tachesDeLaCouche(couche, ctxT).map((x) => x.cle)).toEqual(t.map((x) => x.cle)));
+  it("clés lisibles", () => expect(t.find((x) => x.genre === "lancer")!.cle).toBe("couche|uk|2026-12-21|lancer"));
+});

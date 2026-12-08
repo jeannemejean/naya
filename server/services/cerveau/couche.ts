@@ -92,3 +92,40 @@ export function normaliserCouche(brut: unknown, ctx: {
   }
   return { proposeeLe: ctx.aujourdhui, campagnes };
 }
+
+export type GenreTacheCouche = "activer_routine" | "valider" | "lancer" | "recherche";
+export type TacheCouche = {
+  cle: string; genre: GenreTacheCouche; date: string; titre: string; pourquoi: string;
+  nature: "prospection" | "reflexion"; critique: boolean; campagneCle: string;
+};
+
+/** Dernier jour travaillé ≤ iso (au plus 14 jours plus tôt), sinon iso. */
+function jourTravaillePrecedent(iso: string, ouvre: (iso: string) => boolean): string {
+  for (let i = 0; i < 14; i++) { const d = plusJours(iso, -i); if (ouvre(d)) return d; }
+  return iso;
+}
+
+/**
+ * PURE. Les tâches (et l'action « activer la routine ») d'une couche, jusqu'à `jusqua`. Pour chaque
+ * vague : activer la recherche de prospects à J-7, valider les messages à J-2, lancer à J. Une piste :
+ * une recherche, au premier jour travaillé après aujourd'hui.
+ */
+export function tachesDeLaCouche(couche: Couche, ctx: { aujourdhui: string; joursTravailles: (iso: string) => boolean; jusqua: string }): TacheCouche[] {
+  const out: TacheCouche[] = [];
+  for (const c of couche.campagnes) {
+    if (c.origine === "piste") {
+      const date = jourTravailleSuivant(plusJours(ctx.aujourdhui, 1), ctx.joursTravailles) ?? plusJours(ctx.aujourdhui, 1);
+      out.push({ cle: `couche|${c.cle}|recherche`, genre: "recherche", date, titre: `Recherche : ${c.nom}`, pourquoi: `Piste de Naya : ${c.raison}`, nature: "reflexion", critique: false, campagneCle: c.cle });
+      continue;
+    }
+    for (const v of c.vagues) {
+      const base = `couche|${c.cle}|${v.date}`;
+      out.push(
+        { cle: `${base}|activer`, genre: "activer_routine", date: jourTravaillePrecedent(plusJours(v.date, -PREPARATION_JOURS), ctx.joursTravailles), titre: `Préparer la vague « ${c.nom} »`, pourquoi: c.raison, nature: "prospection", critique: false, campagneCle: c.cle },
+        { cle: `${base}|valider`, genre: "valider", date: jourTravaillePrecedent(plusJours(v.date, -VALIDATION_JOURS), ctx.joursTravailles), titre: `Valider les messages de la vague « ${c.nom} »`, pourquoi: `Vague du ${v.date} : ${c.raison}`, nature: "prospection", critique: false, campagneCle: c.cle },
+        { cle: `${base}|lancer`, genre: "lancer", date: v.date, titre: `Lancer la vague « ${c.nom} » (${v.nombre} contacts)`, pourquoi: `Vague du ${v.date} : ${c.raison}`, nature: "prospection", critique: true, campagneCle: c.cle },
+      );
+    }
+  }
+  return out.filter((t) => t.date <= ctx.jusqua);
+}
