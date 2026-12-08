@@ -10,6 +10,7 @@ import { etatPost, genreDuPost, lundiDe, manquesPourValider, plusJours, type Man
 import { lireOptionsPost } from "@shared/options-post";
 import { contenuTelephone, raisonsTelephone, type RaisonTelephone } from "@shared/finir-telephone";
 import { estEtapeEcran, estTachePublier, jourDuPost, postAProduire } from "../campagne/production";
+import { texteMax } from "@shared/articles";
 
 const EN_COURS = ["posting", "uploading", "processing"];
 export const FORMATS_POST = ["feed_image", "text", "carousel", "feed_video", "reel", "short", "story", "article"] as const;
@@ -52,9 +53,11 @@ export interface Modifications { body?: unknown; title?: unknown; scheduledFor?:
 export const COMMENTAIRE_MAX = 2200;
 
 /** Modifications acceptées, ou null si l'une est invalide. */
-export function lireModifications(m: Modifications): Record<string, unknown> | null {
+export { texteMax } from "@shared/articles";
+
+export function lireModifications(m: Modifications, postFormat?: string | null): Record<string, unknown> | null {
   const patch: Record<string, unknown> = {};
-  if (typeof m.body === "string") patch.body = m.body.slice(0, 5000);
+  if (typeof m.body === "string") patch.body = m.body.slice(0, texteMax(postFormat));
   if (typeof m.title === "string" && m.title.trim()) patch.title = m.title.trim().slice(0, 300);
   if (m.scheduledFor !== undefined) {
     const d = typeof m.scheduledFor === "string" ? new Date(m.scheduledFor) : null;
@@ -148,7 +151,7 @@ export async function validerPost(deps: DepsValidation, userId: string, id: numb
     });
     return { statut: "deja_publie" };
   }
-  const patch = lireModifications(modifs);
+  const patch = lireModifications(modifs, (post as any).postFormat);
   if (!patch) return { statut: "invalide" };
   if (etatPost(post) === "a_rediger") {
     // Son texte est encore la CONSIGNE du plan : jamais publiée. Un texte différent envoyé ici

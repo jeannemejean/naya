@@ -1,5 +1,5 @@
 /** Chantier D : branchements réels de l'article de la semaine (base, Metricool, IA). */
-import { and, eq, gte, inArray, isNotNull, notInArray, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
 import { db } from "../../db";
 import { content, projects } from "@shared/schema";
 import { articlesActifPour } from "./interrupteur";
@@ -18,12 +18,14 @@ export const depsArticles: DepsArticles = {
   },
 
   async articlesOuverts(userId) {
-    const l = await db.select({ id: content.id, creeLe: content.createdAt }).from(content).where(and(
-      eq(content.userId, userId), estArticle,
-      notInArray(sql`coalesce(${content.contentStatus}, '')`, ["ready", "published", "archived"]),
+    // Un article supprimé (corbeille) ne bloque jamais le suivant.
+    const l = await db.select({ id: content.id, creeLe: content.createdAt, jour: content.scheduledFor }).from(content).where(and(
+      eq(content.userId, userId), estArticle, isNull(content.supprimeLe),
+      notInArray(sql`coalesce(${content.contentStatus}, '')`, ["ready", "published"]),
       sql`${content.publishedAt} is null`,
     ));
-    return l.map((x) => ({ id: x.id, creeLe: new Date((x.creeLe ?? new Date()) as Date).toISOString() }));
+    const jourParis = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(d);
+    return l.map((x) => ({ id: x.id, creeLe: new Date((x.creeLe ?? new Date()) as Date).toISOString(), jour: x.jour ? jourParis(new Date(x.jour as Date)) : null }));
   },
 
   async articleCetteSemaine(userId, lundi) {
@@ -37,7 +39,7 @@ export const depsArticles: DepsArticles = {
     const l = await db.select({
       id: content.id, publieLe: content.publishedAt, script: content.script, platformPostId: content.platformPostId, legende: content.body,
     }).from(content).where(and(
-      eq(content.userId, userId), eq(content.projectId, projectId), eq(content.platform, "instagram"),
+      eq(content.userId, userId), eq(content.projectId, projectId), eq(content.platform, "instagram"), isNull(content.supprimeLe),
       inArray(content.postFormat, ["reel", "short", "feed_video"]), isNotNull(content.publishedAt), gte(content.publishedAt, depuis),
     ));
     if (!l.length) return [];
@@ -67,22 +69,31 @@ export const depsArticles: DepsArticles = {
     return { id: l.id };
   },
 
+  // Retiré sans bruit = mis à la corbeille (suppression douce existante, restaurable).
   async archiver(userId, id) {
-    await db.update(content).set({ contentStatus: "archived", status: "archived", updatedAt: new Date() } as any)
+    await db.update(content).set({ supprimeLe: new Date(), updatedAt: new Date() } as any)
       .where(and(eq(content.id, id), eq(content.userId, userId)));
+  },
+
+  async decaler(userId, id, jour) {
+    const { wallClockToInstant } = await import("../../utils/timezone");
+    await db.update(content).set({ scheduledFor: wallClockToInstant("Europe/Paris", jour, "09:00"), updatedAt: new Date() } as any)
+      .where(and(eq(content.id, id), eq(content.userId, userId), sql`coalesce(${content.contentStatus}, '') <> 'ready'`));
   },
 
   aujourdhui: (maintenant) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(maintenant),
 
-  async prochainJourOuvre(userId, apres) {
+  async jourOuvreDans(userId, apres, n) {
     const [{ storage }, { ouvreDe }] = await Promise.all([import("../../storage"), import("../cerveau/couche")]);
     const ouvre = ouvreDe(((await storage.getUserPreferences(userId)) as any)?.workDays ?? null);
     let d = new Date(`${apres}T12:00:00Z`);
-    for (let i = 0; i < 14; i++) {
+    let trouves = 0;
+    for (let i = 0; i < 30; i++) {
       d = new Date(d.getTime() + JOUR);
       const iso = d.toISOString().slice(0, 10);
-      if (ouvre(iso)) return iso;
+      if (ouvre(iso) && ++trouves >= n) return iso;
     }
-    return new Date(new Date(`${apres}T12:00:00Z`).getTime() + JOUR).toISOString().slice(0, 10);
+    return new Date(new Date(`${apres}T12:00:00Z`).getTime() + n * JOUR).toISOString().slice(0, 10);
   },
+
 };

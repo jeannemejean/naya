@@ -14,7 +14,7 @@ export interface DepsArticles {
   actif(userId: string): boolean;
   projetsPerso(userId: string): Promise<number[]>;
   /** Articles ni validés ni publiés. */
-  articlesOuverts(userId: string): Promise<{ id: number; creeLe: string }[]>;
+  articlesOuverts(userId: string): Promise<{ id: number; creeLe: string; jour: string | null }[]>;
   articleCetteSemaine(userId: string, lundi: string): Promise<boolean>;
   reels(userId: string, projectId: number): Promise<ReelCandidat[]>;
   stats(userId: string, projectId: number, maintenant: Date): Promise<StatPostMc[]>;
@@ -22,8 +22,13 @@ export interface DepsArticles {
   creerArticle(ligne: Record<string, unknown>): Promise<{ id: number }>;
   archiver(userId: string, id: number): Promise<void>;
   aujourdhui(maintenant: Date): string;
-  prochainJourOuvre(userId: string, apres: string): Promise<string>;
+  /** Le n-ième jour ouvré après `apres` (préférences de l'utilisatrice). */
+  jourOuvreDans(userId: string, apres: string, n: number): Promise<string>;
+  /** Reporte un brouillon d'article dont la date est passée (sinon il ne peut plus être validé). */
+  decaler(userId: string, id: number, jour: string): Promise<void>;
 }
+
+const JOURS_DE_RELECTURE = 3;
 
 export type ResultatSemaine = { statut: "inactif" | "en_cours" | "deja_cette_semaine" | "aucun_reel" | "ia" | "ecrit"; contentId?: number };
 
@@ -36,8 +41,10 @@ export async function articleDeLaSemaine(userId: string, maintenant: Date, deps:
   // Un article à la fois ; un brouillon oublié plus de 14 jours est retiré sans bruit.
   let ouverts = 0;
   for (const a of await deps.articlesOuverts(userId)) {
-    if (aArchiver(a.creeLe, maintenant)) await deps.archiver(userId, a.id);
-    else ouverts++;
+    if (aArchiver(a.creeLe, maintenant)) { await deps.archiver(userId, a.id); continue; }
+    ouverts++;
+    // Une date passée bloquerait la validation (« date » manquante) : l'article glisse, comme une tâche.
+    if (a.jour && a.jour < aujourdhui) await deps.decaler(userId, a.id, await deps.jourOuvreDans(userId, aujourdhui, 1));
   }
   if (ouverts > 0) return { statut: "en_cours" };
   if (await deps.articleCetteSemaine(userId, lundiIso(aujourdhui))) return { statut: "deja_cette_semaine" };
@@ -58,14 +65,15 @@ export async function articleDeLaSemaine(userId: string, maintenant: Date, deps:
       if (refait) { article = { ...refait, titres: article.titres, sousTitre: article.sousTitre || refait.sousTitre }; tics = ticsIA(article.corps); }
     }
 
-    const jour = await deps.prochainJourOuvre(userId, aujourdhui);
+    // Quelques jours pour relire : le troisième jour ouvré.
+    const jour = await deps.jourOuvreDans(userId, aujourdhui, JOURS_DE_RELECTURE);
     const consigne = [article.sousTitre, `Autre titre : ${article.titres[1]}`, tics.length ? notesARevoir(tics) : ""].filter(Boolean).join("\n\n");
     const { id } = await deps.creerArticle({
       userId, projectId, sourceId: reel.id,
       platform: "substack", postFormat: "article", contentType: "article",
       title: article.titres[0], body: article.corps, consigne,
       scheduledFor: wallClockToInstant("Europe/Paris", jour, "09:00"),
-      contentStatus: "draft", status: "draft", autoPost: false,
+      contentStatus: "draft", status: "draft", autoPost: false, origine: "article",
       raison: `Prolonge le Reel « ${reel.legende.replace(/\s+/g, " ").trim().slice(0, 60)} »`,
     });
     return { statut: "ecrit", contentId: id };

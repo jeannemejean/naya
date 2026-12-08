@@ -32,3 +32,8 @@ export function lireARevoir(s: string): { code: string | null; extrait: string }
   const m = /^(\w+) — « (.*) »$/.exec(s.trim());
   return m ? { code: m[1], extrait: m[2] } : { code: null, extrait: s.trim() };
 }
+
+/** Ce qu'il faut envoyer pour le script : le texte s'il a changé depuis le dernier envoi, sinon rien. */
+export function scriptAEnvoyer(courant: string, dernierEnvoye: string): string | null {
+  return courant === dernierEnvoye ? null : courant;
+}

@@ -35,3 +35,12 @@ describe("affichage", () => {
     expect(lireARevoir("texte libre")).toEqual({ code: null, extrait: "texte libre" });
   });
 });
+
+describe("script du Reel : quoi envoyer", () => {
+  it("vider le champ après un enregistrement envoie bien le champ vide", async () => {
+    const { scriptAEnvoyer } = await import("./article-logique");
+    expect(scriptAEnvoyer("", "A")).toBe("");
+    expect(scriptAEnvoyer("A", "A")).toBeNull();
+    expect(scriptAEnvoyer("B", "A")).toBe("B");
+  });
+});

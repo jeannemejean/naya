@@ -15,10 +15,16 @@ describe("tics d'IA", () => {
     expect(codes("Intro.\n\n- un\n- deux\n- trois\n\nSuite.")).toContain("triade");
     expect(codes("Intro.\n\n- un\n- deux\n- trois\n- quatre\n\nSuite.")).not.toContain("triade");
   });
-  it("une seule énumération X, Y et Z n'est pas un tic, deux le sont", () => {
+  it("deux énumérations X, Y et Z passent, trois sont un tic", () => {
     const une = "Les maisons cherchent clarté, désir et cohérence dans leurs campagnes.";
-    expect(codes(une)).not.toContain("triade");
-    expect(codes(`${une} Leurs équipes veulent temps, budget et liberté pour créer.`)).toContain("triade");
+    const deux = `${une} Les marques de mode, beauté et lifestyle le savent.`;
+    expect(codes(deux)).not.toContain("triade");
+    expect(codes(`${deux} Leurs équipes veulent temps, budget et liberté pour créer.`)).toContain("triade");
+  });
+  it("une négation suivie de « mais » n'est pas le tic « pas X, mais Y »", () => {
+    expect(codes("Je ne sais pas pourquoi, mais cette campagne reste.")).not.toContain("pas_mais");
+    expect(codes("Elle n'a pas vendu grand-chose, mais elle a installé un ton.")).not.toContain("pas_mais");
+    expect(codes("Ce n'est pas que du style, mais une méthode.")).toContain("pas_mais");
   });
   it("deux questions de suite sont repérées", () => {
     expect(codes("Pourquoi maintenant ? Et pourquoi elles ? La réponse est simple.")).toContain("questions");

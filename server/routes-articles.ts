@@ -1,7 +1,7 @@
 // Chantier D : la page d'un article prêt à coller (Substack, article LinkedIn). Réservée aux
 // utilisatrices sous ARTICLES_USERS ; un article d'une autre utilisatrice n'existe pas (404).
 import type { Express } from "express";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { isAuthenticated } from "./auth";
 import { db } from "./db";
 import { content } from "@shared/schema";
@@ -11,7 +11,7 @@ export interface DepsRoutesArticles { lire(userId: string, id: number): Promise<
 
 const depsParDefaut: DepsRoutesArticles = {
   async lire(userId, id) {
-    const [l] = await db.select().from(content).where(and(eq(content.id, id), eq(content.userId, userId)));
+    const [l] = await db.select().from(content).where(and(eq(content.id, id), eq(content.userId, userId), isNull(content.supprimeLe)));
     return l;
   },
 };

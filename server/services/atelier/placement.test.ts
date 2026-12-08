@@ -228,3 +228,12 @@ describe("placements simultanés (double clic, remplacement pendant le passage d
     expect(base.filter((t) => t.taskType === "atelier_contenu")).toHaveLength(1);
   });
 });
+
+describe("l'article de la semaine dans l'atelier (chantier D)", () => {
+  it("un article ouvre un atelier et compte 20 min de relecture", async () => {
+    const { ouvreUnAtelier, dureeAtelierDuPost } = await import("./placement");
+    expect(ouvreUnAtelier({ campaignId: null, origine: "article" } as any)).toBe(true);
+    expect(ouvreUnAtelier({ campaignId: null, origine: null } as any)).toBe(false);
+    expect(dureeAtelierDuPost({ origine: "article", sourceId: 5, postFormat: "article" } as any)).toBe(20);
+  });
+});

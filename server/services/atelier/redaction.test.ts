@@ -108,6 +108,12 @@ describe("redigerPost : tendances", () => {
 });
 
 describe("refairePost", () => {
+  it("refaire un article : refusé, l'article n'est jamais réécrit par le prompt de post", async () => {
+    const deps = fabrique(post({ postFormat: "article", platform: "substack", consigne: "Sous-titre", contentStatus: "draft", body: "Long article" }));
+    expect((await refairePost(deps, "u", 5, "Plus court")).statut).toBe("deja");
+    expect(deps.ecrireBrouillon).not.toHaveBeenCalled();
+  });
+
   it("réécrit un brouillon avec la consigne courte, en partant du texte actuel", async () => {
     const p = post({ consigne: "L'idée", contentStatus: "draft", body: "Ancien texte" });
     const deps = fabrique(p);

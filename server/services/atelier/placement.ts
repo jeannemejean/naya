@@ -118,6 +118,22 @@ async function ajuster(ctx: Contexte, t: Tache, voulu: { duree: number; titre?: 
 }
 
 /**
+ * Un post qui ouvre un atelier à lui seul : de campagne, proposé pour la présence, ou l'article de
+ * la semaine (chantier D, relecture rattrapée comme les autres).
+ */
+export function ouvreUnAtelier(p: Pick<PostPlacable, "campaignId" | "origine">): boolean {
+  return p.campaignId != null || p.origine === "presence" || p.origine === "article";
+}
+
+/** Relire un article de 1 200 à 2 000 mots prend plus qu'une déclinaison. */
+export const DUREE_ARTICLE = 20;
+
+export function dureeAtelierDuPost(p: PostPlacable): number {
+  if ((p as any).origine === "article") return DUREE_ARTICLE;
+  return (p as any).sourceId != null ? DUREE_DECLINAISON : DUREE_ATELIER[genreDuPost(p)];
+}
+
+/**
  * Pose (ou ajuste) l'atelier d'une semaine. Renvoie le nombre de tâches créées et le jour de
  * la première partie d'atelier non faite (plancher des étapes vidéo), ou null.
  */
@@ -135,11 +151,11 @@ async function assurerAtelierSemaine(ctx: Contexte, lundi: string): Promise<{ cr
 
   // Un post manuel ne crée pas d'atelier à lui seul (spec : arbitrage) ; il compte dans un atelier qui existe.
   // Un post proposé par Naya pour la présence (fil/presence.ts) en ouvre un, comme un post de campagne.
-  if (aFaire.length === 0 || (ateliers.length === 0 && !aFaire.some((p) => p.campaignId != null || p.origine === "presence"))) {
+  if (aFaire.length === 0 || (ateliers.length === 0 && !aFaire.some(ouvreUnAtelier))) {
     return { creees: 0, jourAtelier: premierNonFait };
   }
 
-  const duree = (p: PostPlacable) => ((p as any).sourceId != null ? DUREE_DECLINAISON : DUREE_ATELIER[genreDuPost(p)]);
+  const duree = dureeAtelierDuPost;
   const projetPosts = projetCommun(aFaire);
   const plan = planAtelier({
     joursPosts: aFaire.map((p) => jourDuPost(p.scheduledFor!)), durees: aFaire.map(duree), aujourdhui, estTravaille: ctx.isWorkDay,

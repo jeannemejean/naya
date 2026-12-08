@@ -5,7 +5,8 @@
 export type Tic = { code: "triade" | "pas_mais" | "ce_nest_pas" | "questions" | "formule"; extrait: string };
 
 const CE_NEST_PAS = /\b(ce n['’]est pas|ce n['’]était pas)\b[^.!?]{0,120}?[,;:—–-]\s*(c['’]est|c['’]était)\b[^.!?]*/gi;
-const PAS_MAIS = /\bpas (?:seulement |uniquement |juste )?[^.!?]{1,60}?,? mais\b[^.!?]*/gi;
+// Le tic contrastif seulement (« pas seulement / pas que X, mais Y ») : une négation suivie d'un « mais » est du français normal.
+const PAS_MAIS = /\bpas (?:seulement|uniquement|juste|que)\b[^.!?]{1,60}?,? mais\b[^.!?]*/gi;
 const TRIADE = /\b([\p{L}'’-]{4,}), ([\p{L}'’-]{4,}) et ([\p{L}'’-]{4,})\b/gu;
 const FORMULE = /^(En somme|Au final|En définitive|En conclusion|Finalement)\b.*$/gim;
 const PUCE = /^\s*(?:[-*•]|\d+[.)])\s+\S/;
@@ -24,9 +25,9 @@ export function ticsIA(texte: string): Tic[] {
   for (const l of lignes) { if (PUCE.test(l)) groupe.push(l.trim()); else fermer(); }
   fermer();
 
-  // « X, Y et Z » : une fois passe, la répétition est le tic.
+  // « X, Y et Z » : deux passent (« mode, beauté et lifestyle »), trois font le tic.
   const triades = [...texte.matchAll(TRIADE)];
-  if (triades.length >= 2) for (const m of triades) out.push({ code: "triade", extrait: court(m[0]) });
+  if (triades.length >= 3) for (const m of triades) out.push({ code: "triade", extrait: court(m[0]) });
 
   // Deux questions de suite.
   const phrases = texte.split(/(?<=[.!?…])\s+/).map((p) => p.trim()).filter(Boolean);

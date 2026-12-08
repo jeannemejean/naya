@@ -19,7 +19,8 @@ function d(x: Partial<DepsArticles> = {}) {
     stats: async () => [],
     ecrire, creerArticle, archiver,
     aujourdhui: () => "2026-12-10",
-    prochainJourOuvre: async () => "2026-12-11",
+    jourOuvreDans: vi.fn(async (_u: string, _a: string, n: number) => (n === 3 ? "2026-12-15" : "2026-12-11")),
+    decaler: vi.fn(async () => {}),
     ...x,
   };
   return { deps, creerArticle, archiver, ecrire };
@@ -32,12 +33,12 @@ describe("articleDeLaSemaine", () => {
     expect(creerArticle).not.toHaveBeenCalled();
   });
   it("un article en cours : rien de neuf", async () => {
-    const { deps, creerArticle } = d({ articlesOuverts: async () => [{ id: 3, creeLe: ilYa(4) }] });
+    const { deps, creerArticle } = d({ articlesOuverts: async () => [{ id: 3, creeLe: ilYa(4), jour: "2026-12-12" }] });
     expect((await articleDeLaSemaine("u", MAINTENANT, deps)).statut).toBe("en_cours");
     expect(creerArticle).not.toHaveBeenCalled();
   });
   it("un brouillon de plus de 14 jours est archivé puis la semaine continue", async () => {
-    const { deps, archiver, creerArticle } = d({ articlesOuverts: async () => [{ id: 3, creeLe: ilYa(20) }] });
+    const { deps, archiver, creerArticle } = d({ articlesOuverts: async () => [{ id: 3, creeLe: ilYa(20), jour: "2026-12-01" }] });
     expect((await articleDeLaSemaine("u", MAINTENANT, deps)).statut).toBe("ecrit");
     expect(archiver).toHaveBeenCalledWith("u", 3);
     expect(creerArticle).toHaveBeenCalled();
@@ -64,7 +65,8 @@ describe("articleDeLaSemaine", () => {
     expect(ligne.consigne).toContain("Sous-titre");
     expect(ligne.consigne).toContain("Autre titre : Titre B");
     expect(ligne.raison).toContain("Le moodboard rassure");
-    expect(new Date(ligne.scheduledFor).toISOString()).toBe("2026-12-11T08:00:00.000Z");
+    expect(new Date(ligne.scheduledFor).toISOString()).toBe("2026-12-15T08:00:00.000Z");
+    expect(ligne.origine).toBe("article");
   });
   it("des tics : une réécriture, puis les restes notés à revoir", async () => {
     const tic = JSON.stringify({ titres: ["A", "B"], sousTitre: "S", corps: `Ce n'est pas une tendance, c'est un symptôme. ${mots(1300)}` });
@@ -85,5 +87,10 @@ describe("articleDeLaSemaine", () => {
     const { deps, creerArticle } = d({ ecrire: vi.fn(async () => "rien") });
     expect((await articleDeLaSemaine("u", MAINTENANT, deps)).statut).toBe("ia");
     expect(creerArticle).not.toHaveBeenCalled();
+  });
+  it("un brouillon dont la date est passée est reporté au prochain jour ouvré, jamais bloqué", async () => {
+    const { deps } = d({ articlesOuverts: async () => [{ id: 3, creeLe: ilYa(4), jour: "2026-12-09" }] });
+    expect((await articleDeLaSemaine("u", MAINTENANT, deps)).statut).toBe("en_cours");
+    expect(deps.decaler).toHaveBeenCalledWith("u", 3, "2026-12-11");
   });
 });

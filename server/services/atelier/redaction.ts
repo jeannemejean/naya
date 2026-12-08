@@ -175,7 +175,8 @@ export async function redigerPost(deps: DepsRedaction, userId: string, id: numbe
 export async function refairePost(deps: DepsRedaction, userId: string, id: number, retoucheBrute: string): Promise<ResultatRedaction> {
   let post = await deps.lirePost(id, userId);
   if (!post) return { statut: "introuvable" };
-  if (!modifiable(post)) return { statut: "deja" };
+  // Chantier D : un article n'est jamais réécrit par le prompt d'un post (il serait détruit).
+  if (!modifiable(post) || post.postFormat === "article") return { statut: "deja" };
   if (await deps.garde(userId)) return { statut: "refus" };
   const retouche = (retoucheBrute ?? "").trim().slice(0, 300);
   const reglesIds = (await deps.reglesIds?.(userId, post.projectId ?? null)) ?? [];

@@ -15,7 +15,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { televerser } from "@/lib/livrables-api";
 import { genreDuPost, manquesPourValider } from "@shared/atelier";
-import { peutAvoirScript } from "@shared/articles";
+import { peutAvoirScript, texteMax } from "@shared/articles";
+import { scriptAEnvoyer } from "../articles/article-logique";
 import { apiRequest } from "@/lib/queryClient";
 import { formatDePublication } from "@shared/programmation";
 import { ALT_TEXTE_MAX, NOM_AUDIO_MAX, lireCollaborateurs } from "@shared/options-post";
@@ -45,10 +46,23 @@ function ChampScript({ postId, initial }: { postId: number; initial: string }) {
   const { t } = useTranslation();
   const [script, setScript] = useState(initial);
   const [etat, setEtat] = useState<"" | "ok" | "erreur">("");
-  useEffect(() => { setScript(initial); }, [initial]);
-  const sauver = async () => {
-    if (script === initial) return;
-    try { await apiRequest("PUT", `/api/atelier/posts/${postId}/script`, { script }); setEtat("ok"); } catch { setEtat("erreur"); }
+  // Le dernier texte envoyé (et non la valeur de départ) : vider le champ après un envoi part bien.
+  const envoye = useRef(initial);
+  const courant = useRef(initial);
+  const minuterie = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => { setScript(initial); envoye.current = initial; courant.current = initial; }, [postId, initial]);
+  const sauver = useCallback(async () => {
+    if (minuterie.current) { clearTimeout(minuterie.current); minuterie.current = null; }
+    const a = scriptAEnvoyer(courant.current, envoye.current);
+    if (a === null) return;
+    try { await apiRequest("PUT", `/api/atelier/posts/${postId}/script`, { script: a }); envoye.current = a; setEtat("ok"); } catch { setEtat("erreur"); }
+  }, [postId]);
+  // Fermer l'éditeur pendant la frappe n'efface jamais un script collé : il part au démontage.
+  useEffect(() => () => { void sauver(); }, [sauver]);
+  const changer = (v: string) => {
+    setScript(v); courant.current = v; setEtat("");
+    if (minuterie.current) clearTimeout(minuterie.current);
+    minuterie.current = setTimeout(() => { void sauver(); }, 1200);
   };
   return (
     <section className="space-y-1.5">
@@ -57,7 +71,7 @@ function ChampScript({ postId, initial }: { postId: number; initial: string }) {
         <span className="text-[11px] text-muted-foreground" aria-live="polite">{etat === "ok" ? t("atelier.enregistre") : etat === "erreur" ? t("atelier.nonEnregistre") : ""}</span>
       </div>
       <p className="text-[12px] text-muted-foreground">{t("articles.script.aide")}</p>
-      <Textarea id={`script-${postId}`} value={script} onChange={(e) => { setScript(e.target.value); setEtat(""); }} onBlur={() => { void sauver(); }}
+      <Textarea id={`script-${postId}`} value={script} onChange={(e) => changer(e.target.value)} onBlur={() => { void sauver(); }}
         rows={6} maxLength={20000} className="text-sm leading-relaxed resize-y" />
     </section>
   );
@@ -379,7 +393,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
             onBlur={() => { void vider(); }}
             readOnly={!modifiable}
             rows={12}
-            maxLength={5000}
+            maxLength={texteMax(format)}
             placeholder={t("atelier.textePlaceholder")}
             className="text-sm leading-relaxed resize-y"
           />
@@ -388,7 +402,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
           <p key={r.id} className="text-[12px] italic text-muted-foreground">{t("regles.appliquee", { texte: r.texte })}</p>
         ))}
         {!enRedaction && modifiable && (
-          <TextesEnregistres zone={zoneTexte} valeur={texte} onChange={(v) => taper(v.slice(0, 5000))} projectId={post.projectId} reseau={post.platform} testId="textes-atelier" />
+          <TextesEnregistres zone={zoneTexte} valeur={texte} onChange={(v) => taper(v.slice(0, texteMax(format)))} projectId={post.projectId} reseau={post.platform} testId="textes-atelier" />
         )}
         {limite && !enRedaction && (
           <p className={`text-[11px] text-right ${texte.length > limite ? "text-destructive" : "text-muted-foreground"}`}>
@@ -399,7 +413,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
 
       {peutAvoirScript(format) && <ChampScript postId={post.id} initial={post.script ?? ""} />}
 
-      {modifiable && !enRedaction && (
+      {modifiable && !enRedaction && format !== "article" && (
         <section className="space-y-2">
           <p className="text-sm font-medium">{t("atelier.refaireTitre")}</p>
           <div className="flex flex-wrap gap-1.5">

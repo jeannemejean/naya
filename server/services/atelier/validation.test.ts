@@ -30,6 +30,18 @@ function fabrique(p: any = post(), over: any = {}) {
 }
 
 describe("validerPost", () => {
+  it("un article de plus de 5 000 caractères est validé en entier", async () => {
+    const long = "mot ".repeat(2500);
+    const deps = fabrique(post({ id: 7, platform: "substack", postFormat: "article", body: long }));
+    await validerPost(deps, "u", 7, { body: long });
+    expect(deps.ecrits.some((e: any) => typeof e.body === "string" && e.body.length < long.length)).toBe(false);
+  });
+  it("lireModifications : un article garde un texte long, un post reste limité", () => {
+    const long = "x".repeat(9000);
+    expect((lireModifications({ body: long }, "article")!.body as string).length).toBe(9000);
+    expect((lireModifications({ body: long })!.body as string).length).toBe(5000);
+  });
+
   it("un article validé n'est jamais programmé, une tâche Publier est créée", async () => {
     const deps = fabrique(post({ id: 7, platform: "substack", postFormat: "article", contentType: "article", title: "Le titre" }));
     const r = await validerPost(deps, "u", 7, {});

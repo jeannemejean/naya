@@ -188,7 +188,7 @@ export function registerAtelierRoutes(app: Express): void {
       if (!postModifiable(post.postStatus) || ["valide", "publie"].includes(etatPost(post as any))) {
         return res.status(409).json({ message: "post_valide" });
       }
-      const patch = lireModifications(req.body ?? {});
+      const patch = lireModifications(req.body ?? {}, post.postFormat);
       if (!patch) return res.status(400).json({ message: "invalide" });
       if (Object.keys(patch).length === 0) return res.json({ ok: true });
       // Écrire soi-même un post « à rédiger » en fait un brouillon (Naya ne le réécrira plus seule).
