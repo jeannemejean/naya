@@ -4,6 +4,7 @@ import { Check, Upload } from "lucide-react";
 import type { CarteBoard as Carte, ColonneBoard, PostBoard } from "@shared/atelier-board";
 import { cn } from "@/lib/utils";
 import { teintePastilleProjet } from "./projet-pastille";
+import { PointRaison } from "./PointRaison";
 
 const RESEAUX: Record<string, string> = { instagram: "Instagram", linkedin: "LinkedIn", tiktok: "TikTok", facebook: "Facebook", pinterest: "Pinterest", substack: "Substack", "instagram-dm": "Instagram (DM)" };
 export const nomReseau = (p: string) => RESEAUX[p.toLowerCase()] ?? p;
@@ -22,7 +23,8 @@ export function CarteBoard({ carte, colonne, actif, occupe = false, avecProjet =
   const p = carte.post;
   const format = t(`atelierV2.formats.${p.postFormat ?? "feed_image"}`, { defaultValue: p.postFormat ?? "" });
   return (
-    <div className={cn("rounded-xl border border-border bg-card p-3 text-left transition-shadow", actif && "ring-2 ring-[var(--v2-vert)]", colonne === "publie" && "opacity-60")}>
+    <div className={cn("relative rounded-xl border border-border bg-card p-3 text-left transition-shadow", p.raison && "pr-7", actif && "ring-2 ring-[var(--v2-vert)]", colonne === "publie" && "opacity-60")}>
+      <PointRaison raison={p.raison} />
       <button type="button" onClick={() => onOuvrir(p.id)} aria-label={t("atelierV2.board.ouvrir", { titre: p.titre })}
         className="block w-full rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)]">
         {avecProjet && p.projet && (

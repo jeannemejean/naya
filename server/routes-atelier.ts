@@ -63,6 +63,7 @@ async function vuePost(userId: string, p: any, noms: Map<number, string>, compte
     projet: p.projectId != null ? noms.get(p.projectId) ?? null : null,
     campaignId: p.campaignId ?? null,
     tendanceProjetId: p.tendanceProjetId ?? null,
+    raison: p.raison ?? null,
     etat,
     // Naya publiera seule ce post (programmé) ; sinon, validé, il attend une publication à la main.
     programme: p.autoPost === true && etat === "valide" && p.finirSurTelephone !== true,

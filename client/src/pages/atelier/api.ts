@@ -20,6 +20,8 @@ export interface PostAtelier {
   scheduledFor: string;
   projectId: number | null;
   projet: string | null;
+  /** Cerveau : en quoi le post sert l'objectif (petit point de la carte). */
+  raison?: string | null;
   campaignId: number | null;
   tendanceProjetId: number | null;
   etat: EtatPost;

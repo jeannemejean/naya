@@ -3587,6 +3587,7 @@ const en = {
   },
  },
  atelier: {
+  raison: { voir: "Why this post", titre: "Why" },
   texteAlternatif: "Image alt text",
   texteAlternatifAide: "Describes the image for visually impaired people (applies to every image in the post)",
   collaborateurs: "Collaborators (up to 3 Instagram accounts)",

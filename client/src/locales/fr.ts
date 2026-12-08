@@ -3591,6 +3591,7 @@ const fr = {
   },
  },
  atelier: {
+  raison: { voir: "Pourquoi ce post", titre: "Pourquoi" },
   texteAlternatif: "Texte alternatif des images",
   texteAlternatifAide: "Décrit l'image pour les personnes malvoyantes (vaut pour toutes les images du post)",
   collaborateurs: "Collaborateurs (3 comptes Instagram au plus)",
