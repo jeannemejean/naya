@@ -3,7 +3,7 @@
  * orale), « pas d'avis », valider (repartage LinkedIn programmé à la meilleure heure + tâche des
  * stories à finir sur téléphone). Rien n'est publié sans validation.
  */
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "../../db";
 import { relais, tasks, type Relais } from "@shared/schema";
 import { contenuTelephone } from "@shared/finir-telephone";
@@ -12,7 +12,7 @@ import { lireRelais, promptRelais } from "./ia";
 import { meilleurCreneau } from "./creneau";
 
 export const REPONSE_MAX = 4000;
-const CLOS = new Set(["valide", "sans_avis", "archive"]);
+const CLOS = new Set(["valide", "sans_avis", "archive", "validation"]);
 
 export interface DepsActions {
   lire(userId: string, id: number): Promise<Relais | undefined>;
@@ -24,6 +24,8 @@ export interface DepsActions {
   prefs(userId: string): Promise<{ workDays: string | null; workDayStart: string | null; workDayEnd: string | null }>;
   matrice(userId: string, projectId: number): Promise<Matrice>;
   sourcePubliee(userId: string, r: Relais): Promise<boolean>;
+  /** Réserve le relais pour UNE validation (propose|ecrit → validation) ; faux si déjà pris. */
+  reserver(userId: string, id: number): Promise<boolean>;
 }
 
 export type VueRelais = {
@@ -74,8 +76,25 @@ export async function valider(
   if (CLOS.has(r.statut)) return { erreur: "clos" };
   const texte = (texteLinkedin ?? "").trim();
   if (r.linkedinUrn && (!texte || texte.length > 3000)) return { erreur: "texte" };
-  if (!(await deps.sourcePubliee(userId, r))) return { erreur: "source_absente" };
+  // Une seule validation à la fois (deux écrans, un second clic après une erreur) : jamais deux repartages.
+  if (!(await deps.reserver(userId, r.id))) return { erreur: "clos" };
+  let contentId: number | null = null;
+  try {
+    return await validerReserve(userId, r, texte, maintenant, deps, (id) => { contentId = id; });
+  } catch (e) {
+    // Rien de publié encore : le relais redevient écrit. Le post existe : il est validé, sans retour arrière.
+    await deps.maj(r.id, (contentId == null ? { statut: r.statut } : { statut: "valide", contentId }) as any).catch(() => {});
+    throw e;
+  }
+}
 
+async function validerReserve(
+  userId: string, r: Relais, texte: string, maintenant: Date, deps: DepsActions, surPost: (id: number) => void,
+): Promise<{ publieLe: string | null } | { erreur: "source_absente" }> {
+  if (!(await deps.sourcePubliee(userId, r))) {
+    await deps.maj(r.id, { statut: r.statut } as any);
+    return { erreur: "source_absente" };
+  }
   let publieLe: Date | null = null;
   let contentId: number | null = null;
   if (r.linkedinUrn) {
@@ -87,6 +106,8 @@ export async function valider(
       scheduledFor: publieLe, raison: `Relais de l'Agence : ${r.raison ?? "ton avis sur son post"}`,
     });
     contentId = post.id;
+    surPost(post.id);
+    await deps.maj(r.id, { contentId } as any);
   }
   let tacheStoriesId: number | null = null;
   const stories = (r.textesStories as string[] | null) ?? [];
@@ -139,6 +160,12 @@ export const depsActions: DepsActions = {
   },
   async matrice() {
     return matriceGenerique("linkedin");
+  },
+  async reserver(userId, id) {
+    const l = await db.update(relais).set({ statut: "validation", updatedAt: new Date() })
+      .where(and(eq(relais.id, id), eq(relais.userId, userId), inArray(relais.statut, ["propose", "ecrit"])))
+      .returning({ id: relais.id });
+    return l.length > 0;
   },
   async sourcePubliee(userId, r) {
     const { depsRelais } = await import("./matin");

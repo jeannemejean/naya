@@ -21,3 +21,19 @@ describe("lirePostsPublies", () => {
   });
   it("corps illisible : []", () => expect(lirePostsPublies(null)).toEqual([]));
 });
+
+describe("URN repartageable", () => {
+  it("une URN activity (dans l'adresse publique) n'est pas repartageable", () => {
+    const r = lirePostsPublies({ data: [{ id: 20, text: "t", publicationDate: { dateTime: "2026-12-07T10:00:00" }, providers: [
+      { network: "linkedin", status: "PUBLISHED", id: "998877", publicUrl: "https://www.linkedin.com/feed/update/urn:li:activity:998877/" },
+      { network: "instagram", status: "PUBLISHED", publicUrl: "https://www.instagram.com/p/x/" },
+    ] }] });
+    expect(r[0].linkedinUrn).toBeNull();
+    expect(r[0].instagramUrl).toBe("https://www.instagram.com/p/x/");
+  });
+  it("urn:li:share est gardée", () => {
+    const r = lirePostsPublies({ data: [{ id: 21, text: "t", publicationDate: { dateTime: "2026-12-07T10:00:00" }, providers: [
+      { network: "linkedin", status: "PUBLISHED", id: "urn:li:share:42", publicUrl: "x" } ] }] });
+    expect(r[0].linkedinUrn).toBe("urn:li:share:42");
+  });
+});

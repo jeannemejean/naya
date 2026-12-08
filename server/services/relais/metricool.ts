@@ -9,7 +9,8 @@ export type PostSource = {
   linkedinUrn: string | null; instagramUrl: string | null;
 };
 
-const URN = /urn:li:(?:share|ugcPost|activity):\d+/;
+// Seules ces URN se repartagent (API Posts, reshareContext.parent) ; une URN « activity » non.
+const URN = /urn:li:(?:share|ugcPost):\d+/;
 
 /** PURE. Le corps de /v2/scheduler/posts → les posts publiés sur LinkedIn et/ou Instagram. */
 export function lirePostsPublies(corps: unknown): PostSource[] {

@@ -22,6 +22,7 @@ function deps(o: any = {}) {
     prefs: vi.fn(async () => ({ workDays: "mon,tue,wed,thu,fri", workDayStart: "09:00", workDayEnd: "18:00" })),
     matrice: vi.fn(async () => matriceGenerique("linkedin")),
     sourcePubliee: vi.fn(async () => true),
+    reserver: vi.fn(async (_u: string, _id: number) => { if (!["propose", "ecrit"].includes(r.statut)) return false; r = { ...r, statut: "validation" }; return true; }),
     ...o.surcharges,
   };
 }
@@ -77,5 +78,31 @@ describe("actions du relais", () => {
   it("valider un texte vide → texte", async () => {
     const d = deps({ ligne: { statut: "ecrit" } });
     expect(await valider("u1", 1, "  ", MAINTENANT, d as any)).toEqual({ erreur: "texte" });
+  });
+});
+
+describe("validation à l'abri des doubles publications", () => {
+  it("une tâche stories qui échoue après le post : le relais est validé, un second clic ne recrée rien", async () => {
+    const d = deps({ ligne: { statut: "ecrit", textesStories: ["a"] } });
+    (d.creerTache as any).mockRejectedValueOnce(new Error("base"));
+    await valider("u1", 1, "Mon avis", MAINTENANT, d as any).catch(() => {});
+    expect(await valider("u1", 1, "Mon avis", MAINTENANT, d as any)).toEqual({ erreur: "clos" });
+    expect(d.creerPost).toHaveBeenCalledTimes(1);
+    expect(d.r).toMatchObject({ statut: "valide", contentId: 900 });
+  });
+  it("le post qui échoue avant d'exister : le relais redevient écrit, on peut réessayer", async () => {
+    const d = deps({ ligne: { statut: "ecrit" } });
+    (d.creerPost as any).mockRejectedValueOnce(new Error("base"));
+    await valider("u1", 1, "Mon avis", MAINTENANT, d as any).catch(() => {});
+    expect(d.r.statut).toBe("ecrit");
+    await valider("u1", 1, "Mon avis", MAINTENANT, d as any);
+    expect(d.creerPost).toHaveBeenCalledTimes(2);
+    expect(d.r.statut).toBe("valide");
+  });
+  it("deux validations en même temps : une seule réservée", async () => {
+    const d = deps({ ligne: { statut: "ecrit" } });
+    const [a, b] = await Promise.all([valider("u1", 1, "Mon avis", MAINTENANT, d as any), valider("u1", 1, "Mon avis", MAINTENANT, d as any)]);
+    expect([a, b].filter((x: any) => "erreur" in x)).toHaveLength(1);
+    expect(d.creerPost).toHaveBeenCalledTimes(1);
   });
 });
