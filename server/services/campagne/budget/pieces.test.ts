@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decalerSemaines, canauxDeCampagne, canauxADecliner, candidatesDeLaSemaine, declinaisons, numeroSemainePiece, piecesInstagramDm, semaineDeCampagne, type PiecePlan } from "./pieces";
+import { RAISON_MAX, normaliserPiece, decalerSemaines, canauxDeCampagne, canauxADecliner, candidatesDeLaSemaine, declinaisons, numeroSemainePiece, piecesInstagramDm, semaineDeCampagne, type PiecePlan } from "./pieces";
 
 const piece = (o: Partial<PiecePlan>): PiecePlan => ({
   phase: 1, week: "Week 1", platform: "instagram", format: "Carousel", angle: "Sujet", pillar: "P", goal: "engagement", copyDirections: "Écrire.", ...o,
@@ -98,5 +98,30 @@ describe("realignerPlan — la date de début change, les semaines du plan suive
     ] };
     expect(candidatesDeLaSemaine(c, "2026-12-07", "campagne").map((x) => x.piece.angle)).toEqual(["Original"]);
     expect(piecesInstagramDm(c, 1).map((x) => x.piece.angle)).toEqual(["Premier contact"]);
+  });
+});
+
+describe("normaliserPiece (cerveau, lot 1)", () => {
+  const base = { phase: 1, week: "Week 1", platform: "linkedin", format: "carousel", angle: "A", pillar: "P", goal: "trust", copyDirections: "C" };
+  const rien = { langues: new Set<string>(), formes: [] as string[] };
+  it("garde une langue permise", () => expect(normaliserPiece({ ...base, langue: "en" }, { langues: new Set(["en"]), formes: [] })?.langue).toBe("en"));
+  it("retire une langue non permise (projet sans campagne anglaise)", () => expect(normaliserPiece({ ...base, langue: "en" }, rien)?.langue).toBeUndefined());
+  it("ramène la raison à une ligne de 160 caractères au plus", () => {
+    const r = normaliserPiece({ ...base, raison: "mot ".repeat(100) + "\nfin" }, rien)!.raison!;
+    expect(r.length).toBeLessThanOrEqual(RAISON_MAX); expect(r).not.toContain("\n"); expect(r.endsWith("…")).toBe(true);
+  });
+  it("garde une raison courte telle quelle", () => expect(normaliserPiece({ ...base, raison: "  Vague UK  " }, rien)?.raison).toBe("Vague UK"));
+  it("retire une forme inconnue", () => expect(normaliserPiece({ ...base, forme: "pub" }, { langues: new Set(), formes: ["regard", "coulisses"] })?.forme).toBeUndefined());
+  it("garde une forme connue", () => expect(normaliserPiece({ ...base, forme: "regard" }, { langues: new Set(), formes: ["regard", "coulisses"] })?.forme).toBe("regard"));
+  it("accepte une ancienne pièce sans les nouveaux champs", () => expect(normaliserPiece(base, rien)).toEqual(base));
+  it("refuse une pièce sans angle", () => expect(normaliserPiece({ ...base, angle: "" }, rien)).toBeNull());
+  it("refuse ce qui n'est pas un objet", () => expect(normaliserPiece("x", rien)).toBeNull());
+  it("une déclinaison garde raison, langue et forme", () => {
+    const [d] = declinaisons({ ...base, raison: "R", langue: "en", forme: "regard" }, ["instagram"]);
+    expect(d).toMatchObject({ raison: "R", langue: "en", forme: "regard", platform: "instagram" });
+  });
+  it("une déclinaison d'une ancienne pièce n'ajoute pas ces champs", () => {
+    const [d] = declinaisons(base, ["instagram"]);
+    expect("raison" in d).toBe(false);
   });
 });

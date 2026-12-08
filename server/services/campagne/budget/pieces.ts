@@ -11,7 +11,50 @@ export type PiecePlan = {
   pillar: string; goal: string; copyDirections: string;
   /** Lundi de la semaine où la pièce a été écrite en post. */
   materialisee?: string;
+  /** Cerveau (spec 2026-12-08) : en quoi la pièce sert l'objectif, une phrase. */
+  raison?: string;
+  /** Langue du post entier (sur chaque réseau) ; absente = langue de la marque. */
+  langue?: "fr" | "en";
+  /** Forme de contenu venue de la méthode (ex. « regard », « coulisses »). */
+  forme?: string;
 };
+
+export const RAISON_MAX = 160;
+
+const texte = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+
+/** Une ligne, au plus RAISON_MAX caractères, coupée au dernier espace avec « … ». */
+function raisonCourte(v: unknown): string {
+  const r = texte(v).replace(/\s+/g, " ");
+  if (r.length <= RAISON_MAX) return r;
+  const coupe = r.slice(0, RAISON_MAX - 1);
+  const espace = coupe.lastIndexOf(" ");
+  return (espace > RAISON_MAX / 2 ? coupe.slice(0, espace) : coupe).trimEnd() + "…";
+}
+
+/**
+ * PURE. Une pièce renvoyée par l'IA : null si un champ obligatoire manque. La langue n'est
+ * gardée que si une campagne du projet l'ouvre ; la forme, que si la méthode la connaît.
+ */
+export function normaliserPiece(p: unknown, opts: { langues: Set<string>; formes: string[] }): PiecePlan | null {
+  if (!p || typeof p !== "object") return null;
+  const o = p as Record<string, unknown>;
+  const angle = texte(o.angle), platform = texte(o.platform), format = texte(o.format);
+  if (!angle || !platform || !format) return null;
+  const piece: PiecePlan = {
+    phase: typeof o.phase === "number" ? o.phase : Number(o.phase) || 1,
+    week: texte(o.week) || "Week 1", platform, format, angle,
+    pillar: texte(o.pillar), goal: texte(o.goal), copyDirections: texte(o.copyDirections),
+  };
+  if (typeof o.materialisee === "string") piece.materialisee = o.materialisee;
+  const raison = raisonCourte(o.raison);
+  if (raison) piece.raison = raison;
+  const langue = texte(o.langue).toLowerCase();
+  if ((langue === "fr" || langue === "en") && opts.langues.has(langue)) piece.langue = langue;
+  const forme = texte(o.forme).toLowerCase();
+  if (forme && opts.formes.includes(forme)) piece.forme = forme;
+  return piece;
+}
 
 export interface PieceCandidate extends Demande { campaignId: number; index: number; piece: PiecePlan }
 
@@ -95,6 +138,9 @@ export function declinaisons(source: PiecePlan, canaux: string[], maxParSource =
       phase: source.phase, week: source.week, platform: canal, format: source.format,
       angle: source.angle, pillar: source.pillar, goal: source.goal,
       copyDirections: `Reprendre « ${source.angle} » pour ${canal} : même sujet, même matière, sans nouveau visuel. ${source.copyDirections}`.trim(),
+      ...(source.raison ? { raison: source.raison } : {}),
+      ...(source.langue ? { langue: source.langue } : {}),
+      ...(source.forme ? { forme: source.forme } : {}),
     }));
 }
 
