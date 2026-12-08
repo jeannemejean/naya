@@ -120,6 +120,7 @@ import { checkAndUnlockMilestones } from "./services/milestone-engine";
 import { registerAgentRoutes } from "./routes-agent";
 import { registerFilRoutes } from "./routes-fil";
 import { registerRelaisRoutes } from "./routes-relais";
+import { registerEngagementRoutes } from "./routes-engagement";
 import { filActifPour, planReboursActifPour, reglesContenuActivesPour } from "./services/fil/interrupteur";
 import { avecLiens } from "./services/fil/lien";
 import { oublierCarteDe } from "./services/fil/carte";
@@ -11560,6 +11561,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
   registerAgentRoutes(app);
   registerFilRoutes(app);
   registerRelaisRoutes(app);
+  registerEngagementRoutes(app);
 
   const httpServer = createServer(app);
   return httpServer;
