@@ -440,6 +440,8 @@ export async function placerPostsCampagne(
     declineDe?: number;
     /** Atelier v2 : le post d'un essai (« Tes envies »), hors campagne. */
     essaiId?: number;
+    /** Cerveau (spec 2026-12-08) : raison, langue et forme de la pièce, recopiées sur le post. */
+    raison?: string; langue?: string; forme?: string;
   }>;
   // Id créé de chaque pièce, par index du plan (déclinaisons → sourceId).
   const idParIndex = new Map<number, number>();
@@ -545,6 +547,9 @@ export async function placerPostsCampagne(
         // étaient prêts à partir seuls sur Instagram et LinkedIn (défaut de la colonne).
         autoPost: false,
         ...(piece.declineDe != null && idParIndex.has(piece.declineDe) ? { sourceId: idParIndex.get(piece.declineDe)! } : {}),
+        ...(piece.raison ? { raison: piece.raison } : {}),
+        ...(piece.langue ? { langue: piece.langue } : {}),
+        ...(piece.forme ? { forme: piece.forme } : {}),
       };
       const cree = await requis(deps, 'createContent')(ligne);
       postsCrees.push({ ...ligne, ...(cree || {}) });

@@ -120,6 +120,22 @@ describe("placerPostsCampagne", () => {
     expect(r.idsParIndex).toEqual([101, 102]);
   });
 
+  it("placerPostsCampagne recopie raison, langue et forme sur le post", async () => {
+    const deps = fabrique();
+    const plan = [{ phase: 1, week: "Week 1", platform: "instagram", format: "Carousel", angle: "R", pillar: "", goal: "", copyDirections: "x", raison: "Vague UK", langue: "en", forme: "coulisses" }];
+    await placerPostsCampagne(deps, { userId: "u", campaign: { ...campaign, contentPlan: plan }, debut: d("2026-12-07") });
+    const [[c]] = deps.createContent.mock.calls as any[];
+    expect(c).toMatchObject({ raison: "Vague UK", langue: "en", forme: "coulisses" });
+  });
+
+  it("une pièce sans ces champs donne un post sans ces champs", async () => {
+    const deps = fabrique();
+    const plan = [{ phase: 1, week: "Week 1", platform: "instagram", format: "Carousel", angle: "R", pillar: "", goal: "", copyDirections: "x" }];
+    await placerPostsCampagne(deps, { userId: "u", campaign: { ...campaign, contentPlan: plan }, debut: d("2026-12-07") });
+    const [[c]] = deps.createContent.mock.calls as any[];
+    expect("raison" in c || "langue" in c || "forme" in c).toBe(false);
+  });
+
   it("une pièce d'essai (atelier v2) : post sans campagne, rattaché à l'essai", async () => {
     const deps = fabrique();
     const plan = [{ phase: 1, week: "Week 1", platform: "instagram", format: "Carousel", angle: "Essai", pillar: "", goal: "", copyDirections: "Décrypter", essaiId: 3 }];

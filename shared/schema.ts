@@ -662,6 +662,9 @@ export const content = pgTable("content", {
   // original du Reel. LinkedIn : carrousel publié en document PDF (une image par page).
   texteAlternatif: text("texte_alternatif"),
   collaborateurs: jsonb("collaborateurs"),                  // string[] (noms Instagram, ≤ 3)
+  raison: text("raison"),                                  // cerveau (2026-12-08) : en quoi le post sert l'objectif, une phrase
+  langue: text("langue"),                                  // cerveau : « en » si le post entier est en anglais ; vide = langue de la marque
+  forme: text("forme"),                                    // cerveau : forme de contenu (regard, coulisses…)
   reelDansLeFil: boolean("reel_dans_le_fil"),
   nomAudio: text("nom_audio"),
   linkedinDocument: boolean("linkedin_document"),
@@ -1117,6 +1120,8 @@ export const prospectionCampaigns = pgTable("prospection_campaigns", {
   campaignBrief: text("campaign_brief"),              // proposition en une phrase
   messageAngle: text("message_angle"),                // angle d'approche unique
   messageInstructions: text("message_instructions"),  // consignes de rédaction spécifiques à cette campagne (override/complément du global)
+  marche: text("marche"),                             // cerveau (2026-12-08) : code pays ISO à 2 lettres du marché visé (ex. GB)
+  langue: text("langue"),                             // cerveau : « fr » | « en », langue des posts qui servent cette campagne
   linkedCampaignId: integer("linked_campaign_id"),    // FK → campaigns.id (set après création)
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),

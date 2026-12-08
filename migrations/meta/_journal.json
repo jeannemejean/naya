@@ -477,6 +477,13 @@
       "when": 1796634036866,
       "tag": "0067_daffy_bill_hollister",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1796733681138,
+      "tag": "0068_ancient_deathstrike",
+      "breakpoints": true
     }
   ]
 }
