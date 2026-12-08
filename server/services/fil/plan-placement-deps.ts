@@ -1,5 +1,5 @@
 // Branchement en base du placement glissant du plan à rebours (plan-placement.ts reste testable).
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db } from "../../db";
 import { plansObjectif, projectGoals, projectMilestones, tasks, type PlanObjectif } from "@shared/schema";
 import { creerTache, type Refus } from "../taches/ecrire-tache";
@@ -21,6 +21,10 @@ export interface DepsPlacementPlan {
   creer: (userId: string, donnees: Record<string, unknown>) => Promise<{ ok: true; tache: Task } | Refus>;
   majPlacement: (planId: number, m: { placeJusqua: string; phasePlacee: number; phaseDepuis: string }) => Promise<void>;
   aujourdhui: (maintenant: Date) => string;
+  /** Cerveau, lot 2 : réactive la routine de sourcing d'une campagne (créée en pause). */
+  activerSourcing?: (userId: string, prospectionCampaignId: number, maintenant: Date) => Promise<boolean>;
+  /** Note une clé traitée dans plans_objectif.evenements (ne pas refaire). */
+  noterEvenement?: (planId: number, cle: string) => Promise<void>;
 }
 
 export const depsPlacementPlan: DepsPlacementPlan = {
@@ -62,4 +66,22 @@ export const depsPlacementPlan: DepsPlacementPlan = {
     await db.update(plansObjectif).set(m).where(eq(plansObjectif.id, planId));
   },
   aujourdhui: (maintenant) => aujourdhuiParis(maintenant),
+  // Cerveau : la routine de sourcing d'une campagne créée par la couche (en pause) est réactivée
+  // 7 jours avant sa vague ; une routine déjà active n'est pas touchée. Vrai si réactivée.
+  async activerSourcing(userId, prospectionCampaignId, maintenant) {
+    const { storage } = await import("../../storage");
+    const c = await storage.getProspectionCampaign(prospectionCampaignId);
+    if (!c || c.userId !== userId || c.status !== "active") return false;
+    const { routineSourcingPour } = await import("../routines/ordonnanceur");
+    const ligne = routineSourcingPour(c as any, maintenant, true);
+    const r = await storage.ensureRoutine(ligne as any);
+    if (!r || r.actif) return false;
+    await storage.updateRoutine(r.id, userId, { actif: true, prochainPassage: ligne.prochainPassage } as any);
+    return true;
+  },
+  async noterEvenement(planId, cle) {
+    await db.update(plansObjectif)
+      .set({ evenements: sql`coalesce(${plansObjectif.evenements}, '[]'::jsonb) || ${JSON.stringify([cle])}::jsonb` })
+      .where(eq(plansObjectif.id, planId));
+  },
 };

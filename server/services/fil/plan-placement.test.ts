@@ -62,6 +62,8 @@ function deps(o: { placeJusqua?: string | null; refuser?: (d: any) => boolean; a
     }),
     majPlacement: vi.fn(async (_id: number, m: any) => { Object.assign(ligne, m); }),
     aujourdhui: () => AUJ,
+    activerSourcing: vi.fn(async () => true),
+    noterEvenement: vi.fn(async (_id: number, cle: string) => { ligne.evenements = [...(ligne.evenements ?? []), cle]; }),
   };
   return d;
 }
@@ -296,5 +298,58 @@ describe("étapes de la phase active toujours présentes", () => {
     const avant = d.creees.length;
     await placerFenetre("u", 9, M, d);
     expect(d.creees.slice(avant).map((c) => c.actionData.cle)).toEqual([cle]);
+  });
+});
+
+describe("placerFenetre — couche du cerveau", () => {
+  const MAINTENANT = new Date("2026-12-07T08:00:00Z");
+  const couche = { proposeeLe: AUJ, campagnes: [
+    { cle: "uk", origine: "nouvelle", prospectionCampaignId: 42, nom: "UK", cible: null, offre: null, angle: null, marche: "GB", langue: "en", raison: "Saison anglaise.", vagues: [{ date: "2026-12-17", nombre: 15 }] },
+  ] };
+  const avecCouche = () => { const d = deps(); d.ligne.couche = couche; return d; };
+  const deCouche = (d: any) => d.creees.filter((c: any) => String(c.actionData.cle).startsWith("couche|"));
+
+  it("une couche avec une vague dans 10 jours : valider et lancer posées, avec leurs clés", async () => {
+    const d = avecCouche();
+    await placerFenetre("u", 9, MAINTENANT, d);
+    expect(deCouche(d).map((c: any) => [c.actionData.cle, c.scheduledDate])).toEqual([
+      ["couche|uk|2026-12-17|valider", "2026-12-15"], ["couche|uk|2026-12-17|lancer", "2026-12-17"],
+    ]);
+    const lancer = deCouche(d)[1];
+    expect(lancer).toMatchObject({ critique: true, source: "plan_rebours", pourquoi: expect.stringContaining("Saison anglaise.") });
+    expect(lancer.actionData).toMatchObject({ echeanceDure: "2026-12-17", cerveau: { genre: "lancer", prospectionCampaignId: 42 } });
+  });
+  it("un second placement ne recrée rien", async () => {
+    const d = avecCouche();
+    await placerFenetre("u", 9, MAINTENANT, d);
+    const n = d.creees.length;
+    await placerFenetre("u", 9, MAINTENANT, d);
+    expect(d.creees.length).toBe(n);
+  });
+  it("activer_routine à J-7 réactive la routine une seule fois", async () => {
+    const d = avecCouche();
+    const DIX = new Date("2026-12-10T08:00:00Z");
+    d.aujourdhui = () => "2026-12-10";
+    await placerFenetre("u", 9, DIX, d);
+    await placerFenetre("u", 9, DIX, d);
+    expect(d.activerSourcing).toHaveBeenCalledTimes(1);
+    expect(d.activerSourcing).toHaveBeenCalledWith("u", 42, DIX);
+    expect(d.ligne.evenements).toContain("couche|uk|2026-12-17|activer");
+  });
+  it("avant J-7 : la routine n'est pas activée", async () => {
+    const d = avecCouche();
+    await placerFenetre("u", 9, MAINTENANT, d);
+    expect(d.activerSourcing).not.toHaveBeenCalled();
+  });
+  it("une couche nulle ne change rien au placement actuel", async () => {
+    const a = deps(); await placerFenetre("u", 9, MAINTENANT, a);
+    expect(deCouche(a)).toEqual([]);
+    expect(a.activerSourcing).not.toHaveBeenCalled();
+  });
+  it("une vague passée n'est plus posée", async () => {
+    const d = avecCouche();
+    d.aujourdhui = () => "2026-12-18";
+    await placerFenetre("u", 9, new Date("2026-12-18T08:00:00Z"), d);
+    expect(deCouche(d)).toEqual([]);
   });
 });

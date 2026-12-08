@@ -3,6 +3,7 @@
 // la fenêtre avance ; `placeJusqua` et la clé de chaque occurrence empêchent tout doublon.
 // Les leviers pilotés par un outil existant (`module`) ne créent aucune tâche.
 import { friseDuPlan, type PlanPrepare } from "../methodes/preparer";
+import { tachesDeLaCouche, type Couche } from "../cerveau/couche";
 import type { Frise, LevierFrise, PhaseFrise } from "../methodes/frise";
 import type { PlanObjectif } from "@shared/schema";
 import { ENERGIE_DE_NATURE, type Nature } from "@shared/profil-journee";
@@ -24,6 +25,8 @@ export type TachePrevue = {
   deplacable: boolean;
   /** Nature du nœud (lot d) : écrite en type d'énergie, lue par le rangement du matin. */
   nature?: Nature;
+  /** Cerveau, lot 2 : champs ajoutés à actionData (genre de tâche de vague, campagne de prospection). */
+  actionPlus?: Record<string, unknown>;
 };
 
 /**
@@ -214,7 +217,7 @@ export async function placerFenetre(
         projectId, goalId: ligne.goalId, milestoneId: t.milestoneId, scheduledDate: date,
         estimatedDuration: DUREE_TACHE, source: "plan_rebours", critique: t.critique, pourquoi: t.pourquoi,
         ...(t.nature ? { taskEnergyType: ENERGIE_DE_NATURE[t.nature] } : {}),
-        actionData: { planId, noeud: t.noeud, cle: t.cle, ...(t.echeanceDure ? { echeanceDure: t.echeanceDure } : {}) },
+        actionData: { planId, noeud: t.noeud, cle: t.cle, ...(t.echeanceDure ? { echeanceDure: t.echeanceDure } : {}), ...(t.actionPlus ?? {}) },
       });
       if (r.ok) { creees++; ids.set(t.cle, r.tache.id); nouvelles.add(t.cle); return null; }
       if (estJourNonTravaille(r) && !t.deplacable) return null; // rythme quotidien : ce jour-là n'en a pas
@@ -230,6 +233,35 @@ export async function placerFenetre(
     .map((t) => ({ id: t.id, noeud: t.noeud, titre: t.titre, completedAt: t.completedAt! }));
   for (const t of declenchementsAFaire(frise, faites, aujourdhui)) {
     if (!ids.has(t.cle)) await poser({ ...t, milestoneId: milestoneActif }, jourPlus(t.date, FENETRE_JOURS - 1));
+  }
+  // Cerveau, lot 2 : la couche prospection validée (tâches de vague, recherche des pistes) et
+  // l'activation de la recherche de prospects à J-7 (une seule fois : clé notée dans `evenements`).
+  const couche = (ligne as any).couche as Couche | null | undefined;
+  if (couche?.campagnes?.length) {
+    const vus = new Set<string>(((ligne.evenements as string[] | null) ?? []));
+    for (const t of tachesDeLaCouche(couche, { aujourdhui, joursTravailles: () => true, jusqua: a })) {
+      const c = couche.campagnes.find((x) => x.cle === t.campagneCle);
+      const jourVague = t.cle.split("|")[2];
+      if (t.genre === "activer_routine") {
+        if (t.date > aujourdhui || vus.has(t.cle) || jourVague < aujourdhui || c?.prospectionCampaignId == null) continue;
+        await deps.activerSourcing?.(userId, c.prospectionCampaignId, maintenant).catch((e: any) => console.error("[cerveau] activation du sourcing :", e?.message ?? e));
+        await deps.noterEvenement?.(planId, t.cle);
+        vus.add(t.cle);
+        continue;
+      }
+      if (ids.has(t.cle)) continue;
+      let date = t.date;
+      if (date < aujourdhui) {
+        if (t.genre !== "recherche") continue; // une vague passée n'a plus de tâche
+        date = aujourdhui;
+      }
+      await poser({
+        titre: t.titre, date, milestoneId: milestoneActif, critique: t.critique,
+        echeanceDure: t.genre === "lancer" ? t.date : null, noeud: `couche:${t.campagneCle}`, cle: t.cle,
+        pourquoi: t.pourquoi, deplacable: true, nature: t.nature,
+        actionPlus: { cerveau: { genre: t.genre, prospectionCampaignId: c?.prospectionCampaignId ?? null } },
+      }, t.genre === "recherche" ? a : t.genre === "valider" ? jourPlus(jourVague, -1) : jourVague);
+    }
   }
   // Fenêtre déjà placée : seules les étapes de la phase active sont revues (une étape retirée par
   // l'annulation d'une avance revient quand la phase redevient active).
