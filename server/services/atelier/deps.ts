@@ -93,7 +93,11 @@ export const depsRedaction: DepsRedaction = {
   ia: async (userId, projectId, prompt, opts) => callClaudeWithContext({
     userId, projectId, userMessage: prompt, model: CLAUDE_MODELS.smart, max_tokens: 1500,
     destinataire: "audience", // le texte d'un post de la marque, pas Naya qui parle à l'utilisatrice
-    additionalSystemContext: await tendancesPourLeContenu(userId, projectId, opts?.plateformes ?? []),
+    additionalSystemContext: [
+      await tendancesPourLeContenu(userId, projectId, opts?.plateformes ?? []),
+      // Cerveau : un post qui sert une campagne en anglais est écrit en anglais, malgré la langue de travail.
+      opts?.langue === "en" ? "## Exception de langue\nCe texte est un post publié en anglais : écris-le entièrement en anglais. Cette exception l'emporte sur la langue de travail." : "",
+    ].filter(Boolean).join("\n\n"),
   }),
   async lierTendance(id, userId, tendanceProjetId) {
     const t = await stockageProfils.tendanceProjet(userId, tendanceProjetId);

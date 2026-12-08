@@ -220,3 +220,32 @@ describe("Naya t'écoute : règles appliquées", () => {
     expect(consigneRedaction(post() as any, "idée", null, null)).not.toContain("[[REGLES");
   });
 });
+
+describe("cerveau : raison et langue dans la consigne de rédaction", () => {
+  it("le prompt de rédaction donne la raison", () => {
+    expect(consigneRedaction(post({ raison: "Vague UK" }), "idée", null, null)).toContain("Pourquoi ce post : Vague UK");
+  });
+  it("un post en anglais est écrit en anglais", () => {
+    const c = consigneRedaction(post({ langue: "en" }), "idée", null, null);
+    expect(c).toContain("entièrement en anglais");
+    expect(c).not.toContain("langue de l'idée prévue");
+  });
+  it("un post sans langue garde la règle actuelle", () => {
+    const c = consigneRedaction(post(), "idée", null, null);
+    expect(c).toContain("langue de l'idée prévue");
+    expect(c).not.toContain("Pourquoi ce post");
+  });
+});
+
+describe("cerveau : un post en anglais passe outre la langue du compte", () => {
+  it("l'appel IA reçoit langue en pour un post en anglais", async () => {
+    const deps = fabrique(post({ id: 1, langue: "en" }));
+    await redigerPost(deps as any, "u", 1);
+    expect((deps.ia as any).mock.calls[0][3]).toMatchObject({ langue: "en" });
+  });
+  it("un post sans langue n'en transmet aucune", async () => {
+    const deps = fabrique(post({ id: 1 }));
+    await redigerPost(deps as any, "u", 1);
+    expect((deps.ia as any).mock.calls[0][3]?.langue).toBeUndefined();
+  });
+});

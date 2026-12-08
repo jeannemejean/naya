@@ -15,6 +15,8 @@ export interface PostARediger {
   title?: string | null; body?: string | null; consigne?: string | null;
   platform?: string | null; postFormat?: string | null; contentType?: string | null;
   pillar?: string | null; goal?: string | null;
+  /** Cerveau (spec 2026-12-08) : en quoi le post sert l'objectif ; « en » = post entier en anglais. */
+  raison?: string | null; langue?: string | null;
   contentStatus?: string | null; autoPost?: boolean | null; postStatus?: string | null; publishedAt?: unknown;
 }
 
@@ -38,7 +40,8 @@ export interface DepsRedaction {
   liberer(id: number, userId: string): Promise<void>;
   /** null : la dépense est permise. */
   garde(userId: string): Promise<unknown | null>;
-  ia(userId: string, projectId: number | null, prompt: string, opts?: { plateformes: string[] }): Promise<string>;
+  /** `langue: "en"` : le post entier est en anglais, malgré la langue de travail du compte. */
+  ia(userId: string, projectId: number | null, prompt: string, opts?: { plateformes: string[]; langue?: "en" }): Promise<string>;
   /** Relie le post à la tendance dont il s'inspire (tendances_projet → profil_tendances). */
   lierTendance(id: number, userId: string, tendanceProjetId: number): Promise<void>;
 }
@@ -71,6 +74,7 @@ export function consigneRedaction(post: PostARediger, idee: string, actuel: stri
     `L'idée prévue dans le plan : ${idee || "—"}`,
     post.pillar ? `Pilier : ${post.pillar}` : "",
     post.goal ? `Objectif : ${post.goal}` : "",
+    post.raison ? `Pourquoi ce post : ${post.raison}` : "",
   ].filter(Boolean);
   const annexe = ANNEXES[(post.postFormat || "").toLowerCase()];
   if (actuel) {
@@ -92,7 +96,7 @@ export function consigneRedaction(post: PostARediger, idee: string, actuel: stri
     "- Dans la voix de la marque (contexte ci-dessus), à la manière de quelqu'un qui écrit lui-même, jamais corporate.",
     "- Une accroche forte en première ligne ; des paragraphes courts ; adapté aux usages du réseau.",
     "- N'invente aucun chiffre, aucun client, aucun témoignage, aucune citation : s'il en faut un, écris [à compléter].",
-    "- Écris dans la langue de l'idée prévue.",
+    post.langue === "en" ? "- Écris entièrement en anglais (le post sert une campagne en anglais)." : "- Écris dans la langue de l'idée prévue.",
     "- Si tu t'inspires d'un format de la liste « Ce qui marche en ce moment dans le secteur », termine par une ligne seule : TENDANCE: 12 (le numéro seul, sans crochets). Sinon, n'ajoute rien.",
     "- Réponds uniquement avec le texte demandé, prêt à publier : pas de titre, pas de commentaire, pas de guillemets.",
   );
@@ -116,7 +120,7 @@ async function ecrire(
   { liberer, siCorps, separer, reglesIds = [] }: { liberer: boolean; siCorps?: string; separer: boolean; reglesIds?: number[] },
 ): Promise<ResultatRedaction> {
   try {
-    const sortieIa = extraireTendance(nettoyerTexte(await deps.ia(userId, post.projectId ?? null, prompt, { plateformes: post.platform ? [post.platform] : [] })));
+    const sortieIa = extraireTendance(nettoyerTexte(await deps.ia(userId, post.projectId ?? null, prompt, { plateformes: post.platform ? [post.platform] : [], ...(post.langue === "en" ? { langue: "en" as const } : {}) })));
     // Le marqueur des règles appliquées est toujours retiré ; il n'est gardé que sous règles.
     const regles = extraireReglesAppliquees(sortieIa.texte, reglesIds);
     const sortie = { ...sortieIa, texte: regles.texte };

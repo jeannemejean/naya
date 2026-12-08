@@ -13,6 +13,8 @@ import { TITRE_SAVOIR } from "./memory/savoir-campagne";
 import { imposerLangueDuCompte, langueDuCompte } from "./garde-langue";
 import { consignesGenerateur, exemplesTitres } from "./consignes-generateur";
 import { languageDirective, type Language } from "@shared/language";
+import { normaliserPiece, type PiecePlan } from "./campagne/budget/pieces";
+import { languesPermises, sectionProspection, sectionThemeLie, type CampagneProspectionContenu } from "./cerveau/prospection-contenu";
 
 function stripMarkdownJSON(raw: string | null | undefined): string {
   if (!raw) return '{}';
@@ -1420,6 +1422,7 @@ export async function generateCampaignContent(
 ): Promise<GeneratedCampaign["contentPlan"]> {
   const regles = await sectionReglesPour(request.userId, request.projectId ?? null);
   const rythme = await rythmeDuPlan(request);
+  const cerveau = await cerveauDuPlan(request);
   const phasesSummary = (strategy.phases || [])
     .map((p) => `- Phase ${p.number} "${p.name}" (${p.duration}): ${p.objective}`).join('\n');
   const channelsSummary = (strategy.channels || [])
@@ -1438,7 +1441,7 @@ CHANNELS (respect each channel's declared frequency and formats):
 ${channelsSummary}
 ${request.articulation ? `\n${formaterArticulation(request.articulation)}\n` : ''}${regles ? `\n${regles}\n` : ''}${request.preferences?.length ? `\n${formaterPreferences(request.preferences)}\n` : ''}${request.savoir ? `\n${TITRE_SAVOIR}:\n${request.savoir}\n` : ''}${sectionConsigne(request.consigne)}
 
-${rythme ? `\n${rythme}\n` : ''}
+${rythme ? `\n${rythme}\n` : ''}${cerveau.section ? `\n${cerveau.section}\n` : ''}
 CONTENT RULES:
 ${rythme ? '- Follow the PUBLISHING RHYTHM above exactly: one entry per original piece, every week.' : '- For EACH phase, generate 2-3 representative pieces PER active channel (aim for 10-16 pieces total across the campaign — a representative plan, not every single week).'}
 - Each piece must have a DISTINCT angle. No two pieces on the same platform share the same angle.
@@ -1448,7 +1451,7 @@ ${rythme ? '- Follow the PUBLISHING RHYTHM above exactly: one entry per original
 Return ONLY this JSON object:
 {
   "contentPlan": [
-    { "phase": 1, "week": "Week 1", "platform": "linkedin", "format": "carousel", "angle": "Specific hook/angle", "pillar": "Content pillar name", "goal": "visibility|trust|conversion|engagement", "copyDirections": "One sentence on what the copy should say and feel like" }
+    { "phase": 1, "week": "Week 1", "platform": "linkedin", "format": "carousel", "angle": "Specific hook/angle", "pillar": "Content pillar name", "goal": "visibility|trust|conversion|engagement", "copyDirections": "One sentence on what the copy should say and feel like", "raison": "One sentence: how this piece serves the goal"${cerveau.campagnes.some((c) => c.langue === "en") ? ', "langue": "en (only if allowed, else omit)"' : ''}${cerveau.formes.length ? `, "forme": "${cerveau.formes.join("|")}"` : ''} }
   ]
 }`;
 
@@ -1461,11 +1464,33 @@ Return ONLY this JSON object:
     projectId: request.projectId ?? null,
   });
   assertNotTruncated(stopReason, "plan de contenu");
+  return lirePlanContenu(text, { langues: languesPermises(cerveau.campagnes), formes: cerveau.formes }) as GeneratedCampaign["contentPlan"];
+}
+
+/** PURE. La réponse de l'IA en pièces normalisées (cerveau : langue, forme et raison filtrées). */
+export function lirePlanContenu(texte: string, opts: { langues: Set<string>; formes: string[] }): PiecePlan[] {
+  let parsed: any;
   try {
-    const parsed = JSON.parse(stripMarkdownJSON(text));
-    return (Array.isArray(parsed) ? parsed : parsed.contentPlan || []) as GeneratedCampaign["contentPlan"];
+    parsed = JSON.parse(stripMarkdownJSON(texte));
   } catch (e) {
     throw new Error("Failed to parse campaign content JSON: " + (e as Error).message);
+  }
+  const brut: unknown[] = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.contentPlan) ? parsed.contentPlan : [];
+  return brut.map((p) => normaliserPiece(p, opts)).filter((p): p is PiecePlan => p != null);
+}
+
+/** Cerveau, lot 1 : prospection du projet, thème des marques liées, formes du plan validé. Sans base : rien. */
+async function cerveauDuPlan(request: CampaignGenerationRequest): Promise<{ campagnes: CampagneProspectionContenu[]; formes: string[]; section: string | null }> {
+  try {
+    const d = await import("./cerveau/prospection-contenu-deps");
+    const projet = request.projectId ?? null;
+    const [campagnes, liees, formes] = await Promise.all([
+      d.campagnesProspectionDuProjet(request.userId, projet), d.campagnesProspectionLiees(request.userId, projet), d.formesDuProjet(request.userId, projet),
+    ]);
+    const section = [sectionProspection(campagnes, formes, new Date().toISOString().slice(0, 10)), sectionThemeLie(liees)].filter(Boolean).join("\n\n") || null;
+    return { campagnes, formes, section };
+  } catch {
+    return { campagnes: [], formes: [], section: null }; // sans base (tests) : le plan reste celui d'aujourd'hui
   }
 }
 
