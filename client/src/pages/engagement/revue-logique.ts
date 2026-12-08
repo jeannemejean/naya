@@ -1,0 +1,32 @@
+// Chantier C : logique pure de la revue de la semaine (testable sans JSX).
+export type MessageRevue = { canal: "linkedin" | "email"; stepId: number | null; texte: string; aRevoir: boolean };
+export type LigneRevue = {
+  id: number; nom: string | null; titre: string | null; profilUrl: string | null;
+  reseau: string; compte: string; reaction: string; postExtrait: string | null; postForme: string | null;
+  raison: string | null; campagneId: number | null; leadId: number; messages: MessageRevue[]; dejaValide: boolean;
+};
+type T = (k: string, o?: Record<string, unknown>) => string;
+
+/** Personne n'est cochée au départ : c'est l'utilisatrice qui choisit. Une personne déjà validée ailleurs l'est. */
+export function etatInitial(lignes: LigneRevue[]): Set<number> {
+  return new Set(lignes.filter((l) => l.dejaValide).map((l) => l.id));
+}
+
+export function basculer(coches: Set<number>, id: number): Set<number> {
+  const s = new Set(coches);
+  if (s.has(id)) s.delete(id); else s.add(id);
+  return s;
+}
+
+export function libelleOrigine(l: Pick<LigneRevue, "reaction" | "compte">, t: T): string {
+  return t(`engagement.origine.${l.reaction}.${l.compte}`);
+}
+
+export function libelleBouton(n: number, t: T): string {
+  return n === 0 ? t("engagement.ecarterTout") : t("engagement.valider", { n });
+}
+
+/** Les personnes que ce clic fera partir : les coches, hors celles déjà validées ailleurs. */
+export function nouvellesCoches(coches: Set<number>, lignes: LigneRevue[]): number {
+  return lignes.filter((l) => coches.has(l.id) && !l.dejaValide).length;
+}
