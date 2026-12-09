@@ -241,7 +241,7 @@ export async function placerFenetre(
     const vus = new Set<string>(((ligne.evenements as string[] | null) ?? []));
     const ouvre = deps.joursTravailles ? await deps.joursTravailles(userId).catch(() => () => true) : () => true;
     for (const t of tachesDeLaCouche(couche, { aujourdhui, joursTravailles: ouvre, jusqua: a })) {
-      const c = couche.campagnes.find((x) => x.cle === t.campagneCle);
+      const c = (couche.campagnes as any[]).find((x) => x?.cle === t.campagneCle);
       const jourVague = t.cle.split("|")[2];
       if (t.genre === "activer_routine") {
         // Une seule activation par campagne : si Jeanne remet la recherche en pause, les vagues

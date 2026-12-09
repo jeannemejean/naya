@@ -80,3 +80,16 @@ describe("tachesDeLaCouche", () => {
   it("les clés sont stables d'un appel à l'autre", () => expect(tachesDeLaCouche(couche, ctxT).map((x) => x.cle)).toEqual(t.map((x) => x.cle)));
   it("clés lisibles", () => expect(t.find((x) => x.genre === "lancer")!.cle).toBe("couche|uk|2026-12-21|lancer"));
 });
+
+describe("tachesDeLaCouche : couche mal formée", () => {
+  it("une campagne sans vagues ou une vague sans date est ignorée, sans lever", async () => {
+    const { tachesDeLaCouche } = await import("./couche");
+    const couche: any = { proposeeLe: "2026-12-01", campagnes: [
+      { cle: "a", nom: "A", origine: "existante", raison: "r" },
+      { cle: "b", nom: "B", origine: "nouvelle", raison: "r", vagues: [{ nombre: 10 }, { date: "2026-12-20", nombre: 10 }] },
+      null,
+    ] };
+    const t = tachesDeLaCouche(couche, { aujourdhui: "2026-12-09", joursTravailles: () => true, jusqua: "2027-01-31" });
+    expect(t.map((x) => x.cle)).toEqual(["couche|b|2026-12-20|activer", "couche|b|2026-12-20|valider", "couche|b|2026-12-20|lancer"]);
+  });
+});

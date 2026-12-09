@@ -112,13 +112,16 @@ function jourTravaillePrecedent(iso: string, ouvre: (iso: string) => boolean): s
  */
 export function tachesDeLaCouche(couche: Couche, ctx: { aujourdhui: string; joursTravailles: (iso: string) => boolean; jusqua: string }): TacheCouche[] {
   const out: TacheCouche[] = [];
-  for (const c of couche.campagnes) {
+  // Une couche mal formée (campagne sans vagues, vague sans date) ne doit jamais bloquer le placement.
+  for (const c of Array.isArray(couche?.campagnes) ? couche.campagnes : []) {
+    if (!c || typeof c.cle !== "string") continue;
     if (c.origine === "piste") {
       const date = jourTravailleSuivant(plusJours(ctx.aujourdhui, 1), ctx.joursTravailles) ?? plusJours(ctx.aujourdhui, 1);
       out.push({ cle: `couche|${c.cle}|recherche`, genre: "recherche", date, titre: `Recherche : ${c.nom}`, pourquoi: `Piste de Naya : ${c.raison}`, nature: "reflexion", critique: false, campagneCle: c.cle });
       continue;
     }
-    for (const v of c.vagues) {
+    for (const v of Array.isArray(c.vagues) ? c.vagues : []) {
+      if (!v || typeof v.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v.date)) continue;
       const base = `couche|${c.cle}|${v.date}`;
       out.push(
         { cle: `${base}|activer`, genre: "activer_routine", date: jourTravaillePrecedent(plusJours(v.date, -PREPARATION_JOURS), ctx.joursTravailles), titre: `Préparer la vague « ${c.nom} »`, pourquoi: c.raison, nature: "prospection", critique: false, campagneCle: c.cle },
