@@ -75,3 +75,14 @@ describe("REGLES_AGENT — contenu et campagnes", () => {
     for (const o of ["supprimer_posts", "repenser_campagne", "retenir_rythme"]) expect(REGLES_AGENT).toContain(o);
   });
 });
+
+describe("blocSession — demande arrivée par le connecteur", () => {
+  it("dit que c'est sa demande à elle, à traiter comme dans l'app", () => {
+    const b = blocSession({ ...session, viaConnecteur: true });
+    expect(b).toContain("connecteur Naya qu'elle a branché elle-même");
+    expect(b).toMatch(/exactement comme un message écrit dans l'app/);
+  });
+  it("rien sans le connecteur", () => {
+    expect(blocSession(session)).not.toContain("Canal :");
+  });
+});

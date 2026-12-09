@@ -11,11 +11,14 @@ import { constatsApi, useCeQuiMarche, type Constat } from "@/lib/atelier-v2";
 
 const pct = (x: number, langue: string) => `${(Math.round(x * 1000) / 10).toLocaleString(langue)} %`;
 
-function LigneConstat({ c, projetId, onPropose }: { c: Constat; projetId: number; onPropose: (p: PropositionVue) => void }) {
+function LigneConstat({ c, projetId }: { c: Constat; projetId: number }) {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const [occupe, setOccupe] = useState(false);
   const [erreur, setErreur] = useState(false);
+  // « Oui » : la règle à retenir s'affiche à la place du constat (avant, elle partait en haut de la
+  // section et la ligne restait, comme si rien ne s'était passé). Une fois répondu, le constat est rangé.
+  const [proposition, setProposition] = useState<PropositionVue | null>(null);
   const titre = c.groupe.dimension === "format"
     ? t(`atelierV2.ceQuiMarche.groupes.format.${c.groupe.valeur}`, { defaultValue: c.groupe.valeur })
     : t(`atelierV2.ceQuiMarche.groupes.${c.groupe.dimension}`, { valeur: c.groupe.valeur });
@@ -27,6 +30,16 @@ function LigneConstat({ c, projetId, onPropose }: { c: Constat; projetId: number
     try { await f(); } catch { setErreur(true); } finally { setOccupe(false); }
   };
   const Icone = c.sens === "suivre" ? ThumbsUp : ThumbsDown;
+  if (proposition) {
+    return (
+      <li className="border-t border-border/60 py-3 first:border-t-0">
+        <CarteRetenir proposition={proposition} onFini={() => {
+          constatsApi.masquer(projetId, c.cle).catch(() => {})
+            .finally(() => qc.invalidateQueries({ queryKey: ["/api/atelier-v2/ce-qui-marche"] }));
+        }} />
+      </li>
+    );
+  }
   return (
     <li className="border-t border-border/60 py-3 first:border-t-0">
       <p className="flex gap-2 text-[14px] font-semibold text-foreground">
@@ -38,7 +51,7 @@ function LigneConstat({ c, projetId, onPropose }: { c: Constat; projetId: number
       </p>
       <p className="mt-1 pl-6 text-[12px] text-muted-foreground">{t("atelierV2.ceQuiMarche.retenir")}</p>
       <div className="flex items-center gap-1 pl-4 text-[12px]">
-        <button type="button" disabled={occupe} onClick={() => agir(async () => onPropose(await constatsApi.retenir(projetId, c.cle)))}
+        <button type="button" disabled={occupe} onClick={() => agir(async () => setProposition(await constatsApi.retenir(projetId, c.cle)))}
           className="min-h-[44px] rounded-full px-3 font-semibold text-[var(--v2-vert)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)]">
           {t("atelierV2.ceQuiMarche.oui")}
         </button>
@@ -55,7 +68,6 @@ function LigneConstat({ c, projetId, onPropose }: { c: Constat; projetId: number
 export function CeQuiMarche({ projet }: { projet: number | "tout" }) {
   const { t } = useTranslation();
   const { data, isLoading, isError } = useCeQuiMarche(projet);
-  const [proposition, setProposition] = useState<PropositionVue | null>(null);
   const [comprendre, setComprendre] = useState(false);
   const blocs = data?.blocs ?? [];
   return (
@@ -63,7 +75,6 @@ export function CeQuiMarche({ projet }: { projet: number | "tout" }) {
       <h2 id="titre-ce-qui-marche" className="flex items-baseline justify-between font-intertitre text-[21px]">
         {t("atelierV2.ceQuiMarche.titre")}<span className="font-sans text-[12px] text-muted-foreground">{t("atelierV2.ceQuiMarche.periode")}</span>
       </h2>
-      {proposition && <div className="mt-3"><CarteRetenir proposition={proposition} onFini={() => setProposition(null)} /></div>}
       {isLoading ? <Skeleton className="mt-3 h-20 w-full" />
         : isError ? <p className="mt-3 text-[13px] text-muted-foreground">{t("atelierV2.ceQuiMarche.erreur")}</p>
         : blocs.length === 0 ? <p className="mt-3 text-[13px] text-muted-foreground">{t("atelierV2.ceQuiMarche.rien")}</p>
@@ -71,7 +82,7 @@ export function CeQuiMarche({ projet }: { projet: number | "tout" }) {
           <div key={b.projectId} className="mt-3">
             {(projet === "tout" && blocs.length > 1) && <h3 className="text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">{b.nom}</h3>}
             {b.etat.statut === "ok" ? (
-              <ul>{b.etat.constats.map((c) => <LigneConstat key={c.cle} c={c} projetId={b.projectId} onPropose={setProposition} />)}</ul>
+              <ul>{b.etat.constats.map((c) => <LigneConstat key={c.cle} c={c} projetId={b.projectId} />)}</ul>
             ) : (
               <p className="text-[13px] text-muted-foreground">
                 {b.etat.statut === "pas_assez" ? t("atelierV2.ceQuiMarche.pasAssez", { count: b.etat.mesures })
