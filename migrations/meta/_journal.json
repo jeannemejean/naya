@@ -512,6 +512,13 @@
       "when": 1796770325459,
       "tag": "0072_cheerful_bulldozer",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1796805045411,
+      "tag": "0073_overjoyed_lionheart",
+      "breakpoints": true
     }
   ]
 }

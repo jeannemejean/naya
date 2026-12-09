@@ -105,3 +105,13 @@ describe("atelierV2ActifPour", () => {
     expect(atelierV2ActifPour("v", { FIL_CONDUCTEUR_USERS: "v", ATELIER_V2_USERS: "u" } as NodeJS.ProcessEnv)).toBe(false);
   });
 });
+
+describe("lectureCampagnesActivePour", () => {
+  it("demande le budget de production ET CAMPAGNES_LECTURE_USERS", async () => {
+    const { lectureCampagnesActivePour } = await import("./interrupteur");
+    const base = { FIL_CONDUCTEUR_USERS: "u", CAMPAGNES_BUDGET_USERS: "u" };
+    expect(lectureCampagnesActivePour("u", { ...base, CAMPAGNES_LECTURE_USERS: " u " } as NodeJS.ProcessEnv)).toBe(true);
+    expect(lectureCampagnesActivePour("u", base as NodeJS.ProcessEnv)).toBe(false);
+    expect(lectureCampagnesActivePour("u", { FIL_CONDUCTEUR_USERS: "u", CAMPAGNES_LECTURE_USERS: "u" } as NodeJS.ProcessEnv)).toBe(false);
+  });
+});

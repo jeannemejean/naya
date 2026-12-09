@@ -1697,6 +1697,8 @@ export const campaigns = pgTable("campaigns", {
   reviewContentQuality: integer("review_content_quality"),
   reviewAudienceResponse: integer("review_audience_response"),
   reviewTaskExecution: integer("review_task_execution"),
+  /** Lot 2 (spec 2026-12-09) : une lecture de la réception par semaine écrite, la plus récente en dernier. */
+  lectures: jsonb("lectures"), // LectureCampagne[] (shared/lecture-campagne.ts)
   reviewedAt: timestamp("reviewed_at"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),

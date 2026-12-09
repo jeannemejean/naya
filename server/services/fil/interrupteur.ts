@@ -29,6 +29,12 @@ export function budgetProductionActifPour(userId: string, env: NodeJS.ProcessEnv
   return filActifPour(userId, env) && ids.includes(userId);
 }
 
+/** Lot 2 des campagnes (spec 2026-12-09) : la semaine suivante s'écrit après lecture de la réception. */
+export function lectureCampagnesActivePour(userId: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  const ids = (env.CAMPAGNES_LECTURE_USERS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  return budgetProductionActifPour(userId, env) && ids.includes(userId);
+}
+
 /**
  * Tâches « Répondre à » tirées des mails : coupées par défaut (Jeanne, 19 nov. 2026 : « pour
  * l'instant on s'en fout des mails »). Rallumées pour une utilisatrice du fil listée dans
