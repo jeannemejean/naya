@@ -6939,7 +6939,8 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
 
       // La corbeille a ses propres routes : jamais un `supprimeLe` posé par un PATCH.
       // Ni la validation client (lot 8) : elle a ses routes, et le portail du client.
-      const { supprimeLe: _corbeille, validationStatut: _vs, validationDemandeeAt: _vd, ...updates } = req.body ?? {};
+      // Le repartage d'un relais (chantier B) est posé par Naya seule : jamais par un PATCH.
+      const { supprimeLe: _corbeille, validationStatut: _vs, validationDemandeeAt: _vd, reshareParent: _rp, ...updates } = req.body ?? {};
       // Un post publié, ou en train de partir, ne se déplace plus (glisser-déposer du calendrier) :
       // changer sa date ne le dépublierait pas, et l'écran mentirait.
       const verrouille = !!existing.publishedAt || ['posted', 'posting', 'processing', 'uploading'].includes((existing as any).postStatus ?? '');
