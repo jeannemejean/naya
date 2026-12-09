@@ -102,3 +102,28 @@ describe("connecteur — jetons", () => {
     expect(await verifierAcces(f.deps, "", plus(4000), () => true)).toBeNull();
   });
 });
+
+describe("connecteur — relecture", () => {
+  it("deux renouvellements simultanés : le second échoue sans tout couper", async () => {
+    const { f, c, code } = await avecCode();
+    const r1 = await echangerCode(f.deps, { code, code_verifier: V, client_id: c.client_id, redirect_uri: "https://claude.ai/cb" }, plus(1000)) as any;
+    const r2 = await renouveler(f.deps, { refresh_token: r1.refresh_token, client_id: c.client_id }, plus(3600_000)) as any;
+    expect(await renouveler(f.deps, { refresh_token: r1.refresh_token, client_id: c.client_id }, plus(3600_000 + 5000))).toEqual({ erreur: "invalid_grant" });
+    expect(await verifierAcces(f.deps, r2.access_token, plus(3600_000 + 6000), () => true)).toBe("u1");
+  });
+
+  it("hors interrupteur : ni code échangé, ni renouvellement", async () => {
+    const { f, c, code } = await avecCode();
+    expect(await echangerCode(f.deps, { code, code_verifier: V, client_id: c.client_id, redirect_uri: "https://claude.ai/cb" }, plus(1000), () => false)).toEqual({ erreur: "invalid_grant" });
+    const b = await avecCode();
+    const r = await echangerCode(b.f.deps, { code: b.code, code_verifier: V, client_id: b.c.client_id, redirect_uri: "https://claude.ai/cb" }, plus(1000)) as any;
+    expect(await renouveler(b.f.deps, { refresh_token: r.refresh_token, client_id: b.c.client_id }, plus(2000), () => false)).toEqual({ erreur: "invalid_grant" });
+  });
+
+  it("révoquer un jeton de renouvellement coupe aussi l'accès", async () => {
+    const { f, c, code } = await avecCode();
+    const r = await echangerCode(f.deps, { code, code_verifier: V, client_id: c.client_id, redirect_uri: "https://claude.ai/cb" }, plus(1000)) as any;
+    await revoquer(f.deps, r.refresh_token, plus(2000));
+    expect(await verifierAcces(f.deps, r.access_token, plus(3000), () => true)).toBeNull();
+  });
+});

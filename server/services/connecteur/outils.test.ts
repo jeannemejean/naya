@@ -89,6 +89,7 @@ describe("connecteur — outils", () => {
       { reelId: 3, script: "S", source: "claude" },
       { nouveauReel: { jour: "15/12", titre: "x" }, script: "S", source: "claude" },
       { nouveauReel: { jour: "2026-12-15", titre: " " }, script: "S", source: "claude" },
+      { nouveauReel: { jour: "2026-02-31", titre: "x" }, script: "S", source: "claude" },
     ];
     for (const a of cas) expect((await rangerReel(f.deps, "u1", a as any, T0)).ok).toBe(false);
     expect(f.ecrits).toHaveLength(0);

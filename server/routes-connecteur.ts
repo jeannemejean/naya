@@ -7,7 +7,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isAuthenticated } from "./auth";
 import {
-  analyserAutorisation, DUREE_ACCORD_MS, metadataRessource, metadataServeur, signerDemande, verifierDemande, type DemandeAutorisation,
+  analyserAutorisation, DUREE_ACCORD_MS, redirectionEnregistree, metadataRessource, metadataServeur, signerDemande, verifierDemande, type DemandeAutorisation,
 } from "./services/connecteur/oauth";
 import { delivrerCode, echangerCode, enregistrerClient, renouveler, revoquer, verifierAcces, type DepsJetons } from "./services/connecteur/jetons";
 import { contexte, listerReels, proposerRegles, rangerReel, SOURCES, type DepsOutils } from "./services/connecteur/outils";
@@ -44,9 +44,11 @@ const FENETRE_MS = 10 * 60_000;
 const coups = new Map<string, number[]>();
 export function limiteAtteinte(cle: string, max: number, maintenant = Date.now()): boolean {
   const l = (coups.get(cle) ?? []).filter((t) => maintenant - t < FENETRE_MS);
+  if (l.length > max) return true;
   l.push(maintenant);
   coups.set(cle, l);
-  if (coups.size > 5000) coups.clear();
+  // Ménage des fenêtres closes seulement : un afflux d'adresses ne remet personne à zéro.
+  if (coups.size > 5000) for (const [k, v] of coups) if (v.every((t) => maintenant - t >= FENETRE_MS)) coups.delete(k);
   return l.length > max;
 }
 
@@ -70,44 +72,45 @@ function redirigerAvec(res: Response, uri: string, params: Record<string, string
 
 function identifiantsClient(req: Request): { client_id?: unknown; client_secret?: unknown } {
   const h = req.headers.authorization;
-  if (h?.startsWith("Basic ")) {
-    const [id, ...reste] = Buffer.from(h.slice(6), "base64").toString("utf8").split(":");
-    return { client_id: decodeURIComponent(id), client_secret: decodeURIComponent(reste.join(":")) };
+  if (h && /^basic /i.test(h)) {
+    const [id, ...reste] = Buffer.from(h.slice(6).trim(), "base64").toString("utf8").split(":");
+    const dec = (x: string) => { try { return decodeURIComponent(x.replace(/\+/g, " ")); } catch { return null; } };
+    return { client_id: dec(id ?? ""), client_secret: dec(reste.join(":")) };
   }
   return { client_id: req.body?.client_id, client_secret: req.body?.client_secret };
 }
 
 function serveurMcp(d: DepsConnecteur, userId: string): McpServer {
   const s = new McpServer({ name: "naya", version: "1.0.0" }, {
-    instructions: "Naya est l'outil de planification de Jeanne. Lis naya_contexte avant d'écrire un script de Reel avec elle. Quand elle valide la version finale, range-la avec naya_ranger_reel (demande-lui d'abord sur quel Reel). Propose ses corrections récurrentes en règles avec naya_proposer_regles.",
+    instructions: "Naya est l'outil de planification de l'utilisatrice. Lis naya_contexte avant d'écrire un script de Reel avec elle. Quand elle valide la version finale, range-la avec naya_ranger_reel (demande-lui d'abord sur quel Reel). Propose ses corrections récurrentes en règles avec naya_proposer_regles.",
   });
   const texte = (t: string, erreur = false) => ({ content: [{ type: "text" as const, text: t }], ...(erreur ? { isError: true } : {}) });
   s.registerTool("naya_contexte", {
     title: "Contexte de Naya pour un Reel",
-    description: "Lit dans Naya les règles d'écriture de Jeanne, ses corrections récentes, les Reels à tourner sans script et ses derniers scripts validés. Avec reelId : la carte complète de ce Reel.",
+    description: "Lit dans Naya les règles d'écriture de l'utilisatrice, ses corrections récentes, les Reels à tourner sans script et ses derniers scripts validés. Avec reelId : la carte complète de ce Reel.",
     inputSchema: { reelId: z.number().int().positive().optional() },
     annotations: { readOnlyHint: true, openWorldHint: false },
   }, async (a) => texte(await contexte(d.outils, userId, a, d.maintenant())));
   s.registerTool("naya_reels", {
     title: "Reels dans Naya",
-    description: "Liste les Reels du projet perso de Jeanne, de 30 jours avant à 30 jours après aujourd'hui : id, jour, titre, script rangé ou non.",
+    description: "Liste les Reels de son projet perso, de 30 jours avant à 30 jours après aujourd'hui : id, jour, titre, script rangé ou non.",
     inputSchema: {},
     annotations: { readOnlyHint: true, openWorldHint: false },
   }, async () => texte(await listerReels(d.outils, userId, d.maintenant())));
   s.registerTool("naya_ranger_reel", {
     title: "Ranger un script validé dans Naya",
-    description: "Range dans Naya la version finale d'un script de Reel que Jeanne a validée, avec le déroulé de la discussion. Donne reelId (voir naya_reels) ou nouveauReel { jour AAAA-MM-JJ, titre } pour créer la carte. N'appelle qu'après l'accord explicite de Jeanne sur la version finale.",
+    description: "Range dans Naya la version finale d'un script de Reel qu'elle a validée, avec le déroulé de la discussion. Donne reelId (voir naya_reels) ou nouveauReel { jour AAAA-MM-JJ, titre } pour créer la carte. N'appelle qu'après son accord explicite sur la version finale.",
     inputSchema: {
       reelId: z.number().int().positive().optional(),
       nouveauReel: z.object({ jour: z.string().max(10), titre: z.string().max(200) }).optional(),
       script: z.string().max(20000).describe("La version finale validée, telle qu'elle sera dite."),
       source: z.enum(SOURCES as [string, ...string[]]).describe("Où se tient cette discussion."),
       genre: z.enum(["reel", "news"]).optional(),
-      demande: z.string().max(4000).optional().describe("La demande de départ de Jeanne."),
-      corrections: z.array(z.string().max(500)).max(30).optional().describe("Ce que Jeanne a corrigé en cours de route, une phrase par correction."),
+      demande: z.string().max(4000).optional().describe("Sa demande de départ."),
+      corrections: z.array(z.string().max(500)).max(30).optional().describe("Ce qu'elle a corrigé en cours de route, une phrase par correction."),
       refus: z.array(z.string().max(500)).max(30).optional().describe("Ce qu'elle a refusé."),
       resume: z.string().max(2000).optional().describe("Le déroulé en quelques phrases."),
-      remplacer: z.boolean().optional().describe("true seulement si Jeanne a accepté de remplacer un script déjà rangé."),
+      remplacer: z.boolean().optional().describe("true seulement si elle a accepté de remplacer un script déjà rangé."),
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   }, async (a) => {
@@ -116,7 +119,7 @@ function serveurMcp(d: DepsConnecteur, userId: string): McpServer {
   });
   s.registerTool("naya_proposer_regles", {
     title: "Proposer des règles d'écriture à Naya",
-    description: "Propose au plus 5 règles d'écriture tirées de ce que Jeanne corrige souvent. Elles attendent son accord dans Naya avant de s'appliquer.",
+    description: "Propose au plus 5 règles d'écriture tirées de ce qu'elle corrige souvent. Elles attendent son accord dans Naya avant de s'appliquer.",
     inputSchema: {
       regles: z.array(z.object({
         texte: z.string().max(200).describe("La règle, en une phrase courte."),
@@ -158,13 +161,14 @@ export function registerConnecteurRoutes(app: Express, depsInjectees?: DepsConne
     const a = analyserAutorisation(q);
     const client = typeof q.client_id === "string" ? await d.jetons.lireClient(q.client_id) : null;
     if (!client) return { page: "Cette application n'est pas enregistrée auprès de Naya." };
-    if (typeof q.redirect_uri !== "string" || !client.redirectUris.includes(q.redirect_uri)) return { page: "L'adresse de retour de cette application n'est pas reconnue." };
+    if (typeof q.redirect_uri !== "string" || !redirectionEnregistree(client.redirectUris, q.redirect_uri)) return { page: "L'adresse de retour de cette application n'est pas reconnue." };
     if ("erreur" in a) return { page: "La demande de connexion est incomplète (PKCE S256 exigé)." };
     return a;
   }
 
   app.get("/oauth/authorize", async (req: any, res) => {
     try {
+      if (limiteAtteinte(`aut:${ip(req)}`, 60)) return page(res, 429, "Trop de demandes", "<p>Réessaie dans quelques minutes.</p>");
       const d = await deps();
       const dem = await demandeValide(d, req.query);
       if ("page" in dem) return page(res, 400, "Connexion impossible", `<p>${echapper(dem.page)}</p>`);
@@ -180,7 +184,8 @@ export function registerConnecteurRoutes(app: Express, depsInjectees?: DepsConne
       const cache = (n: string, v: string | null) => (v == null ? "" : `<input type="hidden" name="${n}" value="${echapper(v)}">`);
       const hote = new URL(dem.redirectUri).host;
       page(res, 200, "Autoriser l'accès à ton Naya ?", `
-<p><strong>${echapper(client.nom ?? "Une application")}</strong> (retour vers ${echapper(hote)}) demande à accéder à ton Naya.</p>
+<p>Une application qui se présente comme <strong>${echapper(client.nom ?? "inconnue")}</strong> demande à accéder à ton Naya.</p>
+<p>Elle sera renvoyée vers <strong>${echapper(hote)}</strong>. Si ce n'est pas claude.ai, chatgpt.com ou ton ordinateur (localhost), refuse.</p>
 <p>Elle pourra lire tes règles d'écriture et tes Reels, ranger les scripts que tu valides et te proposer des règles. Rien d'autre.</p>
 <p><small>Tu pourras la déconnecter à tout moment dans Réglages.</small></p>
 <form method="post" action="/oauth/authorize">
@@ -222,8 +227,8 @@ ${cache("client_id", dem.clientId)}${cache("redirect_uri", dem.redirectUri)}${ca
       const d = await deps();
       const ident = identifiantsClient(req);
       const g = req.body?.grant_type;
-      const r = g === "authorization_code" ? await echangerCode(d.jetons, { ...req.body, ...ident }, d.maintenant())
-        : g === "refresh_token" ? await renouveler(d.jetons, { ...req.body, ...ident }, d.maintenant())
+      const r = g === "authorization_code" ? await echangerCode(d.jetons, { ...req.body, ...ident }, d.maintenant(), d.actif)
+        : g === "refresh_token" ? await renouveler(d.jetons, { ...req.body, ...ident }, d.maintenant(), d.actif)
         : { erreur: "unsupported_grant_type" as const };
       if ("erreur" in r) return res.status(r.erreur === "invalid_client" ? 401 : 400).json({ error: r.erreur });
       res.json(r);
@@ -235,6 +240,7 @@ ${cache("client_id", dem.clientId)}${cache("redirect_uri", dem.redirectUri)}${ca
 
   app.post("/oauth/revoke", async (req, res) => {
     try {
+      if (limiteAtteinte(`rev:${ip(req)}`, 60)) return res.status(429).json({ error: "too_many_requests" });
       const d = await deps();
       await revoquer(d.jetons, req.body?.token, d.maintenant());
       res.status(200).end();
@@ -250,7 +256,7 @@ ${cache("client_id", dem.clientId)}${cache("redirect_uri", dem.redirectUri)}${ca
       const h = req.headers.authorization;
       const userId = h?.startsWith("Bearer ") ? await verifierAcces(d.jetons, h.slice(7).trim(), d.maintenant(), d.actif) : null;
       if (!userId) {
-        res.setHeader("WWW-Authenticate", `Bearer resource_metadata="${d.base()}/.well-known/oauth-protected-resource/mcp"`);
+        res.setHeader("WWW-Authenticate", `Bearer error="invalid_token", resource_metadata="${d.base()}/.well-known/oauth-protected-resource/mcp"`);
         return res.status(401).json({ error: "invalid_token" });
       }
       const serveur = serveurMcp(d, userId);

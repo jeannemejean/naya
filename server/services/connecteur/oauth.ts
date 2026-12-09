@@ -13,7 +13,7 @@ export function verifierPkce(verificateur: string, defi: string): boolean {
   return egal(calcule, defi);
 }
 
-function egal(a: string, b: string): boolean {
+export function egal(a: string, b: string): boolean {
   const x = Buffer.from(a), y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);
 }
@@ -27,6 +27,20 @@ export function redirectionPermise(uri: string): boolean {
   if (u.hash) return false;
   if (u.protocol === "https:") return true;
   return u.protocol === "http:" && LOCAUX.has(u.hostname);
+}
+
+/** RFC 8252 §7.3 : vers la machine elle-même (http local), le port peut changer d'une connexion à l'autre. */
+export function redirectionEnregistree(enregistrees: string[], demandee: string): boolean {
+  if (enregistrees.includes(demandee)) return true;
+  let d: URL;
+  try { d = new URL(demandee); } catch { return false; }
+  if (d.protocol !== "http:" || !LOCAUX.has(d.hostname) || d.hash) return false;
+  return enregistrees.some((e) => {
+    try {
+      const u = new URL(e);
+      return u.protocol === "http:" && u.hostname === d.hostname && u.pathname === d.pathname && u.search === d.search;
+    } catch { return false; }
+  });
 }
 
 export const MAX_REDIRECTIONS = 10;
@@ -82,11 +96,12 @@ export function metadataServeur(base: string) {
     code_challenge_methods_supported: ["S256"],
     token_endpoint_auth_methods_supported: ["none", "client_secret_post", "client_secret_basic"],
     scopes_supported: ["naya"],
+    authorization_response_iss_parameter_supported: true,
   };
 }
 
 export function metadataRessource(base: string) {
-  return { resource: `${base}/mcp`, authorization_servers: [base], bearer_methods_supported: ["header"] };
+  return { resource: `${base}/mcp`, authorization_servers: [base], bearer_methods_supported: ["header"], scopes_supported: ["naya"] };
 }
 
 export const DUREE_CODE_MS = 5 * 60_000;

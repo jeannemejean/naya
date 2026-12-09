@@ -2,7 +2,7 @@
 // un code ou un jeton de renouvellement rejoué coupe tout ce que ce client a reçu de l'utilisatrice.
 import { randomUUID } from "node:crypto";
 import {
-  analyserEnregistrement, DUREE_ACCES_MS, DUREE_CODE_MS, DUREE_RENOUVELLEMENT_MS, hacher, nouveauSecret, verifierPkce,
+  analyserEnregistrement, DUREE_ACCES_MS, egal, DUREE_CODE_MS, DUREE_RENOUVELLEMENT_MS, hacher, nouveauSecret, verifierPkce,
   type DemandeAutorisation,
 } from "./oauth";
 
@@ -23,6 +23,10 @@ export interface DepsJetons {
   revoquerJeton(id: number, quand: Date): Promise<void>;
   revoquerPaire(userId: string, clientId: string, quand: Date): Promise<void>;
 }
+
+/** Deux appels qui renouvellent en même temps (ou une réponse perdue puis rejouée) : pas une fuite. */
+export const GRACE_RENOUVELLEMENT_MS = 60_000;
+const tous = () => true;
 
 type Erreur = { erreur: "invalid_grant" | "invalid_client" | "invalid_request" };
 
@@ -58,7 +62,7 @@ async function clientAuthentifie(deps: DepsJetons, clientId: unknown, secret: un
   if (typeof clientId !== "string" || !clientId) return null;
   const c = await deps.lireClient(clientId);
   if (!c) return null;
-  if (c.secretHache && (typeof secret !== "string" || hacher(secret) !== c.secretHache)) return null;
+  if (c.secretHache && (typeof secret !== "string" || !egal(hacher(secret), c.secretHache))) return null;
   return c;
 }
 
@@ -74,6 +78,7 @@ export async function echangerCode(
   deps: DepsJetons,
   p: { code?: unknown; code_verifier?: unknown; client_id?: unknown; redirect_uri?: unknown; client_secret?: unknown },
   maintenant: Date,
+  actif: (userId: string) => boolean = tous,
 ) {
   const client = await clientAuthentifie(deps, p.client_id, p.client_secret);
   if (!client) return { erreur: "invalid_client" } as Erreur;
@@ -87,6 +92,7 @@ export async function echangerCode(
   }
   if (j.expireA.getTime() <= maintenant.getTime()) return { erreur: "invalid_grant" } as Erreur;
   if (p.redirect_uri !== j.redirectUri || !verifierPkce(p.code_verifier, j.codeChallenge ?? "")) return { erreur: "invalid_grant" } as Erreur;
+  if (!actif(j.userId)) return { erreur: "invalid_grant" } as Erreur;
   if (!(await deps.consommer(j.id, maintenant))) {
     await deps.revoquerPaire(j.userId, j.clientId, maintenant);
     return { erreur: "invalid_grant" } as Erreur;
@@ -96,21 +102,21 @@ export async function echangerCode(
 
 export async function renouveler(
   deps: DepsJetons, p: { refresh_token?: unknown; client_id?: unknown; client_secret?: unknown }, maintenant: Date,
+  actif: (userId: string) => boolean = tous,
 ) {
   const client = await clientAuthentifie(deps, p.client_id, p.client_secret);
   if (!client) return { erreur: "invalid_client" } as Erreur;
   if (typeof p.refresh_token !== "string") return { erreur: "invalid_grant" } as Erreur;
   const j = await deps.lireJeton(hacher(p.refresh_token));
   if (!j || j.type !== "renouvellement" || j.clientId !== client.clientId) return { erreur: "invalid_grant" } as Erreur;
+  if (j.utiliseLe && !j.revoqueLe && maintenant.getTime() - j.utiliseLe.getTime() < GRACE_RENOUVELLEMENT_MS) return { erreur: "invalid_grant" } as Erreur;
   if (j.utiliseLe || j.revoqueLe) {
     await deps.revoquerPaire(j.userId, j.clientId, maintenant);
     return { erreur: "invalid_grant" } as Erreur;
   }
-  if (j.expireA.getTime() <= maintenant.getTime()) return { erreur: "invalid_grant" } as Erreur;
-  if (!(await deps.consommer(j.id, maintenant))) {
-    await deps.revoquerPaire(j.userId, j.clientId, maintenant);
-    return { erreur: "invalid_grant" } as Erreur;
-  }
+  if (j.expireA.getTime() <= maintenant.getTime() || !actif(j.userId)) return { erreur: "invalid_grant" } as Erreur;
+  // Perdu à la course : l'autre appel vient de le consommer ; on ne coupe rien.
+  if (!(await deps.consommer(j.id, maintenant))) return { erreur: "invalid_grant" } as Erreur;
   return paireDeJetons(deps, j.userId, client.clientId, maintenant);
 }
 
@@ -126,5 +132,8 @@ export async function verifierAcces(deps: DepsJetons, jeton: string, maintenant:
 export async function revoquer(deps: DepsJetons, jeton: unknown, maintenant: Date): Promise<void> {
   if (typeof jeton !== "string" || !jeton) return;
   const j = await deps.lireJeton(hacher(jeton));
-  if (j && j.type !== "code") await deps.revoquerJeton(j.id, maintenant);
+  if (!j || j.type === "code") return;
+  // Révoquer le renouvellement coupe aussi l'accès en cours (RFC 7009).
+  if (j.type === "renouvellement") await deps.revoquerPaire(j.userId, j.clientId, maintenant);
+  else await deps.revoquerJeton(j.id, maintenant);
 }

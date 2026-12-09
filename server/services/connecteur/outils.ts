@@ -55,15 +55,15 @@ export async function contexte(deps: DepsOutils, userId: string, a: { reelId?: n
     deps.echangesRecents(userId, 10),
     deps.reels(userId, projet.id, new Date(maintenant.getTime() - FENETRE_JOURS * JOUR), new Date(maintenant.getTime() + FENETRE_JOURS * JOUR)),
   ]);
-  const aujourdhui = maintenant.toISOString().slice(0, 10);
+  const aujourdhui = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(maintenant);
   const aTourner = reels.filter((r) => !r.script && !r.publie && (r.jour ?? aujourdhui) >= aujourdhui);
   const scripts = reels.filter((r) => r.script).sort((x, y) => (y.jour ?? "").localeCompare(x.jour ?? "")).slice(0, 3);
   const corrections = Array.from(new Set(echanges.flatMap((e) => e.corrections))).slice(0, 20);
   const refus = Array.from(new Set(echanges.flatMap((e) => e.refus))).slice(0, 20);
   return [
     `# Contexte Naya — ${projet.nom}`,
-    "Sers-t'en pour écrire le script avec Jeanne. Quand elle a validé la version finale, range-la avec naya_ranger_reel.",
-    `## Règles d'écriture retenues par Jeanne\n${regles.length ? regles.map((r) => `- ${r.sens === "eviter" ? "à éviter" : "à suivre"} : ${r.texte}`).join("\n") : "(aucune)"}`,
+    "Sers-t'en pour écrire le script avec elle. Quand elle a validé la version finale, range-la avec naya_ranger_reel.",
+    `## Ses règles d'écriture retenues\n${regles.length ? regles.map((r) => `- ${r.sens === "eviter" ? "à éviter" : "à suivre"} : ${r.texte}`).join("\n") : "(aucune)"}`,
     `## Ce qu'elle a corrigé récemment\n${corrections.length ? corrections.map((c) => `- ${c}`).join("\n") : "(rien de rangé)"}`,
     `## Ce qu'elle a refusé récemment\n${refus.length ? refus.map((c) => `- ${c}`).join("\n") : "(rien de rangé)"}`,
     `## Reels à tourner sans script\n${aTourner.length ? aTourner.map((r) => `- #${r.id} · ${r.jour ?? "non daté"} · ${r.titre}${r.consigne ? ` — ${r.consigne.slice(0, 300)}` : ""}`).join("\n") : "(aucun)"}`,
@@ -101,14 +101,14 @@ export async function rangerReel(deps: DepsOutils, userId: string, a: ArgsRanger
     if (!r) return non(`Reel #${a.reelId} introuvable : rien n'a été rangé.`);
     if (!peutAvoirScript(r.postFormat ?? "reel")) return non(`#${a.reelId} n'est pas une vidéo : rien n'a été rangé.`);
     if (r.script && r.script.trim() !== script && a.remplacer !== true) {
-      return non(`Le Reel #${r.id} a déjà un script différent. Demande à Jeanne si elle veut le remplacer, puis rappelle avec remplacer: true.`);
+      return non(`Le Reel #${r.id} a déjà un script différent. Demande-lui si elle veut le remplacer, puis rappelle avec remplacer: true.`);
     }
     await deps.ecrireScript(userId, r.id, script);
     contentId = r.id;
   } else {
     const jour = a.nouveauReel!.jour;
     const titre = coupe(a.nouveauReel!.titre, 200);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(jour ?? "") || Number.isNaN(new Date(`${jour}T12:00:00Z`).getTime())) return non("Le jour doit être au format AAAA-MM-JJ : rien n'a été rangé.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(jour ?? "") || new Date(`${jour}T12:00:00Z`).toISOString().slice(0, 10) !== jour) return non("Le jour doit être au format AAAA-MM-JJ : rien n'a été rangé.");
     if (!titre) return non("Le titre du nouveau Reel est vide : rien n'a été rangé.");
     contentId = (await deps.creerReel(userId, projet.id, { titre, jour, script })).id;
   }
@@ -135,7 +135,7 @@ export async function proposerRegles(
     if ("ok" in res) { ok++; lignes.push(`- proposée : ${texte}`); } else lignes.push(`- non proposée (${res.erreur}) : ${texte}`);
   }
   return [
-    `${ok} règle${ok > 1 ? "s" : ""} proposée${ok > 1 ? "s" : ""}. Elles attendent l'accord de Jeanne dans Naya (atelier, « Ce que Naya a retenu ») : rien n'est appliqué avant son oui.`,
+    `${ok} règle${ok > 1 ? "s" : ""} proposée${ok > 1 ? "s" : ""}. Elles attendent son accord dans Naya (atelier, « Ce que Naya a retenu ») : rien n'est appliqué avant son oui.`,
     ...lignes,
   ].join("\n");
 }

@@ -83,6 +83,20 @@ describe("connecteur — OAuth pur", () => {
       resource: "https://www.hellonaya.app/mcp",
       authorization_servers: ["https://www.hellonaya.app"],
       bearer_methods_supported: ["header"],
+      scopes_supported: ["naya"],
     });
+  });
+});
+
+describe("connecteur — adresses de retour locales", () => {
+  it("en local, le port peut changer (RFC 8252) ; ailleurs, l'adresse doit être exacte", async () => {
+    const { redirectionEnregistree } = await import("./oauth");
+    expect(redirectionEnregistree(["http://localhost:3000/callback"], "http://localhost:51234/callback")).toBe(true);
+    expect(redirectionEnregistree(["http://127.0.0.1/callback"], "http://127.0.0.1:9/callback")).toBe(true);
+    expect(redirectionEnregistree(["http://localhost:3000/callback"], "http://localhost:3000/autre")).toBe(false);
+    expect(redirectionEnregistree(["http://localhost:3000/callback"], "http://127.0.0.1:3000/callback")).toBe(false);
+    expect(redirectionEnregistree(["https://claude.ai/cb"], "https://claude.ai:8443/cb")).toBe(false);
+    expect(redirectionEnregistree(["https://claude.ai/cb"], "https://claude.ai/cb")).toBe(true);
+    expect(redirectionEnregistree(["https://claude.ai/cb"], "pas une adresse")).toBe(false);
   });
 });

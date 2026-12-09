@@ -151,4 +151,13 @@ describe("connecteur — routes", () => {
       }
     });
   });
+
+  it("un en-tête Basic malformé répond invalid_client (401), pas une erreur serveur", async () => {
+    const { a } = monter("u1");
+    await avecServeur(a, async (url) => {
+      const r = await fetch(`${url}/oauth/token`, { method: "POST", headers: { authorization: "basic " + Buffer.from("%E0%A4%A:x").toString("base64") },
+        body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: "x" }) });
+      expect(r.status).toBe(401);
+    });
+  });
 });
