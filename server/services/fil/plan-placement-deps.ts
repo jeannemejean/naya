@@ -27,6 +27,8 @@ export interface DepsPlacementPlan {
   noterEvenement?: (planId: number, cle: string) => Promise<void>;
   /** Jours travaillés de l'utilisatrice (couche : la validation d'une vague du lundi recule au vendredi). */
   joursTravailles?: (userId: string) => Promise<(iso: string) => boolean>;
+  /** Archive une tâche devenue sans objet (couche remplacée) ; réversible depuis l'archive. */
+  archiverTache?: (userId: string, taskId: number) => Promise<void>;
 }
 
 export const depsPlacementPlan: DepsPlacementPlan = {
@@ -47,6 +49,10 @@ export const depsPlacementPlan: DepsPlacementPlan = {
   async projetDe(_userId, goalId) {
     const [g] = await db.select({ projectId: projectGoals.projectId }).from(projectGoals).where(eq(projectGoals.id, goalId));
     return g?.projectId ?? null;
+  },
+  async archiverTache(userId, taskId) {
+    await db.update(tasks).set({ archivedAt: new Date() } as any)
+      .where(and(eq(tasks.id, taskId), eq(tasks.userId, userId), eq(tasks.completed, false)));
   },
   async tachesPlacees(userId, planId) {
     const l = await db.select({ id: tasks.id, title: tasks.title, completed: tasks.completed, completedAt: tasks.completedAt, actionData: tasks.actionData, archivedAt: tasks.archivedAt })

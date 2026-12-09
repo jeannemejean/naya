@@ -237,6 +237,17 @@ export async function placerFenetre(
   // Cerveau, lot 2 : la couche prospection validée (tâches de vague, recherche des pistes) et
   // l'activation de la recherche de prospects à J-7 (une seule fois : clé notée dans `evenements`).
   const couche = (ligne as any).couche as Couche | null | undefined;
+  // Couche remplacée : les tâches non faites dont la clé n'existe plus dans la couche actuelle sont archivées.
+  if (deps.archiverTache) {
+    const actuelles = new Set(couche?.campagnes?.length
+      ? tachesDeLaCouche(couche, { aujourdhui, joursTravailles: () => true, jusqua: "9999-12-31" }).map((t) => t.cle)
+      : []);
+    for (const [cle, t] of placees) {
+      if (!cle.startsWith("couche|") || t.completed || actuelles.has(cle)) continue;
+      await deps.archiverTache(userId, t.id).catch((e: any) => console.error("[cerveau] archivage d'une tâche de couche :", e?.message ?? e));
+      ids.delete(cle);
+    }
+  }
   if (couche?.campagnes?.length) {
     const vus = new Set<string>(((ligne.evenements as string[] | null) ?? []));
     const ouvre = deps.joursTravailles ? await deps.joursTravailles(userId).catch(() => () => true) : () => true;

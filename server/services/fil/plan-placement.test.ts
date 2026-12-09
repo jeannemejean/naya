@@ -341,6 +341,18 @@ describe("placerFenetre — couche du cerveau", () => {
     await placerFenetre("u", 9, MAINTENANT, d);
     expect(d.activerSourcing).not.toHaveBeenCalled();
   });
+  it("une couche remplacée : les tâches non faites de l'ancienne sont archivées, les faites restent", async () => {
+    const d = avecCouche();
+    d.archiverTache = vi.fn(async () => {});
+    await placerFenetre("u", 9, MAINTENANT, d);
+    const valider = deCouche(d)[0];
+    valider.completed = true; valider.completedAt = "2026-12-15";
+    d.ligne.couche = { proposeeLe: AUJ, campagnes: [{ ...couche.campagnes[0], cle: "fr", nom: "FR" }] };
+    await placerFenetre("u", 9, MAINTENANT, d);
+    const ids = (d.archiverTache as any).mock.calls.map((c: any[]) => c[1]);
+    const idDe = (cle: string) => d.creees.findIndex((c: any) => c.actionData.cle === cle) + 1;
+    expect(ids).toEqual([idDe("couche|uk|2026-12-17|lancer")]);
+  });
   it("une couche nulle ne change rien au placement actuel", async () => {
     const a = deps(); await placerFenetre("u", 9, MAINTENANT, a);
     expect(deCouche(a)).toEqual([]);
