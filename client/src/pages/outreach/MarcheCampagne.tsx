@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { useCampaign, useUpdateCampaign } from './useOutreach';
+import { lireMarche } from './marche-logique';
 
 export function MarcheCampagne({ campaignId }: { campaignId: number }) {
   const { t } = useTranslation();
@@ -29,12 +30,19 @@ export function MarcheCampagne({ campaignId }: { campaignId: number }) {
           <Label htmlFor={`marche-${campaignId}`} className="text-xs">{t('cerveauMarche.marche')}</Label>
           <Input id={`marche-${campaignId}`} value={marche} maxLength={2} className="h-8 text-sm uppercase"
             onChange={(e) => setMarche(e.target.value)}
-            onBlur={() => { if (marche.trim().toUpperCase() !== ((campagne as any)?.marche ?? '')) enregistrer({ marche: marche.trim() || null }); }} />
+            onBlur={() => {
+              const lu = lireMarche(marche);
+              const actuel = (campagne as any)?.marche ?? '';
+              // Code invalide : on le dit et on remet l'ancien, au lieu d'un « enregistré » trompeur.
+              if (!lu.ok) { toast({ title: t('cerveauMarche.marcheInvalide'), variant: 'destructive' }); setMarche(actuel); return; }
+              if ((lu.marche ?? '') !== actuel) enregistrer({ marche: lu.marche });
+            }} />
         </div>
         <div className="space-y-1.5">
           <Label className="text-xs">{t('cerveauMarche.langue')}</Label>
-          <Select value={(campagne as any)?.langue ?? 'fr'} onValueChange={(v) => enregistrer({ langue: v })}>
-            <SelectTrigger className="h-8 text-sm" aria-label={t('cerveauMarche.langue')}><SelectValue /></SelectTrigger>
+          {/* Sans langue choisie, les posts suivent la langue de la marque : on ne l'affiche pas comme « Français ». */}
+          <Select value={(campagne as any)?.langue ?? ''} onValueChange={(v) => enregistrer({ langue: v })}>
+            <SelectTrigger className="h-8 text-sm" aria-label={t('cerveauMarche.langue')}><SelectValue placeholder={t('cerveauMarche.langueMarque')} /></SelectTrigger>
             <SelectContent>
               <SelectItem value="fr">{t('cerveauMarche.francais')}</SelectItem>
               <SelectItem value="en">{t('cerveauMarche.anglais')}</SelectItem>

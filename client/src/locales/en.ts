@@ -3682,6 +3682,8 @@ const en = {
   aucune: "Nothing new to propose for now.",
  },
  cerveauMarche: {
+  marcheInvalide: "The market is a 2-letter country code (e.g. GB).",
+  langueMarque: "Brand language",
   titre: "Market and language",
   aide: "Posts that serve this campaign are written in this language (brand posts only).",
   marche: "Market (country code, e.g. GB)",
