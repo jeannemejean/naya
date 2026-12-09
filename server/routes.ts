@@ -102,7 +102,7 @@ import { selectOverdueTasks } from "./services/overdue-tasks";
 import { evaluateProjectOvercommit } from "./services/overcommit";
 import { stripe, getOrCreateCustomer, createCheckoutSession, createPortalSession, fetchSubscription } from "./services/stripe";
 import { syncSubscriptionFromStripe, redeemAccessCode } from "./services/billing";
-import { hasNayaAccess } from "./services/access";
+import { estProprietaire, hasNayaAccess } from "./services/access";
 import { ajouterDependance } from "./services/dependances";
 import { aujourdhuiParis } from "./services/repack-from";
 import {
@@ -805,6 +805,9 @@ ${entries.map((e, i) => `<tr><td>${i + 1}</td><td>${e.email}</td><td>${e.languag
   // Admin: trigger auto-planner manually (for testing / debug)
   app.post('/api/admin/auto-plan', isAuthenticated, async (req: any, res) => {
     try {
+      // Lance l'auto-planner de TOUS les comptes : la propriétaire seulement.
+      const moi = await storage.getUser(req.userId);
+      if (!estProprietaire(moi as any)) return res.status(403).json({ message: "forbidden" });
       const { date } = req.body;
       const result = await runDailyAutoPlanner(date);
       res.json({ ok: true, ...result });

@@ -31,3 +31,13 @@ describe("hasNayaAccess", () => {
     expect(hasNayaAccess({ role: "user" }, { status: "canceled", currentPeriodEnd: future }, now)).toBe(false);
   });
 });
+
+describe("estProprietaire", () => {
+  it("seule la propriétaire passe (pas comped, pas abonnée)", async () => {
+    const { estProprietaire } = await import("./access");
+    expect(estProprietaire({ role: "owner" })).toBe(true);
+    expect(estProprietaire({ role: "comped" })).toBe(false);
+    expect(estProprietaire({ role: null })).toBe(false);
+    expect(estProprietaire(undefined)).toBe(false);
+  });
+});

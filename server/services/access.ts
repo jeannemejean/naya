@@ -25,3 +25,8 @@ export function hasNayaAccess(
   }
   return false;
 }
+
+/** Routes d'administration (lancer l'auto-planner de tout le monde…) : la propriétaire seulement. */
+export function estProprietaire(user: AccessUser | null | undefined): boolean {
+  return user?.role === "owner";
+}
