@@ -144,3 +144,9 @@ describe("corrections de la relecture", () => {
     expect(apparierStat(post({ publieLe: "2026-12-03T09:00:00Z", prevuLe: "2026-12-01T09:00:00Z" }), [s])).toBe(s);
   });
 });
+
+describe("mesure : vues seules", () => {
+  it("un post qui n'a que des vues ne compte pas comme mesuré", () => {
+    expect(mesure(signauxDuPost({ stat: stat({ enregistrements: null, partages: null }), messages: [], personnes: [] }))).toBe(false);
+  });
+});

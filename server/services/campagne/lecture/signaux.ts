@@ -74,7 +74,8 @@ export function signauxDuPost(e: { stat: StatPostMc | null; messages: MessageRec
 
 /** Un post compte comme mesuré s'il a un chiffre, un message ou une réaction lue. */
 export function mesure(s: Signaux): boolean {
-  return s.vues != null || s.enregistrements != null || s.partages != null || s.commentaires > 0 || s.conversations > 0 || s.reactionsLinkedin > 0;
+  // Les vues seules ne mesurent rien (spec : jamais les vues seules).
+  return s.enregistrements != null || s.partages != null || s.commentaires > 0 || s.conversations > 0 || s.reactionsLinkedin > 0;
 }
 
 export const RECUL_MIN = 2;
