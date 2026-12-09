@@ -181,6 +181,14 @@ export const depsEngagement: DepsEngagement = {
     return (avant?.n ?? 0) === 0 ? "premier" : "suite";
   },
 
+  // Vie privée : les personnes non retenues ne gardent ni nom, ni titre, ni lien après 90 jours ; la clé reste.
+  async purgerNoms(userId, avant) {
+    const r = await db.update(engagementPersonnes).set({ nom: null, titre: null, profilUrl: null, updatedAt: new Date() } as any)
+      .where(and(eq(engagementPersonnes.userId, userId), sql`${engagementPersonnes.statut} NOT IN ('retenu', 'en_attente')`,
+        sql`coalesce(${engagementPersonnes.updatedAt}, ${engagementPersonnes.createdAt}) < ${avant}`, isNotNull(engagementPersonnes.nom)))
+      .returning({ id: engagementPersonnes.id });
+    return r.length;
+  },
   async marquer(userId, cle, statut) {
     await db.update(engagementPersonnes).set({ statut, updatedAt: new Date() })
       .where(and(eq(engagementPersonnes.userId, userId), eq(engagementPersonnes.cle, cle)));

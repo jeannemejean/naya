@@ -72,6 +72,8 @@ export interface DepsEngagement {
   /** valide : validé ailleurs (page de campagne) ; vivant : le prospect existe et n'est pas archivé. */
   enAttente(userId: string): Promise<{ cle: string; leadId: number | null; createdAt: string; valide: boolean; vivant: boolean }[]>;
   marquer(userId: string, cle: string, statut: string): Promise<void>;
+  /** Vie privée : efface nom, titre et lien des personnes non retenues notées avant `avant`. */
+  purgerNoms?(userId: string, avant: Date): Promise<number>;
   archiverLead(userId: string, leadId: number): Promise<void>;
   revueCetteSemaine(userId: string, lundi: string): Promise<boolean>;
   /**
@@ -109,6 +111,8 @@ const deLinkedIn = (p: PersonneLi, compte: "perso" | "page", reaction: Personne[
   relationDirecte: p.relationDirecte, entreprise: p.entreprise,
 });
 
+export const CONSERVATION_NOMS_JOURS = 90;
+
 export async function engagementDuJour(userId: string, maintenant: Date, deps: DepsEngagement): Promise<Bilan> {
   const bilan: Bilan = { vues: 0, retenues: 0, enrichies: 0, expirees: 0, revue: false };
   if (!deps.actif(userId)) return bilan;
@@ -117,6 +121,8 @@ export async function engagementDuJour(userId: string, maintenant: Date, deps: D
   if (jour === "deja") return bilan;
   const lundi = lundiIso(aujourdhui);
   const depuis = new Date(maintenant.getTime() - FENETRE_JOURS * JOUR);
+  // 0. Vie privée : les personnes non retenues ne gardent pas leur nom au-delà de 90 jours (la clé reste, pour ne pas les revoir).
+  if (deps.purgerNoms) await deps.purgerNoms(userId, new Date(maintenant.getTime() - CONSERVATION_NOMS_JOURS * JOUR)).catch(() => 0);
 
   // 1. Expiration : 21 jours dans la liste sans réponse, retirée sans bruit.
   for (const e of await deps.enAttente(userId)) {
@@ -266,7 +272,7 @@ export async function engagementDuJour(userId: string, maintenant: Date, deps: D
       if (!groupe.length) continue;
       const permises = campagnesPermises(directes, campagnes);
       if (!permises.length) {
-        for (const p of groupe) await deps.noter(userId, entreprise, { ...p, statut: "hors_cible", raison: "aucune_campagne" });
+        // Pas notée : sans campagne pour son audience aujourd'hui, elle sera reconsidérée quand il y en aura une.
         continue;
       }
       const brut = await deps.trier(userId, entreprise, promptTri(

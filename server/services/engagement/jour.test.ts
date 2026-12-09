@@ -167,7 +167,8 @@ describe("engagementDuJour", () => {
     const m = monde({ reactions: [pers("A", { relationDirecte: true })] });
     await engagementDuJour("u", MAINTENANT, m.deps);
     expect(m.trier).not.toHaveBeenCalled();
-    expect(m.notes.get("li:A")?.statut).toBe("hors_cible");
+    // Pas notée : elle sera reconsidérée si une campagne pour relations directes apparaît.
+    expect(m.notes.has("li:A")).toBe(false);
   });
 
   it("Instagram : qui est derrière est retrouvé, puis trié", async () => {
@@ -273,5 +274,23 @@ describe("engagementDuJour", () => {
     });
     await engagementDuJour("u", MAINTENANT, m.deps);
     expect(m.leads).toHaveLength(1);
+  });
+});
+
+describe("engagementDuJour (petits défauts)", () => {
+  it("aucune campagne pour son audience : la personne n'est pas notée, elle sera reconsidérée quand une campagne existera", async () => {
+    const m = monde({ reactions: [pers("A")] });
+    m.deps.campagnes = async () => [];
+    await engagementDuJour("u", MAINTENANT, m.deps);
+    expect(m.notes.has("li:A")).toBe(false);
+    expect(m.trier).not.toHaveBeenCalled();
+  });
+
+  it("efface chaque jour les noms des personnes non retenues vues il y a plus de 90 jours", async () => {
+    const m = monde();
+    const purgerNoms = vi.fn(async () => 0);
+    m.deps.purgerNoms = purgerNoms;
+    await engagementDuJour("u", MAINTENANT, m.deps);
+    expect(purgerNoms).toHaveBeenCalledWith("u", new Date(MAINTENANT.getTime() - 90 * 86400000));
   });
 });
