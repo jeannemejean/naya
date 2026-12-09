@@ -1,7 +1,7 @@
 // Cerveau (spec 2026-12-08) : l'état de la bulle du petit point (survol, toucher, ailleurs). PUR.
 export type Bulle = { survol: boolean; epingle: boolean; visible: boolean };
 export type Action =
-  | { type: "entre" } | { type: "sort" } | { type: "ailleurs" }
+  | { type: "entre" } | { type: "sort" } | { type: "ailleurs" } | { type: "echap" }
   | { type: "clic"; e: { stopPropagation(): void; preventDefault(): void } };
 
 export const BULLE_FERMEE: Bulle = { survol: false, epingle: false, visible: false };
@@ -11,7 +11,7 @@ export function bulle(etat: Bulle, action: Action): Bulle {
   let { survol, epingle } = etat;
   if (action.type === "entre") survol = true;
   if (action.type === "sort") survol = false;
-  if (action.type === "ailleurs") { epingle = false; survol = false; }
+  if (action.type === "ailleurs" || action.type === "echap") { epingle = false; survol = false; }
   if (action.type === "clic") {
     action.e.stopPropagation();
     action.e.preventDefault();

@@ -28,3 +28,10 @@ describe("PointRaison", () => {
     expect(bulle(bulle(BULLE_FERMEE, { type: "clic", e }), { type: "ailleurs" }).visible).toBe(false);
   });
 });
+
+describe("bulle : Échap", () => {
+  it("Échap ferme la bulle, épinglée ou survolée", async () => {
+    const { bulle } = await import("./point-raison");
+    expect(bulle({ survol: true, epingle: true, visible: true }, { type: "echap" } as any)).toEqual({ survol: false, epingle: false, visible: false });
+  });
+});

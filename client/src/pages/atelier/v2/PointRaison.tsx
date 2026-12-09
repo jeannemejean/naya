@@ -9,6 +9,13 @@ export function PointRaison({ raison }: { raison: string | null | undefined }) {
   const { t } = useTranslation();
   const [etat, envoyer] = useReducer(bulle, BULLE_FERMEE);
   const ref = useRef<HTMLSpanElement>(null);
+  // Échap ferme la bulle (clavier, lecteur d'écran).
+  useEffect(() => {
+    if (!etat.visible) return;
+    const touche = (e: KeyboardEvent) => { if (e.key === "Escape") envoyer({ type: "echap" }); };
+    document.addEventListener("keydown", touche);
+    return () => document.removeEventListener("keydown", touche);
+  }, [etat.visible]);
   useEffect(() => {
     if (!etat.epingle) return;
     const dehors = (e: Event) => { if (ref.current && !ref.current.contains(e.target as Node)) envoyer({ type: "ailleurs" }); };
