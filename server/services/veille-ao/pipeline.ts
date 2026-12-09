@@ -152,44 +152,8 @@ export async function passageVeilleAO(userId: string, deps: DepsVeilleAO, o: Opt
   });
 
   const existants = await deps.existants(userId);
-  const { nouveaux, aRafraichir, doublons, modifications } = classer(jouables, existants, maintenant);
+  const { nouveaux, aRafraichir, doublons, modifications } = classer(jouables, existants, maintenant, { suivre: !!deps.modifier });
   bilan.doublons = doublons.length;
-
-  if (deps.modifier) {
-    const modifier = deps.modifier.bind(deps);
-    const appliquer = async (id: number, m: ModificationBoamp) => {
-      try {
-        const l = await modifier(userId, id, m);
-        if (!l) return;
-        bilan.modifies++;
-        if (deps.prevenir && prevenirSi(l.statut)) {
-          await deps.prevenir(userId, l).catch((e: any) => console.error(`[veille-ao] tâche modification ${m.avisId} :`, e?.message ?? e));
-        }
-      } catch (e: any) {
-        console.error(`[veille-ao] modification ${m.avisId} :`, e?.message ?? e);
-      }
-    };
-    for (const { id, avis } of modifications) if (avis.suivi) await appliquer(id, avis.suivi);
-    // Suivi dédié : rectificatifs FNSimple, annulations, attributions, que le filtre de la veille ne voit pas.
-    if (sources.includes("boamp")) {
-      const suivies = existants.map(versLigneSuivie);
-      const { numeros, dossiers } = suivisDe(suivies, maintenant);
-      if (numeros.length || dossiers.length) {
-        try {
-          const depuis = fenetre(maintenant, JOURS_SUIVI).depuis;
-          for (const m of await collecterModifications(deps.fetch, numeros, dossiers, depuis)) {
-            const l = rattacher(m, suivies);
-            if (l) await appliquer(l.id, m);
-          }
-        } catch (e: any) {
-          bilan.erreursSources.push(`suivi: ${String(e?.message ?? e).slice(0, 120)}`);
-        }
-      }
-    }
-  } else {
-    // Sans suivi branché, un rectificatif reste un avis comme un autre.
-    nouveaux.push(...modifications.map((x) => x.avis));
-  }
 
   for (const { id, source, avis } of aRafraichir) {
     const faits = faitsDe(avis);
@@ -200,59 +164,112 @@ export async function passageVeilleAO(userId: string, deps: DepsVeilleAO, o: Opt
     }
   }
 
-  const cleAvis = (a: AvisCollecte) => `${a.source}:${a.sourceId}`;
-  const aQualifier = nouveaux.filter((a) => nbEchecs(cleAvis(a), maintenant.getTime()) < ECHECS_MAX);
-  bilan.abandonnes = nouveaux.length - aQualifier.length;
-  if (aQualifier.length === 0) return bilan;
-  if (await deps.estBloquee(userId)) {
-    bilan.iaBloquee = true;
-    bilan.reportesPlafond = aQualifier.length;
-    return bilan;
-  }
-
-  // Les plus proches de leur date limite d'abord ; au-delà du plafond, au passage suivant.
-  const temps = (a: AvisCollecte) => a.dateLimite?.getTime() ?? Number.POSITIVE_INFINITY;
-  const ordonnes = [...aQualifier].sort((a, b) => temps(a) - temps(b));
-  const choisis = ordonnes.slice(0, plafond);
-  bilan.reportesPlafond = ordonnes.length - choisis.length;
-
-  // Lu une fois par passage ; sans lui la qualification tourne quand même (profil du prompt).
-  const contexte = await deps.contexte(userId).catch((e: any) => {
-    console.error("[veille-ao] contexte :", e?.message ?? e);
-    return "";
-  });
-
-  await parLots(choisis, o.concurrence ?? 4, async (avis) => {
-    let ligne: LigneVeilleAO;
-    // Le budget peut être atteint en cours de passage : revérifié avant chaque appel.
-    if (bilan.iaBloquee || await deps.estBloquee(userId).catch(() => true)) {
+  // Qualification et insertion des nouveaux ; les modifications viennent après (un rectificatif
+  // d'un avis inséré à l'instant se rattache à sa ligne toute neuve).
+  await (async () => {
+    const cleAvis = (a: AvisCollecte) => `${a.source}:${a.sourceId}`;
+    const aQualifier = nouveaux.filter((a) => nbEchecs(cleAvis(a), maintenant.getTime()) < ECHECS_MAX);
+    bilan.abandonnes = nouveaux.length - aQualifier.length;
+    if (aQualifier.length === 0) return;
+    if (await deps.estBloquee(userId)) {
       bilan.iaBloquee = true;
-      bilan.reportesPlafond++;
+      bilan.reportesPlafond = aQualifier.length;
       return;
     }
-    try {
-      const { valeur, coutEur } = await deps.qualifier(userId, avis, contexte);
-      bilan.coutEur += coutEur;
-      ligne = { ...(ligneQualifiee(avis, valeur, maintenant) as LigneVeilleAO), ...(avis.suivi?.dossier ? { dossier: avis.suivi.dossier } : {}) };
-    } catch (e: any) {
-      bilan.echecsQualification++;
-      if (echecDefinitif(e)) {
-        const avant = echecs.get(cleAvis(avis));
-        const n = nbEchecs(cleAvis(avis), maintenant.getTime());
-        echecs.set(cleAvis(avis), { n: n + 1, depuis: n > 0 && avant ? avant.depuis : maintenant.getTime() });
+
+    // Les plus proches de leur date limite d'abord ; au-delà du plafond, au passage suivant.
+    const temps = (a: AvisCollecte) => a.dateLimite?.getTime() ?? Number.POSITIVE_INFINITY;
+    const ordonnes = [...aQualifier].sort((a, b) => temps(a) - temps(b));
+    const choisis = ordonnes.slice(0, plafond);
+    bilan.reportesPlafond = ordonnes.length - choisis.length;
+
+    // Lu une fois par passage ; sans lui la qualification tourne quand même (profil du prompt).
+    const contexte = await deps.contexte(userId).catch((e: any) => {
+      console.error("[veille-ao] contexte :", e?.message ?? e);
+      return "";
+    });
+
+    await parLots(choisis, o.concurrence ?? 4, async (avis) => {
+      let ligne: LigneVeilleAO;
+      // Le budget peut être atteint en cours de passage : revérifié avant chaque appel.
+      if (bilan.iaBloquee || await deps.estBloquee(userId).catch(() => true)) {
+        bilan.iaBloquee = true;
+        bilan.reportesPlafond++;
+        return;
       }
-      console.error(`[veille-ao] qualification ${avis.source} ${avis.sourceId} :`, String(e?.message ?? e).slice(0, 200));
-      return;
-    }
-    try {
-      await deps.inserer(userId, [ligne]);
-      bilan.nouveaux++;
-      bilan.inseres.push({ sourceId: avis.sourceId, source: avis.source, objet: avis.objet, score: String(ligne.scoreAdequation) });
-    } catch (e: any) {
-      console.error(`[veille-ao] insertion ${avis.sourceId} :`, e?.message ?? e);
-    }
-  });
+      try {
+        const { valeur, coutEur } = await deps.qualifier(userId, avis, contexte);
+        bilan.coutEur += coutEur;
+        ligne = { ...(ligneQualifiee(avis, valeur, maintenant) as LigneVeilleAO), ...(avis.suivi?.dossier ? { dossier: avis.suivi.dossier } : {}) };
+      } catch (e: any) {
+        bilan.echecsQualification++;
+        if (echecDefinitif(e)) {
+          const avant = echecs.get(cleAvis(avis));
+          const n = nbEchecs(cleAvis(avis), maintenant.getTime());
+          echecs.set(cleAvis(avis), { n: n + 1, depuis: n > 0 && avant ? avant.depuis : maintenant.getTime() });
+        }
+        console.error(`[veille-ao] qualification ${avis.source} ${avis.sourceId} :`, String(e?.message ?? e).slice(0, 200));
+        return;
+      }
+      try {
+        await deps.inserer(userId, [ligne]);
+        bilan.nouveaux++;
+        bilan.inseres.push({ sourceId: avis.sourceId, source: avis.source, objet: avis.objet, score: String(ligne.scoreAdequation) });
+      } catch (e: any) {
+        console.error(`[veille-ao] insertion ${avis.sourceId} :`, e?.message ?? e);
+      }
+    });
+  })();
+
+  if (deps.modifier) await appliquerModifications(userId, deps, modifications, sources, maintenant, bilan);
   return bilan;
+}
+
+/**
+ * Rectificatifs (spec 2026-12-09) : celles de la collecte et celles du suivi dédié (rectificatifs
+ * FNSimple, annulations, attributions, que le filtre de la veille ne voit pas), sur des lignes
+ * relues après les insertions, une fois chacune, du plus ancien avis au plus récent.
+ */
+async function appliquerModifications(
+  userId: string, deps: DepsVeilleAO, collectees: AvisCollecte[], sources: SourceVeilleAO[], maintenant: Date, bilan: BilanVeilleAO,
+): Promise<void> {
+  const modifier = deps.modifier!.bind(deps);
+  let suivies: ReturnType<typeof versLigneSuivie>[];
+  try {
+    suivies = (await deps.existants(userId)).map(versLigneSuivie);
+  } catch (e: any) {
+    bilan.erreursSources.push(`suivi: ${String(e?.message ?? e).slice(0, 120)}`);
+    return;
+  }
+  const parAvis = new Map<string, ModificationBoamp>();
+  for (const a of collectees) if (a.suivi) parAvis.set(a.suivi.avisId, a.suivi);
+  if (sources.includes("boamp")) {
+    const { numeros, dossiers } = suivisDe(suivies, maintenant);
+    if (numeros.length || dossiers.length) {
+      try {
+        const depuis = fenetre(maintenant, JOURS_SUIVI).depuis;
+        for (const m of await collecterModifications(deps.fetch, numeros, dossiers, depuis)) if (!parAvis.has(m.avisId)) parAvis.set(m.avisId, m);
+      } catch (e: any) {
+        bilan.erreursSources.push(`suivi: ${String(e?.message ?? e).slice(0, 120)}`);
+      }
+    }
+  }
+  const ordre = Array.from(parAvis.values()).sort((a, b) => (a.publieLe ?? "").localeCompare(b.publieLe ?? ""));
+  for (const m of ordre) {
+    const cible = rattacher(m, suivies);
+    if (!cible) continue;
+    try {
+      const l = await modifier(userId, cible.id, m);
+      if (!l) continue;
+      cible.avisLies = [...cible.avisLies, m.avisId];
+      bilan.modifies++;
+      if (deps.prevenir && prevenirSi(l.statut)) {
+        await deps.prevenir(userId, l).catch((e: any) => console.error(`[veille-ao] tâche modification ${m.avisId} :`, e?.message ?? e));
+      }
+    } catch (e: any) {
+      console.error(`[veille-ao] modification ${m.avisId} :`, e?.message ?? e);
+    }
+  }
 }
 
 // ─── Un seul passage à la fois par utilisatrice ──────────────────────────────

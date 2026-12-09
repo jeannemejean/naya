@@ -3,7 +3,7 @@
 // ou le lien porte le même numéro BOAMP / TED ; avis repris d'une source à l'autre (même objet
 // avec même acheteur ou date limite proche, ou même acheteur avec la même date limite).
 import type { AvisCollecte } from "./mapping";
-import { rattacher, type LigneSuivie } from "./modifications";
+import { dejaConnu, rattacher, type LigneSuivie } from "./modifications";
 
 export interface Existant {
   id: number;
@@ -92,8 +92,11 @@ export interface Classement {
   aRafraichir: Array<{ id: number; source: string; avis: AvisCollecte }>;
   /** Même avis vu par une autre source : ignoré. */
   doublons: AvisCollecte[];
-  /** Rectificatif, annulation… d'une ligne suivie (lien publié ou dossier eForms commun). */
-  modifications: Array<{ id: number; avis: AvisCollecte }>;
+  /**
+   * Rectificatif, annulation… d'une ligne suivie ou d'un avis nouveau de ce même passage (lien
+   * publié ou dossier eForms commun) : jamais inséré ; appliqué après les insertions.
+   */
+  modifications: AvisCollecte[];
 }
 
 interface Trace { source: string; acheteur: string | null; limite: number | null }
@@ -112,7 +115,11 @@ function estReprise(a: AvisCollecte, traces: Trace[]): boolean {
   ));
 }
 
-export function classer(avis: AvisCollecte[], existants: Existant[], maintenant: Date = new Date()): Classement {
+/**
+ * `suivre` : reconnaître les modifications (rectificatifs BOAMP). Sans lui, un rectificatif est un
+ * avis comme un autre (comportement d'avant le suivi).
+ */
+export function classer(avis: AvisCollecte[], existants: Existant[], maintenant: Date = new Date(), opts: { suivre?: boolean } = {}): Classement {
   const parSource = new Map<string, Existant>();
   const notionBoamp = new Map<string, Existant>();
   const notionTed = new Map<string, Existant>();
@@ -134,15 +141,25 @@ export function classer(avis: AvisCollecte[], existants: Existant[], maintenant:
   }
   const r: Classement = { nouveaux: [], aRafraichir: [], doublons: [], modifications: [] };
   const suivies = existants.map(versLigneSuivie);
+  // Avis nouveaux de ce passage, vus comme des lignes : un rectificatif publié peu après son
+  // original (même fenêtre) s'y rattache au lieu d'être inséré à côté.
+  const nouveauxSuivis: LigneSuivie[] = [];
+  // BOAMP du plus ancien au plus récent (l'original avant ses rectificatifs), puis les autres sources.
+  const boamp = avis.filter((a) => a.source === "boamp")
+    .sort((x, y) => (x.suivi?.publieLe ?? "").localeCompare(y.suivi?.publieLe ?? ""));
+  const ordonnes = [...boamp, ...avis.filter((a) => a.source !== "boamp")];
   const vus = new Set<string>();
-  for (const a of avis) {
+  for (const a of ordonnes) {
     const cle = `${a.source}:${a.sourceId}`;
     if (vus.has(cle)) continue;
     vus.add(cle);
     const meme = parSource.get(cle) ?? (a.source === "boamp" ? notionBoamp.get(a.sourceId) : notionTed.get(a.sourceId));
     if (meme) { r.aRafraichir.push({ id: meme.id, source: meme.source, avis: a }); continue; }
-    const modifiee = a.suivi ? rattacher(a.suivi, suivies) : null;
-    if (modifiee) { r.modifications.push({ id: modifiee.id, avis: a }); continue; }
+    if (opts.suivre && a.suivi) {
+      const toutes = [...suivies, ...nouveauxSuivis];
+      if (dejaConnu(a.suivi, suivies)) { r.doublons.push(a); continue; }
+      if (rattacher(a.suivi, toutes)) { r.modifications.push(a); continue; }
+    }
     const k = cleObjet(a.objet);
     const kd = cleAcheteurDate(a.acheteur, a.dateLimite);
     const autreSource = kd ? acheteursDates.get(kd) : undefined;
@@ -150,6 +167,7 @@ export function classer(avis: AvisCollecte[], existants: Existant[], maintenant:
     ajouter(k, { source: a.source, acheteur: cleAcheteur(a.acheteur), limite: instant(a.dateLimite) });
     if (kd && !acheteursDates.has(kd)) acheteursDates.set(kd, a.source);
     r.nouveaux.push(a);
+    if (a.suivi) nouveauxSuivis.push({ id: -1, source: "boamp", sourceId: a.sourceId, reference: null, lienAvis: null, avisLies: [], dossier: a.suivi.dossier, dateLimite: a.dateLimite, statut: "repere" });
   }
   return r;
 }

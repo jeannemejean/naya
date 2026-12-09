@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  PAQUET_SUIVI, clauseSuivi, miseAJourModification, modificationDepuisBoamp, rattacher, suivisDe, versModificationAO, type LigneSuivie,
+  PAQUET_SUIVI, clauseSuivi, dejaConnu, miseAJourModification, modificationDepuisBoamp, rattacher, suivisDe, versModificationAO, type LigneSuivie,
 } from "./modifications";
 
 const rectifFNSimple = {
@@ -23,7 +23,7 @@ describe("modificationDepuisBoamp", () => {
     expect(modificationDepuisBoamp(rectifFNSimple)).toEqual({
       avisId: "26-117821", type: "rectificatif", publieLe: "2026-12-04", dateLimite: null,
       resume: "Critères : prix 60 %. La date limite reste fixée au 14/01/2027.", liees: ["26-114282"], dossier: null,
-      lien: "https://www.boamp.fr/pages/avis/?q=idweb:26-117821",
+      lien: "https://www.boamp.fr/pages/avis/?q=idweb:26-117821", signal: true,
     });
   });
   it("rectificatif eForms : nouvelle date limite, dossier, ChangeDescription", () => {
@@ -144,5 +144,40 @@ describe("miseAJourModification", () => {
   it("déjà appliquée ou avis de la ligne elle-même : null", () => {
     expect(miseAJourModification({ ...avant, avisLies: ["26-115148"] }, m)).toBeNull();
     expect(miseAJourModification({ ...avant, sourceId: "26-115148" }, m)).toBeNull();
+  });
+});
+
+describe("corrections de la relecture", () => {
+  it("dejaConnu : l'avis est une ligne, ou déjà rattaché à une ligne", () => {
+    const m = modificationDepuisBoamp(rectifEforms)!;
+    expect(dejaConnu(m, [ligne({ avisLies: ["26-115148"] })])).toBe(true);
+    expect(dejaConnu(m, [ligne({ sourceId: "26-115148" })])).toBe(true);
+    expect(dejaConnu(m, [ligne()])).toBe(false);
+  });
+  it("un avis initial qui cite une autre procédure (dossier différent) n'est pas une modification", () => {
+    const relance = modificationDepuisBoamp({ ...rectifEforms, idweb: "26-130000", etat: "INITIAL", contractfolderid: "autre-dossier-123" })!;
+    expect(relance.signal).toBe(false);
+    expect(rattacher(relance, [ligne()])).toBeNull();
+    // Même dossier : même procédure, rattaché quel que soit l'état.
+    expect(rattacher({ ...relance, dossier: "dos-1" }, [ligne({ dossier: "dos-1" })])?.id).toBe(1);
+  });
+  it("état ANNULATION (eForms) : annulation", () => {
+    expect(modificationDepuisBoamp({ ...rectifEforms, etat: "ANNULATION" })?.type).toBe("annulation");
+  });
+  it("préfère la ligne d'origine à une ligne rectificative gardée", () => {
+    const m2 = { ...modificationDepuisBoamp(rectifEforms)!, avisId: "26-120000", liees: ["26-108811", "26-115148"] };
+    const gardee = ligne({ id: 5, sourceId: "26-115148", dossier: "698f10cf-e76c-4a30-aff2-1187428a0eec" });
+    const origine = ligne({ id: 1, avisLies: ["26-115148"], dossier: "698f10cf-e76c-4a30-aff2-1187428a0eec" });
+    expect(rattacher(m2, [gardee, origine])?.id).toBe(1);
+  });
+  it("un avis plus ancien que la dernière modification connue ne change pas la date limite", () => {
+    const m = modificationDepuisBoamp(rectifEforms)!; // publié le 29 nov., date 18 déc.
+    const r = miseAJourModification({
+      sourceId: "26-108811", avisLies: ["26-120000"], dateLimite: new Date("2027-01-08T11:00:00Z"), dossier: null,
+      modifications: [{ avisId: "26-120000", type: "rectificatif", publieLe: "2026-12-05", ancienneDateLimite: null, nouvelleDateLimite: "2027-01-08T11:00:00.000Z", resume: null, lien: null }],
+    }, m)!;
+    expect(r.dateLimite?.toISOString()).toBe("2027-01-08T11:00:00.000Z");
+    expect(r.modif.nouvelleDateLimite).toBeNull();
+    expect(r.modifications).toHaveLength(2);
   });
 });

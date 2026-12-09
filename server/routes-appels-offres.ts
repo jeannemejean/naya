@@ -28,7 +28,7 @@ export interface PassageManuel {
 /** Bilan d'un passage → ce que la page affiche. Erreur si le passage n'a rien pu lire. */
 export function resultatPassage(id: string, b: BilanVeilleAO | null): PassageManuel {
   if (!b) return { id, statut: "erreur", erreur: "veille_en_cours" };
-  const echecGlobal = b.erreursSources.some((e) => e.startsWith("passage:")) || (b.examines === 0 && b.erreursSources.length > 0);
+  const echecGlobal = b.erreursSources.some((e) => e.startsWith("passage:")) || (b.examines === 0 && b.erreursSources.some((e) => !e.startsWith("suivi:")));
   if (echecGlobal) return { id, statut: "erreur", erreur: "veille_echec" };
   return {
     id, statut: "fini", nouveaux: b.nouveaux, misAJour: b.rafraichis + (b.modifies ?? 0), examines: b.examines,

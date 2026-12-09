@@ -138,3 +138,47 @@ describe("prevenirSi", () => {
     expect((d.prevenir as any).mock.calls[0][1]).toMatchObject({ id: 1, objet: original.objet, projectId: 15 });
   });
 });
+
+describe("corrections de la relecture (passage)", () => {
+  it("passage suivant : un rectificatif déjà rattaché n'est ni requalifié ni réinséré", async () => {
+    const { fetch } = fetchDe([rectif], []);
+    const d = deps([ligne({ avisLies: ["26-115148"] })], fetch);
+    const b = await passageVeilleAO("u1", d, { maintenant: MAINTENANT, sources: ["boamp"] });
+    expect(d.qualifier).not.toHaveBeenCalled();
+    expect(d.inserer).not.toHaveBeenCalled();
+    expect(b.nouveaux).toBe(0);
+    expect(d.modifier).not.toHaveBeenCalled();
+  });
+
+  it("original et rectificatif dans le même passage : seul l'original est inséré, puis modifié", async () => {
+    // Original jouable (date limite à plus de 6 jours) ; ordre BOAMP : le plus récent d'abord.
+    const { fetch } = fetchDe([rectif, { ...original, datelimitereponse: "2026-12-20T11:00:00+00:00" }], []);
+    let insere = false;
+    const d = deps([], fetch, {
+      existants: vi.fn(async () => (insere ? [ligne({ id: 40 })] : [])),
+      inserer: vi.fn(async () => { insere = true; }),
+      qualifier: vi.fn(async () => ({ valeur: { dansPerimetre: true, motifHorsPerimetre: null, capacites: "a_verifier_rc", motifCapacites: null, score: "moyen", raisonScore: "R.", offresJmd: [], bloquants: [], piecesExigees: null, criteresPonderation: null, montantEstimeHt: null, resume: "R." }, coutEur: 0.01 })),
+    });
+    const b = await passageVeilleAO("u1", d, { maintenant: MAINTENANT, sources: ["boamp"] });
+    expect(d.qualifier).toHaveBeenCalledTimes(1);
+    expect((d.inserer as any).mock.calls[0][1][0].sourceId).toBe("26-108811");
+    expect((d.modifier as any).mock.calls.map((c: any[]) => [c[1], c[2].avisId])).toEqual([[40, "26-115148"]]);
+    expect(b.modifies).toBe(1);
+  });
+
+  it("plusieurs modifications : appliquées du plus ancien au plus récent, chacune une fois", async () => {
+    const r2 = { ...rectif, idweb: "26-120000", dateparution: "2026-12-08", datelimitereponse: "2027-01-08T11:00:00+00:00", annonce_lie: ["26-108811", "26-115148"] };
+    const r1 = { ...rectif, dateparution: "2026-12-07" };
+    const { fetch } = fetchDe([r2, r1], [r1, r2]);
+    const d = deps([ligne()], fetch);
+    await passageVeilleAO("u1", d, { maintenant: MAINTENANT, sources: ["boamp"] });
+    expect((d.modifier as any).mock.calls.map((c: any[]) => c[2].avisId)).toEqual(["26-115148", "26-120000"]);
+  });
+
+  it("sans `modifier` : le rectificatif suit l'ancien chemin (qualifié comme un avis)", async () => {
+    const { fetch } = fetchDe([rectif], []);
+    const qualifier = vi.fn(async () => { throw new Error("x"); });
+    await passageVeilleAO("u1", deps([ligne()], fetch, { modifier: undefined, prevenir: undefined, qualifier }), { maintenant: MAINTENANT, sources: ["boamp"] });
+    expect(qualifier).toHaveBeenCalledTimes(1);
+  });
+});

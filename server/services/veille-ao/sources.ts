@@ -200,6 +200,8 @@ export async function collecterModifications(
     if (!where) continue;
     const p = new URLSearchParams({ where, order_by: "dateparution asc", limit: String(parPage) });
     const d = await lireJson(fetch, `${BOAMP_URL}?${p.toString()}`, { headers: ENTETES }, timeoutMs, tailleMax);
+    // Jamais vu (40 n° sur 7 jours) ; dit plutôt que perdu en silence. Les suivants viendront au passage suivant.
+    if (Number(d?.total_count) > parPage) console.warn(`[veille-ao] suivi : ${d.total_count} avis pour un paquet, ${parPage} lus`);
     for (const r of Array.isArray(d?.results) ? d.results : []) {
       const m = modificationDepuisBoamp(r);
       if (m && !vus.has(m.avisId)) vus.set(m.avisId, m);

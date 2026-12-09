@@ -3,6 +3,7 @@
 // notes se modifient ici ; le reste vient de la veille (et de l'import Notion d'octobre 2026).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useSearch } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Landmark, Loader2, ExternalLink, ChevronDown, ChevronRight, X, Radar } from "lucide-react";
 import Sidebar from "@/components/sidebar";
@@ -143,7 +144,10 @@ export default function AppelsOffresPage({ onSearchClick }: { onSearchClick?: ()
   const [filtreScore, setFiltreScore] = useState<ScoreAO | "tous">("tous");
   const [periode, setPeriode] = useState<Periode>("tous");
   const [passesOuverts, setPassesOuverts] = useState(false);
-  const [choisi, setChoisi] = useState<number | null>(() => (typeof window === "undefined" ? null : aoDemande(window.location.search)));
+  const [choisi, setChoisi] = useState<number | null>(null);
+  // `?ao=12` (lien d'une tâche) : ouvre cet appel d'offres, aussi quand la page est déjà ouverte.
+  const recherche = useSearch();
+  useEffect(() => { const id = aoDemande(recherche); if (id) setChoisi(id); }, [recherche]);
 
   const { aVenir, passes, ecartes } = useMemo(() => {
     const maintenant = new Date();

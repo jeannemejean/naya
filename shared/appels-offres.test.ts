@@ -185,3 +185,11 @@ describe("modifications publiées (rectificatifs BOAMP)", () => {
     expect(aoDemande("")).toBeNull();
   });
 });
+
+describe("modificationsDe (champs mal formés)", () => {
+  it("écarte une entrée dont publieLe, résumé ou lien n'est pas une chaîne", async () => {
+    const { modificationsDe } = await import("./appels-offres");
+    const ok = { avisId: "26-1", type: "rectificatif", publieLe: "2026-12-01", ancienneDateLimite: null, nouvelleDateLimite: null, resume: null, lien: null };
+    expect(modificationsDe([ok, { ...ok, publieLe: 20261201 }, { ...ok, resume: {} }, { ...ok, nouvelleDateLimite: 3 }])).toEqual([ok]);
+  });
+});

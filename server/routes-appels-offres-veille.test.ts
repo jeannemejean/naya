@@ -110,5 +110,7 @@ describe("routes de la veille", () => {
     expect(resultatPassage("a", bilan({ erreursSources: ["passage: base"] }) as any)).toMatchObject({ statut: "erreur" });
     expect(resultatPassage("a", bilan({ examines: 0, erreursSources: ["boamp: HTTP 503", "ted: HTTP 500"] }) as any)).toMatchObject({ statut: "erreur" });
     expect(resultatPassage("a", bilan({ erreursSources: ["ted: HTTP 500"] }) as any)).toMatchObject({ statut: "fini", sourcesEnErreur: 1 });
+    // Jour calme (rien à examiner) et suivi des rectificatifs en panne : le passage a bien lu ses sources.
+    expect(resultatPassage("a", bilan({ examines: 0, erreursSources: ["suivi: HTTP 503"] }) as any)).toMatchObject({ statut: "fini" });
   });
 });

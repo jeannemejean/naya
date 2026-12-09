@@ -17,6 +17,8 @@ export interface ModificationBoamp {
   /** Dossier eForms (contractfolderid), commun à tous les avis d'une même procédure. */
   dossier: string | null;
   lien: string;
+  /** Publié comme modification (nature ou état rectificatif, annulation, attribution). */
+  signal: boolean;
 }
 
 export const RESUME_MAX = 600;
@@ -29,11 +31,14 @@ const texte = (v: unknown): string | null => {
   return s || null;
 };
 
-function typeDe(nature: string | null): TypeModifAO {
-  if (nature === "ANNULATION") return "annulation";
+function typeDe(nature: string | null, etat: string | null): TypeModifAO {
+  if (nature === "ANNULATION" || etat === "ANNULATION") return "annulation";
   if (nature === "ATTRIBUTION") return "attribution";
   return "rectificatif";
 }
+
+const signale = (nature: string | null, etat: string | null) =>
+  ["RECTIFICATIF", "ANNULATION", "ATTRIBUTION"].includes(nature ?? "") || ["RECTIFICATIF", "ANNULATION"].includes(etat ?? "");
 
 export function modificationDepuisBoamp(r: Record<string, unknown>): ModificationBoamp | null {
   const avisId = texte(r.idweb);
@@ -50,13 +55,14 @@ export function modificationDepuisBoamp(r: Record<string, unknown>): Modificatio
   const dossier = texte(r.contractfolderid);
   return {
     avisId,
-    type: typeDe(texte(r.nature)),
+    type: typeDe(texte(r.nature), texte(r.etat)),
     publieLe: texte(r.dateparution),
     dateLimite: dateLimite && !Number.isNaN(dateLimite.getTime()) ? dateLimite : null,
     resume: resume ? resume.slice(0, RESUME_MAX) : null,
     liees: Array.from(new Set(liees)),
     dossier: dossier && ID_SUR.test(dossier) ? dossier : null,
     lien: lienSur(r.url_avis) ?? `https://www.boamp.fr/pages/avis/?q=idweb:${encodeURIComponent(avisId)}`,
+    signal: signale(texte(r.nature), texte(r.etat)),
   };
 }
 
@@ -79,15 +85,23 @@ function numerosDe(l: LigneSuivie): string[] {
   return [...propres, ...(l.avisLies ?? [])];
 }
 
+/** L'avis est déjà une ligne, ou déjà rattaché à une ligne : rien à faire, ni à insérer. */
+export const dejaConnu = (m: ModificationBoamp, lignes: LigneSuivie[]): boolean =>
+  lignes.some((l) => numerosDe(l).includes(m.avisId));
+
 /**
- * La ligne que cet avis modifie, ou null. null aussi si l'avis est déjà connu (lui-même une ligne,
- * ou déjà rattaché) : le traitement est idempotent.
+ * La ligne que cet avis modifie, ou null (aussi si déjà connu : idempotent). Par lien publié
+ * seulement si l'avis est publié comme modification (un avis initial peut citer une procédure
+ * précédente) ; par dossier eForms commun quel que soit son état (même procédure). Entre plusieurs
+ * lignes possibles, celle d'origine (qu'aucune autre ligne n'a rattachée) d'abord.
  */
 export function rattacher(m: ModificationBoamp, lignes: LigneSuivie[]): LigneSuivie | null {
-  if (lignes.some((l) => numerosDe(l).includes(m.avisId))) return null;
-  const parLien = lignes.find((l) => l.source !== "ted" && numerosDe(l).some((n) => m.liees.includes(n)));
-  if (parLien) return parLien;
-  return (m.dossier && lignes.find((l) => l.source !== "ted" && l.dossier === m.dossier)) || null;
+  if (dejaConnu(m, lignes)) return null;
+  const candidates = lignes.filter((l) => l.source !== "ted" && (
+    (m.signal && numerosDe(l).some((n) => m.liees.includes(n))) || (!!m.dossier && l.dossier === m.dossier)
+  ));
+  const rattachee = (l: LigneSuivie) => !!l.sourceId && lignes.some((o) => o !== l && (o.avisLies ?? []).includes(l.sourceId!));
+  return candidates.find((l) => !rattachee(l)) ?? candidates[0] ?? null;
 }
 
 const STATUTS_MORTS = new Set(["ecarte", "perdu", "gagne"]);
@@ -140,12 +154,16 @@ export function miseAJourModification(
 ): { avisLies: string[]; modifications: ModificationAO[]; dateLimite: Date | null; dossier: string | null; modif: ModificationAO } | null {
   const lies = l.avisLies ?? [];
   if (l.sourceId === m.avisId || lies.includes(m.avisId)) return null;
-  const modif = versModificationAO(m, l.dateLimite);
+  const connues = modificationsDe(l.modifications);
+  // Un avis plus ancien que la dernière modification connue ne ramène pas une date dépassée.
+  const plusRecent = connues.reduce((max, x) => (x.publieLe && x.publieLe > max ? x.publieLe : max), "");
+  const tardif = !!plusRecent && (m.publieLe ?? "") < plusRecent;
+  const modif = versModificationAO(tardif ? { ...m, dateLimite: null } : m, l.dateLimite);
   const avant = l.dateLimite ? new Date(l.dateLimite) : null;
   return {
     avisLies: [...lies, m.avisId],
-    modifications: [...modificationsDe(l.modifications), modif],
-    dateLimite: m.dateLimite ?? (avant && !Number.isNaN(avant.getTime()) ? avant : null),
+    modifications: [...connues, modif],
+    dateLimite: (tardif ? null : m.dateLimite) ?? (avant && !Number.isNaN(avant.getTime()) ? avant : null),
     dossier: l.dossier ?? m.dossier,
     modif,
   };

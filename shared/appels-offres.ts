@@ -244,8 +244,10 @@ export interface ModificationAO {
 /** Lecture tolérante de la colonne jsonb : les entrées mal formées sont ignorées. */
 export function modificationsDe(v: unknown): ModificationAO[] {
   if (!Array.isArray(v)) return [];
+  const chaineOuNul = (x: unknown) => x === null || x === undefined || typeof x === "string";
   return v.filter((m): m is ModificationAO =>
-    !!m && typeof m === "object" && typeof (m as any).avisId === "string" && (TYPES_MODIF_AO as readonly string[]).includes((m as any).type));
+    !!m && typeof m === "object" && typeof (m as any).avisId === "string" && (TYPES_MODIF_AO as readonly string[]).includes((m as any).type)
+    && ["publieLe", "ancienneDateLimite", "nouvelleDateLimite", "resume", "lien"].every((k) => chaineOuNul((m as any)[k])));
 }
 
 /** Ce que la page affiche : annulé ou attribué l'emporte sur modifié. */

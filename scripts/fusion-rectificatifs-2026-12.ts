@@ -13,6 +13,11 @@ import { BOAMP_URL } from "../server/services/veille-ao/sources";
 import { miseAJourModification, modificationDepuisBoamp, type ModificationBoamp } from "../server/services/veille-ao/modifications";
 
 const appliquer = process.argv.includes("--appliquer");
+// Supprimable : jamais travaillée (repérée, sans premier jet) et notes telles que la veille les a
+// écrites (« résumé\n\nAdéquation : … », rien d'ajouté ensuite). Sinon gardée, seulement rattachée.
+const NOTES_VEILLE = /^[^]*\n\nAdéquation : [^\n]*$/;
+const supprimable = (l: { statut: string; premierJet: string | null; notes: string | null }) =>
+  l.statut === "repere" && !l.premierJet && (!l.notes?.trim() || NOTES_VEILLE.test(l.notes));
 const userId = process.env.USER_ID;
 if (!userId) throw new Error("USER_ID requis");
 
@@ -46,7 +51,8 @@ for (const r of lignes) {
   const m = recs.get(r.sourceId!);
   if (!m) continue;
   const autres = lignes.filter((o) => o.id !== r.id);
-  const o = autres.find((x) => m.liees.includes(x.sourceId!))
+  // Par lien seulement si l'avis est publié comme modification (comme le suivi quotidien).
+  const o = (m.signal ? autres.find((x) => m.liees.includes(x.sourceId!)) : undefined)
     ?? (m.dossier ? autres.find((x) => recs.get(x.sourceId!)?.dossier === m.dossier && (recs.get(x.sourceId!)?.publieLe ?? "") < (m.publieLe ?? "")) : undefined);
   if (o) fusions.push({ r, o, m });
 }
@@ -54,8 +60,7 @@ for (const r of lignes) {
 const origine = (id: number): number => { const f = fusions.find((x) => x.r.id === id); return f ? origine(f.o.id) : id; };
 for (const f of fusions) {
   const racine = lignes.find((l) => l.id === origine(f.o.id))!;
-  const supprimable = f.r.statut === "repere" && !f.r.premierJet;
-  console.log(`${f.m.avisId} → ${racine.sourceId} (${supprimable ? "fusion + suppression" : "rattaché, gardé"})`);
+  console.log(`${f.m.avisId} → ${racine.sourceId} (${supprimable(f.r) ? "fusion + suppression" : "rattaché, gardé"})`);
   f.o = racine;
 }
 
@@ -79,7 +84,7 @@ await db.transaction(async (tx) => {
         avisLies: maj.avisLies, modifications: maj.modifications, dateLimite: maj.dateLimite, dossier: maj.dossier, updatedAt: new Date(),
       }).where(and(eq(appelsOffres.id, o.id), eq(appelsOffres.userId, userId)));
     }
-    if (f.r.statut === "repere" && !f.r.premierJet) aSupprimer.push(f.r.id);
+    if (supprimable(f.r)) aSupprimer.push(f.r.id);
   }
   if (aSupprimer.length) await tx.delete(appelsOffres).where(and(eq(appelsOffres.userId, userId), inArray(appelsOffres.id, aSupprimer)));
   console.log(`écrit : ${sansDossier.length} dossiers, ${ordre.length} fusions, ${aSupprimer.length} lignes supprimées`);
