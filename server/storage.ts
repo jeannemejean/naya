@@ -1895,6 +1895,8 @@ export class DatabaseStorage implements IStorage {
         isNull(content.publishedAt),
         // Un post dans la corbeille ne part JAMAIS, même programmé.
         isNull(content.supprimeLe),
+        // Un article (chantier D) se copie à la main sur Substack et LinkedIn : jamais publié par le worker.
+        sql`coalesce(${content.postFormat}, '') <> 'article'`,
         // « À finir sur le téléphone » (lot 10) : jamais lu comme dû par le worker.
         sql`coalesce(${content.finirSurTelephone}, false) = false`,
         isNotNull(content.scheduledFor),
@@ -1930,6 +1932,8 @@ export class DatabaseStorage implements IStorage {
       .where(and(eq(content.id, id), eq(content.postStatus, 'pending'), eq(content.autoPost, true), isNull(content.supprimeLe),
         // « À finir sur le téléphone » (lot 10) : jamais publié par le worker.
         sql`coalesce(${content.finirSurTelephone}, false) = false`,
+        // Un article (chantier D) : copié à la main, jamais publié par le worker.
+        sql`coalesce(${content.postFormat}, '') <> 'article'`,
         opts?.malgreValidation ? undefined : sql`not ${sqlBloqueParValidation}`))
       .returning({ id: content.id });
     return claimed.length > 0;

@@ -100,4 +100,10 @@ describe("corbeille et téléphone — revue de branche", () => {
     await storage.getDueScheduledContent(new Date());
     expect(sqlDe(h.appels[0].where)).toContain('"content"."finir_sur_telephone"');
   });
+
+  it("un article (Substack, copié à la main) n'est jamais pris ni lu comme dû par le worker", async () => {
+    await storage.claimContentForPosting(1);
+    await storage.getDueScheduledContent(new Date());
+    for (const a of h.appels) expect(sqlDe(a.where)).toContain('"content"."post_format"');
+  });
 });
