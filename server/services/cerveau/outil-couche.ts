@@ -88,7 +88,8 @@ export async function executerCouche(ctx: ContexteOutil, args: ArgsCouche, deps:
       bilan.echecs.push(`« ${c.nom} » : création impossible`);
     }
   }
-  await deps.ecrireCouche(ctx.userId, args.planId, { proposeeLe: args.couche.proposeeLe, campagnes: gardees });
+  // Rien de gardé : la couche précédente reste (sinon ses tâches seraient archivées sans remplaçante).
+  if (gardees.length > 0) await deps.ecrireCouche(ctx.userId, args.planId, { proposeeLe: args.couche.proposeeLe, campagnes: gardees });
   try {
     const { creees } = await deps.placer(ctx.userId, args.planId, ctx.maintenant);
     if (creees) bilan.reussis.push(`${creees} tâche${creees > 1 ? "s" : ""} placée${creees > 1 ? "s" : ""}`);

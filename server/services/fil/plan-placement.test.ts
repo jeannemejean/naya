@@ -353,6 +353,16 @@ describe("placerFenetre — couche du cerveau", () => {
     const idDe = (cle: string) => d.creees.findIndex((c: any) => c.actionData.cle === cle) + 1;
     expect(ids).toEqual([idDe("couche|uk|2026-12-17|lancer")]);
   });
+  it("une tâche de couche déjà archivée n'est pas réarchivée", async () => {
+    const d = avecCouche();
+    d.archiverTache = vi.fn(async () => {});
+    await placerFenetre("u", 9, MAINTENANT, d);
+    const placees = await d.tachesPlacees("u", 9);
+    d.tachesPlacees = async () => new Map([...placees].map(([k, t]: any) => [k, { ...t, archivee: true }]));
+    d.ligne.couche = null;
+    await placerFenetre("u", 9, MAINTENANT, d);
+    expect(d.archiverTache).not.toHaveBeenCalled();
+  });
   it("une couche nulle ne change rien au placement actuel", async () => {
     const a = deps(); await placerFenetre("u", 9, MAINTENANT, a);
     expect(deCouche(a)).toEqual([]);

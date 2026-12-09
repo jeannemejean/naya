@@ -243,7 +243,7 @@ export async function placerFenetre(
       ? tachesDeLaCouche(couche, { aujourdhui, joursTravailles: () => true, jusqua: "9999-12-31" }).map((t) => t.cle)
       : []);
     for (const [cle, t] of placees) {
-      if (!cle.startsWith("couche|") || t.completed || actuelles.has(cle)) continue;
+      if (!cle.startsWith("couche|") || t.completed || t.archivee || actuelles.has(cle)) continue;
       await deps.archiverTache(userId, t.id).catch((e: any) => console.error("[cerveau] archivage d'une tâche de couche :", e?.message ?? e));
       ids.delete(cle);
     }

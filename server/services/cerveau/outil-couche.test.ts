@@ -58,6 +58,11 @@ describe("exécution de la couche", () => {
     expect(b.echecs.join(" ")).toContain("Saisons");
     expect((d.ecrireCouche.mock.calls[0][2] as Couche).campagnes.map((c) => c.cle)).toEqual(["uk", "be"]);
   });
+  it("rien de gardé (tout échoue) : la couche précédente n'est pas écrasée", async () => {
+    const d = deps({ campagne: vi.fn(async (_u: string, id: number) => ({ id, status: "paused", userId: "u1" })) });
+    await executerCouche(ctx, { ...args, lignesRetenues: [0] }, d);
+    expect(d.ecrireCouche).not.toHaveBeenCalled();
+  });
   it("seules les lignes retenues", async () => {
     const d = deps();
     await executerCouche(ctx, { ...args, lignesRetenues: [2] }, d);

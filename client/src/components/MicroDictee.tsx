@@ -29,6 +29,8 @@ export function MicroDictee({ onTexte, desactive = false }: { onTexte: (t: strin
     if (!format || !navigator.mediaDevices?.getUserMedia) { setErreur(t("relais.micro.refuse")); return; }
     try {
       const flux = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // Page quittée pendant la demande d'autorisation : on coupe tout de suite.
+      if (!monte.current) { flux.getTracks().forEach((p) => p.stop()); return; }
       fluxRef.current = flux;
       const r = new MediaRecorder(flux, { mimeType: format });
       morceaux.current = [];

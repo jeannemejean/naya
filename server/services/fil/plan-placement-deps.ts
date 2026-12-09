@@ -1,5 +1,5 @@
 // Branchement en base du placement glissant du plan à rebours (plan-placement.ts reste testable).
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "../../db";
 import { plansObjectif, projectGoals, projectMilestones, tasks, type PlanObjectif } from "@shared/schema";
 import { creerTache, type Refus } from "../taches/ecrire-tache";
@@ -8,7 +8,7 @@ import type { Task } from "@shared/schema";
 import { compteCommePlacee, etapeEnCours } from "./plan-placement";
 import { ajouterDependance } from "../dependances";
 
-export type TachePlacee = { id: number; completed: boolean; completedAt: string | null; titre: string; noeud: string };
+export type TachePlacee = { id: number; completed: boolean; completedAt: string | null; titre: string; noeud: string; archivee?: boolean };
 
 export interface DepsPlacementPlan {
   lirePlan: (userId: string, planId: number) => Promise<PlanObjectif | undefined>;
@@ -52,7 +52,7 @@ export const depsPlacementPlan: DepsPlacementPlan = {
   },
   async archiverTache(userId, taskId) {
     await db.update(tasks).set({ archivedAt: new Date() } as any)
-      .where(and(eq(tasks.id, taskId), eq(tasks.userId, userId), eq(tasks.completed, false)));
+      .where(and(eq(tasks.id, taskId), eq(tasks.userId, userId), eq(tasks.completed, false), isNull(tasks.archivedAt)));
   },
   async tachesPlacees(userId, planId) {
     const l = await db.select({ id: tasks.id, title: tasks.title, completed: tasks.completed, completedAt: tasks.completedAt, actionData: tasks.actionData, archivedAt: tasks.archivedAt })
@@ -62,7 +62,7 @@ export const depsPlacementPlan: DepsPlacementPlan = {
       const a = t.actionData as any;
       if (a?.planId !== planId || typeof a?.cle !== "string" || !compteCommePlacee(t)) continue;
       m.set(a.cle, {
-        id: t.id, completed: !!t.completed, titre: t.title, noeud: String(a.noeud ?? ""),
+        id: t.id, completed: !!t.completed, titre: t.title, noeud: String(a.noeud ?? ""), archivee: t.archivedAt != null,
         completedAt: t.completed && t.completedAt ? aujourdhuiParis(new Date(t.completedAt)) : null,
       });
     }

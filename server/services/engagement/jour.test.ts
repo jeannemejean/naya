@@ -294,3 +294,15 @@ describe("engagementDuJour (petits défauts)", () => {
     expect(purgerNoms).toHaveBeenCalledWith("u", new Date(MAINTENANT.getTime() - 90 * 86400000));
   });
 });
+
+describe("engagementDuJour : Instagram sans campagne", () => {
+  it("aucune campagne pour les relations non directes : aucune identification payante, deux jours de suite", async () => {
+    const m = monde({ commentairesIg: [{ handle: "marque_x", postCle: "mc:9", texteDuPost: "Coulisses d'un shooting" }], identite: { nom: "X", titre: "Dir com", linkedinUrl: null, marque: "X" } });
+    m.deps.campagnes = async () => [];
+    const identifierIg = vi.fn(m.deps.identifierIg);
+    m.deps.identifierIg = identifierIg;
+    await engagementDuJour("u", MAINTENANT, m.deps);
+    await engagementDuJour("u", new Date(MAINTENANT.getTime() + 86400000), m.deps);
+    expect(identifierIg).not.toHaveBeenCalled();
+  });
+});

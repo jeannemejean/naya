@@ -248,11 +248,15 @@ export async function engagementDuJour(userId: string, maintenant: Date, deps: D
       restants.push(p);
     }
 
-    // 6. Instagram : qui est derrière, dans la limite de la semaine (appels payants).
+    // 6. Instagram : qui est derrière, dans la limite de la semaine (appels payants). Sans campagne
+    //    pour les relations non directes, personne d'Instagram ne peut partir : aucun appel payé.
+    const campagnes = await deps.campagnes(userId, entreprise);
+    const igUtile = campagnesPermises(false, campagnes).length > 0;
     const prets: Personne[] = [];
     let identifiables = Math.max(0, AUDITS_MAX_SEMAINE - enrichis);
     for (const p of restants) {
       if (p.reseau !== "instagram") { prets.push(p); continue; }
+      if (!igUtile) continue; // pas notée : reconsidérée quand une campagne existera
       if (identifiables <= 0 || enrichis >= AUDITS_MAX_SEMAINE) { await deps.noter(userId, entreprise, { ...p, statut: "vu" }); continue; }
       identifiables--;
       enrichis++; // recherche payante : elle compte dans les 20 de la semaine (enrichiLe)
@@ -265,7 +269,6 @@ export async function engagementDuJour(userId: string, maintenant: Date, deps: D
     }
 
     // 7. Premier tri, par audience : relations directes d'un côté, les autres de l'autre.
-    const campagnes = await deps.campagnes(userId, entreprise);
     const retenus: { p: Personne; campagneId: number; rang: number; raison: string }[] = [];
     for (const directes of [false, true]) {
       const groupe = prets.filter((p) => p.relationDirecte === directes);

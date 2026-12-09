@@ -323,6 +323,8 @@ async function rattraperOublies(now: Date): Promise<void> {
       isNull(content.supprimeLe), lt(content.scheduledFor, limite), gte(content.scheduledFor, debut),
       // « À finir sur le téléphone » : il attend la main de l'utilisatrice, jamais un échec du worker.
       sql`coalesce(${content.finirSurTelephone}, false) = false`,
+      // Un article se copie à la main : jamais « manqué » par le worker.
+      sql`coalesce(${content.postFormat}, '') <> 'article'`,
       // Validation client : les posts en attente ont leur propre délai (3 h) et leur raison.
       sql`not ${sqlBloqueParValidation}`, sql`not coalesce(${sqlValideDansLaGrace(now)}, false)`));
   let n = 0;
