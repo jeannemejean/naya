@@ -1,13 +1,15 @@
 /** Chantier D : branchements réels de l'article de la semaine (base, Metricool, IA). */
-import { and, eq, gte, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm";
 import { db } from "../../db";
 import { content, projects } from "@shared/schema";
 import { articlesActifPour } from "./interrupteur";
 import { FENETRE_MAX_JOURS } from "./choisir";
 import type { DepsArticles } from "./semaine";
+import { wallClockToInstant } from "../../utils/timezone";
 
 const JOUR = 86400000;
-const estArticle = and(eq(content.platform, "substack"), eq(content.postFormat, "article"));
+// Un article reste un article même si sa carte change de format ou de réseau (origine posée à la création).
+const estArticle = or(eq(content.origine, "article"), and(eq(content.platform, "substack"), eq(content.postFormat, "article")));
 
 export const depsArticles: DepsArticles = {
   actif: (userId) => articlesActifPour(userId),
@@ -30,7 +32,8 @@ export const depsArticles: DepsArticles = {
 
   async articleCetteSemaine(userId, lundi) {
     const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(content)
-      .where(and(eq(content.userId, userId), estArticle, gte(content.createdAt, new Date(`${lundi}T00:00:00Z`))));
+      // Le lundi commence à minuit à Paris, pas en UTC.
+      .where(and(eq(content.userId, userId), estArticle, gte(content.createdAt, wallClockToInstant("Europe/Paris", lundi, "00:00"))));
     return (r?.n ?? 0) > 0;
   },
 

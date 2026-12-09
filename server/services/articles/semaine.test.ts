@@ -94,3 +94,19 @@ describe("articleDeLaSemaine", () => {
     expect(deps.decaler).toHaveBeenCalledWith("u", 3, "2026-12-11");
   });
 });
+
+describe("articleDeLaSemaine (petits défauts)", () => {
+  it("deux passages en même temps n'écrivent qu'un article", async () => {
+    let cree = false;
+    const { deps, creerArticle } = d({ articlesOuverts: async () => (cree ? [{ id: 77, creeLe: MAINTENANT.toISOString(), jour: "2026-12-15" }] : []) });
+    creerArticle.mockImplementation(async () => { cree = true; return { id: 77 }; });
+    await Promise.all([articleDeLaSemaine("u", MAINTENANT, deps), articleDeLaSemaine("u", MAINTENANT, deps)]);
+    expect(creerArticle).toHaveBeenCalledTimes(1);
+  });
+
+  it("un tic dans un titre est aussi noté à revoir", async () => {
+    const { deps, creerArticle } = d({ ecrire: vi.fn(async () => JSON.stringify({ titres: ["Ce n'est pas une tendance, c'est un signal", "Titre B"], sousTitre: "S", corps: `## Partie\n\n${mots(1300)}` })) });
+    await articleDeLaSemaine("u", MAINTENANT, deps);
+    expect((creerArticle.mock.calls[0] as any[])[0].consigne).toMatch(/À revoir/);
+  });
+});

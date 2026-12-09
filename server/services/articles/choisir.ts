@@ -21,7 +21,8 @@ export function apparier(reel: ReelCandidat, stats: StatPostMc[]): StatPostMc | 
   }
   const jour = jourParis(reel.publieLe);
   const leg = debut(reel.legende);
-  if (!leg) return null;
+  // Une légende trop courte (emoji, « Oui ») rapprocherait n'importe quel Reel du même jour.
+  if (leg.length < 15) return null;
   return stats.find((s) => jourParis(s.publieLe) === jour && debut(s.texte).startsWith(leg)) ?? null;
 }
 

@@ -34,7 +34,22 @@ export type ResultatSemaine = { statut: "inactif" | "en_cours" | "deja_cette_sem
 
 const notesARevoir = (tics: Tic[]) => tics.map((t) => `À revoir : ${t.code} — « ${t.extrait} »`).join("\n");
 
+// Un passage à la fois par utilisatrice (deux déclenchements simultanés n'écrivent qu'un article) :
+// chaque appel attend le précédent, puis relit l'état. Un seul processus sert Naya (Railway).
+const enCours = new Map<string, Promise<unknown>>();
+
 export async function articleDeLaSemaine(userId: string, maintenant: Date, deps: DepsArticles): Promise<ResultatSemaine> {
+  const precedent = enCours.get(userId) ?? Promise.resolve();
+  const courant = precedent.catch(() => {}).then(() => articleSeul(userId, maintenant, deps));
+  enCours.set(userId, courant);
+  try {
+    return await courant;
+  } finally {
+    if (enCours.get(userId) === courant) enCours.delete(userId);
+  }
+}
+
+async function articleSeul(userId: string, maintenant: Date, deps: DepsArticles): Promise<ResultatSemaine> {
   if (!deps.actif(userId)) return { statut: "inactif" };
   const aujourdhui = deps.aujourdhui(maintenant);
 
@@ -67,6 +82,8 @@ export async function articleDeLaSemaine(userId: string, maintenant: Date, deps:
 
     // Quelques jours pour relire : le troisième jour ouvré.
     const jour = await deps.jourOuvreDans(userId, aujourdhui, JOURS_DE_RELECTURE);
+    // Les titres passent aussi au détecteur : leurs tics s'ajoutent aux passages à revoir.
+    tics = [...article.titres.flatMap((t) => ticsIA(t)), ...tics];
     const consigne = [article.sousTitre, `Autre titre : ${article.titres[1]}`, tics.length ? notesARevoir(tics) : ""].filter(Boolean).join("\n\n");
     const { id } = await deps.creerArticle({
       userId, projectId, sourceId: reel.id,

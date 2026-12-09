@@ -53,3 +53,11 @@ describe("choix du Reel de la semaine", () => {
     expect(aArchiver(ilYa(13), MAINTENANT)).toBe(false);
   });
 });
+
+describe("apparier (légende courte)", () => {
+  it("une légende trop courte ne se rapproche pas d'un autre Reel du même jour", () => {
+    const r: ReelCandidat = { id: 1, publieLe: "2026-12-03T09:00:00Z", script: "s", platformPostId: null, legende: "🔥", dejaDecline: false };
+    const s = { reseau: "instagram", publieLe: "2026-12-03T10:00:00Z", texte: "🔥 autre reel du jour", url: null, portee: 1, vues: 10, interactions: 1, enregistrements: 1, partages: 1 };
+    expect(apparier(r, [s])).toBeNull();
+  });
+});
