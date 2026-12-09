@@ -7,7 +7,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "../../db";
 import { projectLinks, projects, relais, tasks } from "@shared/schema";
 import { ENERGIE_DE_NATURE } from "@shared/profil-journee";
-import { aArchiver, choisirRelais, jourDeLaQuestion, type Candidat } from "./choisir";
+import { RELAIS_PAR_SEMAINE, aArchiver, choisirRelais, jourDeLaQuestion, type Candidat } from "./choisir";
 import { lireEvaluation, promptEvaluation } from "./ia";
 import { relaisActifPour } from "./interrupteur";
 import type { PostSource } from "./metricool";
@@ -34,11 +34,34 @@ export interface DepsRelais {
   perimes(userId: string): Promise<{ id: number; publieLe: string; tacheId: number | null }[]>;
   cocherTache(userId: string, tacheId: number): Promise<void>;
   aujourdhui(maintenant: Date): string;
+  /** Nom du projet de l'entreprise, pour le titre de la tâche (jamais « l'Agence » écrit en dur). */
+  nomProjet?(userId: string, projectId: number): Promise<string | null>;
 }
 
 const jourDe = (iso: string) => iso.slice(0, 10);
 
+// Un matin à la fois par utilisatrice : deux déclenchements simultanés ne dépassent pas le plafond de la semaine.
+const enCours = new Map<string, Promise<unknown>>();
+
 export async function relaisDuMatin(userId: string, maintenant: Date, deps: DepsRelais = depsRelais): Promise<{ crees: number; archives: number }> {
+  const precedent = enCours.get(userId) ?? Promise.resolve();
+  const courant = precedent.catch(() => {}).then(() => relaisSeul(userId, maintenant, deps));
+  enCours.set(userId, courant);
+  try {
+    return await courant;
+  } finally {
+    if (enCours.get(userId) === courant) enCours.delete(userId);
+  }
+}
+
+/** Le premier jour ouvré ≥ `iso` (au plus 14 jours plus loin). */
+function premierJourOuvre(iso: string, ouvre: (iso: string) => boolean): string {
+  let d = iso;
+  for (let i = 0; i < 14 && !ouvre(d); i++) d = new Date(Date.parse(d + "T12:00:00Z") + JOUR).toISOString().slice(0, 10);
+  return d;
+}
+
+async function relaisSeul(userId: string, maintenant: Date, deps: DepsRelais): Promise<{ crees: number; archives: number }> {
   const bilan = { crees: 0, archives: 0 };
   if (!deps.actif(userId)) return bilan;
   const aujourdhui = deps.aujourdhui(maintenant);
@@ -58,6 +81,10 @@ export async function relaisDuMatin(userId: string, maintenant: Date, deps: Deps
     const deja = await deps.relaisExistants(userId, posts.map((p) => p.cle));
     const nouveaux = posts.filter((p) => !deja.has(p.cle)).sort((a, b) => b.publieLe.localeCompare(a.publieLe)).slice(0, EVALUES_MAX);
     if (nouveaux.length === 0) continue;
+    // Semaine déjà pleine : rien à choisir, donc rien à (ré)évaluer.
+    const lundi = lundiIso(aujourdhui);
+    const dejaCetteSemaine = await deps.relaisDeLaSemaine(userId, personnel, lundi);
+    if (dejaCetteSemaine >= RELAIS_PAR_SEMAINE) continue;
     const [contexte, vague, stats] = await Promise.all([
       deps.contexte(userId, personnel),
       deps.procheVague(userId, entreprise, aujourdhui).catch(() => false),
@@ -75,8 +102,8 @@ export async function relaisDuMatin(userId: string, maintenant: Date, deps: Deps
         source: p, question: ev.question,
       } as any);
     }
-    const lundi = lundiIso(aujourdhui);
-    const choisis = choisirRelais(evalues, await deps.relaisDeLaSemaine(userId, personnel, lundi)) as typeof evalues;
+    const choisis = choisirRelais(evalues, dejaCetteSemaine) as typeof evalues;
+    const nom = choisis.length ? await deps.nomProjet?.(userId, entreprise).catch(() => null) : null;
     for (const c of choisis) {
       const ligne = await deps.inserer({
         userId, projectId: personnel, sourceCle: c.cle, linkedinUrn: c.linkedinUrn, instagramUrl: c.instagramUrl,
@@ -87,9 +114,10 @@ export async function relaisDuMatin(userId: string, maintenant: Date, deps: Deps
       const jour = jourDeLaQuestion(c.publieLe, ouvre);
       const debut = c.source.texte.replace(/\s+/g, " ").trim().slice(0, 50);
       const t = await deps.creerTache(userId, {
-        title: `Ton avis sur le post de l'Agence : « ${debut}${c.source.texte.length > 50 ? "…" : ""} »`,
+        title: `Ton avis sur le post « ${debut}${c.source.texte.length > 50 ? "…" : ""} »${nom ? ` (${nom})` : ""}`,
         type: "planning", category: "planning", priority: 2, projectId: personnel,
-        scheduledDate: jour < aujourdhui ? aujourdhui : jour, estimatedDuration: 10, source: "relais",
+        // Jamais un jour passé, jamais un jour non travaillé (le matin peut tourner un samedi).
+        scheduledDate: jour < aujourdhui ? premierJourOuvre(aujourdhui, ouvre) : jour, estimatedDuration: 10, source: "relais",
         pourquoi: c.raison ?? "Ton avis peut faire circuler ce post.", taskEnergyType: ENERGIE_DE_NATURE.reflexion,
         actionData: { lien: `/relais/${ligne.id}`, relaisId: ligne.id },
       });
@@ -102,6 +130,10 @@ export async function relaisDuMatin(userId: string, maintenant: Date, deps: Deps
 
 export const depsRelais: DepsRelais = {
   actif: (userId) => relaisActifPour(userId),
+  async nomProjet(userId, projectId) {
+    const [p] = await db.select({ nom: projects.name }).from(projects).where(and(eq(projects.id, projectId), eq(projects.userId, userId))).limit(1);
+    return p?.nom ?? null;
+  },
   async paires(userId) {
     const liens = await db.select({ a: projectLinks.fromProjectId, b: projectLinks.toProjectId }).from(projectLinks).where(eq(projectLinks.userId, userId));
     if (liens.length === 0) return [];

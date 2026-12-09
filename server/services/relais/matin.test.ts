@@ -68,3 +68,27 @@ describe("relaisDuMatin", () => {
     expect(d.paires).not.toHaveBeenCalled();
   });
 });
+
+describe("relaisDuMatin (petits défauts)", () => {
+  it("semaine déjà pleine (2 relais) : aucun post réévalué", async () => {
+    const d = deps({ relaisDeLaSemaine: vi.fn(async () => 2) });
+    await relaisDuMatin("u1", MAINTENANT, d as any);
+    expect(d.evaluer).not.toHaveBeenCalled();
+  });
+  it("un samedi, la tâche va au prochain jour ouvré, jamais le week-end", async () => {
+    const d = deps({ aujourdhui: () => "2026-12-12", postsPublies: vi.fn(async () => [post({ publieLe: "2026-12-07T09:00:00.000Z" })]) });
+    await relaisDuMatin("u1", new Date("2026-12-12T06:00:00Z"), d as any);
+    expect(d.taches[0].scheduledDate).toBe("2026-12-14");
+  });
+  it("deux matins en même temps ne dépassent pas le plafond de la semaine", async () => {
+    const d = deps({ postsPublies: vi.fn(async () => [post({ cle: "a" }), post({ cle: "b" }), post({ cle: "c" })]) });
+    await Promise.all([relaisDuMatin("u1", MAINTENANT, d as any), relaisDuMatin("u1", MAINTENANT, d as any)]);
+    expect(d.relais.length).toBeLessThanOrEqual(2);
+  });
+  it("le titre de la tâche nomme le projet de l'entreprise", async () => {
+    const d = deps({ nomProjet: vi.fn(async () => "Agence JMD") });
+    await relaisDuMatin("u1", MAINTENANT, d as any);
+    expect(d.taches[0].title).toMatch(/^Ton avis sur le post « .* » \(Agence JMD\)$/);
+    expect(d.taches[0].title).not.toContain("l'Agence");
+  });
+});
