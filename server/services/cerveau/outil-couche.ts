@@ -100,9 +100,12 @@ export async function executerCouche(ctx: ContexteOutil, args: ArgsCouche, deps:
 }
 
 /** Prépare puis enregistre une proposition ; rien (aucun appel IA) s'il y en a déjà une pour cet objectif. */
-export async function proposerCouchePour(userId: string, objectifId: number, maintenant: Date, deps: DepsOutilCouche = depsOutilCouche): Promise<PropositionVue | { erreur: string }> {
+export async function proposerCouchePour(
+  userId: string, objectifId: number, maintenant: Date, deps: DepsOutilCouche = depsOutilCouche, o: { ignorer?: number } = {},
+): Promise<PropositionVue | { erreur: string }> {
   const attente = await deps.enAttente(userId, maintenant);
-  if (attente.some((p) => Number((p.arguments as any)?.objectifId) === objectifId)) return erreur("deja_en_attente");
+  // « Refaire » : la proposition remplacée (`ignorer`) reste en attente jusqu'à ce que la nouvelle existe.
+  if (attente.some((p) => p.id !== o.ignorer && Number((p.arguments as any)?.objectifId) === objectifId)) return erreur("deja_en_attente");
   const plan = await deps.planValide(userId, objectifId);
   if (!plan) return erreur("sans_plan");
   const couche = await deps.preparer(userId, objectifId, maintenant);

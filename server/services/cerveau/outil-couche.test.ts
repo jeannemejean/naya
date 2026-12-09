@@ -97,3 +97,10 @@ describe("validation réelle de la couche", () => {
     for (const e of a.empreinte) expect(tableLisible(e.table)).toBe(true);
   });
 });
+
+describe("proposer-couche : Refaire", () => {
+  it("la proposition remplacée (ignorer) ne bloque pas la nouvelle", async () => {
+    const d = deps({ enAttente: vi.fn(async () => [{ id: 3, arguments: { objectifId: 7 } }]) });
+    expect(await proposerCouchePour("u1", 7, new Date(), d, { ignorer: 3 })).toEqual({ id: 99 });
+  });
+});
