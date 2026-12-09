@@ -1,6 +1,6 @@
 // Chantier B : dicter au micro du navigateur. Clic → enregistre ; second clic → arrête, envoie
 // l'audio à /api/transcribe (Whisper) et rend le texte. Micro refusé ou absent : un message.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2, Mic, Square } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -9,11 +9,19 @@ import { formatEnregistrement } from "./micro-logique";
 type Etat = "pret" | "ecoute" | "transcription";
 
 export function MicroDictee({ onTexte, desactive = false }: { onTexte: (t: string) => void; desactive?: boolean }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [etat, setEtat] = useState<Etat>("pret");
   const [erreur, setErreur] = useState<string | null>(null);
   const rec = useRef<MediaRecorder | null>(null);
   const morceaux = useRef<Blob[]>([]);
+  const fluxRef = useRef<MediaStream | null>(null);
+  const monte = useRef(true);
+  // Quitter la page en pleine dictée : le micro se coupe, rien n'est envoyé.
+  useEffect(() => () => {
+    monte.current = false;
+    fluxRef.current?.getTracks().forEach((p) => p.stop());
+    if (rec.current?.state === "recording") rec.current.stop();
+  }, []);
 
   const demarrer = async () => {
     setErreur(null);
@@ -21,15 +29,18 @@ export function MicroDictee({ onTexte, desactive = false }: { onTexte: (t: strin
     if (!format || !navigator.mediaDevices?.getUserMedia) { setErreur(t("relais.micro.refuse")); return; }
     try {
       const flux = await navigator.mediaDevices.getUserMedia({ audio: true });
+      fluxRef.current = flux;
       const r = new MediaRecorder(flux, { mimeType: format });
       morceaux.current = [];
       r.ondataavailable = (e) => { if (e.data.size) morceaux.current.push(e.data); };
       r.onstop = async () => {
         flux.getTracks().forEach((p) => p.stop());
+        if (!monte.current) return;
         setEtat("transcription");
         try {
           const corps = new FormData();
           corps.append("audio", new Blob(morceaux.current, { type: format }), "dictee");
+          corps.append("langue", i18n.language || "fr");
           const res = await fetch("/api/transcribe", { method: "POST", body: corps, credentials: "include" });
           if (!res.ok) throw new Error(String(res.status));
           const { text } = await res.json();

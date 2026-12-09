@@ -3494,7 +3494,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const transcription = await openaiClient.audio.transcriptions.create({
         file: audioFile,
         model: 'whisper-1',
-        language: 'fr',
+        language: (await import('./services/transcription/langue')).langueWhisper(req.body?.langue),
       });
 
       res.json({ text: transcription.text });
