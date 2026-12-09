@@ -71,11 +71,14 @@ export async function ecrireSemainesCourantes(userId: string, aujourdhui: string
 // appel attend le précédent, puis relit places et marques. Un seul processus sert Naya (Railway).
 const enCours = new Map<string, Promise<unknown>>();
 
+/** Lot 2 (spec 2026-12-09) : relire la réception et retoucher le fil d'une campagne avant d'écrire sa semaine. */
+export type Relire = (c: CampagneSemaine, lundi: string) => Promise<CampagneSemaine>;
+
 export async function ecrireSemaine(
-  userId: string, lundi: string, aujourdhui: string, deps: DepsSemaine,
+  userId: string, lundi: string, aujourdhui: string, deps: DepsSemaine, o: { relire?: Relire } = {},
 ): Promise<{ sources: number; declinaisons: number }> {
   const precedent = enCours.get(userId) ?? Promise.resolve();
-  const courant = precedent.catch(() => {}).then(() => ecrireSemaineSeule(userId, lundi, aujourdhui, deps));
+  const courant = precedent.catch(() => {}).then(() => ecrireSemaineSeule(userId, lundi, aujourdhui, deps, o));
   enCours.set(userId, courant);
   try {
     return await courant;
@@ -85,12 +88,18 @@ export async function ecrireSemaine(
 }
 
 async function ecrireSemaineSeule(
-  userId: string, lundi: string, aujourdhui: string, deps: DepsSemaine,
+  userId: string, lundi: string, aujourdhui: string, deps: DepsSemaine, o: { relire?: Relire } = {},
 ): Promise<{ sources: number; declinaisons: number }> {
   const bilan = { sources: 0, declinaisons: 0 };
   const apartirDe = plus(aujourdhui, 1);
   for (const projet of await deps.projetsAvecBudget(userId)) {
-    const campagnes = campagnesDeLaSemaine(await deps.campagnesActives(userId, projet.id), lundi);
+    let campagnes = campagnesDeLaSemaine(await deps.campagnesActives(userId, projet.id), lundi);
+    // Une semaine à venir seulement : chaque campagne est relue (réception) avant le choix ; une panne la garde telle quelle.
+    if (o.relire && lundi > lundiDe(aujourdhui)) {
+      const relues: CampagneSemaine[] = [];
+      for (const c of campagnes) relues.push(await o.relire(c, lundi).catch(() => c));
+      campagnes = relues;
+    }
     const essais = await deps.essaisDeLaSemaine(userId, projet.id, lundi);
     if (campagnes.length === 0 && essais.length === 0) continue;
     // Un essai en cours porte la semaine à son maximum et prend la première place (priorité « essai »).

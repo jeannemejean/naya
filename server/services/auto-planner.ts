@@ -41,7 +41,7 @@ import { minutesAgendaDansJournee, tachesEncorePossibles } from "./orchestre/cap
 import { synchroniserValidationsProspection } from "./prospection-verification";
 import { etapesActives, chargerCarteMemo, type CarteFil } from "./fil/carte";
 import { parisTodayString } from "../utils/timezone";
-import { atelierV2ActifPour, budgetProductionActifPour, filActifPour, mailsActifsPour, miseEnRoute, planReboursActifPour } from "./fil/interrupteur";
+import { atelierV2ActifPour, budgetProductionActifPour, filActifPour, lectureCampagnesActivePour, mailsActifsPour, miseEnRoute, planReboursActifPour } from "./fil/interrupteur";
 import { proposerPostsPresence } from "./fil/presence";
 import { synchroniserMailsEnAttente } from "./fil/mails-attente";
 import { releverUneFois } from "./fil/indicateurs";
@@ -822,7 +822,14 @@ export async function runDailyAutoPlanner(dateStr?: string): Promise<{ processed
             .then(async ({ ecrireSemaine, lundiAEcrire }) => {
               const lundi = lundiAEcrire(aujourdhuiBudget);
               if (!lundi) return null;
-              return ecrireSemaine(userId, lundi, aujourdhuiBudget, (await import("./campagne/budget/ecrire-semaine-deps")).depsSemaine);
+              // Lot 2 (spec 2026-12-09) : la semaine à venir s'écrit après lecture de la réception.
+              const relire = lectureCampagnesActivePour(userId)
+                ? await import("./campagne/lecture/relire").then(async ({ relireSemaine }) => {
+                    const { depsRelecture } = await import("./campagne/lecture/relire-deps");
+                    return (c: any, l: string) => relireSemaine(userId, c, l, new Date(), depsRelecture);
+                  })
+                : undefined;
+              return ecrireSemaine(userId, lundi, aujourdhuiBudget, (await import("./campagne/budget/ecrire-semaine-deps")).depsSemaine, { relire });
             })
             .then((r) => { if (r && r.sources + r.declinaisons) console.log(`[campagnes] semaine écrite : ${r.sources} source(s), ${r.declinaisons} déclinaison(s) user=${userId}`); })
             .catch((e: any) => console.error(`[AutoPlanner] Écriture de la semaine failed for ${userId}:`, e?.message));

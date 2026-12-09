@@ -191,3 +191,29 @@ describe("essais (atelier v2, « Tes envies »)", () => {
     expect((await ecrireSemaine("u", "2026-12-07", "2026-12-04", d)).sources).toBe(1);
   });
 });
+
+describe("ecrireSemaine avec relecture (lot 2)", () => {
+  it("relit chaque campagne avant de choisir, seulement pour une semaine à venir, et place la pièce relue", async () => {
+    const d = deps();
+    const relire = vi.fn(async (c: any) => (c.id === 2 ? { ...c, contentPlan: c.contentPlan.map((p: PiecePlan, i: number) => (i === 0 ? { ...p, angle: "B1 relue" } : p)) } : c));
+    await ecrireSemaine("u", "2026-12-07", "2026-12-04", d, { relire });
+    expect(relire).toHaveBeenCalledTimes(2);
+    expect(relire.mock.calls[0][1]).toBe("2026-12-07");
+    const placees = (d.placer as any).mock.calls.flatMap((c: any[]) => c[2].map((p: PiecePlan) => p.angle));
+    expect(placees).toContain("B1 relue");
+  });
+
+  it("ne relit pas la semaine en cours", async () => {
+    const d = deps();
+    const relire = vi.fn(async (c: any) => c);
+    await ecrireSemaine("u", "2026-12-07", "2026-12-08", d, { relire });
+    expect(relire).not.toHaveBeenCalled();
+  });
+
+  it("une relecture en échec garde la campagne telle quelle", async () => {
+    const d = deps();
+    const relire = vi.fn(async () => { throw new Error("IA en panne"); });
+    const r = await ecrireSemaine("u", "2026-12-07", "2026-12-04", d, { relire });
+    expect(r).toEqual({ sources: 1, declinaisons: 1 });
+  });
+});
