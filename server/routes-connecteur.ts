@@ -1,0 +1,304 @@
+// Connecteur Naya pour Claude et ChatGPT (spec 2026-12-09-connecteur-naya-design.md).
+// OAuth 2.1 (enregistrement dynamique, PKCE S256) + serveur MCP sans état sur /mcp.
+// Réservé aux utilisatrices de CONNECTEUR_USERS, relu à chaque appel.
+import type { Express, Request, Response } from "express";
+import { z } from "zod";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { isAuthenticated } from "./auth";
+import {
+  analyserAutorisation, DUREE_ACCORD_MS, metadataRessource, metadataServeur, signerDemande, verifierDemande, type DemandeAutorisation,
+} from "./services/connecteur/oauth";
+import { delivrerCode, echangerCode, enregistrerClient, renouveler, revoquer, verifierAcces, type DepsJetons } from "./services/connecteur/jetons";
+import { contexte, listerReels, proposerRegles, rangerReel, SOURCES, type DepsOutils } from "./services/connecteur/outils";
+
+export interface DepsConnecteur {
+  jetons: DepsJetons;
+  outils: DepsOutils;
+  actif(userId: string): boolean;
+  applications(userId: string, maintenant: Date): Promise<{ clientId: string; nom: string; depuis: string; dernier: string }[]>;
+  deconnecter(userId: string, clientId: string, maintenant: Date): Promise<void>;
+  echanges(userId: string, contentId: number): Promise<unknown[]>;
+  base(): string;
+  secret(): string;
+  maintenant(): Date;
+}
+
+async function depsParDefaut(): Promise<DepsConnecteur> {
+  const d = await import("./services/connecteur/deps");
+  return {
+    jetons: d.depsJetons, outils: d.depsOutils, actif: (u) => d.connecteurActifPour(u),
+    applications: d.applicationsConnectees, deconnecter: d.deconnecter, echanges: d.echangesDuReel,
+    base: () => (process.env.CONNECTEUR_BASE_URL || "https://www.hellonaya.app").replace(/\/+$/, ""),
+    secret: () => {
+      const s = process.env.SESSION_SECRET || process.env.JWT_SECRET;
+      if (!s) throw new Error("secret absent");
+      return s;
+    },
+    maintenant: () => new Date(),
+  };
+}
+
+// ── Limite simple par adresse (enregistrement, jetons) ─────────────────────────────────
+const FENETRE_MS = 10 * 60_000;
+const coups = new Map<string, number[]>();
+export function limiteAtteinte(cle: string, max: number, maintenant = Date.now()): boolean {
+  const l = (coups.get(cle) ?? []).filter((t) => maintenant - t < FENETRE_MS);
+  l.push(maintenant);
+  coups.set(cle, l);
+  if (coups.size > 5000) coups.clear();
+  return l.length > max;
+}
+
+const echapper = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
+
+function page(res: Response, statut: number, titre: string, corps: string) {
+  res.status(statut).setHeader("Cache-Control", "no-store");
+  res.type("html").send(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${echapper(titre)} · Naya</title><meta name="robots" content="noindex">
+<style>body{font-family:system-ui,-apple-system,sans-serif;background:#f7f4f0;color:#2b2430;margin:0;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:16px}
+main{background:#fff;border-radius:16px;padding:28px;max-width:440px;width:100%;box-shadow:0 4px 24px rgba(0,0,0,.06)}h1{font-size:20px;margin:0 0 12px}p{line-height:1.5;margin:0 0 12px}
+.actions{display:flex;gap:10px;margin-top:20px}button{flex:1;padding:12px;border-radius:10px;border:1px solid #d9d2cc;background:#fff;font-size:15px;cursor:pointer}
+button.oui{background:#5b4a7a;color:#fff;border-color:#5b4a7a}small{color:#6b6270}a{color:#5b4a7a}</style></head><body><main><h1>${echapper(titre)}</h1>${corps}</main></body></html>`);
+}
+
+function redirigerAvec(res: Response, uri: string, params: Record<string, string | null>) {
+  const u = new URL(uri);
+  for (const [k, v] of Object.entries(params)) if (v != null) u.searchParams.set(k, v);
+  res.redirect(302, u.toString());
+}
+
+function identifiantsClient(req: Request): { client_id?: unknown; client_secret?: unknown } {
+  const h = req.headers.authorization;
+  if (h?.startsWith("Basic ")) {
+    const [id, ...reste] = Buffer.from(h.slice(6), "base64").toString("utf8").split(":");
+    return { client_id: decodeURIComponent(id), client_secret: decodeURIComponent(reste.join(":")) };
+  }
+  return { client_id: req.body?.client_id, client_secret: req.body?.client_secret };
+}
+
+function serveurMcp(d: DepsConnecteur, userId: string): McpServer {
+  const s = new McpServer({ name: "naya", version: "1.0.0" }, {
+    instructions: "Naya est l'outil de planification de Jeanne. Lis naya_contexte avant d'écrire un script de Reel avec elle. Quand elle valide la version finale, range-la avec naya_ranger_reel (demande-lui d'abord sur quel Reel). Propose ses corrections récurrentes en règles avec naya_proposer_regles.",
+  });
+  const texte = (t: string, erreur = false) => ({ content: [{ type: "text" as const, text: t }], ...(erreur ? { isError: true } : {}) });
+  s.registerTool("naya_contexte", {
+    title: "Contexte de Naya pour un Reel",
+    description: "Lit dans Naya les règles d'écriture de Jeanne, ses corrections récentes, les Reels à tourner sans script et ses derniers scripts validés. Avec reelId : la carte complète de ce Reel.",
+    inputSchema: { reelId: z.number().int().positive().optional() },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  }, async (a) => texte(await contexte(d.outils, userId, a, d.maintenant())));
+  s.registerTool("naya_reels", {
+    title: "Reels dans Naya",
+    description: "Liste les Reels du projet perso de Jeanne, de 30 jours avant à 30 jours après aujourd'hui : id, jour, titre, script rangé ou non.",
+    inputSchema: {},
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  }, async () => texte(await listerReels(d.outils, userId, d.maintenant())));
+  s.registerTool("naya_ranger_reel", {
+    title: "Ranger un script validé dans Naya",
+    description: "Range dans Naya la version finale d'un script de Reel que Jeanne a validée, avec le déroulé de la discussion. Donne reelId (voir naya_reels) ou nouveauReel { jour AAAA-MM-JJ, titre } pour créer la carte. N'appelle qu'après l'accord explicite de Jeanne sur la version finale.",
+    inputSchema: {
+      reelId: z.number().int().positive().optional(),
+      nouveauReel: z.object({ jour: z.string().max(10), titre: z.string().max(200) }).optional(),
+      script: z.string().max(20000).describe("La version finale validée, telle qu'elle sera dite."),
+      source: z.enum(SOURCES as [string, ...string[]]).describe("Où se tient cette discussion."),
+      genre: z.enum(["reel", "news"]).optional(),
+      demande: z.string().max(4000).optional().describe("La demande de départ de Jeanne."),
+      corrections: z.array(z.string().max(500)).max(30).optional().describe("Ce que Jeanne a corrigé en cours de route, une phrase par correction."),
+      refus: z.array(z.string().max(500)).max(30).optional().describe("Ce qu'elle a refusé."),
+      resume: z.string().max(2000).optional().describe("Le déroulé en quelques phrases."),
+      remplacer: z.boolean().optional().describe("true seulement si Jeanne a accepté de remplacer un script déjà rangé."),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  }, async (a) => {
+    const r = await rangerReel(d.outils, userId, a as any, d.maintenant());
+    return texte(r.message, !r.ok);
+  });
+  s.registerTool("naya_proposer_regles", {
+    title: "Proposer des règles d'écriture à Naya",
+    description: "Propose au plus 5 règles d'écriture tirées de ce que Jeanne corrige souvent. Elles attendent son accord dans Naya avant de s'appliquer.",
+    inputSchema: {
+      regles: z.array(z.object({
+        texte: z.string().max(200).describe("La règle, en une phrase courte."),
+        sens: z.enum(["suivre", "eviter"]),
+        toutesMarques: z.boolean().optional().describe("true si elle vaut pour toutes ses marques, pas seulement son projet perso."),
+      })).min(1).max(5),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  }, async (a) => texte(await proposerRegles(d.outils, userId, a as any)));
+  return s;
+}
+
+export function registerConnecteurRoutes(app: Express, depsInjectees?: DepsConnecteur, auth: any = isAuthenticated): void {
+  let cache: Promise<DepsConnecteur> | null = null;
+  const deps = () => (depsInjectees ? Promise.resolve(depsInjectees) : (cache ??= depsParDefaut()));
+  const ip = (req: Request) => req.ip ?? "?";
+
+  app.get("/.well-known/oauth-authorization-server", async (_req, res) => res.json(metadataServeur((await deps()).base())));
+  app.get(["/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp"], async (_req, res) =>
+    res.json(metadataRessource((await deps()).base())));
+
+  app.post("/oauth/register", async (req, res) => {
+    try {
+      if (limiteAtteinte(`reg:${ip(req)}`, 20)) return res.status(429).json({ error: "too_many_requests" });
+      const d = await deps();
+      const r = await enregistrerClient(d.jetons, req.body, d.maintenant());
+      if ("erreur" in r) return res.status(400).json({ error: r.erreur });
+      res.status(201).setHeader("Cache-Control", "no-store");
+      res.json(r);
+    } catch (e: any) {
+      console.error("[connecteur] register :", e?.message ?? e);
+      res.status(500).json({ error: "server_error" });
+    }
+  });
+
+  // Une demande valide vient d'un client connu, vers une de SES adresses de retour : avant cela,
+  // on ne redirige jamais (une adresse inconnue recevrait le code).
+  async function demandeValide(d: DepsConnecteur, q: Record<string, unknown>): Promise<DemandeAutorisation | { page: string }> {
+    const a = analyserAutorisation(q);
+    const client = typeof q.client_id === "string" ? await d.jetons.lireClient(q.client_id) : null;
+    if (!client) return { page: "Cette application n'est pas enregistrée auprès de Naya." };
+    if (typeof q.redirect_uri !== "string" || !client.redirectUris.includes(q.redirect_uri)) return { page: "L'adresse de retour de cette application n'est pas reconnue." };
+    if ("erreur" in a) return { page: "La demande de connexion est incomplète (PKCE S256 exigé)." };
+    return a;
+  }
+
+  app.get("/oauth/authorize", async (req: any, res) => {
+    try {
+      const d = await deps();
+      const dem = await demandeValide(d, req.query);
+      if ("page" in dem) return page(res, 400, "Connexion impossible", `<p>${echapper(dem.page)}</p>`);
+      const userId: string | undefined = req.session?.userId;
+      if (!userId) {
+        return page(res, 200, "Connecte-toi d'abord à Naya",
+          `<p>Ouvre <a href="${echapper(d.base())}/" target="_blank" rel="noopener">Naya</a> dans un autre onglet et connecte-toi, puis reviens ici et recharge cette page.</p>`);
+      }
+      if (!d.actif(userId)) return page(res, 403, "Connecteur fermé", "<p>Le connecteur n'est pas ouvert pour ton compte.</p>");
+      const client = (await d.jetons.lireClient(dem.clientId))!;
+      const expire = d.maintenant().getTime() + DUREE_ACCORD_MS;
+      const sig = signerDemande(d.secret(), userId, dem, expire);
+      const cache = (n: string, v: string | null) => (v == null ? "" : `<input type="hidden" name="${n}" value="${echapper(v)}">`);
+      const hote = new URL(dem.redirectUri).host;
+      page(res, 200, "Autoriser l'accès à ton Naya ?", `
+<p><strong>${echapper(client.nom ?? "Une application")}</strong> (retour vers ${echapper(hote)}) demande à accéder à ton Naya.</p>
+<p>Elle pourra lire tes règles d'écriture et tes Reels, ranger les scripts que tu valides et te proposer des règles. Rien d'autre.</p>
+<p><small>Tu pourras la déconnecter à tout moment dans Réglages.</small></p>
+<form method="post" action="/oauth/authorize">
+${cache("client_id", dem.clientId)}${cache("redirect_uri", dem.redirectUri)}${cache("code_challenge", dem.codeChallenge)}${cache("state", dem.state)}
+<input type="hidden" name="response_type" value="code"><input type="hidden" name="code_challenge_method" value="S256">
+<input type="hidden" name="expire" value="${expire}"><input type="hidden" name="sig" value="${echapper(sig)}">
+<div class="actions"><button type="submit" name="decision" value="non">Refuser</button><button class="oui" type="submit" name="decision" value="oui">Autoriser</button></div>
+</form>`);
+    } catch (e: any) {
+      console.error("[connecteur] authorize :", e?.message ?? e);
+      page(res, 500, "Erreur", "<p>Naya n'a pas pu traiter la demande. Réessaie.</p>");
+    }
+  });
+
+  app.post("/oauth/authorize", async (req: any, res) => {
+    try {
+      const d = await deps();
+      const userId: string | undefined = req.session?.userId;
+      if (!userId || !d.actif(userId)) return page(res, 403, "Connexion impossible", "<p>Connecte-toi à Naya et recommence depuis l'application.</p>");
+      const dem = await demandeValide(d, req.body ?? {});
+      if ("page" in dem) return page(res, 400, "Connexion impossible", `<p>${echapper(dem.page)}</p>`);
+      if (!verifierDemande(d.secret(), userId, dem, Number(req.body?.expire), String(req.body?.sig ?? ""), d.maintenant().getTime())) {
+        return page(res, 400, "Demande expirée", "<p>Recommence la connexion depuis l'application.</p>");
+      }
+      const iss = d.base();
+      if (req.body?.decision !== "oui") return redirigerAvec(res, dem.redirectUri, { error: "access_denied", state: dem.state, iss });
+      const code = await delivrerCode(d.jetons, userId, dem, d.maintenant());
+      redirigerAvec(res, dem.redirectUri, { code, state: dem.state, iss });
+    } catch (e: any) {
+      console.error("[connecteur] accord :", e?.message ?? e);
+      page(res, 500, "Erreur", "<p>Naya n'a pas pu traiter la demande. Réessaie.</p>");
+    }
+  });
+
+  app.post("/oauth/token", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      if (limiteAtteinte(`tok:${ip(req)}`, 60)) return res.status(429).json({ error: "too_many_requests" });
+      const d = await deps();
+      const ident = identifiantsClient(req);
+      const g = req.body?.grant_type;
+      const r = g === "authorization_code" ? await echangerCode(d.jetons, { ...req.body, ...ident }, d.maintenant())
+        : g === "refresh_token" ? await renouveler(d.jetons, { ...req.body, ...ident }, d.maintenant())
+        : { erreur: "unsupported_grant_type" as const };
+      if ("erreur" in r) return res.status(r.erreur === "invalid_client" ? 401 : 400).json({ error: r.erreur });
+      res.json(r);
+    } catch (e: any) {
+      console.error("[connecteur] token :", e?.message ?? e);
+      res.status(500).json({ error: "server_error" });
+    }
+  });
+
+  app.post("/oauth/revoke", async (req, res) => {
+    try {
+      const d = await deps();
+      await revoquer(d.jetons, req.body?.token, d.maintenant());
+      res.status(200).end();
+    } catch (e: any) {
+      console.error("[connecteur] revoke :", e?.message ?? e);
+      res.status(500).json({ error: "server_error" });
+    }
+  });
+
+  app.post("/mcp", async (req, res) => {
+    try {
+      const d = await deps();
+      const h = req.headers.authorization;
+      const userId = h?.startsWith("Bearer ") ? await verifierAcces(d.jetons, h.slice(7).trim(), d.maintenant(), d.actif) : null;
+      if (!userId) {
+        res.setHeader("WWW-Authenticate", `Bearer resource_metadata="${d.base()}/.well-known/oauth-protected-resource/mcp"`);
+        return res.status(401).json({ error: "invalid_token" });
+      }
+      const serveur = serveurMcp(d, userId);
+      const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+      res.on("close", () => { void transport.close(); void serveur.close(); });
+      await serveur.connect(transport);
+      await transport.handleRequest(req, res, req.body);
+    } catch (e: any) {
+      console.error("[connecteur] mcp :", e?.message ?? e);
+      if (!res.headersSent) res.status(500).json({ jsonrpc: "2.0", error: { code: -32603, message: "Erreur interne" }, id: null });
+    }
+  });
+  app.all("/mcp", (_req, res) => res.status(405).setHeader("Allow", "POST").json({ error: "method_not_allowed" }));
+
+  // ── Pour l'interface de Naya ─────────────────────────────────────────────────────────
+  app.get("/api/connecteur", auth, async (req: any, res) => {
+    try {
+      const d = await deps();
+      if (!d.actif(req.userId)) return res.json({ actif: false });
+      res.json({ actif: true, adresse: `${d.base()}/mcp`, applications: await d.applications(req.userId, d.maintenant()) });
+    } catch (e: any) {
+      console.error("[connecteur] GET :", e?.message ?? e);
+      res.status(500).json({ message: "connecteur_failed" });
+    }
+  });
+
+  app.delete("/api/connecteur/applications/:clientId", auth, async (req: any, res) => {
+    try {
+      const d = await deps();
+      if (!d.actif(req.userId)) return res.status(404).json({ message: "not_found" });
+      await d.deconnecter(req.userId, String(req.params.clientId).slice(0, 100), d.maintenant());
+      res.json({ ok: true });
+    } catch (e: any) {
+      console.error("[connecteur] DELETE :", e?.message ?? e);
+      res.status(500).json({ message: "connecteur_failed" });
+    }
+  });
+
+  app.get("/api/connecteur/echanges/:contentId", auth, async (req: any, res) => {
+    try {
+      const d = await deps();
+      const id = Number(req.params.contentId);
+      if (!d.actif(req.userId) || !Number.isInteger(id) || id <= 0) return res.json([]);
+      const l = (await d.echanges(req.userId, id)) as any[];
+      res.json(l.map((e) => ({ id: e.id, source: e.source, genre: e.genre, demande: e.demande, corrections: e.corrections, refus: e.refus, resume: e.resume, le: e.createdAt })));
+    } catch (e: any) {
+      console.error("[connecteur] échanges :", e?.message ?? e);
+      res.status(500).json({ message: "connecteur_failed" });
+    }
+  });
+}

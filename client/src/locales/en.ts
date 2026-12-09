@@ -3599,6 +3599,32 @@ const en = {
    indicateurs: { ca: "Revenue", nouveaux_clients: "New customers", depense_totale: "Marketing spend", mer: "MER (revenue ÷ marketing spend)", cac: "Cost per new customer", panier_moyen: "Average order value" },
   },
  },
+ connecteur: {
+  titre: "Claude and ChatGPT",
+  description: "Naya in your conversations.",
+  explication: "Plug Naya into Claude or ChatGPT: the AI in your conversation reads your rules and Reels, and files the script you approved in Naya, with how you got there.",
+  copier: "Copy the address",
+  etapes: {
+   claude: "Claude: Settings → Connectors → Add custom connector, name it “Naya”, paste this address.",
+   chatgpt: "ChatGPT: Settings → Apps → Advanced settings → Developer mode, then Create an app with this address (OAuth authentication).",
+   autoriser: "A Naya page opens: make sure you are signed in to Naya in this browser, then Allow.",
+   utiliser: "In a conversation: “read my Naya context”, then, once the script is approved, “file this in Naya”.",
+  },
+  applications: "Connected apps",
+  aucune: "None yet.",
+  depuis: "Connected since {{date}}",
+  deconnecter: "Disconnect",
+  echec: "Naya could not disconnect this app.",
+  sources: { claude: "Claude", claude_code: "Claude Code", chatgpt: "ChatGPT", codex: "Codex", autre: "a conversation" },
+  deroule: {
+   titre: "Filed from {{source}} on {{date}}",
+   nCorrections_one: "{{count}} correction",
+   nCorrections_other: "{{count}} corrections",
+   demande: "Request:",
+   corrections: "Your corrections",
+   refus: "What you turned down",
+  },
+ },
  articles: {
   tics: { triade: "Three-item enumeration", pas_mais: "“not…, but…”", ce_nest_pas: "“it's not…, it's…”", questions: "Back-to-back questions", formule: "Formula ending" },
   page: {

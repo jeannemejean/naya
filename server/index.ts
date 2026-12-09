@@ -41,6 +41,8 @@ app.use("/api/stripe/webhook", express.raw({ type: "application/json" }));
 app.use("/api/unipile/webhook", express.json({ type: () => true, limit: "2mb" }));
 // Premier jet d'appel d'offres : le RC collé peut faire 60 000 caractères (accents, sauts de ligne échappés).
 app.use(/^\/api\/appels-offres\/\d+\/premier-jet$/, express.json({ limit: "512kb" }));
+// Connecteur MCP : un script de Reel et son déroulé peuvent dépasser 100 ko une fois échappés.
+app.use("/mcp", express.json({ limit: "512kb" }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 

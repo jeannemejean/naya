@@ -1,0 +1,154 @@
+import express from "express";
+import { createHash } from "node:crypto";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("./auth", () => ({ isAuthenticated: (_q: any, _r: any, n: any) => n() }));
+vi.mock("./db", () => ({ db: {} }));
+import { registerConnecteurRoutes, type DepsConnecteur } from "./routes-connecteur";
+import type { DepsJetons, LigneJeton } from "./services/connecteur/jetons";
+
+function jetonsMemoire(): DepsJetons {
+  const clients = new Map<string, any>();
+  const jetons: LigneJeton[] = [];
+  let id = 0;
+  return {
+    async lireClient(c) { return clients.get(c) ?? null; },
+    async creerClient(l) { clients.set(l.clientId, l); },
+    async creerJeton(l) { jetons.push({ ...l, id: ++id, revoqueLe: null, utiliseLe: null }); },
+    async lireJeton(h) { return jetons.find((j) => j.hache === h) ?? null; },
+    async consommer(i, q) { const j = jetons.find((x) => x.id === i); if (!j || j.utiliseLe) return false; j.utiliseLe = q; return true; },
+    async revoquerJeton(i, q) { const j = jetons.find((x) => x.id === i); if (j) j.revoqueLe = q; },
+    async revoquerPaire(u, c, q) { for (const j of jetons) if (j.userId === u && j.clientId === c) j.revoqueLe = q; },
+  };
+}
+
+function monter(sessionUser: string | null, actifs = ["u1"]) {
+  const ranges: any[] = [];
+  const d: DepsConnecteur = {
+    jetons: jetonsMemoire(),
+    outils: {
+      async projetPerso() { return { id: 7, nom: "Jeanne" }; },
+      async regles() { return [{ texte: "Jamais de ton corporate", sens: "eviter" }]; },
+      async reels() { return [{ id: 1, titre: "Le luxe", jour: "2026-12-12", script: null, consigne: null, legende: null, publie: false }]; },
+      async reel() { return { id: 1, titre: "Le luxe", jour: "2026-12-12", script: null, consigne: null, legende: null, publie: false, postFormat: "reel" }; },
+      async echangesRecents() { return []; },
+      async ecrireScript(_u, id, s) { ranges.push({ id, s }); },
+      async creerReel() { return { id: 2 }; },
+      async ajouterEchange() {},
+      async proposerRegle() { return { ok: true }; },
+    },
+    actif: (u) => actifs.includes(u),
+    async applications() { return []; },
+    async deconnecter() {},
+    async echanges() { return []; },
+    base: () => "https://naya.test",
+    secret: () => "secret-de-test",
+    maintenant: () => new Date(),
+  };
+  const a = express();
+  a.use(express.json());
+  a.use(express.urlencoded({ extended: false }));
+  a.use((req: any, _r, n) => { req.session = sessionUser ? { userId: sessionUser } : {}; req.userId = sessionUser; n(); });
+  registerConnecteurRoutes(a, d);
+  return { a, ranges };
+}
+
+async function avecServeur<T>(a: express.Express, f: (url: string) => Promise<T>): Promise<T> {
+  const srv = a.listen(0);
+  try { return await f(`http://127.0.0.1:${(srv.address() as any).port}`); } finally { srv.close(); }
+}
+
+const V = "v".repeat(64);
+const DEFI = createHash("sha256").update(V).digest("base64url");
+const champ = (html: string, nom: string) => html.match(new RegExp(`name="${nom}" value="([^"]*)"`))?.[1]?.replace(/&amp;/g, "&") ?? "";
+
+async function parcours(url: string, nomClient = "Claude") {
+  const reg = await (await fetch(`${url}/oauth/register`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ redirect_uris: ["https://claude.ai/cb"], client_name: nomClient }) })).json();
+  const q = new URLSearchParams({ response_type: "code", client_id: reg.client_id, redirect_uri: "https://claude.ai/cb", code_challenge: DEFI, code_challenge_method: "S256", state: "etat1" });
+  const html = await (await fetch(`${url}/oauth/authorize?${q}`)).text();
+  return { reg, html };
+}
+
+describe("connecteur — routes", () => {
+  it("publie les métadonnées OAuth et refuse /mcp sans jeton, avec l'adresse des métadonnées", async () => {
+    const { a } = monter(null);
+    await avecServeur(a, async (url) => {
+      expect((await (await fetch(`${url}/.well-known/oauth-authorization-server`)).json()).token_endpoint).toBe("https://naya.test/oauth/token");
+      expect((await (await fetch(`${url}/.well-known/oauth-protected-resource/mcp`)).json()).resource).toBe("https://naya.test/mcp");
+      const r = await fetch(`${url}/mcp`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+      expect(r.status).toBe(401);
+      expect(r.headers.get("www-authenticate")).toContain("https://naya.test/.well-known/oauth-protected-resource/mcp");
+      expect((await fetch(`${url}/mcp`)).status).toBe(405);
+    });
+  });
+
+  it("parcours complet : accord, code, jeton, puis outils MCP", async () => {
+    const { a, ranges } = monter("u1");
+    await avecServeur(a, async (url) => {
+      const { reg, html } = await parcours(url, "<script>x</script>");
+      expect(html).toContain("accès à ton Naya");
+      expect(html).not.toContain("<script>x</script>");
+      const form = new URLSearchParams({
+        client_id: champ(html, "client_id"), redirect_uri: champ(html, "redirect_uri"), code_challenge: champ(html, "code_challenge"),
+        state: champ(html, "state"), response_type: "code", code_challenge_method: "S256", expire: champ(html, "expire"), sig: champ(html, "sig"), decision: "oui",
+      });
+      const r = await fetch(`${url}/oauth/authorize`, { method: "POST", body: form, redirect: "manual" });
+      expect(r.status).toBe(302);
+      const retour = new URL(r.headers.get("location")!);
+      expect(retour.origin + retour.pathname).toBe("https://claude.ai/cb");
+      expect(retour.searchParams.get("state")).toBe("etat1");
+      const tok = await (await fetch(`${url}/oauth/token`, { method: "POST", body: new URLSearchParams({
+        grant_type: "authorization_code", code: retour.searchParams.get("code")!, code_verifier: V, client_id: reg.client_id, redirect_uri: "https://claude.ai/cb",
+      }) })).json();
+      expect(tok.access_token).toBeTruthy();
+
+      const mcp = (corps: unknown) => fetch(`${url}/mcp`, { method: "POST", headers: {
+        "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${tok.access_token}`,
+      }, body: JSON.stringify(corps) });
+      const init = await mcp({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } });
+      expect(init.status).toBe(200);
+      const outils = await (await mcp({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} })).json();
+      expect(outils.result.tools.map((t: any) => t.name).sort()).toEqual(["naya_contexte", "naya_proposer_regles", "naya_ranger_reel", "naya_reels"]);
+      const ctx = await (await mcp({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "naya_contexte", arguments: {} } })).json();
+      expect(ctx.result.content[0].text).toContain("Jamais de ton corporate");
+      const rg = await (await mcp({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "naya_ranger_reel", arguments: { reelId: 1, script: "Final", source: "claude" } } })).json();
+      expect(rg.result.isError).toBeFalsy();
+      expect(ranges).toEqual([{ id: 1, s: "Final" }]);
+    });
+  });
+
+  it("refuser renvoie access_denied ; une signature trafiquée ou une autre adresse de retour ne donnent rien", async () => {
+    const { a } = monter("u1");
+    await avecServeur(a, async (url) => {
+      const { reg, html } = await parcours(url);
+      const base = {
+        client_id: reg.client_id, redirect_uri: "https://claude.ai/cb", code_challenge: DEFI, state: "etat1",
+        response_type: "code", code_challenge_method: "S256", expire: champ(html, "expire"), sig: champ(html, "sig"),
+      };
+      const non = await fetch(`${url}/oauth/authorize`, { method: "POST", body: new URLSearchParams({ ...base, decision: "non" }), redirect: "manual" });
+      expect(new URL(non.headers.get("location")!).searchParams.get("error")).toBe("access_denied");
+      const faux = await fetch(`${url}/oauth/authorize`, { method: "POST", body: new URLSearchParams({ ...base, sig: "x", decision: "oui" }), redirect: "manual" });
+      expect(faux.status).toBe(400);
+      const ailleurs = await fetch(`${url}/oauth/authorize`, { method: "POST", body: new URLSearchParams({ ...base, redirect_uri: "https://evil.example/cb", decision: "oui" }), redirect: "manual" });
+      expect(ailleurs.status).toBe(400);
+      expect(ailleurs.headers.get("location")).toBeNull();
+    });
+  });
+
+  it("sans session : invite à se connecter ; hors interrupteur : fermé", async () => {
+    await avecServeur(monter(null).a, async (url) => expect((await parcours(url)).html).toContain("Connecte-toi d"));
+    await avecServeur(monter("u2").a, async (url) => expect((await parcours(url)).html).toContain("Connecteur fermé"));
+  });
+
+  it("client inconnu ou adresse de retour non enregistrée : page d'erreur, jamais de redirection", async () => {
+    const { a } = monter("u1");
+    await avecServeur(a, async (url) => {
+      const { reg } = await parcours(url);
+      const q = (o: Record<string, string>) => new URLSearchParams({ response_type: "code", client_id: reg.client_id, redirect_uri: "https://claude.ai/cb", code_challenge: DEFI, code_challenge_method: "S256", ...o });
+      for (const o of [{ client_id: "inconnu" }, { redirect_uri: "https://evil.example/cb" }, { code_challenge_method: "plain" }]) {
+        const r = await fetch(`${url}/oauth/authorize?${q(o)}`, { redirect: "manual" });
+        expect(r.status).toBe(400);
+      }
+    });
+  });
+});

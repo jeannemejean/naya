@@ -3603,6 +3603,32 @@ const fr = {
    indicateurs: { ca: "Chiffre d'affaires", nouveaux_clients: "Nouveaux clients", depense_totale: "Dépense marketing", mer: "MER (CA ÷ dépense marketing)", cac: "Coût d'un nouveau client", panier_moyen: "Panier moyen" },
   },
  },
+ connecteur: {
+  titre: "Claude et ChatGPT",
+  description: "Naya dans tes discussions.",
+  explication: "Branche Naya dans Claude ou ChatGPT : l'IA de ta discussion lit tes règles et tes Reels, et range dans Naya le script que tu as validé, avec son déroulé.",
+  copier: "Copier l'adresse",
+  etapes: {
+   claude: "Claude : Réglages → Connecteurs → Ajouter un connecteur personnalisé, nom « Naya », colle cette adresse.",
+   chatgpt: "ChatGPT : Réglages → Applications → Paramètres avancés → Mode développeur, puis Créer une application avec cette adresse (authentification OAuth).",
+   autoriser: "Une page Naya s'ouvre : vérifie que tu es connectée à Naya dans ce navigateur, puis Autoriser.",
+   utiliser: "En discussion : « lis mon contexte Naya », puis, une fois le script validé, « range ça dans Naya ».",
+  },
+  applications: "Applications connectées",
+  aucune: "Aucune pour l'instant.",
+  depuis: "Connectée depuis le {{date}}",
+  deconnecter: "Déconnecter",
+  echec: "Naya n'a pas pu déconnecter cette application.",
+  sources: { claude: "Claude", claude_code: "Claude Code", chatgpt: "ChatGPT", codex: "Codex", autre: "une discussion" },
+  deroule: {
+   titre: "Rangé depuis {{source}} le {{date}}",
+   nCorrections_one: "{{count}} correction",
+   nCorrections_other: "{{count}} corrections",
+   demande: "Demande :",
+   corrections: "Tes corrections",
+   refus: "Ce que tu as refusé",
+  },
+ },
  articles: {
   tics: { triade: "Énumération en trois", pas_mais: "« pas…, mais… »", ce_nest_pas: "« ce n'est pas…, c'est… »", questions: "Questions à la suite", formule: "Chute en formule" },
   page: {

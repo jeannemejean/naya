@@ -12,6 +12,7 @@ import Sidebar from "@/components/sidebar";
 import ConnexionsProspectionCard from "@/components/connexions/ConnexionsProspectionCard";
 import { ReglageProfilJournee } from "@/components/ProfilJournee";
 import MetricoolConnexion from "@/components/connexions/MetricoolConnexion";
+import ConnecteurIA from "@/components/connexions/ConnecteurIA";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -633,6 +634,7 @@ export default function Settings({ onSearchClick }: SettingsProps) {
  {/* Connexions de prospection : LinkedIn + Gmail (Unipile) */}
  <ConnexionsProspectionCard />
  <MetricoolConnexion />
+ <ConnecteurIA />
 
  {/* Schedule */}
  <Card className=" ">

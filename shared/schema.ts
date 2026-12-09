@@ -3430,3 +3430,45 @@ export const engagementAbonnes = pgTable("engagement_abonnes", {
   providerId: text("provider_id").notNull(),
   createdAt: timestamp("created_at").defaultNow(),
 }, (t) => [uniqueIndex("engagement_abonne_idx").on(t.userId, t.providerId)]);
+
+// Connecteur Naya pour Claude et ChatGPT (spec 2026-12-09-connecteur-naya-design.md).
+// Les clients OAuth enregistrés dynamiquement (Claude, ChatGPT, Claude Code, Codex…).
+export const connecteurClients = pgTable("connecteur_clients", {
+  clientId: text("client_id").primaryKey(),
+  nom: text("nom"),
+  redirectUris: text("redirect_uris").array().notNull(),
+  // Haché SHA-256 du secret, seulement pour les clients qui en demandent un.
+  secretHache: text("secret_hache"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+// Codes d'autorisation, jetons d'accès et de renouvellement : seul le haché est gardé.
+export const connecteurJetons = pgTable("connecteur_jetons", {
+  id: serial("id").primaryKey(),
+  hache: text("hache").notNull(),
+  type: text("type").notNull(),               // code | acces | renouvellement
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  clientId: text("client_id").notNull().references(() => connecteurClients.clientId, { onDelete: "cascade" }),
+  codeChallenge: text("code_challenge"),
+  redirectUri: text("redirect_uri"),
+  expireA: timestamp("expire_a").notNull(),
+  revoqueLe: timestamp("revoque_le"),
+  utiliseLe: timestamp("utilise_le"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (t) => [uniqueIndex("connecteur_jeton_hache_idx").on(t.hache), index("connecteur_jeton_user_idx").on(t.userId, t.clientId)]);
+
+// Le déroulé d'un script rangé depuis une discussion (Claude, ChatGPT…).
+export const echangesReel = pgTable("echanges_reel", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  contentId: integer("content_id").references(() => content.id, { onDelete: "set null" }),
+  source: text("source").notNull(),           // claude | claude_code | chatgpt | codex | autre
+  genre: text("genre"),                       // reel | news
+  script: text("script").notNull(),
+  demande: text("demande"),
+  corrections: jsonb("corrections").$type<string[]>().default([]).notNull(),
+  refus: jsonb("refus").$type<string[]>().default([]).notNull(),
+  resume: text("resume"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (t) => [index("echanges_reel_user_idx").on(t.userId, t.contentId)]);
+export type EchangeReel = typeof echangesReel.$inferSelect;

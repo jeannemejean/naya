@@ -122,6 +122,7 @@ import { registerFilRoutes } from "./routes-fil";
 import { registerRelaisRoutes } from "./routes-relais";
 import { registerEngagementRoutes } from "./routes-engagement";
 import { registerArticlesRoutes } from "./routes-articles";
+import { registerConnecteurRoutes } from "./routes-connecteur";
 import { filActifPour, planReboursActifPour, reglesContenuActivesPour } from "./services/fil/interrupteur";
 import { avecLiens } from "./services/fil/lien";
 import { oublierCarteDe } from "./services/fil/carte";
@@ -11568,6 +11569,8 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
   registerRelaisRoutes(app);
   registerEngagementRoutes(app);
   registerArticlesRoutes(app);
+  // Connecteur Naya pour Claude et ChatGPT (OAuth + /mcp), réservé à CONNECTEUR_USERS.
+  registerConnecteurRoutes(app);
 
   const httpServer = createServer(app);
   return httpServer;

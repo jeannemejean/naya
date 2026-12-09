@@ -23,6 +23,7 @@ import { ALT_TEXTE_MAX, NOM_AUDIO_MAX, lireCollaborateurs } from "@shared/option
 import { Switch } from "@/components/ui/switch";
 import TextesEnregistres from "@/components/content/TextesEnregistres";
 import { MeilleursCreneaux } from "@/components/content/MeilleuresHeures";
+import DerouleReel from "@/components/connexions/DerouleReel";
 import ValidationPost, { confirmerMalgreValidation, useEtatValidation } from "@/components/validation/ValidationPost";
 import type { MotifNote, OptionsPostPatch, PostAtelier } from "./api";
 import { devalider, enregistrer, joindreVisuel, noterPost, refaire, retirerVisuel, supprimerPost, valider } from "./api";
@@ -412,6 +413,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
       </section>
 
       {peutAvoirScript(format) && <ChampScript postId={post.id} initial={post.script ?? ""} />}
+      {peutAvoirScript(format) && <DerouleReel postId={post.id} />}
 
       {modifiable && !enRedaction && format !== "article" && (
         <section className="space-y-2">
