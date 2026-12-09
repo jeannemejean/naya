@@ -4,6 +4,7 @@
 // Le fetch est injecté (tests sans réseau). Requêtes séquentielles, délai d'expiration,
 // nombre de pages plafonné : on reste poli avec des services publics.
 import { mapperBoamp, mapperTed, type AvisCollecte } from "./mapping";
+import { PAQUET_SUIVI, clauseSuivi, modificationDepuisBoamp, type ModificationBoamp } from "./modifications";
 
 export const BOAMP_URL = "https://boamp-datadila.opendatasoft.com/api/explore/v2.1/catalog/datasets/boamp/records";
 export const TED_URL = "https://api.ted.europa.eu/v3/notices/search";
@@ -156,7 +157,11 @@ export async function collecterBoamp(fetch: Fetch, f: FenetreVeille, o: OptionsC
   for (let page = 0; page < pagesMax; page++) {
     const d = await lireJson(fetch, urlBoamp(f, page * parPage, parPage), { headers: ENTETES }, timeoutMs, tailleMax);
     const res: unknown[] = Array.isArray(d?.results) ? d.results : [];
-    for (const r of res) { const a = mapperBoamp(r as any); if (a) avis.push(a); }
+    for (const r of res) {
+      const a = mapperBoamp(r as any);
+      const suivi = a ? modificationDepuisBoamp(r as any) : null;
+      if (a) avis.push(suivi ? { ...a, suivi } : a);
+    }
     if (res.length < parPage || (page + 1) * parPage >= (Number(d?.total_count) || 0)) break;
   }
   return avis;
@@ -176,6 +181,31 @@ export async function collecterTed(fetch: Fetch, f: FenetreVeille, o: OptionsCol
     if (res.length < parPage || page * parPage >= (Number(d?.totalNoticeCount) || 0)) break;
   }
   return avis;
+}
+
+/**
+ * Suivi des rectificatifs (spec 2026-12-09) : les avis publiés depuis `depuis` qui citent un des
+ * n° suivis ou partagent un dossier eForms. Paquets de PAQUET_SUIVI identifiants, du plus ancien
+ * au plus récent (une chaîne de rectificatifs s'applique dans l'ordre).
+ */
+export async function collecterModifications(
+  fetch: Fetch, numeros: string[], dossiers: string[], depuis: string, o: OptionsCollecte = {},
+): Promise<ModificationBoamp[]> {
+  const timeoutMs = o.timeoutMs ?? 20_000, tailleMax = o.tailleMax ?? TAILLE_MAX_REPONSE, parPage = o.parPage ?? 100;
+  const ids = [...numeros.map((n) => ({ n })), ...dossiers.map((d) => ({ d }))];
+  const vus = new Map<string, ModificationBoamp>();
+  for (let i = 0; i < ids.length; i += PAQUET_SUIVI) {
+    const paquet = ids.slice(i, i + PAQUET_SUIVI);
+    const where = clauseSuivi(paquet.flatMap((x) => ("n" in x ? [x.n] : [])), paquet.flatMap((x) => ("d" in x ? [x.d] : [])), depuis);
+    if (!where) continue;
+    const p = new URLSearchParams({ where, order_by: "dateparution asc", limit: String(parPage) });
+    const d = await lireJson(fetch, `${BOAMP_URL}?${p.toString()}`, { headers: ENTETES }, timeoutMs, tailleMax);
+    for (const r of Array.isArray(d?.results) ? d.results : []) {
+      const m = modificationDepuisBoamp(r);
+      if (m && !vus.has(m.avisId)) vus.set(m.avisId, m);
+    }
+  }
+  return Array.from(vus.values()).sort((a, b) => (a.publieLe ?? "").localeCompare(b.publieLe ?? ""));
 }
 
 /** Identifiants attendus (n° BOAMP « 26-123456 », n° TED « 123456-2026 ») : rien d'autre ne part dans une requête. */

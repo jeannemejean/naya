@@ -3094,6 +3094,11 @@ export const appelsOffres = pgTable("appels_offres", {
   premierJet: text("premier_jet"),
   source: text("source").notNull().default("manuel"),  // notion_import | boamp | manuel
   sourceId: text("source_id"),
+  // Rectificatifs BOAMP (spec 2026-12-09) : n° des avis déjà rattachés, dossier eForms
+  // (contractfolderid) et historique des modifications publiées (ModificationAO[]).
+  avisLies: text("avis_lies").array().notNull().default(sql`ARRAY[]::text[]`),
+  dossier: text("dossier"),
+  modifications: jsonb("modifications").notNull().default(sql`'[]'::jsonb`),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 }, (t) => [

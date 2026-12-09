@@ -31,7 +31,7 @@ export function resultatPassage(id: string, b: BilanVeilleAO | null): PassageMan
   const echecGlobal = b.erreursSources.some((e) => e.startsWith("passage:")) || (b.examines === 0 && b.erreursSources.length > 0);
   if (echecGlobal) return { id, statut: "erreur", erreur: "veille_echec" };
   return {
-    id, statut: "fini", nouveaux: b.nouveaux, misAJour: b.rafraichis, examines: b.examines,
+    id, statut: "fini", nouveaux: b.nouveaux, misAJour: b.rafraichis + (b.modifies ?? 0), examines: b.examines,
     reportes: b.reportesPlafond, iaBloquee: b.iaBloquee, sourcesEnErreur: b.erreursSources.length,
   };
 }

@@ -5,8 +5,10 @@
 // suivant, la fenêtre couvrant plusieurs jours).
 import type { FaitsVeille, LigneVeilleAO } from "../appels-offres-store";
 import { joursAvant, estPasse } from "@shared/appels-offres";
-import { collecterBoamp, collecterTed, type Fetch, type FenetreVeille } from "./sources";
-import { classer, type Existant } from "./dedupe";
+import type { ModificationAO } from "@shared/appels-offres";
+import { collecterBoamp, collecterModifications, collecterTed, type Fetch, type FenetreVeille } from "./sources";
+import { classer, versLigneSuivie, type Existant } from "./dedupe";
+import { rattacher, suivisDe, type ModificationBoamp } from "./modifications";
 import { DELAI_MIN_JOURS, jourParis, ligneQualifiee, type Qualification } from "./qualification";
 import type { AvisCollecte, SourceVeilleAO } from "./mapping";
 import { passagesEnCours } from "./etat";
@@ -24,7 +26,22 @@ export interface DepsVeilleAO {
   contexte(userId: string): Promise<string>;
   qualifier(userId: string, avis: AvisCollecte, contexte: string): Promise<{ valeur: Qualification; coutEur: number }>;
   estBloquee(userId: string): Promise<boolean>;
+  /**
+   * Rectificatifs (spec 2026-12-09) : applique la modification à la ligne `id` (historique, n° lié,
+   * nouvelle date limite). null si déjà appliquée. Absent : pas de suivi des modifications.
+   */
+  modifier?(userId: string, id: number, m: ModificationBoamp): Promise<LigneModifiee | null>;
+  /** Tâche pour prévenir Jeanne d'une modification sur un avis qu'elle travaille. */
+  prevenir?(userId: string, l: LigneModifiee): Promise<unknown>;
 }
+
+export interface LigneModifiee { id: number; statut: string; objet: string; projectId: number | null; modif: ModificationAO }
+
+/** On ne dérange Jeanne que pour un avis qu'elle travaille ; les autres le montrent dans la page. */
+export const prevenirSi = (statut: string): boolean => ["premier_jet_pret", "en_redaction", "depose"].includes(statut);
+
+/** Jours de parution relus par le suivi des modifications. */
+export const JOURS_SUIVI = 7;
 
 export interface OptionsVeilleAO {
   maintenant?: Date;
@@ -48,6 +65,8 @@ export interface BilanVeilleAO {
   iaBloquee: boolean;
   coutEur: number;
   erreursSources: string[];
+  /** Lignes modifiées par un rectificatif, une annulation ou une attribution. */
+  modifies: number;
   /** Les avis insérés (pour le journal et le rapport). */
   inseres: Array<{ sourceId: string; source: string; objet: string; score: string }>;
 }
@@ -85,6 +104,7 @@ export function faitsDe(a: AvisCollecte): FaitsVeilleAO {
   if (a.departement) f.departement = a.departement;
   if (a.montantEstimeHt) f.montantEstimeHt = a.montantEstimeHt;
   if (a.lienDce) f.lienDce = a.lienDce;
+  if (a.suivi?.dossier) f.dossier = a.suivi.dossier;
   return f;
 }
 
@@ -109,7 +129,7 @@ export async function passageVeilleAO(userId: string, deps: DepsVeilleAO, o: Opt
   const f = fenetre(maintenant, o.joursFenetre ?? 3);
   const bilan: BilanVeilleAO = {
     examines: 0, nouveaux: 0, rafraichis: 0, doublons: 0, horsDelai: 0, echecsQualification: 0,
-    reportesPlafond: 0, abandonnes: 0, iaBloquee: false, coutEur: 0, erreursSources: [], inseres: [],
+    reportesPlafond: 0, abandonnes: 0, iaBloquee: false, coutEur: 0, erreursSources: [], inseres: [], modifies: 0,
   };
 
   // BOAMP d'abord : un avis repris sur TED est alors reconnu comme doublon (même objet).
@@ -131,8 +151,45 @@ export async function passageVeilleAO(userId: string, deps: DepsVeilleAO, o: Opt
     return ok;
   });
 
-  const { nouveaux, aRafraichir, doublons } = classer(jouables, await deps.existants(userId), maintenant);
+  const existants = await deps.existants(userId);
+  const { nouveaux, aRafraichir, doublons, modifications } = classer(jouables, existants, maintenant);
   bilan.doublons = doublons.length;
+
+  if (deps.modifier) {
+    const modifier = deps.modifier.bind(deps);
+    const appliquer = async (id: number, m: ModificationBoamp) => {
+      try {
+        const l = await modifier(userId, id, m);
+        if (!l) return;
+        bilan.modifies++;
+        if (deps.prevenir && prevenirSi(l.statut)) {
+          await deps.prevenir(userId, l).catch((e: any) => console.error(`[veille-ao] tâche modification ${m.avisId} :`, e?.message ?? e));
+        }
+      } catch (e: any) {
+        console.error(`[veille-ao] modification ${m.avisId} :`, e?.message ?? e);
+      }
+    };
+    for (const { id, avis } of modifications) if (avis.suivi) await appliquer(id, avis.suivi);
+    // Suivi dédié : rectificatifs FNSimple, annulations, attributions, que le filtre de la veille ne voit pas.
+    if (sources.includes("boamp")) {
+      const suivies = existants.map(versLigneSuivie);
+      const { numeros, dossiers } = suivisDe(suivies, maintenant);
+      if (numeros.length || dossiers.length) {
+        try {
+          const depuis = fenetre(maintenant, JOURS_SUIVI).depuis;
+          for (const m of await collecterModifications(deps.fetch, numeros, dossiers, depuis)) {
+            const l = rattacher(m, suivies);
+            if (l) await appliquer(l.id, m);
+          }
+        } catch (e: any) {
+          bilan.erreursSources.push(`suivi: ${String(e?.message ?? e).slice(0, 120)}`);
+        }
+      }
+    }
+  } else {
+    // Sans suivi branché, un rectificatif reste un avis comme un autre.
+    nouveaux.push(...modifications.map((x) => x.avis));
+  }
 
   for (const { id, source, avis } of aRafraichir) {
     const faits = faitsDe(avis);
@@ -176,7 +233,7 @@ export async function passageVeilleAO(userId: string, deps: DepsVeilleAO, o: Opt
     try {
       const { valeur, coutEur } = await deps.qualifier(userId, avis, contexte);
       bilan.coutEur += coutEur;
-      ligne = ligneQualifiee(avis, valeur, maintenant) as LigneVeilleAO;
+      ligne = { ...(ligneQualifiee(avis, valeur, maintenant) as LigneVeilleAO), ...(avis.suivi?.dossier ? { dossier: avis.suivi.dossier } : {}) };
     } catch (e: any) {
       bilan.echecsQualification++;
       if (echecDefinitif(e)) {
@@ -212,7 +269,7 @@ export async function lancerVeilleAO(userId: string, deps: DepsVeilleAO, o: Opti
     console.error(`[veille-ao] passage ${userId} :`, e?.message ?? e);
     return {
       examines: 0, nouveaux: 0, rafraichis: 0, doublons: 0, horsDelai: 0, echecsQualification: 0, reportesPlafond: 0, abandonnes: 0,
-      iaBloquee: false, coutEur: 0, erreursSources: [`passage: ${String(e?.message ?? e).slice(0, 120)}`], inseres: [],
+      iaBloquee: false, coutEur: 0, erreursSources: [`passage: ${String(e?.message ?? e).slice(0, 120)}`], inseres: [], modifies: 0,
     };
   } finally {
     enCours.delete(userId);

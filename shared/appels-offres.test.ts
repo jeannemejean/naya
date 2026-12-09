@@ -162,3 +162,26 @@ describe("avis écartés par Naya : cachés par défaut", () => {
     expect(estEcarteParNaya(l(8, { bloquants: "• Lot 2 : À écarter, hors périmètre selon l'acheteur" }))).toBe(false);
   });
 });
+
+describe("modifications publiées (rectificatifs BOAMP)", () => {
+  const m = (type: string, avisId = "26-1") => ({ avisId, type, publieLe: null, ancienneDateLimite: null, nouvelleDateLimite: null, resume: null, lien: null });
+  it("modificationsDe : lecture tolérante", async () => {
+    const { modificationsDe } = await import("./appels-offres");
+    expect(modificationsDe(null)).toEqual([]);
+    expect(modificationsDe([m("rectificatif"), { avisId: 3 }, m("autre"), "x"])).toEqual([m("rectificatif")]);
+  });
+  it("etatModifie : annulé > attribué > modifié", async () => {
+    const { etatModifie } = await import("./appels-offres");
+    expect(etatModifie([])).toBeNull();
+    expect(etatModifie([m("rectificatif")])).toBe("rectificatif");
+    expect(etatModifie([m("rectificatif"), m("attribution", "26-2")])).toBe("attribution");
+    expect(etatModifie([m("attribution"), m("annulation", "26-2")])).toBe("annulation");
+  });
+  it("aoDemande : ?ao=12 seulement", async () => {
+    const { aoDemande } = await import("./appels-offres");
+    expect(aoDemande("?ao=12")).toBe(12);
+    expect(aoDemande("?ao=0")).toBeNull();
+    expect(aoDemande("?ao=12abc")).toBeNull();
+    expect(aoDemande("")).toBeNull();
+  });
+});

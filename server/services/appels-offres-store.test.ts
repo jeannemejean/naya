@@ -84,6 +84,15 @@ describe("rafraichirDepuisVeille", () => {
     expect(Object.keys(maj[0].set).sort()).toEqual(["dateLimite", "montantEstimeHt", "updatedAt"]);
   });
 
+  it("date limite : une ligne déjà rectifiée (avis_lies non vide) garde la date du rectificatif", async () => {
+    const { rafraichirDepuisVeille } = await import("./appels-offres-store");
+    const { db, maj } = baseMaj();
+    await rafraichirDepuisVeille("user-1", 4, { dateLimite: new Date("2026-12-07T22:59:00Z") }, {}, db);
+    const d = maj[0].set.dateLimite;
+    expect(d).not.toBeInstanceOf(Date);
+    expect(JSON.stringify(d.queryChunks?.map((c: any) => c?.value ?? ""))).toContain("cardinality(");
+  });
+
   it("rien à écrire : aucune requête", async () => {
     const { rafraichirDepuisVeille } = await import("./appels-offres-store");
     const { db, maj } = baseMaj();

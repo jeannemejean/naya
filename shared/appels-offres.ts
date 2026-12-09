@@ -223,3 +223,42 @@ export function filtrerEcartesParNaya<T extends { bloquants: string | null; stat
   const ecartes = lignes.filter(estEcarteParNaya).length;
   return { visibles: voirEcartes ? lignes : lignes.filter((l) => !estEcarteParNaya(l)), ecartes };
 }
+
+// ─── Modifications publiées par l'acheteur (rectificatif, annulation, attribution) ────────────
+
+export const TYPES_MODIF_AO = ["rectificatif", "annulation", "attribution"] as const;
+export type TypeModifAO = (typeof TYPES_MODIF_AO)[number];
+
+/** Une modification d'avis, gardée sur la ligne (colonne modifications). Dates en ISO. */
+export interface ModificationAO {
+  avisId: string;
+  type: TypeModifAO;
+  publieLe: string | null;
+  ancienneDateLimite: string | null;
+  /** Seulement si l'avis donne une date limite différente. */
+  nouvelleDateLimite: string | null;
+  resume: string | null;
+  lien: string | null;
+}
+
+/** Lecture tolérante de la colonne jsonb : les entrées mal formées sont ignorées. */
+export function modificationsDe(v: unknown): ModificationAO[] {
+  if (!Array.isArray(v)) return [];
+  return v.filter((m): m is ModificationAO =>
+    !!m && typeof m === "object" && typeof (m as any).avisId === "string" && (TYPES_MODIF_AO as readonly string[]).includes((m as any).type));
+}
+
+/** Ce que la page affiche : annulé ou attribué l'emporte sur modifié. */
+export function etatModifie(v: unknown): TypeModifAO | null {
+  const l = modificationsDe(v);
+  if (l.some((m) => m.type === "annulation")) return "annulation";
+  if (l.some((m) => m.type === "attribution")) return "attribution";
+  return l.length ? "rectificatif" : null;
+}
+
+/** `?ao=12` (lien d'une tâche) : l'appel d'offres à ouvrir dans la page. */
+export function aoDemande(recherche: string): number | null {
+  const v = new URLSearchParams(recherche).get("ao");
+  const n = v && /^\d+$/.test(v) ? Number(v) : null;
+  return n && n > 0 && Number.isSafeInteger(n) ? n : null;
+}

@@ -3,6 +3,7 @@
 // ou le lien porte le même numéro BOAMP / TED ; avis repris d'une source à l'autre (même objet
 // avec même acheteur ou date limite proche, ou même acheteur avec la même date limite).
 import type { AvisCollecte } from "./mapping";
+import { rattacher, type LigneSuivie } from "./modifications";
 
 export interface Existant {
   id: number;
@@ -13,7 +14,15 @@ export interface Existant {
   objet: string;
   acheteur?: string | null;
   dateLimite?: Date | string | null;
+  avisLies?: string[] | null;
+  dossier?: string | null;
+  statut?: string;
 }
+
+export const versLigneSuivie = (e: Existant): LigneSuivie => ({
+  id: e.id, source: e.source, sourceId: e.sourceId, reference: e.reference, lienAvis: e.lienAvis,
+  avisLies: e.avisLies ?? [], dossier: e.dossier ?? null, dateLimite: e.dateLimite ?? null, statut: e.statut ?? "repere",
+});
 
 /** Numéros BOAMP (« 26-96260 ») cités dans une référence Notion ou un lien France Marchés. */
 export function numerosBoamp(...textes: Array<string | null | undefined>): string[] {
@@ -83,6 +92,8 @@ export interface Classement {
   aRafraichir: Array<{ id: number; source: string; avis: AvisCollecte }>;
   /** Même avis vu par une autre source : ignoré. */
   doublons: AvisCollecte[];
+  /** Rectificatif, annulation… d'une ligne suivie (lien publié ou dossier eForms commun). */
+  modifications: Array<{ id: number; avis: AvisCollecte }>;
 }
 
 interface Trace { source: string; acheteur: string | null; limite: number | null }
@@ -121,7 +132,8 @@ export function classer(avis: AvisCollecte[], existants: Existant[], maintenant:
     if (kd) acheteursDates.set(kd, e.source);
     ajouter(cleObjet(e.objet), { source: e.source, acheteur: cleAcheteur(e.acheteur), limite: lim });
   }
-  const r: Classement = { nouveaux: [], aRafraichir: [], doublons: [] };
+  const r: Classement = { nouveaux: [], aRafraichir: [], doublons: [], modifications: [] };
+  const suivies = existants.map(versLigneSuivie);
   const vus = new Set<string>();
   for (const a of avis) {
     const cle = `${a.source}:${a.sourceId}`;
@@ -129,6 +141,8 @@ export function classer(avis: AvisCollecte[], existants: Existant[], maintenant:
     vus.add(cle);
     const meme = parSource.get(cle) ?? (a.source === "boamp" ? notionBoamp.get(a.sourceId) : notionTed.get(a.sourceId));
     if (meme) { r.aRafraichir.push({ id: meme.id, source: meme.source, avis: a }); continue; }
+    const modifiee = a.suivi ? rattacher(a.suivi, suivies) : null;
+    if (modifiee) { r.modifications.push({ id: modifiee.id, avis: a }); continue; }
     const k = cleObjet(a.objet);
     const kd = cleAcheteurDate(a.acheteur, a.dateLimite);
     const autreSource = kd ? acheteursDates.get(kd) : undefined;

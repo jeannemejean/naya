@@ -14,7 +14,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { PremierJet } from "@/components/appels-offres/PremierJet";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
-  STATUTS_AO, SCORES_AO, SEUIL_URGENCE_JOURS, estPasse, joursAvant, lienSur, filtrerEcartesParNaya, type StatutAO, type ScoreAO,
+  STATUTS_AO, SCORES_AO, SEUIL_URGENCE_JOURS, estPasse, joursAvant, lienSur, filtrerEcartesParNaya, etatModifie, modificationsDe, aoDemande,
+  type StatutAO, type ScoreAO, type TypeModifAO,
 } from "@shared/appels-offres";
 
 type AppelOffres = {
@@ -39,7 +40,16 @@ type AppelOffres = {
   premierJet: string | null;
   source: string;
   createdAt: string | null;
+  /** Rectificatifs, annulation, attribution publiés par l'acheteur (ModificationAO[]). */
+  modifications?: unknown;
 };
+
+const COULEUR_MODIF: Record<TypeModifAO, string> = {
+  rectificatif: "bg-naya-sulphur/30 border-naya-sulphur/60 text-naya-olive",
+  annulation: "bg-naya-olive-10 border-naya-olive-18 text-naya-olive",
+  attribution: "bg-naya-olive-10 border-naya-olive-18 text-naya-olive",
+};
+
 
 type PassageVeille = {
   id: string; statut: "en_cours" | "fini" | "erreur";
@@ -133,7 +143,7 @@ export default function AppelsOffresPage({ onSearchClick }: { onSearchClick?: ()
   const [filtreScore, setFiltreScore] = useState<ScoreAO | "tous">("tous");
   const [periode, setPeriode] = useState<Periode>("tous");
   const [passesOuverts, setPassesOuverts] = useState(false);
-  const [choisi, setChoisi] = useState<number | null>(null);
+  const [choisi, setChoisi] = useState<number | null>(() => (typeof window === "undefined" ? null : aoDemande(window.location.search)));
 
   const { aVenir, passes, ecartes } = useMemo(() => {
     const maintenant = new Date();
@@ -187,6 +197,11 @@ export default function AppelsOffresPage({ onSearchClick }: { onSearchClick?: ()
                 {estNouveau(a) && (
                   <span className="mr-1.5 align-middle rounded-full bg-naya-mauve/20 border border-naya-mauve/40 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-naya-olive" data-testid={`ao-nouveau-${a.id}`}>
                     {t("appelsOffres.nouveau")}
+                  </span>
+                )}
+                {etatModifie(a.modifications) && (
+                  <span className={`mr-1.5 align-middle rounded-full border px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide ${COULEUR_MODIF[etatModifie(a.modifications)!]}`} data-testid={`ao-modifie-${a.id}`}>
+                    {t(`appelsOffres.modif.badge.${etatModifie(a.modifications)}`)}
                   </span>
                 )}
                 {a.objet}
@@ -380,6 +395,31 @@ function Detail({ ao, locale, onFermer, formatDate, formatMontant, echeance }: {
             </a>
           ))}
         </div>
+      )}
+
+      {modificationsDe(ao.modifications).length > 0 && (
+        <section className="rounded-lg border border-naya-sulphur/60 bg-naya-sulphur/10 p-3 space-y-2.5" data-testid="ao-modifications">
+          <h3 className="text-[11px] uppercase tracking-wide text-naya-olive-70">{t("appelsOffres.modif.titre")}</h3>
+          <ul className="space-y-2.5">
+            {[...modificationsDe(ao.modifications)].reverse().map((m) => (
+              <li key={m.avisId} className="text-sm text-foreground space-y-0.5">
+                <p className="font-medium">
+                  {t(`appelsOffres.modif.types.${m.type}`)}
+                  {m.publieLe && <span className="font-normal text-naya-olive-55"> · {t("appelsOffres.modif.publieLe", { date: new Date(`${m.publieLe.slice(0, 10)}T12:00:00Z`).toLocaleDateString(locale, { day: "numeric", month: "long" }) })}</span>}
+                </p>
+                {m.nouvelleDateLimite && (
+                  <p className="text-naya-olive-70">{t("appelsOffres.modif.date", { avant: m.ancienneDateLimite ? formatDate(m.ancienneDateLimite) : "—", apres: formatDate(m.nouvelleDateLimite) })}</p>
+                )}
+                {m.resume && <p className="text-naya-olive-70 whitespace-pre-wrap break-words">{m.resume}</p>}
+                {lienSur(m.lien) && (
+                  <a href={lienSur(m.lien)!} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs underline underline-offset-2 text-naya-olive">
+                    {t("appelsOffres.modif.voir")}<ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <dl className="grid grid-cols-1 gap-3">

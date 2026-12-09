@@ -71,7 +71,7 @@ export async function tourVeilleAO(
           }
         } else if (b) console.error(`[veille-ao] ${u} : passage interrompu (${b.erreursSources.join(" ; ")}), retenté au prochain tour`);
         if (b) {
-          console.log(`[veille-ao] ${u} : ${b.nouveaux} nouveaux, ${b.rafraichis} rafraîchis, ${b.examines} examinés, ${b.coutEur.toFixed(3)} €${b.erreursSources.length ? ` (sources en erreur : ${b.erreursSources.join(" ; ")})` : ""}`);
+          console.log(`[veille-ao] ${u} : ${b.nouveaux} nouveaux, ${b.rafraichis} rafraîchis, ${b.modifies} modifiés, ${b.examines} examinés, ${b.coutEur.toFixed(3)} €${b.erreursSources.length ? ` (sources en erreur : ${b.erreursSources.join(" ; ")})` : ""}`);
         }
       } catch (e: any) {
         console.error(`[veille-ao] ${u} :`, e?.message ?? e);

@@ -5,6 +5,7 @@ import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { db as dbParDefaut } from "../db";
 import { appelsOffres, type AppelOffres, type InsertAppelOffres } from "@shared/schema";
 import type { StatutAO } from "@shared/appels-offres";
+import { miseAJourModification, type ModificationBoamp } from "./veille-ao/modifications";
 
 export interface ModifAppelOffres { statut?: StatutAO; notes?: string | null }
 
@@ -61,7 +62,8 @@ export async function upsertDepuisVeille(
   await db.transaction(async (tx) => {
     for (const l of lignes) {
       // Statut, notes et premier jet vivent dans Naya : jamais réécrits par la veille (ni un ré-import).
-      const { statut: _statut, notes: _notes, premierJet: _premierJet, ...veille } = l;
+      // Historique des modifications et n° liés : écrits seulement par appliquerModification.
+      const { statut: _statut, notes: _notes, premierJet: _premierJet, avisLies: _l, modifications: _m, ...veille } = l;
       await tx.insert(appelsOffres).values({ ...l, userId, projectId })
         .onConflictDoUpdate({
           target: [appelsOffres.userId, appelsOffres.source, appelsOffres.sourceId],
@@ -78,7 +80,31 @@ export async function existantsPourVeille(userId: string, db: NodePgDatabase<any
     id: appelsOffres.id, source: appelsOffres.source, sourceId: appelsOffres.sourceId,
     reference: appelsOffres.reference, lienAvis: appelsOffres.lienAvis, objet: appelsOffres.objet,
     acheteur: appelsOffres.acheteur, dateLimite: appelsOffres.dateLimite,
+    avisLies: appelsOffres.avisLies, dossier: appelsOffres.dossier, statut: appelsOffres.statut,
   }).from(appelsOffres).where(eq(appelsOffres.userId, userId));
+}
+
+/**
+ * Rectificatifs (spec 2026-12-09) : applique une modification publiée à la ligne, sous verrou.
+ * Jamais statut, notes, score ni premier jet. null si la ligne n'existe pas ou si c'est déjà fait.
+ */
+export async function appliquerModification(
+  userId: string, id: number, m: ModificationBoamp, db: NodePgDatabase<any> = dbParDefaut,
+) {
+  return db.transaction(async (tx) => {
+    const [l] = await tx.select({
+      sourceId: appelsOffres.sourceId, avisLies: appelsOffres.avisLies, dateLimite: appelsOffres.dateLimite,
+      modifications: appelsOffres.modifications, dossier: appelsOffres.dossier,
+      statut: appelsOffres.statut, objet: appelsOffres.objet, projectId: appelsOffres.projectId,
+    }).from(appelsOffres).where(and(eq(appelsOffres.id, id), eq(appelsOffres.userId, userId))).for("update");
+    if (!l) return null;
+    const maj = miseAJourModification(l, m);
+    if (!maj) return null;
+    await tx.update(appelsOffres).set({
+      avisLies: maj.avisLies, modifications: maj.modifications, dateLimite: maj.dateLimite, dossier: maj.dossier, updatedAt: new Date(),
+    }).where(and(eq(appelsOffres.id, id), eq(appelsOffres.userId, userId)));
+    return { id, statut: l.statut, objet: l.objet, projectId: l.projectId, modif: maj.modif };
+  });
 }
 
 /** Faits qu'un passage de veille peut rafraîchir. Jamais statut, notes ni qualification. */
@@ -88,8 +114,10 @@ export interface FaitsVeille {
   departement?: string;
   montantEstimeHt?: string;
   lienDce?: string;
+  /** Dossier eForms : rempli s'il manque, jamais remplacé. */
+  dossier?: string;
 }
-const CHAMPS_FAITS = ["dateLimite", "procedure", "departement", "montantEstimeHt", "lienDce"] as const;
+const CHAMPS_FAITS = ["dateLimite", "procedure", "departement", "montantEstimeHt", "lienDce", "dossier"] as const;
 
 /**
  * Met à jour les seuls faits fournis (non vides) d'une ligne de l'utilisatrice.
@@ -104,7 +132,12 @@ export async function rafraichirDepuisVeille(
     const v = faits[k];
     if (v === undefined || v === null || v === "") continue;
     // sql.param avec la colonne : même encodage que drizzle (date en UTC, comme les insertions).
-    set[k] = opts.seulementVides ? sql`coalesce(${appelsOffres[k]}, ${sql.param(v, appelsOffres[k])})` : v;
+    if (k === "dateLimite" && !opts.seulementVides) {
+      // Une ligne rectifiée garde la date du rectificatif : l'avis d'origine relu porte l'ancienne.
+      set[k] = sql`case when cardinality(${appelsOffres.avisLies}) > 0 then ${appelsOffres.dateLimite} else ${sql.param(v, appelsOffres.dateLimite)} end`;
+      continue;
+    }
+    set[k] = opts.seulementVides || k === "dossier" ? sql`coalesce(${appelsOffres[k]}, ${sql.param(v, appelsOffres[k])})` : v;
   }
   if (Object.keys(set).length === 0) return false;
   const r = await db.update(appelsOffres).set({ ...set, updatedAt: new Date() })

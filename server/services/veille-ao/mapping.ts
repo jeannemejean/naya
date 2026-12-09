@@ -1,6 +1,7 @@
 // Veille AO : d'un enregistrement BOAMP (open data DILA) ou d'un avis TED à un avis Naya.
 // Pur : aucune base, aucun réseau. Les champs factuels sont lus tels quels ; rien n'est déduit.
 import { finDeJourParis, lienSur } from "@shared/appels-offres";
+import type { ModificationBoamp } from "./modifications";
 
 export type SourceVeilleAO = "boamp" | "ted";
 
@@ -20,6 +21,8 @@ export interface AvisCollecte {
   lienDce: string | null;
   cpv: string[];
   texte: string;
+  /** BOAMP : liens publiés et dossier eForms, pour reconnaître un rectificatif d'un avis suivi. */
+  suivi?: ModificationBoamp;
 }
 
 export const TEXTE_MAX = 9000;
