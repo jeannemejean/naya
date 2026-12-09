@@ -23,7 +23,7 @@ function jetonsMemoire(): DepsJetons {
 }
 
 function monter(sessionUser: string | null, actifs = ["u1"]) {
-  const ranges: any[] = [];
+  const ranges: any[] = [], demandes: string[] = [];
   const d: DepsConnecteur = {
     jetons: jetonsMemoire(),
     outils: {
@@ -36,6 +36,17 @@ function monter(sessionUser: string | null, actifs = ["u1"]) {
       async creerReel() { return { id: 2 }; },
       async ajouterEchange() {},
       async proposerRegle() { return { ok: true }; },
+    },
+    tout: {
+      async demander(_u, m) { demandes.push(m); return { statut: 200, corps: { message: "Tâche créée.", faites: [{ actionId: 1, resume: "Tâche jeudi", annulableJusqua: "" }], propositions: [], recherches: [] } }; },
+      async projets() { return [{ id: 7, nom: "Jeanne" }]; },
+      async tache() { return null; },
+      async preparerEnvoi() { return { uploadUrl: "https://r2.test/put", url: "https://media.test/x.mp4" }; },
+      async objetPresent() { return true; },
+      async livrableExiste() { return false; },
+      async creerLivrable() { return { id: 1 }; },
+      secret: () => "secret-de-test",
+      base: () => "https://naya.test",
     },
     actif: (u) => actifs.includes(u),
     async applications() { return []; },
@@ -50,7 +61,7 @@ function monter(sessionUser: string | null, actifs = ["u1"]) {
   a.use(express.urlencoded({ extended: false }));
   a.use((req: any, _r, n) => { req.session = sessionUser ? { userId: sessionUser } : {}; req.userId = sessionUser; n(); });
   registerConnecteurRoutes(a, d);
-  return { a, ranges };
+  return { a, ranges, demandes };
 }
 
 async function avecServeur<T>(a: express.Express, f: (url: string) => Promise<T>): Promise<T> {
@@ -83,7 +94,7 @@ describe("connecteur — routes", () => {
   });
 
   it("parcours complet : accord, code, jeton, puis outils MCP", async () => {
-    const { a, ranges } = monter("u1");
+    const { a, ranges, demandes } = monter("u1");
     await avecServeur(a, async (url) => {
       const { reg, html } = await parcours(url, "<script>x</script>");
       expect(html).toContain("accès à ton Naya");
@@ -108,12 +119,17 @@ describe("connecteur — routes", () => {
       const init = await mcp({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } });
       expect(init.status).toBe(200);
       const outils = await (await mcp({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} })).json();
-      expect(outils.result.tools.map((t: any) => t.name).sort()).toEqual(["naya_contexte", "naya_proposer_regles", "naya_ranger_reel", "naya_reels"]);
+      expect(outils.result.tools.map((t: any) => t.name).sort()).toEqual(["naya_confirmer_fichier", "naya_contexte", "naya_demander", "naya_envoyer_fichier", "naya_lien_depot", "naya_proposer_regles", "naya_ranger_reel", "naya_reels"]);
       const ctx = await (await mcp({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "naya_contexte", arguments: {} } })).json();
       expect(ctx.result.content[0].text).toContain("Jamais de ton corporate");
       const rg = await (await mcp({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "naya_ranger_reel", arguments: { reelId: 1, script: "Final", source: "claude" } } })).json();
       expect(rg.result.isError).toBeFalsy();
       expect(ranges).toEqual([{ id: 1, s: "Final" }]);
+      const dm = await (await mcp({ jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "naya_demander", arguments: { message: "Une tâche jeudi pour les vidéos", source: "claude" } } })).json();
+      expect(dm.result.content[0].text).toContain("Tâche jeudi");
+      expect(demandes[0]).toContain("Une tâche jeudi pour les vidéos");
+      const ln = await (await mcp({ jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "naya_lien_depot", arguments: { projet: "jeanne" } } })).json();
+      expect(ln.result.content[0].text).toContain("https://naya.test/deposer?projet=7");
     });
   });
 

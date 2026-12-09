@@ -1,12 +1,13 @@
 // Connecteur Naya (spec 2026-12-09) : branchements réels (base, règles, propositions).
 import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { db } from "../../db";
-import { connecteurClients, connecteurJetons, content, echangesReel, projects } from "@shared/schema";
+import { connecteurClients, connecteurJetons, content, echangesReel, livrables, projects } from "@shared/schema";
 import { FORMATS_A_SCRIPT } from "@shared/articles";
 import { parisWallClockToInstant } from "../../utils/timezone";
 import { reglesActives } from "../regles/stockage";
 import type { DepsJetons, LigneJeton, TypeJeton } from "./jetons";
 import type { DepsOutils, ReelVue } from "./outils";
+import type { DepsTout } from "./tout";
 
 /** Interrupteur : CONNECTEUR_USERS (ids séparés par des virgules). Vide : personne. */
 export function connecteurActifPour(userId: string, env: NodeJS.ProcessEnv = process.env): boolean {
@@ -114,3 +115,56 @@ export async function echangesDuReel(userId: string, contentId: number) {
   return db.select().from(echangesReel).where(and(eq(echangesReel.userId, userId), eq(echangesReel.contentId, contentId)))
     .orderBy(desc(echangesReel.createdAt)).limit(5);
 }
+
+const secretSession = () => {
+  const s = process.env.SESSION_SECRET || process.env.JWT_SECRET;
+  if (!s) throw new Error("secret absent");
+  return s;
+};
+
+export const depsTout: DepsTout = {
+  async demander(userId, message) {
+    const { tourCompanion } = await import("../../routes-agent");
+    return tourCompanion(userId, { message, context: {} });
+  },
+  async projets(userId) {
+    const l = await db.select({ id: projects.id, nom: projects.name }).from(projects).where(eq(projects.userId, userId)).orderBy(asc(projects.id));
+    return l.map((p) => ({ id: p.id, nom: p.nom ?? `Projet ${p.id}` }));
+  },
+  async tache(userId, id) {
+    const { storage } = await import("../../storage");
+    const t: any = await storage.getTask(id);
+    return t && t.userId === userId ? { id: t.id, titre: t.title, projectId: t.projectId ?? null } : null;
+  },
+  async preparerEnvoi(userId, kind, nom, type) {
+    const r2 = await import("../r2-storage");
+    if (kind === "fichier") {
+      const o = await r2.createPrivateUploadUrl({ userId, filename: nom, contentType: type });
+      return { uploadUrl: o.uploadUrl, url: o.key };
+    }
+    const o = await r2.createUploadUrl({ userId, filename: nom, contentType: type });
+    return { uploadUrl: o.uploadUrl, url: o.publicUrl };
+  },
+  async objetPresent(kind, url) {
+    const r2 = await import("../r2-storage");
+    const cle = kind === "fichier" ? url : r2.keyFromPublicUrl(url);
+    return !!cle && r2.objetExiste(kind === "fichier", cle);
+  },
+  async livrableExiste(userId, url) {
+    const l = await db.select({ id: livrables.id }).from(livrables).where(and(eq(livrables.userId, userId), eq(livrables.url, url))).limit(1);
+    return l.length > 0;
+  },
+  async creerLivrable(l) {
+    const { storage } = await import("../../storage");
+    const { creerLivrable } = await import("../livrables/service");
+    const { livrablesDeps } = await import("../livrables/deps");
+    // Comme le dépôt de l'app : sans tâche ni projet, la marque active ; un projet étranger est ignoré.
+    let projectId = l.projectId;
+    if (projectId == null) projectId = ((await storage.getUserPreferences(l.userId).catch(() => null)) as any)?.activeProjectId ?? null;
+    if (projectId != null && !(await storage.getProject(projectId, l.userId))) projectId = null;
+    const r = await creerLivrable(livrablesDeps, { ...l, projectId });
+    return { id: r.id };
+  },
+  secret: secretSession,
+  base: () => (process.env.CONNECTEUR_BASE_URL || "https://www.hellonaya.app").replace(/\/+$/, ""),
+};

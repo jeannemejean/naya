@@ -39,7 +39,7 @@ vi.mock("./services/naya-context", () => ({ buildNayaContext: vi.fn(async () => 
 vi.mock("./services/memory/extract", () => ({ extractToMemory: h.extractToMemory }));
 vi.mock("./services/agent/propositions", () => ({ validerProposition: h.validerProposition, annulerProposition: h.annulerProposition }));
 
-const { registerAgentRoutes } = await import("./routes-agent");
+const { registerAgentRoutes, tourCompanion } = await import("./routes-agent");
 const app = express();
 app.use(express.json());
 registerAgentRoutes(app);
@@ -316,5 +316,21 @@ describe("POST /api/companion/chat : séance de redémarrage", () => {
     await poster({ message: "Bonjour" });
     expect(sr.synchroniser).not.toHaveBeenCalled();
     expect(h.executerAgent.mock.calls.at(-1)![0].outilsEnPlus).toBeUndefined();
+  });
+});
+
+describe("tourCompanion (connecteur)", () => {
+  it("passe par le même chemin que le chat : même agent, messages enregistrés, statut et corps rendus", async () => {
+    const r = await tourCompanion("user-9", { message: "Une tâche jeudi", context: {} });
+    expect(r.statut).toBe(200);
+    expect(r.corps.message).toBe(REPONSE.message);
+    expect(h.executerAgent.mock.calls[0][0]).toMatchObject({ userId: "user-9", message: "Une tâche jeudi" });
+    expect(storageMock.saveCompanionMessage.mock.calls[0][0]).toMatchObject({ userId: "user-9", role: "user", content: "Une tâche jeudi" });
+  });
+
+  it("limite IA : 429, sans appel", async () => {
+    h.isAiBlocked.mockResolvedValueOnce(true);
+    expect((await tourCompanion("user-9", { message: "x" })).statut).toBe(429);
+    expect(h.executerAgent).not.toHaveBeenCalled();
   });
 });

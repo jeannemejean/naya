@@ -8,7 +8,7 @@
  * Env requis : R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, R2_PUBLIC_BASE_URL.
  * Env facultatif : R2_PRIVATE_BUCKET (pour les livrables de type fichier).
  */
-import { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { randomUUID } from "crypto";
 
@@ -123,4 +123,16 @@ export async function createPrivateDownloadUrl(key: string, fileName: string): P
 export async function deletePrivateObject(key: string): Promise<void> {
   if (!client || !PRIVATE_BUCKET) return;
   await client.send(new DeleteObjectCommand({ Bucket: PRIVATE_BUCKET, Key: key }));
+}
+
+/** Vrai si l'objet est bien arrivé (connecteur : confirmation d'un envoi direct). */
+export async function objetExiste(prive: boolean, key: string): Promise<boolean> {
+  const bucket = prive ? PRIVATE_BUCKET : BUCKET;
+  if (!client || !bucket) return false;
+  try {
+    await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+    return true;
+  } catch {
+    return false;
+  }
 }

@@ -11,6 +11,7 @@ import {
 } from "./services/connecteur/oauth";
 import { delivrerCode, echangerCode, enregistrerClient, renouveler, revoquer, verifierAcces, type DepsJetons } from "./services/connecteur/jetons";
 import { contexte, listerReels, proposerRegles, rangerReel, SOURCES, type DepsOutils } from "./services/connecteur/outils";
+import { confirmerFichier, demanderANaya, envoyerFichier, lienDepot, type DepsTout } from "./services/connecteur/tout";
 
 export interface DepsConnecteur {
   jetons: DepsJetons;
@@ -19,6 +20,7 @@ export interface DepsConnecteur {
   applications(userId: string, maintenant: Date): Promise<{ clientId: string; nom: string; depuis: string; dernier: string }[]>;
   deconnecter(userId: string, clientId: string, maintenant: Date): Promise<void>;
   echanges(userId: string, contentId: number): Promise<unknown[]>;
+  tout: DepsTout;
   base(): string;
   secret(): string;
   maintenant(): Date;
@@ -28,7 +30,7 @@ async function depsParDefaut(): Promise<DepsConnecteur> {
   const d = await import("./services/connecteur/deps");
   return {
     jetons: d.depsJetons, outils: d.depsOutils, actif: (u) => d.connecteurActifPour(u),
-    applications: d.applicationsConnectees, deconnecter: d.deconnecter, echanges: d.echangesDuReel,
+    tout: d.depsTout, applications: d.applicationsConnectees, deconnecter: d.deconnecter, echanges: d.echangesDuReel,
     base: () => (process.env.CONNECTEUR_BASE_URL || "https://www.hellonaya.app").replace(/\/+$/, ""),
     secret: () => {
       const s = process.env.SESSION_SECRET || process.env.JWT_SECRET;
@@ -82,7 +84,7 @@ function identifiantsClient(req: Request): { client_id?: unknown; client_secret?
 
 function serveurMcp(d: DepsConnecteur, userId: string): McpServer {
   const s = new McpServer({ name: "naya", version: "1.0.0" }, {
-    instructions: "Naya est l'outil de planification de l'utilisatrice. Lis naya_contexte avant d'écrire un script de Reel avec elle. Quand elle valide la version finale, range-la avec naya_ranger_reel (demande-lui d'abord sur quel Reel). Propose ses corrections récurrentes en règles avec naya_proposer_regles.",
+    instructions: "Naya est l'outil de planification de l'utilisatrice (tâches, projets, contenus, campagnes, notes). Pour tout ce qu'elle veut mettre dans Naya ou lui demander (créer une tâche cette semaine, noter une idée, ranger une info, un rappel, retrouver quelque chose), utilise naya_demander en lui transmettant sa demande avec le contexte utile. Pour un fichier (vidéo, image, PDF) : si tu as le fichier sur la machine (Claude Code, Codex), naya_envoyer_fichier puis naya_confirmer_fichier ; sinon donne-lui le lien de naya_lien_depot. Pour un script de Reel : lis naya_contexte avant d'écrire ; quand elle valide la version finale, range-la avec naya_ranger_reel ; propose ses corrections récurrentes en règles avec naya_proposer_regles.",
   });
   const texte = (t: string, erreur = false) => ({ content: [{ type: "text" as const, text: t }], ...(erreur ? { isError: true } : {}) });
   s.registerTool("naya_contexte", {
@@ -129,6 +131,44 @@ function serveurMcp(d: DepsConnecteur, userId: string): McpServer {
     },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   }, async (a) => texte(await proposerRegles(d.outils, userId, a as any)));
+  s.registerTool("naya_demander", {
+    title: "Demander à Naya",
+    description: "Transmet une demande à l'assistant de Naya, qui a les mêmes pouvoirs que dans l'app : créer une tâche (avec jour), une note, un rappel, une liste, ranger une information dans un projet, déplacer ou cocher des tâches, lire son planning ou ses projets. Les gestes simples sont faits (annulables 24 h dans l'app) ; les plus lourds deviennent des propositions qu'elle valide. Écris la demande comme elle la dirait, avec le contexte utile (projet, jour, ce qui a été fait). Pour valider une proposition après son accord, envoie « oui ».",
+    inputSchema: {
+      message: z.string().max(4000).describe("La demande, en français, complète et autonome."),
+      source: z.enum(SOURCES as [string, ...string[]]).describe("Où se tient cette discussion."),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  }, async (a) => texte(await demanderANaya(d.tout, userId, a as any)));
+  s.registerTool("naya_lien_depot", {
+    title: "Lien pour déposer des fichiers dans Naya",
+    description: "Donne un lien vers une page Naya où elle dépose elle-même ses fichiers (vidéos jusqu'à 200 Mo, images, PDF, Word, Excel…), rangés sur une tâche ou dans un projet, avec une note. À utiliser quand tu n'as pas accès au fichier.",
+    inputSchema: {
+      tacheId: z.number().int().positive().optional().describe("La tâche à laquelle rattacher les fichiers."),
+      projet: z.string().max(120).optional().describe("Le nom du projet (si pas de tâche)."),
+      note: z.string().max(300).optional().describe("Ce que sont ces fichiers, en une phrase."),
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  }, async (a) => texte(await lienDepot(d.tout, userId, a)));
+  s.registerTool("naya_envoyer_fichier", {
+    title: "Envoyer un fichier local à Naya",
+    description: "Pour un fichier présent sur la machine (Claude Code, Codex) : prépare l'envoi direct. Rend une commande curl (PUT, valable 1 h) et un jeton ; lance la commande, puis appelle naya_confirmer_fichier avec le jeton. Vidéos jusqu'à 200 Mo, autres fichiers 25 Mo. Un fichier par appel.",
+    inputSchema: {
+      nomFichier: z.string().max(200),
+      typeMime: z.string().max(120).describe("Ex. video/mp4, image/png, application/pdf."),
+      taille: z.number().int().positive().describe("Taille en octets."),
+      tacheId: z.number().int().positive().optional(),
+      projet: z.string().max(120).optional(),
+      note: z.string().max(2000).optional().describe("Ce qu'est ce fichier (ex. « vidéo de campagne finie, version 2 »)."),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  }, async (a) => texte(await envoyerFichier(d.tout, userId, a, d.maintenant())));
+  s.registerTool("naya_confirmer_fichier", {
+    title: "Confirmer l'envoi d'un fichier à Naya",
+    description: "Après l'envoi (curl) de naya_envoyer_fichier : vérifie que le fichier est arrivé et le range dans Naya (tâche ou projet, médiathèque pour les images et vidéos).",
+    inputSchema: { jeton: z.string().max(4000) },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  }, async (a) => texte(await confirmerFichier(d.tout, userId, a, d.maintenant())));
   return s;
 }
 

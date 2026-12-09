@@ -52,3 +52,16 @@ haché, type, client, utilisatrice, expiration, révocation, PKCE), `echanges_re
 - Pas de portée (scopes) fine : un jeton ouvre les quatre outils, rien d'autre de Naya.
 - Enregistrement dynamique limité (20 par heure et par adresse) ; adresses de retour https, ou
   http seulement vers localhost / 127.0.0.1 (Claude Code, Codex).
+
+## Élargi le 9 déc. (soir) : tout passer à Naya
+Demande de Jeanne : « il faut absolument pouvoir ajouter tout ce que je veux à Naya et qu'elle soit
+capable de le ranger » (ex. : envoyer les vidéos de campagne finies, mettre une tâche dans la semaine).
+- `naya_demander` : la demande passe par l'assistant de Naya (`tourCompanion`, même chemin que le
+  chat de l'app : mêmes outils, gestes simples faits et annulables 24 h, gestes lourds en
+  propositions à valider, « oui » transmis = validation). Les échanges apparaissent dans le chat Naya.
+- Fichiers : `naya_lien_depot` (page `/deposer?tache|projet&note`, elle dépose elle-même) ;
+  `naya_envoyer_fichier` + `naya_confirmer_fichier` pour Claude Code / Codex (URL présignée R2 1 h,
+  jeton HMAC signé, vérification de présence, pas de doublon). Rangés en livrables (tâche ou projet,
+  médiathèque pour images et vidéos). Limites : vidéos 200 Mo, autres 25 Mo.
+- Mes choix : pas de migration (jeton signé sans état) ; projet d'un dépôt = tâche, sinon projet
+  choisi, sinon marque active.

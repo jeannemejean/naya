@@ -12,6 +12,7 @@ import {
 } from "./services/r2-storage";
 import { creerLivrable, modifierLivrable, supprimerLivrable, rattraperMemoire } from "./services/livrables/service";
 import { estCleFichierDe, estUrlMediaDe } from "./services/livrables/urls";
+import { projetDuDepot } from "./services/livrables/projet-depot";
 import { livrablesDeps, listerLivrables } from "./services/livrables/deps";
 import { nourrirLePost, nouvelOrdreMedias, type PostDeps } from "./services/livrables/post";
 import { effetSurPost, postModifiable } from "@shared/livrables";
@@ -188,12 +189,11 @@ export function registerLivrablesRoutes(app: Express): void {
       const task = found && found.userId === userId ? found : undefined;
       if (taskId != null && !task) return res.status(404).json({ message: "task_not_found" });
 
-      // Tâche sans projet → marque active (validé le 6 oct. 2026).
-      let projectId: number | null = (task as any)?.projectId ?? null;
-      if (projectId == null) {
-        const prefs = await storage.getUserPreferences(userId);
-        projectId = (prefs as any)?.activeProjectId ?? null;
-      }
+      // Tâche sans projet → projet choisi sur la page Déposer, sinon marque active (validé le 6 oct. 2026).
+      const projetTache: number | null = (task as any)?.projectId ?? null;
+      const projetActif = projetTache == null
+        ? (((await storage.getUserPreferences(userId)) as any)?.activeProjectId ?? null) : null;
+      let projectId = projetDuDepot({ projetTache, projetDemande: req.body?.projectId, projetActif });
 
       // Le projet doit appartenir à l'utilisateur, sinon on l'ignore.
       if (projectId != null && !(await storage.getProject(projectId, userId))) projectId = null;
