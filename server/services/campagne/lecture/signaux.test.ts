@@ -102,3 +102,45 @@ describe("ligneReception", () => {
     expect(ligneReception(post(), signauxDuPost({ stat: null, messages: [], personnes: [] }))).toContain("aucun signal");
   });
 });
+
+describe("corrections de la relecture", () => {
+  it("exclut les messages du compte lui-même (premier commentaire de Naya) et les messages masqués", async () => {
+    const { sansPropres } = await import("./signaux");
+    const msgs = [
+      { type: "commentaire", prospect: false, categorie: "rien", auteurId: "moi1", auteurHandle: "agencejmd" },
+      { type: "commentaire", prospect: false, categorie: "simple", auteurId: "x", auteurHandle: "@AgenceJMD" },
+      { type: "commentaire", prospect: false, categorie: "simple", auteurId: "y", auteurHandle: "amie" },
+    ];
+    expect(sansPropres(msgs, { ids: new Set(["moi1"]), handles: new Set(["agencejmd"]) })).toHaveLength(1);
+    const s = signauxDuPost({ stat: null, messages: [{ type: "commentaire", prospect: false, categorie: "simple", statut: "masque" }], personnes: [] });
+    expect(s.commentaires).toBe(0);
+    expect(mesure(s)).toBe(false);
+  });
+
+  it("compte comme cible les personnes expirées et les vraies cibles déjà prospectées ou analysées", () => {
+    const s = signauxDuPost({ stat: null, messages: [], personnes: [
+      { statut: "expire" }, { statut: "hors_cible", raison: "deja_prospect" }, { statut: "hors_cible", raison: "analyse_complete" },
+      { statut: "hors_cible", raison: "moi" }, { statut: "retenu" },
+    ] });
+    expect(s.cible).toBe(4);
+  });
+
+  it("parle de nouvelles personnes LinkedIn, pas de réactions", () => {
+    const l = ligneReception(post({ plateforme: "linkedin" }), signauxDuPost({ stat: null, messages: [], personnes: [{ statut: "vu" }, { statut: "vu" }] }));
+    expect(l).toContain("2 nouvelles personnes sur LinkedIn");
+  });
+
+  it("un texte trop court ne se rapproche de rien", () => {
+    expect(apparierStat(post({ texte: "🔥 Oui" }), [stat({ texte: "🔥 Oui et autre chose" })])).toBeNull();
+  });
+
+  it("une date illisible est ignorée sans tout arrêter", () => {
+    const s = stat();
+    expect(apparierStat(post(), [stat({ publieLe: "undefined" }), s])).toBe(s);
+  });
+
+  it("un post publié à la main se rapproche aussi par son jour prévu", () => {
+    const s = stat({ publieLe: "2026-12-01T10:00:00Z" });
+    expect(apparierStat(post({ publieLe: "2026-12-03T09:00:00Z", prevuLe: "2026-12-01T09:00:00Z" }), [s])).toBe(s);
+  });
+});

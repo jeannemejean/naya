@@ -23,7 +23,7 @@ export type EntreeRelecture = {
 };
 
 const vue = (index: number, p: PiecePlan) => ({
-  index, reseau: p.platform, format: p.format, sujet: p.angle, pilier: p.pillar, forme: p.forme ?? null, consigne: p.copyDirections,
+  index, reseau: p.platform, format: p.format, sujet: p.angle, pilier: p.pillar, forme: p.forme ?? null, langue: p.langue ?? null, consigne: p.copyDirections,
 });
 
 export function promptRelecture(e: EntreeRelecture): string {
@@ -53,7 +53,7 @@ COMMENT JUGER
 
 POUR CHAQUE PIÈCE, UNE DÉCISION
 - "garder" : rien ne change.
-- "adapter" : nouveau sujet (angle), format (parmi ${e.formats.join(", ")}), consigne de rédaction (copyDirections) ou forme (parmi ${e.formes.join(", ") || "aucune"}). Le réseau, l'étape et la langue ne changent pas.
+- "adapter" : nouveau sujet (angle, 120 caractères au plus), format (parmi ceux déjà prévus sur le même réseau : ${e.formats.join(", ")} ; jamais une vidéo à la place d'un format sans tournage), consigne de rédaction (copyDirections) ou forme (parmi ${e.formes.join(", ") || "aucune"}). Le réseau, l'étape et la langue ne changent pas : sujet et consigne s'écrivent dans la langue de la pièce (champ "langue", sinon celle de la marque).
 - "avancer" : une pièce plus tardive (son index dans "avancer") prend cette semaine ; celle-ci glisse à sa place.
 - Pour "adapter" et "avancer", "pourquoi" : une phrase de 160 caractères au plus, qui cite le signal précis (quel post, quoi) et ce que la pièce apporte à l'objectif.
 

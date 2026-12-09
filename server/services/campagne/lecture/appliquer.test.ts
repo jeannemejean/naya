@@ -32,10 +32,10 @@ describe("appliquerRelecture", () => {
 
   it("adapter remplace sujet, format et consigne, et la raison devient le pourquoi", () => {
     const r = appliquerRelecture(plan(), 2, { lecture: "x", pieces: [{
-      index: 1, decision: "adapter", angle: "A bis", format: "Reel", copyDirections: "nouvelle consigne", forme: "coulisses",
+      index: 1, decision: "adapter", angle: "A bis", format: "carousel", copyDirections: "nouvelle consigne", forme: "coulisses",
       pourquoi: "Les coulisses du 3 déc. ont ouvert 2 conversations.",
     }] }, opts);
-    expect(r.plan[1]).toMatchObject({ angle: "A bis", format: "Reel", copyDirections: "nouvelle consigne", forme: "coulisses", raison: "Les coulisses du 3 déc. ont ouvert 2 conversations.", week: "Week 2", platform: "instagram", phase: 1 });
+    expect(r.plan[1]).toMatchObject({ angle: "A bis", format: "Carousel", copyDirections: "nouvelle consigne", forme: "coulisses", raison: "Les coulisses du 3 déc. ont ouvert 2 conversations.", week: "Week 2", platform: "instagram", phase: 1 });
     expect(r.changements).toEqual([{ angle: "A bis", decision: "adapter", pourquoi: "Les coulisses du 3 déc. ont ouvert 2 conversations." }]);
   });
 
@@ -99,5 +99,33 @@ describe("appliquerRelecture", () => {
     const p = plan();
     appliquerRelecture(p, 2, { lecture: "x", pieces: [{ index: 1, decision: "avancer", avancer: 3, pourquoi: "p" }] }, opts);
     expect(p).toEqual(plan());
+  });
+});
+
+describe("corrections de la relecture (appliquer)", () => {
+  it("n'offre ni ne retouche une pièce déjà postée (titre prévu) ni un e-mail ou une newsletter", () => {
+    const p = [piece({ angle: "Déjà postée" }), piece({ angle: "Libre" }), piece({ angle: "Lettre", platform: "Newsletter", format: "Text" }), piece({ week: "Week 4", angle: "Tard déjà postée" })];
+    const exclus = new Set([0, 3]);
+    expect(indexDeLaSemaine(p, 2, exclus)).toEqual([1]);
+    expect(piecesPlusTard(p, 2, 1, exclus)).toEqual([]);
+    const r = appliquerRelecture(p, 2, { lecture: "x", pieces: [
+      { index: 0, decision: "adapter", angle: "Z", pourquoi: "p" },
+      { index: 2, decision: "adapter", angle: "Z", pourquoi: "p" },
+      { index: 1, decision: "avancer", avancer: 3, pourquoi: "p" },
+    ] }, { ...opts, exclus });
+    expect(r.plan).toEqual(p);
+  });
+
+  it("ne transforme pas un carrousel en vidéo et garde les formats de son réseau", () => {
+    const p = [piece({ angle: "A" }), piece({ week: "Week 3", format: "Reel" }), piece({ platform: "linkedin", format: "Text", angle: "L" })];
+    const video = appliquerRelecture(p, 2, { lecture: "x", pieces: [{ index: 0, decision: "adapter", angle: "A2", format: "Reel", pourquoi: "p" }] }, opts);
+    expect(video.plan[0]).toMatchObject({ angle: "A2", format: "Carousel" });
+    const autreReseau = appliquerRelecture(p, 2, { lecture: "x", pieces: [{ index: 2, decision: "adapter", angle: "L2", format: "Carousel", pourquoi: "p" }] }, opts);
+    expect(autreReseau.plan[2]).toMatchObject({ angle: "L2", format: "Text" });
+  });
+
+  it("un sujet trop long est coupé à 120 caractères", () => {
+    const r = appliquerRelecture(plan(), 2, { lecture: "x", pieces: [{ index: 1, decision: "adapter", angle: "mot ".repeat(60), pourquoi: "p" }] }, opts);
+    expect(r.plan[1].angle.length).toBeLessThanOrEqual(120);
   });
 });

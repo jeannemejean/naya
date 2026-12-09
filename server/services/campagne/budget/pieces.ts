@@ -60,7 +60,7 @@ export interface PieceCandidate extends Demande { campaignId: number; index: num
 
 const JOUR = 86400000;
 /** Un message (DM Instagram, e-mail, prospection) : hors budget, écrit tel quel, jamais décliné. */
-const estDm = (platform: string | null | undefined) => {
+export const estDm = (platform: string | null | undefined) => {
   const p = (platform ?? "").trim().toLowerCase();
   return p === "instagram-dm" || /\bdm\b|message|e-?mail|newsletter|prospection/.test(p);
 };

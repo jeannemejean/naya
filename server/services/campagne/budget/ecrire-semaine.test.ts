@@ -217,3 +217,19 @@ describe("ecrireSemaine avec relecture (lot 2)", () => {
     expect(r).toEqual({ sources: 1, declinaisons: 1 });
   });
 });
+
+describe("ecrireSemaine avec relecture : pas d'IA pour rien", () => {
+  it("budget déjà plein : aucune relecture", async () => {
+    const plein = [0, 1].map(() => ({ scheduledFor: "2026-12-08T09:00:00Z", sourceId: null, platform: "instagram" }));
+    const d = deps({ postsDeLaSemaine: vi.fn(async () => plein) });
+    const relire = vi.fn(async (c: any) => c);
+    await ecrireSemaine("u", "2026-12-07", "2026-12-04", d, { relire });
+    expect(relire).not.toHaveBeenCalled();
+  });
+  it("campagne sans sujet à écrire (déjà posté) : pas relue", async () => {
+    const d = deps({ titresPrevus: vi.fn(async (_u: string, cid: number) => new Set(cid === 1 ? ["A1", "A2"] : [])) });
+    const relire = vi.fn(async (c: any) => c);
+    await ecrireSemaine("u", "2026-12-07", "2026-12-04", d, { relire });
+    expect(relire.mock.calls.map((c: any[]) => c[0].id)).toEqual([2]);
+  });
+});

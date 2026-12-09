@@ -8,23 +8,30 @@ import type { StatPostMc } from "../../metricool/client";
 export type PostPublie = {
   id: number; titre: string; format: string; pilier: string | null; forme: string | null; plateforme: string;
   campagneId: number | null; publieLe: string; texte: string; platformPostId: string | null;
+  /** Jour prévu : un post publié à la main a pour `publieLe` le moment où la tâche a été cochée. */
+  prevuLe?: string | null;
 };
-export type MessageRecu = { type: string; prospect: boolean; categorie: string | null };
-export type PersonneVue = { statut: string };
+export type MessageRecu = { type: string; prospect: boolean; categorie: string | null; statut?: string | null; auteurId?: string | null; auteurHandle?: string | null };
+export type PersonneVue = { statut: string; raison?: string | null };
 export type Signaux = {
   commentaires: number; conversations: number; prospects: number; cible: number; reactionsLinkedin: number;
   vues: number | null; enregistrements: number | null; partages: number | null; taux: number | null;
 };
 
-const jourParis = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date(iso));
+const jourParis = (iso: string | null | undefined): string | null => {
+  const t = iso ? Date.parse(iso) : NaN;
+  return Number.isNaN(t) ? null : new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date(t));
+};
+/** En dessous, un début de texte (emoji, « Oui ») rapprocherait n'importe quel post du même jour. */
+export const PREFIXE_MIN = 15;
 const debutTexte = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim().slice(0, 40);
 
 /** Même jour à Paris et même début de texte (40 caractères normalisés). */
 export function apparierParJourEtTexte<T extends { texte: string; publieLe: string | null }>(post: PostPublie, lignes: T[]): T | null {
   const debut = debutTexte(post.texte);
-  if (!debut) return null;
-  const jour = jourParis(post.publieLe);
-  return lignes.find((l) => l.publieLe && jourParis(l.publieLe) === jour && debutTexte(l.texte).startsWith(debut)) ?? null;
+  if (debut.length < PREFIXE_MIN) return null;
+  const jours = new Set([jourParis(post.publieLe), jourParis(post.prevuLe)].filter((j): j is string => j != null));
+  return lignes.find((l) => { const j = jourParis(l.publieLe); return j != null && jours.has(j) && debutTexte(l.texte).startsWith(debut); }) ?? null;
 }
 
 /** La ligne de chiffres Metricool d'un post Instagram ou TikTok : par identifiant, sinon par jour et texte. */
@@ -39,10 +46,19 @@ export function apparierStat(post: PostPublie, stats: StatPostMc[]): StatPostMc 
   return apparierParJourEtTexte(post, memeReseau);
 }
 
-const CIBLE = new Set(["retenu", "en_attente"]);
+const CIBLE = new Set(["retenu", "en_attente", "expire"]);
+/** Écartées seulement parce qu'elles étaient déjà connues : ce sont de vraies personnes de la cible. */
+const CIBLE_CONNUE = new Set(["deja_prospect", "analyse_complete"]);
+const estCible = (p: PersonneVue) => CIBLE.has(p.statut) || (p.statut === "hors_cible" && CIBLE_CONNUE.has(p.raison ?? ""));
+
+/** Sans les messages du compte lui-même (le premier commentaire posé par Naya, ses réponses). */
+export function sansPropres<M extends MessageRecu>(messages: M[], propres: { ids: Set<string>; handles: Set<string> }): M[] {
+  const h = (v: string | null | undefined) => (v ?? "").replace(/^@/, "").trim().toLowerCase();
+  return messages.filter((m) => !(m.auteurId && propres.ids.has(m.auteurId)) && !propres.handles.has(h(m.auteurHandle)));
+}
 
 export function signauxDuPost(e: { stat: StatPostMc | null; messages: MessageRecu[]; personnes: PersonneVue[] }): Signaux {
-  const utiles = e.messages.filter((m) => m.categorie !== "spam");
+  const utiles = e.messages.filter((m) => m.categorie !== "spam" && m.statut !== "masque");
   const commentaires = utiles.filter((m) => m.type === "commentaire").length;
   const conversations = utiles.filter((m) => m.type === "message_prive" || m.categorie === "a_toi").length;
   const vues = e.stat?.vues ?? null;
@@ -51,7 +67,7 @@ export function signauxDuPost(e: { stat: StatPostMc | null; messages: MessageRec
   const taux = vues && (enr != null || par != null) ? ((enr ?? 0) + (par ?? 0)) / vues : null;
   return {
     commentaires, conversations, prospects: utiles.filter((m) => m.prospect).length,
-    cible: e.personnes.filter((p) => CIBLE.has(p.statut)).length, reactionsLinkedin: e.personnes.length,
+    cible: e.personnes.filter(estCible).length, reactionsLinkedin: e.personnes.length,
     vues, enregistrements: enr, partages: par, taux,
   };
 }
@@ -91,6 +107,7 @@ export function ligneReception(p: PostPublie, s: Signaux): string {
     faits.push(`${pct} % enregistrés ou partagés (${s.enregistrements ?? 0} enr., ${s.partages ?? 0} part., ${s.vues} vues)`);
   }
   if (s.commentaires) faits.push(pluriel(s.commentaires, "commentaire", "commentaires"));
-  if (s.reactionsLinkedin && !s.cible) faits.push(pluriel(s.reactionsLinkedin, "réaction LinkedIn", "réactions LinkedIn"));
+  // L'engagement ne note chaque personne qu'une fois (sa première réaction) : ce sont de nouvelles personnes.
+  if (s.reactionsLinkedin && !s.cible) faits.push(pluriel(s.reactionsLinkedin, "nouvelle personne sur LinkedIn", "nouvelles personnes sur LinkedIn"));
   return `${tete} : ${faits.length ? faits.join(" ; ") : "aucun signal"}`;
 }

@@ -94,12 +94,6 @@ async function ecrireSemaineSeule(
   const apartirDe = plus(aujourdhui, 1);
   for (const projet of await deps.projetsAvecBudget(userId)) {
     let campagnes = campagnesDeLaSemaine(await deps.campagnesActives(userId, projet.id), lundi);
-    // Une semaine à venir seulement : chaque campagne est relue (réception) avant le choix ; une panne la garde telle quelle.
-    if (o.relire && lundi > lundiDe(aujourdhui)) {
-      const relues: CampagneSemaine[] = [];
-      for (const c of campagnes) relues.push(await o.relire(c, lundi).catch(() => c));
-      campagnes = relues;
-    }
     const essais = await deps.essaisDeLaSemaine(userId, projet.id, lundi);
     if (campagnes.length === 0 && essais.length === 0) continue;
     // Un essai en cours porte la semaine à son maximum et prend la première place (priorité « essai »).
@@ -109,6 +103,17 @@ async function ecrireSemaineSeule(
       if ((await deps.placerEssai(userId, projet.id, e, lundi, apartirDe)) != null) { places--; bilan.sources++; }
     }
     if (campagnes.length === 0) continue;
+    // Lot 2 : une semaine à venir, s'il reste une place, chaque campagne qui a un sujet à écrire est relue
+    // (réception) avant le choix. Une panne la garde telle quelle.
+    if (o.relire && places > 0 && lundi > lundiDe(aujourdhui)) {
+      const relues: CampagneSemaine[] = [];
+      for (const c of campagnes) {
+        const deja = await deps.titresPrevus(userId, c.id);
+        const aEcrire = candidatesDeLaSemaine(c, lundi, "campagne").some((x) => !deja.has(x.piece.angle));
+        relues.push(aEcrire ? await o.relire(c, lundi).catch(() => c) : c);
+      }
+      campagnes = relues;
+    }
     const prioritaires = new Set((await deps.objectifPrioritaire(userId, projet.id)).campaignIds);
 
     const candidates: PieceCandidate[] = [];

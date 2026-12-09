@@ -20,15 +20,16 @@ const MAINTENANT = new Date("2026-12-04T07:00:00Z");
 function deps(over: Partial<DepsRelecture> = {}): DepsRelecture {
   return {
     campagne: vi.fn(async () => ({ nom: "Saisons", objectif: "Signer 3 clients", coreMessage: "Le regard", phases: [{ number: 1, name: "Éveil", objective: "Se faire voir" }], messagingFramework: { proofPoints: ["preuve"] }, lectures: [] })),
-    postsPublies: vi.fn(async () => [publie(1, "premier post"), publie(2, "second post")]),
+    postsPublies: vi.fn(async () => [publie(1, "premier post de la semaine sur le luxe"), publie(2, "second post de la semaine sur la beauté")]),
     stats: vi.fn(async () => [
-      { reseau: "instagram", publieLe: "2026-12-02T10:00:00Z", texte: "premier post", url: null, portee: 1, vues: 100, interactions: 1, enregistrements: 5, partages: 1 },
+      { reseau: "instagram", publieLe: "2026-12-02T10:00:00Z", texte: "premier post de la semaine sur le luxe", url: null, portee: 1, vues: 100, interactions: 1, enregistrements: 5, partages: 1 },
     ]),
     messages: vi.fn(async () => [{ contentId: 2, type: "message_prive", prospect: true, categorie: "a_toi" }]),
     engagement: vi.fn(async () => ({ posts: [], personnes: [] })),
     formes: vi.fn(async () => ["regard"]),
     ecrire: vi.fn(async () => JSON.stringify({ lecture: "Le second post a ouvert une conversation.", pieces: [{ index: 0, decision: "adapter", angle: "A bis", pourquoi: "Le post 2 a ouvert une conversation avec un prospect." }] })),
     enregistrer: vi.fn(async () => true),
+    titresPrevus: vi.fn(async () => new Set<string>()),
     ...over,
   };
 }
@@ -65,7 +66,7 @@ describe("relireSemaine", () => {
   });
 
   it("moins de 2 posts mesurés : note « sans recul », plan inchangé, pas d'IA", async () => {
-    const d = deps({ postsPublies: vi.fn(async () => [publie(1, "premier post")]) });
+    const d = deps({ postsPublies: vi.fn(async () => [publie(1, "premier post de la semaine sur le luxe")]) });
     const c = campagne();
     expect(await relireSemaine("u", c, "2026-12-07", MAINTENANT, d)).toBe(c);
     expect(d.ecrire).not.toHaveBeenCalled();
@@ -102,10 +103,27 @@ describe("relireSemaine", () => {
 
   it("rapproche les réactions LinkedIn lues par l'engagement", async () => {
     const d = deps({
-      postsPublies: vi.fn(async () => [publie(1, "premier post"), { ...publie(3, "post linkedin"), plateforme: "linkedin" }]),
-      engagement: vi.fn(async () => ({ posts: [{ cle: "urn:9", texte: "post linkedin et la suite", publieLe: "2026-12-02T08:00:00Z" }], personnes: [{ postCle: "urn:9", statut: "retenu" }] })),
+      postsPublies: vi.fn(async () => [publie(1, "premier post de la semaine sur le luxe"), { ...publie(3, "post linkedin sur les marques de mode"), plateforme: "linkedin" }]),
+      engagement: vi.fn(async () => ({ posts: [{ cle: "urn:9", texte: "post linkedin sur les marques de mode et la suite", publieLe: "2026-12-02T08:00:00Z" }], personnes: [{ postCle: "urn:9", statut: "retenu" }] })),
     });
     await relireSemaine("u", campagne(), "2026-12-07", MAINTENANT, d);
     expect((d.ecrire as any).mock.calls[0][2]).toContain("1 personne de la cible");
+  });
+});
+
+describe("relireSemaine (corrections)", () => {
+  it("une pièce déjà postée n'est ni relue ni offerte ; toutes déjà postées : pas d'IA", async () => {
+    const d = deps({ titresPrevus: vi.fn(async () => new Set(["A"])) });
+    const c = campagne();
+    expect(await relireSemaine("u", c, "2026-12-07", MAINTENANT, d)).toBe(c);
+    expect(d.ecrire).not.toHaveBeenCalled();
+  });
+
+  it("demande les sujets dans la langue de la pièce", async () => {
+    const d = deps();
+    await relireSemaine("u", campagne([piece({ angle: "A", langue: "en" }), piece({ week: "Week 4", angle: "C" })]), "2026-12-07", MAINTENANT, d);
+    const prompt = (d.ecrire as any).mock.calls[0][2] as string;
+    expect(prompt).toContain('"langue": "en"');
+    expect(prompt).toMatch(/langue de la pièce/);
   });
 });
