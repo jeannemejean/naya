@@ -1000,6 +1000,18 @@ const fr = {
  },
 
  campaigns: {
+ lectures: {
+ titre: "Ce que Naya a retenu",
+ semaine: "Avant la semaine du {{date}}",
+ sansRecul: "Pas encore assez de posts mesurés : la semaine reste comme prévue.",
+ aucunChangement: "Rien à retoucher : la semaine reste comme prévue.",
+ adapter: "Adapté",
+ avancer: "Avancé",
+ postsLus_one: "{{count}} post lu",
+ postsLus_other: "{{count}} posts lus",
+ metricoolIllisible: "Chiffres Metricool indisponibles cette fois.",
+ metricoolNonConnecte: "Metricool n'est pas relié à ce projet.",
+ },
  title: "Campagnes",
  subtitle: "Planifie, génère et exécute des campagnes marketing",
  createCampaign: "Nouvelle campagne",

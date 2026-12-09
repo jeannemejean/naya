@@ -996,6 +996,18 @@ const en = {
  },
 
  campaigns: {
+ lectures: {
+ titre: "What Naya learned",
+ semaine: "Before the week of {{date}}",
+ sansRecul: "Not enough measured posts yet: the week stays as planned.",
+ aucunChangement: "Nothing to change: the week stays as planned.",
+ adapter: "Adapted",
+ avancer: "Moved up",
+ postsLus_one: "{{count}} post read",
+ postsLus_other: "{{count}} posts read",
+ metricoolIllisible: "Metricool figures unavailable this time.",
+ metricoolNonConnecte: "Metricool isn't linked to this project.",
+ },
  title: "Campaigns",
  subtitle: "Plan, generate, and execute marketing campaigns",
  createCampaign: "New Campaign",

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { lecturesAffichees } from "./campagne-lectures";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
@@ -123,6 +124,7 @@ interface Campaign {
  kpis: CampaignKPI[] | null;
  audienceSegment: string | null;
  pauseNote: string | null;
+ lectures?: unknown;
  reviewContentQuality: number | null;
  reviewAudienceResponse: number | null;
  reviewTaskExecution: number | null;
@@ -255,10 +257,56 @@ function CollapsibleSection({ title, children, defaultOpen = true }: { title: st
  );
 }
 
+function LecturesCampagne({ lectures }: { lectures: unknown }) {
+ const { t, i18n } = useTranslation();
+ const liste = lecturesAffichees(lectures);
+ if (liste.length === 0) return null;
+ const date = (j: string) => new Intl.DateTimeFormat(i18n.language === "en" ? "en-GB" : "fr-FR", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(j + "T00:00:00Z"));
+ return (
+ <CollapsibleSection title={t('campaigns.lectures.titre')}>
+ <div className="space-y-3" data-testid="lectures-campagne">
+ {liste.map((l) => (
+ <Card key={l.lundi}>
+ <CardContent className="p-3 space-y-1.5">
+ <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+ <span className="text-sm text-foreground">{t('campaigns.lectures.semaine', { date: date(l.lundi) })}</span>
+ <span className="text-[10px] text-naya-olive-35">{t('campaigns.lectures.postsLus', { count: l.postsLus })}</span>
+ </div>
+ {l.sansRecul ? (
+ <p className="text-xs text-naya-olive-70">{t('campaigns.lectures.sansRecul')}</p>
+ ) : (
+ <>
+ {l.texte && <p className="text-xs text-naya-olive-70 break-words">{l.texte}</p>}
+ {l.changements.length === 0 ? (
+ <p className="text-xs text-naya-olive-55">{t('campaigns.lectures.aucunChangement')}</p>
+ ) : (
+ <ul className="space-y-1">
+ {l.changements.map((c, i) => (
+ <li key={i} className="text-xs text-naya-olive-55 break-words">
+ <span className="text-foreground">{t(`campaigns.lectures.${c.decision}`)} · {c.angle}</span>
+ <span className="block">{c.pourquoi}</span>
+ </li>
+ ))}
+ </ul>
+ )}
+ </>
+ )}
+ {l.metricool !== "ok" && (
+ <p className="text-[10px] text-naya-olive-35">{t(l.metricool === "illisible" ? 'campaigns.lectures.metricoolIllisible' : 'campaigns.lectures.metricoolNonConnecte')}</p>
+ )}
+ </CardContent>
+ </Card>
+ ))}
+ </div>
+ </CollapsibleSection>
+ );
+}
+
 function CampaignArchitectureSections({ campaign }: { campaign: Campaign }) {
  const { t } = useTranslation();
  return (
  <>
+ <LecturesCampagne lectures={campaign.lectures} />
  {campaign.phases && (campaign.phases as CampaignPhase[]).length > 0 && (
  <CollapsibleSection title={`${t('campaigns.phases')} (${(campaign.phases as CampaignPhase[]).length})`}>
  <div className="space-y-3">
