@@ -23,7 +23,7 @@ export function choixAccueilValide(v: unknown): v is ChoixAccueil {
 }
 
 export type ActionLigne =
-  | { kind: "proposition"; id: number; outil: string }
+  | { kind: "proposition"; id: number; outil: string; /** Règle proposée : sa marque (null = toutes). */ projetId?: number | null }
   | { kind: "profil" } | { kind: "cloture" } | { kind: "reconciliation" }
   /** Atelier v2 : une question qui se règle ailleurs (bilan d'un essai). */
   | { kind: "lien"; href: string };

@@ -9,6 +9,10 @@ const st = vi.hoisted(() => ({
 }));
 const s = vi.hoisted(() => ({ getProject: vi.fn(), getProjects: vi.fn() }));
 const actif = vi.hoisted(() => ({ v: true, communaute: true }));
+const dp = vi.hoisted(() => ({ propositionsEnAttente: vi.fn() }));
+const juge = vi.hoisted(() => ({ regleEquivalente: vi.fn() }));
+vi.mock("../agent/depot", () => ({ depot: dp }));
+vi.mock("./meme-regle", () => juge);
 vi.mock("./stockage", () => st);
 vi.mock("../../storage", () => ({ storage: s }));
 vi.mock("../fil/interrupteur", () => ({ reglesContenuActivesPour: () => actif.v, communauteActivePour: () => actif.communaute }));
@@ -27,6 +31,8 @@ beforeEach(() => {
   st.reglesDuProjet.mockResolvedValue([]);
   st.creerRegle.mockImplementation(async (_u: string, r: any) => ({ id: 50, ...r }));
   st.retirerRegle.mockResolvedValue(true);
+  dp.propositionsEnAttente.mockResolvedValue([]);
+  juge.regleEquivalente.mockResolvedValue(null);
 });
 
 describe("retenir_regle — aperçu", () => {
@@ -170,5 +176,42 @@ describe("retenir_regle : source metricool", () => {
     const { validerArgs } = await import("../agent/registre");
     expect(validerArgs(OUTIL_RETENIR_REGLE.schema, { projetId: 16, texte: "Ton direct", sens: "suivre", source: "metricool", sourceRef: "mc-42" })).toBeNull();
     expect(validerArgs(OUTIL_RETENIR_REGLE.schema, { texte: "x", sens: "suivre", source: "inconnue" })).not.toBeNull();
+  });
+});
+
+describe("doublons reformulés ou déjà proposés (10 déc. 2026 : la même consigne validée deux fois)", () => {
+  const enAttente = (texte: string, projetId: number | null = 16, extra: any = {}) => ({ id: 1, outil: "retenir_regle", arguments: { projetId, texte, sens: "suivre", ...extra } });
+  it("le même texte déjà proposé pour la marque : deja_proposee, sans appel au juge", async () => {
+    dp.propositionsEnAttente.mockResolvedValue([enAttente("Un seul post News par semaine.")]);
+    expect(await apercu({ projetId: 16, texte: "un seul post news par semaine", sens: "suivre" })).toEqual({ erreur: "deja_proposee" });
+    expect(juge.regleEquivalente).not.toHaveBeenCalled();
+  });
+  it("le juge compare aux règles actives puis aux propositions en attente de la même marque et portée seulement", async () => {
+    st.reglesDuProjet.mockResolvedValue([regle(12, "Sur LinkedIn, un seul post News par semaine")]);
+    dp.propositionsEnAttente.mockResolvedValue([
+      enAttente("Les Reels #ReadingRoom ne comptent pas"), enAttente("Autre marque", 15), enAttente("Réponses courtes", 16, { portee: "communaute" }),
+    ]);
+    juge.regleEquivalente.mockResolvedValueOnce(0);
+    expect(await apercu({ projetId: 16, texte: "LinkedIn : une news par semaine", sens: "suivre" })).toEqual({ erreur: "deja_retenue" });
+    expect(juge.regleEquivalente).toHaveBeenCalledWith("u", 16, "LinkedIn : une news par semaine",
+      ["Sur LinkedIn, un seul post News par semaine", "Les Reels #ReadingRoom ne comptent pas"]);
+    juge.regleEquivalente.mockResolvedValueOnce(1);
+    expect(await apercu({ projetId: 16, texte: "Ne pas compter les ReadingRoom", sens: "suivre" })).toEqual({ erreur: "deja_proposee" });
+  });
+  it("aucune équivalente : la proposition passe", async () => {
+    st.reglesDuProjet.mockResolvedValue([regle(12, "Plus de reels")]);
+    expect(await apercu({ projetId: 16, texte: "Moins de carrousels", sens: "suivre" })).toMatchObject({ resume: expect.any(String) });
+  });
+  it("un remplacement n'est pas comparé à la règle qu'il remplace", async () => {
+    st.reglesDuProjet.mockResolvedValue([regle(12, "Un post News par semaine"), regle(13, "Plus de reels")]);
+    await apercu({ projetId: 16, texte: "Deux posts News par semaine", sens: "suivre", remplace: 12 });
+    expect(juge.regleEquivalente.mock.calls[0][3]).toEqual(["Plus de reels"]);
+  });
+  it("à la validation : une jumelle reformulée déjà retenue → rien n'est créé", async () => {
+    st.reglesDuProjet.mockResolvedValue([regle(14, "Sur LinkedIn, un seul post News par semaine")]);
+    juge.regleEquivalente.mockResolvedValue(0);
+    const b = await OUTIL_RETENIR_REGLE.aValider.executer(ctx, { projetId: 16, texte: "LinkedIn : une news hebdo, les 3 par jour sont abandonnées", sens: "suivre" });
+    expect(st.creerRegle).not.toHaveBeenCalled();
+    expect(b.echecs).toEqual(["Une règle dit déjà la même chose : rien n'a été ajouté."]);
   });
 });

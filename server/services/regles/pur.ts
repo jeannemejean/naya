@@ -32,6 +32,30 @@ export function estDoublon(texte: string, regles: Regle[]): Regle | null {
   return regles.find((r) => cle(r.texte) === k) ?? null;
 }
 
+/** Le prompt du juge des doublons : la règle proposée face aux règles existantes, numérotées. */
+export function promptMemeRegle(texte: string, existantes: string[]): string {
+  return [
+    "Une utilisatrice garde des règles de contenu pour sa marque. On lui propose une nouvelle règle.",
+    "Dis si elle demande la même chose qu'une des règles existantes, même avec d'autres mots (même consigne, même plateforme, même format).",
+    "Une règle plus précise ou sur un autre sujet n'est PAS la même.",
+    "",
+    `Nouvelle règle : ${normaliserTexte(texte)}`,
+    "",
+    "Règles existantes :",
+    ...existantes.map((t, i) => `${i + 1}. ${normaliserTexte(t)}`),
+    "",
+    "Réponds seulement par le numéro de la règle identique, ou 0 si aucune ne l'est.",
+  ].join("\n");
+}
+
+/** Le numéro rendu par le juge (base 1) en indice (base 0), ou null : 0, hors bornes ou illisible. */
+export function lireRegleEquivalente(rep: string, n: number): number | null {
+  const m = rep.match(/\d+/);
+  if (!m) return null;
+  const k = Number(m[0]);
+  return Number.isInteger(k) && k >= 1 && k <= n ? k - 1 : null;
+}
+
 export function sectionRegles(regles: Regle[]): string {
   if (regles.length === 0) return "";
   return [

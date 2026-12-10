@@ -3,7 +3,7 @@
 // quand la proposition est traitée ou expire.
 import type { LigneNaya } from "@shared/accueil";
 
-type PropositionLue = { id: number; outil: string; changements: unknown; objectif?: { titre: string } | null };
+type PropositionLue = { id: number; outil: string; changements: unknown; objectif?: { titre: string } | null; projetId?: number | null };
 export interface EntreeLignes {
   propositions: PropositionLue[];
   allegementId: number | null;
@@ -40,7 +40,7 @@ export function lignesNaya(e: EntreeLignes): LigneNaya[] {
   for (const p of e.propositions) {
     const titre = titreDe(p);
     if (!titre) continue;
-    lignes.push({ cle: `proposition-${p.id}`, genre: "question", titre, raison: RAISON_QUESTION, duree: 2, action: { kind: "proposition", id: p.id, outil: p.outil } });
+    lignes.push({ cle: `proposition-${p.id}`, genre: "question", titre, raison: RAISON_QUESTION, duree: 2, action: { kind: "proposition", id: p.id, outil: p.outil, ...(p.outil === "retenir_regle" ? { projetId: p.projetId ?? null } : {}) } });
   }
   if (e.allegementId != null) {
     lignes.push({ cle: `allegement-${e.allegementId}`, genre: "question", titre: "Répondre à Naya : alléger ta journée ?", raison: RAISON_QUESTION, duree: 2, action: { kind: "proposition", id: e.allegementId, outil: "alleger_journee" } });
@@ -72,7 +72,8 @@ export async function chargerLignesNaya(userId: string, maintenant: Date): Promi
     const liste = await depot.propositionsEnAttente(userId, [...OUTILS_FIL_PROPOSITIONS, "retenir_regle", "reprendre_regles"], maintenant);
     return Promise.all(liste.map(async (p) => {
       const o = ["proposer_etapes", "proposer_plan", "proposer_couche"].includes(p.outil) ? await objectifDe(userId, (p.arguments as any)?.objectifId).catch(() => undefined) : undefined;
-      return { id: p.id, outil: p.outil, changements: p.changements, objectif: o ? { titre: o.objectif.title } : null };
+      const projetId = (p.arguments as any)?.projetId;
+      return { id: p.id, outil: p.outil, changements: p.changements, objectif: o ? { titre: o.objectif.title } : null, projetId: typeof projetId === "number" ? projetId : null };
     }));
   }, [] as PropositionLue[]);
   const matin = await prudent("matin", () => construireMatin(userId, aujourdhuiParis(maintenant), maintenant), null as any);

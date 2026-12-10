@@ -35,6 +35,14 @@ describe("lignesNaya", () => {
     expect(l.find((x) => x.cle === "allegement-9")?.action).toEqual({ kind: "proposition", id: 9, outil: "alleger_journee" });
     expect(l.find((x) => x.cle === "profil")?.action).toEqual({ kind: "profil" });
   });
+  it("une règle proposée emporte sa marque (l'encadré s'ouvre dessus) ; null = toutes les marques", () => {
+    const l = lignesNaya({ ...vide, propositions: [prop(20, "retenir_regle", { projetId: 16 }), prop(21, "retenir_regle"), prop(7, "reprendre_regles")] });
+    expect(l.map((x) => x.action)).toEqual([
+      { kind: "proposition", id: 20, outil: "retenir_regle", projetId: 16 },
+      { kind: "proposition", id: 21, outil: "retenir_regle", projetId: null },
+      { kind: "proposition", id: 7, outil: "reprendre_regles" },
+    ]);
+  });
   it("un outil inconnu est ignoré", () => {
     expect(lignesNaya({ ...vide, propositions: [prop(1, "inconnu")] })).toEqual([]);
   });

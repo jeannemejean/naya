@@ -89,7 +89,7 @@ function CarteReprise({ proposition, onFini }: { proposition: PropositionRegle; 
   );
 }
 
-export default function CeQueNayaARetenu({ projetParDefaut, masquer }: { projetParDefaut: number | null; /** Proposition déjà affichée ailleurs (en haut de l'atelier). */ masquer?: number }) {
+export default function CeQueNayaARetenu({ projetParDefaut, masquer }: { projetParDefaut: number | "tous" | null; /** Proposition déjà affichée ailleurs (en haut de l'atelier). */ masquer?: number }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const [projet, setProjet] = useState<number | "tous" | null>(projetParDefaut);

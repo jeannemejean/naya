@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { estDoublon, extraireReglesAppliquees, normaliserTexte, sectionRegles, TITRE_REGLES, type Regle } from "./pur";
+import { estDoublon, extraireReglesAppliquees, lireRegleEquivalente, promptMemeRegle, normaliserTexte, sectionRegles, TITRE_REGLES, type Regle } from "./pur";
 
 const r = (id: number, texte: string, sens: "suivre" | "eviter" = "suivre"): Regle => ({ id, projectId: 16, texte, sens, source: "manuel" });
 
@@ -58,5 +58,20 @@ describe("extraireReglesAppliquees", () => {
   });
   it("marqueur vide", () => {
     expect(extraireReglesAppliquees("Texte\n[[REGLES:]]", [3])).toEqual({ texte: "Texte", ids: [] });
+  });
+});
+
+describe("juge des doublons", () => {
+  it("le prompt numérote les règles existantes à partir de 1", () => {
+    const p = promptMemeRegle("Un post News par semaine", ["Plus de reels", "Un seul post News hebdo"]);
+    expect(p).toContain("Nouvelle règle : Un post News par semaine");
+    expect(p).toContain("1. Plus de reels\n2. Un seul post News hebdo");
+  });
+  it("lit le numéro : base 1 → indice ; 0, hors bornes ou illisible → null", () => {
+    expect(lireRegleEquivalente("2", 3)).toBe(1);
+    expect(lireRegleEquivalente(" 1.", 3)).toBe(0);
+    expect(lireRegleEquivalente("0", 3)).toBeNull();
+    expect(lireRegleEquivalente("4", 3)).toBeNull();
+    expect(lireRegleEquivalente("aucune", 3)).toBeNull();
   });
 });

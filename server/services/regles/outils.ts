@@ -6,7 +6,9 @@ import { storage } from "../../storage";
 import { outilAValider, type BilanExecution } from "../agent/propositions";
 import { communauteActivePour, reglesContenuActivesPour } from "../fil/interrupteur";
 import { creerRegle, reglesDuProjet, retirerRegle, type PorteeRegle } from "./stockage";
-import { DUREE_PROPOSITION_REGLE_MS, estDoublon, estSens, normaliserTexte, PLAFOND_REGLES, type Sens } from "./pur";
+import { DUREE_PROPOSITION_REGLE_MS, estDoublon, estSens, normaliserTexte, PLAFOND_REGLES, type Regle, type Sens } from "./pur";
+import { regleEquivalente } from "./meme-regle";
+import { depot } from "../agent/depot";
 
 export type SourceRegle = "note" | "refus" | "conversation" | "metricool";
 export type ArgsRetenir = {
@@ -27,9 +29,23 @@ async function refusALaValidation(userId: string, args: ArgsRetenir): Promise<st
   if (!actifPour(userId, porteeDe(args))) return "Les règles de contenu ne sont pas actives : rien n'a été retenu.";
   const actives = await reglesDuProjet(userId, args.projetId ?? null, porteeDe(args));
   if (estDoublon(args.texte, actives)) return "Une règle dit déjà la même chose : rien n'a été ajouté.";
+  // Reformulée : la même consigne retenue entre-temps (deux propositions jumelles validées l'une après l'autre).
+  const comparables = actives.filter((r) => r.id !== args.remplace);
+  if (await regleEquivalente(userId, args.projetId ?? null, args.texte, comparables.map((r) => r.texte)) != null) {
+    return "Une règle dit déjà la même chose : rien n'a été ajouté.";
+  }
   if (args.remplace != null && !actives.some((r) => r.id === args.remplace)) return "La règle à remplacer a déjà changé : rien n'a été retenu.";
   if (args.remplace == null && actives.length >= PLAFOND_REGLES) return `Cette marque a déjà ${PLAFOND_REGLES} règles : retire-en une pour en ajouter.`;
   return null;
+}
+
+/** Les règles proposées et pas encore tranchées pour cette marque (même portée), comme des règles. */
+async function reglesEnAttente(userId: string, projetId: number | null, portee: PorteeRegle, maintenant: Date): Promise<Regle[]> {
+  const liste = await depot.propositionsEnAttente(userId, ["retenir_regle"], maintenant);
+  return liste
+    .map((p) => p.arguments as ArgsRetenir)
+    .filter((a) => (a?.projetId ?? null) === projetId && porteeDe(a) === portee && typeof a?.texte === "string")
+    .map((a, k) => ({ id: -1 - k, projectId: projetId, texte: a.texte, sens: a.sens, source: "proposition" }));
 }
 
 export const OUTIL_RETENIR_REGLE = outilAValider<ArgsRetenir>({
@@ -69,6 +85,12 @@ export const OUTIL_RETENIR_REGLE = outilAValider<ArgsRetenir>({
     const remplacee = args.remplace != null ? actives.find((r) => r.id === args.remplace) : undefined;
     if (args.remplace != null && !remplacee) return erreur("remplace_inconnue");
     if (!remplacee && actives.length >= PLAFOND_REGLES) return erreur("plafond_atteint");
+    // Déjà proposée (en attente pour la même marque), ou la même consigne avec d'autres mots.
+    const attente = await reglesEnAttente(ctx.userId, projetId, portee, ctx.maintenant);
+    if (estDoublon(texte, attente)) return erreur("deja_proposee");
+    const comparables = actives.filter((r) => r.id !== remplacee?.id);
+    const i = await regleEquivalente(ctx.userId, projetId, texte, [...comparables, ...attente].map((r) => r.texte));
+    if (i != null) return erreur(i < comparables.length ? "deja_retenue" : "deja_proposee");
     return {
       resume: `Retenir pour ${portee === "communaute" ? "les réponses de " : ""}${nom} : « ${texte} »`,
       changements: [{ libelle: "Règle", avant: remplacee?.texte ?? null, apres: texte }],
