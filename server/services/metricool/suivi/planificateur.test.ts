@@ -37,6 +37,7 @@ function deps(o: Partial<DepsSuivi> = {}): DepsSuivi & { [k: string]: any } {
     restaurer: vi.fn(async () => true),
     ecrireEssais: vi.fn(async () => {}),
     postsNaya: vi.fn(async () => [] as PostNaya[]),
+    reclamer: vi.fn(async () => true),
     poser: vi.fn(async () => {}),
     message: vi.fn(async () => {}),
     ia: vi.fn(async () => '{"remplace": null, "confiance": 0.9}'),
@@ -46,7 +47,7 @@ function deps(o: Partial<DepsSuivi> = {}): DepsSuivi & { [k: string]: any } {
 }
 
 /** Les deps qui écrivent en base ou parlent à Jeanne. */
-const ECRITURES = ["inserer", "mettreAJour", "corbeille", "restaurer", "ecrireEssais", "poser", "message", "apprendre"] as const;
+const ECRITURES = ["inserer", "mettreAJour", "corbeille", "restaurer", "ecrireEssais", "reclamer", "poser", "message", "apprendre"] as const;
 
 describe("suiviMetricoolActifPour", () => {
   it("lit METRICOOL_SUIVI_USERS ; vide ou absente → faux", () => {
@@ -272,6 +273,37 @@ describe("tour du suivi Metricool", () => {
     expect(d.poser).not.toHaveBeenCalled();
   });
 
+  it("ligne déjà réservée par un autre tour (reclamer faux) : ni juge, ni corbeille, ni message", async () => {
+    const d = deps({
+      lire: vi.fn(async () => ({ ok: true as const, posts: [mc({ id: "1" })] })),
+      postsNaya: vi.fn(async () => [postNaya({ id: 7 })]),
+      ia: vi.fn(async () => '{"remplace": 7, "confiance": 0.95}'),
+      reclamer: vi.fn(async () => false),
+    });
+    const r = await executerTour(d, T);
+    expect(d.reclamer).toHaveBeenCalledWith(100, "u1");
+    expect(d.ia).not.toHaveBeenCalled();
+    expect(d.corbeille).not.toHaveBeenCalled();
+    expect(d.poser).not.toHaveBeenCalled();
+    expect(d.message).not.toHaveBeenCalled();
+    expect(d.apprendre).not.toHaveBeenCalled();
+    expect(r.utilisatrices[0].projets[0].rapprochements).toEqual({ fait: 0, a_confirmer: 0, aucun: 0 });
+  });
+
+  it("réservation obtenue (reclamer vrai) : réservée avant le juge, puis remplacement comme avant", async () => {
+    const ordre: string[] = [];
+    const d = deps({
+      lire: vi.fn(async () => ({ ok: true as const, posts: [mc({ id: "1" })] })),
+      postsNaya: vi.fn(async () => [postNaya({ id: 7 })]),
+      reclamer: vi.fn(async () => { ordre.push("reclamer"); return true; }),
+      ia: vi.fn(async () => { ordre.push("ia"); return '{"remplace": 7, "confiance": 0.95}'; }),
+    });
+    await executerTour(d, T);
+    expect(ordre).toEqual(["reclamer", "ia"]);
+    expect(d.corbeille).toHaveBeenCalledWith(7, "u1");
+    expect(d.poser).toHaveBeenCalledWith("u1", 100, { remplaceContentId: 7, rapprochement: "fait" });
+  });
+
   it("remplacement clair : post Naya à la corbeille, ligne notée, Jeanne prévenue, règle proposée", async () => {
     const d = deps({
       lire: vi.fn(async () => ({ ok: true as const, posts: [mc({ id: "1", texte: "Le post de Jeanne." })] })),
@@ -330,7 +362,7 @@ describe("tour du suivi Metricool", () => {
     expect(d.etatNaya).toHaveBeenCalledWith("u1", [7]);
     expect(d.corbeille).toHaveBeenCalledWith(50, "u1");
     expect(d.restaurer).toHaveBeenCalledWith(7, "u1");
-    expect(d.message).toHaveBeenCalledWith("u1", "Ton post de vendredi a disparu de Metricool : j'ai remis le mien.", expect.stringContaining("post=7"));
+    expect(d.message).toHaveBeenCalledWith("u1", "Ton post de vendredi a disparu de Metricool : j'ai remis le mien dans ton planning. Il ne partira pas tout seul : reprogramme-le si tu veux qu'il sorte.", expect.stringContaining("post=7"));
     expect(r.utilisatrices[0].projets[0]).toMatchObject({ corbeille: 1, restaures: 1 });
   });
 

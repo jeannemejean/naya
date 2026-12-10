@@ -44,6 +44,8 @@ export interface DepsSuivi {
   /** Réécrit les Reels d'essai du projet, jours `premier`…`dernier` compris (un jour absent = 0). */
   ecrireEssais(userId: string, projectId: number, premier: string, dernier: string, essais: PlanSynchro["essais"]): Promise<void>;
   postsNaya(userId: string, projectId: number, debut: Date, fin: Date): Promise<PostNaya[]>;
+  /** Réserve la ligne pour le rapprochement (rapprochement null → « a_confirmer », atomique) : faux si un autre tour l'a prise. */
+  reclamer(idExterne: number, userId: string): Promise<boolean>;
   poser(userId: string, idExterne: number, patch: { remplaceContentId?: number | null; rapprochement: string }): Promise<void>;
   message(userId: string, texte: string, lien: string): Promise<void>;
   ia(prompt: string, userId: string, projectId: number): Promise<string>;
@@ -188,7 +190,7 @@ async function suivreProjet(deps: DepsSuivi, userId: string, cx: ConnexionMarque
     const l = existantes.find((x) => x.remplaceContentId === nayaId && parties.has(x.id));
     if (!l || !(await essayer(`restauration ${nayaId}`, () => deps.restaurer(nayaId, userId)))) continue;
     rp.restaures++;
-    await essayer("message", () => deps.message(userId, `Ton post de ${jourSemaine(l.scheduledFor)} a disparu de Metricool : j'ai remis le mien.`,
+    await essayer("message", () => deps.message(userId, `Ton post de ${jourSemaine(l.scheduledFor)} a disparu de Metricool : j'ai remis le mien dans ton planning. Il ne partira pas tout seul : reprogramme-le si tu veux qu'il sorte.`,
       lienAtelier(naya.get(nayaId)?.scheduledFor ?? l.scheduledFor, nayaId)));
   }
 
@@ -244,6 +246,8 @@ async function rapprocher(
     message: (u, texte, lien) => deps.message(u, texte, lien),
   };
   for (const { id, ref, post } of aJuger) {
+    // Verrou en base, valable entre processus (serveur et tour manuel) : un seul tour juge une ligne.
+    if (!(await essayer(`réservation ${id}`, () => deps.reclamer(id, userId)))) continue;
     const cands = candidats({ projectId, reseau: post.reseau, prevuLe: post.prevuLe, typeLinkedin: post.typeLinkedin }, posts);
     const verdict = await juger({ texte: post.texte }, cands, (prompt) => deps.ia(prompt, userId, projectId));
     if ("aucun" in verdict) {

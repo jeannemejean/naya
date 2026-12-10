@@ -112,6 +112,14 @@ export const depsSuivi: DepsSuivi = {
     }));
   },
 
+  async reclamer(idExterne, userId) {
+    // Atomique : seule la ligne encore jamais rapprochée passe ; un autre tour (autre processus) obtient faux.
+    const [l] = await db.update(content).set({ rapprochement: "a_confirmer", updatedAt: new Date() })
+      .where(and(eq(content.id, idExterne), eq(content.userId, userId), isNotNull(content.metricoolRef), isNull(content.rapprochement)))
+      .returning({ id: content.id });
+    return l != null;
+  },
+
   async poser(userId, idExterne, patch) {
     await db.update(content).set({ ...patch, updatedAt: new Date() })
       .where(and(eq(content.id, idExterne), eq(content.userId, userId), isNotNull(content.metricoolRef)));
