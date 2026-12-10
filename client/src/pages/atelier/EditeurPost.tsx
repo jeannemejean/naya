@@ -291,10 +291,13 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
                 aria-expanded={panneau === "note"} onClick={() => setPanneau(panneau === "note" ? null : "note")} aria-label={t("atelier.actions.note")}>
                 <MessageSquareText className="w-3.5 h-3.5 sm:mr-1" /><span className="hidden sm:inline">{t("atelier.actions.note")}</span>
               </Button>
-              <Button size="sm" variant={panneau === "supprimer" ? "secondary" : "ghost"} className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive" disabled={occupe !== null || enRedaction}
-                aria-expanded={panneau === "supprimer"} onClick={() => setPanneau(panneau === "supprimer" ? null : "supprimer")} aria-label={t("atelier.actions.supprimer")}>
-                <Trash2 className="w-3.5 h-3.5 sm:mr-1" /><span className="hidden sm:inline">{t("atelier.actions.supprimer")}</span>
-              </Button>
+              {/* Écrit hors de Naya : il se supprime dans Metricool, pas d'ici. */}
+              {!post.externe && (
+                <Button size="sm" variant={panneau === "supprimer" ? "secondary" : "ghost"} className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive" disabled={occupe !== null || enRedaction}
+                  aria-expanded={panneau === "supprimer"} onClick={() => setPanneau(panneau === "supprimer" ? null : "supprimer")} aria-label={t("atelier.actions.supprimer")}>
+                  <Trash2 className="w-3.5 h-3.5 sm:mr-1" /><span className="hidden sm:inline">{t("atelier.actions.supprimer")}</span>
+                </Button>
+              )}
             </div>
           )}
         </div>

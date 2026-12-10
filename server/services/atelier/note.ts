@@ -7,6 +7,7 @@
 // libre est lue par le modèle ; sans avis lisible, Naya réécrit (la suite la moins destructrice).
 import { z } from "zod/v4";
 import { etatPost } from "@shared/atelier";
+import { estExterne } from "@shared/posts-externes";
 import type { ResultatRedaction } from "./redaction";
 import type { ResultatRefusPost } from "../refus-post/service";
 import type { PropositionVue } from "@shared/agent";
@@ -85,7 +86,7 @@ export function promptNote(post: { title?: string | null; body?: string | null; 
 export interface PostNote {
   id: number; title?: string | null; body?: string | null; platform?: string | null; scheduledFor?: Date | string | null;
   publishedAt?: unknown; postStatus?: string | null; contentStatus?: string | null; autoPost?: boolean | null;
-  consigne?: string | null; campaignId?: number | null; tendanceProjetId?: number | null;
+  consigne?: string | null; campaignId?: number | null; tendanceProjetId?: number | null; origine?: string | null;
 }
 
 export interface DepsNote {
@@ -106,7 +107,7 @@ export interface DepsNote {
 
 type AvecRegle = { propositionRegle?: PropositionVue };
 export type ResultatNote =
-  | { statut: "introuvable" | "deja_publie" | "refus" | "erreur" }
+  | { statut: "introuvable" | "deja_publie" | "refus" | "erreur" | "post_externe" }
   | ({ statut: "reecrit"; body: string } & AvecRegle)
   | ({ statut: "remplace"; remplacement: { id: number; title: string } } & AvecRegle)
   | ({ statut: "supprime"; remplacementEchoue: boolean } & AvecRegle);
@@ -119,6 +120,7 @@ const publieOuEnCours = (p: PostNote) => etatPost(p) === "publie" || EN_COURS.in
 export async function supprimerPostAtelier(deps: DepsNote, userId: string, id: number): Promise<ResultatNote> {
   const post = await deps.lirePost(id, userId);
   if (!post) return { statut: "introuvable" };
+  if (estExterne(post)) return { statut: "post_externe" };
   if (publieOuEnCours(post)) return { statut: "deja_publie" };
   const r = await deps.refuser(userId, id, { explication: null, remplacer: false, souvenir: false });
   if (r.statut !== "refuse") return { statut: r.statut };

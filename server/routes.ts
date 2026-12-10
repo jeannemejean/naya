@@ -4860,6 +4860,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const r = await refuserPost(refusPostDeps, { userId, contentId, raison: reason, explication, remplacer, ...(regles ? { souvenir: false } : {}) });
       if (r.statut === 'introuvable') return res.status(404).json({ message: 'Content not found' });
       if (r.statut === 'deja_publie') return res.status(409).json({ message: 'already_published' });
+      if (r.statut === 'post_externe') return res.status(409).json({ erreur: 'post_externe' });
       let propositionRegle = null;
       if (regles && explication) {
         const { depsFormuler, proposerRegleDepuis } = await import('./services/regles/formuler');
@@ -7003,6 +7004,8 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const { id } = req.params;
       const existing = await storage.getContentById(parseInt(id), userId);
       if (!existing) return res.status(404).json({ message: "Content not found" });
+      // Un post écrit hors de Naya se supprime dans Metricool : la synchro seule le met à la corbeille.
+      if (estExterne(existing)) return res.status(409).json({ erreur: 'post_externe' });
 
       // Corbeille (30 jours, restaurable) : la suppression définitive passe par
       // DELETE /api/content/:id/definitif. Jamais un post en train de partir.

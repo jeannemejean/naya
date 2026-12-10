@@ -9,6 +9,7 @@ import { DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { CORBEILLE_JOURS } from "@shared/gestion-posts";
+import { estExterne } from "@shared/posts-externes";
 import type { Content } from "@shared/schema";
 
 export const CLE_CORBEILLE = ["/api/content", "corbeille"];
@@ -52,14 +53,19 @@ export default function CorbeillePosts() {
                   {p.platform} · {t("gestionPost.corbeille.supprimeLe", { date: (p as any).supprimeLe ? format(new Date((p as any).supprimeLe), "dd/MM/yyyy HH:mm") : "" })}
                 </p>
               </div>
-              <Button size="sm" variant="outline" disabled={restaurer.isPending} onClick={() => restaurer.mutate(p.id)}>
-                <RotateCcw className="h-3.5 w-3.5 mr-1" />{t("gestionPost.corbeille.restaurer")}
-              </Button>
-              <Button size="sm" variant="outline" disabled={effacer.isPending}
-                className="text-[#6E2F3A] border-[rgba(158,126,135,0.35)]"
-                onClick={() => { if (window.confirm(t("gestionPost.corbeille.confirmer"))) effacer.mutate(p.id); }}>
-                <Trash2 className="h-3.5 w-3.5 mr-1" />{t("gestionPost.corbeille.supprimerDefinitivement")}
-              </Button>
+              {/* Écrit hors de Naya : sa corbeille suit Metricool, ni restauré ni effacé d'ici. */}
+              {!estExterne(p) && (
+                <>
+                  <Button size="sm" variant="outline" disabled={restaurer.isPending} onClick={() => restaurer.mutate(p.id)}>
+                    <RotateCcw className="h-3.5 w-3.5 mr-1" />{t("gestionPost.corbeille.restaurer")}
+                  </Button>
+                  <Button size="sm" variant="outline" disabled={effacer.isPending}
+                    className="text-[#6E2F3A] border-[rgba(158,126,135,0.35)]"
+                    onClick={() => { if (window.confirm(t("gestionPost.corbeille.confirmer"))) effacer.mutate(p.id); }}>
+                    <Trash2 className="h-3.5 w-3.5 mr-1" />{t("gestionPost.corbeille.supprimerDefinitivement")}
+                  </Button>
+                </>
+              )}
             </li>
           ))}
         </ul>

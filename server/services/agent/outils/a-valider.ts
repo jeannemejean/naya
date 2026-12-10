@@ -14,6 +14,7 @@ import { moisValide } from "../../mesure/saisie";
 import { CLES_CANAUX } from "../../mesure/catalogues";
 import { memeValeur } from "../journal";
 import { estPublieOuEnCours } from "../../refus-post/pur";
+import { estExterne } from "@shared/posts-externes";
 import { jourDuPost } from "../../campagne/production";
 import { lundiDuPost } from "../../atelier/reajuster";
 import {
@@ -235,6 +236,8 @@ const supprimerTaches = outilAValider<{ tacheIds: number[] }>({
 
 // Pourquoi ce post ne se supprime pas d'ici, ou null.
 function refusPost(p: any): string | null {
+  // Suivi depuis Metricool : supprimé ici, il reviendrait au tour suivant (et serait rejugé).
+  if (estExterne(p)) return `« ${p.title} » est écrit hors de Naya : supprime-le dans Metricool`;
   if (estPublieOuEnCours(p)) return `« ${p.title} » est déjà publié`;
   if (p.autoPost) return `« ${p.title} » est programmé pour partir seul : il ne se supprime pas d'ici`;
   return null;

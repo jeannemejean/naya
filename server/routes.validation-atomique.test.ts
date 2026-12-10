@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
     getContentBySourceTask: vi.fn(),
     createContent: vi.fn(async (c: any) => ({ id: 77, ...c })),
     getMediaItemById: vi.fn(async () => undefined),
+    mettreALaCorbeille: vi.fn(async () => true),
   },
   historique: { journaliser: vi.fn(async () => {}), journaliserChangement: vi.fn(async () => {}) },
   dbUpdate: vi.fn(),
@@ -119,5 +120,14 @@ describe("post écrit hors de Naya (metricool)", () => {
     expect(r.status).toBe(409);
     expect(await r.json()).toEqual({ erreur: "post_externe" });
     expect(h.storage.updateContent).not.toHaveBeenCalled();
+  });
+
+  it("DELETE /api/content/:id d'un post externe : 409 post_externe, pas de corbeille", async () => {
+    h.storage.getContentById.mockResolvedValueOnce(enValidation({ origine: "metricool" }));
+    const r = await req("DELETE", "/api/content/9");
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({ erreur: "post_externe" });
+    expect(h.storage.mettreALaCorbeille).not.toHaveBeenCalled();
+    expect(h.historique.journaliser).not.toHaveBeenCalled();
   });
 });

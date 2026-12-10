@@ -110,6 +110,15 @@ describe("supprimerPostAtelier", () => {
     expect(await supprimerPostAtelier(d, "u1", 12)).toEqual({ statut: "supprime", remplacementEchoue: false });
     expect(d.refus).toEqual({ explication: null, remplacer: false, souvenir: false });
   });
+  it("un post écrit hors de Naya (Metricool) : post_externe, rien supprimé", async () => {
+    const d = faire(brouillon({ origine: "metricool", contentStatus: "ready" }));
+    expect(await supprimerPostAtelier(d, "u1", 12)).toEqual({ statut: "post_externe" });
+    expect(d.j).toEqual([]);
+  });
+  it("une note qui mène à supprimer ou remplacer un post externe : le refus remonte tel quel", async () => {
+    const d = faire(brouillon({ origine: "metricool" }), { refuser: async () => ({ statut: "post_externe" }) });
+    expect(await traiterNote(d, "u1", 12, { motif: "deja_programme", note: "" })).toEqual({ statut: "post_externe" });
+  });
 });
 
 describe("Naya t'écoute : « Je retiens ça pour la suite ? »", () => {

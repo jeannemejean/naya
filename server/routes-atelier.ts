@@ -35,6 +35,7 @@ const JOUR = /^\d{4}-\d{2}-\d{2}$/;
 function repondreNote(res: any, r: ResultatNote) {
   if (r.statut === "introuvable") return res.status(404).json({ message: "not_found" });
   if (r.statut === "deja_publie") return res.status(409).json({ message: "deja_publie" });
+  if (r.statut === "post_externe") return res.status(409).json({ erreur: "post_externe" });
   if (r.statut === "refus") return res.status(402).json({ message: "budget" });
   if (r.statut === "erreur") return res.status(502).json({ message: "redaction_failed" });
   return res.json(r);

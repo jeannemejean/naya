@@ -257,6 +257,17 @@ describe("supprimer_posts", () => {
     expect(r.pourModele).toEqual({ erreur: "« Post 1 » est programmé pour partir seul : il ne se supprime pas d'ici" });
   });
 
+  it("un post écrit hors de Naya (Metricool) ne se supprime pas d'ici, ni à l'aperçu ni à l'exécution", async () => {
+    posts({ 1: post(1, { origine: "metricool", contentStatus: "ready" }), 2: post(2) });
+    const r = await propose("supprimer_posts", { postIds: [1] });
+    expect(r.pourModele).toEqual({ erreur: "« Post 1 » est écrit hors de Naya : supprime-le dans Metricool" });
+    expect(d.ajouterProposition).not.toHaveBeenCalled();
+    const b = await aValider("supprimer_posts").executer(ctx, { postIds: [1, 2] });
+    expect(s.deleteContent).toHaveBeenCalledTimes(1);
+    expect(s.deleteContent).toHaveBeenCalledWith(2);
+    expect(b.echecs).toEqual(["« Post 1 » est écrit hors de Naya : supprime-le dans Metricool"]);
+  });
+
   it("aperçu de deux brouillons : résumé, changements, empreinte, rien supprimé", async () => {
     posts({ 1: post(1), 2: post(2, { scheduledFor: null, projectId: null }) });
     const r = await propose("supprimer_posts", { postIds: [1, 2, 1] });

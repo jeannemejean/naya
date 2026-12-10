@@ -1933,6 +1933,7 @@ const fr = {
  en_cours: "en train de partir",
  sans_date: "sans date",
  date_passee: "programmé, la nouvelle date serait passée",
+ post_externe: "écrit hors de Naya, à supprimer dans Metricool",
  },
  erreur: "L'action groupée a échoué.",
  },

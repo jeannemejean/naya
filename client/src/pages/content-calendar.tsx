@@ -57,6 +57,7 @@ import { useRefuserPost } from '@/hooks/useRefuserPost';
 import CarteRetenir from '@/components/regles/CarteRetenir';
 import type { PropositionVue } from '@shared/agent';
 import { postRefusable } from '@/lib/refus-post';
+import { estExterne } from '@shared/posts-externes';
 import { LIMITE_CONTENUS_PAGE, plafondAtteint } from './content-calendar-limit';
 const locales = { 'en-US': enUS, fr };
 
@@ -1091,7 +1092,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  <Target className="w-3.5 h-3.5 text-naya-olive-55" />
  </button>
  )}
- {postRefusable(item) && (
+ {postRefusable(item) && !estExterne(item) && (
  <button
  className="w-6 h-6 rounded bg-naya-olive-10 hover:bg-naya-olive-18 flex items-center justify-center"
  onClick={() => setRefusFor(item)}
@@ -1108,12 +1109,15 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  >
  <RefreshCw className="w-3.5 h-3.5 text-naya-sulphur" />
  </button>
+ {/* Écrit hors de Naya : il se supprime dans Metricool, pas d'ici. */}
+ {!estExterne(item) && (
  <button
  className="w-6 h-6 rounded bg-[rgba(158,126,135,0.12)] hover:bg-[rgba(158,126,135,0.20)] flex items-center justify-center"
  onClick={() => deleteContentMutation.mutate(item.id)}
  >
  <Trash2 className="w-3.5 h-3.5 text-naya-mauve" />
  </button>
+ )}
  </div>
  </div>
  );

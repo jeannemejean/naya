@@ -1,6 +1,7 @@
 // Orchestration du refus d'un post, dépendances injectées (testable sans base).
 import { estPublieOuEnCours, texteSouvenirPost, type PostRemplacement, type RaisonRefusPost } from "./pur";
 import type { genererPostRemplacement } from "./remplacement";
+import { estExterne } from "@shared/posts-externes";
 
 export interface PostRefusable {
   id: number;
@@ -21,6 +22,7 @@ export interface PostRefusable {
   postStatus: string | null;
   contentStatus: string | null;
   autoPost?: boolean | null;
+  origine?: string | null;
 }
 
 export interface NouveauPost {
@@ -58,6 +60,8 @@ export interface RefusPostDeps {
 export type ResultatRefusPost =
   | { statut: "introuvable" }
   | { statut: "deja_publie" }
+  /** Écrit hors de Naya (Metricool) : il se supprime dans Metricool, jamais d'ici. */
+  | { statut: "post_externe" }
   | { statut: "refuse"; remplacement: Record<string, unknown> | null; raison?: "generation_failed" };
 
 // Étape best-effort : journalise et rend `fallback` en cas d'échec.
@@ -84,6 +88,8 @@ export async function refuserPost(
   // 1. Lecture + propriété : un post d'un autre compte est « introuvable ».
   const post = await deps.lirePost(contentId);
   if (!post || post.userId !== userId) return { statut: "introuvable" };
+  // 1 bis. Écrit hors de Naya : aucune écriture (supprimé, il reviendrait au tour suivant).
+  if (estExterne(post)) return { statut: "post_externe" };
   // 2. Publié ou en cours de publication : aucune écriture.
   if (estPublieOuEnCours(post)) return { statut: "deja_publie" };
 

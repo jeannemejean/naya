@@ -1,5 +1,6 @@
 // shared/gestion-posts.ts — gestion des posts (lot 2 Metricool) : historique, duplication vers
 // une autre marque, corbeille et actions groupées du calendrier. Règles pures, sans base.
+import { estExterne } from "./posts-externes";
 
 /** Événements de l'historique d'un post (journal en ajout seul). */
 export const EVENEMENTS_POST = [
@@ -186,11 +187,12 @@ export function nouvelleDate(ancienne: Date | string | null | undefined, d: { jo
   return instantParis(y, m, j, p.h, p.min, p.s, new Date(t).getUTCMilliseconds());
 }
 
-export type RaisonIgnore = "deja_publie" | "en_cours" | "sans_date" | "date_passee";
+export type RaisonIgnore = "deja_publie" | "en_cours" | "sans_date" | "date_passee" | "post_externe";
 
 /**
  * Les posts qu'une action groupée touche vraiment, et ceux qu'elle laisse (avec la raison).
- * Déplacer ou supprimer : jamais un post publié ou en train de partir. Déplacer un post
+ * Déplacer ou supprimer : jamais un post publié ou en train de partir. Supprimer : jamais un post
+ * écrit hors de Naya. Déplacer un post
  * programmé dans le passé : refusé (il partirait en échec).
  */
 export function trierPourAction<P extends Record<string, any>>(
@@ -204,7 +206,11 @@ export function trierPourAction<P extends Record<string, any>>(
     if (a.action === "dupliquer") { retenus.push({ post }); continue; }
     const verrou = raisonVerrou(post);
     if (verrou) { ignores.push({ id: post.id, raison: verrou }); continue; }
-    if (a.action === "supprimer") { retenus.push({ post }); continue; }
+    if (a.action === "supprimer") {
+      // Écrit hors de Naya : il se supprime dans Metricool (la synchro seule le met à la corbeille).
+      if (estExterne(post)) ignores.push({ id: post.id, raison: "post_externe" }); else retenus.push({ post });
+      continue;
+    }
     const d = nouvelleDate(post.scheduledFor, "jours" in a ? { jours: a.jours } : { date: a.date });
     if (!d) { ignores.push({ id: post.id, raison: "sans_date" }); continue; }
     if (post.autoPost === true && d.getTime() < maintenant.getTime()) { ignores.push({ id: post.id, raison: "date_passee" }); continue; }

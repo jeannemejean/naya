@@ -50,6 +50,13 @@ describe("refuserPost", () => {
       expect(d.j).toEqual([]);
     }
   });
+  it("écrit hors de Naya (Metricool) → post_externe, aucune écriture (ni neutralisé, ni remplacé, ni supprimé)", async () => {
+    for (const remplacer of [true, false]) {
+      const d = faire({}, post({ origine: "metricool" }));
+      expect(await refuserPost(d, { ...entree, remplacer })).toEqual({ statut: "post_externe" });
+      expect(d.j).toEqual([]);
+    }
+  });
   it("ordre exact : souvenir, génération, création, suppression", async () => {
     const d = faire();
     const r: any = await refuserPost(d, entree);

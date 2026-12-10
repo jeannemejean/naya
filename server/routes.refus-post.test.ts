@@ -99,6 +99,13 @@ describe("POST /api/content/:id/refuser", () => {
     expect((await res.json()).message).toBe("already_published");
   });
 
+  it("409 post_externe : un post écrit hors de Naya ne se refuse pas d'ici", async () => {
+    refuserPost.mockResolvedValue({ statut: "post_externe" });
+    const res = await post("5", { reason: "wrong_tone" });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ erreur: "post_externe" });
+  });
+
   it("200 avec remplacement, explication nettoyée, remplacer par défaut true", async () => {
     refuserPost.mockResolvedValue({ statut: "refuse", remplacement: { id: 9, title: "Autre" } });
     const res = await post("5", { reason: "wrong_tone", freeText: "  trop froid  " });

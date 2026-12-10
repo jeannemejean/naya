@@ -124,6 +124,30 @@ describe("corbeille", () => {
   });
 });
 
+describe("posts écrits hors de Naya (Metricool)", () => {
+  const externe = { ...POST, id: 8, origine: "metricool", supprimeLe: new Date() };
+  it("ni restauré ni effacé de la corbeille à la main : 409 post_externe, rien écrit", async () => {
+    deps.postMemeSupprime.mockResolvedValue(externe);
+    const r1 = await req("POST", "/api/content/8/restaurer");
+    expect(r1.status).toBe(409);
+    expect(await r1.json()).toEqual({ erreur: "post_externe" });
+    const r2 = await req("DELETE", "/api/content/8/definitif");
+    expect(r2.status).toBe(409);
+    expect(await r2.json()).toEqual({ erreur: "post_externe" });
+    expect(deps.restaurer).not.toHaveBeenCalled();
+    expect(deps.supprimerDefinitivement).not.toHaveBeenCalled();
+    expect(deps.journaliser).not.toHaveBeenCalled();
+  });
+  it("suppression groupée : le post externe est laissé de côté (post_externe), les autres vont à la corbeille", async () => {
+    deps.posts.mockResolvedValueOnce([{ ...POST, id: 1 }, { ...POST, id: 2, origine: "metricool" }]);
+    const j: any = await (await req("POST", "/api/content/actions-groupees", { ids: [1, 2], action: "supprimer" })).json();
+    expect(j.traites).toEqual([1]);
+    expect(j.ignores).toEqual([{ id: 2, raison: "post_externe" }]);
+    expect(deps.mettreALaCorbeille).toHaveBeenCalledTimes(1);
+    expect(deps.mettreALaCorbeille).toHaveBeenCalledWith(1, "u1");
+  });
+});
+
 describe("actions groupées", () => {
   it("un id qui n'est pas à elle : 404, rien n'est touché", async () => {
     expect((await req("POST", "/api/content/actions-groupees", { ids: [7, 77], action: "supprimer" })).status).toBe(404);

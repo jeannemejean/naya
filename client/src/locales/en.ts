@@ -1929,6 +1929,7 @@ const en = {
  en_cours: "being published",
  sans_date: "no date",
  date_passee: "scheduled, the new date would be in the past",
+ post_externe: "written outside Naya, delete it in Metricool",
  },
  erreur: "The bulk action failed.",
  },

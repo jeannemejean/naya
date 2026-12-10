@@ -118,6 +118,12 @@ describe("trierPourAction", () => {
     expect(r.retenus.map((x) => [x.post.id, x.scheduledFor!.toISOString()])).toEqual([[3, "2026-11-29T09:00:00.000Z"]]);
     expect(r.ignores).toEqual([{ id: 4, raison: "sans_date" }, { id: 5, raison: "date_passee" }, { id: 1, raison: "deja_publie" }]);
   });
+  it("supprimer : un post écrit hors de Naya est ignoré (post_externe), jamais retenu", () => {
+    const externe = { ...base, id: 6, autoPost: false, origine: "metricool" };
+    const r = trierPourAction([externe, libre], { action: "supprimer" }, maintenant);
+    expect(r.retenus.map((x) => x.post.id)).toEqual([3]);
+    expect(r.ignores).toEqual([{ id: 6, raison: "post_externe" }]);
+  });
   it("dupliquer : tout est retenu, même publié", () => {
     const r = trierPourAction([publie, enCours], { action: "dupliquer", projectIds: [2] }, maintenant);
     expect(r.retenus).toHaveLength(2);

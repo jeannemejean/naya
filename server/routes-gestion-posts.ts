@@ -3,6 +3,7 @@
 // Tout passe par req.userId : le post (ou la marque) d'un autre compte est introuvable (404).
 import type { Express } from "express";
 import { isAuthenticated } from "./auth";
+import { estExterne } from "@shared/posts-externes";
 import { depsGestionPosts, type DepsGestionPosts } from "./services/gestion-posts/deps";
 import {
   copiePourDuplication, dateCorbeilleLimite, lireActionGroupee, lireTexteNote, trierPourAction,
@@ -65,6 +66,8 @@ export function registerGestionPostsRoutes(app: Express, deps: DepsGestionPosts 
       const id = idPositif(req.params.id);
       const post = id == null ? undefined : await deps.postMemeSupprime(id, req.userId);
       if (!post) return res.status(404).json({ message: "not_found" });
+      // La corbeille d'un post écrit hors de Naya suit Metricool (la synchro) : jamais à la main.
+      if (estExterne(post as any)) return res.status(409).json({ erreur: "post_externe" });
       if (!(post as any).supprimeLe || !(await deps.restaurer(post.id, req.userId))) {
         return res.status(409).json({ message: "pas_dans_la_corbeille" });
       }
@@ -83,6 +86,8 @@ export function registerGestionPostsRoutes(app: Express, deps: DepsGestionPosts 
       const id = idPositif(req.params.id);
       const post = id == null ? undefined : await deps.postMemeSupprime(id, req.userId);
       if (!post) return res.status(404).json({ message: "not_found" });
+      // Effacé, un post écrit hors de Naya serait réinséré et rejugé au tour suivant.
+      if (estExterne(post as any)) return res.status(409).json({ erreur: "post_externe" });
       if (!(post as any).supprimeLe) return res.status(409).json({ message: "pas_dans_la_corbeille" });
       await deps.supprimerDefinitivement(post.id);
       res.json({ ok: true });

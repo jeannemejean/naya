@@ -18,8 +18,10 @@ vi.mock("./services/gestion-posts/historique", () => h.historique);
 vi.mock("./db", () => ({ db: h.db, pool: { query: vi.fn(), on: vi.fn() } }));
 vi.mock("./storage", () => ({ storage: h.storage }));
 vi.mock("./auth", () => ({ isAuthenticated: (req: any, _res: any, next: any) => { req.userId = "user-1"; next(); } }));
+const note = vi.hoisted(() => ({ refuser: vi.fn(async () => ({ statut: "refuse", remplacement: null })) }));
 vi.mock("./services/atelier/deps", () => ({
   depsRedaction: {}, depsValidation: {}, mediasDuPost: vi.fn(async () => []), compteDuPost: vi.fn(async () => null),
+  depsNote: { lirePost: (id: number, userId: string) => h.storage.getContentById(id, userId), refuser: note.refuser },
 }));
 vi.mock("./services/livrables/deps", () => ({ livrablesDeps: {} }));
 const v2 = vi.hoisted(() => ({
@@ -217,6 +219,18 @@ describe("posts écrits hors de Naya (Metricool)", () => {
     const declinaison = json.posts.find((p: any) => p.id === 41);
     expect(declinaison).toMatchObject({ externe: true, sourceId: 40 });
     expect(declinaison.aConfirmer).toEqual([{ id: 8, titre: "L'IA dans les agences.", jour: "mardi" }]);
+  });
+
+  it("supprimer un post externe depuis l'atelier : 409 post_externe, rien supprimé", async () => {
+    h.storage.getContentById.mockResolvedValueOnce({ ...externe, postStatus: "pending" });
+    const r = await req("DELETE", "/api/atelier/posts/40");
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({ erreur: "post_externe" });
+    expect(note.refuser).not.toHaveBeenCalled();
+    // Un post de Naya, lui, se supprime toujours.
+    h.storage.getContentById.mockResolvedValueOnce({ ...externe, id: 41, origine: null, postStatus: "pending", contentStatus: "draft" });
+    expect((await req("DELETE", "/api/atelier/posts/41")).status).toBe(200);
+    expect(note.refuser).toHaveBeenCalledTimes(1);
   });
 
   it("une ligne en cours de jugement (tour) ou de choix n'est jamais proposée au choix", async () => {
