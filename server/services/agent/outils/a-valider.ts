@@ -230,6 +230,68 @@ const supprimerTaches = outilAValider<{ tacheIds: number[] }>({
   },
 });
 
+// ── supprimer_notes ────────────────────────────────────────────────────────────────────
+// Les notes (boîte de réception et notes de projet) : définitivement, après validation.
+
+const NOTE_LIBELLE_MAX = 80;
+
+// La première ligne non vide, sans la mise en forme Markdown, coupée.
+function libelleNote(texte: string): string {
+  const ligne = (texte.split("\n").map((l) => l.replace(/[*_#>`━─]+/g, " ").replace(/\s+/g, " ").trim()).find(Boolean)) ?? "";
+  return ligne.length > NOTE_LIBELLE_MAX ? `${ligne.slice(0, NOTE_LIBELLE_MAX - 1)}…` : ligne || "(note vide)";
+}
+
+async function noteDe(userId: string, id: unknown): Promise<any | undefined> {
+  if (typeof id !== "number" || !Number.isInteger(id) || id <= 0) return undefined;
+  return (await storage.getCaptureEntry(id, userId)) ?? undefined;
+}
+
+const supprimerNotes = outilAValider<{ noteIds: number[] }>({
+  nom: "supprimer_notes",
+  description: "Propose de supprimer des notes (boîte de réception ou notes d'un projet), définitivement. " +
+    "Les ids viennent de `chercher` (source note). Rien n'est fait avant que l'utilisatrice valide.",
+  schema: {
+    type: "object",
+    properties: { noteIds: { type: "array", items: { type: "integer" }, description: "Ids des notes (chercher, source note)." } },
+    required: ["noteIds"],
+  },
+  async apercu(ctx, args) {
+    const ids = Array.from(new Set(args.noteIds ?? []));
+    if (!ids.length) return erreur("aucune note");
+    if (ids.length > ELEMENTS_MAX) return erreur(`${ELEMENTS_MAX} notes au plus`);
+    const changements: Changement[] = [];
+    const empreinte: Empreinte = [];
+    for (const id of ids) {
+      const n = await noteDe(ctx.userId, id);
+      if (!n) return erreur("introuvable");
+      const projet = n.projectId ? await storage.getProject(n.projectId, ctx.userId) : undefined;
+      const libelle = `« ${libelleNote(n.content)} »`;
+      changements.push({
+        libelle: projet ? `${libelle} (${projet.name})` : libelle,
+        avant: n.createdAt ? `note du ${jourCourt(new Date(n.createdAt).toISOString().slice(0, 10))}` : "note",
+        apres: null,
+      });
+      // Modifiée depuis l'aperçu : la proposition expire (on ne supprime pas un texte qu'elle n'a pas vu).
+      empreinte.push({ table: "quick_capture_entries", id: n.id, champs: { content: n.content } });
+    }
+    return { resume: `Supprimer ${pluriel(ids.length, "note")}`, changements, empreinte };
+  },
+  async executer(ctx, args) {
+    const bilan: BilanExecution = { reussis: [], echecs: [] };
+    for (const id of Array.from(new Set(args.noteIds ?? []))) {
+      try {
+        const n = await noteDe(ctx.userId, id);
+        if (!n || !(await storage.deleteCaptureEntry(id, ctx.userId))) { bilan.echecs.push(`Note n° ${id} : introuvable`); continue; }
+        bilan.reussis.push(`« ${libelleNote(n.content)} » supprimée`);
+      } catch (e: any) {
+        console.error(`[agent] suppression de la note ${id} :`, e?.message ?? e);
+        bilan.echecs.push(`Note n° ${id} : erreur imprévue`);
+      }
+    }
+    return bilan;
+  },
+});
+
 // ── supprimer_posts ────────────────────────────────────────────────────────────────────
 // Les brouillons de l'atelier en trop (spec cadence-contenu §4). deleteContent emporte déjà les
 // tâches de production non faites ; l'atelier des semaines touchées est ensuite réajusté.
@@ -715,6 +777,6 @@ const saisirMesure = outilAValider<{ projetId: number; mois: string; champs: Rec
 });
 
 export const OUTILS_A_VALIDER: OutilPropose[] = [
-  deplacerTaches, decalerJournee, supprimerTaches, supprimerPosts, repenserCampagne, retenirRythme,
+  deplacerTaches, decalerJournee, supprimerTaches, supprimerNotes, supprimerPosts, repenserCampagne, retenirRythme,
   creerProjetOutil, creerJalons, confirmerJalonOutil, saisirMesure,
 ];

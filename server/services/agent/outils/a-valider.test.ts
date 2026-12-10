@@ -9,7 +9,7 @@ const s = vi.hoisted(() => ({
   getProject: vi.fn(), getProjects: vi.fn(), createProject: vi.fn(), upsertUserPreferences: vi.fn(),
   getMilestone: vi.fn(), getMilestoneTaskStats: vi.fn(), createMilestone: vi.fn(), createMilestoneCondition: vi.fn(),
   createTask: vi.fn(), getMesures: vi.fn(), getMilestones: vi.fn(),
-  getContentById: vi.fn(), deleteContent: vi.fn(), getCampaign: vi.fn(), getContent: vi.fn(),
+  getContentById: vi.fn(), deleteContent: vi.fn(), getCaptureEntry: vi.fn(), deleteCaptureEntry: vi.fn(), getCampaign: vi.fn(), getContent: vi.fn(),
 }));
 const d = vi.hoisted(() => ({ ajouterProposition: vi.fn(), ajouterAction: vi.fn(), getProposition: vi.fn(), reclamerProposition: vi.fn() }));
 const ry = vi.hoisted(() => ({ rythmeDeLaMarque: vi.fn(), ecrireRythme: vi.fn() }));
@@ -50,7 +50,7 @@ describe("classement", () => {
     }
     // + les trois propositions du fil conducteur (étapes, rattachement, journée allégée).
     expect(REGISTRE.filter((o) => o.classe === "a_valider").map((o) => o.nom).sort()).toEqual(
-      ["alleger_journee", "appliquer_bilan_projet", "basculer_campagnes", "confirmer_jalon", "corriger_profil", "creer_jalons", "creer_projet", "decaler_journee", "deplacer_taches", "planifier_activite", "preparer_repas_semaine", "proposer_couche", "proposer_etapes", "proposer_plan", "rattacher_chaine", "repenser_campagne", "reprendre_regles", "retenir_regle", "retenir_rythme", "saisir_mesure", "supprimer_posts", "supprimer_taches"],
+      ["alleger_journee", "appliquer_bilan_projet", "basculer_campagnes", "confirmer_jalon", "corriger_profil", "creer_jalons", "creer_projet", "decaler_journee", "deplacer_taches", "planifier_activite", "preparer_repas_semaine", "proposer_couche", "proposer_etapes", "proposer_plan", "rattacher_chaine", "repenser_campagne", "reprendre_regles", "retenir_regle", "retenir_rythme", "saisir_mesure", "supprimer_notes", "supprimer_posts", "supprimer_taches"],
     );
   });
 });
@@ -132,6 +132,44 @@ describe("supprimer_taches", () => {
     expect(s.deleteTask).toHaveBeenCalledTimes(1);
     expect(s.deleteTask).toHaveBeenCalledWith(1);
     expect(b).toEqual({ reussis: ["« Tâche 1 » supprimée"], echecs: ["Tâche n° 2 : introuvable"] });
+  });
+});
+
+describe("supprimer_notes", () => {
+  const note = (id: number, extra: any = {}) => ({
+    id, userId: "u1", projectId: 5, content: "**Campagne — Offre Angleterre**\n\nLemlist puis e-mail.", createdAt: new Date("2026-12-10T16:16:00Z"), ...extra,
+  });
+  beforeEach(() => {
+    s.getCaptureEntry.mockImplementation(async (id: number, u: string) => (u === "u1" && id !== 9 ? note(id) : undefined));
+    s.deleteCaptureEntry.mockResolvedValue(true);
+  });
+
+  it("l'aperçu nomme chaque note (première ligne, projet) sans rien supprimer ; empreinte sur le texte", async () => {
+    await propose("supprimer_notes", { noteIds: [7, 8, 7] });
+    expect(s.deleteCaptureEntry).not.toHaveBeenCalled();
+    const [, o, , changements, empreinte] = d.ajouterProposition.mock.calls[0];
+    expect(o).toBe("supprimer_notes");
+    expect(changements).toEqual([
+      { libelle: "« Campagne — Offre Angleterre » (Mouture)", avant: expect.stringMatching(/^note du /), apres: null },
+      { libelle: "« Campagne — Offre Angleterre » (Mouture)", avant: expect.stringMatching(/^note du /), apres: null },
+    ]);
+    expect(empreinte).toEqual([
+      { table: "quick_capture_entries", id: 7, champs: { content: note(7).content } },
+      { table: "quick_capture_entries", id: 8, champs: { content: note(8).content } },
+    ]);
+  });
+
+  it("une note d'une autre (ou absente) : {erreur: introuvable}, aucune proposition", async () => {
+    const r = await propose("supprimer_notes", { noteIds: [7, 9] });
+    expect(r.pourModele).toEqual({ erreur: "introuvable" });
+    expect(d.ajouterProposition).not.toHaveBeenCalled();
+  });
+
+  it("l'exécution supprime, bornée à l'utilisatrice, et rend le bilan", async () => {
+    const b = await aValider("supprimer_notes").executer(ctx, { noteIds: [7, 9] });
+    expect(s.deleteCaptureEntry).toHaveBeenCalledTimes(1);
+    expect(s.deleteCaptureEntry).toHaveBeenCalledWith(7, "u1");
+    expect(b).toEqual({ reussis: ["« Campagne — Offre Angleterre » supprimée"], echecs: ["Note n° 9 : introuvable"] });
   });
 });
 

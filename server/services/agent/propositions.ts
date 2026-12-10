@@ -125,6 +125,9 @@ export const ETAPE_CLOSE: ReadonlySet<string> = new Set(["completed", "skipped"]
 type Lecteur = (userId: string, id: number, champs: Record<string, unknown>) => Promise<Record<string, unknown> | undefined>;
 
 const LECTEURS: Record<string, Lecteur> = {
+  async quick_capture_entries(userId, id) {
+    return (await storage.getCaptureEntry(id, userId)) as any;
+  },
   async tasks(userId, id) {
     const t = await storage.getTask(id);
     return t && (t as any).userId === userId ? (t as any) : undefined;
