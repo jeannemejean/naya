@@ -19,7 +19,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
-import { cleAtelier, valider, type DonneesAtelier, type PostAtelier } from "../api";
+import { choisirRemplacement, cleAtelier, valider, type DonneesAtelier, type PostAtelier } from "../api";
 import { aujourdhuiParis, postSuivant, semaineDepuisRecherche } from "../navigation";
 import { useRedactionAuto } from "../useRedactionAuto";
 import EditeurPost from "../EditeurPost";
@@ -34,6 +34,7 @@ const versBoard = (p: PostAtelier, enRedaction: Set<number>): PostBoard => ({
   id: p.id, titre: p.title || p.consigne || "", platform: p.platform, postFormat: p.postFormat, scheduledFor: p.scheduledFor,
   projectId: p.projectId, etat: p.etat, manques: p.manques, sourceId: p.sourceId ?? null, essaiId: p.essaiId ?? null,
   tourner: p.tourner ?? null, monter: p.monter ?? null, regle: p.reglesAppliquees?.[0]?.texte ?? null, enRedaction: enRedaction.has(p.id), projet: p.projet, raison: p.raison ?? null,
+  externe: p.externe === true, ...(p.aConfirmer ? { aConfirmer: p.aConfirmer } : {}),
 });
 
 export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => void }) {
@@ -58,7 +59,8 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
   const board = useMemo(() => boardDeLaSemaine(postsBoard, filtre), [postsBoard, filtre]);
   const ordre = useMemo(() => ordreDuBoard(board), [board]);
   const chiffres = chiffresDuBoard(postsBoard, filtre);
-  const postActif = posts.find((p) => p.id === actif) ?? null;
+  // Un post écrit hors de Naya ne s'ouvre jamais dans l'éditeur (lecture seule).
+  const postActif = posts.find((p) => p.id === actif && !p.externe) ?? null;
   const filtres = Array.from(new Map(posts.filter((p) => p.projectId != null).map((p) => [p.projectId!, p.projet ?? ""])).entries());
   const v2 = data?.v2;
   const budgets = (v2?.budgets ?? []).filter((b) => filtre === "tout" || b.projectId === filtre);
@@ -66,7 +68,7 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
   const publies = (v2?.publiesParProjet ?? []).filter((x) => filtre === "tout" || x.projectId === filtre).reduce((a, x) => a + x.n, 0);
   const vus = postsBoard.filter((p) => filtre === "tout" || p.projectId === filtre);
   const langue = i18n.language.startsWith("en") ? "en" : "fr";
-  const pretsATout = posts.filter((p) => (filtre === "tout" || p.projectId === filtre) && p.etat === "brouillon" && p.manques.length === 0 && !enRedaction.has(p.id));
+  const pretsATout = posts.filter((p) => (filtre === "tout" || p.projectId === filtre) && p.etat === "brouillon" && p.manques.length === 0 && !enRedaction.has(p.id) && !p.externe);
 
   useEffect(() => { setActif(null); setConfirmeTout(false); }, [semaine]);
   // #ce-qui-marche / #envies (accueil, ligne « bilan de ton essai ») : on y descend une fois chargé.
@@ -108,6 +110,17 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
       void rafraichir();
       void qc.invalidateQueries({ queryKey: ["/api/tasks"] });
     }
+  };
+  // « Remplace un de mes posts ? » : un choix à la fois ; la semaine se relit (le post remplacé part à la corbeille).
+  const [choixEnCours, setChoixEnCours] = useState<number | null>(null);
+  const choisir = async (idExterne: number, contentId: number | null) => {
+    if (choixEnCours != null) return;
+    setChoixEnCours(idExterne);
+    try {
+      await choisirRemplacement(idExterne, contentId);
+      toast({ title: t(contentId == null ? "atelierV2.board.remplaceAucunToast" : "atelierV2.board.remplaceToast") });
+    } catch { toast({ title: t("atelierV2.board.remplaceErreur"), variant: "destructive" }); }
+    finally { setChoixEnCours(null); void rafraichir(); }
   };
   const toutValider = async () => {
     if (!confirmeTout) { setConfirmeTout(true); return; }
@@ -175,7 +188,8 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
                         </Button>
                       )}
                     </div>
-                    <Board key={`${semaine}-${filtre}`} board={board} avecProjet={filtre === "tout"} actif={actif} occupe={cocheEnCours} onOuvrir={setActif} onCocherVideo={cocherVideo} />
+                    <Board key={`${semaine}-${filtre}`} board={board} avecProjet={filtre === "tout"} actif={actif} occupe={cocheEnCours} onOuvrir={setActif} onCocherVideo={cocherVideo}
+                      essaisParJour={data?.essaisParJour} choixEnCours={choixEnCours} onChoisirRemplacement={choisir} />
                   </section>
                   <aside className="min-w-0 space-y-4">
                     <CeQuiMarche projet={filtre} />

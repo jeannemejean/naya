@@ -48,6 +48,10 @@ export interface PostAtelier {
   essaiId?: number | null;
   tourner?: { id: number; completed: boolean } | null;
   monter?: { id: number; completed: boolean } | null;
+  /** Écrit hors de Naya (Metricool) : lecture seule, jamais publié par Naya. */
+  externe?: boolean;
+  /** Post externe dont Naya doute : les posts Naya qu'il remplace peut-être. */
+  aConfirmer?: Array<{ id: number; titre: string; jour: string }>;
 }
 
 /** Atelier v2 : le contexte de la semaine (budget par projet, publiés du mois, projets du filtre). */
@@ -62,6 +66,8 @@ export interface DonneesAtelier {
   posts: PostAtelier[];
   taches: Array<{ id: number; title: string; taskType: string; completed: boolean; scheduledDate: string | null; estimatedDuration: number | null }>;
   v2?: ContexteV2;
+  /** Reels d'essai de news, par jour (YYYY-MM-DD) : jamais des posts, une ligne discrète. */
+  essaisParJour?: Record<string, number>;
 }
 
 export const cleAtelier = (semaine: string) => [`/api/atelier/${semaine}`];
@@ -140,5 +146,11 @@ export async function noterPost(id: number, note: { motif: MotifNote | null; not
 
 export async function supprimerPost(id: number): Promise<void> {
   const { status, data } = await envoyer("DELETE", `/api/atelier/posts/${id}`);
+  if (status >= 400) throw echec(status, data);
+}
+
+/** « Remplace un de mes posts ? » : le post Naya remplacé par ce post externe, ou null (aucun). */
+export async function choisirRemplacement(idExterne: number, contentId: number | null): Promise<void> {
+  const { status, data } = await envoyer("POST", `/api/atelier/externe/${idExterne}/remplace`, { contentId });
   if (status >= 400) throw echec(status, data);
 }

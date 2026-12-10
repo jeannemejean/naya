@@ -27,6 +27,21 @@ const v2 = vi.hoisted(() => ({
   contexteV2: vi.fn(async () => ({ budgets: [], publiesParProjet: [], projets: [] })),
 }));
 vi.mock("./services/atelier/v2-deps", () => v2);
+const mc = vi.hoisted(() => ({
+  postsNaya: vi.fn(async () => [] as any[]),
+  ligne: vi.fn(async () => null as any),
+  essais: vi.fn(async () => [] as Array<{ jour: string; nombre: number }>),
+  apprendre: vi.fn(async () => undefined),
+  corbeille: vi.fn(async () => true),
+  poser: vi.fn(async () => {}),
+  message: vi.fn(async () => {}),
+}));
+vi.mock("./services/metricool/suivi/deps", () => ({
+  depsAtelierExterne: {
+    postsNaya: mc.postsNaya, ligne: mc.ligne, essais: mc.essais, apprendre: mc.apprendre,
+    remplacement: (userId: string) => ({ corbeille: mc.corbeille, poser: (id: number, patch: any) => mc.poser(userId, id, patch), message: mc.message }),
+  },
+}));
 vi.mock("./services/livrables/service", () => ({ creerLivrable: vi.fn(async () => ({ mediaId: 3 })) }));
 
 const { registerAtelierRoutes } = await import("./routes-atelier");
@@ -157,5 +172,126 @@ describe("atelier v2 (interrupteur ATELIER_V2_USERS)", () => {
     expect(await (await req("GET", "/api/atelier-v2/actif")).json()).toEqual({ actif: false });
     activer();
     expect(await (await req("GET", "/api/atelier-v2/actif")).json()).toEqual({ actif: true });
+  });
+});
+
+describe("posts écrits hors de Naya (Metricool)", () => {
+  const env = { ...process.env };
+  afterEach(() => { process.env = { ...env }; });
+  const externe = {
+    id: 40, title: "Mon post", body: "Mon post sur l'IA", platform: "linkedin", postFormat: "text", scheduledFor: new Date("2026-10-21T09:00:00Z"),
+    contentStatus: "ready", autoPost: false, campaignId: null, projectId: 15, origine: "metricool", metricoolRef: "mc1:linkedin", rapprochement: "aucun",
+  };
+  const naya = (o: any = {}) => ({
+    id: 8, projectId: 15, platform: "linkedin", scheduledFor: "2026-10-20T09:00:00.000Z", postStatus: "pending", publishedAt: null,
+    supprimeLe: null, origine: null, texte: "L'IA dans les agences. Suite.", compteType: null, ...o,
+  });
+  const ligne = (o: any = {}) => ({ id: 40, projectId: 15, origine: "metricool", metricoolRef: "mc1:linkedin", scheduledFor: "2026-10-21T09:00:00.000Z", texte: "Mon post sur l'IA", rapprochement: "a_confirmer", ...o });
+
+  it("la semaine marque le post externe ; un post de Naya ne l'est pas", async () => {
+    h.storage.getPostsEntre.mockResolvedValueOnce([externe, { ...externe, id: 41, origine: null, metricoolRef: null, rapprochement: null }]);
+    const json: any = await (await req("GET", "/api/atelier/2026-10-19")).json();
+    expect(json.posts.find((p: any) => p.id === 40)).toMatchObject({ externe: true });
+    expect(json.posts.find((p: any) => p.id === 40).aConfirmer).toBeUndefined();
+    expect(json.posts.find((p: any) => p.id === 41)).toMatchObject({ externe: false });
+    expect(mc.postsNaya).not.toHaveBeenCalled();
+  });
+
+  it("un post « à confirmer » porte ses candidats recalculés (titre, jour de Paris)", async () => {
+    h.storage.getPostsEntre.mockResolvedValueOnce([{ ...externe, rapprochement: "a_confirmer" }]);
+    mc.postsNaya.mockResolvedValueOnce([naya(), naya({ id: 9, platform: "instagram" }), naya({ id: 10, supprimeLe: "2026-10-18T00:00:00.000Z" })]);
+    const json: any = await (await req("GET", "/api/atelier/2026-10-19")).json();
+    expect(mc.postsNaya).toHaveBeenCalledWith("user-1", 15, new Date("2026-10-19T09:00:00Z"), new Date("2026-10-23T09:00:00Z"));
+    expect(json.posts[0].aConfirmer).toEqual([{ id: 8, titre: "L'IA dans les agences.", jour: "mardi" }]);
+  });
+
+  it("essaisParJour : lu dans reels_essai_jour pour la semaine, interrupteur posé ; sinon vide et rien lu", async () => {
+    expect((await (await req("GET", "/api/atelier/2026-10-19")).json()).essaisParJour).toEqual({});
+    expect(mc.essais).not.toHaveBeenCalled();
+    process.env.METRICOOL_SUIVI_USERS = "user-1";
+    mc.essais.mockResolvedValueOnce([{ jour: "2026-10-20", nombre: 3 }, { jour: "2026-10-20", nombre: 1 }, { jour: "2026-10-22", nombre: 0 }]);
+    const json: any = await (await req("GET", "/api/atelier/2026-10-19")).json();
+    expect(mc.essais).toHaveBeenCalledWith("user-1", "2026-10-19", "2026-10-25");
+    expect(json.essaisParJour).toEqual({ "2026-10-20": 4 });
+  });
+
+  it("une lecture Metricool en panne ne casse pas la semaine", async () => {
+    process.env.METRICOOL_SUIVI_USERS = "user-1";
+    h.storage.getPostsEntre.mockResolvedValueOnce([{ ...externe, rapprochement: "a_confirmer" }]);
+    mc.postsNaya.mockRejectedValueOnce(new Error("db"));
+    mc.essais.mockRejectedValueOnce(new Error("db"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const r = await req("GET", "/api/atelier/2026-10-19");
+    expect(warn).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
+    expect(r.status).toBe(200);
+    const json: any = await r.json();
+    expect(json.essaisParJour).toEqual({});
+    // Candidats illisibles : pas de choix proposé (un « Aucun » seul tromperait).
+    expect(json.posts[0]).toMatchObject({ externe: true });
+    expect(json.posts[0].aConfirmer).toBeUndefined();
+  });
+
+  it("choix : le post d'une autre utilisatrice (ou un post de Naya) est introuvable (404)", async () => {
+    mc.ligne.mockResolvedValueOnce(null);
+    expect((await req("POST", "/api/atelier/externe/40/remplace", { contentId: 8 })).status).toBe(404);
+    expect(mc.ligne).toHaveBeenCalledWith("user-1", 40);
+    mc.ligne.mockResolvedValueOnce(ligne({ origine: null }));
+    expect((await req("POST", "/api/atelier/externe/40/remplace", { contentId: 8 })).status).toBe(404);
+    expect((await req("POST", "/api/atelier/externe/abc/remplace", { contentId: 8 })).status).toBe(404);
+    expect(mc.corbeille).not.toHaveBeenCalled();
+  });
+
+  it("choix : un contentId hors des candidats est refusé (400), rien ne part à la corbeille", async () => {
+    mc.ligne.mockResolvedValue(ligne());
+    mc.postsNaya.mockResolvedValue([naya(), naya({ id: 9, platform: "instagram" })]);
+    expect((await req("POST", "/api/atelier/externe/40/remplace", { contentId: 9 })).status).toBe(400);
+    expect((await req("POST", "/api/atelier/externe/40/remplace", { contentId: "8" })).status).toBe(400);
+    expect((await req("POST", "/api/atelier/externe/40/remplace", {})).status).toBe(400);
+    expect(mc.corbeille).not.toHaveBeenCalled();
+    expect(mc.poser).not.toHaveBeenCalled();
+  });
+
+  it("choix « Aucun » : la ligne passe à « aucun », rien d'autre", async () => {
+    mc.ligne.mockResolvedValueOnce(ligne());
+    const r = await req("POST", "/api/atelier/externe/40/remplace", { contentId: null });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ statut: "aucun" });
+    expect(mc.poser).toHaveBeenCalledWith("user-1", 40, { rapprochement: "aucun" });
+    expect(mc.corbeille).not.toHaveBeenCalled();
+  });
+
+  it("choix d'un candidat : corbeille du post Naya, remplacement noté, message, puis une règle proposée", async () => {
+    mc.ligne.mockResolvedValueOnce(ligne());
+    mc.postsNaya.mockResolvedValueOnce([naya()]);
+    const r = await req("POST", "/api/atelier/externe/40/remplace", { contentId: 8 });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ statut: "fait" });
+    expect(mc.corbeille).toHaveBeenCalledWith(8, "user-1");
+    expect(mc.poser).toHaveBeenLastCalledWith("user-1", 40, { remplaceContentId: 8, rapprochement: "fait" });
+    expect(mc.message).toHaveBeenCalledWith("user-1", expect.stringContaining("par ton post de mercredi"), expect.any(String));
+    await vi.waitFor(() => expect(mc.apprendre).toHaveBeenCalledWith("user-1", 15, { texte: "L'IA dans les agences. Suite." }, { texte: "Mon post sur l'IA", ref: "mc1:linkedin" }));
+  });
+
+  it("une règle qui échoue ne fait pas échouer le choix", async () => {
+    mc.ligne.mockResolvedValueOnce(ligne());
+    mc.postsNaya.mockResolvedValueOnce([naya()]);
+    mc.apprendre.mockRejectedValueOnce(new Error("ia"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect((await req("POST", "/api/atelier/externe/40/remplace", { contentId: 8 })).status).toBe(200);
+    await vi.waitFor(() => expect(warn).toHaveBeenCalled());
+    warn.mockRestore();
+  });
+
+  it("déjà décidé (fait ou aucun) : 409, rien ne bouge ; corbeille refusée : 409", async () => {
+    mc.ligne.mockResolvedValueOnce(ligne({ rapprochement: "fait" }));
+    expect((await req("POST", "/api/atelier/externe/40/remplace", { contentId: 8 })).status).toBe(409);
+    expect(mc.poser).not.toHaveBeenCalled();
+    mc.ligne.mockResolvedValueOnce(ligne());
+    mc.postsNaya.mockResolvedValueOnce([naya()]);
+    mc.corbeille.mockResolvedValueOnce(false);
+    expect((await req("POST", "/api/atelier/externe/40/remplace", { contentId: 8 })).status).toBe(409);
+    expect(mc.message).not.toHaveBeenCalled();
+    expect(mc.apprendre).not.toHaveBeenCalled();
   });
 });

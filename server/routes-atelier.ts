@@ -25,6 +25,9 @@ import { oublierCreationDe } from "./services/fil/creation";
 import { oublierReconciliationDe } from "./services/fil/cloture";
 import { journaliser, journaliserChangement } from "./services/gestion-posts/historique";
 import { champsRelanceValidation, journaliserRelanceSiEdite } from "./services/validation/relance";
+import { estExterne } from "@shared/posts-externes";
+import { suiviMetricoolActifPour } from "./services/metricool/suivi/interrupteur";
+import type { CandidatAConfirmer } from "./services/metricool/suivi/atelier";
 
 const JOUR = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -44,7 +47,7 @@ function idPositif(v: unknown): number | null {
 
 /** Un post de la semaine, tel que l'écran de l'atelier le montre. */
 type Video = { tourner: { id: number; completed: boolean } | null; monter: { id: number; completed: boolean } | null };
-async function vuePost(userId: string, p: any, noms: Map<number, string>, comptes: DepsComptes, regles: Map<number, string> = new Map(), video: Video | null = null) {
+async function vuePost(userId: string, p: any, noms: Map<number, string>, comptes: DepsComptes, regles: Map<number, string> = new Map(), video: Video | null = null, aConfirmer?: CandidatAConfirmer[]) {
   const [medias, compte] = await Promise.all([
     mediasDuPost(userId, p),
     compteDuPost(userId, p, comptes).catch(() => null),
@@ -90,6 +93,9 @@ async function vuePost(userId: string, p: any, noms: Map<number, string>, compte
     monter: video?.monter ?? null,
     reglesAppliquees: (Array.isArray(p.reglesAppliquees) ? p.reglesAppliquees as number[] : [])
       .filter((id) => regles.has(id)).slice(0, 2).map((id) => ({ id, texte: regles.get(id)! })),
+    // Écrit hors de Naya (Metricool) : lecture seule ; « Remplace un de mes posts ? » quand Naya doute.
+    externe: estExterne(p),
+    ...(aConfirmer ? { aConfirmer } : {}),
   };
 }
 
@@ -142,16 +148,52 @@ export function registerAtelierRoutes(app: Express): void {
             v2deps.contexteV2(userId, semaine, posts as any),
           ])
         : [new Map(), undefined];
-      const vues = await Promise.all(posts.map((p) => vuePost(userId, p, noms, comptes, regles, videos.get(p.id) ?? null)));
+      // Posts écrits hors de Naya : les candidats de ceux « à confirmer », les Reels d'essai du jour
+      // (interrupteur METRICOOL_SUIVI_USERS). Une lecture en panne ne prive jamais de la semaine.
+      const doutes = posts.some((p: any) => estExterne(p) && p.rapprochement === "a_confirmer");
+      const suivi = suiviMetricoolActifPour(userId);
+      const mc = doutes || suivi ? await import("./services/metricool/suivi/atelier") : null;
+      const mcDeps = mc ? (await import("./services/metricool/suivi/deps")).depsAtelierExterne : null;
+      const [aConfirmer, essaisParJour] = await Promise.all([
+        mc && mcDeps && doutes
+          ? mc.aConfirmerDeLaSemaine(mcDeps, userId, posts as any).catch((e: any) => { console.warn("[Atelier] candidats Metricool:", e?.message); return new Map<number, CandidatAConfirmer[]>(); })
+          : new Map<number, CandidatAConfirmer[]>(),
+        mc && mcDeps && suivi
+          ? mc.essaisDeLaSemaine(mcDeps, userId, semaine, plusJours(semaine, 6)).catch((e: any) => { console.warn("[Atelier] Reels d'essai:", e?.message); return {}; })
+          : {},
+      ]);
+      const vues = await Promise.all(posts.map((p) => vuePost(userId, p, noms, comptes, regles, videos.get(p.id) ?? null, aConfirmer.get(p.id))));
       res.json({
         semaine,
         posts: vues,
+        essaisParJour,
         ...(v2 ? { v2 } : {}),
         taches: taches.map((t) => ({ id: t.id, title: t.title, taskType: t.taskType, completed: t.completed, scheduledDate: t.scheduledDate, estimatedDuration: t.estimatedDuration })),
       });
     } catch (e: any) {
       console.error("[Atelier] lecture:", e?.message);
       res.status(500).json({ message: "atelier_read_failed" });
+    }
+  });
+
+  // « Remplace un de mes posts ? » sur un post écrit hors de Naya : { contentId: id | null (aucun) }.
+  app.post("/api/atelier/externe/:id/remplace", isAuthenticated, async (req: any, res) => {
+    const id = idPositif(req.params.id);
+    if (id == null) return res.status(404).json({ message: "not_found" });
+    const contentId = req.body?.contentId;
+    if (contentId !== null && !(typeof contentId === "number" && idPositif(contentId) != null)) return res.status(400).json({ message: "invalide" });
+    try {
+      const { choisirRemplacement } = await import("./services/metricool/suivi/atelier");
+      const { depsAtelierExterne } = await import("./services/metricool/suivi/deps");
+      const r = await choisirRemplacement(depsAtelierExterne, req.userId, id, contentId);
+      if (r.statut === "introuvable") return res.status(404).json({ message: "not_found" });
+      if (r.statut === "invalide") return res.status(400).json({ message: "pas_candidat" });
+      if (r.statut === "deja") return res.status(409).json({ message: "deja_decide" });
+      if (r.statut === "refuse") return res.status(409).json({ message: "remplacement_refuse" });
+      res.json(r);
+    } catch (e: any) {
+      console.error("[Atelier] remplacement Metricool:", e?.message);
+      res.status(500).json({ message: "remplacement_failed" });
     }
   });
 

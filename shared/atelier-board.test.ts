@@ -94,3 +94,21 @@ describe("ordreDuBoard", () => {
     expect(ordreDuBoard(b)).toEqual([1, 2, 3, 5]);
   });
 });
+
+describe("posts écrits hors de Naya (Metricool)", () => {
+  it("une carte externe garde ses marques et reste dans « prêt » sans pastille", () => {
+    const b = boardDeLaSemaine([post({ id: 1, etat: "valide", externe: true, aConfirmer: [{ id: 4, titre: "Le mien", jour: "mardi" }] })], "tout");
+    expect(b.colonnes.pret[0].post).toMatchObject({ externe: true, aConfirmer: [{ id: 4, titre: "Le mien", jour: "mardi" }] });
+    expect(b.colonnes.pret[0].pastille).toBeNull();
+  });
+  it("j/k ne s'arrête jamais sur un post externe (il ne s'ouvre pas dans l'éditeur)", () => {
+    const b = boardDeLaSemaine([
+      post({ id: 1 }),
+      post({ id: 2, etat: "valide", externe: true }),
+      post({ id: 3, etat: "valide", externe: true, scheduledFor: "2026-12-16T09:00:00.000Z" }),
+      post({ id: 4, etat: "valide", externe: true, sourceId: 3, platform: "linkedin", scheduledFor: "2026-12-16T09:00:00.000Z" }),
+      post({ id: 5, etat: "valide" }),
+    ], "tout");
+    expect(ordreDuBoard(b)).toEqual([1, 5]);
+  });
+});

@@ -11,6 +11,10 @@ export interface PostBoard {
   id: number; titre: string; platform: string; postFormat: string | null; scheduledFor: string;
   projectId: number | null; etat: EtatPost; manques: string[]; sourceId: number | null; essaiId: number | null;
   tourner: TacheVideo; monter: TacheVideo; regle: string | null; enRedaction?: boolean; projet?: string | null; raison?: string | null;
+  /** Écrit hors de Naya (Metricool) : lecture seule, jamais publié ni ouvert dans l'éditeur. */
+  externe?: boolean;
+  /** Post externe dont Naya doute : les posts Naya qu'il remplace peut-être (« Remplace un de mes posts ? »). */
+  aConfirmer?: Array<{ id: number; titre: string; jour: string }>;
 }
 export type PastilleBoard = "naya_redige" | "a_relire" | "pret_a_valider" | "texte_a_relire" | "texte_valide";
 export interface CarteBoard { post: PostBoard; declinaisons: PostBoard[]; pastille: PastilleBoard | null }
@@ -59,9 +63,10 @@ export function boardDeLaSemaine(posts: PostBoard[], projet: number | "tout"): B
   return board;
 }
 
-/** Les ids dans l'ordre d'affichage (j/k) : colonnes de gauche à droite, déclinaisons après leur source. */
+/** Les ids dans l'ordre d'affichage (j/k) : colonnes de gauche à droite, déclinaisons après leur source. Sans les posts externes (ils ne s'ouvrent pas). */
 export function ordreDuBoard(b: Board): number[] {
-  return COLONNES_BOARD.flatMap((c) => b.colonnes[c].flatMap((carte) => [carte.post.id, ...carte.declinaisons.map((d) => d.id)]));
+  return COLONNES_BOARD.flatMap((c) => b.colonnes[c].flatMap((carte) => [carte.post, ...carte.declinaisons]))
+    .filter((p) => !p.externe).map((p) => p.id);
 }
 
 export function chiffresDuBoard(posts: PostBoard[], projet: number | "tout"): ChiffresBoard {

@@ -14,7 +14,8 @@ import { reglesContenuActivesPour } from "../../fil/interrupteur";
 import { proposerHorsConversation } from "../../agent/propositions";
 import { proposerRegleDuRemplacement } from "./apprendre";
 import { suiviMetricoolActifPour, utilisatricesSuiviMetricool } from "./interrupteur";
-import type { DepsSuivi } from "./planificateur";
+import { depsRemplacementDe, type DepsSuivi } from "./planificateur";
+import type { DepsAtelierExterne } from "./atelier";
 import type { LigneExterne } from "./synchro";
 import type { PostNaya } from "./rapprochement";
 
@@ -142,4 +143,25 @@ export const depsSuivi: DepsSuivi = {
     }),
     proposer: proposerHorsConversation,
   }),
+};
+
+/** L'atelier : le même câblage que le tour (posts Naya, geste du remplacement, apprentissage), plus deux lectures. */
+export const depsAtelierExterne: DepsAtelierExterne = {
+  postsNaya: depsSuivi.postsNaya,
+  remplacement: (userId) => depsRemplacementDe(depsSuivi, userId),
+  apprendre: depsSuivi.apprendre,
+
+  async ligne(userId, id) {
+    const [l] = await db.select({
+      id: content.id, projectId: content.projectId, origine: content.origine, metricoolRef: content.metricoolRef,
+      scheduledFor: content.scheduledFor, body: content.body, rapprochement: content.rapprochement,
+    }).from(content).where(and(eq(content.id, id), eq(content.userId, userId), isNotNull(content.metricoolRef), isNull(content.supprimeLe))).limit(1);
+    if (!l) return null;
+    return { id: l.id, projectId: l.projectId, origine: l.origine, metricoolRef: l.metricoolRef, scheduledFor: iso(l.scheduledFor), texte: l.body ?? "", rapprochement: l.rapprochement };
+  },
+
+  async essais(userId, premier, dernier) {
+    return db.select({ jour: reelsEssaiJour.jour, nombre: reelsEssaiJour.nombre }).from(reelsEssaiJour)
+      .where(and(eq(reelsEssaiJour.userId, userId), gte(reelsEssaiJour.jour, premier), lte(reelsEssaiJour.jour, dernier)));
+  },
 };

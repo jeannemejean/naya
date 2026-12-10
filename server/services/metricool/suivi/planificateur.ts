@@ -6,7 +6,7 @@
 // (le câblage réel est dans deps.ts) ; une erreur est journalisée et comptée, jamais levée.
 import type { ConnexionMarquesMc, ConnexionMc, MarqueMc, PostPlanifieMc, RefusMc } from "../client";
 import { planifierSynchro, statutNaya, type LigneExterne, type PlanSynchro } from "./synchro";
-import { appliquer, candidats, juger, type DepsRemplacement, type PostNaya } from "./rapprochement";
+import { appliquer, candidats, jourSemaine, juger, type DepsRemplacement, type PostNaya } from "./rapprochement";
 import { heureParis, jourParis } from "../../communaute/pur";
 import { lundiDe } from "../../campagne/budget/budget";
 import { parisDayBoundsUTC } from "../../../utils/timezone";
@@ -74,7 +74,6 @@ export function doitTourner(maintenant: Date, dernier: Date | null): boolean {
 }
 
 const plusJours = (jour: string, n: number) => new Date(Date.parse(jour + "T00:00:00Z") + n * JOUR_MS).toISOString().slice(0, 10);
-const jourSemaine = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { weekday: "long", timeZone: "Europe/Paris" });
 const lienAtelier = (iso: string, id: number) => `/atelier?semaine=${lundiDe(jourParis(new Date(iso)))}&post=${id}`;
 
 /** Fenêtre lue : J-1 0 h à J+14 23 h 59 min 59 s (Paris), jours entiers pour les Reels d'essai. */
@@ -233,6 +232,15 @@ async function suivreProjet(deps: DepsSuivi, userId: string, cx: ConnexionMarque
   return rp;
 }
 
+/** Le geste du remplacement (corbeille, marque, message), borné à l'utilisatrice : le tour et la confirmation dans l'atelier. */
+export function depsRemplacementDe(deps: Pick<DepsSuivi, "corbeille" | "poser" | "message">, userId: string): DepsRemplacement {
+  return {
+    corbeille: (id, u) => deps.corbeille(id, u),
+    poser: (idExterne, patch) => deps.poser(userId, idExterne, patch),
+    message: (u, texte, lien) => deps.message(u, texte, lien),
+  };
+}
+
 /** Un post externe à rapprocher : sa ligne, sa référence, et ce qu'on en sait (lu ou en base). */
 type AJuger = { id: number; ref: string; post: Pick<PostPlanifieMc, "reseau" | "prevuLe" | "texte" | "typeLinkedin"> };
 
@@ -240,11 +248,7 @@ async function rapprocher(
   deps: DepsSuivi, userId: string, projectId: number, aJuger: AJuger[],
   posts: PostNaya[], rp: RapportProjet, essayer: <T>(quoi: string, f: () => Promise<T>) => Promise<T | undefined>,
 ): Promise<void> {
-  const depsRemplacement: DepsRemplacement = {
-    corbeille: (id, u) => deps.corbeille(id, u),
-    poser: (idExterne, patch) => deps.poser(userId, idExterne, patch),
-    message: (u, texte, lien) => deps.message(u, texte, lien),
-  };
+  const depsRemplacement = depsRemplacementDe(deps, userId);
   for (const { id, ref, post } of aJuger) {
     // Verrou en base, valable entre processus (serveur et tour manuel) : un seul tour juge une ligne.
     if (!(await essayer(`réservation ${id}`, () => deps.reclamer(id, userId)))) continue;

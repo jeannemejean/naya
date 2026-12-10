@@ -120,7 +120,7 @@ export function titreDuPost(texte: string): string {
 }
 
 /** Jour de la semaine (Paris), en toutes lettres : « mardi ». */
-const jourSemaine = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { weekday: "long", timeZone: "Europe/Paris" });
+export const jourSemaine = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { weekday: "long", timeZone: "Europe/Paris" });
 
 /**
  * Le geste : la ligne externe passe d'abord à confirmer, puis le post Naya part à la corbeille
