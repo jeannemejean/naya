@@ -10,30 +10,32 @@ import { annulerProposition, CLE_REGLES, texteProposition, validerProposition } 
 export default function CarteRetenir({ proposition, onFini }: { proposition: Pick<PropositionVue, "id" | "changements">; onFini: () => void }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const [occupe, setOccupe] = useState(false);
+  // La carte part dès le clic (la validation prend quelques secondes côté serveur) ; elle revient
+  // avec un message si la réponse échoue.
+  const [partie, setPartie] = useState(false);
   const [erreur, setErreur] = useState(false);
   const { texte, remplace } = texteProposition(proposition);
   const repondre = async (oui: boolean) => {
-    setOccupe(true);
+    setPartie(true);
     setErreur(false);
     try {
       await (oui ? validerProposition(proposition.id) : annulerProposition(proposition.id));
       qc.invalidateQueries({ queryKey: [CLE_REGLES] });
       onFini();
     } catch {
+      setPartie(false);
       setErreur(true);
-    } finally {
-      setOccupe(false);
     }
   };
+  if (partie) return null;
   return (
     <div role="group" aria-label={t("regles.carte.question")} className="rounded-lg border border-naya-olive-18 bg-naya-olive-06 p-3 text-[14px] text-foreground space-y-2">
       <p className="font-medium">{t("regles.carte.question")}</p>
       <p className="leading-[1.5]">« {texte} »</p>
       {remplace && <p className="text-[13px] text-muted-foreground">{t("regles.carte.remplace", { texte: remplace })}</p>}
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" disabled={occupe} onClick={() => repondre(true)}>{t("regles.carte.oui")}</Button>
-        <Button size="sm" variant="outline" disabled={occupe} onClick={() => repondre(false)}>{t("regles.carte.justeCePost")}</Button>
+        <Button size="sm" onClick={() => repondre(true)}>{t("regles.carte.oui")}</Button>
+        <Button size="sm" variant="outline" onClick={() => repondre(false)}>{t("regles.carte.justeCePost")}</Button>
       </div>
       {erreur && <p className="text-[13px] text-destructive">{t("regles.erreur")}</p>}
     </div>

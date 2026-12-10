@@ -8,6 +8,7 @@ import { PropositionsFil } from "../PropositionEtapes";
 import { BlocMatinFil, ReconciliationFil } from "../BlocMatinFil";
 import { QuestionProfilJournee } from "@/components/ProfilJournee";
 import CeQueNayaARetenu from "@/components/regles/CeQueNayaARetenu";
+import CarteRetenir from "@/components/regles/CarteRetenir";
 
 const REGLES = ["retenir_regle", "reprendre_regles"];
 
@@ -22,8 +23,15 @@ export function PanneauLigne({ ligne, onFermer }: { ligne: LigneNaya | null; onF
         <SheetHeader><SheetTitle className="font-intertitre text-[22px]">{ligne?.titre ?? t("accueilV2.naya")}</SheetTitle></SheetHeader>
         <div className="mt-4 space-y-4">
           {a?.kind === "proposition" && a.outil === "alleger_journee" && <BlocMatinFil seulement={["allegement"]} />}
-          {/* Une règle proposée s'ouvre sur SA marque : l'encadré ne montre que les propositions de la marque choisie. */}
-          {a?.kind === "proposition" && REGLES.includes(a.outil) && <CeQueNayaARetenu projetParDefaut={a.outil === "retenir_regle" ? a.projetId ?? "tous" : null} />}
+          {/* Une règle proposée : SA carte d'abord (l'encadré ne montre que les règles de contenu de la
+              marque choisie ; une règle de réponse aux commentaires n'y apparaît jamais), puis l'encadré
+              de sa marque, sans la répéter. */}
+          {a?.kind === "proposition" && a.outil === "retenir_regle" && (
+            <CarteRetenir proposition={{ id: a.id, changements: a.changements ?? [] }} onFini={fermer} />
+          )}
+          {a?.kind === "proposition" && REGLES.includes(a.outil) && a.portee !== "communaute" && (
+            <CeQueNayaARetenu projetParDefaut={a.outil === "retenir_regle" ? a.projetId ?? "tous" : null} masquer={a.id} />
+          )}
           {a?.kind === "proposition" && a.outil !== "alleger_journee" && !REGLES.includes(a.outil) && <PropositionsFil seulementId={a.id} />}
           {a?.kind === "profil" && <QuestionProfilJournee />}
           {a?.kind === "cloture" && <BlocMatinFil seulement={["cloture"]} />}

@@ -35,11 +35,12 @@ describe("lignesNaya", () => {
     expect(l.find((x) => x.cle === "allegement-9")?.action).toEqual({ kind: "proposition", id: 9, outil: "alleger_journee" });
     expect(l.find((x) => x.cle === "profil")?.action).toEqual({ kind: "profil" });
   });
-  it("une règle proposée emporte sa marque (l'encadré s'ouvre dessus) ; null = toutes les marques", () => {
-    const l = lignesNaya({ ...vide, propositions: [prop(20, "retenir_regle", { projetId: 16 }), prop(21, "retenir_regle"), prop(7, "reprendre_regles")] });
+  it("une règle proposée emporte sa marque, sa portée et son texte (la carte s'affiche telle quelle, même règle de réponse)", () => {
+    const ch = [{ libelle: "Règle", avant: null, apres: "Pas d'échange de contenu en commentaire" }];
+    const l = lignesNaya({ ...vide, propositions: [prop(20, "retenir_regle", { projetId: 16 }), prop(21, "retenir_regle", { portee: "communaute", projetId: 16, changements: ch }), prop(7, "reprendre_regles")] });
     expect(l.map((x) => x.action)).toEqual([
-      { kind: "proposition", id: 20, outil: "retenir_regle", projetId: 16 },
-      { kind: "proposition", id: 21, outil: "retenir_regle", projetId: null },
+      { kind: "proposition", id: 20, outil: "retenir_regle", projetId: 16, portee: "contenu", changements: [] },
+      { kind: "proposition", id: 21, outil: "retenir_regle", projetId: 16, portee: "communaute", changements: ch },
       { kind: "proposition", id: 7, outil: "reprendre_regles" },
     ]);
   });

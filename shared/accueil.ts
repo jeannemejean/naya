@@ -1,3 +1,4 @@
+import type { Changement } from "./agent";
 // Accueil « ta journée seule » (spec 2026-12-06-accueil-nouveau-look) : types partagés.
 export const CLES_CARTES = [
   "abonnes_gagnes", "reseau_interactions", "reseau_portee", "reseau_publies", "reseau_meilleur_post",
@@ -23,7 +24,11 @@ export function choixAccueilValide(v: unknown): v is ChoixAccueil {
 }
 
 export type ActionLigne =
-  | { kind: "proposition"; id: number; outil: string; /** Règle proposée : sa marque (null = toutes). */ projetId?: number | null }
+  | {
+      kind: "proposition"; id: number; outil: string;
+      /** Règle proposée (retenir_regle) : sa marque (null = toutes), sa portée et son texte, pour l'afficher telle quelle. */
+      projetId?: number | null; portee?: "contenu" | "communaute"; changements?: Changement[];
+    }
   | { kind: "profil" } | { kind: "cloture" } | { kind: "reconciliation" }
   /** Atelier v2 : une question qui se règle ailleurs (bilan d'un essai). */
   | { kind: "lien"; href: string };
