@@ -366,6 +366,63 @@ describe("tour du suivi Metricool", () => {
     expect(r.utilisatrices[0].projets[0].rapprochements.a_confirmer).toBe(1);
   });
 
+  it("plus de 3 lignes externes disparues d'un coup (liste tronquée ?) : ni corbeille ni restauration ce tour, le reste s'applique", async () => {
+    const disparues = [1, 2, 3, 4].map((i) => ligne({ id: 50 + i, metricoolRef: `${i}:instagram`, remplaceContentId: i === 1 ? 7 : null, rapprochement: i === 1 ? "fait" : "aucun" }));
+    const revenue = ligne({ id: 60, metricoolRef: "9:instagram", remplaceContentId: 8, rapprochement: "fait", supprimeLe: "2026-12-09T10:00:00.000Z" });
+    const d = deps({
+      lire: vi.fn(async () => ({ ok: true as const, posts: [mc({ id: "9" }), mc({ id: "10", reseau: "tiktok" }), mc({ id: "11", essaiNews: true })] })),
+      lignesExternes: vi.fn(async () => [...disparues, revenue]),
+      etatNaya: vi.fn(async () => new Map([
+        [7, { supprimeLe: "2026-12-09T10:00:00.000Z", scheduledFor: "2026-12-11T10:00:00.000Z" }],
+        [8, { supprimeLe: null, scheduledFor: "2026-12-11T10:00:00.000Z" }],
+      ])),
+    });
+    const r = await executerTour(d, T);
+    expect(d.corbeille).not.toHaveBeenCalled();
+    expect(d.restaurer).not.toHaveBeenCalled();
+    expect(d.inserer).toHaveBeenCalledTimes(1);
+    expect(d.ecrireEssais).toHaveBeenCalledWith("u1", 15, "2026-12-09", "2026-12-24", [{ jour: "2026-12-11", nombre: 1 }]);
+    expect(r.utilisatrices[0].projets[0]).toMatchObject({ corbeilleSuspendue: 4, corbeille: 0, restaures: 0, revenus: 0, recorbeille: 0, inseres: 1 });
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("corbeille suspendue"));
+    // Les lignes « disparues » douteuses ne sont pas jugées pour autant.
+    expect(d.reclamer).toHaveBeenCalledTimes(1);
+    expect(d.reclamer).toHaveBeenCalledWith(100, "u1");
+  });
+
+  it("3 lignes disparues : corbeille appliquée normalement (corbeilleSuspendue 0)", async () => {
+    const d = deps({ lignesExternes: vi.fn(async () => [1, 2, 3].map((i) => ligne({ id: 50 + i, metricoolRef: `${i}:instagram`, rapprochement: "aucun" }))) });
+    const r = await executerTour(d, T);
+    expect(d.corbeille).toHaveBeenCalledTimes(3);
+    expect(r.utilisatrices[0].projets[0]).toMatchObject({ corbeilleSuspendue: 0, corbeille: 3 });
+  });
+
+  it("plusieurs doutes dans le tour : un seul message groupé pour le projet, lien vers la semaine", async () => {
+    const d = deps({
+      lire: vi.fn(async () => ({ ok: true as const, posts: [
+        mc({ id: "1" }), mc({ id: "2", prevuLe: "2026-12-11T12:00:00.000Z" }), mc({ id: "3", prevuLe: "2026-12-16T09:00:00.000Z" }),
+      ] })),
+      postsNaya: vi.fn(async () => [postNaya({ id: 7 }), postNaya({ id: 8, scheduledFor: "2026-12-16T10:00:00.000Z" })]),
+      ia: vi.fn(async () => { throw new Error("IA indisponible"); }),
+    });
+    const r = await executerTour(d, T);
+    expect(r.utilisatrices[0].projets[0].rapprochements.a_confirmer).toBe(3);
+    expect(d.message).toHaveBeenCalledTimes(1);
+    expect(d.message).toHaveBeenCalledWith("u1", "3 posts : remplacent-ils un des miens ? Dis-le-moi sur leurs cartes.", "/atelier?semaine=2026-12-07");
+  });
+
+  it("post fraîchement inséré daté du passé (J-1) : jamais rapproché ; à venir : rapproché", async () => {
+    const d = deps({
+      lire: vi.fn(async () => ({ ok: true as const, posts: [
+        mc({ id: "1", prevuLe: "2026-12-09T09:00:00.000Z", statut: "PUBLISHED" }), mc({ id: "2", prevuLe: "2026-12-10T07:00:00.000Z" }), mc({ id: "3" }),
+      ] })),
+      postsNaya: vi.fn(async () => [postNaya({ id: 7, scheduledFor: "2026-12-10T09:00:00.000Z" }), postNaya({ id: 8 })]),
+    });
+    const r = await executerTour(d, T);
+    expect(d.inserer).toHaveBeenCalledTimes(3);
+    expect(d.reclamer.mock.calls).toEqual([[102, "u1"]]);
+    expect(r.utilisatrices[0].projets[0].rapprochements).toEqual({ fait: 0, a_confirmer: 0, aucun: 1 });
+  });
+
   it("post futur disparu : ligne à la corbeille, post Naya restauré, Jeanne prévenue", async () => {
     const d = deps({
       lignesExternes: vi.fn(async () => [ligne({ id: 50, metricoolRef: "1:instagram", remplaceContentId: 7, rapprochement: "fait" })]),

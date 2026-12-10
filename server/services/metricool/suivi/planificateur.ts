@@ -16,6 +16,8 @@ const MIN = 60_000;
 const JOUR_MS = 86_400_000;
 const ECART_RAPPROCHEMENT_MS = 48 * 3600 * 1000;
 const HEURES_DU_TOUR = new Set([8, 13, 19]);
+/** Au-delà, des « disparitions » en un seul tour font douter de la lecture (liste tronquée ?). */
+const CORBEILLE_MAX_PAR_TOUR = 3;
 
 /** Ligne `content` d'un post externe, telle qu'insérée. */
 export interface NouvelleLigneExterne {
@@ -55,6 +57,8 @@ export interface DepsSuivi {
 export interface RapportProjet {
   projectId: number; marques: string[]; lu: boolean; refus: string | null;
   inseres: number; dejaLa: number; misAJour: number; corbeille: number; restaures: number; revenus: number; recorbeille: number;
+  /** Lignes que le plan aurait mises à la corbeille, quand il y en avait trop pour un tour (0 sinon) : rien n'est parti ni revenu. */
+  corbeilleSuspendue: number;
   essais: PlanSynchro["essais"];
   rapprochements: { fait: number; a_confirmer: number; aucun: number };
   erreurs: number;
@@ -117,7 +121,7 @@ function marquesParProjet(marques: MarqueMc[]): Map<number, MarqueMc[]> {
 async function suivreProjet(deps: DepsSuivi, userId: string, cx: ConnexionMarquesMc, projectId: number, marques: MarqueMc[], maintenant: Date): Promise<RapportProjet> {
   const rp: RapportProjet = {
     projectId, marques: marques.map((m) => m.nom), lu: false, refus: null,
-    inseres: 0, dejaLa: 0, misAJour: 0, corbeille: 0, restaures: 0, revenus: 0, recorbeille: 0,
+    inseres: 0, dejaLa: 0, misAJour: 0, corbeille: 0, restaures: 0, revenus: 0, recorbeille: 0, corbeilleSuspendue: 0,
     essais: [], rapprochements: { fait: 0, a_confirmer: 0, aucun: 0 }, erreurs: 0,
   };
   const essayer = async <T>(quoi: string, f: () => Promise<T>): Promise<T | undefined> => {
@@ -156,6 +160,14 @@ async function suivreProjet(deps: DepsSuivi, userId: string, cx: ConnexionMarque
   if (!naya) return rp;
   rp.lu = true;
   const plan = planifierSynchro(existantes, lus, maintenant, fin, naya);
+  // Garde-fou : trop de lignes « disparues » d'un coup (pagination ou plafond Metricool ?) → ni
+  // corbeille ni restauration pour ce projet ce tour-ci ; insertions, mises à jour et essais restent.
+  const disparues = new Set(plan.corbeille);
+  const corbeilleSuspendue = plan.corbeille.length > CORBEILLE_MAX_PAR_TOUR;
+  if (corbeilleSuspendue) {
+    rp.corbeilleSuspendue = plan.corbeille.length;
+    console.warn(`[metricool/suivi] projet ${projectId} : ${plan.corbeille.length} posts disparus de Metricool d'un coup, corbeille suspendue ce tour (lecture tronquée ?)`);
+  }
 
   // 3. Insertions, dans l'ordre du plan (une source avant ses déclinaisons).
   const idParRef = new Map(existantes.map((l) => [l.metricoolRef, l.id]));
@@ -182,10 +194,10 @@ async function suivreProjet(deps: DepsSuivi, userId: string, cx: ConnexionMarque
 
   // 4. Disparus : la ligne externe d'abord ; le post Naya ne revient que si elle est bien partie.
   const parties = new Set<number>();
-  for (const id of plan.corbeille) {
+  for (const id of corbeilleSuspendue ? [] : plan.corbeille) {
     if (await essayer(`corbeille ${id}`, () => deps.corbeille(id, userId))) { parties.add(id); rp.corbeille++; }
   }
-  for (const nayaId of plan.restaurer) {
+  for (const nayaId of corbeilleSuspendue ? [] : plan.restaurer) {
     const l = existantes.find((x) => x.remplaceContentId === nayaId && parties.has(x.id));
     if (!l || !(await essayer(`restauration ${nayaId}`, () => deps.restaurer(nayaId, userId)))) continue;
     rp.restaures++;
@@ -195,7 +207,7 @@ async function suivreProjet(deps: DepsSuivi, userId: string, cx: ConnexionMarque
 
   // 5. Revenus : la ligne externe d'abord ; le post Naya ne repart que si elle est bien revenue.
   const revenues = new Set<number>();
-  for (const id of plan.revenir) {
+  for (const id of corbeilleSuspendue ? [] : plan.revenir) {
     if (await essayer(`retour ${id}`, () => deps.restaurer(id, userId))) { revenues.add(id); rp.revenus++; }
   }
   for (const nayaId of plan.recorbeille) {
@@ -211,17 +223,20 @@ async function suivreProjet(deps: DepsSuivi, userId: string, cx: ConnexionMarque
   await essayer("Reels d'essai", () => deps.ecrireEssais(userId, projectId, jourParis(debut), jourParis(fin), plan.essais));
 
   // 7. Rapprochement : les posts insérés à l'instant, plus les lignes encore jamais rapprochées
-  // (vivantes, à venir) — un tour où les posts Naya n'ont pas pu être lus se rattrape ainsi.
-  // Jamais un Reel d'essai (jamais inséré). Un post externe n'est jugé qu'une fois : le verdict
-  // est réservé (« en_jugement ») avant le juge, puis le verdict pose son état final.
+  // (vivantes) — un tour où les posts Naya n'ont pas pu être lus se rattrape ainsi. Seulement les
+  // posts à venir (un post d'hier, même tout juste inséré, ne remplace rien). Jamais un Reel
+  // d'essai (jamais inséré), ni une ligne disparue de la lecture (corbeille faite ou suspendue).
+  // Un post externe n'est jugé qu'une fois : le verdict est réservé (« en_jugement ») avant le
+  // juge, puis le verdict pose son état final.
+  const aVenir = (iso: string) => new Date(iso).getTime() >= maintenant.getTime();
   const luParRef = new Map(lus.map((p) => [`${p.id}:${p.reseau}`, p]));
-  const aJuger: AJuger[] = inseres.map(({ id, ref, post }) => ({ id, ref, post }));
+  const aJuger: AJuger[] = inseres.filter(({ post }) => aVenir(post.prevuLe)).map(({ id, ref, post }) => ({ id, ref, post }));
   for (const l of existantes) {
-    if (l.rapprochement != null || l.supprimeLe != null || parties.has(l.id)) continue;
+    if (l.rapprochement != null || l.supprimeLe != null || disparues.has(l.id)) continue;
     const lu = luParRef.get(l.metricoolRef);
     if (lu?.essaiNews) continue;
     const post = lu ?? { reseau: l.metricoolRef.slice(l.metricoolRef.lastIndexOf(":") + 1), prevuLe: l.scheduledFor, texte: l.texte, typeLinkedin: null };
-    if (new Date(post.prevuLe).getTime() <= maintenant.getTime()) continue;
+    if (!aVenir(post.prevuLe)) continue;
     aJuger.push({ id: l.id, ref: l.metricoolRef, post });
   }
   if (aJuger.length > 0) {
@@ -249,6 +264,8 @@ async function rapprocher(
   posts: PostNaya[], rp: RapportProjet, essayer: <T>(quoi: string, f: () => Promise<T>) => Promise<T | undefined>,
 ): Promise<void> {
   const depsRemplacement = depsRemplacementDe(deps, userId);
+  // Doutes du tour : un seul message pour le projet (l'IA indisponible n'inonde pas Jeanne).
+  const doutes: Array<{ id: number; prevuLe: string }> = [];
   for (const { id, ref, post } of aJuger) {
     // Verrou en base, valable entre processus (serveur et tour manuel) : un seul tour juge une ligne.
     if (!(await essayer(`réservation ${id}`, () => deps.reclamer(id, userId)))) continue;
@@ -259,8 +276,7 @@ async function rapprocher(
     } else if ("aConfirmer" in verdict) {
       if (!(await essayer(`rapprochement ${id}`, () => deps.poser(userId, id, { rapprochement: "a_confirmer" }).then(() => true)))) continue;
       rp.rapprochements.a_confirmer++;
-      await essayer("message", () => deps.message(userId,
-        `Ton post de ${jourSemaine(post.prevuLe)} remplace-t-il un des miens ? Dis-le-moi sur sa carte.`, lienAtelier(post.prevuLe, id)));
+      doutes.push({ id, prevuLe: post.prevuLe });
     } else {
       const remplace = cands.find((c) => c.id === verdict.remplace)!;
       // Déjà réservée (« en_jugement ») : pas de marque préalable ; corbeille refusée → à confirmer.
@@ -270,6 +286,16 @@ async function rapprocher(
       remplace.supprimeLe = new Date().toISOString(); // plus candidat pour la suite du tour
       await essayer("apprentissage", () => deps.apprendre(userId, projectId, { texte: remplace.texte }, { texte: post.texte, ref }));
     }
+  }
+  if (doutes.length === 1) {
+    const [d] = doutes;
+    await essayer("message", () => deps.message(userId,
+      `Ton post de ${jourSemaine(d.prevuLe)} remplace-t-il un des miens ? Dis-le-moi sur sa carte.`, lienAtelier(d.prevuLe, d.id)));
+  } else if (doutes.length > 1) {
+    // Lien vers la semaine du premier doute.
+    const premier = doutes.reduce((a, b) => (new Date(b.prevuLe).getTime() < new Date(a.prevuLe).getTime() ? b : a));
+    await essayer("message", () => deps.message(userId,
+      `${doutes.length} posts : remplacent-ils un des miens ? Dis-le-moi sur leurs cartes.`, `/atelier?semaine=${lundiDe(jourParis(new Date(premier.prevuLe)))}`));
   }
 }
 
@@ -315,7 +341,7 @@ export async function tourSuiviMetricool(deps: DepsSuivi, maintenant: Date = new
   if (r.verrouille) return console.log("[metricool/suivi] un tour est déjà en cours : passage sauté");
   for (const u of r.utilisatrices) for (const p of u.projets) {
     if (p.refus) console.warn(`[metricool/suivi] projet ${p.projectId} non lu (${p.refus}) : rien n'a changé`);
-    else console.log(`[metricool/suivi] projet ${p.projectId} : ${p.inseres} nouveau(x), ${p.misAJour} mis à jour, ${p.corbeille} à la corbeille, ${p.restaures} restauré(s), ${p.revenus} revenu(s) ; rapprochements ${JSON.stringify(p.rapprochements)}${p.erreurs ? `, ${p.erreurs} erreur(s)` : ""}`);
+    else console.log(`[metricool/suivi] projet ${p.projectId} : ${p.inseres} nouveau(x), ${p.misAJour} mis à jour, ${p.corbeille} à la corbeille${p.corbeilleSuspendue ? ` (corbeille suspendue : ${p.corbeilleSuspendue})` : ""}, ${p.restaures} restauré(s), ${p.revenus} revenu(s) ; rapprochements ${JSON.stringify(p.rapprochements)}${p.erreurs ? `, ${p.erreurs} erreur(s)` : ""}`);
   }
 }
 
