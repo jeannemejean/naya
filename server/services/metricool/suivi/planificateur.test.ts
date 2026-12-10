@@ -301,7 +301,20 @@ describe("tour du suivi Metricool", () => {
     await executerTour(d, T);
     expect(ordre).toEqual(["reclamer", "ia"]);
     expect(d.corbeille).toHaveBeenCalledWith(7, "u1");
-    expect(d.poser).toHaveBeenCalledWith("u1", 100, { remplaceContentId: 7, rapprochement: "fait" });
+    // Réservée « en_jugement » par reclamer : appliquer (dejaReclame) ne pose pas de marque préalable.
+    expect(d.poser.mock.calls).toEqual([["u1", 100, { remplaceContentId: 7, rapprochement: "fait" }]]);
+  });
+
+  it("remplacement clair mais corbeille refusée : la ligne réservée repasse à confirmer", async () => {
+    const d = deps({
+      lire: vi.fn(async () => ({ ok: true as const, posts: [mc({ id: "1" })] })),
+      postsNaya: vi.fn(async () => [postNaya({ id: 7 })]),
+      ia: vi.fn(async () => '{"remplace": 7, "confiance": 0.95}'),
+      corbeille: vi.fn(async () => false),
+    });
+    const r = await executerTour(d, T);
+    expect(d.poser.mock.calls).toEqual([["u1", 100, { rapprochement: "a_confirmer" }]]);
+    expect(r.utilisatrices[0].projets[0].rapprochements.a_confirmer).toBe(1);
   });
 
   it("remplacement clair : post Naya à la corbeille, ligne notée, Jeanne prévenue, règle proposée", async () => {

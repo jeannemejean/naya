@@ -10,9 +10,16 @@ export interface PostNaya { id: number; projectId: number | null; platform: stri
 
 export type Verdict = { remplace: number } | { aConfirmer: number[] } | { aucun: true };
 
+/**
+ * État du rapprochement d'une ligne externe. Finals : `fait`, `aucun` ; `a_confirmer` : seul état
+ * proposé au choix de Jeanne. Transitoires (réservations atomiques, jamais proposées ni rejugées) :
+ * `en_jugement` (le tour juge la ligne), `en_choix` (le choix de Jeanne s'applique).
+ */
+export type EtatRapprochement = "fait" | "a_confirmer" | "aucun" | "en_jugement" | "en_choix";
+
 export interface DepsRemplacement {
   corbeille(id: number, userId: string): Promise<boolean>;
-  poser(idExterne: number, patch: { remplaceContentId?: number | null; rapprochement: string }): Promise<void>;
+  poser(idExterne: number, patch: { remplaceContentId?: number | null; rapprochement: EtatRapprochement }): Promise<void>;
   message(userId: string, texte: string, lien: string): Promise<void>;
 }
 
@@ -123,18 +130,28 @@ export function titreDuPost(texte: string): string {
 export const jourSemaine = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { weekday: "long", timeZone: "Europe/Paris" });
 
 /**
- * Le geste : la ligne externe passe d'abord à confirmer, puis le post Naya part à la corbeille
- * (archive aussi ses tâches non faites, côté deps), la ligne note le remplacement, Jeanne est
- * prévenue. Corbeille refusée → la ligne reste à confirmer, sans message. Rend vrai si le post
- * Naya a été remplacé.
+ * Le geste : la ligne externe est réservée, puis le post Naya part à la corbeille (archive aussi
+ * ses tâches non faites, côté deps), la ligne note le remplacement, Jeanne est prévenue. Rend vrai
+ * si le post Naya a été remplacé.
+ * - Sans `dejaReclame` : la ligne passe d'abord à confirmer (marque impossible → rien) ; corbeille
+ *   refusée → elle y reste, sans message.
+ * - Avec `dejaReclame` (le tour après `reclamer`, l'atelier après sa réservation atomique) : pas de
+ *   marque préalable ; corbeille refusée → la ligne repasse à confirmer (Jeanne choisira) ;
+ *   corbeille faite mais « fait » non noté → la ligne reste dans son état transitoire (jamais
+ *   proposée, jamais rejugée : jamais un second post Naya à la corbeille).
  */
-export async function appliquer(userId: string, externe: { id: number; jourLibelle: string }, naya: PostNaya, deps: DepsRemplacement): Promise<boolean> {
+export async function appliquer(
+  userId: string, externe: { id: number; jourLibelle: string }, naya: PostNaya, deps: DepsRemplacement,
+  opts: { dejaReclame?: boolean } = {},
+): Promise<boolean> {
   // La ligne externe est marquée AVANT la corbeille : quoi qu'il arrive ensuite, elle n'est plus
   // jamais rejugée seule (un post externe ne remplace qu'une fois). Marque impossible → rien.
-  try {
-    await deps.poser(externe.id, { rapprochement: "a_confirmer" });
-  } catch {
-    return false;
+  if (!opts.dejaReclame) {
+    try {
+      await deps.poser(externe.id, { rapprochement: "a_confirmer" });
+    } catch {
+      return false;
+    }
   }
   let ok = false;
   try {
@@ -142,12 +159,23 @@ export async function appliquer(userId: string, externe: { id: number; jourLibel
   } catch {
     ok = false;
   }
-  if (!ok) return false; // la ligne reste à confirmer, sans message
+  if (!ok) {
+    // Rien n'est parti à la corbeille : la ligne redevient un choix pour Jeanne, sans message.
+    if (opts.dejaReclame) {
+      try {
+        await deps.poser(externe.id, { rapprochement: "a_confirmer" });
+      } catch (e) {
+        console.warn("[metricool/rapprochement] corbeille refusée, ligne non remise à confirmer :", (e as Error)?.message);
+      }
+    }
+    return false;
+  }
   try {
     await deps.poser(externe.id, { remplaceContentId: naya.id, rapprochement: "fait" });
   } catch (e) {
-    // Le post Naya est à la corbeille mais la ligne reste à confirmer : sûr, jamais rejugée.
-    console.warn("[metricool/rapprochement] remplacement fait mais non noté :", (e as Error)?.message);
+    // Le post Naya est à la corbeille mais la ligne garde sa réservation (ou « à confirmer » sans
+    // dejaReclame) : sûr, jamais rejugée seule.
+    console.warn("[metricool/rapprochement] remplacement fait mais non noté (ligne " + externe.id + ") :", (e as Error)?.message);
     return true;
   }
   const texte = `J'ai remplacé “${titreDuPost(naya.texte)}” (${jourSemaine(naya.scheduledFor)}) par ton post de ${externe.jourLibelle}.`;

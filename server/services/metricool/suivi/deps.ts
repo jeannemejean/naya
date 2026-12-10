@@ -115,7 +115,7 @@ export const depsSuivi: DepsSuivi = {
 
   async reclamer(idExterne, userId) {
     // Atomique : seule la ligne encore jamais rapprochée passe ; un autre tour (autre processus) obtient faux.
-    const [l] = await db.update(content).set({ rapprochement: "a_confirmer", updatedAt: new Date() })
+    const [l] = await db.update(content).set({ rapprochement: "en_jugement", updatedAt: new Date() })
       .where(and(eq(content.id, idExterne), eq(content.userId, userId), isNotNull(content.metricoolRef), isNull(content.rapprochement)))
       .returning({ id: content.id });
     return l != null;
@@ -158,6 +158,27 @@ export const depsAtelierExterne: DepsAtelierExterne = {
     }).from(content).where(and(eq(content.id, id), eq(content.userId, userId), isNotNull(content.metricoolRef), isNull(content.supprimeLe))).limit(1);
     if (!l) return null;
     return { id: l.id, projectId: l.projectId, origine: l.origine, metricoolRef: l.metricoolRef, scheduledFor: iso(l.scheduledFor), texte: l.body ?? "", rapprochement: l.rapprochement };
+  },
+
+  async reclamerChoix(userId, id) {
+    // Atomique : seule une ligne « à confirmer » passe « en_choix » ; un second choix (ou un tour) obtient null.
+    const [l] = await db.update(content).set({ rapprochement: "en_choix", updatedAt: new Date() })
+      .where(and(eq(content.id, id), eq(content.userId, userId), isNotNull(content.metricoolRef), eq(content.origine, "metricool"),
+        isNull(content.supprimeLe), eq(content.rapprochement, "a_confirmer")))
+      .returning({
+        id: content.id, projectId: content.projectId, origine: content.origine, metricoolRef: content.metricoolRef,
+        scheduledFor: content.scheduledFor, body: content.body, rapprochement: content.rapprochement,
+      });
+    if (!l) return null;
+    return { id: l.id, projectId: l.projectId, origine: l.origine, metricoolRef: l.metricoolRef, scheduledFor: iso(l.scheduledFor), texte: l.body ?? "", rapprochement: l.rapprochement };
+  },
+
+  async aucun(userId, id) {
+    // Atomique : « à confirmer » → « aucun », sinon rien (déjà traité).
+    const [l] = await db.update(content).set({ rapprochement: "aucun", updatedAt: new Date() })
+      .where(and(eq(content.id, id), eq(content.userId, userId), isNotNull(content.metricoolRef), eq(content.rapprochement, "a_confirmer")))
+      .returning({ id: content.id });
+    return l != null;
   },
 
   async essais(userId, premier, dernier) {

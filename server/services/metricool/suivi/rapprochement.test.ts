@@ -179,4 +179,36 @@ describe("appliquer", () => {
     expect(d.message).not.toHaveBeenCalled();
     warn.mockRestore();
   });
+
+  describe("ligne déjà réservée (dejaReclame)", () => {
+    const opts = { dejaReclame: true };
+    it("pas de marque préalable : corbeille puis « fait », message", async () => {
+      const d = deps(true);
+      expect(await appliquer("u1", { id: 500, jourLibelle: "mercredi" }, post, d, opts)).toBe(true);
+      expect(d.poser.mock.calls).toEqual([[500, { remplaceContentId: 12, rapprochement: "fait" }]]);
+      expect(d.message).toHaveBeenCalledTimes(1);
+    });
+    it("corbeille refusée ou en panne → la ligne repasse à confirmer, sans message", async () => {
+      const d = deps(false);
+      expect(await appliquer("u1", { id: 500, jourLibelle: "mercredi" }, post, d, opts)).toBe(false);
+      expect(d.poser.mock.calls).toEqual([[500, { rapprochement: "a_confirmer" }]]);
+      const d2 = deps(true);
+      d2.corbeille.mockRejectedValue(new Error("db"));
+      expect(await appliquer("u1", { id: 500, jourLibelle: "mercredi" }, post, d2, opts)).toBe(false);
+      expect(d2.poser.mock.calls).toEqual([[500, { rapprochement: "a_confirmer" }]]);
+      expect(d.message).not.toHaveBeenCalled();
+      expect(d2.message).not.toHaveBeenCalled();
+    });
+    it("corbeille faite mais « fait » non noté → la ligne garde sa réservation (jamais remise à confirmer), journalisé", async () => {
+      const d = deps(true);
+      d.poser.mockRejectedValueOnce(new Error("db"));
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      expect(await appliquer("u1", { id: 500, jourLibelle: "mercredi" }, post, d, opts)).toBe(true);
+      expect(d.poser.mock.calls).toEqual([[500, { remplaceContentId: 12, rapprochement: "fait" }]]);
+      expect(d.corbeille).toHaveBeenCalledTimes(1);
+      expect(d.message).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalled();
+      warn.mockRestore();
+    });
+  });
 });

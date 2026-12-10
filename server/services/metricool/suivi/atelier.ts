@@ -18,6 +18,10 @@ export interface DepsAtelierExterne {
   postsNaya(userId: string, projectId: number, debut: Date, fin: Date): Promise<PostNaya[]>;
   /** La ligne Metricool de l'utilisatrice, ou null (autre compte, post de Naya, inconnue). */
   ligne(userId: string, id: number): Promise<LigneExterneAtelier | null>;
+  /** Réservation atomique « a_confirmer » → « en_choix » : la ligne réservée, ou null (déjà traitée). */
+  reclamerChoix(userId: string, id: number): Promise<LigneExterneAtelier | null>;
+  /** « a_confirmer » → « aucun », atomique : faux si la ligne n'était plus à confirmer. */
+  aucun(userId: string, id: number): Promise<boolean>;
   remplacement(userId: string): DepsRemplacement;
   apprendre(userId: string, projetId: number, naya: { texte: string }, jeanne: { texte: string; ref: string }): Promise<unknown>;
   essais(userId: string, premier: string, dernier: string): Promise<Array<{ jour: string; nombre: number }>>;
@@ -69,29 +73,40 @@ export async function essaisDeLaSemaine(deps: DepsAtelierExterne, userId: string
 export type ResultatChoix = { statut: "introuvable" } | { statut: "deja" } | { statut: "invalide" } | { statut: "refuse" } | { statut: "aucun" } | { statut: "fait" };
 
 /**
- * Le choix de Jeanne sur une carte « Remplace un de mes posts ? ». `null` : aucun (la ligne passe
- * à « aucun »). Un id : le même geste que le remplacement clair du tour (corbeille du post Naya,
- * marque, message), puis une règle proposée, au mieux (jamais d'échec après la corbeille).
+ * Le choix de Jeanne sur une carte « Remplace un de mes posts ? ». `null` : aucun (« a_confirmer »
+ * → « aucun », atomique). Un id : la ligne est d'abord réservée atomiquement (« en_choix ») —
+ * deux choix simultanés ou un tour en cours ne mettent jamais deux posts Naya à la corbeille —,
+ * puis les candidats sont recalculés ; hors candidats, la ligne redevient « à confirmer ». Puis le
+ * même geste que le remplacement clair du tour, et une règle proposée, au mieux.
  */
 export async function choisirRemplacement(deps: DepsAtelierExterne, userId: string, id: number, contentId: number | null): Promise<ResultatChoix> {
   const ligne = await deps.ligne(userId, id);
   if (!ligne || !estExterne(ligne)) return { statut: "introuvable" };
-  const externe = aConfirmer(ligne);
-  if (!externe) return { statut: "deja" };
+  if (contentId === null) return (await deps.aucun(userId, id)) ? { statut: "aucun" } : { statut: "deja" };
+
+  const reservee = await deps.reclamerChoix(userId, id);
+  if (!reservee) return { statut: "deja" };
   const remplacement = deps.remplacement(userId);
-  if (contentId === null) {
-    await remplacement.poser(id, { rapprochement: "aucun" });
-    return { statut: "aucun" };
+  const rendre = () => remplacement.poser(id, { rapprochement: "a_confirmer" })
+    .catch((e) => console.warn("[metricool/atelier] ligne non remise à confirmer :", (e as Error)?.message));
+  const externe = aConfirmer({ ...reservee, rapprochement: "a_confirmer" });
+  if (!externe) { await rendre(); return { statut: "invalide" }; }
+  let naya: PostNaya | undefined;
+  try {
+    const instant = new Date(externe.scheduledFor).getTime();
+    const nayas = await deps.postsNaya(userId, externe.projectId, new Date(instant - ECART_MS), new Date(instant + ECART_MS));
+    naya = candidatsDe(externe, nayas).find((c) => c.id === contentId);
+  } catch (e) {
+    await rendre();
+    throw e;
   }
-  const instant = new Date(externe.scheduledFor).getTime();
-  const nayas = await deps.postsNaya(userId, externe.projectId, new Date(instant - ECART_MS), new Date(instant + ECART_MS));
-  const naya = candidatsDe(externe, nayas).find((c) => c.id === contentId);
-  if (!naya) return { statut: "invalide" };
-  const fait = await appliquer(userId, { id, jourLibelle: jourSemaine(externe.scheduledFor) }, naya, remplacement);
+  if (!naya) { await rendre(); return { statut: "invalide" }; }
+  const choisi = naya;
+  const fait = await appliquer(userId, { id, jourLibelle: jourSemaine(externe.scheduledFor) }, choisi, remplacement, { dejaReclame: true });
   if (!fait) return { statut: "refuse" };
   // L'apprentissage (un appel IA) ne retient pas la réponse et ne la fait jamais échouer.
   void Promise.resolve()
-    .then(() => deps.apprendre(userId, externe.projectId, { texte: naya.texte }, { texte: ligne.texte, ref: externe.metricoolRef }))
+    .then(() => deps.apprendre(userId, externe.projectId, { texte: choisi.texte }, { texte: reservee.texte, ref: externe.metricoolRef }))
     .catch((e) => console.warn("[metricool/atelier] règle non proposée :", (e as Error)?.message));
   return { statut: "fait" };
 }

@@ -758,7 +758,8 @@ export const content = pgTable("content", {
   metricoolRef: text("metricool_ref"),
   // Le post de Naya que celui-ci remplace (rapprochement avec un post Metricool équivalent).
   remplaceContentId: integer("remplace_content_id").references((): AnyPgColumn => content.id, { onDelete: "set null" }),
-  // État du rapprochement : "fait" | "a_confirmer" | "aucun" ; null = pas concerné.
+  // État du rapprochement : "fait" | "a_confirmer" | "aucun" ; transitoires (réservations) :
+  // "en_jugement" (le tour juge) | "en_choix" (le choix de Jeanne s'applique) ; null = jamais jugé.
   rapprochement: text("rapprochement"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),

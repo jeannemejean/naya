@@ -188,7 +188,7 @@ export function registerAtelierRoutes(app: Express): void {
       const r = await choisirRemplacement(depsAtelierExterne, req.userId, id, contentId);
       if (r.statut === "introuvable") return res.status(404).json({ message: "not_found" });
       if (r.statut === "invalide") return res.status(400).json({ message: "pas_candidat" });
-      if (r.statut === "deja") return res.status(409).json({ message: "deja_decide" });
+      if (r.statut === "deja") return res.status(409).json({ erreur: "deja_traite" });
       if (r.statut === "refuse") return res.status(409).json({ message: "remplacement_refuse" });
       res.json(r);
     } catch (e: any) {

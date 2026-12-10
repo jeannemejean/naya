@@ -6,7 +6,7 @@
 // (le câblage réel est dans deps.ts) ; une erreur est journalisée et comptée, jamais levée.
 import type { ConnexionMarquesMc, ConnexionMc, MarqueMc, PostPlanifieMc, RefusMc } from "../client";
 import { planifierSynchro, statutNaya, type LigneExterne, type PlanSynchro } from "./synchro";
-import { appliquer, candidats, jourSemaine, juger, type DepsRemplacement, type PostNaya } from "./rapprochement";
+import { appliquer, candidats, jourSemaine, juger, type DepsRemplacement, type EtatRapprochement, type PostNaya } from "./rapprochement";
 import { heureParis, jourParis } from "../../communaute/pur";
 import { lundiDe } from "../../campagne/budget/budget";
 import { parisDayBoundsUTC } from "../../../utils/timezone";
@@ -44,9 +44,9 @@ export interface DepsSuivi {
   /** Réécrit les Reels d'essai du projet, jours `premier`…`dernier` compris (un jour absent = 0). */
   ecrireEssais(userId: string, projectId: number, premier: string, dernier: string, essais: PlanSynchro["essais"]): Promise<void>;
   postsNaya(userId: string, projectId: number, debut: Date, fin: Date): Promise<PostNaya[]>;
-  /** Réserve la ligne pour le rapprochement (rapprochement null → « a_confirmer », atomique) : faux si un autre tour l'a prise. */
+  /** Réserve la ligne pour le rapprochement (rapprochement null → « en_jugement », atomique) : faux si un autre tour l'a prise. */
   reclamer(idExterne: number, userId: string): Promise<boolean>;
-  poser(userId: string, idExterne: number, patch: { remplaceContentId?: number | null; rapprochement: string }): Promise<void>;
+  poser(userId: string, idExterne: number, patch: { remplaceContentId?: number | null; rapprochement: EtatRapprochement }): Promise<void>;
   message(userId: string, texte: string, lien: string): Promise<void>;
   ia(prompt: string, userId: string, projectId: number): Promise<string>;
   apprendre(userId: string, projetId: number, naya: { texte: string }, jeanne: { texte: string; ref: string }): Promise<unknown>;
@@ -213,7 +213,7 @@ async function suivreProjet(deps: DepsSuivi, userId: string, cx: ConnexionMarque
   // 7. Rapprochement : les posts insérés à l'instant, plus les lignes encore jamais rapprochées
   // (vivantes, à venir) — un tour où les posts Naya n'ont pas pu être lus se rattrape ainsi.
   // Jamais un Reel d'essai (jamais inséré). Un post externe n'est jugé qu'une fois : le verdict
-  // pose aussitôt `rapprochement` (appliquer marque « a_confirmer » avant toute corbeille).
+  // est réservé (« en_jugement ») avant le juge, puis le verdict pose son état final.
   const luParRef = new Map(lus.map((p) => [`${p.id}:${p.reseau}`, p]));
   const aJuger: AJuger[] = inseres.map(({ id, ref, post }) => ({ id, ref, post }));
   for (const l of existantes) {
@@ -263,7 +263,8 @@ async function rapprocher(
         `Ton post de ${jourSemaine(post.prevuLe)} remplace-t-il un des miens ? Dis-le-moi sur sa carte.`, lienAtelier(post.prevuLe, id)));
     } else {
       const remplace = cands.find((c) => c.id === verdict.remplace)!;
-      const fait = await appliquer(userId, { id, jourLibelle: jourSemaine(post.prevuLe) }, remplace, depsRemplacement);
+      // Déjà réservée (« en_jugement ») : pas de marque préalable ; corbeille refusée → à confirmer.
+      const fait = await appliquer(userId, { id, jourLibelle: jourSemaine(post.prevuLe) }, remplace, depsRemplacement, { dejaReclame: true });
       if (!fait) { rp.rapprochements.a_confirmer++; continue; }
       rp.rapprochements.fait++;
       remplace.supprimeLe = new Date().toISOString(); // plus candidat pour la suite du tour
