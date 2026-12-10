@@ -300,7 +300,7 @@ export default function TaskWorkspace({ task, project, open, onClose, onDeleted,
  )}
  {/* Séance de tournage : les scripts des prochains Reels à tourner. */}
  {task && estTacheDeTournage(task as any) && (
- <div className="px-5 pt-3"><ReelsATourner tacheId={task.id} /></div>
+ <div className="px-5 pt-3 min-h-0 shrink overflow-y-auto max-h-[70vh]"><ReelsATourner tacheId={task.id} /></div>
  )}
  {/* Tâche « Publier — … » à finir sur le téléphone (lot 10) : légende, hashtags, médias. */}
  {task && <FinirSurTelephone actionData={(task as any).actionData} />}
