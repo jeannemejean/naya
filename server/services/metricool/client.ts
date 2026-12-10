@@ -130,7 +130,8 @@ export function lirePostsPlanifies(corps: unknown): PostPlanifieMc[] {
       sortie.push({
         id: String(p.id), reseau, statut: String(prov.status ?? "").toUpperCase(), prevuLe, texte: String(p?.text ?? ""),
         media: media[0] ?? null, format: formatMc(p, reseau, media),
-        essaiNews: essaiNews && reseau === "instagram",
+        // Tout le post est un essai : chaque réseau où il part est marqué (jamais compté, jamais rapproché).
+        essaiNews,
         typeLinkedin: reseau === "linkedin" ? typeLinkedinMc(p) : null,
       });
     }
@@ -141,7 +142,10 @@ export function lirePostsPlanifies(corps: unknown): PostPlanifieMc[] {
 export async function postsPlanifiesMetricool(cx: ConnexionMc, debut: Date, fin: Date, f: typeof fetch = fetch): Promise<{ ok: true; posts: PostPlanifieMc[] } | RefusMc> {
   const r = await listePostsMc(cx, debut, fin, f);
   if (!r.ok) return r;
-  return { ok: true, posts: lirePostsPlanifies(r.liste) };
+  const posts = lirePostsPlanifies(r.liste);
+  // Des posts reçus mais aucun lisible (format changé ?) : ce n'est pas « Metricool est vide ».
+  if (r.liste.length > 0 && posts.length === 0) return { ok: false, raison: "indisponible" };
+  return { ok: true, posts };
 }
 
 /** Les marques du compte : il suffit du jeton et du userId (les blogId en découlent). */

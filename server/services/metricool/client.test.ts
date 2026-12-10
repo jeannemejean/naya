@@ -137,4 +137,20 @@ describe("lirePostsPlanifies", () => {
     expect(await postsPlanifiesMetricool(cx, D, F, (async () => rep(200, { data: null })) as any)).toEqual({ ok: false, raison: "indisponible" });
     expect(await postsPlanifiesMetricool(cx, D, F, (async () => rep(200, { data: [] })) as any)).toEqual({ ok: true, posts: [] });
   });
+  it("postsPlanifiesMetricool : des posts reçus mais aucun lisible (pas d'id) = refus, jamais « Metricool est vide »", async () => {
+    const sansId = { data: [{ ...post(), id: undefined }, { ...post(), id: null }] };
+    expect(await postsPlanifiesMetricool(cx, D, F, (async () => rep(200, sansId)) as any)).toEqual({ ok: false, raison: "indisponible" });
+    // Un seul lisible suffit : la lecture vaut.
+    const mixte = { data: [{ ...post(), id: undefined }, post({ id: "p9" })] };
+    const r: any = await postsPlanifiesMetricool(cx, D, F, (async () => rep(200, mixte)) as any);
+    expect(r.ok).toBe(true);
+    expect(r.posts.map((x: any) => x.id)).toEqual(["p9", "p9"]);
+  });
+  it("Reel d'essai #ReadingRoom publié aussi ailleurs : essaiNews sur TOUTES les entrées réseau du post", () => {
+    const r = lirePostsPlanifies([post({
+      providers: [{ network: "instagram", status: "PENDING" }, { network: "facebook", status: "PENDING" }],
+      instagramData: { type: "TRIAL_REEL" }, text: "News #ReadingRoom",
+    })]);
+    expect(r.map((x) => [x.reseau, x.essaiNews])).toEqual([["instagram", true], ["facebook", true]]);
+  });
 });
