@@ -411,41 +411,53 @@ const creerNoteOutil: Outil = {
 };
 
 // ── Écrire dans une tâche existante ─────────────────────────────────────────────────────
-// Le texte va dans l'espace de travail de la tâche (là où elle écrit ses notes et ses réponses),
-// comme une entrée de plus : rien de ce qui y est déjà n'est touché.
+// Le texte est DÉPOSÉ comme livrable de la tâche (ce qu'elle rend : le bloc sous le brief), par le
+// même chemin que le dépôt de l'app : même rangement en mémoire, et une tâche de production d'un
+// post nourrit le post. (10 déc. 2026 : déposé d'abord en simple note, ce n'était pas ça.)
 
-const TITRE_ENTREE_MAX = 120;
 /** Un script ou un brouillon entier tient (une note de capture s'arrête à 4000). */
-const ENTREE_TACHE_MAX = 20000;
+const LIVRABLE_TEXTE_MAX = 20000;
 
 const ecrireDansTacheOutil: Outil = {
   nom: "ecrire_dans_tache",
   classe: "direct",
-  description: "Écrit un texte dans une tâche existante (son espace de travail : notes, brouillon, réponse, script), " +
-    "en plus de ce qui y est déjà. L'id vient de consulter_planning ou de chercher.",
+  description: "Dépose un texte dans une tâche existante, comme son livrable (ce que l'utilisatrice rend pour cette tâche : " +
+    "sa réponse, un brouillon, un script, un résultat), en plus de ce qui y est déjà. L'id vient de consulter_planning ou de chercher. " +
+    "Ne coche pas la tâche.",
   schema: {
     type: "object",
     properties: {
       tacheId: { type: "integer", description: "Id de la tâche." },
-      contenu: { type: "string", description: "Le texte à écrire dans la tâche." },
-      titre: { type: "string", description: "Titre court de l'entrée (facultatif)." },
+      contenu: { type: "string", description: "Le texte à déposer." },
     },
     required: ["tacheId", "contenu"],
   },
   async executer(ctx, args) {
     const contenu = typeof args.contenu === "string" ? args.contenu.trim() : "";
     if (!contenu) return erreur("contenu vide");
-    if (contenu.length > ENTREE_TACHE_MAX) return erreur("contenu trop long");
+    if (contenu.length > LIVRABLE_TEXTE_MAX) return erreur("contenu trop long");
     const t = (typeof args.tacheId === "number" ? await storage.getTask(args.tacheId) : undefined) as any;
     if (!t || t.userId !== ctx.userId) return erreur("introuvable");
-    const titre = typeof args.titre === "string" && args.titre.trim() ? args.titre.trim().slice(0, TITRE_ENTREE_MAX) : null;
-    const e = await storage.createWorkspaceEntry({
-      taskId: t.id, userId: ctx.userId, projectId: t.projectId ?? null,
-      type: "notes", intent: null, title: titre, source: "ai", content: contenu,
-    } as any);
-    return journaliser(ctx, "ecrire_dans_tache", `Écrit dans « ${t.title} »`, [{
-      table: "task_workspace_entries", id: e.id, avant: null, apres: { content: contenu, title: titre },
-    }], { tacheId: t.id, entreeId: e.id });
+    const [{ creerLivrable }, { livrablesDeps }, { nourrirLePost }, { postDeps }, { projetDuDepot }] = await Promise.all([
+      import("../../livrables/service"), import("../../livrables/deps"), import("../../livrables/post"),
+      import("../../livrables/post-deps"), import("../../livrables/projet-depot"),
+    ]);
+    // Même projet que le dépôt de l'app : celui de la tâche, sinon la marque active.
+    const projetTache: number | null = t.projectId ?? null;
+    const projetActif = projetTache == null ? (((await storage.getUserPreferences(ctx.userId)) as any)?.activeProjectId ?? null) : null;
+    const l = await creerLivrable(livrablesDeps, {
+      userId: ctx.userId, taskId: t.id, taskTitle: t.title,
+      projectId: projetDuDepot({ projetTache, projetDemande: undefined, projetActif }),
+      kind: "texte", content: contenu, url: null, fileName: null, mimeType: null, size: null,
+    });
+    try {
+      await nourrirLePost(postDeps, { userId: ctx.userId, tache: t, livrable: l as any });
+    } catch (e: any) {
+      console.error(`[agent] dépôt dans la tâche ${t.id} : le post n'a pas été nourri :`, e?.message ?? e);
+    }
+    return journaliser(ctx, "ecrire_dans_tache", `Déposé dans « ${t.title} »`, [{
+      table: "livrables", id: l.id, avant: null, apres: { content: l.content ?? contenu },
+    }], { tacheId: t.id, livrableId: l.id });
   },
 };
 

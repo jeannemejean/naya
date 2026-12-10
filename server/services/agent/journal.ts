@@ -131,6 +131,19 @@ const GESTIONS: Partial<Record<LigneJournal["table"], Gestion>> = {
       await storage.deleteCaptureEntry(Number(id), userId);
     },
   },
+  livrables: {
+    // Un texte déposé par l'agent dans une tâche : modifié depuis, l'annulation est refusée.
+    async lire(userId, id) {
+      return (await (await import("../livrables/deps")).livrablesDeps.lire(Number(id), userId)) as any;
+    },
+    async restaurer() {
+      throw new Error("livrables : seule la création est journalisée");
+    },
+    async supprimer(userId, id) {
+      const [{ supprimerLivrable }, { livrablesDeps }] = await Promise.all([import("../livrables/service"), import("../livrables/deps")]);
+      await supprimerLivrable(livrablesDeps, Number(id), userId);
+    },
+  },
   task_workspace_entries: {
     // Un texte écrit par l'agent dans une tâche : édité depuis, l'annulation est refusée.
     async lire(userId, id) {

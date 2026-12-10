@@ -14,19 +14,10 @@ import { creerLivrable, modifierLivrable, supprimerLivrable, rattraperMemoire } 
 import { estCleFichierDe, estUrlMediaDe } from "./services/livrables/urls";
 import { projetDuDepot } from "./services/livrables/projet-depot";
 import { livrablesDeps, listerLivrables } from "./services/livrables/deps";
-import { nourrirLePost, nouvelOrdreMedias, type PostDeps } from "./services/livrables/post";
+import { nourrirLePost, nouvelOrdreMedias } from "./services/livrables/post";
+import { postDeps } from "./services/livrables/post-deps";
 import { effetSurPost, postModifiable } from "@shared/livrables";
 
-const postDeps: PostDeps = {
-  lirePost: (id, userId) => storage.getContentById(id, userId) as any,
-  majPost: (id, patch) => storage.updateContent(id, patch as any),
-  ajouterMedia: (id, mediaId) => db.execute(sql`
-    UPDATE content
-       SET media_ids = COALESCE(media_ids, '[]'::jsonb) || jsonb_build_array(${mediaId}::int),
-           updated_at = now()
-     WHERE id = ${id}
-       AND NOT (COALESCE(media_ids, '[]'::jsonb) @> jsonb_build_array(${mediaId}::int))`),
-};
 
 /** La tâche si elle appartient à l'utilisateur (getTask ne filtre pas par compte). */
 async function tacheDe(userId: string, taskId: number | null | undefined) {

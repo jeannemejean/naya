@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const s = vi.hoisted(() => ({
   getTask: vi.fn(), getTaskDependencies: vi.fn(async () => []), getUserPreferences: vi.fn(), upsertUserPreferences: vi.fn(),
-  getProject: vi.fn(), createCaptureEntry: vi.fn(), createWorkspaceEntry: vi.fn(),
+  getProject: vi.fn(), createCaptureEntry: vi.fn(),
   createTaskList: vi.fn(), createTaskListItem: vi.fn(), deleteTaskList: vi.fn(),
 }));
 const d = vi.hoisted(() => ({ ajouterAction: vi.fn() }));
@@ -394,23 +394,32 @@ describe("consulter_envois", () => {
   });
 });
 
+const lv = vi.hoisted(() => ({ creerLivrable: vi.fn() }));
+const np = vi.hoisted(() => ({ nourrirLePost: vi.fn() }));
+vi.mock("../../livrables/service", () => lv);
+vi.mock("../../livrables/deps", () => ({ livrablesDeps: {} }));
+vi.mock("../../livrables/post", () => np);
+vi.mock("../../livrables/post-deps", () => ({ postDeps: {} }));
+
 describe("ecrire_dans_tache", () => {
-  it("ajoute le texte à l'espace de travail de SA tâche et journalise la création (annulable)", async () => {
-    s.getTask.mockResolvedValue({ id: 7, userId: "u1", title: "Script Reel Jacadi", projectId: 15 });
-    s.createWorkspaceEntry.mockResolvedValue({ id: 300 });
-    const r = await run("ecrire_dans_tache", { tacheId: 7, contenu: "  Accroche : l'histoire à emporter.  ", titre: "Script v2" });
-    expect(s.createWorkspaceEntry).toHaveBeenCalledWith(expect.objectContaining({
-      taskId: 7, userId: "u1", projectId: 15, title: "Script v2", source: "ai", content: "Accroche : l'histoire à emporter.",
+  it("dépose le texte comme livrable de SA tâche (projet de la tâche), nourrit le post, journalise (annulable)", async () => {
+    s.getTask.mockResolvedValue({ id: 7, userId: "u1", title: "Formuler la promesse centrale", projectId: 15 });
+    lv.creerLivrable.mockResolvedValue({ id: 300, content: "Promesse retenue (version A)" });
+    np.nourrirLePost.mockResolvedValue(null);
+    const r = await run("ecrire_dans_tache", { tacheId: 7, contenu: "  Promesse retenue (version A)  " });
+    expect(lv.creerLivrable).toHaveBeenCalledWith({}, expect.objectContaining({
+      userId: "u1", taskId: 7, taskTitle: "Formuler la promesse centrale", projectId: 15, kind: "texte", content: "Promesse retenue (version A)",
     }));
-    expect(d.ajouterAction).toHaveBeenCalledWith("u1", "ecrire_dans_tache", "Écrit dans « Script Reel Jacadi »", [
-      { table: "task_workspace_entries", id: 300, avant: null, apres: { content: "Accroche : l'histoire à emporter.", title: "Script v2" } },
+    expect(np.nourrirLePost).toHaveBeenCalledWith({}, expect.objectContaining({ userId: "u1", livrable: { id: 300, content: "Promesse retenue (version A)" } }));
+    expect(d.ajouterAction).toHaveBeenCalledWith("u1", "ecrire_dans_tache", "Déposé dans « Formuler la promesse centrale »", [
+      { table: "livrables", id: 300, avant: null, apres: { content: "Promesse retenue (version A)" } },
     ]);
     expect(r.faite?.actionId).toBe(42);
   });
-  it("la tâche d'une autre : introuvable, rien d'écrit", async () => {
+  it("la tâche d'une autre : introuvable, rien de déposé", async () => {
     s.getTask.mockResolvedValue({ id: 7, userId: "u2", title: "x" });
     expect((await run("ecrire_dans_tache", { tacheId: 7, contenu: "x" })).pourModele).toEqual({ erreur: "introuvable" });
-    expect(s.createWorkspaceEntry).not.toHaveBeenCalled();
+    expect(lv.creerLivrable).not.toHaveBeenCalled();
     expect(d.ajouterAction).not.toHaveBeenCalled();
   });
   it("texte vide : refusé", async () => {
