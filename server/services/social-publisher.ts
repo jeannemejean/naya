@@ -15,6 +15,7 @@
 import { storage } from '../storage';
 import { socialMediaService } from './social-integrations';
 import { publishPost, igFinishAsync, tiktokFinishAsync, publierPremierCommentaire } from './social-publishers';
+import { estExterne } from '@shared/posts-externes';
 import { formatDePublication, plateformeDe } from '@shared/programmation';
 import { compteDePublication } from './connexions/comptes';
 import { commentairesInstagramActifs } from './social-oauth';
@@ -129,6 +130,9 @@ async function cocherTachePublier(contentId: number): Promise<void> {
 const SUPPORTED = new Set(['instagram', 'linkedin', 'twitter', 'facebook']);
 
 async function publishOne(item: any, opts?: { malgreValidation?: boolean }): Promise<'posted' | 'failed' | 'skipped'> {
+  // Un post écrit hors de Naya (Metricool) n'est jamais publié par Naya : garde de dernier recours,
+  // avant même le claim (les requêtes SQL le filtrent déjà).
+  if (estExterne(item)) return 'skipped';
   // 1. Claim atomique — si un autre passage l'a déjà pris, on saute. Un post bloqué par la
   // validation client (lot 8) n'est jamais réclamé par le worker.
   const claimed = opts?.malgreValidation
@@ -230,13 +234,17 @@ async function publishOne(item: any, opts?: { malgreValidation?: boolean }): Pro
  * vidéos, réessais), au lieu de l'ancien appel qui ne prenait que la première image.
  */
 export async function publierMaintenant(contentId: number, userId: string):
-  Promise<'posted' | 'failed' | 'skipped' | 'occupe' | 'introuvable'> {
+  Promise<'posted' | 'failed' | 'skipped' | 'occupe' | 'introuvable' | { ok: false; erreur: 'post_externe' }> {
+  // Un post écrit hors de Naya (Metricool) n'est jamais publié par Naya, même sur demande : avant toute écriture.
+  const avant = await storage.getContentById(contentId, userId);
+  if (avant && estExterne(avant)) return { ok: false, erreur: 'post_externe' };
   // Atomique : jamais sur un post publié ou en train de partir (sinon double publication).
   const [pris] = await db.update(content)
     .set({ autoPost: true, postStatus: 'pending', lastError: null, scheduledFor: new Date(), updatedAt: new Date() } as any)
     .where(and(eq(content.id, contentId), eq(content.userId, userId), isNull(content.publishedAt), isNull(content.supprimeLe),
       // « À finir sur le téléphone » (lot 10) : Naya ne le publie pas, même sur demande.
       sql`coalesce(${content.finirSurTelephone}, false) = false`,
+      sql`coalesce(${content.origine}, '') <> 'metricool'`,
       or(isNull(content.postStatus), notInArray(content.postStatus, EN_COURS_OU_PUBLIE))))
     .returning({ id: content.id });
   if (!pris) return (await storage.getContentById(contentId, userId)) ? 'occupe' : 'introuvable';
@@ -325,6 +333,8 @@ async function rattraperOublies(now: Date): Promise<void> {
       sql`coalesce(${content.finirSurTelephone}, false) = false`,
       // Un article se copie à la main : jamais « manqué » par le worker.
       sql`coalesce(${content.postFormat}, '') <> 'article'`,
+      // Un post écrit hors de Naya est publié par Metricool : jamais un « manqué » de Naya.
+      sql`coalesce(${content.origine}, '') <> 'metricool'`,
       // Validation client : les posts en attente ont leur propre délai (3 h) et leur raison.
       sql`not ${sqlBloqueParValidation}`, sql`not coalesce(${sqlValideDansLaGrace(now)}, false)`));
   let n = 0;

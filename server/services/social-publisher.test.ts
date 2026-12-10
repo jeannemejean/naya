@@ -24,7 +24,8 @@ vi.mock("./connexions/comptes", () => ({
 const chaine = (fin: any) => new Proxy({}, { get: (_t, k) => (k === "then" ? (r: any) => r(fin) : () => chaine(fin)) });
 vi.mock("../db", () => ({ db: { select: () => chaine([]), update: () => chaine([]) } }));
 
-const { publishDueContent } = await import("./social-publisher");
+const { db } = await import("../db");
+const { publishDueContent, publierMaintenant } = await import("./social-publisher");
 
 const post = (o: Record<string, unknown> = {}) => ({
   id: 7, userId: "u", title: "Post de lundi", platform: "Instagram", autoPost: true, postStatus: "pending",
@@ -32,6 +33,27 @@ const post = (o: Record<string, unknown> = {}) => ({
 });
 
 beforeEach(() => { vi.clearAllMocks(); vi.unstubAllEnvs(); });
+
+describe("post écrit hors de Naya (metricool)", () => {
+  it("un post origine metricool n'est jamais choisi par le worker, même autoPost forcé à true", async () => {
+    storage.getDueScheduledContent.mockResolvedValueOnce([post({ origine: "metricool", autoPost: true })]);
+    const r = await publishDueContent();
+    expect(storage.claimContentForPosting).not.toHaveBeenCalled();
+    expect(publishPost).not.toHaveBeenCalled();
+    expect(r.posted).toBe(0);
+  });
+
+  it("Publier maintenant refuse un post externe : post_externe, aucune écriture", async () => {
+    storage.getContentById.mockResolvedValueOnce(post({ origine: "metricool" }));
+    const update = vi.spyOn(db, "update");
+    const r = await publierMaintenant(7, "u");
+    expect(r).toEqual({ ok: false, erreur: "post_externe" });
+    expect(update).not.toHaveBeenCalled();
+    update.mockRestore();
+    expect(storage.updateContent).not.toHaveBeenCalled();
+    expect(publishPost).not.toHaveBeenCalled();
+  });
+});
 
 describe("publishDueContent", () => {
   it("refus explicite du réseau (limite) : réessai prévu, pas d'alerte", async () => {

@@ -2,6 +2,7 @@ import { savoirPourCampagne } from "./services/memory/savoir-campagne";
 import { lignesReponsesBrief } from './services/reponses/point-du-jour';
 import type { Express } from "express";
 import { saisonEffective, normaliserApparence } from "@shared/saisons";
+import { estExterne } from "@shared/posts-externes";
 import { consigneMotDuMatin, phraseDeSecours, LONGUEUR_MAX_MOT } from "./services/brief-saison";
 import { createServer, type Server } from "http";
 import crypto from "node:crypto";
@@ -6938,6 +6939,10 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const existing = await storage.getContentById(parseInt(id), userId);
       if (!existing) return res.status(404).json({ message: "Content not found" });
 
+      // Un post écrit hors de Naya (Metricool) ne se modifie pas ici : seule la corbeille (`supprimeLe`,
+      // par ses propres routes) le touche. Tout autre champ → refus, avant toute écriture.
+      if (estExterne(existing) && Object.keys(req.body ?? {}).some((k) => k !== 'supprimeLe')) return res.status(409).json({ erreur: 'post_externe' });
+
       // La corbeille a ses propres routes : jamais un `supprimeLe` posé par un PATCH.
       // Ni la validation client (lot 8) : elle a ses routes, et le portail du client.
       // Le repartage d'un relais (chantier B) est posé par Naya seule : jamais par un PATCH.
@@ -10057,6 +10062,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       // Même chemin que la publication programmée (tous formats, alerte), atomique.
       const { publierMaintenant } = await import('./services/social-publisher');
       const r = await publierMaintenant(contentId, userId);
+      if (typeof r === 'object') return res.status(409).json({ erreur: r.erreur });
       if (r === 'occupe') return res.status(409).json({ error: 'publication_occupee', message: 'publication_occupee' });
       if (r === 'introuvable') return res.status(404).json({ error: 'content_not_found', message: 'content_not_found' });
       const apres = await storage.getContentById(contentId, userId);

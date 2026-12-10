@@ -111,3 +111,13 @@ describe("relance atomique de la validation client", () => {
     expect(h.dbUpdate).not.toHaveBeenCalled();
   });
 });
+
+describe("post écrit hors de Naya (metricool)", () => {
+  it("PATCH /api/content/:id d'un post externe : 409 post_externe, rien d'écrit", async () => {
+    h.storage.getContentById.mockResolvedValueOnce(enValidation({ origine: "metricool" }));
+    const r = await req("PATCH", "/api/content/9", { body: "Autre", autoPost: true });
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({ erreur: "post_externe" });
+    expect(h.storage.updateContent).not.toHaveBeenCalled();
+  });
+});

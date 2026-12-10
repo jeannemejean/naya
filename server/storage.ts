@@ -1899,6 +1899,8 @@ export class DatabaseStorage implements IStorage {
         sql`coalesce(${content.postFormat}, '') <> 'article'`,
         // « À finir sur le téléphone » (lot 10) : jamais lu comme dû par le worker.
         sql`coalesce(${content.finirSurTelephone}, false) = false`,
+        // Un post écrit hors de Naya (Metricool) est publié par Metricool : jamais par Naya.
+        sql`coalesce(${content.origine}, '') <> 'metricool'`,
         isNotNull(content.scheduledFor),
         lte(content.scheduledFor, now),
         // Validé par le client pendant la grâce de validation (3 h) : il part quand même.
@@ -1934,6 +1936,8 @@ export class DatabaseStorage implements IStorage {
         sql`coalesce(${content.finirSurTelephone}, false) = false`,
         // Un article (chantier D) : copié à la main, jamais publié par le worker.
         sql`coalesce(${content.postFormat}, '') <> 'article'`,
+        // Un post écrit hors de Naya (Metricool) : jamais réclamé, même sur « Publier maintenant ».
+        sql`coalesce(${content.origine}, '') <> 'metricool'`,
         opts?.malgreValidation ? undefined : sql`not ${sqlBloqueParValidation}`))
       .returning({ id: content.id });
     return claimed.length > 0;
