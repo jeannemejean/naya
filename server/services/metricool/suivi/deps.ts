@@ -181,8 +181,9 @@ export const depsAtelierExterne: DepsAtelierExterne = {
     return l != null;
   },
 
-  async essais(userId, premier, dernier) {
+  async essais(userId, premier, dernier, projectId) {
     return db.select({ jour: reelsEssaiJour.jour, nombre: reelsEssaiJour.nombre }).from(reelsEssaiJour)
-      .where(and(eq(reelsEssaiJour.userId, userId), gte(reelsEssaiJour.jour, premier), lte(reelsEssaiJour.jour, dernier)));
+      .where(and(eq(reelsEssaiJour.userId, userId), gte(reelsEssaiJour.jour, premier), lte(reelsEssaiJour.jour, dernier),
+        projectId !== undefined ? eq(reelsEssaiJour.projectId, projectId) : undefined));
   },
 };

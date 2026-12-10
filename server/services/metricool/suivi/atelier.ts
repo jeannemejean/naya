@@ -24,7 +24,7 @@ export interface DepsAtelierExterne {
   aucun(userId: string, id: number): Promise<boolean>;
   remplacement(userId: string): DepsRemplacement;
   apprendre(userId: string, projetId: number, naya: { texte: string }, jeanne: { texte: string; ref: string }): Promise<unknown>;
-  essais(userId: string, premier: string, dernier: string): Promise<Array<{ jour: string; nombre: number }>>;
+  essais(userId: string, premier: string, dernier: string, projectId?: number): Promise<Array<{ jour: string; nombre: number }>>;
 }
 
 const reseauDe = (ref: string) => ref.slice(ref.lastIndexOf(":") + 1);

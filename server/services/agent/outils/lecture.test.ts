@@ -2,7 +2,7 @@
 // touche une vraie base (consigne projet). On vérifie surtout que le stockage n'est appelé
 // qu'avec le userId du contexte, qu'un projet/une campagne d'une autre utilisatrice est
 // « introuvable », et que les réglages ne laissent filtrer aucune clé secrète.
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const s = vi.hoisted(() => ({
   getTasksInRange: vi.fn(), getProjects: vi.fn(), getProject: vi.fn(), getMilestones: vi.fn(),
@@ -16,6 +16,11 @@ vi.mock("../../campagne/rythme", () => ry);
 vi.mock("../recherche", () => ({
   SOURCES: ["tache"], chercher: vi.fn(async () => []), lire: vi.fn(async () => null),
 }));
+
+const rel = vi.hoisted(() => ({ releveDuProjet: vi.fn(async () => ({ posts: 3 })) }));
+vi.mock("../../metricool/releve", () => rel);
+const dp = vi.hoisted(() => ({ essais: vi.fn(async () => [] as Array<{ jour: string; nombre: number }>) }));
+vi.mock("../../metricool/suivi/deps", () => ({ depsAtelierExterne: dp }));
 
 const { outil } = await import("../registre");
 const ctx = { userId: "u1", maintenant: new Date("2026-11-02T10:00:00Z"), fuseau: "Europe/Paris" };
@@ -201,5 +206,36 @@ describe("consulter_reglages", () => {
   it("sans préférences : valeurs vides, pas d'erreur", async () => {
     s.getUserPreferences.mockResolvedValue(undefined);
     expect((await run("consulter_reglages")).erreur).toBeUndefined();
+  });
+});
+
+describe("consulter_metricool — posts écrits hors de Naya", () => {
+  const ext = (id: number, iso: string, extra: any = {}) => ({ id, origine: "metricool", platform: "instagram", scheduledFor: new Date(iso), body: `Post ${id}. Suite.`, title: "t", remplaceContentId: null, rapprochement: "aucun", ...extra });
+  afterEach(() => { delete process.env.METRICOOL_SUIVI_USERS; });
+
+  it("interrupteur éteint : rend le relevé seul, sans lire les posts externes", async () => {
+    const r = await run("consulter_metricool", { projetId: 1 });
+    expect(r).toEqual({ posts: 3 });
+    expect(dp.essais).not.toHaveBeenCalled();
+  });
+
+  it("projet suivi : liste les posts externes de la semaine (remplacé ou non) et les Reels d'essai à part", async () => {
+    process.env.METRICOOL_SUIVI_USERS = "u1";
+    s.getContent.mockResolvedValue([
+      ext(1, "2026-11-03T08:00:00Z", { remplaceContentId: 9, rapprochement: "fait" }),
+      ext(2, "2026-11-05T08:00:00Z", { rapprochement: "en_jugement" }),
+      ext(3, "2026-11-12T08:00:00Z"), // semaine suivante
+      { ...ext(4, "2026-11-04T08:00:00Z"), origine: "naya" }, // post de Naya : exclu
+    ]);
+    dp.essais.mockResolvedValue([{ jour: "2026-11-02", nombre: 3 }, { jour: "2026-11-03", nombre: 3 }]);
+    const r = await run("consulter_metricool", { projetId: 1 });
+    expect(r.posts).toBe(3);
+    expect(r.horsNaya.semaine).toEqual({ du: "2026-11-02", au: "2026-11-08" });
+    expect(r.horsNaya.posts).toEqual([
+      { titre: "Post 1.", jour: "mardi 2026-11-03", reseau: "instagram", remplaceUnPostNaya: true, rapprochement: "fait" },
+      { titre: "Post 2.", jour: "jeudi 2026-11-05", reseau: "instagram", remplaceUnPostNaya: false, rapprochement: "en_cours" },
+    ]);
+    expect(r.horsNaya.reelsEssai.total).toBe(6);
+    expect(dp.essais).toHaveBeenCalledWith("u1", "2026-11-02", "2026-11-08", 1);
   });
 });

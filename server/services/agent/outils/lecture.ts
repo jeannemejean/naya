@@ -424,9 +424,46 @@ const consulterReseauxHorsNaya: Outil = {
     if (!(await projetAMoi(ctx, args.projetId))) return INTROUVABLE;
     const { releveDuProjet } = await import("../../metricool/releve");
     const r = await releveDuProjet(ctx.userId, args.projetId).catch(() => null);
-    return { pourModele: r ?? { aucun: "Aucune marque Metricool reliée à ce projet (Réglages > Metricool)." } };
+    const base: object = r ?? { aucun: "Aucune marque Metricool reliée à ce projet (Réglages > Metricool)." };
+    const { suiviMetricoolActifPour } = await import("../../metricool/suivi/interrupteur");
+    if (!suiviMetricoolActifPour(ctx.userId)) return { pourModele: base };
+    return { pourModele: { ...base, ...(await horsNayaDeLaSemaine(ctx, args.projetId)) } };
   },
 };
+
+// Posts écrits HORS de Naya (origine « metricool ») de la semaine en cours, et nombre de Reels
+// d'essai de news à part : ils ne comptent pas comme des posts (spec posts-metricool).
+async function horsNayaDeLaSemaine(ctx: ContexteOutil, projetId: number) {
+  const { titreDuPost, jourSemaine } = await import("../../metricool/suivi/rapprochement");
+  const parisJour = (d: Date) => d.toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+  const auj = new Date(`${parisJour(ctx.maintenant)}T12:00:00Z`);
+  const lundiD = new Date(auj.getTime() - ((auj.getUTCDay() + 6) % 7) * 86400000);
+  const du = lundiD.toISOString().slice(0, 10);
+  const au = new Date(lundiD.getTime() + 6 * 86400000).toISOString().slice(0, 10);
+  const lignes = await storage.getContent(ctx.userId, 500, projetId);
+  const posts = lignes
+    .filter((c: any) => c.origine === "metricool" && c.scheduledFor)
+    .map((c: any) => ({ c, jour: parisJour(new Date(c.scheduledFor)) }))
+    .filter(({ jour }) => jour >= du && jour <= au)
+    .sort((a, b) => new Date(a.c.scheduledFor).getTime() - new Date(b.c.scheduledFor).getTime())
+    .slice(0, 40)
+    .map(({ c, jour }) => ({
+      titre: titreDuPost(c.body ?? c.title ?? ""), jour: `${jourSemaine(new Date(c.scheduledFor).toISOString())} ${jour}`, reseau: c.platform,
+      remplaceUnPostNaya: c.remplaceContentId != null,
+      // « en_jugement » / « en_choix » sont transitoires : présentés comme « en cours ».
+      rapprochement: c.rapprochement === "en_jugement" || c.rapprochement === "en_choix" ? "en_cours" : (c.rapprochement ?? null),
+    }));
+  const { depsAtelierExterne } = await import("../../metricool/suivi/deps");
+  const essais = await depsAtelierExterne.essais(ctx.userId, du, au, projetId).catch(() => []);
+  return {
+    horsNaya: {
+      semaine: { du, au },
+      note: "Posts écrits hors de Naya (lecture seule). Les Reels d'essai de news (#ReadingRoom) sont à part : ils ne comptent PAS comme des posts.",
+      posts,
+      reelsEssai: { total: essais.reduce((n, e) => n + e.nombre, 0), parJour: Object.fromEntries(essais.map((e) => [e.jour, e.nombre])) },
+    },
+  };
+}
 
 export const OUTILS_LECTURE: Outil[] = [
   consulterEnvois, consulterReseauxHorsNaya,

@@ -86,3 +86,10 @@ describe("blocSession — demande arrivée par le connecteur", () => {
     expect(blocSession(session)).not.toContain("Canal :");
   });
 });
+
+describe("REGLES_AGENT — posts hors de Naya", () => {
+  it("dit que les Reels d'essai de news ne comptent pas et que les posts de Jeanne comptent", () => {
+    expect(REGLES_AGENT).toContain("Reels d'essai de news (#ReadingRoom) ne comptent pas");
+    expect(REGLES_AGENT).toMatch(/qu'elle écrit elle-même et programme ailleurs comptent comme de vrais posts/);
+  });
+});
