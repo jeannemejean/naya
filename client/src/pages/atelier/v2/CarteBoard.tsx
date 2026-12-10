@@ -1,6 +1,6 @@
 // Atelier v2 : une carte du board. Clic → l'éditeur s'ouvre ; « Tourné » / « Monté » cochent la tâche.
 // Un post écrit hors de Naya (Metricool) est en lecture seule : ni éditeur ni publication, un lien
-// vers Metricool, et « Remplace un de mes posts ? » quand Naya doute.
+// vers Metricool, et « Remplace un de mes posts ? » quand Naya doute (déclinaison imbriquée comprise).
 import { useTranslation } from "react-i18next";
 import { Check, ExternalLink, Upload } from "lucide-react";
 import type { CarteBoard as Carte, ColonneBoard, PostBoard } from "@shared/atelier-board";
@@ -61,7 +61,13 @@ export function CarteBoard({ carte, colonne, actif, occupe = false, avecProjet =
           {carte.declinaisons.map((d) => (
             <li key={d.id}>
               {d.externe ? (
-                <p className="py-1.5 text-[12px] text-muted-foreground">↳ {t("atelierV2.board.declinaison", { reseau: nomReseau(d.platform), jour: jourCourt(d.scheduledFor, i18n.language) })}</p>
+                <>
+                  <p className="py-1.5 text-[12px] text-muted-foreground">↳ {t("atelierV2.board.declinaison", { reseau: nomReseau(d.platform), jour: jourCourt(d.scheduledFor, i18n.language) })}</p>
+                  {/* Une déclinaison externe dont Naya doute se tranche ici, comme la carte principale. */}
+                  {d.aConfirmer && onChoisirRemplacement && (
+                    <ChoixRemplacement post={d} choixEnCours={choixEnCours} onChoisir={onChoisirRemplacement} />
+                  )}
+                </>
               ) : (
                 <button type="button" onClick={() => onOuvrir(d.id)} className="min-h-[32px] w-full rounded-md text-left text-[12px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)]">
                   ↳ {t("atelierV2.board.declinaison", { reseau: nomReseau(d.platform), jour: jourCourt(d.scheduledFor, i18n.language) })}
@@ -72,21 +78,7 @@ export function CarteBoard({ carte, colonne, actif, occupe = false, avecProjet =
         </ul>
       )}
       {externe && p.aConfirmer && onChoisirRemplacement && (
-        <div role="group" aria-label={t("atelierV2.board.remplaceQuestion")} className="mt-2 space-y-1.5 rounded-lg bg-[var(--v2-sable)] p-2">
-          <p className="text-[12px] font-medium text-foreground">{t("atelierV2.board.remplaceQuestion")}</p>
-          <div className="flex flex-wrap gap-1.5">
-            {p.aConfirmer.map((c) => (
-              <button key={c.id} type="button" disabled={choixEnCours} onClick={() => onChoisirRemplacement(p.id, c.id)}
-                className="min-h-[44px] max-w-full rounded-full border border-border bg-card px-3 text-left text-[12px] text-foreground hover:bg-muted disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)]">
-                {t("atelierV2.board.remplaceCandidat", { titre: c.titre, jour: c.jour })}
-              </button>
-            ))}
-            <button type="button" disabled={choixEnCours} onClick={() => onChoisirRemplacement(p.id, null)}
-              className="min-h-[44px] rounded-full px-3 text-[12px] text-muted-foreground underline-offset-4 hover:underline disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)]">
-              {t("atelierV2.board.remplaceAucun")}
-            </button>
-          </div>
-        </div>
+        <ChoixRemplacement post={p} choixEnCours={choixEnCours} onChoisir={onChoisirRemplacement} />
       )}
       {externe && (
         <a href={LIEN_METRICOOL} target="_blank" rel="noopener noreferrer"
@@ -105,6 +97,30 @@ export function CarteBoard({ carte, colonne, actif, occupe = false, avecProjet =
           <Check className="h-3.5 w-3.5" aria-hidden="true" />{t(colonne === "a_tourner" ? "atelierV2.board.tourne" : "atelierV2.board.monte")}
         </button>
       )}
+    </div>
+  );
+}
+
+/** « Remplace un de mes posts ? » : les candidats et « Aucun », pour un post externe en doute (carte ou déclinaison). */
+function ChoixRemplacement({ post, choixEnCours, onChoisir }: {
+  post: PostBoard; choixEnCours: boolean; onChoisir: (idExterne: number, contentId: number | null) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div role="group" aria-label={t("atelierV2.board.remplaceQuestion")} className="mt-2 space-y-1.5 rounded-lg bg-[var(--v2-sable)] p-2">
+      <p className="text-[12px] font-medium text-foreground">{t("atelierV2.board.remplaceQuestion")}</p>
+      <div className="flex flex-wrap gap-1.5">
+        {(post.aConfirmer ?? []).map((c) => (
+          <button key={c.id} type="button" disabled={choixEnCours} onClick={() => onChoisir(post.id, c.id)}
+            className="min-h-[44px] max-w-full rounded-full border border-border bg-card px-3 text-left text-[12px] text-foreground hover:bg-muted disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)]">
+            {t("atelierV2.board.remplaceCandidat", { titre: c.titre, jour: c.jour })}
+          </button>
+        ))}
+        <button type="button" disabled={choixEnCours} onClick={() => onChoisir(post.id, null)}
+          className="min-h-[44px] rounded-full px-3 text-[12px] text-muted-foreground underline-offset-4 hover:underline disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)]">
+          {t("atelierV2.board.remplaceAucun")}
+        </button>
+      </div>
     </div>
   );
 }

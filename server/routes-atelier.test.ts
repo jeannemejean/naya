@@ -207,6 +207,18 @@ describe("posts écrits hors de Naya (Metricool)", () => {
     expect(json.posts[0].aConfirmer).toEqual([{ id: 8, titre: "L'IA dans les agences.", jour: "mardi" }]);
   });
 
+  it("une déclinaison externe « à confirmer » (imbriquée sous sa source au board) porte aussi ses candidats", async () => {
+    h.storage.getPostsEntre.mockResolvedValueOnce([
+      externe,
+      { ...externe, id: 41, platform: "instagram", metricoolRef: "mc2:instagram", sourceId: 40, rapprochement: "a_confirmer" },
+    ]);
+    mc.postsNaya.mockResolvedValueOnce([naya({ platform: "instagram" })]);
+    const json: any = await (await req("GET", "/api/atelier/2026-10-19")).json();
+    const declinaison = json.posts.find((p: any) => p.id === 41);
+    expect(declinaison).toMatchObject({ externe: true, sourceId: 40 });
+    expect(declinaison.aConfirmer).toEqual([{ id: 8, titre: "L'IA dans les agences.", jour: "mardi" }]);
+  });
+
   it("une ligne en cours de jugement (tour) ou de choix n'est jamais proposée au choix", async () => {
     h.storage.getPostsEntre.mockResolvedValueOnce([{ ...externe, rapprochement: "en_jugement" }, { ...externe, id: 42, rapprochement: "en_choix" }]);
     const json: any = await (await req("GET", "/api/atelier/2026-10-19")).json();

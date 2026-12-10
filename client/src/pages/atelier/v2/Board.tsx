@@ -44,7 +44,7 @@ export function Board({ board, actif, occupe = null, avecProjet = false, essaisP
                 {cartes.length === 0 && <p className="px-1 py-2 text-[12px] text-muted-foreground">{t("atelierV2.board.vide")}</p>}
                 {cartes.map((carte) => (
                   <CarteBoard key={carte.post.id} carte={carte} colonne={c} actif={actif === carte.post.id} occupe={occupe === carte.post.id} avecProjet={avecProjet}
-                    choixEnCours={choixEnCours === carte.post.id} onOuvrir={onOuvrir} onCocherVideo={onCocherVideo} onChoisirRemplacement={onChoisirRemplacement} />
+                    choixEnCours={choixEnCours != null && [carte.post, ...carte.declinaisons].some((x) => x.id === choixEnCours)} onOuvrir={onOuvrir} onCocherVideo={onCocherVideo} onChoisirRemplacement={onChoisirRemplacement} />
                 ))}
                 {c === "pret" && board.publies.length > 0 && (
                   <>
@@ -54,7 +54,7 @@ export function Board({ board, actif, occupe = null, avecProjet = false, essaisP
                     </button>
                     {voirPublies && board.publies.map((carte) => (
                       <CarteBoard key={carte.post.id} carte={carte} colonne="publie" actif={actif === carte.post.id} avecProjet={avecProjet}
-                        choixEnCours={choixEnCours === carte.post.id} onOuvrir={onOuvrir} onCocherVideo={onCocherVideo} onChoisirRemplacement={onChoisirRemplacement} />
+                        choixEnCours={choixEnCours != null && [carte.post, ...carte.declinaisons].some((x) => x.id === choixEnCours)} onOuvrir={onOuvrir} onCocherVideo={onCocherVideo} onChoisirRemplacement={onChoisirRemplacement} />
                     ))}
                   </>
                 )}
