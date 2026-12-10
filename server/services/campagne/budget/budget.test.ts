@@ -32,6 +32,14 @@ describe("budget de production", () => {
     expect(sourcesDeLaSemaine(posts, "2026-12-07")).toBe(1);
   });
 
+  it("sourcesDeLaSemaine : un post écrit hors de Naya (source) compte une fois, sa déclinaison jamais", () => {
+    const posts = [
+      { scheduledFor: new Date("2026-12-09T09:00:00Z"), sourceId: null, platform: "linkedin" },
+      { scheduledFor: new Date("2026-12-10T09:00:00Z"), sourceId: 7, platform: "instagram" },
+    ];
+    expect(sourcesDeLaSemaine(posts, "2026-12-07")).toBe(1);
+  });
+
   it("plafondDeLaSemaine : max pendant un lancement ou un essai", () => {
     expect(plafondDeLaSemaine({ habituel: 1, max: 2 }, { enLancement: false, essaiEnCours: false })).toBe(1);
     expect(plafondDeLaSemaine({ habituel: 1, max: 2 }, { enLancement: true, essaiEnCours: false })).toBe(2);

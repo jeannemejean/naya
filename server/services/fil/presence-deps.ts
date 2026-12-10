@@ -11,6 +11,7 @@ import { sectionReglesPour } from "../regles/contexte";
 import { depsQuotidien } from "../atelier/deps";
 import { joursTravailles } from "../campagne/placement";
 import { comptesDuPerimetre, porteeDe, porteeReseauxDe } from "../connexions/portee";
+import { suiviMetricoolActifPour } from "../metricool/suivi/interrupteur";
 import { chargerCarte } from "./carte";
 import { choisirRattachement } from "./rattachement";
 import type { DepsPresence } from "./presence";
@@ -42,6 +43,9 @@ export const depsPresence: DepsPresence = {
   placesSemaine: async (userId, projectId, aujourdhui) =>
     (await import("../campagne/budget/ecrire-semaine-deps")).placesDeLaSemaine(userId, projectId, aujourdhui),
   async postsExternes(userId, projectId, debut, fin) {
+    // Suivi Metricool allumé : les posts écrits hors de Naya sont déjà des lignes de `content`
+    // (postsEntre) ; les relire en direct les compterait deux fois (spec 2026-12-10, comptes).
+    if (suiviMetricoolActifPour(userId)) return [];
     const { postsMetricoolDuProjet } = await import("../metricool/releve");
     return (await postsMetricoolDuProjet(userId, projectId, debut, fin)).map((p) => ({
       platform: p.reseau, scheduledFor: p.prevuLe, publishedAt: p.publie ? p.prevuLe : null, postStatus: p.publie ? "posted" : "scheduled",
