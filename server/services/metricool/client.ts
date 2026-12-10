@@ -16,7 +16,7 @@ export type RefusMc = { ok: false; raison: "refuse" | "indisponible" | "erreur" 
 export interface MarqueMc { blogId: string; nom: string; /** Projet Naya de la marque (null : aucun). */ projectId?: number | null }
 /** Connexion enregistrée : un jeton, un compte, plusieurs marques suivies. */
 export interface ConnexionMarquesMc { jeton: string; mcUserId: string; marques: MarqueMc[] }
-export interface PostMc { reseau: string; prevuLe: string; publie: boolean; texte: string }
+export interface PostMc { id?: string; reseau: string; prevuLe: string; publie: boolean; texte: string }
 
 import { wallClockToInstant } from "../../utils/timezone";
 
@@ -72,7 +72,7 @@ export async function postsMetricool(cx: ConnexionMc, debut: Date, fin: Date, f:
     const texte = String(p?.text ?? "");
     for (const prov of Array.isArray(p?.providers) ? p.providers : []) {
       if (!prov?.network) continue;
-      posts.push({ reseau: String(prov.network).toLowerCase(), prevuLe, publie: String(prov.status ?? "").toUpperCase() === "PUBLISHED", texte });
+      posts.push({ id: p?.id != null ? String(p.id) : undefined, reseau: String(prov.network).toLowerCase(), prevuLe, publie: String(prov.status ?? "").toUpperCase() === "PUBLISHED", texte });
     }
   }
   return { ok: true, posts };

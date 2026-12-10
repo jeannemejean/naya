@@ -1,6 +1,6 @@
 // Les vraies dépendances de la cadence de présence (base, IA, atelier). Séparées de presence.ts
 // pour que ses tests n'importent ni la base ni l'IA.
-import { and, eq, gte, isNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { db } from "../../db";
 import { content } from "@shared/schema";
 import { storage } from "../../storage";
@@ -43,11 +43,28 @@ export const depsPresence: DepsPresence = {
   placesSemaine: async (userId, projectId, aujourdhui) =>
     (await import("../campagne/budget/ecrire-semaine-deps")).placesDeLaSemaine(userId, projectId, aujourdhui),
   async postsExternes(userId, projectId, debut, fin) {
-    // Suivi Metricool allumé : les posts écrits hors de Naya sont déjà des lignes de `content`
-    // (postsEntre) ; les relire en direct les compterait deux fois (spec 2026-12-10, comptes).
-    if (suiviMetricoolActifPour(userId)) return [];
+    // Suivi Metricool allumé : depuis J-1 les posts externes sont des lignes de `content` (postsEntre) ;
+    // avant J-1 la synchro n'a rien rangé, la lecture en direct reste donc utile, sans doublon
+    // (spec 2026-12-10, comptes). Même borne que la fenêtre de la synchro.
+    let finLecture = fin;
+    const suivi = suiviMetricoolActifPour(userId);
+    if (suivi) {
+      const { fenetreDe } = await import("../metricool/suivi/planificateur");
+      const j1 = fenetreDe(new Date()).debut;
+      if (debut.getTime() >= j1.getTime()) return [];
+      finLecture = new Date(Math.min(fin.getTime(), j1.getTime() - 1));
+    }
     const { postsMetricoolDuProjet } = await import("../metricool/releve");
-    return (await postsMetricoolDuProjet(userId, projectId, debut, fin)).map((p) => ({
+    let lus = await postsMetricoolDuProjet(userId, projectId, debut, finLecture);
+    if (suivi) {
+      const refs = lus.filter((p) => p.id).map((p) => `${p.id}:${p.reseau}`);
+      // Lignes supprimées comprises : la synchro les connaît, elles ne reviennent pas par ici.
+      const connues = refs.length
+        ? new Set((await db.select({ ref: content.metricoolRef }).from(content).where(and(eq(content.userId, userId), inArray(content.metricoolRef, refs)))).map((l) => l.ref))
+        : new Set<string | null>();
+      lus = lus.filter((p) => !p.id || !connues.has(`${p.id}:${p.reseau}`));
+    }
+    return lus.map((p) => ({
       platform: p.reseau, scheduledFor: p.prevuLe, publishedAt: p.publie ? p.prevuLe : null, postStatus: p.publie ? "posted" : "scheduled",
     }));
   },
