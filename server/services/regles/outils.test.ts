@@ -164,3 +164,11 @@ describe("relecture à la validation (revue finale I1)", () => {
     expect(st.creerRegle).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("retenir_regle : source metricool", () => {
+  it("validerArgs accepte source: metricool", async () => {
+    const { validerArgs } = await import("../agent/registre");
+    expect(validerArgs(OUTIL_RETENIR_REGLE.schema, { projetId: 16, texte: "Ton direct", sens: "suivre", source: "metricool", sourceRef: "mc-42" })).toBeNull();
+    expect(validerArgs(OUTIL_RETENIR_REGLE.schema, { texte: "x", sens: "suivre", source: "inconnue" })).not.toBeNull();
+  });
+});

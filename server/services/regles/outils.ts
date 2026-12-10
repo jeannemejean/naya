@@ -8,7 +8,7 @@ import { communauteActivePour, reglesContenuActivesPour } from "../fil/interrupt
 import { creerRegle, reglesDuProjet, retirerRegle, type PorteeRegle } from "./stockage";
 import { DUREE_PROPOSITION_REGLE_MS, estDoublon, estSens, normaliserTexte, PLAFOND_REGLES, type Sens } from "./pur";
 
-export type SourceRegle = "note" | "refus" | "conversation";
+export type SourceRegle = "note" | "refus" | "conversation" | "metricool";
 export type ArgsRetenir = {
   projetId?: number | null; texte: string; sens: Sens; remplace?: number | null;
   source?: SourceRegle; sourceRef?: string;
@@ -42,7 +42,7 @@ export const OUTIL_RETENIR_REGLE = outilAValider<ArgsRetenir>({
       texte: { type: "string", description: "La règle, en une phrase courte (200 caractères au plus)." },
       sens: { type: "string", enum: ["suivre", "eviter"], description: "suivre : ce qu'elle veut ; eviter : ce qu'elle ne veut pas." },
       remplace: { type: "integer", description: "Id de la règle existante que celle-ci remplace (contradiction ou fusion)." },
-      source: { type: "string", enum: ["note", "refus", "conversation"] },
+      source: { type: "string", enum: ["note", "refus", "conversation", "metricool"] },
       sourceRef: { type: "string" },
       portee: { type: "string", enum: ["contenu", "communaute"], description: "communaute : règle des réponses aux commentaires et messages (défaut : contenu)." },
     },
