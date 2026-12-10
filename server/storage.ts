@@ -935,6 +935,7 @@ export interface IStorage {
     message: string;
     triggerType: string;
     relatedTaskId?: number | null;
+    lien?: string | null;
   }): Promise<{ id: number; userId: string; message: string; triggerType: string; relatedTaskId: number | null; isRead: boolean | null; createdAt: Date | null }>;
 
   getPendingMessages(userId: string): Promise<Array<{
@@ -5414,6 +5415,7 @@ export class DatabaseStorage implements IStorage {
     message: string;
     triggerType: string;
     relatedTaskId?: number | null;
+    lien?: string | null;
   }) {
     const [row] = await db
       .insert(companionPendingMessages)

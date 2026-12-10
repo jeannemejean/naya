@@ -23,6 +23,7 @@ import { scheduleProfilsVeille } from "./services/profils-veille/planificateur";
 import { scheduleVeilleAO } from "./services/veille-ao/planificateur";
 import { scheduleAutolistes } from "./services/autolistes/planificateur";
 import { scheduleCommunaute } from "./services/communaute/planificateur";
+import { scheduleSuiviMetricool } from "./services/metricool/suivi/planificateur";
 import { suivrePassage } from "./services/fil/etat-taches-fond";
 
 // Prevent unhandled rejections and exceptions from crashing the server
@@ -279,6 +280,9 @@ function demarrerTachesDeFond() {
 
   // ─── Communauté (chantier 4) : commentaires et messages Instagram (COMMUNAUTE_USERS) ──
   scheduleCommunaute();
+
+  // ─── Posts programmés hors de Naya : suivi Metricool à 8 h, 13 h, 19 h Paris (METRICOOL_SUIVI_USERS) ──
+  scheduleSuiviMetricool();
 
   // ─── Worker d'envoi des séquences de prospection (inerte tant que non activé) ──
   scheduleProspectionSender();

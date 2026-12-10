@@ -1,0 +1,137 @@
+// Posts programmés hors de Naya : le câblage réel du tour de suivi (Drizzle, storage, Metricool,
+// callClaude). Aucune décision ici : le planificateur décide, ces fonctions lisent et écrivent.
+// Chaque écriture sur une ligne est bornée à l'utilisatrice (et aux lignes Metricool quand il
+// s'agit d'elles).
+import { and, eq, gte, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
+import { db } from "../../../db";
+import { storage } from "../../../storage";
+import { content, reelsEssaiJour, socialAccounts } from "@shared/schema";
+import { postsPlanifiesMetricool } from "../client";
+import { lireConnexionMetricool } from "../store";
+import { callClaude } from "../../claude";
+import { route } from "../../ai/router";
+import { reglesContenuActivesPour } from "../../fil/interrupteur";
+import { proposerHorsConversation } from "../../agent/propositions";
+import { proposerRegleDuRemplacement } from "./apprendre";
+import { suiviMetricoolActifPour, utilisatricesSuiviMetricool } from "./interrupteur";
+import type { DepsSuivi } from "./planificateur";
+import type { LigneExterne } from "./synchro";
+import type { PostNaya } from "./rapprochement";
+
+const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
+
+/** Type de compte d'un post Naya, lu sur son compte social (page LinkedIn = organisation). */
+function compteTypeDe(platformCompte: string | null): PostNaya["compteType"] {
+  const p = (platformCompte ?? "").toLowerCase();
+  if (p.startsWith("linkedin_page")) return "organisation";
+  if (p.startsWith("linkedin")) return "personne";
+  return null;
+}
+
+export const depsSuivi: DepsSuivi = {
+  utilisateurs: () => utilisatricesSuiviMetricool(),
+  actif: (u) => suiviMetricoolActifPour(u),
+  connexion: (u) => lireConnexionMetricool(u),
+  lire: (cx, debut, fin) => postsPlanifiesMetricool(cx, debut, fin),
+
+  async lignesExternes(userId, projectId, debut, fin, refs) {
+    const lignes = await db.select({
+      id: content.id, metricoolRef: content.metricoolRef, body: content.body, scheduledFor: content.scheduledFor,
+      postStatus: content.postStatus, sourceId: content.sourceId, remplaceContentId: content.remplaceContentId,
+      rapprochement: content.rapprochement, supprimeLe: content.supprimeLe,
+    }).from(content).where(and(
+      eq(content.userId, userId), eq(content.projectId, projectId), isNotNull(content.metricoolRef),
+      refs.length > 0
+        ? or(and(gte(content.scheduledFor, debut), lte(content.scheduledFor, fin)), inArray(content.metricoolRef, refs))
+        : and(gte(content.scheduledFor, debut), lte(content.scheduledFor, fin)),
+    ));
+    const sortie: LigneExterne[] = [];
+    for (const l of lignes) {
+      if (!l.metricoolRef || !l.scheduledFor) continue;
+      sortie.push({
+        id: l.id, metricoolRef: l.metricoolRef, texte: l.body, scheduledFor: l.scheduledFor.toISOString(),
+        postStatus: l.postStatus ?? "pending", sourceId: l.sourceId, remplaceContentId: l.remplaceContentId,
+        rapprochement: l.rapprochement, supprimeLe: iso(l.supprimeLe),
+      });
+    }
+    return sortie;
+  },
+
+  async etatNaya(userId, ids) {
+    const etat = new Map<number, { supprimeLe: string | null; scheduledFor: string }>();
+    if (ids.length === 0) return etat;
+    const lignes = await db.select({ id: content.id, supprimeLe: content.supprimeLe, scheduledFor: content.scheduledFor })
+      .from(content).where(and(eq(content.userId, userId), inArray(content.id, ids)));
+    // Sans date, un post n'est ni restauré ni remis à la corbeille (absent de la carte).
+    for (const l of lignes) if (l.scheduledFor) etat.set(l.id, { supprimeLe: iso(l.supprimeLe), scheduledFor: l.scheduledFor.toISOString() });
+    return etat;
+  },
+
+  async inserer(ligne) {
+    // Index unique (user_id, metricool_ref) : un autre tour l'a déjà posée → rien, null.
+    const [l] = await db.insert(content).values(ligne).onConflictDoNothing().returning({ id: content.id });
+    return l?.id ?? null;
+  },
+
+  async idDeRef(userId, ref) {
+    const [l] = await db.select({ id: content.id }).from(content)
+      .where(and(eq(content.userId, userId), eq(content.metricoolRef, ref))).limit(1);
+    return l?.id ?? null;
+  },
+
+  async mettreAJour(userId, id, maj) {
+    await db.update(content).set({ ...maj, updatedAt: new Date() })
+      .where(and(eq(content.id, id), eq(content.userId, userId), isNotNull(content.metricoolRef)));
+  },
+
+  corbeille: (id, userId) => storage.mettreALaCorbeille(id, userId),
+  restaurer: (id, userId) => storage.restaurerContenu(id, userId),
+
+  async ecrireEssais(userId, projectId, premier, dernier, essais) {
+    await db.transaction(async (tx) => {
+      await tx.delete(reelsEssaiJour).where(and(eq(reelsEssaiJour.userId, userId), eq(reelsEssaiJour.projectId, projectId),
+        gte(reelsEssaiJour.jour, premier), lte(reelsEssaiJour.jour, dernier)));
+      const lignes = essais.filter((e) => e.nombre > 0).map((e) => ({ userId, projectId, jour: e.jour, nombre: e.nombre, majLe: new Date() }));
+      if (lignes.length > 0) await tx.insert(reelsEssaiJour).values(lignes);
+    });
+  },
+
+  async postsNaya(userId, projectId, debut, fin) {
+    const lignes = await db.select({
+      id: content.id, projectId: content.projectId, platform: content.platform, scheduledFor: content.scheduledFor,
+      postStatus: content.postStatus, publishedAt: content.publishedAt, supprimeLe: content.supprimeLe, origine: content.origine,
+      body: content.body, consigne: content.consigne, title: content.title, platformCompte: socialAccounts.platform,
+    }).from(content)
+      .leftJoin(socialAccounts, eq(socialAccounts.id, content.socialAccountId))
+      .where(and(eq(content.userId, userId), eq(content.projectId, projectId), isNull(content.supprimeLe),
+        gte(content.scheduledFor, debut), lte(content.scheduledFor, fin)));
+    return lignes.filter((l) => l.scheduledFor).map((l) => ({
+      id: l.id, projectId: l.projectId, platform: l.platform, scheduledFor: l.scheduledFor!.toISOString(),
+      postStatus: l.postStatus, publishedAt: iso(l.publishedAt), supprimeLe: iso(l.supprimeLe), origine: l.origine,
+      texte: l.body?.trim() || l.consigne?.trim() || l.title, compteType: compteTypeDe(l.platformCompte),
+    }));
+  },
+
+  async poser(userId, idExterne, patch) {
+    await db.update(content).set({ ...patch, updatedAt: new Date() })
+      .where(and(eq(content.id, idExterne), eq(content.userId, userId), isNotNull(content.metricoolRef)));
+  },
+
+  async message(userId, texte, lien) {
+    await storage.createPendingMessage({ userId, message: texte, triggerType: "metricool", lien });
+  },
+
+  ia: (prompt, userId, projectId) => callClaude({
+    model: route("classification").model, taskKind: "classification", userId, projectId,
+    messages: [{ role: "user", content: prompt }], max_tokens: 200, temperature: 0,
+  }),
+
+  apprendre: (userId, projetId, naya, jeanne) => proposerRegleDuRemplacement(userId, projetId, naya, jeanne, {
+    actif: (u) => reglesContenuActivesPour(u),
+    ia: (prompt) => callClaude({
+      model: route("strategic_reasoning").model, taskKind: "strategic_reasoning", userId, projectId: projetId,
+      messages: [{ role: "user", content: prompt }], max_tokens: 400,
+    }),
+    proposer: proposerHorsConversation,
+  }),
+};
