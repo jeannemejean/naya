@@ -14,8 +14,11 @@ Elle veut deux choses :
    remplace un post qu'elle avait prévu, elle retire le sien et met celui de Jeanne à sa place.
 2. **Que Naya apprenne** la direction prise : ce que Jeanne a préféré à son post.
 
-Elle publie aussi **3 Reels d'essai par jour** (news de l'agence, Instagram « Trial reels ») :
-ils ne comptent PAS parmi les posts réellement réalisés.
+Elle publie aussi **3 Reels d'essai de news par jour** sur l'Agence (Instagram « Trial reels »,
+hashtag **#ReadingRoom**) : ils ne comptent PAS parmi les posts réellement réalisés. Un Reel d'essai
+SANS #ReadingRoom est un vrai post et compte. Sur LinkedIn, à partir de maintenant, un seul post
+News par semaine (résumé des actualités) : c'est un vrai post, il compte. (Jusqu'au 7 déc., 3 news
+LinkedIn par jour sortaient ; Jeanne arrête.)
 
 ## Objectifs
 
@@ -28,7 +31,8 @@ ils ne comptent PAS parmi les posts réellement réalisés.
   En cas de doute, elle demande au lieu d'agir.
 - Apprentissage : pour chaque remplacement, Naya compare les deux textes et propose au plus une
   règle de contenu, qui ne s'applique qu'avec l'accord de Jeanne.
-- Reels d'essai (`instagramData.type === "TRIAL_REEL"`) : visibles discrètement, jamais comptés,
+- Reels d'essai de news = `instagramData.type === "TRIAL_REEL"` ET texte contenant `#ReadingRoom`
+  (insensible à la casse). Dans la suite, « Reel d'essai » désigne toujours ce cas. Ils sont visibles discrètement, jamais comptés,
   jamais rapprochés, jamais source d'apprentissage — et retirés de TOUTES les lectures Metricool
   existantes (relevé, cartes de l'accueil, présence), pour toutes les utilisatrices.
 
@@ -78,7 +82,7 @@ ils ne comptent PAS parmi les posts réellement réalisés.
   réseau : l'id Metricool, le réseau, le statut, la date, le texte, la première image/vidéo,
   le type Instagram (`TRIAL_REEL` ou non) et le format (carrousel, Reel, image, texte).
 - Fenêtre : de J-1 à J+14.
-- Les Reels d'essai sont filtrés dès la lecture (`client.ts`), pour tous les usages : le relevé,
+- Les Reels d'essai de news (TRIAL_REEL + #ReadingRoom) sont filtrés dès la lecture (`client.ts`), pour tous les usages : le relevé,
   les cartes de l'accueil et la présence cessent de les compter. On garde seulement leur nombre
   par projet et par jour (voir 8). *Choix de Claude : ils sont aujourd'hui comptés partout comme
   des posts, ce qui est déjà l'erreur que Jeanne décrit.*
@@ -178,8 +182,9 @@ retenir_regle. La proposition apparaît d'elle-même dans les lignes de l'accuei
 Le souvenir « Compte JMD (agence) : automatisation existante génère 3 posts/jour d'actualités
 secteur + flashs news — c'est le socle suffisant, ne pas surcharger par-dessus » est faux.
 Nouveau texte à valider par Jeanne avant écriture : « Agence JMD : 3 Reels d'essai de news par
-jour sur Instagram ; ils ne comptent pas dans les posts réellement publiés et ne remplacent pas
-le rythme de contenu. » Le souvenir « Publie 3 news/jour sur Instagram et LinkedIn » est corrigé
+jour sur Instagram (#ReadingRoom) ; ils ne comptent pas dans les posts réellement publiés et ne
+remplacent pas le rythme de contenu. Sur LinkedIn, un post News par semaine qui résume
+l'actualité, et qui compte comme un vrai post. » Le souvenir « Publie 3 news/jour sur Instagram et LinkedIn » est corrigé
 de même.
 
 ## Mise en route
