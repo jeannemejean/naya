@@ -192,7 +192,9 @@ async function traiterChat(req: any, res: any) {
       evenementsAVenir,
       resumeBusiness: (brandDna as any)?.nayaIntelligenceSummary || null,
       gestesAnnules,
-      viaConnecteur: clientContext.canal === "connecteur",
+      viaConnecteur: clientContext.canal === "connecteur"
+        ? (typeof clientContext.depuis === "string" && clientContext.depuis.trim() ? clientContext.depuis.trim().slice(0, 40) : "son assistant")
+        : null,
     });
 
     // Séance de redémarrage en cours : la consigne du projet courant et ses outils, pour ce tour.

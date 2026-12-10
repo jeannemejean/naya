@@ -123,9 +123,9 @@ const secretSession = () => {
 };
 
 export const depsTout: DepsTout = {
-  async demander(userId, message) {
+  async demander(userId, message, depuis) {
     const { tourCompanion } = await import("../../routes-agent");
-    return tourCompanion(userId, { message, context: { canal: "connecteur" } });
+    return tourCompanion(userId, { message, context: { canal: "connecteur", depuis } });
   },
   async projets(userId) {
     const l = await db.select({ id: projects.id, nom: projects.name }).from(projects).where(eq(projects.userId, userId)).orderBy(asc(projects.id));

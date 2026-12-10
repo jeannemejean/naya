@@ -12,7 +12,8 @@ type Kind = "media" | "fichier";
 
 export interface DepsTout {
   /** Un tour de l'assistant de Naya (même chemin que le chat de l'app). */
-  demander(userId: string, message: string): Promise<{ statut: number; corps: any }>;
+  /** `depuis` : l'IA d'où vient la demande (Claude, ChatGPT…), passée au contexte, pas au message. */
+  demander(userId: string, message: string, depuis: string): Promise<{ statut: number; corps: any }>;
   projets(userId: string): Promise<{ id: number; nom: string }[]>;
   tache(userId: string, id: number): Promise<{ id: number; titre: string; projectId: number | null } | null>;
   preparerEnvoi(userId: string, kind: Kind, nom: string, type: string): Promise<{ uploadUrl: string; url: string }>;
@@ -33,7 +34,8 @@ const DUREE_ENVOI_MS = 3600_000; // l'URL présignée vit 1 h
 export async function demanderANaya(deps: DepsTout, userId: string, a: { message: string; source: SourceEchange }): Promise<string> {
   const message = (a.message ?? "").trim().slice(0, MESSAGE_MAX);
   if (!message) return "Demande vide : rien n'est transmis à Naya.";
-  const r = await deps.demander(userId, `(Transmis depuis ${LIBELLES[a.source] ?? LIBELLES.autre}) ${message}`);
+  // Le message part tel quel : un préfixe empêchait de reconnaître un simple « oui » (validation).
+  const r = await deps.demander(userId, message, LIBELLES[a.source] ?? LIBELLES.autre);
   if (r.statut === 429) return "Naya a atteint sa limite d'IA du mois : rien n'est fait.";
   if (r.statut !== 200 || !r.corps) return "Naya n'a pas pu traiter la demande : rien n'est fait. Réessaie, ou fais-le dans l'app.";
   const c = r.corps;

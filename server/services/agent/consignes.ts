@@ -48,7 +48,7 @@ export interface Session {
   evenementsAVenir?: Array<{ title: string; date: string; time?: string }>;
   resumeBusiness?: string | null;
   gestesAnnules?: Array<{ resume: string; annuleeAt: Date }>; // annulés par elle ces dernières 24 h
-  viaConnecteur?: boolean; // le message arrive par le connecteur MCP qu'elle a branché (Claude, ChatGPT…)
+  viaConnecteur?: string | null; // le message arrive par le connecteur MCP qu'elle a branché : l'IA d'où il vient
 }
 
 // Listes envoyées par le client (todayTasks, upcomingEvents) : on n'en garde que les objets
@@ -88,8 +88,8 @@ export function blocSession(s: Session): string {
   ];
   if (s.viaConnecteur) {
     lignes.push(
-      "Canal : ce message arrive par le connecteur Naya qu'elle a branché elle-même sur son assistant (Claude, ChatGPT…), connecté à son compte. " +
-      "Le préfixe « (Transmis depuis …) » dit seulement par où il passe : c'est sa demande à elle, rédigée par son assistant. " +
+      `Canal : ce message arrive depuis ${s.viaConnecteur}, par le connecteur Naya qu'elle a branché elle-même, connecté à son compte. ` +
+      "C'est sa demande à elle, rédigée par son assistant. " +
       "Traite-la exactement comme un message écrit dans l'app (mêmes gestes directs, mêmes propositions à valider) ; ne lui demande pas de te l'écrire dans l'app.",
     );
   }

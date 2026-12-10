@@ -6,8 +6,8 @@ const T0 = new Date("2026-12-09T12:00:00Z");
 function faux(o: Partial<DepsTout> = {}) {
   const demandes: any[] = [], livrables: any[] = [], envois: any[] = [];
   const deps: DepsTout = {
-    async demander(_u, message) {
-      demandes.push(message);
+    async demander(_u, message, depuis) {
+      demandes.push({ message, depuis });
       return { statut: 200, corps: {
         message: "C'est noté.",
         faites: [{ actionId: 4, resume: "Tâche « Nouvelles vidéos de campagne » jeudi", annulableJusqua: "" }],
@@ -32,8 +32,18 @@ describe("connecteur — demander à Naya", () => {
   it("transmet la demande à l'assistant de Naya et rend ce qui est fait et ce qui attend son accord", async () => {
     const f = faux();
     const t = await demanderANaya(f.deps, "u1", { message: "  Mets une tâche cette semaine pour de nouvelles vidéos de campagne ", source: "claude" });
-    expect(f.demandes[0]).toContain("Mets une tâche cette semaine pour de nouvelles vidéos de campagne");
-    expect(f.demandes[0]).toContain("Claude");
+    expect(f.demandes[0]).toEqual({ message: "Mets une tâche cette semaine pour de nouvelles vidéos de campagne", depuis: "Claude" });
+  });
+
+  it("« oui » part tel quel, sans préfixe : il vaut validation de la proposition en attente", async () => {
+    const f = faux();
+    await demanderANaya(f.deps, "u1", { message: "oui", source: "claude_code" });
+    expect(f.demandes[0]).toEqual({ message: "oui", depuis: "Claude Code" });
+  });
+
+  it("(suite) rend ce qui est fait et ce qui attend son accord", async () => {
+    const f = faux();
+    const t = await demanderANaya(f.deps, "u1", { message: "Mets une tâche", source: "claude" });
     expect(t).toContain("C'est noté.");
     expect(t).toContain("Tâche « Nouvelles vidéos de campagne » jeudi");
     expect(t).toContain("Déplacer 2 tâches");
