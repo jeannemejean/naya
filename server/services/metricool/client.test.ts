@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { marquesMetricool, postsMetricool, statsPostsMetricool, URL_API_METRICOOL } from "./client";
+import { lirePostsPlanifies, marquesMetricool, postsMetricool, postsPlanifiesMetricool, statsPostsMetricool, URL_API_METRICOOL } from "./client";
 
 const cx = { jeton: "tok", mcUserId: "11", blogId: "22" };
 const D = new Date("2026-11-10T00:00:00Z"); const F = new Date("2026-11-25T09:00:00Z");
@@ -87,5 +87,49 @@ describe("marquesMetricool", () => {
     expect(await marquesMetricool("t", "1", (async () => rep(401, {})) as any)).toEqual({ ok: false, raison: "refuse" });
     expect(await marquesMetricool("t", "1", (async () => rep(200, { rien: 1 })) as any)).toEqual({ ok: false, raison: "indisponible" });
     expect(await marquesMetricool("t", "1", (async () => { throw new Error("x"); }) as any)).toEqual({ ok: false, raison: "erreur" });
+  });
+});
+
+describe("lirePostsPlanifies", () => {
+  const post = (o: any = {}) => ({
+    id: "p1", text: "Texte", publicationDate: { dateTime: "2026-12-10T11:00:00", timezone: "Europe/Paris" },
+    providers: [{ network: "linkedin", status: "PENDING" }, { network: "instagram", status: "PUBLISHED" }],
+    media: ["https://m/1.jpg"], ...o,
+  });
+  it("une entrée par post et par réseau, même id, statut et instant recopiés", () => {
+    const r = lirePostsPlanifies({ data: [post()] });
+    expect(r.map((x) => [x.id, x.reseau, x.statut])).toEqual([["p1", "linkedin", "PENDING"], ["p1", "instagram", "PUBLISHED"]]);
+    expect(r[0].prevuLe).toBe("2026-12-10T10:00:00.000Z");
+    expect(r[0].media).toBe("https://m/1.jpg");
+    expect(r[0].format).toBe("feed_image");
+  });
+  it("TRIAL_REEL + #ReadingRoom : essaiNews ; sans le hashtag : reel normal", () => {
+    const ig = { providers: [{ network: "instagram", status: "PENDING" }], instagramData: { type: "TRIAL_REEL" } };
+    expect(lirePostsPlanifies([post({ ...ig, text: "News #ReadingRoom" })])[0].essaiNews).toBe(true);
+    const r = lirePostsPlanifies([post({ ...ig, text: "Autre" })])[0];
+    expect(r.essaiNews).toBe(false);
+    expect(r.format).toBe("reel");
+  });
+  it("sans média : text, media null ; 7 images + PDF LinkedIn : carousel ; vidéo : feed_video", () => {
+    expect(lirePostsPlanifies([post({ media: [] })])[0]).toMatchObject({ format: "text", media: null });
+    const imgs = Array.from({ length: 7 }, (_, i) => `https://m/${i}.jpg`);
+    expect(lirePostsPlanifies([post({ media: imgs, linkedinData: { publishImagesAsPDF: true } })])[0]).toMatchObject({ format: "carousel", media: imgs[0] });
+    expect(lirePostsPlanifies([post({ media: ["https://m/v.mp4"] })])[0].format).toBe("feed_video");
+  });
+  it("typeLinkedin : lu dans linkedinData, null à défaut, null hors LinkedIn", () => {
+    expect(lirePostsPlanifies([post()])[0].typeLinkedin).toBeNull();
+    const org = lirePostsPlanifies([post({ linkedinData: { authorUrn: "urn:li:organization:123" } })]);
+    expect(org[0].typeLinkedin).toBe("organisation");
+    expect(org[1].typeLinkedin).toBeNull();
+    expect(lirePostsPlanifies([post({ linkedinData: { authorUrn: "urn:li:person:abc" } })])[0].typeLinkedin).toBe("personne");
+  });
+  it("postsMetricool n'expose plus un Reel d'essai de news ; postsPlanifiesMetricool le garde marqué", async () => {
+    const corps = { data: [post({ providers: [{ network: "instagram", status: "PENDING" }], instagramData: { type: "TRIAL_REEL" }, text: "x #ReadingRoom" }), post({ id: "p2" })] };
+    const f = (async () => rep(200, corps)) as any;
+    const r: any = await postsMetricool(cx, D, F, f);
+    expect(r.posts.map((x: any) => x.reseau)).toEqual(["linkedin", "instagram"]);
+    const p: any = await postsPlanifiesMetricool(cx, D, F, f);
+    expect(p.posts.filter((x: any) => x.essaiNews)).toHaveLength(1);
+    expect(await postsPlanifiesMetricool(cx, D, F, (async () => rep(403, {})) as any)).toEqual({ ok: false, raison: "refuse" });
   });
 });

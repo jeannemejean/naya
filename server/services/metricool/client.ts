@@ -37,7 +37,13 @@ export function instantMc(dateTime: string, fuseau: string | undefined): string 
   }
 }
 
-export async function postsMetricool(cx: ConnexionMc, debut: Date, fin: Date, f: typeof fetch = fetch): Promise<{ ok: true; posts: PostMc[] } | RefusMc> {
+/** Reel d'essai de news : TRIAL_REEL Instagram portant #ReadingRoom (compté nulle part, voir la spec posts-metricool). */
+export function estReelEssaiNews(p: any): boolean {
+  return String(p?.instagramData?.type ?? "").toUpperCase() === "TRIAL_REEL" && /#ReadingRoom/i.test(String(p?.text ?? ""));
+}
+
+/** Lecture brute de GET /v2/scheduler/posts : la liste des posts, ou le refus. */
+async function listePostsMc(cx: ConnexionMc, debut: Date, fin: Date, f: typeof fetch): Promise<{ ok: true; liste: any[] } | RefusMc> {
   const q = new URLSearchParams({
     userId: cx.mcUserId, blogId: cx.blogId, start: local(debut), end: local(fin), timezone: FUSEAU,
   });
@@ -53,8 +59,15 @@ export async function postsMetricool(cx: ConnexionMc, debut: Date, fin: Date, f:
   const corps: any = await res.json().catch(() => null);
   const liste = Array.isArray(corps?.data) ? corps.data : Array.isArray(corps) ? corps : null;
   if (!liste) return { ok: false, raison: "indisponible" };
+  return { ok: true, liste };
+}
+
+export async function postsMetricool(cx: ConnexionMc, debut: Date, fin: Date, f: typeof fetch = fetch): Promise<{ ok: true; posts: PostMc[] } | RefusMc> {
+  const r = await listePostsMc(cx, debut, fin, f);
+  if (!r.ok) return r;
   const posts: PostMc[] = [];
-  for (const p of liste) {
+  for (const p of r.liste) {
+    if (estReelEssaiNews(p)) continue;
     const prevuLe = instantMc(String(p?.publicationDate?.dateTime ?? ""), p?.publicationDate?.timezone);
     const texte = String(p?.text ?? "");
     for (const prov of Array.isArray(p?.providers) ? p.providers : []) {
@@ -63,6 +76,72 @@ export async function postsMetricool(cx: ConnexionMc, debut: Date, fin: Date, f:
     }
   }
   return { ok: true, posts };
+}
+
+/** Un post planifié dans Metricool, une entrée par réseau (id Metricool commun aux réseaux d'un même post). */
+export interface PostPlanifieMc {
+  id: string;
+  reseau: string;
+  statut: "PENDING" | "PUBLISHED" | "ERROR" | string;
+  /** Instant prévu, ISO. */
+  prevuLe: string;
+  texte: string;
+  /** Première image ou vidéo du post (null : aucune). */
+  media: string | null;
+  format: "reel" | "carousel" | "feed_image" | "feed_video" | "text";
+  /** Reel d'essai de news (TRIAL_REEL + #ReadingRoom) : à ne pas stocker. */
+  essaiNews: boolean;
+  /** LinkedIn seulement : null si le post ne le dit pas (la marque le complète). */
+  typeLinkedin: "organisation" | "personne" | null;
+}
+
+const EXT_VIDEO = /\.(mp4|mov|m4v|webm)(\?|#|$)/i;
+
+function formatMc(p: any, reseau: string, media: string[]): PostPlanifieMc["format"] {
+  const typeIg = String(p?.instagramData?.type ?? "").toUpperCase();
+  if (reseau === "instagram" && (typeIg === "REEL" || typeIg === "TRIAL_REEL")) return "reel";
+  if (media.length === 0) return "text";
+  if (media.length > 1 || p?.linkedinData?.publishImagesAsPDF) return "carousel";
+  return EXT_VIDEO.test(media[0]) ? "feed_video" : "feed_image";
+}
+
+function typeLinkedinMc(p: any): PostPlanifieMc["typeLinkedin"] {
+  const d = p?.linkedinData;
+  if (!d || typeof d !== "object") return null;
+  const brut = JSON.stringify(d);
+  if (brut.includes("urn:li:organization")) return "organisation";
+  if (brut.includes("urn:li:person")) return "personne";
+  return null;
+}
+
+/** PURE : la réponse de GET /v2/scheduler/posts → une entrée par post ET par réseau. */
+export function lirePostsPlanifies(corps: unknown): PostPlanifieMc[] {
+  const c: any = corps;
+  const liste = Array.isArray(c?.data) ? c.data : Array.isArray(c) ? c : [];
+  const sortie: PostPlanifieMc[] = [];
+  for (const p of liste) {
+    if (p?.id == null) continue;
+    const prevuLe = instantMc(String(p?.publicationDate?.dateTime ?? ""), p?.publicationDate?.timezone);
+    const media: string[] = (Array.isArray(p?.media) ? p.media : []).filter((m: unknown): m is string => typeof m === "string" && m !== "");
+    const essaiNews = estReelEssaiNews(p);
+    for (const prov of Array.isArray(p?.providers) ? p.providers : []) {
+      if (!prov?.network) continue;
+      const reseau = String(prov.network).toLowerCase();
+      sortie.push({
+        id: String(p.id), reseau, statut: String(prov.status ?? "").toUpperCase(), prevuLe, texte: String(p?.text ?? ""),
+        media: media[0] ?? null, format: formatMc(p, reseau, media),
+        essaiNews: essaiNews && reseau === "instagram",
+        typeLinkedin: reseau === "linkedin" ? typeLinkedinMc(p) : null,
+      });
+    }
+  }
+  return sortie;
+}
+
+export async function postsPlanifiesMetricool(cx: ConnexionMc, debut: Date, fin: Date, f: typeof fetch = fetch): Promise<{ ok: true; posts: PostPlanifieMc[] } | RefusMc> {
+  const r = await listePostsMc(cx, debut, fin, f);
+  if (!r.ok) return r;
+  return { ok: true, posts: lirePostsPlanifies(r.liste) };
 }
 
 /** Les marques du compte : il suffit du jeton et du userId (les blogId en découlent). */
