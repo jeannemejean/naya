@@ -14,6 +14,8 @@ import { useTranslation } from "react-i18next";
 import LivrablesSection from "@/components/livrables/LivrablesSection";
 import { TacheAtelier, ValiderVideo, estTacheAtelier } from "@/components/atelier/TacheAtelier";
 import { FinirSurTelephone } from "@/components/atelier/FinirSurTelephone";
+import ReelsATourner from "@/components/tournage/ReelsATourner";
+import { estTacheDeTournage } from "@shared/tournage";
 import type { Task, Project, TaskWorkspaceEntry } from "@shared/schema";
 
 interface TaskWorkspaceProps {
@@ -295,6 +297,10 @@ export default function TaskWorkspace({ task, project, open, onClose, onDeleted,
  </p>
  </div>
  </div>
+ )}
+ {/* Séance de tournage : les scripts des prochains Reels à tourner. */}
+ {task && estTacheDeTournage(task as any) && (
+ <div className="px-5 pt-3"><ReelsATourner tacheId={task.id} /></div>
  )}
  {/* Tâche « Publier — … » à finir sur le téléphone (lot 10) : légende, hashtags, médias. */}
  {task && <FinirSurTelephone actionData={(task as any).actionData} />}

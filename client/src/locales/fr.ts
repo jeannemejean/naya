@@ -2287,6 +2287,17 @@ const fr = {
  legende: "En tête, le post prévu le plus tard ; pâle : pas encore validé ; badge sombre : programmé. Stories exclues.",
  horsVue: "Ce post n'est pas dans la vue actuelle du calendrier (filtre de campagne ?).",
  },
+  tournage: {
+    titre: "Les {{count}} Reels à tourner",
+    chargement: "Je rassemble tes scripts…",
+    erreur: "Les scripts n'ont pas pu être chargés. Réessaie dans un instant.",
+    aucun: "Aucun Reel avec un script à tourner. Écris les prochains dans Claude et range-les dans Naya.",
+    peu_one: "Un seul Reel a un script pour l'instant : écris les suivants dans Claude et range-les dans Naya.",
+    peu_other: "Seulement {{count}} Reels ont un script pour l'instant : écris les suivants dans Claude et range-les dans Naya.",
+    sortie: "sort {{jour}}",
+    tourne: "Tourné",
+    fait: "« {{titre}} » tourné : il passe au montage.",
+  },
  taskWorkspace: {
  sentToContentCalendar: "Envoyé au calendrier de contenu, en brouillon",
  save: "Enregistrer",

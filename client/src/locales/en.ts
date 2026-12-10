@@ -2283,6 +2283,17 @@ const en = {
  legende: "On top, the latest planned post; faded: not validated yet; dark badge: scheduled. Stories excluded.",
  horsVue: "This post is not in the current calendar view (campaign filter?).",
  },
+  tournage: {
+    titre: "The {{count}} Reels to film",
+    chargement: "Gathering your scripts…",
+    erreur: "The scripts could not be loaded. Try again in a moment.",
+    aucun: "No Reel with a script to film. Write the next ones in Claude and file them in Naya.",
+    peu_one: "Only one Reel has a script so far: write the next ones in Claude and file them in Naya.",
+    peu_other: "Only {{count}} Reels have a script so far: write the next ones in Claude and file them in Naya.",
+    sortie: "out {{jour}}",
+    tourne: "Filmed",
+    fait: "“{{titre}}” filmed: on to editing.",
+  },
  taskWorkspace: {
  sentToContentCalendar: "Sent to the content calendar, as a draft",
  save: "Save",
