@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { doitTourner, executerTour, tourSuiviMetricool, type DepsSuivi } from "./planificateur";
+import { doitTourner, executerTour, scheduleSuiviMetricool, tourSuiviMetricool, type DepsSuivi } from "./planificateur";
 import { suiviMetricoolActifPour } from "./interrupteur";
 import type { PostPlanifieMc } from "../client";
 import type { LigneExterne } from "./synchro";
@@ -53,6 +53,18 @@ describe("suiviMetricoolActifPour", () => {
     expect(suiviMetricoolActifPour("u1", { METRICOOL_SUIVI_USERS: " u0, u1 " } as any)).toBe(true);
     expect(suiviMetricoolActifPour("u2", { METRICOOL_SUIVI_USERS: "u1" } as any)).toBe(false);
     expect(suiviMetricoolActifPour("u1", {} as any)).toBe(false);
+  });
+});
+
+describe("scheduleSuiviMetricool", () => {
+  it("tic toutes les 15 min, premier passage à 120 s", () => {
+    const intervalle = vi.spyOn(globalThis, "setInterval").mockImplementation((() => 0) as any);
+    const delai = vi.spyOn(globalThis, "setTimeout").mockImplementation((() => 0) as any);
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    scheduleSuiviMetricool();
+    expect(intervalle).toHaveBeenCalledWith(expect.any(Function), 15 * 60_000);
+    expect(delai).toHaveBeenCalledWith(expect.any(Function), 120_000);
+    vi.restoreAllMocks();
   });
 });
 
@@ -157,10 +169,10 @@ describe("tour du suivi Metricool", () => {
     expect(d.inserer.mock.calls[0][0]).toMatchObject({ metricoolRef: "5:linkedin", sourceId: 40 });
   });
 
-  it("post connu modifié : mise à jour, jamais de rapprochement", async () => {
+  it("post connu déjà rapproché, modifié : mise à jour, pas de nouveau rapprochement", async () => {
     const d = deps({
       lire: vi.fn(async () => ({ ok: true as const, posts: [mc({ id: "1", statut: "ERROR", texte: "Nouveau texte." })] })),
-      lignesExternes: vi.fn(async () => [ligne({ id: 50, metricoolRef: "1:instagram" })]),
+      lignesExternes: vi.fn(async () => [ligne({ id: 50, metricoolRef: "1:instagram", rapprochement: "aucun" })]),
       postsNaya: vi.fn(async () => [postNaya({ id: 7 })]),
     });
     await executerTour(d, T);
@@ -203,6 +215,61 @@ describe("tour du suivi Metricool", () => {
     expect(d.poser).toHaveBeenCalledWith("u1", 100, { rapprochement: "aucun" });
     expect(d.poser).toHaveBeenCalledWith("u1", 101, { rapprochement: "aucun" });
     expect(r.utilisatrices[0].projets[0].rapprochements).toEqual({ fait: 0, a_confirmer: 0, aucun: 2 });
+  });
+
+  it("ligne existante jamais rapprochée (posts Naya illisibles au tour d'avant) : rapprochée au tour suivant", async () => {
+    const d = deps({
+      lire: vi.fn(async () => ({ ok: true as const, posts: [mc({ id: "1", texte: "Texte lu." })] })),
+      lignesExternes: vi.fn(async () => [ligne({ id: 50, metricoolRef: "1:instagram", texte: "Texte lu." })]),
+      postsNaya: vi.fn(async () => [postNaya({ id: 7 })]),
+      ia: vi.fn(async () => '{"remplace": 7, "confiance": 0.95}'),
+    });
+    const r = await executerTour(d, T);
+    expect(d.inserer).not.toHaveBeenCalled();
+    expect(d.corbeille).toHaveBeenCalledWith(7, "u1");
+    expect(d.poser).toHaveBeenCalledWith("u1", 50, { remplaceContentId: 7, rapprochement: "fait" });
+    expect(d.apprendre).toHaveBeenCalledWith("u1", 15, { texte: "Le post de Naya." }, { texte: "Texte lu.", ref: "1:instagram" });
+    expect(r.utilisatrices[0].projets[0].rapprochements.fait).toBe(1);
+  });
+
+  it("ligne existante non lue mais à venir et jamais rapprochée : jugée sur ses données en base", async () => {
+    const d = deps({
+      lignesExternes: vi.fn(async () => [ligne({ id: 50, metricoolRef: "1:instagram", scheduledFor: "2026-12-30T09:00:00.000Z" })]),
+      postsNaya: vi.fn(async () => [postNaya({ id: 7, scheduledFor: "2026-12-30T10:00:00.000Z" })]),
+    });
+    await executerTour(d, T);
+    expect(d.ia).toHaveBeenCalledTimes(1);
+    expect(d.poser).toHaveBeenCalledWith("u1", 50, { rapprochement: "aucun" });
+  });
+
+  it("jamais rejugées : lignes déjà rapprochées (aucun, a_confirmer, fait), à la corbeille, ou passées", async () => {
+    const lus = [mc({ id: "1" }), mc({ id: "2" }), mc({ id: "3" }), mc({ id: "5", prevuLe: "2026-12-09T09:00:00.000Z" })];
+    const d = deps({
+      lire: vi.fn(async () => ({ ok: true as const, posts: lus })),
+      lignesExternes: vi.fn(async () => [
+        ligne({ id: 51, metricoolRef: "1:instagram", rapprochement: "aucun" }),
+        ligne({ id: 52, metricoolRef: "2:instagram", rapprochement: "a_confirmer" }),
+        ligne({ id: 53, metricoolRef: "3:instagram", rapprochement: "fait", remplaceContentId: 9 }),
+        ligne({ id: 54, metricoolRef: "4:instagram", supprimeLe: "2026-12-09T10:00:00.000Z" }),
+        ligne({ id: 55, metricoolRef: "5:instagram", scheduledFor: "2026-12-09T09:00:00.000Z" }),
+      ]),
+      postsNaya: vi.fn(async () => [postNaya({ id: 7 }), postNaya({ id: 8, scheduledFor: "2026-12-09T10:00:00.000Z" })]),
+    });
+    await executerTour(d, T);
+    expect(d.postsNaya).not.toHaveBeenCalled();
+    expect(d.ia).not.toHaveBeenCalled();
+    expect(d.poser).not.toHaveBeenCalled();
+  });
+
+  it("ligne disparue de Metricool et mise à la corbeille ce tour : pas rapprochée", async () => {
+    const d = deps({
+      lignesExternes: vi.fn(async () => [ligne({ id: 50, metricoolRef: "1:instagram" })]),
+      postsNaya: vi.fn(async () => [postNaya({ id: 7 })]),
+    });
+    await executerTour(d, T);
+    expect(d.corbeille).toHaveBeenCalledWith(50, "u1");
+    expect(d.ia).not.toHaveBeenCalled();
+    expect(d.poser).not.toHaveBeenCalled();
   });
 
   it("remplacement clair : post Naya à la corbeille, ligne notée, Jeanne prévenue, règle proposée", async () => {

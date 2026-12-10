@@ -209,17 +209,33 @@ async function suivreProjet(deps: DepsSuivi, userId: string, cx: ConnexionMarque
   rp.essais = plan.essais;
   await essayer("Reels d'essai", () => deps.ecrireEssais(userId, projectId, jourParis(debut), jourParis(fin), plan.essais));
 
-  // 7. Rapprochement des seuls posts insérés à l'instant (jamais un Reel d'essai : jamais inséré).
-  if (inseres.length > 0) {
+  // 7. Rapprochement : les posts insérés à l'instant, plus les lignes encore jamais rapprochées
+  // (vivantes, à venir) — un tour où les posts Naya n'ont pas pu être lus se rattrape ainsi.
+  // Jamais un Reel d'essai (jamais inséré). Un post externe n'est jugé qu'une fois : le verdict
+  // pose aussitôt `rapprochement` (appliquer marque « a_confirmer » avant toute corbeille).
+  const luParRef = new Map(lus.map((p) => [`${p.id}:${p.reseau}`, p]));
+  const aJuger: AJuger[] = inseres.map(({ id, ref, post }) => ({ id, ref, post }));
+  for (const l of existantes) {
+    if (l.rapprochement != null || l.supprimeLe != null || parties.has(l.id)) continue;
+    const lu = luParRef.get(l.metricoolRef);
+    if (lu?.essaiNews) continue;
+    const post = lu ?? { reseau: l.metricoolRef.slice(l.metricoolRef.lastIndexOf(":") + 1), prevuLe: l.scheduledFor, texte: l.texte, typeLinkedin: null };
+    if (new Date(post.prevuLe).getTime() <= maintenant.getTime()) continue;
+    aJuger.push({ id: l.id, ref: l.metricoolRef, post });
+  }
+  if (aJuger.length > 0) {
     const posts = await essayer("posts Naya", () =>
       deps.postsNaya(userId, projectId, new Date(debut.getTime() - ECART_RAPPROCHEMENT_MS), new Date(fin.getTime() + ECART_RAPPROCHEMENT_MS)));
-    if (posts) await rapprocher(deps, userId, projectId, inseres, posts, rp, essayer);
+    if (posts) await rapprocher(deps, userId, projectId, aJuger, posts, rp, essayer);
   }
   return rp;
 }
 
+/** Un post externe à rapprocher : sa ligne, sa référence, et ce qu'on en sait (lu ou en base). */
+type AJuger = { id: number; ref: string; post: Pick<PostPlanifieMc, "reseau" | "prevuLe" | "texte" | "typeLinkedin"> };
+
 async function rapprocher(
-  deps: DepsSuivi, userId: string, projectId: number, inseres: Array<{ id: number; ref: string; post: PostPlanifieMc }>,
+  deps: DepsSuivi, userId: string, projectId: number, aJuger: AJuger[],
   posts: PostNaya[], rp: RapportProjet, essayer: <T>(quoi: string, f: () => Promise<T>) => Promise<T | undefined>,
 ): Promise<void> {
   const depsRemplacement: DepsRemplacement = {
@@ -227,7 +243,7 @@ async function rapprocher(
     poser: (idExterne, patch) => deps.poser(userId, idExterne, patch),
     message: (u, texte, lien) => deps.message(u, texte, lien),
   };
-  for (const { id, ref, post } of inseres) {
+  for (const { id, ref, post } of aJuger) {
     const cands = candidats({ projectId, reseau: post.reseau, prevuLe: post.prevuLe, typeLinkedin: post.typeLinkedin }, posts);
     const verdict = await juger({ texte: post.texte }, cands, (prompt) => deps.ia(prompt, userId, projectId));
     if ("aucun" in verdict) {
@@ -315,7 +331,9 @@ async function tic(): Promise<void> {
 }
 
 export function scheduleSuiviMetricool(): void {
-  setInterval(() => void tic(), 60 * MIN);
+  // Tic de 15 min : jamais une heure du tour sautée par la dérive des minuteurs (doitTourner
+  // ne laisse passer qu'un tour par heure).
+  setInterval(() => void tic(), 15 * MIN);
   setTimeout(() => void tic(), 120_000);
-  console.log("[metricool/suivi] suivi des posts Metricool planifié (8 h, 13 h, 19 h Paris ; METRICOOL_SUIVI_USERS)");
+  console.log("[metricool/suivi] suivi des posts Metricool planifié (tic de 15 min, tours à 8 h, 13 h, 19 h Paris ; METRICOOL_SUIVI_USERS)");
 }
