@@ -14,7 +14,7 @@ import { tacheDeReprise, REPRISE_MIN, REPRISE_MAX } from "./services/fil/oublis"
 import { estPourquoiCreux, bornerPourquoi } from "./services/fil/rattachement";
 import { construireMatin } from "./services/fil/matin";
 import { archiverTache, creerTache, fusionnerActionData, modifierTache } from "./services/taches/ecrire-tache";
-import { demandeTrancher, oublierClotureDe, trancher } from "./services/fil/cloture";
+import { clotureDuJour, demandeTrancher, oublierClotureDe, trancher } from "./services/fil/cloture";
 import { aujourdhuiParis } from "./services/repack-from";
 import { storage } from "./storage";
 import { friseDuPlan, type PlanPrepare } from "./services/methodes/preparer";
@@ -319,6 +319,16 @@ export function registerFilRoutes(app: Express): void {
     } catch (error: any) {
       console.error("Reprise d'un objectif :", error?.message || error);
       res.status(500).json({ message: "Erreur lors de la reprise" });
+    }
+  });
+
+  // La liste à trancher, quel que soit le jour : ouverte depuis la tâche de clôture.
+  app.get("/api/fil/cloture", isAuthenticated, reserveAuFil, async (req: any, res) => {
+    try {
+      res.json({ taches: await clotureDuJour(req.userId, new Date()) });
+    } catch (error: any) {
+      console.error("Liste à trancher :", error?.message || error);
+      res.status(500).json({ message: "Erreur lors de la lecture" });
     }
   });
 

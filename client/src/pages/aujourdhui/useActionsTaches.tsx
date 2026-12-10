@@ -6,6 +6,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "wouter";
 import TaskWorkspace from "@/components/task-workspace";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { ClotureDuJour } from "./SignauxMatin";
 import { useToast } from "@/hooks/use-toast";
 import { useAutoRebalance } from "@/hooks/use-auto-rebalance";
 import { useCocherAvecLivrable } from "@/hooks/useCocherAvecLivrable";
@@ -38,6 +40,8 @@ export function useActionsTaches() {
   const [, naviguer] = useLocation();
   const { triggerAutoRebalance } = useAutoRebalance();
   const [ouverte, setOuverte] = useState<TacheJour | null>(null);
+  // La tâche « Trancher les {n} tâches ouvertes » ouvre sa liste (son lien « / » ne menait nulle part).
+  const [cloture, setCloture] = useState<TacheJour | null>(null);
   const [focusLivrables, setFocusLivrables] = useState(false);
   // Le panneau s'ouvre sans déclencheur Radix : on rend le focus à ce qui l'a ouvert (clavier).
   const declencheur = useRef<HTMLElement | null>(null);
@@ -87,6 +91,7 @@ export function useActionsTaches() {
 
   /** Ouvrir : le lien interne s'il existe, sinon le panneau de la tâche. */
   const ouvrir = (tache: TacheJour) => {
+    if ((tache as any).source === "fil_cloture") { setCloture(tache); return; }
     const lien = lienInterneDeTache(tache);
     if (lien) { naviguer(lien); return; }
     // Tâche « Répondre à… » : mène à la conversation du prospect.
@@ -112,6 +117,13 @@ export function useActionsTaches() {
   };
 
   const panneau = (
+    <>
+    <Sheet open={!!cloture} onOpenChange={(o) => { if (!o) setCloture(null); }}>
+      <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
+        <SheetHeader><SheetTitle className="font-intertitre text-[22px]">{cloture?.title ?? ""}</SheetTitle></SheetHeader>
+        <div className="mt-4">{cloture && <ClotureDuJour />}</div>
+      </SheetContent>
+    </Sheet>
     <TaskWorkspace
       task={ouverte as unknown as Task | null}
       project={ouverte?.projectId ? (projets.find((p) => p.id === ouverte.projectId) ?? null) : null}
@@ -124,6 +136,7 @@ export function useActionsTaches() {
       }}
       onBasculer={(tache) => (estEvenementAgenda(tache as any) ? agenda.mutate(tache as any) : toggle.mutate(tache.id))}
     />
+    </>
   );
 
   return { cocher, ouvrir, estOuvrable, projets, panneau };

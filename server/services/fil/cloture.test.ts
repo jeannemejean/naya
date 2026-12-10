@@ -39,6 +39,10 @@ describe("aTrancher", () => {
     expect(aTrancher([tache(1, "2026-11-05T23:30:00Z")], VENDREDI)).toEqual([]);
   });
 
+  it("toutJour (tâche de clôture reportée) : la liste se calcule aussi un jeudi", () => {
+    expect(aTrancher([tache(1, "2026-10-01T10:00:00Z")], JEUDI, { toutJour: true }).map((t) => t.tacheId)).toEqual([1]);
+  });
+
   it("jeudi (ou tout autre jour) : []", () => {
     expect(aTrancher([tache(1, "2026-10-01T10:00:00Z")], JEUDI)).toEqual([]);
     expect(aTrancher([tache(1, "2026-10-01T10:00:00Z")], LUNDI)).toEqual([]);

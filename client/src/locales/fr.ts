@@ -4700,6 +4700,8 @@ const fr = {
     titre: "À trancher avant le week-end",
     chapo: "Ouvertes depuis plus de 7 jours. Pour chacune : la faire, la déplacer ou l'abandonner. Je ne tranche pas à ta place.",
     ouverteDepuis: "Ouverte depuis {{n}} jours",
+    rien: "Plus rien à trancher : tu peux cocher cette tâche.",
+    chargement: "Je rassemble la liste…",
     faire: "La faire aujourd'hui",
     deplacer: "Déplacer",
     abandonner: "Abandonner",

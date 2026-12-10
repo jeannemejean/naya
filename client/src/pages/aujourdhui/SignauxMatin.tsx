@@ -5,7 +5,7 @@
 // ne fait que les montrer. Naya ne tranche jamais seule : chaque geste part d'un bouton.
 import { useState } from "react";
 import { Link } from "wouter";
-import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ligneIndicateurs, type Indicateur, type MatinFil } from "@shared/fil";
 import { apiRequest } from "@/lib/queryClient";
@@ -133,6 +133,27 @@ export function Cloture({ taches, tranchees, onTranchee }: {
         </li>
       ))}
     </CarteListe>
+  );
+}
+
+/**
+ * La liste à trancher ouverte depuis la tâche « Trancher les {n} tâches ouvertes », quel que soit le
+ * jour (GET /api/fil/cloture) : la tâche est souvent reportée après le vendredi, où le mot du matin
+ * ne montre plus la liste.
+ */
+export function ClotureDuJour() {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const [tranchees, setTranchees] = useState<Record<number, Tranchee>>({});
+  const { data, isLoading } = useQuery<{ taches: NonNullable<MatinFil["cloture"]> }>({ queryKey: ["/api/fil/cloture"], staleTime: 0 });
+  if (isLoading) return <p className="text-[14px] text-muted-foreground">{t("filConducteur.matin.cloture.chargement")}</p>;
+  const taches = data?.taches ?? [];
+  if (taches.length === 0 && Object.keys(tranchees).length === 0) {
+    return <p className="text-[15px] leading-[1.5] text-foreground">{t("filConducteur.matin.cloture.rien")}</p>;
+  }
+  return (
+    <Cloture taches={taches} tranchees={tranchees}
+      onTranchee={(id, r) => { setTranchees((m) => ({ ...m, [id]: r })); qc.invalidateQueries({ queryKey: ["/api/fil/cloture"] }); }} />
   );
 }
 

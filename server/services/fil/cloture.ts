@@ -68,9 +68,9 @@ export const trancheeLaSemaine = (t: Pick<Task, "actionData">): string | null =>
  * Jamais : une tâche prévue après aujourd'hui (déjà placée plus tard : rien à trancher), ni une
  * tâche déjà tranchée cette semaine (elle peut revenir la semaine suivante si elle reste ouverte).
  */
-export function aTrancher(taches: Task[], maintenant: Date): ATrancher[] {
+export function aTrancher(taches: Task[], maintenant: Date, opts: { toutJour?: boolean } = {}): ATrancher[] {
   const aujourdhui = parisTodayString(maintenant);
-  if (jourDeSemaine(aujourdhui) !== VENDREDI) return [];
+  if (!opts.toutJour && jourDeSemaine(aujourdhui) !== VENDREDI) return [];
   const semaine = lundiDe(aujourdhui);
   return taches
     .filter((t) => !t.completed && !t.archivedAt && t.createdAt && !horsCloture(t)
@@ -93,14 +93,21 @@ export interface DepsCloture {
 const depsClotureParDefaut = async (): Promise<DepsCloture> => (await import("./cloture-deps")).depsCloture;
 
 /** La liste du vendredi ; un autre jour, [] sans rien lire. */
-export async function clotureDuVendredi(userId: string, maintenant: Date, deps?: DepsCloture): Promise<ATrancher[]> {
+export async function clotureDuVendredi(userId: string, maintenant: Date, deps?: DepsCloture, opts: { toutJour?: boolean } = {}): Promise<ATrancher[]> {
   const aujourdhui = parisTodayString(maintenant);
-  if (jourDeSemaine(aujourdhui) !== VENDREDI) return [];
+  if (!opts.toutJour && jourDeSemaine(aujourdhui) !== VENDREDI) return [];
   const d = deps ?? (await depsClotureParDefaut());
   // Ouverte depuis plus de 7 jours = créée avant le début (Paris) du jour d'il y a 7 jours.
   const avant = parisDayBoundsUTC(plusJours(aujourdhui, -JOURS_OUVERTE)).start;
-  return aTrancher(await d.tachesOuvertes(userId, avant, aujourdhui), maintenant);
+  return aTrancher(await d.tachesOuvertes(userId, avant, aujourdhui), maintenant, opts);
 }
+
+/**
+ * La liste à trancher, quel que soit le jour : ouverte depuis la tâche « Trancher les {n} tâches
+ * ouvertes » (souvent reportée après le vendredi, où le mot du matin ne la montre plus).
+ */
+export const clotureDuJour = (userId: string, maintenant: Date, deps?: DepsCloture) =>
+  clotureDuVendredi(userId, maintenant, deps, { toutJour: true });
 
 /**
  * Passage du matin, le vendredi : la tâche « Trancher les {n} tâches ouvertes » (15 min,
@@ -116,7 +123,7 @@ export async function poserTacheDeCloture(userId: string, maintenant: Date, deps
   if (await d.clotureDejaPosee(userId, semaine)) return { creee: false, n: liste.length };
   const r = await d.creerTache(userId, {
     title: titreCloture(liste.length),
-    description: "Pour chaque tâche ouverte depuis plus de 7 jours : la faire aujourd'hui, la déplacer ou l'abandonner. La liste est dans le mot du matin.",
+    description: "Pour chaque tâche ouverte depuis plus de 7 jours : la faire aujourd'hui, la déplacer ou l'abandonner. Clique sur la tâche : la liste s'ouvre.",
     type: "planning", category: "planning", priority: 2,
     estimatedDuration: DUREE_CLOTURE, scheduledDate: aujourdhui,
     projectId: null, goalId: null, milestoneId: null,

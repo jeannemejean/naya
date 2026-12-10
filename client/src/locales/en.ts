@@ -4696,6 +4696,8 @@ const en = {
     titre: "To settle before the weekend",
     chapo: "Open for more than 7 days. For each one: do it, move it or drop it. I won't decide for you.",
     ouverteDepuis: "Open for {{n}} days",
+    rien: "Nothing left to decide: you can tick this task.",
+    chargement: "Gathering the list…",
     faire: "Do it today",
     deplacer: "Move",
     abandonner: "Drop",
