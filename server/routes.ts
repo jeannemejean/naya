@@ -4200,6 +4200,8 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
     try {
       const entryId = parseInt(req.params.entryId);
       const { content, title } = req.body;
+      // Appartenance : l'id vient du client.
+      if (!(await storage.getWorkspaceEntry(entryId, req.userId))) return res.status(404).json({ message: "not_found" });
       const entry = await storage.updateWorkspaceEntry(entryId, { content, title });
       res.json(entry);
     } catch (error) {
@@ -4211,6 +4213,9 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
   app.get('/api/tasks/:id/workspace', isAuthenticated, async (req: any, res) => {
     try {
       const taskId = parseInt(req.params.id);
+      // Appartenance : l'id vient du client.
+      const tache = await storage.getTask(taskId);
+      if (!tache || (tache as any).userId !== req.userId) return res.status(404).json({ message: "not_found" });
       const entries = await storage.getWorkspaceEntries(taskId);
       res.json(entries);
     } catch (error) {
@@ -4224,6 +4229,9 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const userId = req.userId;
       const taskId = parseInt(req.params.id);
       const { projectId, type, intent, title, source, content } = req.body;
+      // Appartenance : l'id vient du client.
+      const tacheCible = await storage.getTask(taskId);
+      if (!tacheCible || (tacheCible as any).userId !== userId) return res.status(404).json({ message: "not_found" });
       const entry = await storage.createWorkspaceEntry({
         taskId,
         userId,

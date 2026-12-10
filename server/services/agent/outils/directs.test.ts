@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const s = vi.hoisted(() => ({
   getTask: vi.fn(), getTaskDependencies: vi.fn(async () => []), getUserPreferences: vi.fn(), upsertUserPreferences: vi.fn(),
-  getProject: vi.fn(), createCaptureEntry: vi.fn(),
+  getProject: vi.fn(), createCaptureEntry: vi.fn(), createWorkspaceEntry: vi.fn(),
   createTaskList: vi.fn(), createTaskListItem: vi.fn(), deleteTaskList: vi.fn(),
 }));
 const d = vi.hoisted(() => ({ ajouterAction: vi.fn() }));
@@ -36,13 +36,13 @@ beforeEach(() => {
 });
 
 describe("classement", () => {
-  it("les dix outils directs sont présents et autorisés", () => {
-    const noms = ["creer_tache", "creer_rappel", "creer_note", "ranger_information", "creer_liste", "cocher_tache", "decocher_tache", "deplacer_tache", "regler_energie", "noter_envoi"];
+  it("les onze outils directs sont présents et autorisés", () => {
+    const noms = ["creer_tache", "creer_rappel", "creer_note", "ranger_information", "creer_liste", "cocher_tache", "decocher_tache", "deplacer_tache", "regler_energie", "noter_envoi", "ecrire_dans_tache"];
     for (const n of noms) {
       expect(outil(n)?.classe).toBe("direct");
       expect(DIRECTS_AUTORISES.has(n)).toBe(true);
     }
-    expect(REGISTRE.filter((o) => o.classe === "direct")).toHaveLength(10);
+    expect(REGISTRE.filter((o) => o.classe === "direct")).toHaveLength(11);
   });
 });
 
@@ -391,5 +391,29 @@ describe("consulter_envois", () => {
     const r: any = await outil("consulter_envois")!.executer(ctx, {});
     expect(es.envoisDe).toHaveBeenCalledWith("u1", {});
     expect(r.pourModele.envois).toHaveLength(1);
+  });
+});
+
+describe("ecrire_dans_tache", () => {
+  it("ajoute le texte à l'espace de travail de SA tâche et journalise la création (annulable)", async () => {
+    s.getTask.mockResolvedValue({ id: 7, userId: "u1", title: "Script Reel Jacadi", projectId: 15 });
+    s.createWorkspaceEntry.mockResolvedValue({ id: 300 });
+    const r = await run("ecrire_dans_tache", { tacheId: 7, contenu: "  Accroche : l'histoire à emporter.  ", titre: "Script v2" });
+    expect(s.createWorkspaceEntry).toHaveBeenCalledWith(expect.objectContaining({
+      taskId: 7, userId: "u1", projectId: 15, title: "Script v2", source: "ai", content: "Accroche : l'histoire à emporter.",
+    }));
+    expect(d.ajouterAction).toHaveBeenCalledWith("u1", "ecrire_dans_tache", "Écrit dans « Script Reel Jacadi »", [
+      { table: "task_workspace_entries", id: 300, avant: null, apres: { content: "Accroche : l'histoire à emporter.", title: "Script v2" } },
+    ]);
+    expect(r.faite?.actionId).toBe(42);
+  });
+  it("la tâche d'une autre : introuvable, rien d'écrit", async () => {
+    s.getTask.mockResolvedValue({ id: 7, userId: "u2", title: "x" });
+    expect((await run("ecrire_dans_tache", { tacheId: 7, contenu: "x" })).pourModele).toEqual({ erreur: "introuvable" });
+    expect(s.createWorkspaceEntry).not.toHaveBeenCalled();
+    expect(d.ajouterAction).not.toHaveBeenCalled();
+  });
+  it("texte vide : refusé", async () => {
+    expect((await run("ecrire_dans_tache", { tacheId: 7, contenu: "   " })).pourModele).toEqual({ erreur: "contenu vide" });
   });
 });

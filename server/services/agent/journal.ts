@@ -131,6 +131,18 @@ const GESTIONS: Partial<Record<LigneJournal["table"], Gestion>> = {
       await storage.deleteCaptureEntry(Number(id), userId);
     },
   },
+  task_workspace_entries: {
+    // Un texte écrit par l'agent dans une tâche : édité depuis, l'annulation est refusée.
+    async lire(userId, id) {
+      return (await storage.getWorkspaceEntry(Number(id), userId)) as any;
+    },
+    async restaurer() {
+      throw new Error("task_workspace_entries : seule la création est journalisée");
+    },
+    async supprimer(userId, id) {
+      await storage.deleteWorkspaceEntry(Number(id), userId);
+    },
+  },
   memory_entries: {
     async lire(userId, id) {
       return (await lireSouvenir(userId, Number(id))) as any;

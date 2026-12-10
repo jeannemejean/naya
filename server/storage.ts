@@ -348,6 +348,8 @@ export interface IStorage {
   getWorkspaceEntries(taskId: number): Promise<TaskWorkspaceEntry[]>;
   createWorkspaceEntry(data: InsertTaskWorkspaceEntry): Promise<TaskWorkspaceEntry>;
   updateWorkspaceEntry(id: number, updates: { content?: string; title?: string }): Promise<TaskWorkspaceEntry>;
+  getWorkspaceEntry(id: number, userId: string): Promise<TaskWorkspaceEntry | undefined>;
+  deleteWorkspaceEntry(id: number, userId: string): Promise<boolean>;
   getRecentWorkspaceEntries(userId: string, projectId?: number, limit?: number): Promise<TaskWorkspaceEntry[]>;
 
   // Task Feedback operations
@@ -4326,6 +4328,18 @@ export class DatabaseStorage implements IStorage {
       .where(eq(taskWorkspaceEntries.id, id))
       .returning();
     return entry;
+  }
+
+  async getWorkspaceEntry(id: number, userId: string): Promise<TaskWorkspaceEntry | undefined> {
+    const [e] = await db.select().from(taskWorkspaceEntries)
+      .where(and(eq(taskWorkspaceEntries.id, id), eq(taskWorkspaceEntries.userId, userId)));
+    return e;
+  }
+
+  async deleteWorkspaceEntry(id: number, userId: string): Promise<boolean> {
+    const r = await db.delete(taskWorkspaceEntries)
+      .where(and(eq(taskWorkspaceEntries.id, id), eq(taskWorkspaceEntries.userId, userId)));
+    return (r.rowCount ?? 0) > 0;
   }
 
   async getRecentWorkspaceEntries(userId: string, projectId?: number, limit = 20): Promise<TaskWorkspaceEntry[]> {

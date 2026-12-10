@@ -410,6 +410,45 @@ const creerNoteOutil: Outil = {
   },
 };
 
+// ── Écrire dans une tâche existante ─────────────────────────────────────────────────────
+// Le texte va dans l'espace de travail de la tâche (là où elle écrit ses notes et ses réponses),
+// comme une entrée de plus : rien de ce qui y est déjà n'est touché.
+
+const TITRE_ENTREE_MAX = 120;
+/** Un script ou un brouillon entier tient (une note de capture s'arrête à 4000). */
+const ENTREE_TACHE_MAX = 20000;
+
+const ecrireDansTacheOutil: Outil = {
+  nom: "ecrire_dans_tache",
+  classe: "direct",
+  description: "Écrit un texte dans une tâche existante (son espace de travail : notes, brouillon, réponse, script), " +
+    "en plus de ce qui y est déjà. L'id vient de consulter_planning ou de chercher.",
+  schema: {
+    type: "object",
+    properties: {
+      tacheId: { type: "integer", description: "Id de la tâche." },
+      contenu: { type: "string", description: "Le texte à écrire dans la tâche." },
+      titre: { type: "string", description: "Titre court de l'entrée (facultatif)." },
+    },
+    required: ["tacheId", "contenu"],
+  },
+  async executer(ctx, args) {
+    const contenu = typeof args.contenu === "string" ? args.contenu.trim() : "";
+    if (!contenu) return erreur("contenu vide");
+    if (contenu.length > ENTREE_TACHE_MAX) return erreur("contenu trop long");
+    const t = (typeof args.tacheId === "number" ? await storage.getTask(args.tacheId) : undefined) as any;
+    if (!t || t.userId !== ctx.userId) return erreur("introuvable");
+    const titre = typeof args.titre === "string" && args.titre.trim() ? args.titre.trim().slice(0, TITRE_ENTREE_MAX) : null;
+    const e = await storage.createWorkspaceEntry({
+      taskId: t.id, userId: ctx.userId, projectId: t.projectId ?? null,
+      type: "notes", intent: null, title: titre, source: "ai", content: contenu,
+    } as any);
+    return journaliser(ctx, "ecrire_dans_tache", `Écrit dans « ${t.title} »`, [{
+      table: "task_workspace_entries", id: e.id, avant: null, apres: { content: contenu, title: titre },
+    }], { tacheId: t.id, entreeId: e.id });
+  },
+};
+
 const FILS_RANGEMENT: FilRange[] = ["cap", "founder", "savoir"];
 
 const rangerInformationOutil: Outil = {
@@ -519,6 +558,7 @@ export const OUTILS_DIRECTS: Outil[] = [
   outilCoche("decocher_tache"),
   deplacerTacheOutil,
   rangerInformationOutil,
+  ecrireDansTacheOutil,
   reglerEnergieOutil,
   noterEnvoiOutil,
 ];
