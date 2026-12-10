@@ -113,6 +113,50 @@ describe("reprendreTaches", () => {
     expect(x.scheduledTime >= "15:30" || x.scheduledEndTime <= "14:30").toBe(true);
   });
 
+  it("10 déc. 2026 : tournages du mardi et du jeudi manqués, un autre déjà prévu dans la semaine → archivés, pas rattrapés", async () => {
+    const { deps, t, journal } = base([
+      { id: 1144, title: "Tournage Reels — Jeanne", ritualId: 3, scheduledDate: "2026-10-23", scheduledTime: "14:00", estimatedDuration: 90, schedulingMode: "fixed" },
+      { id: 1149, title: "Tournage Reels — Jeanne", ritualId: 4, scheduledDate: AUJ, scheduledTime: "14:00", estimatedDuration: 90, schedulingMode: "fixed" },
+      { id: 1135, title: "Tournage Reels — Jeanne", ritualId: 3, scheduledDate: DEMAIN, scheduledTime: "14:00", estimatedDuration: 90, schedulingMode: "fixed" },
+    ]);
+    deps.getActiveRituals = async () => [{ id: 3, indispensable: true }, { id: 4, indispensable: true }];
+
+    await reprendreTaches(deps, opts);
+
+    expect(t.get(1144)!.archivedAt).toBeInstanceOf(Date);
+    expect(t.get(1149)!.archivedAt).toBeInstanceOf(Date);
+    expect(t.get(1135)).toMatchObject({ archivedAt: null, scheduledDate: DEMAIN, scheduledTime: "14:00" });
+    expect(journal.find((l) => l.taskId === 1149)?.raison).toMatch(/Un autre « Tournage Reels » est prévu le/);
+  });
+
+  it("deux tournages manqués sans aucun de prévu : un seul rattrapage", async () => {
+    const { deps, t } = base([
+      { id: 1144, title: "Tournage Reels — Jeanne", ritualId: 3, scheduledDate: "2026-10-22", scheduledTime: "14:00", estimatedDuration: 90, schedulingMode: "fixed" },
+      { id: 1149, title: "Tournage Reels — Jeanne", ritualId: 4, scheduledDate: AUJ, scheduledTime: "14:00", estimatedDuration: 90, schedulingMode: "fixed" },
+    ]);
+    deps.getActiveRituals = async () => [{ id: 3, indispensable: true }, { id: 4, indispensable: true }];
+
+    await reprendreTaches(deps, opts);
+
+    const vivants = [1144, 1149].map((id) => t.get(id)!).filter((x) => !x.archivedAt);
+    expect(vivants).toHaveLength(1);
+    expect(vivants[0]).toMatchObject({ scheduledDate: DEMAIN, scheduledTime: "14:00", scheduledEndTime: "15:30" });
+  });
+
+  it("rattrapage : toujours fini avant la fin de journée ; sinon le jour ouvré suivant", async () => {
+    const { deps, t } = base([
+      { id: 1070, title: "Tournage Reels — Jeanne", ritualId: 3, scheduledDate: AUJ, scheduledTime: "14:00", estimatedDuration: 90, schedulingMode: "fixed" },
+      { id: 1088, title: "Séances photo — Jeanne", ritualId: 8, scheduledDate: DEMAIN, scheduledTime: "14:00", estimatedDuration: 210, schedulingMode: "fixed" },
+    ]);
+    deps.getActiveRituals = async () => [{ id: 3, indispensable: true }, { id: 8 }];
+
+    await reprendreTaches(deps, opts);
+
+    const x = t.get(1070)!;
+    expect(x.scheduledEndTime <= "18:00").toBe(true);
+    expect(x).toMatchObject({ scheduledDate: "2026-10-28", scheduledTime: "14:00" });
+  });
+
   it("un rituel manqué et l'étape d'un post déjà parti s'archivent ; « Publier » va le jour du post", async () => {
     const { deps, t } = base([
       { id: 1, title: "Revue du lundi", ritualId: 7, scheduledDate: AUJ },
