@@ -3154,6 +3154,7 @@ const fr = {
    propose: "proposé",
    suivi: "suivi",
    suivre: "Suivre",
+   toutSuivre: "Tout suivre",
    ecarter: "Écarter",
    modifier: "Modifier",
    enregistrer: "Enregistrer",

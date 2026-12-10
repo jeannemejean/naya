@@ -201,17 +201,35 @@ function GroupeItems({ type, projectId, items, onChange }: { type: TypeItem; pro
     onSuccess: onChange,
     onError: erreur,
   });
+  // « Tout suivre » : les propositions une à une, dans l'ordre affiché ; au plafond du type,
+  // le serveur refuse (409 « plafond ») et on s'arrête là — celles déjà suivies le restent.
+  const proposes = items.filter((i) => i.statut === "propose");
+  const toutSuivre = useMutation({
+    mutationFn: async () => {
+      for (const i of proposes) await apiRequest("PATCH", `/api/veille/items/${i.id}`, { statut: "suivi" });
+    },
+    onSettled: onChange,
+    onError: erreur,
+  });
 
   return (
     <Card className="p-4 space-y-3">
-      <div>
-        <h3 className="text-sm font-semibold text-foreground">{t(`veille.types.${type}.titre`)}</h3>
-        <p className="text-xs text-muted-foreground mt-0.5">{t(`veille.types.${type}.aide`)}</p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-semibold text-foreground">{t(`veille.types.${type}.titre`)}</h3>
+          <p className="text-xs text-muted-foreground mt-0.5">{t(`veille.types.${type}.aide`)}</p>
+        </div>
+        {proposes.length >= 2 && (
+          <Button size="sm" variant="outline" className="h-7 text-xs gap-1 shrink-0"
+            disabled={toutSuivre.isPending || statut.isPending} onClick={() => toutSuivre.mutate()}>
+            <Check className="w-3.5 h-3.5" />{t("veille.liste.toutSuivre")}
+          </Button>
+        )}
       </div>
       {items.length === 0 && <p className="text-xs text-muted-foreground italic">{t("veille.liste.vide")}</p>}
       <ul className="space-y-1.5">
         {items.map((i) => (
-          <LigneItem key={i.id} item={i} type={type} enCours={statut.isPending}
+          <LigneItem key={i.id} item={i} type={type} enCours={statut.isPending || toutSuivre.isPending}
             onStatut={(st) => statut.mutate({ id: i.id, s: st })} onChange={onChange} onErreur={erreur} />
         ))}
       </ul>

@@ -3150,6 +3150,7 @@ const en = {
    propose: "suggested",
    suivi: "followed",
    suivre: "Follow",
+   toutSuivre: "Follow all",
    ecarter: "Dismiss",
    modifier: "Edit",
    enregistrer: "Save",
