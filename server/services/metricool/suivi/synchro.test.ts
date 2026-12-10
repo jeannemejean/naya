@@ -3,6 +3,7 @@ import { planifierSynchro, premierePhrase, type LigneExterne } from "./synchro";
 import type { PostPlanifieMc } from "../client";
 
 const MAINTENANT = new Date("2026-12-10T08:00:00Z");
+const FIN = new Date("2026-12-24T08:00:00Z"); // J+14
 
 function post(p: Partial<PostPlanifieMc> & { id: string; reseau: string; prevuLe: string }): PostPlanifieMc {
   return { statut: "PENDING", texte: "Un post.", media: null, format: "text", essaiNews: false, typeLinkedin: null, ...p };
@@ -17,7 +18,7 @@ const SANS_NAYA = new Map<number, { supprimeLe: string | null; scheduledFor: str
 describe("planifierSynchro — insertion et mise à jour", () => {
   it("un post nouveau est inséré, source de lui-même", () => {
     const p = post({ id: "1", reseau: "linkedin", prevuLe: "2026-12-11T10:00:00.000Z" });
-    const plan = planifierSynchro([], [p], MAINTENANT, SANS_NAYA);
+    const plan = planifierSynchro([], [p], MAINTENANT, FIN, SANS_NAYA);
     expect(plan.inserer).toEqual([{ ref: "1:linkedin", post: p, sourceRef: null }]);
     expect(plan.mettreAJour).toEqual([]);
   });
@@ -31,7 +32,7 @@ describe("planifierSynchro — insertion et mise à jour", () => {
     const texte = post({ id: "1", reseau: "linkedin", prevuLe: "2026-12-11T10:00:00.000Z", texte: "Autre texte." });
     const date = post({ id: "2", reseau: "linkedin", prevuLe: "2026-12-12T11:00:00.000Z" });
     const statut = post({ id: "3", reseau: "linkedin", prevuLe: "2026-12-13T10:00:00.000Z", statut: "ERROR" });
-    const plan = planifierSynchro(existantes, [texte, date, statut], MAINTENANT, SANS_NAYA);
+    const plan = planifierSynchro(existantes, [texte, date, statut], MAINTENANT, FIN, SANS_NAYA);
     expect(plan.mettreAJour).toEqual([{ id: 10, post: texte }, { id: 11, post: date }, { id: 12, post: statut }]);
     expect(plan.inserer).toEqual([]);
   });
@@ -45,7 +46,7 @@ describe("planifierSynchro — insertion et mise à jour", () => {
       post({ id: "1", reseau: "linkedin", prevuLe: "2026-12-11T10:00:00.000Z" }),
       post({ id: "2", reseau: "instagram", prevuLe: "2026-12-09T10:00:00.000Z", statut: "PUBLISHED" }),
     ];
-    expect(planifierSynchro(existantes, lus, MAINTENANT, SANS_NAYA)).toEqual({ inserer: [], mettreAJour: [], corbeille: [], restaurer: [], essais: [] });
+    expect(planifierSynchro(existantes, lus, MAINTENANT, FIN, SANS_NAYA)).toEqual({ inserer: [], mettreAJour: [], corbeille: [], restaurer: [], revenir: [], recorbeille: [], essais: [] });
   });
 });
 
@@ -53,7 +54,7 @@ describe("planifierSynchro — déclinaisons", () => {
   it("un même post Metricool sur deux réseaux : 1 source + 1 déclinaison", () => {
     const li = post({ id: "5", reseau: "linkedin", prevuLe: "2026-12-11T10:00:00.000Z" });
     const ig = post({ id: "5", reseau: "instagram", prevuLe: "2026-12-11T10:00:00.000Z" });
-    const plan = planifierSynchro([], [li, ig], MAINTENANT, SANS_NAYA);
+    const plan = planifierSynchro([], [li, ig], MAINTENANT, FIN, SANS_NAYA);
     expect(plan.inserer).toEqual([
       { ref: "5:linkedin", post: li, sourceRef: null },
       { ref: "5:instagram", post: ig, sourceRef: "5:linkedin" },
@@ -64,7 +65,7 @@ describe("planifierSynchro — déclinaisons", () => {
     const existantes = [ligne({ id: 10, metricoolRef: "5:linkedin", scheduledFor: "2026-12-11T10:00:00.000Z" })];
     const li = post({ id: "5", reseau: "linkedin", prevuLe: "2026-12-11T10:00:00.000Z" });
     const ig = post({ id: "5", reseau: "instagram", prevuLe: "2026-12-11T10:00:00.000Z" });
-    const plan = planifierSynchro(existantes, [li, ig], MAINTENANT, SANS_NAYA);
+    const plan = planifierSynchro(existantes, [li, ig], MAINTENANT, FIN, SANS_NAYA);
     expect(plan.inserer).toEqual([{ ref: "5:instagram", post: ig, sourceRef: "5:linkedin" }]);
   });
 
@@ -73,7 +74,7 @@ describe("planifierSynchro — déclinaisons", () => {
   const IG_REEL = post({ id: "460762043", reseau: "instagram", prevuLe: "2026-12-10T14:00:00.000Z", texte: "Cette police est illisible pour les IA. C'est une agence qui l'a dessinée." });
 
   it("deux ids, deux réseaux, même première phrase à quelques heures : 1 source + 1 déclinaison (ordre de lecture indifférent)", () => {
-    const plan = planifierSynchro([], [IG_REEL, LI_REEL], MAINTENANT, SANS_NAYA);
+    const plan = planifierSynchro([], [IG_REEL, LI_REEL], MAINTENANT, FIN, SANS_NAYA);
     expect(plan.inserer).toEqual([
       { ref: "460762003:linkedin", post: LI_REEL, sourceRef: null },
       { ref: "460762043:instagram", post: IG_REEL, sourceRef: "460762003:linkedin" },
@@ -82,26 +83,26 @@ describe("planifierSynchro — déclinaisons", () => {
 
   it("la source peut être une ligne existante (la ref sera résolue en id par le planificateur)", () => {
     const existantes = [ligne({ id: 40, metricoolRef: "460762003:linkedin", scheduledFor: LI_REEL.prevuLe, texte: LI_REEL.texte })];
-    const plan = planifierSynchro(existantes, [LI_REEL, IG_REEL], MAINTENANT, SANS_NAYA);
+    const plan = planifierSynchro(existantes, [LI_REEL, IG_REEL], MAINTENANT, FIN, SANS_NAYA);
     expect(plan.inserer).toEqual([{ ref: "460762043:instagram", post: IG_REEL, sourceRef: "460762003:linkedin" }]);
   });
 
   it("première phrase différente : 2 sources", () => {
     const ig = { ...IG_REEL, texte: "Une autre idée. C'est une agence…" };
-    const plan = planifierSynchro([], [LI_REEL, ig], MAINTENANT, SANS_NAYA);
+    const plan = planifierSynchro([], [LI_REEL, ig], MAINTENANT, FIN, SANS_NAYA);
     expect(plan.inserer.map(i => i.sourceRef)).toEqual([null, null]);
   });
 
   it("même première phrase mais 4 jours d'écart : 2 sources", () => {
     const ig = { ...IG_REEL, prevuLe: "2026-12-14T14:00:00.000Z" };
-    const plan = planifierSynchro([], [LI_REEL, ig], MAINTENANT, SANS_NAYA);
+    const plan = planifierSynchro([], [LI_REEL, ig], MAINTENANT, FIN, SANS_NAYA);
     expect(plan.inserer.map(i => i.sourceRef)).toEqual([null, null]);
   });
 
   it("jamais deux posts du même réseau dans une famille", () => {
     const li2 = { ...LI_REEL, id: "460762099", prevuLe: "2026-12-10T16:00:00.000Z" };
     const ig2 = { ...IG_REEL, id: "460762100", prevuLe: "2026-12-10T17:00:00.000Z" };
-    const plan = planifierSynchro([], [LI_REEL, IG_REEL, li2, ig2], MAINTENANT, SANS_NAYA);
+    const plan = planifierSynchro([], [LI_REEL, IG_REEL, li2, ig2], MAINTENANT, FIN, SANS_NAYA);
     const par = Object.fromEntries(plan.inserer.map(i => [i.ref, i.sourceRef]));
     expect(par).toEqual({
       "460762003:linkedin": null,
@@ -124,23 +125,24 @@ describe("planifierSynchro — disparitions et restauration", () => {
       ligne({ id: 20, metricoolRef: "7:linkedin", scheduledFor: "2026-12-12T10:00:00.000Z" }),
       ligne({ id: 21, metricoolRef: "8:linkedin", scheduledFor: "2026-12-09T10:00:00.000Z" }),
     ];
-    const plan = planifierSynchro(existantes, [], MAINTENANT, SANS_NAYA);
+    const plan = planifierSynchro(existantes, [], MAINTENANT, FIN, SANS_NAYA);
     expect(plan.corbeille).toEqual([20]);
   });
 
-  it("une ligne déjà à la corbeille n'y repart pas et n'est ni mise à jour ni réinsérée", () => {
+  it("une ligne déjà à la corbeille n'y repart pas ; relue mais passée, elle n'est ni mise à jour, ni revenue, ni réinsérée", () => {
     const existantes = [ligne({ id: 20, metricoolRef: "7:linkedin", scheduledFor: "2026-12-12T10:00:00.000Z", supprimeLe: "2026-12-09T10:00:00.000Z" })];
-    expect(planifierSynchro(existantes, [], MAINTENANT, SANS_NAYA).corbeille).toEqual([]);
-    const revenu = post({ id: "7", reseau: "linkedin", prevuLe: "2026-12-12T11:00:00.000Z" });
-    const plan = planifierSynchro(existantes, [revenu], MAINTENANT, SANS_NAYA);
+    expect(planifierSynchro(existantes, [], MAINTENANT, FIN, SANS_NAYA).corbeille).toEqual([]);
+    const passe = post({ id: "7", reseau: "linkedin", prevuLe: "2026-12-09T11:00:00.000Z", statut: "PUBLISHED" });
+    const plan = planifierSynchro(existantes, [passe], MAINTENANT, FIN, SANS_NAYA);
     expect(plan.inserer).toEqual([]);
     expect(plan.mettreAJour).toEqual([]);
+    expect(plan.revenir).toEqual([]);
   });
 
   it("la ligne disparue avait remplacé un post Naya encore à la corbeille et à venir : il est restauré", () => {
     const existantes = [ligne({ id: 20, metricoolRef: "7:linkedin", scheduledFor: "2026-12-12T10:00:00.000Z", remplaceContentId: 99, rapprochement: "fait" })];
     const naya = new Map([[99, { supprimeLe: "2026-12-09T09:00:00.000Z", scheduledFor: "2026-12-11T10:00:00.000Z" }]]);
-    const plan = planifierSynchro(existantes, [], MAINTENANT, naya);
+    const plan = planifierSynchro(existantes, [], MAINTENANT, FIN, naya);
     expect(plan.corbeille).toEqual([20]);
     expect(plan.restaurer).toEqual([99]);
   });
@@ -154,7 +156,7 @@ describe("planifierSynchro — disparitions et restauration", () => {
       [99, { supprimeLe: null, scheduledFor: "2026-12-11T10:00:00.000Z" }],
       [98, { supprimeLe: "2026-12-09T09:00:00.000Z", scheduledFor: "2026-12-09T10:00:00.000Z" }],
     ]);
-    const plan = planifierSynchro(existantes, [], MAINTENANT, naya);
+    const plan = planifierSynchro(existantes, [], MAINTENANT, FIN, naya);
     expect(plan.corbeille).toEqual([20, 21]);
     expect(plan.restaurer).toEqual([]);
   });
@@ -162,7 +164,7 @@ describe("planifierSynchro — disparitions et restauration", () => {
   it("Metricool en panne (lecture refusée = null) : ni corbeille ni restauration, rien du tout", () => {
     const existantes = [ligne({ id: 20, metricoolRef: "7:linkedin", scheduledFor: "2026-12-12T10:00:00.000Z", remplaceContentId: 99, rapprochement: "fait" })];
     const naya = new Map([[99, { supprimeLe: "2026-12-09T09:00:00.000Z", scheduledFor: "2026-12-11T10:00:00.000Z" }]]);
-    expect(planifierSynchro(existantes, null, MAINTENANT, naya)).toEqual({ inserer: [], mettreAJour: [], corbeille: [], restaurer: [], essais: [] });
+    expect(planifierSynchro(existantes, null, MAINTENANT, FIN, naya)).toEqual({ inserer: [], mettreAJour: [], corbeille: [], restaurer: [], revenir: [], recorbeille: [], essais: [] });
   });
 
   it("(Review Focus 3) ligne « fait » inchangée : aucune action sur son post Naya, même restauré à la main par Jeanne", () => {
@@ -170,8 +172,48 @@ describe("planifierSynchro — disparitions et restauration", () => {
     const lus = [post({ id: "7", reseau: "linkedin", prevuLe: "2026-12-12T10:00:00.000Z" })];
     for (const supprimeLe of [null, "2026-12-09T09:00:00.000Z"]) {
       const naya = new Map([[99, { supprimeLe, scheduledFor: "2026-12-11T10:00:00.000Z" }]]);
-      expect(planifierSynchro(existantes, lus, MAINTENANT, naya)).toEqual({ inserer: [], mettreAJour: [], corbeille: [], restaurer: [], essais: [] });
+      expect(planifierSynchro(existantes, lus, MAINTENANT, FIN, naya)).toEqual({ inserer: [], mettreAJour: [], corbeille: [], restaurer: [], revenir: [], recorbeille: [], essais: [] });
     }
+  });
+});
+
+describe("planifierSynchro — fenêtre de lecture et posts revenus", () => {
+  it("un post déplacé au-delà de la fenêtre lue n'est pas jugé disparu : ni corbeille ni restauration", () => {
+    const existantes = [ligne({ id: 20, metricoolRef: "7:linkedin", scheduledFor: "2026-12-25T08:00:00.000Z", remplaceContentId: 99, rapprochement: "fait" })];
+    const naya = new Map([[99, { supprimeLe: "2026-12-09T09:00:00.000Z", scheduledFor: "2026-12-11T10:00:00.000Z" }]]);
+    const plan = planifierSynchro(existantes, [], MAINTENANT, FIN, naya);
+    expect(plan.corbeille).toEqual([]);
+    expect(plan.restaurer).toEqual([]);
+  });
+
+  it("une ligne à la corbeille revenue dans Metricool (à venir) : revenir + recorbeille du post Naya vivant et à venir", () => {
+    const existantes = [ligne({ id: 20, metricoolRef: "7:linkedin", scheduledFor: "2026-12-12T10:00:00.000Z", supprimeLe: "2026-12-09T10:00:00.000Z", remplaceContentId: 99, rapprochement: "fait" })];
+    const naya = new Map([[99, { supprimeLe: null, scheduledFor: "2026-12-11T10:00:00.000Z" }]]);
+    const revenu = post({ id: "7", reseau: "linkedin", prevuLe: "2026-12-26T10:00:00.000Z" });
+    const plan = planifierSynchro(existantes, [revenu], MAINTENANT, FIN, naya);
+    expect(plan.revenir).toEqual([20]);
+    expect(plan.recorbeille).toEqual([99]);
+    expect(plan.mettreAJour).toEqual([{ id: 20, post: revenu }]);
+    expect(plan.inserer).toEqual([]);
+  });
+
+  it("revenue, mais le post Naya est déjà à la corbeille ou passé : revenir seulement", () => {
+    const existantes = [
+      ligne({ id: 20, metricoolRef: "7:linkedin", scheduledFor: "2026-12-12T10:00:00.000Z", supprimeLe: "2026-12-09T10:00:00.000Z", remplaceContentId: 99 }),
+      ligne({ id: 21, metricoolRef: "8:linkedin", scheduledFor: "2026-12-12T10:00:00.000Z", supprimeLe: "2026-12-09T10:00:00.000Z", remplaceContentId: 98 }),
+    ];
+    const naya = new Map([
+      [99, { supprimeLe: "2026-12-09T09:00:00.000Z", scheduledFor: "2026-12-11T10:00:00.000Z" }],
+      [98, { supprimeLe: null, scheduledFor: "2026-12-09T10:00:00.000Z" }],
+    ]);
+    const lus = [
+      post({ id: "7", reseau: "linkedin", prevuLe: "2026-12-12T10:00:00.000Z" }),
+      post({ id: "8", reseau: "linkedin", prevuLe: "2026-12-12T10:00:00.000Z" }),
+    ];
+    const plan = planifierSynchro(existantes, lus, MAINTENANT, FIN, naya);
+    expect(plan.revenir).toEqual([20, 21]);
+    expect(plan.recorbeille).toEqual([]);
+    expect(plan.mettreAJour).toEqual([]);
   });
 });
 
@@ -185,7 +227,7 @@ describe("planifierSynchro — Reels d'essai de news", () => {
       essai("e", "2026-12-11T12:00:00.000Z"),
       post({ id: "f", reseau: "linkedin", prevuLe: "2026-12-10T08:00:00.000Z", texte: "News #ReadingRoom." }),
     ];
-    const plan = planifierSynchro([], lus, MAINTENANT, SANS_NAYA);
+    const plan = planifierSynchro([], lus, MAINTENANT, FIN, SANS_NAYA);
     expect(plan.essais).toEqual([{ jour: "2026-12-10", nombre: 3 }, { jour: "2026-12-11", nombre: 2 }]);
     expect(plan.inserer).toEqual([{ ref: "f:linkedin", post: lus[5], sourceRef: null }]);
   });

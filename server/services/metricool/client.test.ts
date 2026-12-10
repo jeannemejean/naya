@@ -132,4 +132,9 @@ describe("lirePostsPlanifies", () => {
     expect(p.posts.filter((x: any) => x.essaiNews)).toHaveLength(1);
     expect(await postsPlanifiesMetricool(cx, D, F, (async () => rep(403, {})) as any)).toEqual({ ok: false, raison: "refuse" });
   });
+  it("postsPlanifiesMetricool : corps sans liste = refus (jamais une liste vide qui viderait la semaine) ; data vide = ok", async () => {
+    expect(await postsPlanifiesMetricool(cx, D, F, (async () => rep(200, {})) as any)).toEqual({ ok: false, raison: "indisponible" });
+    expect(await postsPlanifiesMetricool(cx, D, F, (async () => rep(200, { data: null })) as any)).toEqual({ ok: false, raison: "indisponible" });
+    expect(await postsPlanifiesMetricool(cx, D, F, (async () => rep(200, { data: [] })) as any)).toEqual({ ok: true, posts: [] });
+  });
 });

@@ -13,6 +13,8 @@ export interface PlanSynchro {
   mettreAJour: Array<{ id: number; post: PostPlanifieMc }>;
   corbeille: number[];        // lignes externes disparues de Metricool (futures)
   restaurer: number[];        // posts Naya à restaurer (remplacés par une ligne mise à la corbeille)
+  revenir: number[];          // lignes externes à la corbeille revenues dans Metricool (à venir) : à restaurer
+  recorbeille: number[];      // posts Naya vivants et à venir qu'une ligne revenue remplaçait : à remettre à la corbeille
   essais: Array<{ jour: string /* AAAA-MM-JJ Paris */; nombre: number }>;
 }
 
@@ -39,16 +41,18 @@ export function premierePhrase(texte: string): string {
 /** Une famille (source + déclinaisons) connue pendant le tour, candidate au rattachement. */
 interface Famille { ref: string; phrase: string; instant: number; reseaux: Set<string> }
 
-const PLAN_VIDE = (): PlanSynchro => ({ inserer: [], mettreAJour: [], corbeille: [], restaurer: [], essais: [] });
+const PLAN_VIDE = (): PlanSynchro => ({ inserer: [], mettreAJour: [], corbeille: [], restaurer: [], revenir: [], recorbeille: [], essais: [] });
 
 /**
  * `lus` à null = lecture Metricool refusée ou illisible : rien ne change (jamais de corbeille
- * ni de restauration sur une panne).
+ * ni de restauration sur une panne). `finFenetre` = fin de la fenêtre lue : une ligne datée après
+ * n'a pas pu être lue, elle n'est donc jamais jugée disparue.
  */
 export function planifierSynchro(
   existantes: LigneExterne[],
   lus: PostPlanifieMc[] | null,
   maintenant: Date,
+  finFenetre: Date,
   naya: Map<number, { supprimeLe: string | null; scheduledFor: string }>,
 ): PlanSynchro {
   const plan = PLAN_VIDE();
@@ -70,21 +74,30 @@ export function planifierSynchro(
   const utiles = lus.filter(p => !p.essaiNews);
 
   // Posts connus : mise à jour si texte, date ou statut a changé. Une ligne à la corbeille
-  // n'est plus touchée (Jeanne l'y a peut-être mise elle-même).
+  // revenue dans Metricool (à venir) en ressort, et le post Naya qu'elle remplaçait, s'il est
+  // vivant et à venir, y retourne. Une ligne à la corbeille passée n'est plus touchée.
   for (const p of utiles) {
     const l = parRef.get(refDe(p));
-    if (!l || l.supprimeLe != null) continue;
+    if (!l) continue;
+    if (l.supprimeLe != null) {
+      if (instant(p.prevuLe) < maintenant.getTime() || plan.revenir.includes(l.id)) continue;
+      plan.revenir.push(l.id);
+      const remplace = l.remplaceContentId != null ? naya.get(l.remplaceContentId) : undefined;
+      if (remplace && remplace.supprimeLe == null && instant(remplace.scheduledFor) >= maintenant.getTime() && !plan.recorbeille.includes(l.remplaceContentId!)) {
+        plan.recorbeille.push(l.remplaceContentId!);
+      }
+    }
     if (l.texte !== p.texte || instant(l.scheduledFor) !== instant(p.prevuLe) || l.postStatus !== statutNaya(p.statut)) {
       plan.mettreAJour.push({ id: l.id, post: p });
     }
   }
 
-  // Disparus de Metricool : seulement les lignes à venir ; le post Naya qu'elles remplaçaient
+  // Disparus de Metricool : seulement les lignes à venir et dans la fenêtre lue ; le post Naya qu'elles remplaçaient
   // revient s'il est encore à la corbeille et encore à venir.
   const refsLues = new Set(lus.map(refDe));
   for (const l of existantes) {
     if (l.supprimeLe != null || refsLues.has(l.metricoolRef)) continue;
-    if (instant(l.scheduledFor) < maintenant.getTime()) continue;
+    if (instant(l.scheduledFor) < maintenant.getTime() || instant(l.scheduledFor) > finFenetre.getTime()) continue;
     plan.corbeille.push(l.id);
     const remplace = l.remplaceContentId != null ? naya.get(l.remplaceContentId) : undefined;
     if (remplace && remplace.supprimeLe != null && instant(remplace.scheduledFor) >= maintenant.getTime()) {
