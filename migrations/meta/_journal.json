@@ -533,6 +533,13 @@
       "when": 1796826676091,
       "tag": "0075_aberrant_smiling_tiger",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1796904909007,
+      "tag": "0076_optimal_wrecker",
+      "breakpoints": true
     }
   ]
 }

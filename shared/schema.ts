@@ -752,11 +752,37 @@ export const content = pgTable("content", {
   // une modification) — seules les décisions postérieures comptent.
   validationStatut: text("validation_statut"),
   validationDemandeeAt: timestamp("validation_demandee_at"),
+  // Posts programmés hors de Naya (spec 2026-12-10-posts-metricool) : l'identifiant du post
+  // chez Metricool (jamais deux fois le même pour une utilisatrice : index partiel ci-dessous).
+  // null = post né dans Naya et jamais vu dans Metricool.
+  metricoolRef: text("metricool_ref"),
+  // Le post de Naya que celui-ci remplace (rapprochement avec un post Metricool équivalent).
+  remplaceContentId: integer("remplace_content_id").references((): AnyPgColumn => content.id, { onDelete: "set null" }),
+  // État du rapprochement : "fait" | "a_confirmer" | "aucun" ; null = pas concerné.
+  rapprochement: text("rapprochement"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 }, (t) => ({
   autolisteCreneauUnique: uniqueIndex("content_autoliste_creneau_idx").on(t.autolisteId, t.autolisteCreneau, t.socialAccountId),
+  metricoolRefUnique: uniqueIndex("content_user_metricool_ref_idx").on(t.userId, t.metricoolRef).where(sql`${t.metricoolRef} is not null`),
 }));
+
+/**
+ * Reels d'essai par jour (spec 2026-12-10-posts-metricool) : combien de Reels de cette marque
+ * sont prévus un jour donné, relevé dans Metricool. Un seul relevé par (utilisatrice, marque, jour).
+ */
+export const reelsEssaiJour = pgTable("reels_essai_jour", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull(),
+  projectId: integer("project_id").notNull(),
+  jour: date("jour").notNull(),
+  nombre: integer("nombre").notNull(),
+  majLe: timestamp("maj_le").defaultNow(),
+}, (t) => ({
+  parJour: uniqueIndex("reels_essai_jour_user_project_jour_idx").on(t.userId, t.projectId, t.jour),
+}));
+export type ReelsEssaiJour = typeof reelsEssaiJour.$inferSelect;
+export type InsertReelsEssaiJour = typeof reelsEssaiJour.$inferInsert;
 
 /**
  * Notes internes d'un post : un fil de notes courtes, visibles seulement dans Naya (jamais
