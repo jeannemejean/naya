@@ -1,6 +1,6 @@
 // Posts programmés hors de Naya (Metricool) : rapprochement d'un post externe avec le post Naya
 // qu'il remplace. Trois temps : les candidats (PUR), le juge (IA injectée), le geste (deps
-// injectées : corbeille du post Naya, marque sur la ligne externe, message à Jeanne).
+// injectées : marque sur la ligne externe, corbeille du post Naya, message à Jeanne).
 // Règle d'or : dans le doute, on demande (`a_confirmer`) ; jamais de corbeille sur une réponse
 // cassée ou incertaine.
 import { jourParis } from "../../communaute/pur";
@@ -123,22 +123,33 @@ export function titreDuPost(texte: string): string {
 const jourSemaine = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { weekday: "long", timeZone: "Europe/Paris" });
 
 /**
- * Le geste : le post Naya part à la corbeille (archive aussi ses tâches non faites, côté deps),
- * la ligne externe le note, Jeanne est prévenue. Corbeille refusée → la ligne passe à confirmer,
- * sans message de remplacement. Rend vrai si le remplacement est fait.
+ * Le geste : la ligne externe passe d'abord à confirmer, puis le post Naya part à la corbeille
+ * (archive aussi ses tâches non faites, côté deps), la ligne note le remplacement, Jeanne est
+ * prévenue. Corbeille refusée → la ligne reste à confirmer, sans message. Rend vrai si le post
+ * Naya a été remplacé.
  */
 export async function appliquer(userId: string, externe: { id: number; jourLibelle: string }, naya: PostNaya, deps: DepsRemplacement): Promise<boolean> {
+  // La ligne externe est marquée AVANT la corbeille : quoi qu'il arrive ensuite, elle n'est plus
+  // jamais rejugée seule (un post externe ne remplace qu'une fois). Marque impossible → rien.
+  try {
+    await deps.poser(externe.id, { rapprochement: "a_confirmer" });
+  } catch {
+    return false;
+  }
   let ok = false;
   try {
     ok = await deps.corbeille(naya.id, userId);
   } catch {
     ok = false;
   }
-  if (!ok) {
-    await deps.poser(externe.id, { rapprochement: "a_confirmer" });
-    return false;
+  if (!ok) return false; // la ligne reste à confirmer, sans message
+  try {
+    await deps.poser(externe.id, { remplaceContentId: naya.id, rapprochement: "fait" });
+  } catch (e) {
+    // Le post Naya est à la corbeille mais la ligne reste à confirmer : sûr, jamais rejugée.
+    console.warn("[metricool/rapprochement] remplacement fait mais non noté :", (e as Error)?.message);
+    return true;
   }
-  await deps.poser(externe.id, { remplaceContentId: naya.id, rapprochement: "fait" });
   const texte = `J'ai remplacé “${titreDuPost(naya.texte)}” (${jourSemaine(naya.scheduledFor)}) par ton post de ${externe.jourLibelle}.`;
   // Lien vers la semaine du post remplacé, carte du post externe (à ±48 h, presque toujours la même semaine).
   const lien = `/atelier?semaine=${lundiDe(jourParis(new Date(naya.scheduledFor)))}&post=${externe.id}`;

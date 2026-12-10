@@ -136,7 +136,9 @@ describe("appliquer", () => {
     const d = deps(true);
     expect(await appliquer("u1", { id: 500, jourLibelle: "mercredi" }, post, d)).toBe(true);
     expect(d.corbeille).toHaveBeenCalledWith(12, "u1");
-    expect(d.poser).toHaveBeenCalledWith(500, { remplaceContentId: 12, rapprochement: "fait" });
+    // La ligne est marquée à confirmer AVANT la corbeille, puis « fait ».
+    expect(d.poser.mock.calls).toEqual([[500, { rapprochement: "a_confirmer" }], [500, { remplaceContentId: 12, rapprochement: "fait" }]]);
+    expect(d.poser.mock.invocationCallOrder[0]).toBeLessThan(d.corbeille.mock.invocationCallOrder[0]);
     expect(d.message).toHaveBeenCalledTimes(1);
     const [userId, texte, lien] = d.message.mock.calls[0];
     expect(userId).toBe("u1");
@@ -147,7 +149,7 @@ describe("appliquer", () => {
   it("corbeille refusée → à confirmer, pas de message de remplacement", async () => {
     const d = deps(false);
     expect(await appliquer("u1", { id: 500, jourLibelle: "mercredi" }, post, d)).toBe(false);
-    expect(d.poser).toHaveBeenCalledWith(500, { rapprochement: "a_confirmer" });
+    expect(d.poser.mock.calls).toEqual([[500, { rapprochement: "a_confirmer" }]]);
     expect(d.message).not.toHaveBeenCalled();
   });
 
@@ -155,7 +157,26 @@ describe("appliquer", () => {
     const d = deps(true);
     d.corbeille.mockRejectedValue(new Error("db"));
     expect(await appliquer("u1", { id: 500, jourLibelle: "mercredi" }, post, d)).toBe(false);
-    expect(d.poser).toHaveBeenCalledWith(500, { rapprochement: "a_confirmer" });
+    expect(d.poser.mock.calls).toEqual([[500, { rapprochement: "a_confirmer" }]]);
     expect(d.message).not.toHaveBeenCalled();
+  });
+
+  it("marque impossible avant la corbeille → rien n'est mis à la corbeille", async () => {
+    const d = deps(true);
+    d.poser.mockRejectedValueOnce(new Error("db"));
+    expect(await appliquer("u1", { id: 500, jourLibelle: "mercredi" }, post, d)).toBe(false);
+    expect(d.corbeille).not.toHaveBeenCalled();
+    expect(d.message).not.toHaveBeenCalled();
+  });
+
+  it("corbeille faite mais « fait » non noté → remplacé, la ligne reste à confirmer, pas de message", async () => {
+    const d = deps(true);
+    d.poser.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("db"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await appliquer("u1", { id: 500, jourLibelle: "mercredi" }, post, d)).toBe(true);
+    expect(d.poser.mock.calls[0]).toEqual([500, { rapprochement: "a_confirmer" }]);
+    expect(d.corbeille).toHaveBeenCalledWith(12, "u1");
+    expect(d.message).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });
