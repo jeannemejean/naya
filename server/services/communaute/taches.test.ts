@@ -28,7 +28,7 @@ function monde(messages: MessageCommunaute[], reglage: Partial<ReglageCommunaute
     majReglage: vi.fn(async (_id, patch) => { r = { ...r, ...patch }; }),
     messagesDuCompte: vi.fn(async () => messages),
     tache: vi.fn(async (id) => taches.get(id) ?? null),
-    createTask: vi.fn(async (t) => { const id = prochain++; taches.set(id, { id, completed: false, ...t }); return { id }; }),
+    createTask: vi.fn(async (t) => { const id = prochain++; taches.set(id, { id, completed: false, createdAt: maintenant, ...t }); return { id }; }),
     updateTask: vi.fn(async (id, patch) => { Object.assign(taches.get(id), patch); }),
     completeTask: vi.fn(async (id) => { taches.get(id).completed = true; }),
     majMessage: vi.fn(async (id, patch) => { Object.assign(messages.find((m) => m.id === id)!, patch); }),
@@ -124,6 +124,35 @@ describe("synchroniserTaches", () => {
     await w.deps.majReglage(6, { revueVueLe: MAINTENANT });
     await synchroniserTaches(w.deps, "u");
     expect(revue.completed).toBe(true);
+  });
+
+  it("revue déplacée à un autre jour par le planning : pas de deuxième revue le même jour (10 déc. 2026 : 4 revues créées le 8)", async () => {
+    const w = monde([], { rodageJusqua: new Date(MAINTENANT.getTime() + 48 * H) });
+    (w.deps.reponsesAutoEnvoyeesDuJour as any).mockResolvedValue(1);
+    await synchroniserTaches(w.deps, "u");
+    w.taches.get(w.reglage.tacheRevueId!).scheduledDate = "2026-12-10"; // repoussée par la reprise
+    await synchroniserTaches(w.deps, "u");
+    expect(w.deps.createTask).toHaveBeenCalledTimes(1);
+  });
+
+  it("la revue d'un jour passé encore ouverte est cochée ; celle du jour la remplace", async () => {
+    const hier = new Date(MAINTENANT.getTime() - 24 * H);
+    const w = monde([], { rodageJusqua: new Date(MAINTENANT.getTime() + 48 * H), tacheRevueId: 50 });
+    w.taches.set(50, { id: 50, title: "Jeter un œil aux réponses de Naya (1)", completed: false, scheduledDate: "2026-12-09", createdAt: hier });
+    (w.deps.reponsesAutoEnvoyeesDuJour as any).mockResolvedValue(2);
+    await synchroniserTaches(w.deps, "u");
+    expect(w.taches.get(50).completed).toBe(true);
+    expect(w.deps.createTask).toHaveBeenCalledTimes(1);
+    expect(w.taches.get(w.reglage.tacheRevueId!).title).toBe("Jeter un œil aux réponses de Naya (2)");
+  });
+
+  it("revue du jour cochée à la main sans ouvrir le journal : pas de nouvelle revue", async () => {
+    const w = monde([], { rodageJusqua: new Date(MAINTENANT.getTime() + 48 * H) });
+    (w.deps.reponsesAutoEnvoyeesDuJour as any).mockResolvedValue(1);
+    await synchroniserTaches(w.deps, "u");
+    w.taches.get(w.reglage.tacheRevueId!).completed = true;
+    await synchroniserTaches(w.deps, "u");
+    expect(w.deps.createTask).toHaveBeenCalledTimes(1);
   });
 
   it("hors rodage ou sans réponse auto → pas de revue", async () => {

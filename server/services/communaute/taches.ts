@@ -8,7 +8,7 @@ const A_TRAITER = ["a_toi", "a_verifier"];
 const RAISON_MAX = 60;
 const URGENT_AVANT_H = 3;
 
-export interface TacheVue { id: number; title: string; completed: boolean; scheduledDate?: string | null; urgent?: boolean }
+export interface TacheVue { id: number; title: string; completed: boolean; scheduledDate?: string | null; urgent?: boolean; createdAt?: Date | null }
 
 export interface DepsTaches {
   comptes(userId: string): Promise<{ id: number; accountName: string; projectId: number | null }[]>;
@@ -98,13 +98,14 @@ export async function synchroniserTaches(deps: DepsTaches, userId: string): Prom
       await deps.updateTask(groupe.id, { title: titreGroupe(autres, compte.accountName) });
     }
 
-    // 4. Pendant le rodage : la revue des réponses de Naya, une par jour.
+    // 4. Pendant le rodage : la revue des réponses de Naya, une par jour. Reconnue par son jour de
+    // CRÉATION : le planning la déplace parfois à un autre jour (le 8 déc. 2026, chaque déplacement
+    // en avait créé une nouvelle). Celle d'un jour passé encore ouverte est cochée.
     const revue = reglage.tacheRevueId != null ? await deps.tache(reglage.tacheRevueId) : null;
-    const revueDuJour = revue && revue.scheduledDate === jour ? revue : null;
+    const revueDuJour = revue && revue.createdAt != null && jourParis(new Date(revue.createdAt)) === jour ? revue : null;
     const vueAujourdhui = reglage.revueVueLe != null && jourParis(reglage.revueVueLe) === jour;
-    if (revueDuJour) {
-      if (vueAujourdhui && !revueDuJour.completed) await deps.completeTask(revueDuJour.id);
-    } else if (enRodage(reglage.rodageJusqua, maintenant) && !vueAujourdhui) {
+    if (revue && !revue.completed && (!revueDuJour || vueAujourdhui)) await deps.completeTask(revue.id);
+    if (!revueDuJour && enRodage(reglage.rodageJusqua, maintenant) && !vueAujourdhui) {
       const n = await deps.reponsesAutoEnvoyeesDuJour(compte.id, jour);
       if (n > 0) {
         const t = await deps.createTask({

@@ -19,7 +19,7 @@ export const depsTaches: DepsTaches = {
   )),
   async tache(id) {
     const t = await storage.getTask(id);
-    return t ? { id: t.id, title: t.title, completed: t.completed, scheduledDate: t.scheduledDate, urgent: t.urgent } : null;
+    return t ? { id: t.id, title: t.title, completed: t.completed, scheduledDate: t.scheduledDate, urgent: t.urgent, createdAt: t.createdAt ?? null } : null;
   },
   createTask: async (t) => ({ id: (await storage.createTask(t)).id }),
   updateTask: async (id, patch) => { await storage.updateTask(id, patch as any); },
