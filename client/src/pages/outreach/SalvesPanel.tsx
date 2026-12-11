@@ -119,6 +119,8 @@ function FormulaireSalve({ campaignId, prets, hasSequence, campagneActive, nombr
         </AlertDialogContent>
       </AlertDialog>
       <p className="text-xs text-muted-foreground">{t('outreach.salves.duree', { count: jours })}</p>
+      {/* Bouton grisé : la raison se lit sans survol (le title seul passait inaperçu). */}
+      {!campagneActive && <p className="w-full text-xs text-destructive">{t('outreach.salves.campagneInactive')}</p>}
     </div>
   );
 }
