@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RAISON_MAX, normaliserPiece, decalerSemaines, canauxDeCampagne, canauxADecliner, candidatesDeLaSemaine, declinaisons, numeroSemainePiece, piecesInstagramDm, semaineDeCampagne, type PiecePlan } from "./pieces";
+import { RAISON_MAX, normaliserPiece, decalerSemaines, canauxDeCampagne, canauxADecliner, canauxRelais, candidatesDeLaSemaine, declinaisons, numeroSemainePiece, piecesInstagramDm, semaineDeCampagne, type PiecePlan } from "./pieces";
 
 const piece = (o: Partial<PiecePlan>): PiecePlan => ({
   phase: 1, week: "Week 1", platform: "instagram", format: "Carousel", angle: "Sujet", pillar: "P", goal: "engagement", copyDirections: "Écrire.", ...o,
@@ -125,3 +125,35 @@ describe("normaliserPiece (cerveau, lot 1)", () => {
     expect("raison" in d).toBe(false);
   });
 });
+
+describe("réseau relais (retour du 11 déc. 2026 : rien n'était décliné vers LinkedIn)", () => {
+  const channels = [
+    { platform: "instagram", role: "Primary", frequency: "2 posts natifs/semaine" },
+    { platform: "linkedin", role: "Secondary — amplification et prospection", frequency: "2 reformulations/semaine des posts Instagram natifs" },
+    { platform: "email", role: "Tertiary — suivi des contacts" },
+  ];
+  const c = { id: 7, startDate: "2026-12-08", channels, contentPlan: [
+    piece({ week: "Week 2", platform: "instagram", angle: "La texture comme langage" }),
+    piece({ week: "Week 2", platform: "linkedin", angle: "Ce que révèle le premier choix d'image" }),
+    piece({ week: "Week 2", platform: "instagram", angle: "Une image qui arrête le scroll" }),
+  ] };
+
+  it("lit le relais dans ce que la campagne dit du canal", () => {
+    expect(canauxRelais(c)).toEqual(["linkedin"]);
+    expect(canauxRelais({ channels: [{ platform: "tiktok", role: "Secondary — introduit en phase 2 uniquement" }] })).toEqual([]);
+    expect(canauxRelais({ channels: undefined })).toEqual([]);
+  });
+
+  it("la pièce LinkedIn du plan n'est pas une source ; les deux Instagram le sont", () => {
+    expect(candidatesDeLaSemaine(c, "2026-12-14", "campagne").map((x) => x.piece.angle))
+      .toEqual(["La texture comme langage", "Une image qui arrête le scroll"]);
+  });
+
+  it("LinkedIn reçoit les reprises même si le plan lui donnait une pièce", () => {
+    expect(canauxADecliner(c, 2)).toEqual(["linkedin"]);
+    const [d] = declinaisons(c.contentPlan[0], canauxADecliner(c, 2));
+    expect(d.platform).toBe("linkedin");
+    expect(d.angle).toBe("La texture comme langage");
+  });
+});
+

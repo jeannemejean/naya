@@ -81,13 +81,35 @@ export function numeroSemainePiece(p: PiecePlan): number {
 }
 
 export function candidatesDeLaSemaine(
-  c: { id: number; startDate: string; contentPlan: PiecePlan[] }, lundi: string, priorite: Priorite,
+  c: { id: number; startDate: string; contentPlan: PiecePlan[]; channels?: unknown }, lundi: string, priorite: Priorite,
 ): PieceCandidate[] {
   const semaine = semaineDeCampagne(c.startDate, lundi);
+  // Un réseau relais n'a pas de sujet à lui : ses pièces du plan ne sont jamais des sources.
+  const relais = new Set(canauxRelais(c).map((x) => x.toLowerCase()));
   return (c.contentPlan ?? []).flatMap((piece, index) =>
     numeroSemainePiece(piece) === semaine && !piece.materialisee && !estDm(piece.platform)
+      && !relais.has(piece.platform.trim().toLowerCase())
       ? [{ cle: `${c.id}|${index}`, priorite, ordre: index, campaignId: c.id, index, piece }]
       : []);
+}
+
+const RELAIS = /amplif|reformul|repris|reprend|relais|d[ée]clin|repurpos|cross-?post/i;
+
+/**
+ * Les réseaux RELAIS d'une campagne, lus dans ce qu'elle dit de chaque canal (rôle, fréquence,
+ * formats) : « Secondary — amplification », « 2 reformulations/semaine des posts Instagram ».
+ * Un relais reprend les sujets des autres réseaux au lieu d'avoir les siens (retour du 11 déc. 2026 :
+ * le plan donnait un sujet à part à LinkedIn, et rien n'était jamais décliné).
+ */
+export function canauxRelais(c: { channels?: unknown }): string[] {
+  if (!Array.isArray(c.channels)) return [];
+  return (c.channels as any[]).flatMap((x) => {
+    const platform = typeof x?.platform === "string" ? x.platform.trim() : "";
+    if (!platform || estDm(platform)) return [];
+    const dit = [x?.role, x?.frequency, ...(Array.isArray(x?.contentFormat) ? x.contentFormat : [])]
+      .filter((v) => typeof v === "string").join(" ");
+    return RELAIS.test(dit) ? [platform] : [];
+  });
 }
 
 /** Les relances en message privé de la semaine : hors budget, écrites telles quelles. */
@@ -118,7 +140,9 @@ export function canauxDeCampagne(c: { channels?: unknown; contentPlan: PiecePlan
  */
 export function canauxADecliner(c: { channels?: unknown; contentPlan: PiecePlan[] }, semaine: number): string[] {
   const couverts = new Set((c.contentPlan ?? []).filter((p) => numeroSemainePiece(p) === semaine).map((p) => p.platform.trim().toLowerCase()));
-  return canauxDeCampagne(c).filter((canal) => !couverts.has(canal.trim().toLowerCase()));
+  // Un relais reçoit toujours les reprises, même si le plan lui avait donné une pièce cette semaine.
+  const relais = new Set(canauxRelais(c).map((x) => x.toLowerCase()));
+  return canauxDeCampagne(c).filter((canal) => relais.has(canal.trim().toLowerCase()) || !couverts.has(canal.trim().toLowerCase()));
 }
 
 const estVideo = (format: string) => ["reel", "short", "feed_video"].includes(mapFormatToPostFormat(format));
