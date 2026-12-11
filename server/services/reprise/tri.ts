@@ -74,7 +74,8 @@ export interface PlanRepriseAtelier {
  * - plus aucun post à produire cette semaine → toutes archivées ;
  * - sinon les parties d'atelier, dans l'ordre, jamais avant `cible` ; puis la validation,
  *   le jour ouvré suivant la dernière partie si c'est encore avant le premier post, sinon
- *   le même jour (après elle). Le dernier jour utile est la veille ouvrée du premier post ;
+ *   le même jour (après elle) ; si elle tomberait le jour des derniers posts ou après, elle
+ *   s'archive (trop tard pour un dernier regard). Le dernier jour utile est la veille ouvrée du premier post ;
  *   s'il est déjà passé, tout se fait au plus tôt.
  */
 export function planRepriseAtelier({ taches, joursPostsRestants, cible, estTravaille }: {
@@ -85,12 +86,15 @@ export function planRepriseAtelier({ taches, joursPostsRestants, cible, estTrava
 }): PlanRepriseAtelier {
   if (joursPostsRestants.length === 0) return { archiver: taches.map((t) => t.id), placer: [] };
 
-  const premierPost = [...joursPostsRestants].sort()[0];
+  const ordonnes = [...joursPostsRestants].sort();
+  const premierPost = ordonnes[0];
+  const dernierPost = ordonnes[ordonnes.length - 1];
   let limite: string | null = null;
   for (let d = plusJours(premierPost, -1); d >= cible; d = plusJours(d, -1)) if (estTravaille(d)) { limite = d; break; }
   const premierOuvre = (d: string) => { let x = d; for (let i = 0; i < 14 && !estTravaille(x); i++) x = plusJours(x, 1); return x; };
   const debut = premierOuvre(cible);
 
+  const archiver: number[] = [];
   const placer: PlanRepriseAtelier["placer"] = [];
   const poser = (t: TacheAtelier, jour: string) => { if (t.scheduledDate !== jour) placer.push({ id: t.id, jour }); };
 
@@ -118,7 +122,10 @@ export function planRepriseAtelier({ taches, joursPostsRestants, cible, estTrava
       const actuelBon = !!v.scheduledDate && v.scheduledDate >= debut && (!limite || v.scheduledDate <= limite);
       jour = actuelBon ? v.scheduledDate! : limite && v.scheduledDate && v.scheduledDate > limite ? limite : debut;
     }
+    // Un dernier regard « avant qu'ils partent » le jour même des derniers posts (ou après) arrive
+    // trop tard : la semaine est finie, la validation s'archive au lieu de traîner jusqu'au soir.
+    if (jour >= dernierPost) { archiver.push(v.id); continue; }
     poser(v, jour);
   }
-  return { archiver: [], placer };
+  return { archiver, placer };
 }

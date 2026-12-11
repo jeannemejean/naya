@@ -62,6 +62,22 @@ describe("planRepriseAtelier", () => {
     expect(p.placer).toEqual([{ id: 1, jour: "2026-10-26" }, { id: 2, jour: "2026-10-26" }]);
   });
 
+  it("la validation d'une semaine dont les derniers posts sortent aujourd'hui s'archive (« Valider la semaine — 7 déc. » le 11)", () => {
+    const p = planRepriseAtelier({
+      taches: [validation(938, "2026-12-10")],
+      joursPostsRestants: ["2026-12-11", "2026-12-11"], cible: "2026-12-11", estTravaille: ouvre,
+    });
+    expect(p).toEqual({ archiver: [938], placer: [] });
+  });
+
+  it("atelier et validation le jour même des derniers posts : l'atelier reste, la validation s'archive", () => {
+    const p = planRepriseAtelier({
+      taches: [atelier(1, "2026-10-28"), validation(2, "2026-10-29")],
+      joursPostsRestants: ["2026-10-30"], cible: "2026-10-30", estTravaille: ouvre,
+    });
+    expect(p).toEqual({ archiver: [2], placer: [{ id: 1, jour: "2026-10-30" }] });
+  });
+
   it("les parties restent dans l'ordre et jamais un week-end", () => {
     const p = planRepriseAtelier({
       taches: [atelier(2, "2026-10-21", 2), atelier(1, "2026-10-29", 1)],
