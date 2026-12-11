@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { CheckCheck, ChevronLeft, ChevronRight } from "lucide-react";
 import type { PropositionVue } from "@shared/agent";
 import { boardDeLaSemaine, chiffresDuBoard, ordreDuBoard, type PostBoard } from "@shared/atelier-board";
-import { plusJours } from "@shared/atelier";
+import { lundiDe, plusJours } from "@shared/atelier";
 import Sidebar from "@/components/sidebar";
 import OngletsEspace from "@/components/navigation/OngletsEspace";
 import CeQueNayaARetenu from "@/components/regles/CeQueNayaARetenu";
@@ -155,11 +155,19 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
                 <h1 className="font-accueil text-[28px] leading-tight text-foreground">{t("atelierV2.titre")}</h1>
                 <p className="text-[14px] text-muted-foreground">{phraseSemaine(semaine, budget ? budget.sources : null, vus.length, langue)}</p>
               </div>
-              <div className="ml-auto flex items-center gap-1">
-                <Button size="icon" variant="ghost" className="h-11 w-11" onClick={() => aller(plusJours(semaine, -7))} aria-label={t("atelierV2.semainePrecedente")}><ChevronLeft className="h-4 w-4" /></Button>
-                <Button size="icon" variant="ghost" className="h-11 w-11" onClick={() => aller(plusJours(semaine, 7))} aria-label={t("atelierV2.semaineSuivante")}><ChevronRight className="h-4 w-4" /></Button>
-              </div>
             </header>
+            {/* Changer de semaine, lisible tout de suite (retour du 11 déc. : deux flèches seules au bord droit passaient inaperçues). */}
+            <nav aria-label={t("atelierV2.changerDeSemaine")} className="flex flex-wrap items-center gap-2">
+              <Button variant="outline" className="min-h-[44px] gap-1.5" onClick={() => aller(plusJours(semaine, -7))}>
+                <ChevronLeft className="h-4 w-4" />{t("atelierV2.semainePrecedente")}
+              </Button>
+              {semaine !== lundiDe(aujourdhuiParis()) && (
+                <Button variant="ghost" className="min-h-[44px]" onClick={() => aller(lundiDe(aujourdhuiParis()))}>{t("atelierV2.cetteSemaine")}</Button>
+              )}
+              <Button variant="outline" className="min-h-[44px] gap-1.5" onClick={() => aller(plusJours(semaine, 7))}>
+                {t("atelierV2.semaineSuivante")}<ChevronRight className="h-4 w-4" />
+              </Button>
+            </nav>
             {filtres.length > 1 && (
               <nav aria-label={t("atelierV2.filtre")} className="flex flex-wrap gap-2">
                 {[["tout", t("atelierV2.tout")] as const, ...filtres].map(([id, nom]) => (

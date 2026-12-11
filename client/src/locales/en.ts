@@ -4787,6 +4787,8 @@ const en = {
   titre: "Content studio",
   semainePrecedente: "Previous week",
   semaineSuivante: "Next week",
+  cetteSemaine: "This week",
+  changerDeSemaine: "Change week",
   filtre: "Projects",
   tout: "All",
   chargement: "Couldn't load the week. Reload the page.",

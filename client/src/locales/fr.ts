@@ -4791,6 +4791,8 @@ const fr = {
   titre: "L'atelier contenu",
   semainePrecedente: "Semaine précédente",
   semaineSuivante: "Semaine suivante",
+  cetteSemaine: "Cette semaine",
+  changerDeSemaine: "Changer de semaine",
   filtre: "Projets",
   tout: "Tout",
   chargement: "Impossible de charger la semaine. Recharge la page.",
