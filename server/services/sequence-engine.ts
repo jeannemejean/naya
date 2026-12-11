@@ -49,8 +49,15 @@ export function decideNextStep(
       ? { action: "wait", until: ready }
       : { action: "send", index: currentStep, done: currentStep + 1 >= steps.length };
 
+  // Une étape antérieure conditionnée à l'invitation a déjà été traitée : l'attente
+  // d'acceptation (14 j) est écoulée. Les branches entrelacées ne la refont pas à chaque
+  // étape (sinon la branche e-mail d'une séquence linkedin_first s'étirait sur deux mois).
+  const attenteEcoulee = steps.slice(0, currentStep)
+    .some((s) => s.condition === "if_invite_accepted" || s.condition === "if_invite_not_accepted");
+
   if (step.condition === "if_invite_accepted") {
     if (!signals.inviteAccepted) {
+      if (attenteEcoulee) return { action: "skip", index: currentStep };
       return now.getTime() < timeout.getTime()
         ? { action: "wait", until: timeout }
         : { action: "skip", index: currentStep, newAnchorAt: timeout };
@@ -66,8 +73,7 @@ export function decideNextStep(
 
   if (step.condition === "if_invite_not_accepted") {
     if (signals.inviteAccepted) return { action: "skip", index: currentStep };
-    const prevWaitedForAccept = steps[currentStep - 1]?.condition === "if_invite_accepted";
-    const ready = new Date(anchorAt.getTime() + (prevWaitedForAccept ? 0 : INVITE_ACCEPT_WAIT_DAYS * DAY_MS) + delayMs);
+    const ready = new Date(anchorAt.getTime() + (attenteEcoulee ? 0 : INVITE_ACCEPT_WAIT_DAYS * DAY_MS) + delayMs);
     return waitOrSend(ready);
   }
 

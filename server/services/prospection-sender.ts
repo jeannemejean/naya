@@ -1022,6 +1022,13 @@ async function passerProspection(): Promise<void> {
         await storage.updateLeadSequenceState(state.leadId, { nextRunAt: new Date(now.getTime() + TROP_PROCHE_RETRY_BACKOFF_MS) } as any).catch(() => {});
         continue;
       }
+      // Texte vide : seule une invitation LinkedIn peut partir ainsi (« sans note », choix
+      // explicite). Un message ou un e-mail vide ne part jamais : l'étape attend une correction.
+      if (!gen.body.trim() && !(step.channel === "linkedin" && roleDeTouche(steps.map(stepForMessage), decision.index) === "invitation")) {
+        console.warn(`[prospection] texte vide hors invitation — lead ${lead.id}, étape ${step.id} : rien envoyé, nouvel essai dans ${TROP_PROCHE_RETRY_BACKOFF_MS / 60_000} min`);
+        await storage.updateLeadSequenceState(state.leadId, { nextRunAt: new Date(now.getTime() + TROP_PROCHE_RETRY_BACKOFF_MS) } as any).catch(() => {});
+        continue;
+      }
       const garde = lireGarde(lead);
       if (gen.tropProche) {
         // Message trop proche d'un message déjà rédigé/envoyé à ce prospect (même après une

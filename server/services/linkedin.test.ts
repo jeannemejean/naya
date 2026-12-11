@@ -231,3 +231,29 @@ describe("checkConnection — propage le statut HTTP (jamais avalé), même cont
     expect(await isConnected("acc1", "https://linkedin.com/in/x")).toBe(true);
   });
 });
+
+describe("sendLinkedInStep — invitation sans note (texte vide)", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.stubEnv("UNIPILE_API_KEY", "test-key");
+    vi.stubEnv("UNIPILE_DSN", "https://api.example.test");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("texte vide → aucun message direct tenté, invitation envoyée sans champ message", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ provider_id: "P1" }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({}) });
+    vi.stubGlobal("fetch", fetchMock);
+    const { sendLinkedInStep } = await import("./linkedin");
+    const got = await sendLinkedInStep({ accountId: "acc1", linkedinUrl: "https://linkedin.com/in/x", text: "  " });
+    expect(got).toEqual({ ok: true, action: "invitation", providerId: "P1" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [url, init] = fetchMock.mock.calls[1];
+    expect(String(url)).toContain("/api/v1/users/invite");
+    expect(JSON.parse(init.body)).toEqual({ account_id: "acc1", provider_id: "P1" });
+  });
+});

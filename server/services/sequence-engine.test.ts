@@ -102,6 +102,33 @@ describe("délais depuis l'événement", () => {
     expect(decideNextStep(0, steps, { ...NONE, inviteAccepted: true, inviteAcceptedAt: at(2) }, tm(5)))
       .toEqual({ action: "skip", index: 0 });
   });
+  describe("structure entrelacée (linkedin_first) : on n'attend l'acceptation qu'une fois", () => {
+    const inv = { delayDays: 0, condition: "always" };
+    const mailA = { delayDays: 0, condition: "if_invite_not_accepted" };
+    const liA = { delayDays: 1, condition: "if_invite_accepted" };
+    const liB = { delayDays: 5, condition: "if_invite_accepted" };
+    const mailB = { delayDays: 5, condition: "if_invite_not_accepted" };
+    const liFin = { delayDays: 7, condition: "if_invite_accepted" };
+    const mailFin = { delayDays: 7, condition: "if_invite_not_accepted" };
+    const seq = [inv, mailA, liA, liB, mailB, liFin, mailFin];
+    it("non acceptée : e-mail A au jour 14, puis les étapes LinkedIn sautées tout de suite", () => {
+      expect(decideNextStep(1, seq, NONE, tm(14))).toEqual({ action: "send", index: 1, done: false });
+      // L'attente d'acceptation est déjà écoulée : pas 14 jours de plus par étape LinkedIn.
+      expect(decideNextStep(2, seq, NONE, tm(14, at(14)))).toEqual({ action: "skip", index: 2 });
+      expect(decideNextStep(3, seq, NONE, tm(14, at(14)))).toEqual({ action: "skip", index: 3 });
+    });
+    it("non acceptée : relance B 5 jours après l'e-mail A, dernière 7 jours après", () => {
+      expect(decideNextStep(4, seq, NONE, tm(18, at(14)))).toEqual({ action: "wait", until: at(19) });
+      expect(decideNextStep(4, seq, NONE, tm(19, at(14)))).toEqual({ action: "send", index: 4, done: false });
+      expect(decideNextStep(5, seq, NONE, tm(19, at(19)))).toEqual({ action: "skip", index: 5 });
+      expect(decideNextStep(6, seq, NONE, tm(26, at(19)))).toEqual({ action: "send", index: 6, done: true });
+    });
+    it("acceptée au jour 3 : l'e-mail est sauté, message A au jour 4", () => {
+      const ok = { ...NONE, inviteAccepted: true, inviteAcceptedAt: at(3) };
+      expect(decideNextStep(1, seq, ok, tm(3))).toEqual({ action: "skip", index: 1 });
+      expect(decideNextStep(2, seq, ok, tm(3))).toEqual({ action: "wait", until: at(4) });
+    });
+  });
   it("étape always après une étape if_invite_accepted en attente → rien ne part (séquentiel)", () => {
     const steps = [acc, { delayDays: 0, condition: "always" }];
     expect(decideNextStep(0, steps, NONE, tm(5))).toMatchObject({ action: "wait" });

@@ -72,11 +72,13 @@ export function registerApprentissageRoutes(app: Express) {
       const e = c && etapeDe(c.steps, req.params.stepId);
       if (!c || !e) return res.status(404).json({ message: "not_found" });
       const body = typeof req.body?.body === "string" ? req.body.body.trim().slice(0, 5000) : "";
-      if (!body) return res.status(400).json({ message: "corps_requis" });
-      const subject = typeof req.body?.subject === "string" ? req.body.subject.trim().slice(0, 200) || null : null;
       const role = roleDeTouche(c.steps, e.index);
+      // Seule l'invitation LinkedIn peut être vidée : elle part alors sans note.
+      const sansNote = !body && e.step.channel === "linkedin" && role === "invitation";
+      if (!body && !sansNote) return res.status(400).json({ message: "corps_requis" });
+      const subject = typeof req.body?.subject === "string" ? req.body.subject.trim().slice(0, 200) || null : null;
       const avant: any = await storage.getLeadStepMessage(c.lead.id, e.step.id);
-      const defauts = controlerMessage(
+      const defauts = sansNote ? [] : controlerMessage(
         { role, canal: e.step.channel === "linkedin" ? "linkedin" : "email", body, subject },
         { entreprise: c.lead.company ?? null, liensAutorises: (body.match(/https?:\/\/\S+/g) || []), premiereTouche: false },
       );

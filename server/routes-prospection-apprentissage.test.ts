@@ -71,8 +71,14 @@ describe("édition d'un message de séquence", () => {
     expect(storageMock.updateLead).toHaveBeenCalledWith(1, "user-1", expect.objectContaining({ linkedinMessage: "Mon texte à moi" }));
   });
 
-  it("400 sur un corps vide", async () => {
-    expect((await appel("PUT", "/api/leads/1/step-messages/11", { body: "  " })).status).toBe(400);
+  it("invitation LinkedIn vidée : acceptée, elle partira sans note", async () => {
+    const r = await appel("PUT", "/api/leads/1/step-messages/11", { body: "  " });
+    expect(r.status).toBe(200);
+    expect(storageMock.upsertLeadStepMessage).toHaveBeenCalledWith(expect.objectContaining({ leadId: 1, stepId: 11, body: "", edited: true }));
+  });
+
+  it("400 sur un corps vide hors invitation", async () => {
+    expect((await appel("PUT", "/api/leads/1/step-messages/12", { body: "  " })).status).toBe(400);
   });
 });
 

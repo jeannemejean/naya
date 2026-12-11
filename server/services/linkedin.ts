@@ -250,6 +250,20 @@ export async function sendLinkedInStep(opts: {
   }
   const providerId = resolution.providerId;
 
+  // Invitation SANS note (texte vide, choisi explicitement par l'utilisatrice) : aucun message
+  // direct (il n'y a rien à dire), une invitation nue. Sur un très grand volume, une note n'aide
+  // pas l'acceptation, et une note faible la dessert.
+  if (!opts.text.trim()) {
+    const nue = await fetch(`${DSN}/api/v1/users/invite`, {
+      method: "POST",
+      headers: headers({ "content-type": "application/json" }),
+      body: JSON.stringify({ account_id: opts.accountId, provider_id: providerId }),
+    });
+    if (nue.ok) return { ok: true, action: "invitation", providerId };
+    const errNue = await nue.text().catch(() => "");
+    return { ok: false, action: "none", providerId, error: `invite_${nue.status} ${errNue}`.slice(0, 200) };
+  }
+
   // 1) Tentative de message direct (relation existante).
   const chatForm = new FormData();
   chatForm.append("account_id", opts.accountId);
