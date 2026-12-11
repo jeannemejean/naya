@@ -1210,6 +1210,13 @@ const fr = {
     parLots: "{{count}} prospects : Naya les supprime par lots de {{lot}}, l'un après l'autre. Garde cette fenêtre ouverte jusqu'à la fin.",
     archiveErreur: "Archivage impossible.",
   },
+  statutCampagne: {
+    pause: "Mettre en pause",
+    reprendre: "Reprendre la campagne",
+    pauseOk: "Campagne en pause : plus rien ne part.",
+    repriseOk: "Campagne reprise : tu peux lancer une salve.",
+    erreur: "Ça n'a pas marché, réessaie.",
+  },
   modeTest: {
     bouton: "Envoyer un test",
     titre: "Envoyer un email test",

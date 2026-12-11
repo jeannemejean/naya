@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Send, Users } from 'lucide-react';
+import { ArrowLeft, Loader2, Pause, Play, Send, Users } from 'lucide-react';
+import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
 import EnvoiTestDialog from './dialogs/EnvoiTestDialog';
 import { estLeadTest } from './mode-test';
@@ -11,7 +12,7 @@ import Sidebar from '@/components/sidebar';
 import OngletsEspace from '@/components/navigation/OngletsEspace';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useCampaign, useLeads } from './useOutreach';
+import { useCampaign, useLeads, useUpdateCampaign } from './useOutreach';
 import { channelMeta, campaignChannels } from './channels';
 import SequenceTab from './SequenceTab';
 import ProspectsTab from './ProspectsTab';
@@ -32,6 +33,16 @@ export default function CampaignWorkspace({ id, onSearchClick }: CampaignWorkspa
   const { data: leads } = useLeads();
   const { t } = useTranslation();
   const [testOpen, setTestOpen] = useState(false);
+  const { toast } = useToast();
+  const majCampagne = useUpdateCampaign(id);
+  // Pause / reprise : une campagne en pause n'envoie rien et n'ouvre pas de salve.
+  const basculerStatut = () => {
+    const reprendre = campaign?.status !== 'active';
+    majCampagne.mutate({ status: reprendre ? 'active' : 'paused' }, {
+      onSuccess: () => toast({ title: t(reprendre ? 'outreach.statutCampagne.repriseOk' : 'outreach.statutCampagne.pauseOk') }),
+      onError: () => toast({ title: t('outreach.statutCampagne.erreur'), variant: 'destructive' }),
+    });
+  };
 
   // Les prospects test (mode test) ne comptent pas : ils sont listés, badgés, mais hors statistiques.
   const prospectCount = (leads ?? []).filter(
@@ -69,10 +80,18 @@ export default function CampaignWorkspace({ id, onSearchClick }: CampaignWorkspa
             <>
               <div className="flex items-start justify-between gap-3">
                 <h1 className="text-2xl font-bold tracking-tight text-foreground">{campaign.name}</h1>
-                <Button size="sm" variant="outline" className="gap-1.5 flex-shrink-0" onClick={() => setTestOpen(true)}>
-                  <Send className="w-3.5 h-3.5" />
-                  {t('outreach.modeTest.bouton')}
-                </Button>
+                <div className="flex gap-2 flex-shrink-0">
+                  <Button size="sm" variant={campaign.status === 'active' ? 'outline' : 'default'} className="gap-1.5" disabled={majCampagne.isPending} onClick={basculerStatut}>
+                    {majCampagne.isPending
+                      ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      : campaign.status === 'active' ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                    {t(campaign.status === 'active' ? 'outreach.statutCampagne.pause' : 'outreach.statutCampagne.reprendre')}
+                  </Button>
+                  <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setTestOpen(true)}>
+                    <Send className="w-3.5 h-3.5" />
+                    {t('outreach.modeTest.bouton')}
+                  </Button>
+                </div>
               </div>
               <EnvoiTestDialog campaignId={id} open={testOpen} onOpenChange={setTestOpen} />
               <div className="flex items-center gap-3 mt-1.5">

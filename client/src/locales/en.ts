@@ -1206,6 +1206,13 @@ const en = {
     parLots: "{{count}} prospects: Naya deletes them in batches of {{lot}}, one after the other. Keep this window open until it finishes.",
     archiveErreur: "Couldn't archive.",
   },
+  statutCampagne: {
+    pause: "Pause campaign",
+    reprendre: "Resume campaign",
+    pauseOk: "Campaign paused: nothing will be sent.",
+    repriseOk: "Campaign resumed: you can launch a batch.",
+    erreur: "That didn't work, try again.",
+  },
   modeTest: {
     bouton: "Send a test",
     titre: "Send a test email",
