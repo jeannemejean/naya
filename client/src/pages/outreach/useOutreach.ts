@@ -338,3 +338,18 @@ export const useEnvoyerTest = (campaignId: number) =>
       queryClient.invalidateQueries({ queryKey: ["/api/reponses"] });
     },
   });
+
+// ─── Recherche d'e-mail (Icypeas) ─────────────────────────────────────────────
+export const useEmailFinder = () =>
+  useQuery<{ disponible: boolean }>({ queryKey: ["/api/prospection/email-finder"] });
+
+export type IssueRechercheEmail =
+  | { statut: "trouve"; email: string; fiabilite: "verifie" | "probable"; domaine: string }
+  | { statut: "introuvable"; domaine: string };
+
+export const useTrouverEmail = () =>
+  useMutation<IssueRechercheEmail, Error, { id: number; domaine?: string }>({
+    mutationFn: async ({ id, domaine }) =>
+      (await apiRequest("POST", `/api/leads/${id}/find-email`, domaine ? { domaine } : {})).json(),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["/api/leads"] }),
+  });

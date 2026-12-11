@@ -20,7 +20,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import type { Lead } from '@shared/schema';
-import { useInvitationAcceptee, useEnrichLead, useProspectionStatus, useUnvalidateLead, useUpdateLead, useValidateLeads } from './useOutreach';
+import { useEmailFinder, useInvitationAcceptee, useEnrichLead, useTrouverEmail, useProspectionStatus, useUnvalidateLead, useUpdateLead, useValidateLeads } from './useOutreach';
 import { attendValidation, estPretAPartir, retenuSansValidation } from './validation-messages';
 import { STAGES, STAGE_MAP, type StageKey } from './stages';
 import { channelMeta } from './channels';
@@ -229,6 +229,12 @@ function LeadDetailBody({ lead }: { lead: Lead }) {
             <InfoField label="Secteur" value={l.sector || ''} onChange={(v) => handleUpdate({ sector: v } as Partial<Lead>)} />
           </div>
 
+          <EmailProspect
+            lead={localLead}
+            onChange={(email) => handleUpdate({ email: email || null } as Partial<Lead>)}
+            onTrouve={(email) => setLocalLead((prev) => ({ ...prev, email } as Lead))}
+          />
+
           {!invitationAcceptee && (
             <div className="pt-2 border-t border-naya-olive-10">
               <Button size="sm" variant="outline" className="h-8 text-xs gap-1" disabled={invitationMutation.isPending} onClick={marquerAcceptee}>
@@ -344,6 +350,48 @@ function SequenceTabContent({ lead, onCopy }: { lead: Lead; onCopy: (text: strin
 // mutation PATCH côté parent) ne part plus à CHAQUE frappe mais seulement à la perte de focus
 // (onBlur) — le champ reste contrôlé et affiche la frappe en cours via un état local, resynchronisé
 // si `value` change depuis l'extérieur (nouveau prospect ouvert, données rafraîchies).
+
+// ─── E-mail du prospect ─────────────────────────────────────────────────────────
+// Saisie libre + « Trouver l'e-mail » (Icypeas, comptes autorisés seulement). Le site de la
+// marque est facultatif : sans lui, Naya prend le site cité dans les notes, sinon le nom.
+function EmailProspect({ lead, onChange, onTrouve }: { lead: Lead; onChange: (v: string) => void; onTrouve: (email: string) => void }) {
+  const { t } = useTranslation();
+  const { toast } = useToast();
+  const { data: finder } = useEmailFinder();
+  const trouver = useTrouverEmail();
+  const [site, setSite] = useState('');
+  const recherche = ((lead as any).enrichedProfile as any)?.rechercheEmail;
+  const lancer = () => trouver.mutate({ id: lead.id, domaine: site.trim() || undefined }, {
+    onSuccess: (r) => {
+      if (r.statut === 'trouve') {
+        onTrouve(r.email);
+        toast({ title: t('outreach.rechercheEmail.trouve'), description: t('outreach.rechercheEmail.trouveDetail', { email: r.email, fiabilite: t(r.fiabilite === 'verifie' ? 'outreach.rechercheEmail.fiabiliteVerifie' : 'outreach.rechercheEmail.fiabiliteProbable') }) });
+      } else {
+        toast({ title: t('outreach.rechercheEmail.introuvable'), description: t('outreach.rechercheEmail.introuvableDetail', { domaine: r.domaine }) });
+      }
+    },
+    onError: () => toast({ title: t('outreach.rechercheEmail.erreur'), description: t('outreach.rechercheEmail.erreurDetail'), variant: 'destructive' }),
+  });
+  return (
+    <div className="space-y-2">
+      <InfoField label={t('outreach.rechercheEmail.champ')} value={lead.email || ''} onChange={onChange} />
+      {recherche?.statut === 'trouve' && lead.email && (
+        <p className="text-[11px] text-muted-foreground">
+          {t(recherche.fiabilite === 'verifie' ? 'outreach.rechercheEmail.verifiee' : 'outreach.rechercheEmail.probable')}
+        </p>
+      )}
+      {finder?.disponible && (
+        <div className="flex gap-2">
+          <Input value={site} onChange={(e) => setSite(e.target.value)} placeholder={t('outreach.rechercheEmail.site')} className="h-8 text-xs flex-1" />
+          <Button size="sm" variant="outline" className="h-8 text-xs gap-1" disabled={trouver.isPending} onClick={lancer}>
+            {trouver.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Mail className="w-3 h-3" />}
+            {t(lead.email ? 'outreach.rechercheEmail.rechercher' : 'outreach.rechercheEmail.trouver')}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function InfoField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   const [draft, setDraft] = useState(value);

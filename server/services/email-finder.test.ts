@@ -1,0 +1,122 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const store = vi.hoisted(() => ({ lead: null as any, updates: [] as any[] }));
+vi.mock("../storage", () => ({
+  storage: {
+    getLead: vi.fn(async () => store.lead),
+    updateLead: vi.fn(async (_id: number, _u: string, patch: any) => { store.updates.push(patch); return { ...store.lead, ...patch }; }),
+  },
+}));
+
+import {
+  emailFinderActif, decouperNom, normaliserDomaine, domainePourRecherche, lireResultat,
+  chercherIcypeas, chercherEmailPourLead,
+} from "./email-finder";
+
+const ENV = { ICYPEAS_API_KEY: "k", EMAIL_FINDER_USERS: "jeanne, autre" } as any;
+
+function fauxFetch(item: any, lancement: any = { success: true, item: { _id: "abc" } }) {
+  const appels: any[] = [];
+  const f = vi.fn(async (url: string, init: any) => {
+    appels.push({ url, body: JSON.parse(init.body), headers: init.headers });
+    const json = url.endsWith("/email-search") ? lancement : { items: [item] };
+    return { ok: true, status: 200, json: async () => json } as any;
+  });
+  return { f, appels };
+}
+const sansAttente = async () => {};
+
+describe("emailFinderActif", () => {
+  it("seulement pour les comptes listés et avec une clé", () => {
+    expect(emailFinderActif("jeanne", ENV)).toBe(true);
+    expect(emailFinderActif("payant", ENV)).toBe(false);
+    expect(emailFinderActif("jeanne", { EMAIL_FINDER_USERS: "jeanne" } as any)).toBe(false);
+  });
+});
+
+describe("helpers", () => {
+  it("découpe prénom / nom composé", () => {
+    expect(decouperNom("Jade Holland Cooper")).toEqual({ prenom: "Jade", nom: "Holland Cooper" });
+    expect(decouperNom("Cher")).toBeNull();
+  });
+  it("normalise un site saisi", () => {
+    expect(normaliserDomaine("https://www.aspiga.com/blogs/x")).toBe("aspiga.com");
+    expect(normaliserDomaine("rixo.co.uk")).toBe("rixo.co.uk");
+  });
+  it("prend le site de la marque cité dans les notes, sinon le nom de la marque", () => {
+    expect(domainePourRecherche({ company: "Universal Works", notes: "Sources : https://www.linkedin.com/x ; https://universalworks.com/pages/aw26-lookbook" })).toBe("universalworks.com");
+    expect(domainePourRecherche({ company: "Joma Jewellery / Katie Loxton", notes: "https://jomajewellery.com/blog/new" })).toBe("jomajewellery.com");
+    expect(domainePourRecherche({ company: "Wyse London", notes: "https://www.womanandhome.com/fashion" })).toBe("Wyse London");
+    expect(domainePourRecherche({ company: null, notes: null })).toBeNull();
+  });
+  it("préfère une adresse vérifiée, accepte une probable", () => {
+    expect(lireResultat({ results: { emails: [{ email: "A@x.com", certainty: "ultra_sure" }] } })).toEqual({ email: "a@x.com", fiabilite: "verifie" });
+    expect(lireResultat({ results: { emails: [{ email: "b@x.com", certainty: "probable" }] } })).toEqual({ email: "b@x.com", fiabilite: "probable" });
+    expect(lireResultat({ results: { emails: [] } })).toBeNull();
+  });
+});
+
+describe("chercherIcypeas", () => {
+  it("lance la recherche puis lit le résultat avec la clé brute", async () => {
+    const { f, appels } = fauxFetch({ status: "DEBITED", results: { emails: [{ email: "ben@universalworks.com", certainty: "ultra_sure" }] } });
+    const r = await chercherIcypeas({ prenom: "Ben", nom: "Horvath-Smith", domaine: "universalworks.com" }, { fetch: f as any, cle: "k", attendre: sansAttente });
+    expect(r).toEqual({ statut: "trouve", email: "ben@universalworks.com", fiabilite: "verifie", domaine: "universalworks.com" });
+    expect(appels[0].body).toEqual({ firstname: "Ben", lastname: "Horvath-Smith", domainOrCompany: "universalworks.com" });
+    expect(appels[0].headers.Authorization).toBe("k");
+    expect(appels[1].body).toEqual({ mode: "single", id: "abc" });
+  });
+  it("introuvable", async () => {
+    const { f } = fauxFetch({ status: "DEBITED_NOT_FOUND", results: { emails: [] } });
+    expect(await chercherIcypeas({ prenom: "C", nom: "N", domaine: "w.com" }, { fetch: f as any, cle: "k", attendre: sansAttente }))
+      .toEqual({ statut: "introuvable", domaine: "w.com" });
+  });
+  it("erreur si le lancement échoue", async () => {
+    const { f } = fauxFetch(null, { success: false });
+    expect((await chercherIcypeas({ prenom: "C", nom: "N", domaine: "w.com" }, { fetch: f as any, cle: "k", attendre: sansAttente })).statut).toBe("erreur");
+  });
+});
+
+describe("chercherEmailPourLead", () => {
+  const env = process.env;
+  beforeEach(() => {
+    process.env = { ...env, ICYPEAS_API_KEY: "k", EMAIL_FINDER_USERS: "jeanne" };
+    store.updates = [];
+    store.lead = { id: 1, name: "Lucy Macnamara", company: "Aspiga", notes: "Source : https://www.aspiga.com/blogs", email: null, enrichedProfile: { linkedin: { a: 1 } } };
+  });
+
+  it("range l'adresse, la note et garde le profil enrichi", async () => {
+    const { f } = fauxFetch({ status: "DEBITED", results: { emails: [{ email: "lucy@aspiga.com", certainty: "probable" }] } });
+    const r = await chercherEmailPourLead("jeanne", 1, { auto: true }, { fetch: f as any, attendre: sansAttente });
+    expect(r.statut).toBe("trouve");
+    const p = store.updates[0];
+    expect(p.email).toBe("lucy@aspiga.com");
+    expect(p.enrichedProfile.linkedin).toEqual({ a: 1 });
+    expect(p.enrichedProfile.rechercheEmail).toMatchObject({ statut: "trouve", domaine: "aspiga.com", fiabilite: "probable" });
+    expect(p.notes).toMatch(/^Source : https:\/\/www\.aspiga\.com\/blogs\nE-mail trouvé par Icypeas le .*probable/);
+  });
+
+  it("ne fait rien pour un compte non listé (crédits de Jeanne)", async () => {
+    const { f } = fauxFetch({});
+    expect(await chercherEmailPourLead("payant", 1, {}, { fetch: f as any })).toEqual({ statut: "ignore", raison: "inactif" });
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it("en automatique, ne recherche pas deux fois ni par-dessus une adresse", async () => {
+    const { f } = fauxFetch({});
+    store.lead.enrichedProfile = { rechercheEmail: { statut: "introuvable" } };
+    expect((await chercherEmailPourLead("jeanne", 1, { auto: true }, { fetch: f as any })).statut).toBe("ignore");
+    store.lead.enrichedProfile = null; store.lead.email = "x@y.com";
+    expect((await chercherEmailPourLead("jeanne", 1, { auto: true }, { fetch: f as any })).statut).toBe("ignore");
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it("à la main, le site saisi l'emporte et un échec est noté sans toucher l'adresse", async () => {
+    const { f, appels } = fauxFetch({ status: "DEBITED_NOT_FOUND", results: { emails: [] } });
+    store.lead.email = "ancienne@aspiga.com";
+    const r = await chercherEmailPourLead("jeanne", 1, { domaine: "https://www.aspiga.co.uk" }, { fetch: f as any, attendre: sansAttente });
+    expect(r.statut).toBe("introuvable");
+    expect(appels[0].body.domainOrCompany).toBe("aspiga.co.uk");
+    expect(store.updates[0].email).toBeUndefined();
+    expect(store.updates[0].notes).toMatch(/Aucun e-mail trouvé par Icypeas .*aspiga\.co\.uk/);
+  });
+});

@@ -1,3 +1,4 @@
+import { chercherEmailPourLead, emailFinderActif } from "./services/email-finder";
 import { savoirPourCampagne } from "./services/memory/savoir-campagne";
 import { lignesReponsesBrief } from './services/reponses/point-du-jour';
 import type { Express } from "express";
@@ -8344,6 +8345,23 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
   });
 
   // Statut d'abonnement prospection (plan + compteur LinkedIn hebdo). Ne dévoile aucun coût interne.
+  // Recherche d'e-mail (Icypeas) : ouverte aux seuls comptes de EMAIL_FINDER_USERS.
+  app.get('/api/prospection/email-finder', isAuthenticated, (req: any, res) => {
+    res.json({ disponible: emailFinderActif(req.userId) });
+  });
+  app.post('/api/leads/:id/find-email', isAuthenticated, async (req: any, res) => {
+    try {
+      if (!emailFinderActif(req.userId)) return res.status(403).json({ message: 'email_finder_inactif' });
+      const domaine = typeof req.body?.domaine === 'string' ? req.body.domaine.slice(0, 200) : null;
+      const issue = await chercherEmailPourLead(req.userId, Number(req.params.id), { domaine });
+      if (issue.statut === 'ignore') return res.status(issue.raison === 'introuvable' ? 404 : 400).json({ message: issue.raison });
+      if (issue.statut === 'erreur') return res.status(502).json({ message: 'recherche_echouee' });
+      res.json(issue);
+    } catch (e: any) {
+      res.status(500).json({ message: e.message });
+    }
+  });
+
   app.get('/api/prospection/status', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.userId;
@@ -8729,6 +8747,11 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
           .catch((e: any) => console.error('[validate] synchro tâche de validation:', e?.message || e));
       }
       res.json(updated);
+      // Contact validé sans adresse : Naya la cherche (Icypeas), en fond, une seule fois.
+      if (!(updated as any).email) {
+        chercherEmailPourLead(req.userId, updated.id, { auto: true })
+          .catch((e: any) => console.error('[validate] recherche e-mail:', e?.message || e));
+      }
     } catch (e: any) {
       res.status(500).json({ message: e.message });
     }
