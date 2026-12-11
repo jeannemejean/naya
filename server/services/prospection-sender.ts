@@ -585,6 +585,18 @@ async function passerProspection(): Promise<void> {
   // automatique par Unipile (Gmail attend, LinkedIn passe par le brouillon manuel).
   const receptionActive = receptionReponsesEnLigne();
   const gmailEnAttenteSignale = new Set<string>(); // un seul log par utilisatrice et par passage
+  // Marché de la campagne (ISO 2 lettres) : pays de repli d'un prospect sans pays enrichi
+  // (11 déc. 2026 : 16 prospects anglais créés à la main, tous refusés « country_unknown »).
+  const marches = new Map<number, Promise<string | null>>();
+  const marcheDe = (campaignId: number): Promise<string | null> => {
+    if (!marches.has(campaignId)) {
+      marches.set(campaignId, Promise.resolve()
+        .then(() => storage.getProspectionCampaign(campaignId))
+        .then((c: any) => (typeof c?.marche === "string" && /^[A-Za-z]{2}$/.test(c.marche) ? c.marche.toUpperCase() : null))
+        .catch(() => null));
+    }
+    return marches.get(campaignId)!;
+  };
   const leadsCache = new Map<string, Promise<any[]>>();
   const getUserLeads = (uid: string): Promise<any[]> => {
     if (!leadsCache.has(uid)) leadsCache.set(uid, storage.getLeads(uid));
@@ -847,7 +859,7 @@ async function passerProspection(): Promise<void> {
         // `sessionsDe` (voir plus haut) pour que les DEUX endroits qui ont besoin du
         // jour civil d'une cible s'accordent sur une seule et même résolution.
         const todayUserDateStr = todayStringIn(prefs?.timezone || DEFAULT_USER_TIMEZONE, now);
-        const pays = leadCountryCode(lead);
+        const pays = leadCountryCode(lead) ?? await marcheDe(state.campaignId);
         const ville = leadCity(lead);
         const targetDateStr = targetDateStrFor(pays, ville, now, todayUserDateStr);
         const joignable = isTargetReachableAt(pays, ville, now, targetDateStr);

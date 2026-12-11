@@ -2237,6 +2237,24 @@ describe("runProspectionSender — worker loop (intégration)", () => {
       expect(storage.setLeadUnreachable).toHaveBeenCalledWith(1, expect.stringContaining("country_unknown"));
     });
 
+    it("pays absent du profil mais marché de la campagne connu (GB) : jamais refusé « country_unknown » (11 déc. 2026)", async () => {
+      (linkedinConfigured as any).mockReturnValue(true);
+      (storage.getDueEnrollments as any).mockResolvedValue([baseState()]);
+      (storage.getUserPreferences as any).mockResolvedValue(linkedinPrefs());
+      (storage.getSequenceSteps as any).mockResolvedValue(linkedinStep());
+      (storage.getLeadSignals as any).mockResolvedValue(baseSignals());
+      (storage.getLeads as any).mockResolvedValue([linkedinLead({ enrichedProfile: {} })]);
+      (storage.getBrandDna as any).mockResolvedValue(null);
+      (storage.getUser as any).mockResolvedValue({ id: "u1", firstName: "Jeanne" });
+      (storage.getProspectionCampaign as any).mockResolvedValue({ id: 10, name: "Campagne", marche: "gb" });
+      (generateStepMessage as any).mockResolvedValue({ subject: null, body: "Corps" });
+
+      await runProspectionSender();
+
+      const raisons = (storage.setLeadUnreachable as any).mock.calls.map((c: any[]) => String(c[1]));
+      expect(raisons.some((r: string) => r.includes("country_unknown"))).toBe(false);
+    });
+
     it("pays non-string dans le profil enrichi (ex. code numérique) : traité comme inconnu, jamais comme joignable", async () => {
       (linkedinConfigured as any).mockReturnValue(true);
       (storage.getDueEnrollments as any).mockResolvedValue([baseState()]);
