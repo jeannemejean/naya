@@ -76,7 +76,7 @@ describe("construireAFaire", () => {
     expect(a.etats[3]).toBe("a_valider");
   });
   it("salve en cours et prospects sans campagne", () => {
-    expect(a.salvesEnCours).toEqual([{ campagneId: 9, salveId: 3, parJour: 3, enAttente: 6, prochainEnvoi: "2026-12-15T09:00:00.000Z" }]);
+    expect(a.salvesEnCours).toEqual([{ campagneId: 9, campagneNom: "Angleterre", salveId: 3, parJour: 3, enAttente: 6, prochainEnvoi: "2026-12-15T09:00:00.000Z" }]);
     expect(a.sansCampagne).toBe(1);
   });
 });

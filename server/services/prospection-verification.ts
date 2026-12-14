@@ -62,7 +62,7 @@ export function dureeValidation(n: number): number {
 
 /** Écran où l'on valide : l'onglet Prospects de la campagne (CampaignWorkspace). */
 export function lienValidation(campaignId: number): string {
-  return `/outreach/campaigns/${campaignId}?onglet=prospects`;
+  return `/outreach/campaigns/${campaignId}?onglet=prospects&filtre=a_valider`;
 }
 
 export interface CampagnePourValidation {

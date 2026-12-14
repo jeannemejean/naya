@@ -1,5 +1,6 @@
-// Espace de travail d'une campagne — Sidebar + header (nom + retour) + Tabs à 4 sous-onglets
-// (Séquence, Prospects, Aperçu, Résultats), chacun branché sur sa vraie vue (Tasks 5-10).
+// Espace de travail d'une campagne — Sidebar + header (nom + retour) + bandeau « À toi de jouer »
+// (visible quel que soit l'onglet) + 3 onglets : Prospects (par défaut, filtrés par état),
+// Séquence, Résultats. L'Aperçu a disparu : le Suivi d'un prospect le remplace (spec 2026-12-14).
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { useTranslation } from 'react-i18next';
@@ -16,12 +17,14 @@ import { useCampaign, useLeads, useUpdateCampaign } from './useOutreach';
 import { channelMeta, campaignChannels } from './channels';
 import SequenceTab from './SequenceTab';
 import ProspectsTab from './ProspectsTab';
-import PreviewTab from './PreviewTab';
+import AToiDeJouer from './AToiDeJouer';
+import { filtreDepuisRecherche, idsDepuisRecherche, type Filtre } from './filtres-prospects';
 import ResultsTab from './ResultsTab';
 import ApprentissagePanel from './ApprentissagePanel';
 import { ongletDepuisRecherche } from '@/lib/lien-tache';
 
-const ONGLETS = ['sequence', 'prospects', 'preview', 'results'] as const;
+const ONGLETS = ['prospects', 'sequence', 'results'] as const;
+type Onglet = (typeof ONGLETS)[number];
 
 interface CampaignWorkspaceProps {
   id: number;
@@ -35,6 +38,18 @@ export default function CampaignWorkspace({ id, onSearchClick }: CampaignWorkspa
   const [testOpen, setTestOpen] = useState(false);
   const { toast } = useToast();
   const majCampagne = useUpdateCampaign(id);
+  // Onglet, filtre et liste d'ids lus une fois dans l'URL (tâche du planning, accueil), puis tenus ici
+  // pour que le bandeau puisse filtrer la liste. Un ancien lien ?onglet=preview retombe sur Prospects.
+  const recherche = typeof window !== 'undefined' ? window.location.search : '';
+  const [onglet, setOnglet] = useState<Onglet>(() => ongletDepuisRecherche(recherche, ONGLETS, 'prospects'));
+  const [filtre, setFiltre] = useState<Filtre>(() => filtreDepuisRecherche(recherche));
+  const [ids, setIds] = useState<number[] | undefined>(() => idsDepuisRecherche(recherche));
+  const [ouvrirId, setOuvrirId] = useState<number | null>(null);
+  const filtrer = (f: { filtre?: Filtre; ids?: number[] }) => {
+    setFiltre(f.filtre ?? 'tous');
+    setIds(f.ids);
+    setOnglet('prospects');
+  };
   // Pause / reprise : une campagne en pause n'envoie rien et n'ouvre pas de salve.
   const basculerStatut = () => {
     const reprendre = campaign?.status !== 'active';
@@ -120,19 +135,21 @@ export default function CampaignWorkspace({ id, onSearchClick }: CampaignWorkspa
         </header>
 
         <div className="flex-1 overflow-hidden flex flex-col">
-          {/* ?onglet=prospects : ouvert depuis la tâche « Valider les messages préparés par Naya ». */}
+          <div className="px-6 pt-4 bg-background flex-shrink-0 empty:hidden">
+            <AToiDeJouer
+              campagneId={id}
+              onFiltrer={filtrer}
+              onOuvrirProspect={(leadId) => { setOnglet('prospects'); setOuvrirId(leadId); }}
+            />
+          </div>
+          {/* ?onglet=prospects&filtre=a_valider : ouvert depuis la tâche « Valider les messages préparés par Naya ». */}
           <Tabs
-            defaultValue={ongletDepuisRecherche(typeof window !== 'undefined' ? window.location.search : '', ONGLETS, 'sequence')}
+            value={onglet}
+            onValueChange={(v) => setOnglet(v as Onglet)}
             className="flex-1 overflow-hidden flex flex-col"
           >
             <div className="border-b border-border bg-white px-6 flex-shrink-0">
               <TabsList className="bg-transparent h-auto p-0 gap-1">
-                <TabsTrigger
-                  value="sequence"
-                  className="px-4 py-3 text-sm font-medium rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:text-primary"
-                >
-                  Séquence
-                </TabsTrigger>
                 <TabsTrigger
                   value="prospects"
                   className="px-4 py-3 text-sm font-medium rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:text-primary"
@@ -140,10 +157,10 @@ export default function CampaignWorkspace({ id, onSearchClick }: CampaignWorkspa
                   Prospects
                 </TabsTrigger>
                 <TabsTrigger
-                  value="preview"
+                  value="sequence"
                   className="px-4 py-3 text-sm font-medium rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:text-primary"
                 >
-                  Aperçu
+                  Séquence
                 </TabsTrigger>
                 <TabsTrigger
                   value="results"
@@ -162,11 +179,14 @@ export default function CampaignWorkspace({ id, onSearchClick }: CampaignWorkspa
             </TabsContent>
 
             <TabsContent value="prospects" className="flex-1 overflow-y-auto m-0">
-              <ProspectsTab campaignId={id} />
-            </TabsContent>
-
-            <TabsContent value="preview" className="flex-1 overflow-y-auto m-0">
-              <PreviewTab campaignId={id} />
+              <ProspectsTab
+                campaignId={id}
+                filtre={filtre}
+                ids={ids}
+                onFiltre={(f) => { setFiltre(f); setIds(undefined); }}
+                ouvrirId={ouvrirId}
+                onOuvert={() => setOuvrirId(null)}
+              />
             </TabsContent>
 
             <TabsContent value="results" className="flex-1 overflow-y-auto m-0">

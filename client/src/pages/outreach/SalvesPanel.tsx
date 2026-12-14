@@ -1,6 +1,6 @@
-// Panneau « Salves » de l'onglet Prospects. Une salve prend des prospects validés et les
-// étale sur plusieurs jours ; elle s'ouvre uniquement par un clic confirmé (ce panneau, ou
-// « Lancer en salve » qui ouvre le même formulaire). La règle vit
+// Salves : le formulaire (fenêtre) et la ligne d'une salve en cours, utilisés par le bandeau
+// « À toi de jouer » et la sélection de l'onglet Prospects. Une salve prend des prospects validés
+// et les étale sur plusieurs jours ; elle s'ouvre uniquement par un clic confirmé. La règle vit
 // côté serveur (server/services/prospection-salves.ts), les chiffres viennent des séquences.
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -20,34 +20,6 @@ import {
   SALVE_NOMBRE_DEFAUT, SALVE_NOMBRE_MAX, SALVE_PAR_JOUR_DEFAUT, SALVE_PAR_JOUR_MAX,
 } from './salves';
 import type { SalveDTO } from './types';
-
-export default function SalvesPanel({ campaignId, prets, hasSequence, campagneActive }: {
-  campaignId: number; prets: number; hasSequence: boolean; campagneActive: boolean;
-}) {
-  const { t } = useTranslation();
-  const { data: salves = [] } = useSalves(campaignId);
-
-  if (prets === 0 && salves.length === 0) return null;
-
-  return (
-    <section className="rounded-xl border border-border bg-card p-4 space-y-4">
-      <div>
-        <h3 className="text-sm font-semibold text-foreground">{t('outreach.salves.titre')}</h3>
-        <p className="text-xs text-muted-foreground mt-0.5">{t('outreach.salves.intro', { count: prets })}</p>
-      </div>
-
-      {prets > 0 && (
-        <FormulaireSalve campaignId={campaignId} prets={prets} hasSequence={hasSequence} campagneActive={campagneActive} nombreInitial={SALVE_NOMBRE_DEFAUT} />
-      )}
-
-      {salves.length > 0 && (
-        <ul className="space-y-2">
-          {salves.map((salve) => <LigneSalve key={salve.id} salve={salve} campaignId={campaignId} />)}
-        </ul>
-      )}
-    </section>
-  );
-}
 
 /**
  * Le formulaire d'une salve (nombre, rythme, confirmation). Le seul : le panneau l'affiche, et
@@ -157,29 +129,7 @@ export function FenetreSalve({ ouvert, onOuvertChange, campaignId, prets, hasSeq
 }
 
 /** « Lancer en salve » (ex-« Lancer pour tous ») : ouvre la fenêtre de salve. */
-export function BoutonLancerEnSalve({ campaignId, prets, hasSequence, campagneActive, className }: {
-  campaignId: number; prets: number; hasSequence: boolean; campagneActive: boolean; className?: string;
-}) {
-  const { t } = useTranslation();
-  const [ouvert, setOuvert] = useState(false);
-  const raison = raisonSalveImpossible({ hasSequence, prets, campagneActive });
-  const explication = raison ? t(`outreach.salves.${raison}`) : undefined;
-
-  return (
-    <>
-      {/* Un bouton grisé ne reçoit pas le survol : l'explication est portée par son enveloppe. */}
-      <span title={explication} className="inline-flex" tabIndex={raison ? 0 : undefined}>
-        <Button size="sm" variant="outline" className={className ?? 'gap-1.5'} disabled={raison !== null} onClick={() => setOuvert(true)}>
-          <Rocket className="w-3.5 h-3.5" />
-          {t('outreach.salves.lancerEnSalve')}
-        </Button>
-      </span>
-      <FenetreSalve ouvert={ouvert} onOuvertChange={setOuvert} campaignId={campaignId} prets={prets} hasSequence={hasSequence} campagneActive={campagneActive} />
-    </>
-  );
-}
-
-function LigneSalve({ salve, campaignId }: { salve: SalveDTO; campaignId: number }) {
+export function LigneSalve({ salve, campaignId }: { salve: SalveDTO; campaignId: number }) {
   const { t, i18n } = useTranslation();
   const { toast } = useToast();
   const arreter = useArreterSalve(campaignId);

@@ -29,7 +29,7 @@ export type TypeAFaire = "a_valider" | "linkedin_a_envoyer" | "reponses_a_traite
 const ORDRE: TypeAFaire[] = ["a_valider", "linkedin_a_envoyer", "reponses_a_traiter", "retenus_sans_validation", "prets_pour_salve"];
 
 export interface LigneAFaire { type: TypeAFaire; campagneId: number; campagneNom: string; nombre: number; prospectIds: number[] }
-export interface SalveEnCours { campagneId: number; salveId: number; parJour: number; enAttente: number; prochainEnvoi: string | null }
+export interface SalveEnCours { campagneId: number; campagneNom: string; salveId: number; parJour: number; enAttente: number; prochainEnvoi: string | null }
 export interface AFaire {
   lignes: LigneAFaire[];
   comptes: Record<number, Record<EtatListe, number>>;
@@ -86,7 +86,7 @@ export function construireAFaire(e: EntreeAFaire): AFaire {
   return {
     lignes, comptes, etats,
     salvesEnCours: e.salves.filter((s) => s.enAttente > 0 && campagnes.has(s.campagneId)).map((s) => ({
-      campagneId: s.campagneId, salveId: s.id, parJour: s.parJour, enAttente: s.enAttente,
+      campagneId: s.campagneId, campagneNom: campagnes.get(s.campagneId)!.nom, salveId: s.id, parJour: s.parJour, enAttente: s.enAttente,
       prochainEnvoi: s.prochainEnvoi ? s.prochainEnvoi.toISOString() : null,
     })),
     sansCampagne: e.prospects.filter((p) => p.campagneId == null && !p.archivedAt).length,

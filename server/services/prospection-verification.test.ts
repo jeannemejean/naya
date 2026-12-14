@@ -63,7 +63,7 @@ describe("titre, durée, lien", () => {
     expect(dureeValidation(100)).toBe(30);
   });
   it("lien interne vers l'onglet Prospects de la campagne", () => {
-    expect(lienValidation(7)).toBe("/outreach/campaigns/7?onglet=prospects");
+    expect(lienValidation(7)).toBe("/outreach/campaigns/7?onglet=prospects&filtre=a_valider");
   });
 });
 
@@ -92,7 +92,7 @@ describe("planTacheValidation — idempotent, une tâche par campagne et par jou
       taskType: TYPE_TACHE_VALIDATION,
       source: "prospection",
       completed: false,
-      actionData: { prospectionCampaignId: 7, aValider: 4, lien: "/outreach/campaigns/7?onglet=prospects" },
+      actionData: { prospectionCampaignId: 7, aValider: 4, lien: "/outreach/campaigns/7?onglet=prospects&filtre=a_valider" },
     });
     expect(p.maj).toEqual([]);
   });

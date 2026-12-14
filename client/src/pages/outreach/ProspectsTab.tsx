@@ -10,10 +10,10 @@
 // (GET .../enrollments) + barre d'actions groupées pour ajouter/retirer de la séquence. L'ancien
 // « Lancer pour tous » est devenu « Lancer en salve » : il ouvre le formulaire de salve prérempli.
 import SourcingAutoCard from './SourcingAutoCard';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  AlertTriangle, CheckCircle2, Circle, Hand, Loader2, PauseCircle, PlayCircle,
+  AlertTriangle, Check, CheckCircle2, Circle, Hand, Loader2, PauseCircle, PlayCircle,
   Plus, Rocket, Sparkles, Trash2, Users, X,
 } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -25,25 +25,29 @@ import { useToast } from '@/hooks/use-toast';
 import { headerCheckboxState, toggleId, setSelection, countSelectedIn } from '@/lib/bulk-selection';
 import {
   useCampaign, useCampaigns, useLeads, useSequence,
-  useEnrollments, useBulkEnroll, useUnenrollLead,
+  useEnrollments, useBulkEnroll, useUnenrollLead, useAFaire, useValidateLeads,
 } from './useOutreach';
 import { SCORE_LABEL, SCORE_VARIANT } from './LeadCard';
-import { STAGE_MAP, type StageKey } from './stages';
 import LeadDetail from './LeadDetail';
 import AddLeadForm from './dialogs/AddLeadForm';
 import SupprimerProspectsDialog from './dialogs/SupprimerProspectsDialog';
 import LeadFinderDialog from './dialogs/LeadFinderDialog';
 import type { Lead } from '@shared/schema';
 import { resumeEnrolement } from './enrolement-message';
-import ValidationPanel from './ValidationPanel';
-import LinkedInAEnvoyer from './LinkedInAEnvoyer';
-import SalvesPanel, { BoutonLancerEnSalve, FenetreSalve } from './SalvesPanel';
-import { ajoutSelection, compterPrets, raisonsSelectionVide } from './salves';
-import { attendValidation, estPretAPartir, prospectsAValider } from './validation-messages';
+import { FenetreSalve } from './SalvesPanel';
+import { ajoutSelection, raisonsSelectionVide } from './salves';
+import { FILTRES, filtrerProspects, type EtatListe, type Filtre } from './filtres-prospects';
 import { estLeadTest } from './mode-test';
 
 interface ProspectsTabProps {
   campaignId: number;
+  /** Filtre et liste d'ids tenus par l'espace de campagne (le bandeau « À toi de jouer » les pose). */
+  filtre: Filtre;
+  ids?: number[];
+  onFiltre: (f: Filtre) => void;
+  /** Prospect à ouvrir (depuis le bandeau), consommé une fois ouvert. */
+  ouvrirId?: number | null;
+  onOuvert?: () => void;
 }
 
 // Statut d'enrôlement → libellé + variant Badge (tokens sanctionnés naya-olive/mauve/sulphur/
@@ -61,13 +65,15 @@ const STATUS_META: Record<string, { label: string; variant: NonNullable<BadgePro
   excluded_audience: { label: 'Retiré (public)', variant: 'outline', Icon: Hand },
 };
 
-export default function ProspectsTab({ campaignId }: ProspectsTabProps) {
+export default function ProspectsTab({ campaignId, filtre, ids, onFiltre, ouvrirId, onOuvert }: ProspectsTabProps) {
   const { t } = useTranslation();
   const { data: campaign } = useCampaign(campaignId);
   const { data: campaigns = [] } = useCampaigns();
   const { data: leads = [] } = useLeads();
   const { data: sequenceSteps = [] } = useSequence(campaignId);
   const { data: enrollments = [] } = useEnrollments(campaignId);
+  const { data: aFaire } = useAFaire(campaignId);
+  const validate = useValidateLeads();
   const { toast } = useToast();
 
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
@@ -89,17 +95,22 @@ export default function ProspectsTab({ campaignId }: ProspectsTabProps) {
     (l) => (l as any).prospectionCampaignId === campaignId && !(l as any).archivedAt,
   );
 
-  // Ceux dont Naya a préparé les messages et que personne n'a validés (tâche du planning).
-  const aValider = prospectsAValider(prospects as any[]) as Lead[];
+  // États calculés par le serveur (même calcul que « À toi de jouer ») : la liste se filtre dessus.
+  const etats = aFaire?.etats ?? {};
+  const comptes = aFaire?.comptes?.[campaignId];
+  const visibles = filtrerProspects(prospects, etats, filtre, ids);
+
+  useEffect(() => {
+    if (!ouvrirId) return;
+    const l = prospects.find((x) => x.id === ouvrirId);
+    if (l) { setSelectedLead(l); onOuvert?.(); }
+  }, [ouvrirId, prospects.length]);
 
   const statusByLead = useMemo(() => {
     const m = new Map<number, string>();
     for (const e of enrollments) m.set(e.leadId, e.status);
     return m;
   }, [enrollments]);
-
-  // Validés et jamais entrés en séquence : ce qu'une salve peut prendre.
-  const prets = compterPrets(prospects as any[], statusByLead);
 
   // Relit le prospect sélectionné depuis la liste vivante — reflète enrichissement / changement
   // d'étape sans dépendre du snapshot capturé au clic (même pattern que PipelineBoard).
@@ -109,7 +120,7 @@ export default function ProspectsTab({ campaignId }: ProspectsTabProps) {
 
   // Sélection groupée (checkboxes) — mêmes helpers purs que PipelineBoard/LeadCard.
   const clearSelection = () => setSelectedIds(new Set());
-  const prospectIds = prospects.map((l) => l.id);
+  const prospectIds = visibles.map((l) => l.id);
   const selectedVisibleCount = countSelectedIn(selectedIds, prospectIds);
   const headerState = headerCheckboxState(selectedVisibleCount, prospectIds.length);
   const headerChecked: boolean | 'indeterminate' =
@@ -119,6 +130,16 @@ export default function ProspectsTab({ campaignId }: ProspectsTabProps) {
   const selectedList = Array.from(selectedIds);
   // Parmi la sélection, ceux qui ont déjà un état (n'importe quel statut) — candidats au retrait.
   const selectedEnrolledIds = selectedList.filter((id) => statusByLead.has(id));
+  // Parmi la sélection, ceux qui attendent une validation.
+  const selectedAValider = selectedList.filter((id) => etats[id] === 'a_valider');
+  const validerSelection = () => validate.mutate(selectedAValider, {
+    onSuccess: ({ valides, aRevoir }) => {
+      if (valides > 0) toast({ title: t('outreach.validation.valides'), description: t('outreach.validation.resume', { count: valides }) });
+      if (aRevoir.length > 0) toast({ title: t('ecriture.validation.aRevoirTitre'), description: t('ecriture.validation.aRevoir', { count: aRevoir.length }), variant: 'destructive' });
+      clearSelection();
+    },
+    onError: () => toast({ title: t('outreach.validation.erreur'), description: t('outreach.validation.erreurValidation'), variant: 'destructive' }),
+  });
 
   const handleBulkEnroll = () => {
     // Au-delà de 5 prospects, jamais de rafale : la sélection passe par une salve.
@@ -159,7 +180,11 @@ export default function ProspectsTab({ campaignId }: ProspectsTabProps) {
 
   return (
     <div className="p-6 space-y-4">
-      <SourcingAutoCard campaignId={campaignId} />
+      {/* Recherche automatique : un outil, replié sur une ligne pour laisser la liste en tête */}
+      <details className="rounded-lg border border-border bg-white px-4 py-2.5">
+        <summary className="text-xs font-medium text-muted-foreground cursor-pointer select-none">{t('ecriture.sourcing.titre')}</summary>
+        <div className="mt-3"><SourcingAutoCard campaignId={campaignId} /></div>
+      </details>
       {/* Header : sélection + compteur + actions */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-3">
@@ -172,10 +197,6 @@ export default function ProspectsTab({ campaignId }: ProspectsTabProps) {
             />
             Tout
           </label>
-          <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-            <Users className="w-3.5 h-3.5" />
-            {prospects.length} prospect{prospects.length > 1 ? 's' : ''}
-          </span>
         </div>
         <div className="flex items-center gap-2">
           <Button
@@ -196,7 +217,6 @@ export default function ProspectsTab({ campaignId }: ProspectsTabProps) {
             <Plus className="w-3.5 h-3.5" />
             Ajouter un prospect
           </Button>
-          <BoutonLancerEnSalve campaignId={campaignId} prets={prets} hasSequence={hasSequence} campagneActive={campagneActive} />
         </div>
       </div>
 
@@ -206,14 +226,29 @@ export default function ProspectsTab({ campaignId }: ProspectsTabProps) {
         </p>
       )}
 
-      {/* Messages à valider — là où mène la tâche « Valider les messages préparés par Naya » */}
-      <ValidationPanel prospects={aValider} onOpenLead={setSelectedLead} />
-
-      {/* Salves : les prospects validés partent par lots, étalés sur plusieurs jours */}
-      <SalvesPanel campaignId={campaignId} prets={prets} hasSequence={hasSequence} campagneActive={campagneActive} />
-
-      {/* Brouillons LinkedIn : la séquence attend que tu les envoies */}
-      <LinkedInAEnvoyer campaignId={campaignId} />
+      {/* Filtres par état — mêmes comptes que le bandeau « À toi de jouer » */}
+      <div className="flex items-center gap-1.5 flex-wrap">
+        {FILTRES.filter((f) => f === 'tous' || f === 'a_valider' || f === 'en_cours' || (comptes?.[f] ?? 0) > 0).map((f) => {
+          const n = f === 'tous' ? prospects.length : comptes?.[f] ?? 0;
+          const actif = !ids && filtre === f;
+          return (
+            <button
+              key={f}
+              type="button"
+              onClick={() => onFiltre(f)}
+              className={`px-2.5 py-1 rounded-full text-xs border transition-colors ${actif ? 'bg-primary text-primary-foreground border-primary' : 'border-border text-muted-foreground hover:text-foreground'}`}
+            >
+              {t(`outreach.filtres.${f}`)} {n}
+            </button>
+          );
+        })}
+      </div>
+      {ids && (
+        <p className="text-xs text-muted-foreground">
+          {t('outreach.filtres.depuisBandeau')} ·{' '}
+          <button type="button" className="underline hover:text-foreground" onClick={() => onFiltre('tous')}>{t('outreach.filtres.toutAfficher')}</button>
+        </p>
+      )}
 
       {/* Barre d'actions groupées — visible dès qu'au moins 1 prospect est sélectionné */}
       {selectedList.length > 0 && (
@@ -231,6 +266,12 @@ export default function ProspectsTab({ campaignId }: ProspectsTabProps) {
             {bulkEnroll.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Rocket className="w-3.5 h-3.5" />}
             Ajouter la sélection à la séquence
           </Button>
+          {selectedAValider.length > 0 && (
+            <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={validerSelection} disabled={validate.isPending}>
+              {validate.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+              {t('outreach.filtres.validerSelection')} ({selectedAValider.length})
+            </Button>
+          )}
           {selectedEnrolledIds.length > 0 && (
             <Button
               size="sm"
@@ -287,13 +328,16 @@ export default function ProspectsTab({ campaignId }: ProspectsTabProps) {
             Aucun prospect pour l'instant — trouve-en avec l'IA ou ajoute-les à la main.
           </p>
         </div>
+      ) : visibles.length === 0 ? (
+        <p className="py-10 text-center text-sm text-muted-foreground">{t('outreach.filtres.aucun')}</p>
       ) : (
         <div className="space-y-2">
-          {prospects.map((lead) => (
+          {visibles.map((lead) => (
             <ProspectRow
               key={lead.id}
               lead={lead}
               status={statusByLead.get(lead.id)}
+              etat={etats[lead.id]}
               selected={selectedIds.has(lead.id)}
               onToggleSelect={() => toggleLead(lead.id)}
               onClick={() => setSelectedLead(lead)}
@@ -335,26 +379,25 @@ export default function ProspectsTab({ campaignId }: ProspectsTabProps) {
 // interactif : la checkbox stoppe la propagation pour ne pas ouvrir le détail (même pattern que
 // LeadCard.tsx).
 
+// Une seule étiquette d'état (celle des filtres) au lieu de l'étape, de la validation et du statut
+// de séquence qui disaient la même chose ; « en séquence » se précise seulement quand il attend.
+const VARIANTE_ETAT: Record<EtatListe, NonNullable<BadgeProps['variant']>> = {
+  a_valider: 'sulphur', prets: 'salvia', en_cours: 'salvia', ont_repondu: 'mauve', termines: 'default', ecartes: 'outline', autres: 'outline',
+};
+
 function ProspectRow({
-  lead, status, selected, onToggleSelect, onClick,
+  lead, status, etat, selected, onToggleSelect, onClick,
 }: {
   lead: Lead;
   status?: string;
+  etat?: EtatListe;
   selected: boolean;
   onToggleSelect: () => void;
   onClick: () => void;
 }) {
   const l = lead as any;
-  const stage = STAGE_MAP[(l.stage as StageKey)] || STAGE_MAP.identified;
-  const statusMeta = STATUS_META[status ?? 'none'] ?? STATUS_META.none;
-  const StatusIcon = statusMeta.Icon;
   const { t } = useTranslation();
-  // Validation : seulement tant que le prospect n'est pas en séquence.
-  const validation = !status || status === 'none'
-    ? attendValidation(l) ? { label: t('outreach.validation.badgeAValider'), variant: 'sulphur' as const }
-      : estPretAPartir(l) ? { label: t('outreach.validation.badgeValide'), variant: 'salvia' as const }
-      : null
-    : null;
+  const precise = etat === 'en_cours' && (status === 'awaiting_linkedin' || status === 'paused') ? STATUS_META[status] : null;
 
   return (
     <div
@@ -393,10 +436,6 @@ function ProspectRow({
       </div>
 
       <div className="flex items-center gap-2 flex-shrink-0">
-        <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-          <span className="w-2 h-2 rounded-full" style={{ backgroundColor: stage.color }} />
-          {stage.label}
-        </span>
         {estLeadTest(l) && (
           <Badge variant="outline" className="px-1.5 py-0.5 text-[10px]" title={t('outreach.modeTest.badgeAide')}>
             {t('outreach.modeTest.badge')}
@@ -407,15 +446,11 @@ function ProspectRow({
             {SCORE_LABEL[lead.score]}
           </Badge>
         )}
-        {validation && (
-          <Badge variant={validation.variant} className="px-1.5 py-0.5 text-[10px]">
-            {validation.label}
+        {etat && (
+          <Badge variant={VARIANTE_ETAT[etat]} className="px-1.5 py-0.5 text-[10px]">
+            {precise ? precise.label : t(`outreach.etatProspect.${etat}`)}
           </Badge>
         )}
-        <Badge variant={statusMeta.variant} className="px-1.5 py-0.5 text-[10px] gap-1">
-          <StatusIcon className="w-3 h-3" />
-          {statusMeta.label}
-        </Badge>
       </div>
     </div>
   );

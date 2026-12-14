@@ -11,14 +11,27 @@ import { lotsDe } from "./dialogs/suppression-messages";
 import type { SequenceStepDTO, PreviewResponse, StepAnalytics, EnrollmentDTO, ReponseLancementSalve, SalveDTO } from "./types";
 import type { ProspectionStatusDTO } from "@/lib/prospection-widget";
 import type { Suivi } from "./suivi-affichage";
+import type { AFaire } from "./a-faire-types";
 
-// ─── Suivi d'un prospect (fil + où on en est) ───────────────────────────────
-// Toute action sur un prospect rafraîchit son suivi : ce prédicat couvre tous les prospects.
-export const invaliderSuivis = () =>
-  queryClient.invalidateQueries({ predicate: (q) => /^\/api\/leads\/\d+\/suivi$/.test(String(q.queryKey[0])) });
+// ─── Lectures de suivi : fil d'un prospect et « À toi de jouer » ────────────
+// Elles résument tout le reste : n'importe quelle modification (valider, inscrire, salve,
+// réponse, déplacement…) peut les changer. Plutôt que de les invalider mutation par mutation,
+// on les relit après chaque mutation terminée — seules celles affichées repartent.
+const estLectureDeSuivi = (cle: unknown) => {
+  const url = String(cle);
+  return /^\/api\/leads\/\d+\/suivi$/.test(url) || url.startsWith("/api/prospection/a-faire");
+};
+export const invaliderLecturesDeSuivi = () =>
+  queryClient.invalidateQueries({ predicate: (q) => estLectureDeSuivi(q.queryKey[0]) });
+queryClient.getMutationCache().subscribe((ev) => {
+  if (ev.type === "updated" && (ev.action.type === "success" || ev.action.type === "error")) void invaliderLecturesDeSuivi();
+});
 
 export const useSuivi = (leadId: number) =>
   useQuery<Suivi>({ queryKey: [`/api/leads/${leadId}/suivi`] });
+
+export const useAFaire = (campagneId?: number | null) =>
+  useQuery<AFaire>({ queryKey: [campagneId ? `/api/prospection/a-faire?campagneId=${campagneId}` : "/api/prospection/a-faire"] });
 import type { ReponseEnrolement } from "./enrolement-message";
 
 // ─── Queries ────────────────────────────────────────────────────────────────
@@ -151,7 +164,6 @@ export const useUpdateLead = () =>
     mutationFn: ({ id, updates }) => apiRequest("PATCH", `/api/leads/${id}`, updates),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/leads"] });
-      invaliderSuivis();
     },
   });
 
@@ -162,7 +174,6 @@ export const useEnrichLead = () =>
     mutationFn: (id) => apiRequest("POST", `/api/leads/${id}/enrich`).then((r) => r.json()),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/leads"] });
-      invaliderSuivis();
       queryClient.invalidateQueries({ queryKey: ["/api/prospection/status"] });
     },
   });
@@ -268,7 +279,6 @@ export const useUpdateCampaign = (id: number) =>
 // messages » du planning : on rafraîchit donc aussi les tâches.
 const rafraichirApresValidation = () => {
   queryClient.invalidateQueries({ queryKey: ["/api/leads"] });
-  invaliderSuivis();
   queryClient.invalidateQueries({ queryKey: ["/api/tasks"] });
   queryClient.invalidateQueries({ queryKey: ["/api/tasks/range"] });
 };
@@ -322,7 +332,6 @@ export const useLinkedInTaskAction = (campaignId: number) =>
   useMutation<Response, Error, { id: number; quoi: "sent" | "skip" }>({
     mutationFn: ({ id, quoi }) => apiRequest("POST", `/api/outreach/${id}/linkedin-${quoi}`),
     onSettled: () => {
-      invaliderSuivis();
       queryClient.invalidateQueries({ queryKey: [`/api/prospection/campaigns/${campaignId}/linkedin-tasks`] });
       queryClient.invalidateQueries({ queryKey: [`/api/prospection/campaigns/${campaignId}/enrollments`] });
     },
@@ -333,7 +342,6 @@ export const useInvitationAcceptee = () =>
   useMutation<{ linkedinConnectedAt: string | null }, Error, number>({
     mutationFn: (leadId) => apiRequest("POST", `/api/leads/${leadId}/invitation-acceptee`).then((r) => r.json()),
     onSettled: () => {
-      invaliderSuivis();
       queryClient.invalidateQueries({ queryKey: ["/api/leads"] });
       queryClient.invalidateQueries({ queryKey: ["/api/prospection/status"] });
       queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith("/api/prospection/campaigns") });

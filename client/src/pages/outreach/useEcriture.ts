@@ -65,7 +65,6 @@ export const useLeadStepMessages = (leadId: number) =>
 
 const invaliderProspect = (leadId: number) => {
   queryClient.invalidateQueries({ queryKey: [urlMessages(leadId)] });
-  queryClient.invalidateQueries({ queryKey: [`/api/leads/${leadId}/suivi`] });
   queryClient.invalidateQueries({ queryKey: ["/api/leads"] });
 };
 
