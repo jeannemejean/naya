@@ -38,7 +38,7 @@ export default function MessagesProspect({ lead, fallback }: { lead: Lead; fallb
   );
 }
 
-function BriefPanel({ lead }: { lead: Lead }) {
+export function BriefPanel({ lead }: { lead: Lead }) {
   const { t } = useTranslation();
   const { toast } = useToast();
   const brief = ((lead as any).prospectBrief ?? null) as BriefDTO | null;
@@ -142,7 +142,7 @@ function Ligne({ label, valeur }: { label: string; valeur?: string | null }) {
   );
 }
 
-function MessageCarte({ leadId, m }: { leadId: number; m: StepMessageDTO }) {
+export function MessageCarte({ leadId, m, sansEntete = false }: { leadId: number; m: StepMessageDTO; sansEntete?: boolean }) {
   const { t } = useTranslation();
   const { toast } = useToast();
   const meta = channelMeta(m.channel);
@@ -159,15 +159,15 @@ function MessageCarte({ leadId, m }: { leadId: number; m: StepMessageDTO }) {
   const erreur = () => toast({ title: t("ecriture.messages.erreur"), variant: "destructive" });
 
   return (
-    <div className="rounded-lg border border-naya-olive-18 p-3 space-y-2">
-      <div className="flex items-center gap-2 flex-wrap">
+    <div className={sansEntete ? "space-y-2" : "rounded-lg border border-naya-olive-18 p-3 space-y-2"}>
+      {!sansEntete && <div className="flex items-center gap-2 flex-wrap">
         <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs ${meta.chip}`}>
           <Icon className="w-3 h-3" />{meta.label}
         </span>
         <span className="text-xs text-muted-foreground">{t(`ecriture.messages.roles.${m.role}`)}</span>
         {aRevoir && <Badge variant="mauve">{t("ecriture.messages.aRevoir")}</Badge>}
         {m.edited && <Badge variant="salvia">{t("ecriture.messages.edite")}</Badge>}
-      </div>
+      </div>}
 
       {m.defauts.length > 0 && (
         <div className="rounded-md bg-naya-mauve/5 border border-naya-mauve/30 p-2 space-y-1">

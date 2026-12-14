@@ -1,0 +1,64 @@
+// Affichage du suivi d'un prospect (GET /api/leads/:id/suivi). Les types reprennent ceux du
+// serveur (server/services/prospection/suivi.ts) : les garder identiques.
+
+export type CodeEtatSuivi = "hors_sequence" | "a_valider" | "retenu" | "pret" | "invitation_envoyee"
+  | "en_cours" | "a_repondu" | "termine" | "ecarte";
+
+export type ActionSuivi =
+  | { type: "valider" }
+  | { type: "linkedin_a_envoyer"; outreachMessageId: number }
+  | { type: "repondre"; conversationId: number }
+  | { type: "invitation_acceptee" };
+
+export interface ElementFil {
+  type: "envoye" | "envoi_en_cours" | "recu" | "sortant" | "a_venir";
+  canal: "linkedin" | "email";
+  date: string | null;
+  dateEstimee: boolean;
+  stepId: number | null; stepOrder: number | null; role: string | null;
+  texte: string; sujet: string | null;
+  sansNote: boolean;
+  accepteeLe: string | null;
+  conditionAVenir: "si_acceptee" | "si_non_acceptee" | null;
+  edite: boolean; qualite: "ok" | "a_revoir" | null;
+  action: ActionSuivi | null;
+}
+
+export interface Suivi { etat: { code: CodeEtatSuivi; phrase: string }; fil: ElementFil[]; action: ActionSuivi | null }
+
+export interface Libelle { cle: string; params: Record<string, string>; condition?: string }
+
+const fmt = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Paris" });
+const jour = (iso: string) => fmt.format(new Date(iso));
+
+/** Clé i18n et paramètres de la ligne de titre d'un élément du fil. `role` reste une clé de rôle. */
+export function libelleElement(e: ElementFil): Libelle {
+  const role = e.role ?? "";
+  let l: Libelle;
+  if (e.type === "recu") l = { cle: "outreach.suivi.libelles.recu", params: { date: e.date ? jour(e.date) : "" } };
+  else if (e.type === "sortant") l = { cle: "outreach.suivi.libelles.sortant", params: { date: e.date ? jour(e.date) : "" } };
+  else if (e.type === "envoi_en_cours") l = { cle: "outreach.suivi.libelles.enCours", params: { role } };
+  else if (e.type === "envoye") {
+    l = e.accepteeLe
+      ? { cle: "outreach.suivi.libelles.envoyeAcceptee", params: { role, date: e.date ? jour(e.date) : "", acceptee: jour(e.accepteeLe) } }
+      : { cle: "outreach.suivi.libelles.envoye", params: { role, date: e.date ? jour(e.date) : "" } };
+  } else {
+    l = e.date
+      ? { cle: "outreach.suivi.libelles.aVenirDate", params: { role, date: jour(e.date) } }
+      : { cle: "outreach.suivi.libelles.aVenir", params: { role } };
+  }
+  if (e.conditionAVenir === "si_acceptee") l.condition = "outreach.suivi.libelles.siAcceptee";
+  if (e.conditionAVenir === "si_non_acceptee") l.condition = "outreach.suivi.libelles.siNonAcceptee";
+  return l;
+}
+
+/**
+ * Tant que l'invitation n'est ni acceptée ni tranchée, la séquence a deux branches : la branche
+ * « si elle n'accepte pas » se range à part (repliée à l'écran) pour que le fil se lise d'un trait.
+ */
+export function grouperFil(fil: ElementFil[]): { principal: ElementFil[]; nonAcceptee: ElementFil[] } {
+  return {
+    principal: fil.filter((e) => e.conditionAVenir !== "si_non_acceptee"),
+    nonAcceptee: fil.filter((e) => e.conditionAVenir === "si_non_acceptee"),
+  };
+}

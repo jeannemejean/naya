@@ -8,7 +8,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Copy, ExternalLink, Instagram, Linkedin, Loader2, Mail, Sparkles, Trash2, UserCheck, type LucideIcon,
+  ExternalLink, Instagram, Linkedin, Loader2, Mail, Sparkles, Trash2, type LucideIcon,
 } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -20,12 +20,10 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import type { Lead } from '@shared/schema';
-import { useEmailFinder, useInvitationAcceptee, useEnrichLead, useTrouverEmail, useProspectionStatus, useUnvalidateLead, useUpdateLead, useValidateLeads } from './useOutreach';
-import { attendValidation, estPretAPartir, retenuSansValidation } from './validation-messages';
+import { useEmailFinder, useEnrichLead, useTrouverEmail, useProspectionStatus, useUpdateLead } from './useOutreach';
 import { STAGES, STAGE_MAP, type StageKey } from './stages';
-import { channelMeta } from './channels';
 import AuditView from './AuditView';
-import MessagesProspect from './MessagesProspect';
+import SuiviProspect from './SuiviProspect';
 import SupprimerProspectsDialog from './dialogs/SupprimerProspectsDialog';
 
 interface LeadDetailProps {
@@ -80,15 +78,6 @@ function LeadDetailBody({ lead }: { lead: Lead }) {
   const { data: prospectionStatus } = useProspectionStatus();
   const updateLeadMutation = useUpdateLead();
   const enrichMutation = useEnrichLead();
-  const invitationMutation = useInvitationAcceptee();
-  const invitationAcceptee = !!(localLead as any).linkedinConnectedAt;
-  const marquerAcceptee = () => invitationMutation.mutate(lead.id, {
-    onSuccess: (r) => {
-      setLocalLead((prev) => ({ ...prev, linkedinConnectedAt: r.linkedinConnectedAt ? new Date(r.linkedinConnectedAt) : new Date() } as Lead));
-      toast({ title: t('outreach.linkedinManuel.invitationAccepteeOk') });
-    },
-    onError: () => toast({ title: t('outreach.linkedinManuel.erreur'), variant: 'destructive' }),
-  });
   const isEnriching = enrichMutation.isPending;
 
   const handleUpdate = (updates: Partial<Lead>) => {
@@ -114,13 +103,6 @@ function LeadDetailBody({ lead }: { lead: Lead }) {
         toast({ title: 'Enrichissement', description: msg, variant: 'destructive' });
       },
     });
-  };
-
-  const copy = (text: string, label: string) => {
-    navigator.clipboard
-      .writeText(text)
-      .then(() => toast({ title: `${label} copié` }))
-      .catch(() => toast({ title: 'Erreur', description: 'Impossible de copier.', variant: 'destructive' }));
   };
 
   const l = localLead as any;
@@ -195,12 +177,17 @@ function LeadDetailBody({ lead }: { lead: Lead }) {
         </p>
       )}
 
-      <Tabs defaultValue="profil">
+      <Tabs defaultValue="suivi">
         <TabsList className="grid grid-cols-3 h-8">
-          <TabsTrigger value="profil" className="text-xs">Profil</TabsTrigger>
-          <TabsTrigger value="audit" className="text-xs">Audit</TabsTrigger>
-          <TabsTrigger value="sequence" className="text-xs">Séquence</TabsTrigger>
+          <TabsTrigger value="suivi" className="text-xs">{t('outreach.suivi.onglet')}</TabsTrigger>
+          <TabsTrigger value="profil" className="text-xs">{t('outreach.suivi.profil')}</TabsTrigger>
+          <TabsTrigger value="audit" className="text-xs">{t('outreach.suivi.audit')}</TabsTrigger>
         </TabsList>
+
+        {/* Suivi : où on en est, le fil des messages, l'action qui attend */}
+        <TabsContent value="suivi" className="mt-4">
+          <SuiviProspect lead={localLead} />
+        </TabsContent>
 
         {/* Profil */}
         <TabsContent value="profil" className="space-y-4 mt-4">
@@ -234,15 +221,6 @@ function LeadDetailBody({ lead }: { lead: Lead }) {
             onChange={(email) => handleUpdate({ email: email || null } as Partial<Lead>)}
             onTrouve={(email) => setLocalLead((prev) => ({ ...prev, email } as Lead))}
           />
-
-          {!invitationAcceptee && (
-            <div className="pt-2 border-t border-naya-olive-10">
-              <Button size="sm" variant="outline" className="h-8 text-xs gap-1" disabled={invitationMutation.isPending} onClick={marquerAcceptee}>
-                <UserCheck className="w-3 h-3" />
-                {t('outreach.linkedinManuel.invitationAcceptee')}
-              </Button>
-            </div>
-          )}
 
           <div className="pt-2 border-t border-naya-olive-10">
             {hasMessages ? (
@@ -282,65 +260,7 @@ function LeadDetailBody({ lead }: { lead: Lead }) {
           <AuditView auditNotes={l.auditNotes || l.strategicNotes} />
         </TabsContent>
 
-        {/* Séquence */}
-        <TabsContent value="sequence" className="mt-4">
-          <SequenceTabContent lead={localLead} onCopy={copy} />
-        </TabsContent>
       </Tabs>
-    </div>
-  );
-}
-
-// ─── Onglet Séquence ────────────────────────────────────────────────────────────
-// Messages bespoke de CE prospect (linkedinMessage/emailMessage, ou message1/message2 en
-// fallback legacy). GET /api/leads ne joint pas l'état par-étape de la séquence de campagne
-// (lead_sequence_state) — pas d'endpoint inventé pour combler l'écart (cf. NOTE Task 8 dans
-// LeadCard.tsx) : on affiche donc les messages disponibles + un renvoi vers l'aperçu de campagne.
-
-function SequenceTabContent({ lead, onCopy }: { lead: Lead; onCopy: (text: string, label: string) => void }) {
-  const l = lead as any;
-  const messages = [
-    { key: 'linkedin', channel: 'linkedin', value: l.linkedinMessage || l.message1, label: 'Message LinkedIn — Connexion' },
-    { key: 'email', channel: 'email', value: l.emailMessage || l.message2, label: 'Email personnalisé' },
-  ].filter((m) => m.value);
-
-  // Séquence sans étapes (ou pas encore rédigée) : on garde l'affichage des premiers messages.
-  const premiersMessages = messages.length === 0 ? (
-    <p className="text-xs text-muted-foreground text-center py-10 max-w-xs mx-auto">
-      Aucun message généré pour ce prospect. Lance « Enrichir (IA) » depuis l'onglet Profil.
-    </p>
-  ) : (
-    <>
-      {messages.map(({ key, channel, value, label }) => {
-        const meta = channelMeta(channel);
-        const Icon = meta.Icon;
-        return (
-          <div key={key} className="rounded-lg border border-naya-olive-18 p-3">
-            <div className="flex items-center justify-between mb-1.5">
-              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs ${meta.chip}`}>
-                <Icon className="w-3 h-3" />
-                {meta.label}
-              </span>
-              <button
-                onClick={() => onCopy(value, label)}
-                className="p-1.5 rounded-lg hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
-                aria-label={`Copier : ${label}`}
-              >
-                <Copy className="w-3.5 h-3.5" />
-              </button>
-            </div>
-            <p className="text-xs font-medium text-foreground mb-1">{label}</p>
-            <p className="text-sm text-foreground/80 leading-relaxed whitespace-pre-wrap">{value}</p>
-          </div>
-        );
-      })}
-    </>
-  );
-
-  return (
-    <div className="space-y-3">
-      <ValidationMessages lead={lead} />
-      <MessagesProspect lead={lead} fallback={premiersMessages} />
     </div>
   );
 }
@@ -412,67 +332,4 @@ function InfoField({ label, value, onChange }: { label: string; value: string; o
       />
     </div>
   );
-}
-
-// ─── Validation des messages ────────────────────────────────────────────────────
-// L'accord explicite avant tout contact (prospection-validation.ts). Visible à l'étape
-// « Messages prêts », et quand le robot retient une séquence faute de validation.
-
-function ValidationMessages({ lead }: { lead: Lead }) {
-  const { t } = useTranslation();
-  const { toast } = useToast();
-  const validate = useValidateLeads();
-  const unvalidate = useUnvalidateLead();
-  const [aRevoir, setARevoir] = useState(false);
-  const l = lead as any;
-
-  if (attendValidation(l) || retenuSansValidation(l)) {
-    return (
-      <div className="rounded-lg border border-naya-mauve/40 bg-naya-mauve/5 p-3 flex items-center justify-between gap-2">
-        <p className="text-xs text-foreground">{t('outreach.validation.detailAValider')}</p>
-        <Button
-          size="sm"
-          className="h-8 text-xs bg-primary text-primary-foreground hover:opacity-90 flex-shrink-0"
-          disabled={validate.isPending}
-          onClick={() => validate.mutate(aRevoir ? { ids: [lead.id], forcer: true } : [lead.id], {
-            onSuccess: (r) => {
-              if (r.aRevoir.length > 0) {
-                setARevoir(true);
-                toast({ title: t('ecriture.validation.aRevoirTitre'), description: t('ecriture.validation.aRevoirDetail'), variant: 'destructive' });
-              } else {
-                setARevoir(false);
-                toast({ title: t('outreach.validation.valides') });
-              }
-            },
-            onError: () => toast({ title: t('outreach.validation.erreur'), description: t('outreach.validation.erreurValidation'), variant: 'destructive' }),
-          })}
-        >
-          {validate.isPending && <Loader2 className="w-3 h-3 animate-spin mr-1" />}
-          {aRevoir ? t('ecriture.validation.validerQuandMeme') : t('outreach.validation.valider')}
-        </Button>
-      </div>
-    );
-  }
-
-  if (estPretAPartir(l)) {
-    return (
-      <div className="rounded-lg border border-naya-salvia/40 bg-naya-salvia/5 p-3 flex items-center justify-between gap-2">
-        <p className="text-xs text-foreground">{t('outreach.validation.detailValide')}</p>
-        <Button
-          size="sm"
-          variant="outline"
-          className="h-8 text-xs flex-shrink-0"
-          disabled={unvalidate.isPending}
-          onClick={() => unvalidate.mutate(lead.id, {
-            onSuccess: () => toast({ title: t('outreach.validation.retiree') }),
-            onError: () => toast({ title: t('outreach.validation.erreur'), description: t('outreach.validation.erreurRetirer'), variant: 'destructive' }),
-          })}
-        >
-          {t('outreach.validation.retirer')}
-        </Button>
-      </div>
-    );
-  }
-
-  return null;
 }

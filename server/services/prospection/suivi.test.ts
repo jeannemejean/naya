@@ -219,3 +219,18 @@ describe("autres états", () => {
     expect(s.etat).toEqual({ code: "termine", phrase: "Séquence terminée le 20 déc. sans réponse" });
   });
 });
+
+describe("pause", () => {
+  it("une séquence en pause le dit", () => {
+    const s = construireSuivi(entree({
+      lead: { validatedAt: J(9), stage: "connected", linkedinConnectedAt: J(11) },
+      etat: { ...enSequence(2, null, "paused") },
+      envois: [
+        { stepOrder: 1, channel: "linkedin", status: "sent", sentAt: J(10) },
+        { stepOrder: 2, channel: "linkedin", status: "sent", sentAt: J(12) },
+      ],
+      messages: [{ id: 51, messageType: "step_2", subject: null, body: "Message", sentAt: J(12) }],
+    }));
+    expect(s.etat).toEqual({ code: "en_cours", phrase: "Message envoyé le 12 déc. · séquence en pause" });
+  });
+});

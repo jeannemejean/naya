@@ -10,6 +10,15 @@ import type { Lead } from "@shared/schema";
 import { lotsDe } from "./dialogs/suppression-messages";
 import type { SequenceStepDTO, PreviewResponse, StepAnalytics, EnrollmentDTO, ReponseLancementSalve, SalveDTO } from "./types";
 import type { ProspectionStatusDTO } from "@/lib/prospection-widget";
+import type { Suivi } from "./suivi-affichage";
+
+// ─── Suivi d'un prospect (fil + où on en est) ───────────────────────────────
+// Toute action sur un prospect rafraîchit son suivi : ce prédicat couvre tous les prospects.
+export const invaliderSuivis = () =>
+  queryClient.invalidateQueries({ predicate: (q) => /^\/api\/leads\/\d+\/suivi$/.test(String(q.queryKey[0])) });
+
+export const useSuivi = (leadId: number) =>
+  useQuery<Suivi>({ queryKey: [`/api/leads/${leadId}/suivi`] });
 import type { ReponseEnrolement } from "./enrolement-message";
 
 // ─── Queries ────────────────────────────────────────────────────────────────
@@ -142,6 +151,7 @@ export const useUpdateLead = () =>
     mutationFn: ({ id, updates }) => apiRequest("PATCH", `/api/leads/${id}`, updates),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/leads"] });
+      invaliderSuivis();
     },
   });
 
@@ -152,6 +162,7 @@ export const useEnrichLead = () =>
     mutationFn: (id) => apiRequest("POST", `/api/leads/${id}/enrich`).then((r) => r.json()),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/leads"] });
+      invaliderSuivis();
       queryClient.invalidateQueries({ queryKey: ["/api/prospection/status"] });
     },
   });
@@ -257,6 +268,7 @@ export const useUpdateCampaign = (id: number) =>
 // messages » du planning : on rafraîchit donc aussi les tâches.
 const rafraichirApresValidation = () => {
   queryClient.invalidateQueries({ queryKey: ["/api/leads"] });
+  invaliderSuivis();
   queryClient.invalidateQueries({ queryKey: ["/api/tasks"] });
   queryClient.invalidateQueries({ queryKey: ["/api/tasks/range"] });
 };
@@ -310,6 +322,7 @@ export const useLinkedInTaskAction = (campaignId: number) =>
   useMutation<Response, Error, { id: number; quoi: "sent" | "skip" }>({
     mutationFn: ({ id, quoi }) => apiRequest("POST", `/api/outreach/${id}/linkedin-${quoi}`),
     onSettled: () => {
+      invaliderSuivis();
       queryClient.invalidateQueries({ queryKey: [`/api/prospection/campaigns/${campaignId}/linkedin-tasks`] });
       queryClient.invalidateQueries({ queryKey: [`/api/prospection/campaigns/${campaignId}/enrollments`] });
     },
@@ -320,6 +333,7 @@ export const useInvitationAcceptee = () =>
   useMutation<{ linkedinConnectedAt: string | null }, Error, number>({
     mutationFn: (leadId) => apiRequest("POST", `/api/leads/${leadId}/invitation-acceptee`).then((r) => r.json()),
     onSettled: () => {
+      invaliderSuivis();
       queryClient.invalidateQueries({ queryKey: ["/api/leads"] });
       queryClient.invalidateQueries({ queryKey: ["/api/prospection/status"] });
       queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith("/api/prospection/campaigns") });

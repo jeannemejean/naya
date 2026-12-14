@@ -184,7 +184,8 @@ export function construireSuivi(e: EntreeSuivi): Suivi {
     phrase = `Invitation envoyée le ${jour(dernier.date!)}, en attente d'acceptation`;
   } else {
     code = "en_cours";
-    const suite = prochain ? `${nomDe(prochain.role).nom} prévue le ${jour(prochain.date!)}` : null;
+    const suite = etat.status === "paused" ? "séquence en pause"
+      : prochain ? `${nomDe(prochain.role).nom} prévue le ${jour(prochain.date!)}` : null;
     if (dernier) {
       const n = nomDe(dernier.role);
       phrase = `${majuscule(n.nom)} ${n.envoye} le ${jour(dernier.date!)}${suite ? ` · ${suite}` : ""}`;
