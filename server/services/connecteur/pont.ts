@@ -44,7 +44,9 @@ export function creerPont(o: { fetch?: typeof fetch; base?: string; jeton?: (use
   const cookies = new Map<string, string>();
 
   const unAppel = async (userId: string, methode: Methode, chemin: string, corps: unknown, avecCookie: boolean) => {
-    const headers: Record<string, string> = { Authorization: `Bearer ${await jeton(userId)}`, accept: "application/json" };
+    // x-forwarded-proto : le cookie de session est « secure » (trust proxy 1) ; sans lui, le serveur
+    // n'en pose pas en http interne et chaque appel créerait une session en base.
+    const headers: Record<string, string> = { Authorization: `Bearer ${await jeton(userId)}`, accept: "application/json", "x-forwarded-proto": "https" };
     if (corps !== undefined) headers["content-type"] = "application/json";
     const cookie = avecCookie ? cookies.get(userId) : undefined;
     if (cookie) headers.cookie = cookie;

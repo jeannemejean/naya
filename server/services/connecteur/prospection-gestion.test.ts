@@ -324,3 +324,11 @@ describe("campagneAction", () => {
     expect(appels[2].corps).toEqual({ actif: false });
   });
 });
+
+describe("invitation sans note", () => {
+  it("est dite, pas affichée vide", async () => {
+    const { d } = faux({ "GET /api/leads/1/step-messages": { statut: 200, corps: [{ stepId: 11, stepOrder: 1, channel: "linkedin", role: "invitation", subject: null, body: "", edited: true, defauts: [] }] } });
+    const r = await lireProspects(d, "u1", { prospectId: 1 });
+    expect(r.message).toContain("(invitation sans note)");
+  });
+});

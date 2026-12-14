@@ -57,6 +57,8 @@ describe("creerPont", () => {
     await appeler("u2", "GET", "/api/leads");
     expect(appels[0].url).toBe("http://x/api/leads");
     expect(appels[0].init.headers.Authorization).toBe("Bearer J-u1");
+    // Cookie de session « secure » : sans ce relais, le serveur n'en pose jamais en http interne.
+    expect(appels[0].init.headers["x-forwarded-proto"]).toBe("https");
     expect(appels[1].init.method).toBe("PATCH");
     expect(appels[1].init.body).toBe(JSON.stringify({ name: "A" }));
     expect(appels[1].init.headers["content-type"]).toBe("application/json");

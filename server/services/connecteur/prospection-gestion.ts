@@ -124,7 +124,7 @@ async function detail(d: DepsGestion, userId: string, l: any): Promise<string> {
   if (reussi(msgs.statut) && Array.isArray(msgs.corps)) {
     blocs.push("## Messages de séquence (etapeId pour naya_message_sequence)\n" + (msgs.corps.length ? msgs.corps.map((m: any) =>
       `- étape ${m.stepOrder} (id ${m.stepId}) · ${m.channel} · ${m.role ?? "?"}${m.edited ? " · écrit avec elle" : ""}\n`
-      + (m.body == null ? "  (pas encore rédigé : Naya l'écrira)" : `${m.subject ? `  Objet : ${m.subject}\n` : ""}  ${m.body}`)
+      + (m.body == null ? "  (pas encore rédigé : Naya l'écrira)" : m.body === "" ? "  (invitation sans note)" : `${m.subject ? `  Objet : ${m.subject}\n` : ""}  ${m.body}`)
       + (m.defauts?.length ? `\n  À revoir : ${m.defauts.map((x: any) => x?.message ?? x?.code ?? x).join(" ; ")}` : "")).join("\n") : "(aucune étape)"));
   }
   if (reussi(seq.statut)) {
@@ -259,7 +259,7 @@ export async function sequenceProspect(
       if (!reussi(m.statut)) return ko(traduire(m.statut, m.corps));
       apercu = [
         `Valider le prospect #${a.prospectId} : ses messages pourront partir tels quels (s'il est déjà en séquence, elle reprend aussitôt).${a.forcer ? " Les messages « à revoir » seront acceptés tels quels." : ""}`,
-        ...(m.corps as any[]).map((x) => `- étape ${x.stepOrder} · ${x.channel} · ${x.role ?? "?"}\n${x.body == null ? "  (pas encore rédigé : Naya l'écrira)" : `${x.subject ? `  Objet : ${x.subject}\n` : ""}  ${x.body}`}`),
+        ...(m.corps as any[]).map((x) => `- étape ${x.stepOrder} · ${x.channel} · ${x.role ?? "?"}\n${x.body == null ? "  (pas encore rédigé : Naya l'écrira)" : x.body === "" ? "  (invitation sans note)" : `${x.subject ? `  Objet : ${x.subject}\n` : ""}  ${x.body}`}`),
       ].join("\n");
     }
     const refus = accord(d, userId, "valider", args, a.confirmation, apercu);
