@@ -387,3 +387,46 @@ describe("invitation sans note", () => {
     expect(r.message).toContain("(invitation sans note)");
   });
 });
+
+describe("lireProspects : suivi et « À toi de jouer »", () => {
+  it("détail : où on en est, puis le fil daté", async () => {
+    const { d } = faux({
+      "GET /api/leads/2/suivi": { statut: 200, corps: {
+        etat: { code: "en_cours", phrase: "Message envoyé le 12 déc. · relance prévue le 17 déc." },
+        action: { type: "invitation_acceptee" },
+        fil: [
+          { type: "envoye", canal: "linkedin", date: "2026-12-10T09:00:00.000Z", role: "invitation", stepId: 11, texte: "", sansNote: true, accepteeLe: "2026-12-11T09:00:00.000Z", conditionAVenir: null },
+          { type: "recu", canal: "linkedin", date: "2026-12-13T09:00:00.000Z", role: null, stepId: null, texte: "Happy to chat", sansNote: false, accepteeLe: null, conditionAVenir: null },
+          { type: "a_venir", canal: "linkedin", date: "2026-12-17T09:00:00.000Z", dateEstimee: true, role: "relance", stepId: 13, texte: "Relance", sansNote: false, accepteeLe: null, conditionAVenir: null },
+        ],
+      } },
+      "GET /api/leads/2/step-messages": { statut: 200, corps: [{ stepId: 13, stepOrder: 3, channel: "linkedin", role: "relance", subject: null, body: "Relance", edited: false, qualite: "ok", defauts: [] }] },
+    });
+    const r = await lireProspects(d, "u1", { prospectId: 2 });
+    expect(r.message).toContain("## Où on en est\nMessage envoyé le 12 déc. · relance prévue le 17 déc.");
+    expect(r.message).toContain("envoyé le 10 déc. · invitation (sans note) · acceptée le 11 déc.");
+    expect(r.message).toContain("reçu le 13 déc. · Happy to chat");
+    expect(r.message).toContain("prévu le 17 déc. (estimé) · relance (etapeId 13)");
+    expect(r.message.indexOf("## Où on en est")).toBeLessThan(r.message.indexOf("## Messages de séquence"));
+  });
+
+  it("liste d'une campagne : « À toi de jouer » et comptes par état en tête", async () => {
+    const { d } = faux({
+      "GET /api/prospection/a-faire?campagneId=9": { statut: 200, corps: {
+        lignes: [{ type: "a_valider", campagneId: 9, campagneNom: "Angleterre", nombre: 1, prospectIds: [1] }],
+        comptes: { 9: { a_valider: 1, prets: 0, en_cours: 1, ont_repondu: 0, termines: 0, ecartes: 0, autres: 0 } },
+        etats: { 1: "a_valider", 2: "en_cours" }, salvesEnCours: [], sansCampagne: 0,
+      } },
+    });
+    const r = await lireProspects(d, "u1", { campagneId: 9 });
+    expect(r.message).toContain("À toi de jouer : 1 prospect(s) à valider (#1)");
+    expect(r.message).toContain("États : à valider 1 · en cours 1");
+    expect(r.message.indexOf("À toi de jouer")).toBeLessThan(r.message.indexOf("Lucy"));
+  });
+
+  it("sans campagne ni « à faire » : liste inchangée", async () => {
+    const { d } = faux();
+    const r = await lireProspects(d, "u1", { etape: "connection_sent" });
+    expect(r.message).not.toContain("À toi de jouer");
+  });
+});

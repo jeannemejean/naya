@@ -21,6 +21,51 @@ const ok = (message: string): Resultat => ({ ok: true, message });
 const ko = (message: string): Resultat => ({ ok: false, message });
 const sansAccent = (s: unknown) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const jour = (d: unknown) => (d ? String(d).slice(0, 16).replace("T", " ") : "?");
+// Date courte du suivi, comme à l'écran (« 12 déc. »).
+const fmtCourt = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Paris" });
+const court = (d: unknown) => (d ? fmtCourt.format(new Date(String(d))) : "?");
+const ROLES_FR: Record<string, string> = {
+  invitation: "invitation", premier_message: "message après acceptation", email_ouverture: "premier e-mail", relance: "relance", cloture: "dernière relance",
+};
+const ETATS_FR: Record<string, string> = {
+  a_valider: "à valider", prets: "prêts", en_cours: "en cours", ont_repondu: "ont répondu", termines: "terminés", ecartes: "écartés", autres: "autres",
+};
+const A_FAIRE_FR: Record<string, string> = {
+  a_valider: "à valider", linkedin_a_envoyer: "message(s) LinkedIn à envoyer à la main", reponses_a_traiter: "réponse(s) à traiter",
+  retenus_sans_validation: "séquence(s) retenue(s) faute de validation", prets_pour_salve: "prêt(s) pour une salve",
+};
+const ACTIONS_FR: Record<string, string> = {
+  valider: "valider ses messages", linkedin_a_envoyer: "envoyer à la main le message LinkedIn préparé",
+  repondre: "traiter sa réponse", invitation_acceptee: "dire si l'invitation est acceptée",
+};
+
+/** « À toi de jouer » d'une campagne, en tête de liste (même calcul que le bandeau de l'écran). */
+async function enTeteCampagne(d: DepsGestion, userId: string, campagneId: number): Promise<string[]> {
+  const r = await d.appeler(userId, "GET", `/api/prospection/a-faire?campagneId=${campagneId}`);
+  if (!reussi(r.statut) || !r.corps) return [];
+  const lignes = (r.corps.lignes ?? []).map((l: any) =>
+    `À toi de jouer : ${l.nombre} ${l.type === "a_valider" ? "prospect(s) à valider" : A_FAIRE_FR[l.type] ?? l.type} (${l.prospectIds.map((i: number) => `#${i}`).join(", ")})`);
+  const comptes = r.corps.comptes?.[campagneId] ?? {};
+  const etats = Object.entries(comptes).filter(([, n]) => (n as number) > 0).map(([e, n]) => `${ETATS_FR[e] ?? e} ${n}`);
+  return [...lignes, ...(etats.length ? [`États : ${etats.join(" · ")}`] : [])];
+}
+
+/** Où on en est et le fil daté d'un prospect (GET /api/leads/:id/suivi). */
+function blocSuivi(s: any): string[] {
+  const fil = (s.fil ?? []).map((e: any) => {
+    const role = ROLES_FR[e.role] ?? e.role ?? "";
+    const cond = e.conditionAVenir === "si_acceptee" ? " (si l'invitation est acceptée)" : e.conditionAVenir === "si_non_acceptee" ? " (si l'invitation n'est pas acceptée)" : "";
+    if (e.type === "recu") return `- reçu le ${court(e.date)} · ${e.texte}`;
+    if (e.type === "sortant") return `- envoyé hors séquence le ${court(e.date)} · ${e.texte}`;
+    if (e.type === "envoi_en_cours") return `- envoi en cours · ${role}`;
+    if (e.type === "envoye") {
+      return `- envoyé le ${court(e.date)} · ${role}${e.sansNote ? " (sans note)" : ""}${e.accepteeLe ? ` · acceptée le ${court(e.accepteeLe)}` : ""}${e.texte ? `\n  ${e.texte}` : ""}`;
+    }
+    return `- ${e.date ? `prévu le ${court(e.date)}${e.dateEstimee ? " (estimé)" : ""}` : "à venir"} · ${role} (etapeId ${e.stepId})${cond}`;
+  });
+  const action = s.action ? `\nCe qui l'attend : ${ACTIONS_FR[s.action.type] ?? s.action.type}` : "";
+  return [`## Où on en est\n${s.etat?.phrase ?? "?"}${action}`, `## Fil (le texte des messages à venir est plus bas)\n${fil.join("\n") || "(rien encore)"}`];
+}
 
 const MESSAGES: Record<string, string> = {
   not_found: "introuvable (ou pas à elle)",
@@ -100,14 +145,17 @@ export async function lireProspects(
   const limite = Math.min(Math.max(a.limite ?? 50, 1), 200);
   const vus = filtres.slice(0, limite);
   if (!vus.length) return ok("Aucun prospect ne correspond.");
+  const tete = a.campagneId != null ? await enTeteCampagne(d, userId, a.campagneId) : [];
   return ok([
+    ...tete,
     `${filtres.length} prospect(s)${filtres.length > limite ? ` (les ${limite} premiers ; affine avec campagneId, etape ou recherche)` : ""}. Détail d'un prospect (messages, séquence, discussion) : naya_prospects avec prospectId.`,
     ...vus.map(ligneProspect),
   ].join("\n"));
 }
 
 async function detail(d: DepsGestion, userId: string, l: any): Promise<string> {
-  const [msgs, seq, convs] = await Promise.all([
+  const [suivi, msgs, seq, convs] = await Promise.all([
+    d.appeler(userId, "GET", `/api/leads/${l.id}/suivi`),
     d.appeler(userId, "GET", `/api/leads/${l.id}/step-messages`),
     d.appeler(userId, "GET", `/api/leads/${l.id}/sequence-state`),
     d.appeler(userId, "GET", "/api/reponses"),
@@ -123,6 +171,7 @@ async function detail(d: DepsGestion, userId: string, l: any): Promise<string> {
       l.notes ? `Notes : ${l.notes}` : null,
     ].filter(Boolean).join("\n"),
   ];
+  if (reussi(suivi.statut) && suivi.corps?.etat) blocs.push(...blocSuivi(suivi.corps));
   if (reussi(msgs.statut) && Array.isArray(msgs.corps)) {
     blocs.push("## Messages de séquence (etapeId pour naya_message_sequence)\n" + (msgs.corps.length ? msgs.corps.map((m: any) =>
       `- étape ${m.stepOrder} (id ${m.stepId}) · ${m.channel} · ${m.role ?? "?"}${m.edited ? " · écrit avec elle" : ""}\n`

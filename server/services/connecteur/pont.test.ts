@@ -27,6 +27,9 @@ describe("cheminAutorise", () => {
     expect(cheminAutorise("GET", "/api/prospection/campaigns")).toBe(true);
     expect(cheminAutorise("POST", "/api/prospection/salves/2/arreter")).toBe(true);
     expect(cheminAutorise("GET", "/api/reponses?statut=a_traiter")).toBe(true);
+    expect(cheminAutorise("GET", "/api/leads/3/suivi")).toBe(true);
+    expect(cheminAutorise("GET", "/api/prospection/a-faire?campagneId=9")).toBe(true);
+    expect(cheminAutorise("GET", "/api/prospection/a-faire")).toBe(true);
   });
   it("refuse tout le reste", () => {
     expect(cheminAutorise("GET", "/api/admin/x")).toBe(false);
@@ -34,6 +37,7 @@ describe("cheminAutorise", () => {
     expect(cheminAutorise("GET", "/api//leads")).toBe(false);
     expect(cheminAutorise("POST", "/api/prospection/campaigns/9/search")).toBe(false);
     expect(cheminAutorise("POST", "/mcp")).toBe(false);
+    expect(cheminAutorise("POST", "/api/leads/3/suivi")).toBe(false);
   });
 });
 
