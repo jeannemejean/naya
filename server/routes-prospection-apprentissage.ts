@@ -91,10 +91,12 @@ export function registerApprentissageRoutes(app: Express) {
         userId: req.userId, projectId: c.projectId, campaignId: c.campaign.id, leadId: c.lead.id, stepId: e.step.id,
         role, action: "modifie", original: avant?.body ?? null, final: body,
       });
-      // Première touche du canal : le message montré à la validation suit.
+      // Première touche du canal : la fiche suit, y compris l'ancien champ (message1/2), sinon
+      // une invitation vidée faisait ressortir le vieux brouillon ailleurs.
       const premiere = c.steps.findIndex((s) => s.channel === e.step.channel) === e.index;
       if (premiere) {
-        await storage.updateLead(c.lead.id, req.userId, (e.step.channel === "linkedin" ? { linkedinMessage: body } : { emailMessage: body }) as any);
+        await storage.updateLead(c.lead.id, req.userId, (e.step.channel === "linkedin"
+          ? { linkedinMessage: body, message1: body } : { emailMessage: body, message2: body }) as any);
       }
       if (apprendre) void extraireSiPret(req.userId, c.projectId);
       res.json({ stepId: e.step.id, subject, body, edited: true, defauts });

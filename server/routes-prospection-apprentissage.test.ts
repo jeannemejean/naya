@@ -75,6 +75,8 @@ describe("édition d'un message de séquence", () => {
     const r = await appel("PUT", "/api/leads/1/step-messages/11", { body: "  " });
     expect(r.status).toBe(200);
     expect(storageMock.upsertLeadStepMessage).toHaveBeenCalledWith(expect.objectContaining({ leadId: 1, stepId: 11, body: "", edited: true }));
+    // L'ancien brouillon (message1) est vidé aussi : il ne ressort nulle part.
+    expect(storageMock.updateLead).toHaveBeenCalledWith(1, "user-1", expect.objectContaining({ linkedinMessage: "", message1: "" }));
   });
 
   it("400 sur un corps vide hors invitation", async () => {

@@ -1448,6 +1448,7 @@ const en = {
     ecarteTexte: "{{name}} will not be contacted.",
     erreurEcarter: "Could not dismiss this lead.",
     pourquoi: "Why this lead: {{raison}}",
+    sansNote: "Invitation without a note: it goes out empty. Type here to add one.",
     noteLinkedin: "LinkedIn connection note",
     email: "Email",
     ariaMessage: "{{label}} for {{name}}",

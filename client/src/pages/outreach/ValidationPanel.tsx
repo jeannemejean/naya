@@ -14,10 +14,14 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import type { Lead } from '@shared/schema';
 import { useUpdateLead, useValidateLeads } from './useOutreach';
+import { useEditStepMessage, useLeadStepMessages } from './useEcriture';
 import { channelMeta } from './channels';
 import {
-  LIMITE_NOTE_LINKEDIN, depasseLimite, messagesAValider, miseAJourMessage, type MessageAValider,
+  LIMITE_NOTE_LINKEDIN, depasseLimite, messagesAValider, messagesDOuverture, miseAJourMessage,
 } from './validation-messages';
+
+/** Un message affiché dans la carte : de la séquence (stepId) ou, à défaut, des anciens champs. */
+type Affiche = { cle: string; canal: 'linkedin' | 'email'; texte: string; libelle: string; sansNote: boolean; enregistrer: (texte: string) => void };
 
 interface ValidationPanelProps {
   prospects: Lead[];
@@ -108,23 +112,41 @@ function CarteAValider({
   const { t } = useTranslation();
   const { toast } = useToast();
   const updateLead = useUpdateLead();
+  const editerEtape = useEditStepMessage(lead.id);
+  const { data: etapes, isLoading } = useLeadStepMessages(lead.id);
   const l = lead as any;
-  const messages = messagesAValider(l);
   const [brouillons, setBrouillons] = useState<Record<string, string>>({});
   useEffect(() => setBrouillons({}), [lead.id]);
+  const erreurCorrection = () =>
+    toast({ title: t('outreach.validation.erreur'), description: t('outreach.validation.erreurCorrection'), variant: 'destructive' });
 
-  const texte = (m: MessageAValider) => brouillons[m.champ] ?? m.texte;
-  const libelle = (m: MessageAValider) =>
-    m.canal === 'linkedin' ? t('outreach.validation.noteLinkedin') : t('outreach.validation.email');
+  // Les messages de la séquence font foi : ce sont eux qui partiront. Les anciens champs du
+  // prospect ne servent qu'à un prospect sans séquence.
+  const ouvertures = messagesDOuverture(etapes ?? []);
+  const messages: Affiche[] = ouvertures.length > 0
+    ? ouvertures.map((m) => ({
+        cle: `etape-${m.stepId}`, canal: m.canal, texte: m.texte, sansNote: m.sansNote,
+        libelle: t(`ecriture.messages.roles.${m.role}`),
+        enregistrer: (texte: string) => {
+          // Seule l'invitation peut partir vide ; un autre message vidé n'est pas enregistré.
+          if (!texte.trim() && m.role !== 'invitation') return;
+          editerEtape.mutate({ stepId: m.stepId, body: texte, subject: m.subject }, { onError: erreurCorrection });
+        },
+      }))
+    : messagesAValider(l).map((m) => ({
+        cle: m.champ, canal: m.canal, texte: m.texte, sansNote: false,
+        libelle: m.canal === 'linkedin' ? t('outreach.validation.noteLinkedin') : t('outreach.validation.email'),
+        enregistrer: (texte: string) =>
+          updateLead.mutate({ id: lead.id, updates: miseAJourMessage(m.champ, texte) as any }, { onError: erreurCorrection }),
+      }));
+
+  const texte = (m: Affiche) => brouillons[m.cle] ?? m.texte;
   const tropLong = messages.some((m) => depasseLimite({ canal: m.canal, texte: texte(m) }));
 
-  const enregistrer = (m: MessageAValider) => {
-    const brouillon = brouillons[m.champ];
+  const enregistrer = (m: Affiche) => {
+    const brouillon = brouillons[m.cle];
     if (brouillon == null || brouillon === m.texte) return;
-    updateLead.mutate(
-      { id: lead.id, updates: miseAJourMessage(m.champ, brouillon) as any },
-      { onError: () => toast({ title: t('outreach.validation.erreur'), description: t('outreach.validation.erreurCorrection'), variant: 'destructive' }) },
-    );
+    m.enregistrer(brouillon);
   };
 
   const ecarter = () => {
@@ -152,17 +174,18 @@ function CarteAValider({
         </p>
       )}
 
-      {messages.map((m) => {
+      {isLoading && <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />}
+      {!isLoading && messages.map((m) => {
         const meta = channelMeta(m.canal);
         const Icon = meta.Icon;
         const valeur = texte(m);
         const long = depasseLimite({ canal: m.canal, texte: valeur });
         return (
-          <div key={m.champ} className="space-y-1">
+          <div key={m.cle} className="space-y-1">
             <div className="flex items-center justify-between">
               <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs ${meta.chip}`}>
                 <Icon className="w-3 h-3" />
-                {libelle(m)}
+                {m.libelle}
               </span>
               {m.canal === 'linkedin' && (
                 <span className={`text-[11px] ${long ? 'text-destructive font-medium' : 'text-muted-foreground'}`}>
@@ -172,11 +195,12 @@ function CarteAValider({
             </div>
             <Textarea
               value={valeur}
-              onChange={(e) => setBrouillons((prev) => ({ ...prev, [m.champ]: e.target.value }))}
+              onChange={(e) => setBrouillons((prev) => ({ ...prev, [m.cle]: e.target.value }))}
               onBlur={() => enregistrer(m)}
               rows={m.canal === 'email' ? 6 : 3}
               className="text-sm"
-              aria-label={t('outreach.validation.ariaMessage', { label: libelle(m), name: lead.name })}
+              placeholder={m.sansNote ? t('outreach.validation.sansNote') : undefined}
+              aria-label={t('outreach.validation.ariaMessage', { label: m.libelle, name: lead.name })}
             />
           </div>
         );
@@ -202,7 +226,7 @@ function CarteAValider({
           size="sm"
           className="h-8 gap-1.5 bg-primary text-primary-foreground hover:opacity-90"
           onClick={onValider}
-          disabled={enCours || tropLong || messages.length === 0}
+          disabled={enCours || isLoading || tropLong || messages.length === 0}
         >
           {enCours ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
           {t('outreach.validation.valider')}

@@ -1452,6 +1452,7 @@ const fr = {
     ecarteTexte: "{{name}} ne sera pas contacté.",
     erreurEcarter: "Impossible d'écarter ce prospect.",
     pourquoi: "Pourquoi ce prospect : {{raison}}",
+    sansNote: "Invitation sans note : elle part vide. Écris ici pour en ajouter une.",
     noteLinkedin: "Note de connexion LinkedIn",
     email: "Email",
     ariaMessage: "{{label}} pour {{name}}",

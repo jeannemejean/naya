@@ -57,9 +57,9 @@ describe("miseAJourMessage", () => {
 });
 
 describe("depasseLimite", () => {
-  it("ne concerne que la note LinkedIn au-delà de 200 caractères", () => {
-    expect(depasseLimite({ canal: "linkedin", texte: "a".repeat(201) })).toBe(true);
-    expect(depasseLimite({ canal: "linkedin", texte: "a".repeat(200) })).toBe(false);
+  it("ne concerne que la note LinkedIn au-delà de 300 caractères (limite des règles d'écriture)", () => {
+    expect(depasseLimite({ canal: "linkedin", texte: "a".repeat(301) })).toBe(true);
+    expect(depasseLimite({ canal: "linkedin", texte: "a".repeat(300) })).toBe(false);
     expect(depasseLimite({ canal: "email", texte: "a".repeat(900) })).toBe(false);
   });
 });
@@ -89,5 +89,36 @@ describe('retenuSansValidation', () => {
   it('rien à proposer si le prospect est validé ou archivé', () => {
     expect(retenuSansValidation({ ...retenu, validatedAt: '2026-10-09T08:00:00Z' })).toBe(false);
     expect(retenuSansValidation({ ...retenu, archivedAt: '2026-10-09T08:00:00Z' })).toBe(false);
+  });
+});
+
+import { messagesDOuverture, type EtapeAValider } from "./validation-messages";
+
+describe("messagesAValider : invitation vidée", () => {
+  it("une invitation vidée exprès ne ressort pas l'ancien brouillon", () => {
+    const l = { id: 1, linkedinMessage: "", message1: "Ancien texte en français" };
+    expect(messagesAValider(l)).toEqual([]);
+  });
+});
+
+describe("messagesDOuverture", () => {
+  const e = (stepId: number, channel: string, role: any, body: string | null): EtapeAValider =>
+    ({ stepId, stepOrder: stepId, channel, role, subject: null, body });
+
+  it("montre les messages de la séquence qui ouvrent le contact, pas les relances", () => {
+    const r = messagesDOuverture([
+      e(11, "linkedin", "invitation", ""),
+      e(12, "linkedin", "premier_message", "Hello Sam"),
+      e(13, "linkedin", "relance", "Relance"),
+      e(14, "email", "email_ouverture", "Dear Sam"),
+    ]);
+    expect(r.map((m) => m.stepId)).toEqual([11, 12, 14]);
+  });
+  it("garde l'invitation vide (elle part sans note)", () => {
+    const [inv] = messagesDOuverture([e(11, "linkedin", "invitation", null)]);
+    expect(inv).toMatchObject({ stepId: 11, canal: "linkedin", texte: "", sansNote: true });
+  });
+  it("ignore un premier message pas encore rédigé", () => {
+    expect(messagesDOuverture([e(12, "linkedin", "premier_message", null)])).toEqual([]);
   });
 });

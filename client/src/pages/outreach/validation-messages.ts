@@ -52,18 +52,22 @@ export interface MessageAValider {
   texte: string;
 }
 
-/** Messages à relire, champs actuels d'abord, champs historiques (message1/2) en repli. */
+/**
+ * Messages à relire, champs actuels d'abord, champs historiques (message1/2) en repli. Repli
+ * seulement si le champ actuel n'existe pas : une invitation vidée exprès (« sans note ») ne
+ * doit pas faire ressortir un ancien brouillon.
+ */
 export function messagesAValider(l: ProspectValidable): MessageAValider[] {
   const out: MessageAValider[] = [];
-  const linkedin = l.linkedinMessage || l.message1;
-  const email = l.emailMessage || l.message2;
+  const linkedin = l.linkedinMessage ?? l.message1;
+  const email = l.emailMessage ?? l.message2;
   if (linkedin) out.push({ champ: "linkedinMessage", canal: "linkedin", texte: linkedin });
   if (email) out.push({ champ: "emailMessage", canal: "email", texte: email });
   return out;
 }
 
-/** Limite de LinkedIn pour une note de connexion. */
-export const LIMITE_NOTE_LINKEDIN = 200;
+/** Limite d'une note d'invitation et d'un message LinkedIn : celle des règles d'écriture (doctrine.ts). */
+export const LIMITE_NOTE_LINKEDIN = 300;
 
 export function depasseLimite(m: Pick<MessageAValider, "canal" | "texte">): boolean {
   return m.canal === "linkedin" && m.texte.length > LIMITE_NOTE_LINKEDIN;
@@ -86,4 +90,44 @@ export function miseAJourMessage(champ: ChampMessage, texte: string): Record<str
 export function estRefusARevoir(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : "";
   return msg.startsWith("409:") && msg.includes("messages_a_revoir");
+}
+
+/** Message d'une étape de séquence, tel que GET /api/leads/:id/step-messages le rend. */
+export interface EtapeAValider {
+  stepId: number;
+  stepOrder: number;
+  channel: string;
+  role: string;
+  subject: string | null;
+  body: string | null;
+}
+
+export interface OuvertureAValider {
+  stepId: number;
+  role: string;
+  canal: "linkedin" | "email";
+  texte: string;
+  subject: string | null;
+  /** Invitation LinkedIn sans note : vide, et c'est voulu. */
+  sansNote: boolean;
+}
+
+const ROLES_OUVERTURE = new Set(["invitation", "premier_message", "email_ouverture"]);
+
+/**
+ * Ce que la carte « à valider » montre : les messages de la séquence qui ouvrent le contact
+ * (invitation, message après acceptation, premier e-mail), exactement ceux qui partiront.
+ * L'invitation reste même vide (elle part sans note) ; un autre message pas encore rédigé n'a
+ * rien à relire.
+ */
+export function messagesDOuverture(etapes: EtapeAValider[]): OuvertureAValider[] {
+  const out: OuvertureAValider[] = [];
+  for (const e of etapes) {
+    if (!ROLES_OUVERTURE.has(e.role)) continue;
+    const texte = e.body ?? "";
+    const sansNote = e.role === "invitation" && e.channel === "linkedin" && !texte.trim();
+    if (!texte.trim() && !sansNote) continue;
+    out.push({ stepId: e.stepId, role: e.role, canal: e.channel === "linkedin" ? "linkedin" : "email", texte, subject: e.subject, sansNote });
+  }
+  return out;
 }
