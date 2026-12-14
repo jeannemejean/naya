@@ -1,0 +1,94 @@
+// Connecteur Naya : branchements réels de la prospection (voir prospection.ts).
+import { eq } from "drizzle-orm";
+import { db } from "../../db";
+import { leadSequenceState } from "@shared/schema";
+import { storage } from "../../storage";
+import { prospectsParJourDerive } from "../prospection-pipeline";
+import { routineSourcingPour } from "../routines/ordonnanceur";
+import { synchroniserValidationsProspection } from "../prospection-verification";
+import type { DepsProspection, EtapeVue } from "./prospection";
+
+export const depsProspection: DepsProspection = {
+  async projets(userId) {
+    return (await storage.getProjects(userId, 200)).map((p: any) => ({ id: p.id, nom: p.name }));
+  },
+  async campagnes(userId) {
+    return (await storage.getProspectionCampaigns(userId)).map((c: any) => ({
+      id: c.id, nom: c.name, statut: c.status, projectId: c.projectId ?? null, canal: c.channel ?? null, audience: c.audience ?? null,
+      marche: c.marche ?? null, langue: c.langue ?? null, offre: c.offer ?? null, angle: c.messageAngle ?? null, consignes: c.messageInstructions ?? null,
+    }));
+  },
+  async etapes(campagneId) {
+    return (await storage.getSequenceSteps(campagneId)).map((s: any): EtapeVue => ({
+      id: s.id, ordre: s.stepOrder, canal: s.channel === "linkedin" ? "linkedin" : "email", role: s.role ?? null,
+      condition: s.condition ?? "always", delaiJours: s.delayDays ?? 0, intention: s.intention ?? null, objet: s.subjectTemplate ?? null,
+    })).sort((a, b) => a.ordre - b.ordre);
+  },
+  async prospects(userId) {
+    const [leads, etats] = await Promise.all([
+      storage.getLeads(userId),
+      db.select({ leadId: leadSequenceState.leadId }).from(leadSequenceState).where(eq(leadSequenceState.userId, userId)),
+    ]);
+    const enSequence = new Set(etats.map((e) => e.leadId));
+    return leads.map((l: any) => ({
+      id: l.id, nom: l.name, entreprise: l.company ?? null, linkedin: l.linkedinUrl ?? null, email: l.email ?? null,
+      campagneId: l.prospectionCampaignId ?? null, etape: l.stage ?? null, valide: !!l.validatedAt, enSequence: enSequence.has(l.id),
+    }));
+  },
+  async consignesGlobales(userId) {
+    const prefs: any = await storage.getUserPreferences(userId);
+    return prefs?.messageInstructions || "";
+  },
+  async creerCampagne(userId, c) {
+    // Même création que l'écran Naya (POST /api/prospection/campaigns).
+    const prospectsPerDay = await prospectsParJourDerive(userId, c.projectId);
+    const campagne: any = await storage.createProspectionCampaign({
+      userId, projectId: c.projectId, name: c.nom, status: "active", targetSector: c.cible, channel: c.canal, audience: c.audience,
+      offer: c.offre, prospectsPerDay, buyingSignals: c.signaux, campaignBrief: c.brief, messageAngle: c.angle,
+      messageInstructions: c.consignes, marche: c.marche, langue: c.langue,
+    } as any);
+    await storage.ensureRoutine(routineSourcingPour(campagne, new Date()) as any)
+      .catch((e: any) => console.error("[connecteur] routine de sourcing :", e?.message));
+    return { id: campagne.id };
+  },
+  async ecrireEtapes(campagneId, userId, etapes) {
+    await storage.replaceSequenceSteps(campagneId, userId, etapes);
+  },
+  async creerProspect(p) {
+    const lead: any = await storage.createLead({
+      userId: p.userId, projectId: p.projectId, prospectionCampaignId: p.campagneId, name: p.nom, company: p.entreprise, role: p.poste,
+      sector: p.secteur, platform: p.linkedin ? "linkedin" : "email", linkedinUrl: p.linkedin, profileUrl: p.linkedin, email: p.email,
+      status: "discovered", stage: p.complet ? "messages_ready" : "identified", score: "cold", notes: p.notes, tags: ["claude"],
+      // Le robot d'envoi lit le pays ici (heures ouvrées du prospect) ; à défaut, le marché de la campagne.
+      ...(p.pays ? { enrichedProfile: { linkedin: { raw: { country_code: p.pays } } } } : {}),
+    } as any);
+    return { id: lead.id };
+  },
+  async majProspect(userId, id, p) {
+    const avant: any = await storage.getLead(id, userId);
+    if (!avant) return;
+    const profil = avant.enrichedProfile && typeof avant.enrichedProfile === "object" ? avant.enrichedProfile : {};
+    // Seulement ce qui est fourni : un second appel sans e-mail n'efface pas l'e-mail connu.
+    const champs = Object.fromEntries(Object.entries({
+      name: p.nom, company: p.entreprise, role: p.poste, sector: p.secteur, linkedinUrl: p.linkedin, profileUrl: p.linkedin, email: p.email, notes: p.notes,
+    }).filter(([, v]) => v != null && v !== ""));
+    await storage.updateLead(id, userId, {
+      ...champs,
+      ...(p.complet ? { stage: "messages_ready" } : {}),
+      ...(p.pays ? { enrichedProfile: { ...profil, linkedin: { ...(profil.linkedin ?? {}), raw: { ...(profil.linkedin?.raw ?? {}), country_code: p.pays } } } } : {}),
+    } as any);
+  },
+  async ecrireMessage(m) {
+    // edited : un texte écrit avec elle n'est jamais réécrit par Naya (comme une édition à la main).
+    await storage.upsertLeadStepMessage({ leadId: m.leadId, stepId: m.stepId, subject: m.subject, body: m.body, edited: true, qualite: "ok", defauts: null } as any);
+  },
+  async nomStructure(userId, projectId) {
+    if (projectId == null) return null;
+    const p: any = await storage.getProject(projectId, userId);
+    return p?.name ?? null;
+  },
+  async synchroValidation(userId, campagneId) {
+    await synchroniserValidationsProspection(userId, undefined, { campaignId: campagneId })
+      .catch((e: any) => console.error("[connecteur] synchro validation :", e?.message));
+  },
+};
