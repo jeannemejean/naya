@@ -80,6 +80,7 @@ describe("blocSession — demande arrivée par le connecteur", () => {
   it("dit que c'est sa demande à elle, à traiter comme dans l'app", () => {
     const b = blocSession({ ...session, viaConnecteur: "Claude" });
     expect(b).toContain("depuis Claude, par le connecteur Naya qu'elle a branché elle-même");
+    expect(b).toContain("naya_creer_campagne_prospection");
     expect(b).toMatch(/exactement comme un message écrit dans l'app/);
   });
   it("rien sans le connecteur", () => {
