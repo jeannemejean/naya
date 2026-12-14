@@ -1,0 +1,41 @@
+import { describe, it, expect } from "vitest";
+import { PgDialect } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { placeDuFait, champsJourFait, cochee } from "./jour-fait";
+
+// Lundi 14 déc. 2026, 9 h 30 à Paris.
+const MAINTENANT = new Date("2026-12-14T08:30:00Z");
+
+describe("placeDuFait", () => {
+  it("une tâche cochée avant sa date revient au jour où elle a été faite, finissant maintenant", () => {
+    expect(placeDuFait({ scheduledDate: "2026-12-16", estimatedDuration: 60 }, MAINTENANT))
+      .toEqual({ scheduledDate: "2026-12-14", scheduledTime: "08:30", scheduledEndTime: "09:30" });
+  });
+  it("durée absente : 30 min ; jamais avant minuit", () => {
+    expect(placeDuFait({ scheduledDate: "2026-12-18", estimatedDuration: null }, MAINTENANT)?.scheduledTime).toBe("09:00");
+    expect(placeDuFait({ scheduledDate: "2026-12-18", estimatedDuration: 60 }, new Date("2026-12-13T23:10:00Z")))
+      .toEqual({ scheduledDate: "2026-12-14", scheduledTime: "00:00", scheduledEndTime: "00:10" });
+  });
+  it("une tâche du jour, du passé ou sans date garde sa place", () => {
+    expect(placeDuFait({ scheduledDate: "2026-12-14", estimatedDuration: 60 }, MAINTENANT)).toBeNull();
+    expect(placeDuFait({ scheduledDate: "2026-11-27", estimatedDuration: 60 }, MAINTENANT)).toBeNull();
+    expect(placeDuFait({ scheduledDate: null, estimatedDuration: 60 }, MAINTENANT)).toBeNull();
+  });
+});
+
+describe("champsJourFait", () => {
+  it("ne touche la date que si elle est après aujourd'hui (heure de Paris)", () => {
+    const c = champsJourFait(MAINTENANT);
+    const q = new PgDialect().sqlToQuery(sql`${c.scheduledDate}|${c.scheduledEndTime}`);
+    expect(q.sql).toContain(`case when ("tasks"."scheduled_date" >`);
+    expect(q.sql).toContain(`else "tasks"."scheduled_date" end`);
+    expect(q.params).toContain("2026-12-14");
+    expect(q.params).toContain("09:30");
+  });
+  it("cochee() coche et date la complétion", () => {
+    const c = cochee(MAINTENANT);
+    expect(c.completed).toBe(true);
+    expect(c.completedAt).toBe(MAINTENANT);
+    expect(c).toHaveProperty("scheduledDate");
+  });
+});

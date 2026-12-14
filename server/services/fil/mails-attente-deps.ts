@@ -12,6 +12,7 @@ import { joursTravailles } from "../campagne/placement";
 import { creerTache } from "../taches/ecrire-tache";
 import { rattacheurDuPassage } from "./rattachement";
 import { RESERVATION_PERIMEE_MS, type DepsMails } from "./mails-attente";
+import { cochee } from "../taches/jour-fait";
 
 const adresse = (v: unknown): string | null =>
   typeof v === "string" && v.includes("@") ? v.trim().toLowerCase() : null;
@@ -119,7 +120,7 @@ export const depsMails: DepsMails = {
       .map((r) => ({ taskId: r.taskId, threadId: r.threadId, expediteur: r.expediteur!, dernierMessageAt: new Date(r.dernierMessageAt!) }));
   },
   async cocherTache(userId, taskId) {
-    await db.update(tasks).set({ completed: true, completedAt: new Date() } as any)
+    await db.update(tasks).set(cochee() as any)
       .where(and(eq(tasks.id, taskId), eq(tasks.userId, userId), eq(tasks.completed, false)));
   },
   async archiverTache(userId, taskId) {

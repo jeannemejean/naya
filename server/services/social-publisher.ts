@@ -25,6 +25,7 @@ import { and, eq, gte, inArray, isNull, like, lt, notInArray, or, sql } from 'dr
 import { journaliser } from './gestion-posts/historique';
 import { depsAttenteDb, sqlBloqueParValidation, sqlValideDansLaGrace, traiterAttentesValidation } from './validation/garde-publication';
 import { apresEchec, DELAI_BLOQUE_MIN, erreurDuReessai, raisonLisible, reessaiDu } from './publication/fiabilite';
+import { cochee } from './taches/jour-fait';
 
 /** États où un envoi est peut-être déjà parti : on n'y touche jamais. */
 export const EN_COURS_OU_PUBLIE = ['posting', 'processing', 'uploading', 'posted'];
@@ -121,7 +122,7 @@ async function echouer(item: any, erreur: string): Promise<'failed' | 'skipped'>
 /** Le post est parti : sa tâche « Publier » n'a plus lieu d'être, elle se coche seule. */
 async function cocherTachePublier(contentId: number): Promise<void> {
   await db.update(tasks)
-    .set({ completed: true, completedAt: new Date() } as any)
+    .set(cochee() as any)
     // « Publier — … » n'a plus lieu d'être, et une alerte d'échec antérieure non plus.
     .where(and(eq(tasks.contentId, contentId), eq(tasks.completed, false), or(like(tasks.title, 'Publier — %'), eq(tasks.source, 'publication_echec'))))
     .catch((e: any) => console.error(`[SocialPublisher] tâche Publier du post ${contentId} non cochée:`, e?.message || e));

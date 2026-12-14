@@ -10,6 +10,7 @@ import { contenuTelephone } from "@shared/finir-telephone";
 import { matriceGenerique, type Matrice } from "@shared/meilleures-heures";
 import { lireRelais, promptRelais } from "./ia";
 import { meilleurCreneau } from "./creneau";
+import { cochee } from "../taches/jour-fait";
 
 export const REPONSE_MAX = 4000;
 const CLOS = new Set(["valide", "sans_avis", "archive", "validation"]);
@@ -142,7 +143,7 @@ export const depsActions: DepsActions = {
     await db.update(relais).set({ ...patch, updatedAt: new Date() } as any).where(eq(relais.id, id));
   },
   async cocherTache(userId, tacheId) {
-    await db.update(tasks).set({ completed: true, completedAt: new Date() } as any).where(and(eq(tasks.id, tacheId), eq(tasks.userId, userId)));
+    await db.update(tasks).set(cochee() as any).where(and(eq(tasks.id, tacheId), eq(tasks.userId, userId)));
   },
   async creerPost(donnees) {
     const { storage } = await import("../../storage");

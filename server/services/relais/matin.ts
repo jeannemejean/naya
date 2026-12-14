@@ -12,6 +12,7 @@ import { lireEvaluation, promptEvaluation } from "./ia";
 import { relaisActifPour } from "./interrupteur";
 import type { PostSource } from "./metricool";
 import { lundiIso } from "../cerveau/couche";
+import { cochee } from "../taches/jour-fait";
 
 const EVALUES_MAX = 6;
 const JOURS_VAGUE = 10;
@@ -205,7 +206,7 @@ export const depsRelais: DepsRelais = {
     return l.map((x) => ({ id: x.id, publieLe: new Date(x.publieLe as Date).toISOString(), tacheId: x.tacheId }));
   },
   async cocherTache(userId, tacheId) {
-    await db.update(tasks).set({ completed: true, completedAt: new Date() } as any).where(and(eq(tasks.id, tacheId), eq(tasks.userId, userId)));
+    await db.update(tasks).set(cochee() as any).where(and(eq(tasks.id, tacheId), eq(tasks.userId, userId)));
   },
   aujourdhui: (maintenant) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(maintenant),
 };

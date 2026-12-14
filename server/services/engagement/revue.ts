@@ -7,6 +7,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "../../db";
 import { engagementPersonnes, engagementPosts, leads, prospectionCampaigns, tasks } from "@shared/schema";
+import { cochee } from "../taches/jour-fait";
 
 export type MessageRevue = { canal: "linkedin" | "email"; stepId: number | null; texte: string; aRevoir: boolean };
 export type LigneRevue = {
@@ -154,7 +155,7 @@ export const depsRevue: DepsRevue = {
     await db.update(leads).set({ archivedAt: new Date() } as any).where(and(eq(leads.id, leadId), eq(leads.userId, userId)));
   },
   async cocherRevue(userId) {
-    await db.update(tasks).set({ completed: true, completedAt: new Date() } as any)
+    await db.update(tasks).set(cochee() as any)
       .where(and(eq(tasks.userId, userId), eq(tasks.source, "engagement"), eq(tasks.completed, false)));
   },
 };

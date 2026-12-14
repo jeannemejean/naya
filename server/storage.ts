@@ -216,6 +216,7 @@ import { clesRetirees } from "./services/fondations/sections";
 import { agregerAvancement } from "./services/fil/avancement";
 import { chevauchements, heurePublicationLibre, peutDeplacerPublication } from "./services/publication-libre";
 import { respecterPrecedences } from "./services/precedence";
+import { champsJourFait, cochee } from "./services/taches/jour-fait";
 import { stabiliserPlanning, calendrierDepuisPreferences, deplacementsAdmissibles } from "./services/stabiliser-planning";
 import { BUFFER_MIN_CEILING } from "./services/rhythm-buffer";
 import { blockedRangesByDate } from "./services/task-schedule-fields";
@@ -1509,14 +1510,18 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateTask(id: number, updates: Partial<Task>): Promise<Task> {
-    const [updatedTask] = await db.update(tasks).set(updates).where(eq(tasks.id, id)).returning();
+    // Cochée en avance → rangée au jour où elle a été faite (sauf si l'appel fixe lui-même la date).
+    const patch: any = (updates as any).completed === true && !('scheduledDate' in updates)
+      ? { ...updates, ...champsJourFait(new Date()) }
+      : updates;
+    const [updatedTask] = await db.update(tasks).set(patch).where(eq(tasks.id, id)).returning();
     return updatedTask;
   }
 
   async completeTask(id: number): Promise<Task> {
     const [completedTask] = await db
       .update(tasks)
-      .set({ completed: true, completedAt: new Date() })
+      .set(cochee() as any)
       .where(eq(tasks.id, id))
       .returning();
     return completedTask;
@@ -1527,10 +1532,7 @@ export class DatabaseStorage implements IStorage {
     if (!current) throw new Error("Task not found");
     const [updated] = await db
       .update(tasks)
-      .set({
-        completed: !current.completed,
-        completedAt: !current.completed ? new Date() : null,
-      })
+      .set(!current.completed ? cochee() as any : { completed: false, completedAt: null })
       .where(eq(tasks.id, id))
       .returning();
     return updated;
@@ -5647,7 +5649,7 @@ export class DatabaseStorage implements IStorage {
   /** Complète la tâche-jalon (🏁) associée à un jalon confirmé/complété. */
   async completeMilestoneTask(milestoneId: number): Promise<void> {
     await db.update(tasks)
-      .set({ completed: true, completedAt: new Date() })
+      .set(cochee() as any)
       .where(and(eq(tasks.milestoneId, milestoneId), eq(tasks.completed, false)));
   }
 
