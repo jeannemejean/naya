@@ -12,6 +12,7 @@ import type { SequenceStepDTO, PreviewResponse, StepAnalytics, EnrollmentDTO, Re
 import type { ProspectionStatusDTO } from "@/lib/prospection-widget";
 import type { Suivi } from "./suivi-affichage";
 import type { AFaire } from "./a-faire-types";
+import { OPTIONS_LECTURE_SUIVI } from "./filtres-prospects";
 
 // ─── Lectures de suivi : fil d'un prospect et « À toi de jouer » ────────────
 // Elles résument tout le reste : n'importe quelle modification (valider, inscrire, salve,
@@ -28,10 +29,15 @@ queryClient.getMutationCache().subscribe((ev) => {
 });
 
 export const useSuivi = (leadId: number) =>
-  useQuery<Suivi>({ queryKey: [`/api/leads/${leadId}/suivi`] });
+  useQuery<Suivi>({ queryKey: [`/api/leads/${leadId}/suivi`], ...OPTIONS_LECTURE_SUIVI });
 
 export const useAFaire = (campagneId?: number | null) =>
-  useQuery<AFaire>({ queryKey: [campagneId ? `/api/prospection/a-faire?campagneId=${campagneId}` : "/api/prospection/a-faire"] });
+  useQuery<AFaire>({
+    queryKey: [campagneId ? `/api/prospection/a-faire?campagneId=${campagneId}` : "/api/prospection/a-faire"],
+    ...OPTIONS_LECTURE_SUIVI,
+    // Comme la boîte Réponses : les réponses et les envois arrivent sans clic de l'écran.
+    refetchInterval: 60_000,
+  });
 import type { ReponseEnrolement } from "./enrolement-message";
 
 // ─── Queries ────────────────────────────────────────────────────────────────

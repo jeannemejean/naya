@@ -13,7 +13,7 @@ import SourcingAutoCard from './SourcingAutoCard';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  AlertTriangle, Check, CheckCircle2, Circle, Hand, Loader2, PauseCircle, PlayCircle,
+  AlertTriangle, Archive, ArrowRightLeft, Check, CheckCircle2, Circle, Hand, Loader2, PauseCircle, PlayCircle,
   Plus, Rocket, Sparkles, Trash2, Users, X,
 } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -21,11 +21,16 @@ import { Badge, type BadgeProps } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
 import { headerCheckboxState, toggleId, setSelection, countSelectedIn } from '@/lib/bulk-selection';
 import {
   useCampaign, useCampaigns, useLeads, useSequence,
-  useEnrollments, useBulkEnroll, useUnenrollLead, useAFaire, useValidateLeads,
+  useEnrollments, useBulkEnroll, useUnenrollLead, useAFaire, useValidateLeads, useBulkMoveLeads, useBulkArchiveLeads,
 } from './useOutreach';
 import { SCORE_LABEL, SCORE_VARIANT } from './score';
 import LeadDetail from './LeadDetail';
@@ -36,7 +41,7 @@ import type { Lead } from '@shared/schema';
 import { resumeEnrolement } from './enrolement-message';
 import { FenetreSalve } from './SalvesPanel';
 import { ajoutSelection, raisonsSelectionVide } from './salves';
-import { FILTRES, filtrerProspects, type EtatListe, type Filtre } from './filtres-prospects';
+import { FILTRES, filtrerProspects, idsAValider, type EtatListe, type Filtre } from './filtres-prospects';
 import { estLeadTest } from './mode-test';
 
 interface ProspectsTabProps {
@@ -74,6 +79,9 @@ export default function ProspectsTab({ campaignId, filtre, ids, onFiltre, ouvrir
   const { data: enrollments = [] } = useEnrollments(campaignId);
   const { data: aFaire } = useAFaire(campaignId);
   const validate = useValidateLeads();
+  const deplacer = useBulkMoveLeads();
+  const archiver = useBulkArchiveLeads();
+  const [confirmArchiveOpen, setConfirmArchiveOpen] = useState(false);
   const { toast } = useToast();
 
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
@@ -130,8 +138,9 @@ export default function ProspectsTab({ campaignId, filtre, ids, onFiltre, ouvrir
   const selectedList = Array.from(selectedIds);
   // Parmi la sélection, ceux qui ont déjà un état (n'importe quel statut) — candidats au retrait.
   const selectedEnrolledIds = selectedList.filter((id) => statusByLead.has(id));
-  // Parmi la sélection, ceux qui attendent une validation.
-  const selectedAValider = selectedList.filter((id) => etats[id] === 'a_valider');
+  // Parmi la sélection, ceux qu'on peut valider (à valider, ou séquence retenue faute de validation).
+  const retenus = (aFaire?.lignes ?? []).filter((l) => l.type === 'retenus_sans_validation' && l.campagneId === campaignId).flatMap((l) => l.prospectIds);
+  const selectedAValider = idsAValider(selectedList, etats, retenus);
   const validerSelection = () => validate.mutate(selectedAValider, {
     onSuccess: ({ valides, aRevoir }) => {
       if (valides > 0) toast({ title: t('outreach.validation.valides'), description: t('outreach.validation.resume', { count: valides }) });
@@ -272,6 +281,25 @@ export default function ProspectsTab({ campaignId, filtre, ids, onFiltre, ouvrir
               {t('outreach.filtres.validerSelection')} ({selectedAValider.length})
             </Button>
           )}
+          <Select
+            value=""
+            disabled={deplacer.isPending}
+            onValueChange={(v) => deplacer.mutate({ ids: selectedList, campaignId: Number(v) }, {
+              onSuccess: (r) => { clearSelection(); toast({ title: t('outreach.sansCampagne.deplaces', { count: r.moved }) }); },
+              onError: () => toast({ title: t('outreach.sansCampagne.erreur'), variant: 'destructive' }),
+            })}
+          >
+            <SelectTrigger className="w-52 h-8 text-xs">
+              <ArrowRightLeft className="w-3.5 h-3.5 mr-1 shrink-0" />
+              <SelectValue placeholder={t('outreach.sansCampagne.deplacer')} />
+            </SelectTrigger>
+            <SelectContent>
+              {campaigns.filter((c: any) => c.id !== campaignId).map((c: any) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={() => setConfirmArchiveOpen(true)}>
+            <Archive className="w-3.5 h-3.5" />{t('outreach.suppression.archiver')}
+          </Button>
           {selectedEnrolledIds.length > 0 && (
             <Button
               size="sm"
@@ -310,6 +338,28 @@ export default function ProspectsTab({ campaignId, filtre, ids, onFiltre, ouvrir
         leadIds={salveSelection ?? undefined}
         onLancee={clearSelection}
       />
+
+      {/* Archivage groupé (réversible), confirmé — repris du Pipeline retiré */}
+      <AlertDialog open={confirmArchiveOpen} onOpenChange={setConfirmArchiveOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('outreach.suppression.archiveTitre', { count: selectedList.length })}</AlertDialogTitle>
+            <AlertDialogDescription>{t('outreach.suppression.archiveDescription')}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('outreach.suppression.annuler')}</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={archiver.isPending}
+              onClick={() => archiver.mutate(selectedList, {
+                onSuccess: (r) => { clearSelection(); setConfirmArchiveOpen(false); toast({ title: t('outreach.suppression.archiveSucces', { count: r.archived }) }); },
+                onError: () => toast({ title: t('outreach.suppression.archiveErreur'), variant: 'destructive' }),
+              })}
+            >
+              {t('outreach.suppression.archiver')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <SupprimerProspectsDialog
         ids={selectedList}

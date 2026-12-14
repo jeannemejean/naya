@@ -234,3 +234,30 @@ describe("pause", () => {
     expect(s.etat).toEqual({ code: "en_cours", phrase: "Message envoyé le 12 déc. · séquence en pause" });
   });
 });
+
+describe("revue finale", () => {
+  it("validé mais sorti de « messages prêts » : pas « prêt »", () => {
+    expect(construireSuivi(entree({ lead: { validatedAt: J(9), stage: "connected" } })).etat.code).toBe("hors_sequence");
+  });
+  it("invitation envoyée en attente : la branche « si acceptée » n'a pas de date (le délai part de l'acceptation)", () => {
+    const s = construireSuivi(entree({
+      lead: { validatedAt: J(9), stage: "connection_sent" },
+      etat: enSequence(1, J(24)),
+      envois: [{ stepOrder: 1, channel: "linkedin", status: "sent", sentAt: J(10) }],
+    }));
+    expect(s.fil.find((e) => e.stepId === 12)).toMatchObject({ date: null, conditionAVenir: "si_acceptee" });
+    expect(s.fil.find((e) => e.stepId === 14)).toMatchObject({ date: J(24).toISOString(), conditionAVenir: "si_non_acceptee" });
+  });
+  it("un envoi en cours sans date reste avant les étapes à venir", () => {
+    const s = construireSuivi(entree({
+      lead: { validatedAt: J(9), stage: "connected", linkedinConnectedAt: J(11) },
+      etat: enSequence(1, J(15)),
+      envois: [
+        { stepOrder: 1, channel: "linkedin", status: "sent", sentAt: J(10) },
+        { stepOrder: 2, channel: "linkedin", status: "claimed", sentAt: null },
+      ],
+    }));
+    const types = s.fil.map((e) => e.type);
+    expect(types.indexOf("envoi_en_cours")).toBeLessThan(types.indexOf("a_venir"));
+  });
+});

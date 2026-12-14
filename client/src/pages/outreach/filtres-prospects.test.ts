@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { FILTRES, filtreDepuisRecherche, filtrerProspects, idsDepuisRecherche } from "./filtres-prospects";
+import { FILTRES, filtreDepuisRecherche, filtrerProspects, idsDepuisRecherche, idsAValider, OPTIONS_LECTURE_SUIVI } from "./filtres-prospects";
 
 const P = [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }];
 const ETATS = { 1: "a_valider", 2: "en_cours", 3: "a_valider" } as const;
@@ -35,5 +35,18 @@ describe("idsDepuisRecherche", () => {
     expect(idsDepuisRecherche("?onglet=prospects&ids=4,2")).toEqual([4, 2]);
     expect(idsDepuisRecherche("?ids=a,,3")).toEqual([3]);
     expect(idsDepuisRecherche("?onglet=prospects")).toBeUndefined();
+  });
+});
+
+describe("idsAValider", () => {
+  it("la sélection à valider : « à valider » et séquences retenues faute de validation", () => {
+    const etats = { 1: "a_valider", 2: "en_cours", 3: "en_cours", 4: "prets" } as const;
+    expect(idsAValider([1, 2, 3, 4], etats, [3])).toEqual([1, 3]);
+  });
+});
+
+describe("OPTIONS_LECTURE_SUIVI", () => {
+  it("relues à chaque ouverture, sans faire tomber la page sur une erreur", () => {
+    expect(OPTIONS_LECTURE_SUIVI).toEqual({ staleTime: 0, throwOnError: false });
   });
 });

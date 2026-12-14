@@ -21,7 +21,8 @@ export function etatProspect(p: {
   if (p.sequence && EN_COURS.has(p.sequence)) return "en_cours";
   const valide = estValide(p.validatedAt);
   if (p.stage === "messages_ready" && !valide) return "a_valider";
-  if (valide && !p.sequence) return "prets";
+  // Même barrière que l'envoi (peutEtreContacte) : validé ET toujours à « messages prêts ».
+  if (valide && !p.sequence && p.stage === "messages_ready") return "prets";
   return "autres";
 }
 

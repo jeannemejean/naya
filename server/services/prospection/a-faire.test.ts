@@ -29,6 +29,9 @@ describe("etatProspect", () => {
     expect(etatProspect(p({ validatedAt: V }))).toBe("prets");
   });
   it("identifié sans messages → autres", () => expect(etatProspect(p({ stage: "identified" }))).toBe("autres"));
+  it("validé mais sorti de « messages prêts » : pas prêt (la salve ne le prendrait pas)", () => {
+    expect(etatProspect(p({ stage: "connected", validatedAt: V }))).toBe("autres");
+  });
 });
 
 const CAMPAGNES = [{ id: 9, nom: "Angleterre", active: true }, { id: 7, nom: "Lyon", active: false }];

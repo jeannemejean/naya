@@ -118,6 +118,9 @@ export function construireSuivi(e: EntreeSuivi): Suivi {
   // ── Avenir : les étapes pas encore parties, tant que la séquence peut continuer.
   if (!arretee) {
     const base = etat?.status === "active" ? etat.nextRunAt : null;
+    // Invitation partie, pas encore acceptée : nextRunAt est alors la limite d'attente, pas la date
+    // de la branche « si acceptée » (son délai part de l'acceptation) — on n'en donne pas.
+    const invitationEnAttente = !acceptee && fil.some((x) => x.type === "envoye" && x.role === "invitation" && x.canal === "linkedin");
     let dernierAcc: number | null = null;
     let dernierNon: number | null = null;
     for (const [i, s] of steps.entries()) {
@@ -127,7 +130,7 @@ export function construireSuivi(e: EntreeSuivi): Suivi {
       else if (s.condition === "if_invite_not_accepted") { if (acceptee) continue; cond = "si_non_acceptee"; }
 
       let t: number | null = null;
-      if (base) {
+      if (base && !(cond === "si_acceptee" && invitationEnAttente)) {
         const prec: number | null = cond === "si_acceptee" ? dernierAcc : cond === "si_non_acceptee" ? dernierNon
           : (dernierAcc ?? dernierNon);
         t = prec == null ? base.getTime() : prec + s.delayDays * JOUR;
@@ -150,8 +153,12 @@ export function construireSuivi(e: EntreeSuivi): Suivi {
     }
   }
 
-  // Ordre : par date ; sans date à la fin, dans l'ordre des étapes (tri stable).
+  // Ordre : le passé (envoyé, en cours, reçu) avant l'avenir ; dans chaque partie par date, les
+  // éléments sans date à la fin, dans l'ordre des étapes (tri stable).
   fil.sort((a, b) => {
+    const pa = a.type === "a_venir" ? 1 : 0;
+    const pb = b.type === "a_venir" ? 1 : 0;
+    if (pa !== pb) return pa - pb;
     if (a.date && b.date) return a.date.localeCompare(b.date);
     if (a.date) return -1;
     if (b.date) return 1;
@@ -176,7 +183,7 @@ export function construireSuivi(e: EntreeSuivi): Suivi {
     phrase = d ? `Séquence terminée le ${jour(d)} sans réponse` : "Séquence terminée sans réponse";
   } else if (!etat) {
     if (lead.stage === "messages_ready" && !valide) { code = "a_valider"; phrase = "Pas encore contacté · messages à valider"; }
-    else if (valide) { code = "pret"; phrase = "Validé · partira avec la prochaine salve"; }
+    else if (valide && lead.stage === "messages_ready") { code = "pret"; phrase = "Validé · partira avec la prochaine salve"; }
     else { code = "hors_sequence"; phrase = "Pas encore en séquence"; }
   } else if (!valide) { code = "retenu"; phrase = RAISON_VALIDATION_MANQUANTE; }
   else if (dernier && dernier.role === "invitation" && dernier.canal === "linkedin" && !acceptee) {

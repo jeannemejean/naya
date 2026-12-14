@@ -27,3 +27,16 @@ export function idsDepuisRecherche(search: string): number[] | undefined {
   if (v == null) return undefined;
   return v.split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0);
 }
+
+/** Dans une sélection, ceux qu'on peut valider : « à valider » et séquences retenues faute de validation. */
+export function idsAValider(selection: number[], etats: Record<number, EtatListe | undefined>, retenus: number[]): number[] {
+  const r = new Set(retenus);
+  return selection.filter((id) => etats[id] === "a_valider" || r.has(id));
+}
+
+/**
+ * Suivi d'un prospect et « À toi de jouer » : relus à chaque ouverture (le serveur les change sans
+ * mutation de l'écran : envois, réponses, acceptations), et une erreur reste locale au lieu de
+ * remplacer la page entière (le défaut global l'envoie à l'ErrorBoundary).
+ */
+export const OPTIONS_LECTURE_SUIVI = { staleTime: 0, throwOnError: false } as const;
