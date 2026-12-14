@@ -4837,6 +4837,15 @@ const fr = {
    essaisTitre: "Reels d'essai",
    essaisDuJour_one: "{{count}} Reel d'essai",
    essaisDuJour_other: "{{count}} Reels d'essai",
+   glisser: "Glisse une carte d'une colonne à l'autre : Naya fait l'action qui va avec.",
+   refus: {
+    lecture_seule: "Ce post ne se déplace pas ici (publié ou écrit hors de Naya).",
+    pas_de_video: "Ce post n'a pas de tournage ni de montage : il passe d'« À écrire » à « Prêt ».",
+    video_en_cours: "La vidéo est en cours : coche « Tourné » et « Monté », ou dépose-la dans « Prêt ».",
+    pas_redige: "Le texte n'est pas encore rédigé : ouvre le post pour l'écrire.",
+    manques: "Il manque encore quelque chose pour valider : ouvre le post pour le voir.",
+   },
+   erreurDepot: "Le déplacement n'a pas pu être enregistré. La carte revient à sa place.",
   },
   formats: { reel: "Reel", carousel: "Carrousel", feed_image: "Image", feed_video: "Vidéo", story: "Story", short: "Short", text: "Texte", article: "Article" },
   ceQuiMarche: {

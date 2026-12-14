@@ -4833,6 +4833,15 @@ const en = {
    essaisTitre: "Trial Reels",
    essaisDuJour_one: "{{count}} trial Reel",
    essaisDuJour_other: "{{count}} trial Reels",
+   glisser: "Drag a card from one column to another: Naya does the matching action.",
+   refus: {
+    lecture_seule: "This post can't move here (published or written outside Naya).",
+    pas_de_video: "This post has no filming or editing: it goes from \"To write\" to \"Ready\".",
+    video_en_cours: "The video is in progress: tick \"Filmed\" and \"Edited\", or drop it in \"Ready\".",
+    pas_redige: "The text isn't written yet: open the post to write it.",
+    manques: "Something is still missing to approve it: open the post to see what.",
+   },
+   erreurDepot: "The move couldn't be saved. The card went back to its place.",
   },
   formats: { reel: "Reel", carousel: "Carousel", feed_image: "Image", feed_video: "Video", story: "Story", short: "Short", text: "Text", article: "Article" },
   ceQuiMarche: {

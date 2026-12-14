@@ -78,3 +78,53 @@ export function chiffresDuBoard(posts: PostBoard[], projet: number | "tout"): Ch
     aValiderAvant: aValider[0] ? jourParis(aValider[0].scheduledFor) : null,
   };
 }
+
+// ── Glisser-déposer (demande de Jeanne, 14 déc. 2026) ───────────────────────────────────────
+// La colonne découle de l'état réel du post : déposer une carte fait la VRAIE action qui l'y met.
+export type ActionDepot = { type: "valider" } | { type: "devalider" } | { type: "cocher"; tacheId: number } | { type: "decocher"; tacheId: number };
+export type RefusDepot = "meme_colonne" | "lecture_seule" | "pas_de_video" | "video_en_cours" | "pas_redige" | "manques";
+export type Depot = { ok: true; actions: ActionDepot[] } | { ok: false; raison: RefusDepot };
+
+export function depotVers(p: PostBoard, vers: ColonneBoard): Depot {
+  if (p.externe || p.etat === "publie") return { ok: false, raison: "lecture_seule" };
+  if (colonneDuPost(p) === vers) return { ok: false, raison: "meme_colonne" };
+  const actions: ActionDepot[] = [];
+  const fermer = (t: TacheVideo) => { if (ouverte(t)) actions.push({ type: "cocher", tacheId: t!.id }); };
+  const rouvrir = (t: TacheVideo) => { if (t && t.completed) actions.push({ type: "decocher", tacheId: t.id }); };
+  switch (vers) {
+    case "a_tourner":
+      if (!p.tourner) return { ok: false, raison: "pas_de_video" };
+      rouvrir(p.tourner);
+      break;
+    case "au_montage":
+      if (!p.monter) return { ok: false, raison: "pas_de_video" };
+      fermer(p.tourner); rouvrir(p.monter);
+      break;
+    case "pret":
+      if (p.etat !== "valide") {
+        if (p.etat !== "brouillon" || p.enRedaction) return { ok: false, raison: "pas_redige" };
+        if (p.manques.length > 0) return { ok: false, raison: "manques" };
+        actions.push({ type: "valider" }); // d'abord : s'il échoue, aucune tâche n'a bougé
+      }
+      fermer(p.tourner); fermer(p.monter);
+      break;
+    case "a_ecrire":
+      if (ouverte(p.tourner) || ouverte(p.monter)) return { ok: false, raison: "video_en_cours" };
+      if (p.etat === "valide") actions.push({ type: "devalider" });
+      break;
+  }
+  return { ok: true, actions };
+}
+
+/** Affichage optimiste : la carte (et ses déclinaisons) passe tout de suite dans la colonne visée. */
+export function deplacerCarte(b: Board, postId: number, vers: ColonneBoard): Board {
+  let carte: CarteBoard | undefined;
+  const colonnes = { ...b.colonnes };
+  for (const c of COLONNES_BOARD) {
+    const i = colonnes[c].findIndex((x) => x.post.id === postId);
+    if (i >= 0) { carte = colonnes[c][i]; colonnes[c] = colonnes[c].filter((_, j) => j !== i); }
+  }
+  if (!carte) return b;
+  colonnes[vers] = [...colonnes[vers], { ...carte, pastille: null }].sort((x, y) => parDate(x.post, y.post));
+  return { ...b, colonnes };
+}

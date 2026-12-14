@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { CheckCheck, ChevronLeft, ChevronRight } from "lucide-react";
 import type { PropositionVue } from "@shared/agent";
-import { boardDeLaSemaine, chiffresDuBoard, ordreDuBoard, type PostBoard } from "@shared/atelier-board";
+import { boardDeLaSemaine, chiffresDuBoard, deplacerCarte, depotVers, ordreDuBoard, type ColonneBoard, type PostBoard } from "@shared/atelier-board";
 import { lundiDe, plusJours } from "@shared/atelier";
 import Sidebar from "@/components/sidebar";
 import OngletsEspace from "@/components/navigation/OngletsEspace";
@@ -19,7 +19,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
-import { choisirRemplacement, cleAtelier, valider, type DonneesAtelier, type PostAtelier } from "../api";
+import { choisirRemplacement, cleAtelier, devalider, valider, type DonneesAtelier, type PostAtelier } from "../api";
 import { aujourdhuiParis, postSuivant, semaineDepuisRecherche } from "../navigation";
 import { useRedactionAuto } from "../useRedactionAuto";
 import EditeurPost from "../EditeurPost";
@@ -56,7 +56,12 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
   const [toutEnCours, setToutEnCours] = useState(false);
 
   const postsBoard = useMemo(() => posts.map((p) => versBoard(p, enRedaction)), [posts, enRedaction]);
-  const board = useMemo(() => boardDeLaSemaine(postsBoard, filtre), [postsBoard, filtre]);
+  // Glisser-déposer : la carte est affichée tout de suite dans sa nouvelle colonne, le temps que Naya enregistre.
+  const [deplaces, setDeplaces] = useState<Map<number, ColonneBoard>>(() => new Map());
+  const board = useMemo(
+    () => Array.from(deplaces).reduce((b, [id, vers]) => deplacerCarte(b, id, vers), boardDeLaSemaine(postsBoard, filtre)),
+    [postsBoard, filtre, deplaces],
+  );
   const ordre = useMemo(() => ordreDuBoard(board), [board]);
   const chiffres = chiffresDuBoard(postsBoard, filtre);
   // Un post écrit hors de Naya ne s'ouvre jamais dans l'éditeur (lecture seule).
@@ -70,7 +75,7 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
   const langue = i18n.language.startsWith("en") ? "en" : "fr";
   const pretsATout = posts.filter((p) => (filtre === "tout" || p.projectId === filtre) && p.etat === "brouillon" && p.manques.length === 0 && !enRedaction.has(p.id) && !p.externe);
 
-  useEffect(() => { setActif(null); setConfirmeTout(false); }, [semaine]);
+  useEffect(() => { setActif(null); setConfirmeTout(false); setDeplaces(new Map()); }, [semaine]);
   // #ce-qui-marche / #envies (accueil, ligne « bilan de ton essai ») : on y descend une fois chargé.
   useEffect(() => {
     if (isLoading) return;
@@ -108,6 +113,40 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
     finally {
       enCoche.current = false; setCocheEnCours(null);
       void rafraichir();
+      void qc.invalidateQueries({ queryKey: ["/api/tasks"] });
+    }
+  };
+  const deposer = async (p: PostBoard, vers: ColonneBoard) => {
+    const d = depotVers(p, vers);
+    if (!d.ok) {
+      if (d.raison !== "meme_colonne") toast({ title: t(`atelierV2.board.refus.${d.raison}`) });
+      return;
+    }
+    setDeplaces((m) => new Map(m).set(p.id, vers));
+    try {
+      // Décidé sur l'état FRAIS (une tâche a pu être cochée ailleurs entre-temps).
+      const frais = await qc.fetchQuery<DonneesAtelier>({ queryKey: cleAtelier(semaine), staleTime: 0 });
+      const f = frais.posts.find((x) => x.id === p.id);
+      const plan = f ? depotVers(versBoard(f, enRedaction), vers) : null;
+      if (!plan || !plan.ok) {
+        if (plan && plan.raison !== "meme_colonne") toast({ title: t(`atelierV2.board.refus.${plan.raison}`) });
+        return;
+      }
+      for (const a of plan.actions) {
+        if (a.type === "valider") {
+          const r = await valider(p.id);
+          if (r.statut === "manques") {
+            toast({ title: t("atelier.manquesTitre"), description: r.manques.map((m) => t(`atelier.manques.${m}`)).join(" "), variant: "destructive" });
+            return;
+          }
+        } else if (a.type === "devalider") await devalider(p.id);
+        else await apiRequest("POST", `/api/tasks/${a.tacheId}/toggle`);
+      }
+    } catch {
+      toast({ title: t("atelierV2.board.erreurDepot"), variant: "destructive" });
+    } finally {
+      await rafraichir();
+      setDeplaces((m) => { const n = new Map(m); n.delete(p.id); return n; });
       void qc.invalidateQueries({ queryKey: ["/api/tasks"] });
     }
   };
@@ -196,8 +235,9 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
                         </Button>
                       )}
                     </div>
+                    <p className="hidden text-[12px] text-muted-foreground sm:block">{t("atelierV2.board.glisser")}</p>
                     <Board key={`${semaine}-${filtre}`} board={board} avecProjet={filtre === "tout"} actif={actif} occupe={cocheEnCours} onOuvrir={setActif} onCocherVideo={cocherVideo}
-                      essaisParJour={data?.essaisParJour} choixEnCours={choixEnCours} onChoisirRemplacement={choisir} />
+                      essaisParJour={data?.essaisParJour} choixEnCours={choixEnCours} onChoisirRemplacement={choisir} onDeposer={deposer} />
                   </section>
                   <aside className="min-w-0 space-y-4">
                     <CeQuiMarche projet={filtre} />
