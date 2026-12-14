@@ -136,6 +136,7 @@ import {
   prospectionSalves,
   type ProspectionSalve,
   type LeadSequenceState,
+  type OutreachStepSend,
   type InsertLeadSequenceState,
   leadStepMessages,
   projectProofs,
@@ -569,6 +570,7 @@ export interface IStorage {
   replaceSequenceSteps(campaignId: number, userId: string, steps: Array<{ stepOrder: number; channel: string; delayDays: number; subjectTemplate?: string | null; bodyTemplate?: string | null; intention?: string | null; condition?: string; role?: string | null }>): Promise<CampaignSequenceStep[]>;
   saveSequencePlan(campaignId: number, userId: string, plan: { steps: { channel: string; delayDays: number; intention: string; condition: string; role?: string | null }[] }): Promise<void>;
   getLeadSequenceState(leadId: number): Promise<LeadSequenceState | undefined>;
+  getStepSendsForLead(leadId: number): Promise<OutreachStepSend[]>;
   getEnrollmentsByCampaign(campaignId: number): Promise<{ leadId: number; status: string }[]>;
   enrollLead(leadId: number, campaignId: number, userId: string, opts?: { salveId: number; nextRunAt: Date }): Promise<LeadSequenceState | null>;
   creerSalve(userId: string, campaignId: number, parJour: number): Promise<ProspectionSalve>;
@@ -2158,6 +2160,11 @@ export class DatabaseStorage implements IStorage {
   async getLeadSequenceState(leadId: number): Promise<LeadSequenceState | undefined> {
     const [s] = await db.select().from(leadSequenceState).where(eq(leadSequenceState.leadId, leadId));
     return s;
+  }
+
+  // Étapes réservées / envoyées / en brouillon de ce prospect (suivi du prospect).
+  async getStepSendsForLead(leadId: number): Promise<OutreachStepSend[]> {
+    return db.select().from(outreachStepSends).where(eq(outreachStepSends.leadId, leadId)).orderBy(outreachStepSends.stepOrder);
   }
 
   // État d'enrôlement groupé par campagne — sert la sélection manuelle (badge de statut par

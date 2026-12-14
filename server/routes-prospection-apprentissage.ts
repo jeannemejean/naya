@@ -21,7 +21,7 @@ function idPositif(v: unknown): number | null {
 }
 
 /** Prospect + campagne + étapes, tous à l'utilisatrice ; null sinon (→ 404). */
-async function contexteLead(userId: string, leadIdBrut: unknown) {
+export async function contexteLead(userId: string, leadIdBrut: unknown) {
   const leadId = idPositif(leadIdBrut);
   if (!leadId) return null;
   const lead: any = await storage.getLead(leadId, userId);
@@ -38,26 +38,34 @@ function etapeDe(steps: any[], stepIdBrut: unknown) {
   return index >= 0 ? { step: steps[index], index } : null;
 }
 
+/**
+ * Messages de séquence montrables pour ce prospect : un texte généré sur un brief absent ou
+ * périmé sera réécrit avant tout envoi (generateStepMessage → assurerBrief), il n'est donc pas
+ * montré. Partagé par GET step-messages et par le suivi du prospect.
+ */
+export async function messagesEtapesAffichables(c: NonNullable<Awaited<ReturnType<typeof contexteLead>>>) {
+  const brief = lireBrief(c.lead.prospectBrief);
+  const briefValable = !!brief && (brief.edite || (briefActionnable(brief) && !briefPerime(brief, new Date())));
+  const out = [];
+  for (const [i, s] of c.steps.entries()) {
+    const brut: any = await storage.getLeadStepMessage(c.lead.id, s.id);
+    const m: any = brut && (brut.edited || briefValable) ? brut : null;
+    out.push({
+      stepId: s.id, stepOrder: s.stepOrder, channel: s.channel, role: roleDeTouche(c.steps, i),
+      subject: m?.subject ?? null, body: m?.body ?? null, edited: !!m?.edited,
+      qualite: m?.qualite ?? null, defauts: m?.defauts ?? [],
+    });
+  }
+  return out;
+}
+
 export function registerApprentissageRoutes(app: Express) {
   // Messages de séquence en cache pour ce prospect (texte, qualité, défauts).
   app.get("/api/leads/:id/step-messages", isAuthenticated, async (req: any, res) => {
     try {
       const c = await contexteLead(req.userId, req.params.id);
       if (!c) return res.status(404).json({ message: "not_found" });
-      // Un texte généré sur un brief absent ou périmé sera réécrit avant tout envoi
-      // (generateStepMessage → assurerBrief) : il n'est pas montré à valider.
-      const brief = lireBrief(c.lead.prospectBrief);
-      const briefValable = !!brief && (brief.edite || (briefActionnable(brief) && !briefPerime(brief, new Date())));
-      const out = [];
-      for (const [i, s] of c.steps.entries()) {
-        const brut: any = await storage.getLeadStepMessage(c.lead.id, s.id);
-        const m: any = brut && (brut.edited || briefValable) ? brut : null;
-        out.push({
-          stepId: s.id, stepOrder: s.stepOrder, channel: s.channel, role: roleDeTouche(c.steps, i),
-          subject: m?.subject ?? null, body: m?.body ?? null, edited: !!m?.edited,
-          qualite: m?.qualite ?? null, defauts: m?.defauts ?? [],
-        });
-      }
+      const out = await messagesEtapesAffichables(c);
       res.json(out);
     } catch (e: any) {
       res.status(500).json({ message: e.message });

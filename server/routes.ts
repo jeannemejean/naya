@@ -32,6 +32,7 @@ import { journaliser, journaliserChangement } from "./services/gestion-posts/his
 import { champsRelanceValidation, journaliserRelanceSiEdite } from "./services/validation/relance";
 import { registerPreuvesRoutes } from "./routes-preuves";
 import { registerApprentissageRoutes } from "./routes-prospection-apprentissage";
+import { registerSuiviRoutes } from "./routes-prospection-suivi";
 import { registerModeTestRoutes } from "./routes-mode-test";
 import { registerSuppressionLeadsRoutes } from "./routes-suppression-leads";
 import { clesBlocage } from "./services/prospection-suppression";
@@ -11585,6 +11586,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
   registerGroupesMarquesRoutes(app);
   registerPreuvesRoutes(app);
   registerApprentissageRoutes(app);
+  registerSuiviRoutes(app);
   registerModeTestRoutes(app);
   registerSuppressionLeadsRoutes(app);
   registerRoutinesRoutes(app);
