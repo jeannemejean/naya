@@ -233,3 +233,164 @@ export async function messageSequence(
   if (!reussi(r.statut)) return ko(traduire(r.statut, r.corps));
   return ok(`Message de l'étape ${a.etapeId} écarté : Naya le réécrira au prochain passage (et retient la raison).`);
 }
+
+// ── Séquence d'un prospect ────────────────────────────────────────────────────────────────
+export async function sequenceProspect(
+  d: DepsGestion, userId: string,
+  a: { action: "valider" | "devalider" | "inscrire" | "retirer" | "invitation_acceptee"; prospectId?: number; prospectIds?: number[]; campagneId?: number; forcer?: boolean; confirmation?: string },
+): Promise<Resultat> {
+  const directs: Record<string, string> = { devalider: "unvalidate", retirer: "unenroll", invitation_acceptee: "invitation-acceptee" };
+  if (directs[a.action]) {
+    if (a.prospectId == null) return ko("prospectId requis.");
+    const r = await d.appeler(userId, "POST", `/api/leads/${a.prospectId}/${directs[a.action]}`);
+    if (!reussi(r.statut)) return ko(traduire(r.statut, r.corps));
+    const quoi = { devalider: "n'est plus validé : rien ne lui partira tant qu'il n'est pas revalidé",
+      retirer: "est retiré de la séquence (en pause) : plus rien ne lui part",
+      invitation_acceptee: "a accepté l'invitation LinkedIn : la séquence peut passer aux messages" }[a.action as "devalider"];
+    return ok(`Prospect #${a.prospectId} ${quoi}.`);
+  }
+
+  if (a.action === "valider") {
+    if (a.prospectId == null) return ko("prospectId requis.");
+    const args = { prospectId: a.prospectId, forcer: !!a.forcer };
+    let apercu = "";
+    if (!a.confirmation) {
+      const m = await d.appeler(userId, "GET", `/api/leads/${a.prospectId}/step-messages`);
+      if (!reussi(m.statut)) return ko(traduire(m.statut, m.corps));
+      apercu = [
+        `Valider le prospect #${a.prospectId} : ses messages pourront partir tels quels (s'il est déjà en séquence, elle reprend aussitôt).${a.forcer ? " Les messages « à revoir » seront acceptés tels quels." : ""}`,
+        ...(m.corps as any[]).map((x) => `- étape ${x.stepOrder} · ${x.channel} · ${x.role ?? "?"}\n${x.body == null ? "  (pas encore rédigé : Naya l'écrira)" : `${x.subject ? `  Objet : ${x.subject}\n` : ""}  ${x.body}`}`),
+      ].join("\n");
+    }
+    const refus = accord(d, userId, "valider", args, a.confirmation, apercu);
+    if (refus) return refus;
+    const r = await d.appeler(userId, "POST", `/api/leads/${a.prospectId}/validate`, { forcer: !!a.forcer });
+    if (r.statut === 409 && r.corps?.message === "messages_a_revoir") {
+      const liste = (r.corps.aRevoir ?? []).map((x: any) => `- ${x.stepOrder != null ? `étape ${x.stepOrder}` : `étape ${x.stepId ?? "?"}`} : ${(x.defauts ?? []).map((y: any) => y?.message ?? y?.code ?? y).join(" ; ")}`).join("\n");
+      return ko(`Pas validé : des messages sont encore « à revoir ».\n${liste}\nCorrige-les avec naya_message_sequence, ou, si elle accepte ces textes tels quels, refais la demande avec forcer: true (nouvel aperçu, nouvel accord).`);
+    }
+    if (!reussi(r.statut)) return ko(traduire(r.statut, r.corps));
+    return ok(`Prospect #${a.prospectId} validé.`);
+  }
+
+  // inscrire
+  const plusieurs = a.prospectIds && a.prospectIds.length > 0;
+  if (!plusieurs && a.prospectId == null) return ko("prospectId (ou prospectIds avec campagneId) requis.");
+  if (plusieurs && a.campagneId == null) return ko("campagneId requis pour inscrire plusieurs prospects.");
+  const ids = plusieurs ? Array.from(new Set(a.prospectIds!)) : [a.prospectId!];
+  const args = plusieurs ? { campagneId: a.campagneId, prospectIds: [...ids].sort((x, y) => x - y) } : { prospectId: a.prospectId };
+  const apercu = a.confirmation ? "" : `Mettre en séquence ${ids.length} prospect(s) (${ids.map((i) => `#${i}`).join(", ")}) : le premier message part au prochain créneau d'envoi, puis la séquence suit son cours. Seuls les prospects validés entrent.`;
+  const refus = accord(d, userId, plusieurs ? "inscrire_plusieurs" : "inscrire", args, a.confirmation, apercu);
+  if (refus) return refus;
+  const r = plusieurs
+    ? await d.appeler(userId, "POST", `/api/prospection/campaigns/${a.campagneId}/enroll`, { leadIds: ids })
+    : await d.appeler(userId, "POST", `/api/leads/${a.prospectId}/enroll`, {});
+  if (r.statut === 409 && r.corps?.message === "lancement_par_salve") {
+    return ko(`Au-delà de ${r.corps.max ?? 5} prospects, l'inscription passe par une salve étalée : utilise naya_campagne_action avec action « salve » (nombre, parJour, prospectIds).`);
+  }
+  if (r.statut === 409 && r.corps?.message === "not_validated") return ko("Refusé : ce prospect n'est pas validé (ou ses messages ne sont pas prêts). Valide-le d'abord.");
+  if (!reussi(r.statut)) return ko(traduire(r.statut, r.corps));
+  if (plusieurs) return ok(`${r.corps?.enrolled ?? 0} prospect(s) mis en séquence ; ${r.corps?.skipped ?? 0} ignoré(s)${r.corps?.skippedNotValidated ? ` dont ${r.corps.skippedNotValidated} non validé(s)` : ""}.`);
+  return ok(`Prospect #${a.prospectId} mis en séquence.`);
+}
+
+// ── Discussions (boîte Réponses) ──────────────────────────────────────────────────────────
+export async function discussion(
+  d: DepsGestion, userId: string,
+  a: { conversationId: number; action: "proposer" | "traitee" | "pas_une_reponse" | "relance_valider" | "relance_refuser" | "relance_texte" | "relance_date" | "relance_proposer"; messageId?: number; texte?: string; date?: string },
+): Promise<Resultat> {
+  const base = `/api/reponses/${a.conversationId}`;
+  if (a.action.startsWith("relance_") && a.messageId == null) return ko("messageId requis (le « message N » du prospect dans naya_prospects).");
+  const rel = `${base}/relances/${a.messageId}`;
+  const plan: Record<typeof a.action, [string, unknown, string]> = {
+    proposer: [`${base}/proposition`, undefined, ""],
+    traitee: [`${base}/traitee`, undefined, "Discussion marquée traitée."],
+    pas_une_reponse: [`${base}/pas-une-reponse`, undefined, "Marquée « pas une vraie réponse »."],
+    relance_valider: [`${rel}/valider`, a.date ? { date: a.date } : {}, "Relance validée : une tâche datée est créée ; elle partira quand tu l'enverras (naya_envoyer_reponse) le jour venu."],
+    relance_refuser: [`${rel}/refuser`, undefined, "Relance refusée."],
+    relance_texte: [`${rel}/texte`, { texte: a.texte ?? "" }, "Texte de la relance mis à jour (brouillon, rien n'est parti)."],
+    relance_date: [`${rel}/date`, { date: a.date ?? "" }, "Date de la relance déplacée (tâche comprise)."],
+    relance_proposer: [`${rel}/proposition`, undefined, ""],
+  };
+  const [chemin, corps, phrase] = plan[a.action];
+  const r = await d.appeler(userId, "POST", chemin, corps);
+  if (!reussi(r.statut)) return ko(traduire(r.statut, r.corps));
+  if (a.action === "proposer" || a.action === "relance_proposer") {
+    return ok(`Proposition de Naya (rien n'est parti) :\n${r.corps?.texte ?? ""}`);
+  }
+  if (a.action === "pas_une_reponse") {
+    const s = r.corps?.restaure ? " La séquence reprend là où elle était." : r.corps?.raison === "relance_prevue" ? " La séquence reste arrêtée : une relance est prévue." : r.corps?.raison ? " La séquence reste arrêtée : une autre réponse attend." : "";
+    return ok(phrase + s);
+  }
+  return ok(phrase);
+}
+
+export async function envoyerReponse(d: DepsGestion, userId: string, a: { conversationId: number; texte: string; confirmation?: string }): Promise<Resultat> {
+  const texte = (a.texte ?? "").trim();
+  if (!texte) return ko("Le texte est vide. Rien n'est parti.");
+  const args = { conversationId: a.conversationId, texte };
+  let apercu = "";
+  if (!a.confirmation) {
+    const c = await d.appeler(userId, "GET", `/api/reponses/${a.conversationId}`);
+    if (!reussi(c.statut)) return ko(traduire(c.statut, c.corps));
+    const lead = c.corps?.lead ?? {};
+    const canal = c.corps?.conversation?.channel ?? "?";
+    apercu = `ENVOI à ${lead.name ?? "?"}${lead.company ? ` (${lead.company})` : ""} par ${canal}${canal === "email" && lead.email ? ` <${lead.email}>` : ""} :\n---\n${texte}\n---`;
+  }
+  const refus = accord(d, userId, "envoyer_reponse", args, a.confirmation, apercu);
+  if (refus) return refus;
+  const r = await d.appeler(userId, "POST", `/api/reponses/${a.conversationId}/envoyer`, { texte });
+  if (!reussi(r.statut) || r.corps?.ok === false) return ko(`Pas envoyé. ${traduire(r.statut, r.corps)}`);
+  return ok("Message envoyé.");
+}
+
+// ── Campagne ──────────────────────────────────────────────────────────────────────────────
+export async function campagneAction(
+  d: DepsGestion, userId: string,
+  a: { campagneId: number; action: "supprimer" | "salve" | "salves" | "arreter_salve" | "routine" | "routine_maintenant"; nombre?: number; parJour?: number; prospectIds?: number[]; salveId?: number; actif?: boolean; confirmation?: string },
+): Promise<Resultat> {
+  const base = `/api/prospection/campaigns/${a.campagneId}`;
+  if (a.action === "supprimer") {
+    let apercu = "";
+    if (!a.confirmation) {
+      const [cs, tous] = await Promise.all([d.appeler(userId, "GET", "/api/prospection/campaigns"), tousLesProspects(d, userId)]);
+      const c = Array.isArray(cs.corps) ? cs.corps.find((x: any) => x.id === a.campagneId) : null;
+      if (!c) return ko(`Campagne #${a.campagneId} introuvable.`);
+      const n = Array.isArray(tous) ? tous.filter((l) => l.prospectionCampaignId === a.campagneId).length : 0;
+      apercu = `Suppression DÉFINITIVE de la campagne #${c.id} « ${c.name} » : sa séquence, ses messages rédigés et ses envois prévus sont effacés ; ses ${n} prospect(s) sont archivés (récupérables).`;
+    }
+    const refus = accord(d, userId, "supprimer_campagne", { campagneId: a.campagneId }, a.confirmation, apercu);
+    if (refus) return refus;
+    const r = await d.appeler(userId, "DELETE", base);
+    return reussi(r.statut) ? ok(`Campagne #${a.campagneId} supprimée.`) : ko(traduire(r.statut, r.corps));
+  }
+  if (a.action === "salve") {
+    if (!a.nombre || !a.parJour) return ko("nombre et parJour requis.");
+    const ids = a.prospectIds?.length ? Array.from(new Set(a.prospectIds)) : undefined;
+    const args = { campagneId: a.campagneId, nombre: a.nombre, parJour: a.parJour, ...(ids ? { prospectIds: [...ids].sort((x, y) => x - y) } : {}) };
+    const apercu = a.confirmation ? "" : `Ouvrir une salve sur la campagne #${a.campagneId} : ${a.nombre} prospect(s) validé(s)${ids ? ` (${ids.map((i) => `#${i}`).join(", ")})` : " (les prochains prêts)"}, ${a.parJour} par jour ouvré, aux heures de travail. Les premiers messages partent dès le prochain créneau.`;
+    const refus = accord(d, userId, "salve", args, a.confirmation, apercu);
+    if (refus) return refus;
+    const r = await d.appeler(userId, "POST", `${base}/salves`, { nombre: a.nombre, parJour: a.parJour, ...(ids ? { leadIds: ids } : {}) });
+    if (!reussi(r.statut)) return ko(traduire(r.statut, r.corps));
+    return ok(`Salve ouverte : ${r.corps?.programmes ?? 0} prospect(s) programmé(s)${r.corps?.ecartes ? `, ${r.corps.ecartes} écarté(s) (collègue d'un prospect qui a répondu, ou plus prêt)` : ""}.`);
+  }
+  if (a.action === "salves") {
+    const r = await d.appeler(userId, "GET", `${base}/salves`);
+    if (!reussi(r.statut)) return ko(traduire(r.statut, r.corps));
+    const l = r.corps as any[];
+    return ok(l.length ? l.map((s) => `- salve #${s.id} · ${JSON.stringify(Object.fromEntries(Object.entries(s).filter(([k]) => k !== "id" && k !== "userId")))}`).join("\n") : "Aucune salve.");
+  }
+  if (a.action === "arreter_salve") {
+    if (a.salveId == null) return ko("salveId requis (voir action « salves »).");
+    const r = await d.appeler(userId, "POST", `/api/prospection/salves/${a.salveId}/arreter`);
+    return reussi(r.statut) ? ok(`Salve arrêtée : ${r.corps?.arretes ?? 0} séquence(s) mises en pause ; ce qui est parti reste parti.`) : ko(traduire(r.statut, r.corps));
+  }
+  if (a.action === "routine") {
+    if (typeof a.actif !== "boolean") return ko("actif (true/false) requis.");
+    const r = await d.appeler(userId, "PATCH", `${base}/routine`, { actif: a.actif });
+    return reussi(r.statut) ? ok(`Recherche automatique de prospects ${a.actif ? "allumée" : "éteinte"} pour cette campagne.`) : ko(traduire(r.statut, r.corps));
+  }
+  const r = await d.appeler(userId, "POST", `${base}/routine/run`);
+  return reussi(r.statut) ? ok("Recherche de prospects lancée maintenant.") : ko(traduire(r.statut, r.corps));
+}

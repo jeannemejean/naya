@@ -34,3 +34,13 @@ describe("accord en deux temps", () => {
     expect(verifierAccord("s", "u1", "salve", { parJour: 5, nombre: 10, campagneId: 2 }, c, plus(1))).toBe("ok");
   });
 });
+
+describe("deux aperçus identiques", () => {
+  it("donnent deux codes distincts, chacun utilisable une fois", () => {
+    const a = codeAccord("s", "u1", "valider", { prospectId: 1 }, T0);
+    const b = codeAccord("s", "u1", "valider", { prospectId: 1 }, T0);
+    expect(a).not.toBe(b);
+    expect(verifierAccord("s", "u1", "valider", { prospectId: 1 }, a, plus(1))).toBe("ok");
+    expect(verifierAccord("s", "u1", "valider", { prospectId: 1 }, b, plus(1))).toBe("ok");
+  });
+});

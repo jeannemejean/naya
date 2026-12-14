@@ -1,14 +1,13 @@
 import { describe, it, expect } from "vitest";
 import type { Appeler, Methode } from "./pont";
-import { codeAccord } from "./confirmation";
 import {
-  lireProspects, modifierProspect, supprimerProspects, messageSequence, type DepsGestion,
+  lireProspects, modifierProspect, supprimerProspects, messageSequence, sequenceProspect, discussion, envoyerReponse, campagneAction, type DepsGestion,
 } from "./prospection-gestion";
 
 type Appel = { methode: Methode; chemin: string; corps?: unknown };
 const T0 = new Date("2026-12-14T10:00:00Z");
 /** Le code d'accord cité dans un aperçu. */
-const codeDe = (message: string) => /« (\d+\.[0-9a-f]{32}) »/.exec(message)![1];
+const codeDe = (message: string) => /« (\d+\.[0-9a-f]{8}\.[0-9a-f]{32}) »/.exec(message)![1];
 
 const LEADS = [
   { id: 1, name: "Lucy Macnamara", company: "Aspiga", role: "Founder", email: null, linkedinUrl: "https://linkedin.com/in/lucy", stage: "messages_ready", validatedAt: null, prospectionCampaignId: 9, notes: "Vu leur collection" },
@@ -118,7 +117,7 @@ describe("supprimerProspects", () => {
     expect(r.ok).toBe(true);
     expect(r.message).toContain("Lucy Macnamara");
     expect(r.message).toContain("Ben Horvath");
-    expect(r.message).toContain(codeAccord("s", "u1", "supprimer_prospects", { prospectIds: [1, 2] }, T0));
+    expect(r.message).toMatch(/« \d+\.[0-9a-f]{8}\.[0-9a-f]{32} »/);
     expect(ecritures()).toEqual([]);
   });
 
@@ -165,5 +164,163 @@ describe("messageSequence", () => {
     const r = await messageSequence(d, "u1", { prospectId: 1, etapeId: 11, action: "ecarter", raison: "bof" });
     expect(r.ok).toBe(false);
     expect(ecritures()).toEqual([]);
+  });
+});
+
+describe("sequenceProspect", () => {
+  const MSGS = { "GET /api/leads/1/step-messages": { statut: 200, corps: [{ stepId: 11, stepOrder: 1, channel: "linkedin", role: "invitation", body: "Hello Lucy", subject: null, defauts: [] }] } };
+
+  it("valider sans code : aperçu des messages, rien d'écrit", async () => {
+    const { d, ecritures } = faux(MSGS);
+    const r = await sequenceProspect(d, "u1", { action: "valider", prospectId: 1 });
+    expect(r.ok).toBe(true);
+    expect(r.message).toContain("Hello Lucy");
+    expect(r.message).toMatch(/« \d+\.[0-9a-f]{8}\.[0-9a-f]{32} »/);
+    expect(ecritures()).toEqual([]);
+  });
+
+  it("valider avec le code", async () => {
+    const { d, ecritures } = faux(MSGS);
+    const c = codeDe((await sequenceProspect(d, "u1", { action: "valider", prospectId: 1 })).message);
+    const r = await sequenceProspect(d, "u1", { action: "valider", prospectId: 1, confirmation: c });
+    expect(r.ok).toBe(true);
+    expect(ecritures()).toEqual([{ methode: "POST", chemin: "/api/leads/1/validate", corps: { forcer: false } }]);
+  });
+
+  it("messages à revoir : étapes listées et option forcer", async () => {
+    const { d } = faux({ ...MSGS, "POST /api/leads/1/validate": { statut: 409, corps: { message: "messages_a_revoir", aRevoir: [{ stepOrder: 2, defauts: ["trop long"] }] } } });
+    const c = codeDe((await sequenceProspect(d, "u1", { action: "valider", prospectId: 1 })).message);
+    const r = await sequenceProspect(d, "u1", { action: "valider", prospectId: 1, confirmation: c });
+    expect(r.ok).toBe(false);
+    expect(r.message).toMatch(/forcer/);
+    expect(r.message).toContain("trop long");
+  });
+
+  it("forcer change le code", async () => {
+    const { d, ecritures } = faux(MSGS);
+    const c = codeDe((await sequenceProspect(d, "u1", { action: "valider", prospectId: 1 })).message);
+    const r = await sequenceProspect(d, "u1", { action: "valider", prospectId: 1, forcer: true, confirmation: c });
+    expect(r.ok).toBe(false);
+    expect(ecritures()).toEqual([]);
+  });
+
+  it("dévalider, retirer, invitation acceptée : directs", async () => {
+    const { d, ecritures } = faux();
+    await sequenceProspect(d, "u1", { action: "devalider", prospectId: 1 });
+    await sequenceProspect(d, "u1", { action: "retirer", prospectId: 1 });
+    await sequenceProspect(d, "u1", { action: "invitation_acceptee", prospectId: 1 });
+    expect(ecritures().map((a) => a.chemin)).toEqual(["/api/leads/1/unvalidate", "/api/leads/1/unenroll", "/api/leads/1/invitation-acceptee"]);
+  });
+
+  it("inscrire un prospect avec accord", async () => {
+    const { d, ecritures } = faux();
+    const c = codeDe((await sequenceProspect(d, "u1", { action: "inscrire", prospectId: 1 })).message);
+    await sequenceProspect(d, "u1", { action: "inscrire", prospectId: 1, confirmation: c });
+    expect(ecritures()).toEqual([{ methode: "POST", chemin: "/api/leads/1/enroll", corps: {} }]);
+  });
+
+  it("inscrire plusieurs : route de campagne ; au-delà de 5, orienter vers une salve", async () => {
+    const { d, ecritures } = faux({ "POST /api/prospection/campaigns/9/enroll": { statut: 409, corps: { message: "lancement_par_salve", max: 5 } } });
+    const args = { action: "inscrire" as const, prospectIds: [1, 2, 3, 4, 5, 6], campagneId: 9 };
+    const c = codeDe((await sequenceProspect(d, "u1", args)).message);
+    const r = await sequenceProspect(d, "u1", { ...args, confirmation: c });
+    expect(ecritures()).toEqual([{ methode: "POST", chemin: "/api/prospection/campaigns/9/enroll", corps: { leadIds: [1, 2, 3, 4, 5, 6] } }]);
+    expect(r.ok).toBe(false);
+    expect(r.message).toMatch(/salve/);
+  });
+});
+
+describe("discussion", () => {
+  it("chaque action vers sa route", async () => {
+    const { d, ecritures } = faux({ "POST /api/reponses/7/proposition": { statut: 200, corps: { texte: "Merci Lucy" } } });
+    const p = await discussion(d, "u1", { conversationId: 7, action: "proposer" });
+    expect(p.message).toContain("Merci Lucy");
+    await discussion(d, "u1", { conversationId: 7, action: "traitee" });
+    await discussion(d, "u1", { conversationId: 7, action: "pas_une_reponse" });
+    await discussion(d, "u1", { conversationId: 7, action: "relance_valider", messageId: 88, date: "2027-01-05" });
+    await discussion(d, "u1", { conversationId: 7, action: "relance_refuser", messageId: 88 });
+    await discussion(d, "u1", { conversationId: 7, action: "relance_texte", messageId: 88, texte: "Bonjour" });
+    await discussion(d, "u1", { conversationId: 7, action: "relance_date", messageId: 88, date: "2027-01-06" });
+    await discussion(d, "u1", { conversationId: 7, action: "relance_proposer", messageId: 88 });
+    expect(ecritures()).toEqual([
+      { methode: "POST", chemin: "/api/reponses/7/proposition" },
+      { methode: "POST", chemin: "/api/reponses/7/traitee" },
+      { methode: "POST", chemin: "/api/reponses/7/pas-une-reponse" },
+      { methode: "POST", chemin: "/api/reponses/7/relances/88/valider", corps: { date: "2027-01-05" } },
+      { methode: "POST", chemin: "/api/reponses/7/relances/88/refuser" },
+      { methode: "POST", chemin: "/api/reponses/7/relances/88/texte", corps: { texte: "Bonjour" } },
+      { methode: "POST", chemin: "/api/reponses/7/relances/88/date", corps: { date: "2027-01-06" } },
+      { methode: "POST", chemin: "/api/reponses/7/relances/88/proposition" },
+    ]);
+  });
+
+  it("relance sans messageId refusée", async () => {
+    const { d, ecritures } = faux();
+    const r = await discussion(d, "u1", { conversationId: 7, action: "relance_refuser" });
+    expect(r.ok).toBe(false);
+    expect(ecritures()).toEqual([]);
+  });
+});
+
+describe("envoyerReponse", () => {
+  const CONV = { "GET /api/reponses/7": { statut: 200, corps: { conversation: { id: 7, channel: "email" }, lead: { id: 1, name: "Lucy Macnamara", email: "lucy@aspiga.com" }, messages: [] } } };
+
+  it("sans code : aperçu destinataire, canal, texte ; rien ne part", async () => {
+    const { d, ecritures } = faux(CONV);
+    const r = await envoyerReponse(d, "u1", { conversationId: 7, texte: "Merci Lucy" });
+    expect(r.message).toContain("Lucy Macnamara");
+    expect(r.message).toContain("email");
+    expect(r.message).toContain("Merci Lucy");
+    expect(ecritures()).toEqual([]);
+  });
+
+  it("avec le code et le même texte : envoi", async () => {
+    const { d, ecritures } = faux(CONV);
+    const c = codeDe((await envoyerReponse(d, "u1", { conversationId: 7, texte: "Merci Lucy" })).message);
+    const r = await envoyerReponse(d, "u1", { conversationId: 7, texte: "Merci Lucy", confirmation: c });
+    expect(r.ok).toBe(true);
+    expect(ecritures()).toEqual([{ methode: "POST", chemin: "/api/reponses/7/envoyer", corps: { texte: "Merci Lucy" } }]);
+  });
+
+  it("texte changé après l'aperçu : refus, rien ne part", async () => {
+    const { d, ecritures } = faux(CONV);
+    const c = codeDe((await envoyerReponse(d, "u1", { conversationId: 7, texte: "Merci Lucy" })).message);
+    const r = await envoyerReponse(d, "u1", { conversationId: 7, texte: "Merci Lucy !", confirmation: c });
+    expect(r.ok).toBe(false);
+    expect(ecritures()).toEqual([]);
+  });
+});
+
+describe("campagneAction", () => {
+  it("supprimer avec accord", async () => {
+    const { d, ecritures } = faux({ "GET /api/prospection/campaigns": { statut: 200, corps: [{ id: 9, name: "Offre JMD" }] } });
+    const ap = await campagneAction(d, "u1", { campagneId: 9, action: "supprimer" });
+    expect(ap.message).toContain("Offre JMD");
+    expect(ap.message).toContain("2 prospect");
+    expect(ecritures()).toEqual([]);
+    await campagneAction(d, "u1", { campagneId: 9, action: "supprimer", confirmation: codeDe(ap.message) });
+    expect(ecritures()).toEqual([{ methode: "DELETE", chemin: "/api/prospection/campaigns/9" }]);
+  });
+
+  it("salve avec accord", async () => {
+    const { d, ecritures } = faux({ "POST /api/prospection/campaigns/9/salves": { statut: 200, corps: { programmes: 10, demandes: 10, ecartes: 0 } } });
+    const args = { campagneId: 9, action: "salve" as const, nombre: 10, parJour: 5 };
+    const c = codeDe((await campagneAction(d, "u1", args)).message);
+    const r = await campagneAction(d, "u1", { ...args, confirmation: c });
+    expect(r.ok).toBe(true);
+    expect(ecritures()).toEqual([{ methode: "POST", chemin: "/api/prospection/campaigns/9/salves", corps: { nombre: 10, parJour: 5 } }]);
+  });
+
+  it("salves, arrêter, routine : directs", async () => {
+    const { d, appels } = faux({ "GET /api/prospection/campaigns/9/salves": { statut: 200, corps: [{ id: 3, parJour: 5, total: 10 }] } });
+    await campagneAction(d, "u1", { campagneId: 9, action: "salves" });
+    await campagneAction(d, "u1", { campagneId: 9, action: "arreter_salve", salveId: 3 });
+    await campagneAction(d, "u1", { campagneId: 9, action: "routine", actif: false });
+    await campagneAction(d, "u1", { campagneId: 9, action: "routine_maintenant" });
+    expect(appels.map((a) => `${a.methode} ${a.chemin}`)).toEqual([
+      "GET /api/prospection/campaigns/9/salves", "POST /api/prospection/salves/3/arreter",
+      "PATCH /api/prospection/campaigns/9/routine", "POST /api/prospection/campaigns/9/routine/run",
+    ]);
+    expect(appels[2].corps).toEqual({ actif: false });
   });
 });

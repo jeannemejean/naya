@@ -21,6 +21,7 @@ const AUTORISES: Array<[Methode, RegExp]> = [
   ["GET", new RegExp(`^/api/reponses(/${N})?$`)],
   ["POST", new RegExp(`^/api/reponses/${N}/(proposition|envoyer|traitee|pas-une-reponse)$`)],
   ["POST", new RegExp(`^/api/reponses/${N}/relances/${N}/(valider|refuser|texte|date|proposition)$`)],
+  ["GET", new RegExp(`^/api/prospection/campaigns$`)],
   ["DELETE", new RegExp(`^/api/prospection/campaigns/${N}$`)],
   ["POST", new RegExp(`^/api/prospection/campaigns/${N}/(enroll|salves|routine/run)$`)],
   ["GET", new RegExp(`^/api/prospection/campaigns/${N}/salves$`)],

@@ -24,6 +24,7 @@ describe("cheminAutorise", () => {
     expect(cheminAutorise("POST", "/api/reponses/3/envoyer")).toBe(true);
     expect(cheminAutorise("POST", "/api/prospection/campaigns/9/salves")).toBe(true);
     expect(cheminAutorise("DELETE", "/api/prospection/campaigns/9")).toBe(true);
+    expect(cheminAutorise("GET", "/api/prospection/campaigns")).toBe(true);
     expect(cheminAutorise("POST", "/api/prospection/salves/2/arreter")).toBe(true);
     expect(cheminAutorise("GET", "/api/reponses?statut=a_traiter")).toBe(true);
   });
