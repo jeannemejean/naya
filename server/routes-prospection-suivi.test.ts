@@ -22,6 +22,20 @@ const storageMock = {
   getOutreachMessages: vi.fn(async () => [] as any[]),
   getInboxConversation: vi.fn(async () => undefined as any),
   getInboxMessages: vi.fn(async () => [] as any[]),
+  getProspectionCampaigns: vi.fn(async () => [
+    { id: 5, userId: "user-1", name: "Angleterre", status: "active" },
+    { id: 6, userId: "user-1", name: "Lyon", status: "paused" },
+  ]),
+  getLeads: vi.fn(async () => [
+    { id: 1, prospectionCampaignId: 5, stage: "messages_ready", validatedAt: null, archivedAt: null },
+    { id: 2, prospectionCampaignId: 6, stage: "messages_ready", validatedAt: null, archivedAt: null },
+    { id: 3, prospectionCampaignId: 5, stage: "messages_ready", validatedAt: new Date("2026-12-09T09:00:00Z"), archivedAt: null },
+    { id: 4, prospectionCampaignId: null, stage: "identified", validatedAt: null, archivedAt: null },
+  ]),
+  getEnrollmentsByCampaign: vi.fn(async () => [] as any[]),
+  getLinkedInDraftsForCampaign: vi.fn(async () => [] as any[]),
+  listerConversationsInbox: vi.fn(async () => [] as any[]),
+  salvesDeCampagne: vi.fn(async () => [] as any[]),
 };
 vi.mock("./storage", () => ({ storage: storageMock }));
 
@@ -80,5 +94,35 @@ describe("GET /api/leads/:id/suivi", () => {
     storageMock.getInboxMessages.mockResolvedValueOnce([{ sens: "entrant", nature: "reponse", subject: null, body: "Oui", sentAt: new Date("2026-12-13T09:00:00Z") }]);
     const s = await (await lire("/api/leads/1/suivi")).json();
     expect(s.action).toEqual({ type: "repondre", conversationId: 40 });
+  });
+});
+
+describe("GET /api/prospection/a-faire", () => {
+  it("toutes les campagnes : une ligne par campagne qui attend", async () => {
+    const a = await (await lire("/api/prospection/a-faire")).json();
+    expect(a.lignes.filter((l: any) => l.type === "a_valider").map((l: any) => l.campagneId)).toEqual([5, 6]);
+    expect(a.lignes.find((l: any) => l.type === "prets_pour_salve")).toMatchObject({ campagneId: 5, prospectIds: [3] });
+    expect(a.sansCampagne).toBe(1);
+    expect(a.etats["1"]).toBe("a_valider");
+  });
+  it("une campagne : seulement elle", async () => {
+    const a = await (await lire("/api/prospection/a-faire?campagneId=6")).json();
+    expect(a.lignes.map((l: any) => l.campagneId)).toEqual([6]);
+    expect(Object.keys(a.etats)).toEqual(["2"]);
+  });
+  it("campagne d'une autre utilisatrice ou inconnue : 404", async () => {
+    expect((await lire("/api/prospection/a-faire?campagneId=99")).status).toBe(404);
+    expect((await lire("/api/prospection/a-faire?campagneId=abc")).status).toBe(404);
+  });
+  it("réponse à traiter, LinkedIn bloquant, séquences", async () => {
+    storageMock.listerConversationsInbox.mockResolvedValueOnce([{ id: 40, leadId: 3 }]);
+    storageMock.getEnrollmentsByCampaign.mockImplementation(async (c: number) => (c === 5 ? [{ leadId: 3, status: "active" }] : []));
+    storageMock.getLinkedInDraftsForCampaign.mockImplementation(async (c: number) => (c === 5
+      ? [{ message: { id: 9, messageType: "step_2" }, lead: { id: 3 }, sequenceStatus: "awaiting_linkedin", currentStep: 1 }] : []));
+    const a = await (await lire("/api/prospection/a-faire")).json();
+    expect(a.lignes.find((l: any) => l.type === "reponses_a_traiter")?.prospectIds).toEqual([3]);
+    expect(a.lignes.find((l: any) => l.type === "linkedin_a_envoyer")?.prospectIds).toEqual([3]);
+    expect(a.etats["3"]).toBe("ont_repondu");
+    expect(storageMock.listerConversationsInbox).toHaveBeenCalledWith("user-1", { statut: "a_traiter" });
   });
 });
