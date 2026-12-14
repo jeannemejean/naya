@@ -1,0 +1,221 @@
+import { describe, it, expect } from "vitest";
+import { construireSuivi, type EntreeSuivi } from "./suivi";
+
+const J = (j: number, h = 9) => new Date(Date.UTC(2026, 11, j, h, 0, 0));
+
+const STEPS: EntreeSuivi["steps"] = [
+  { id: 11, stepOrder: 1, channel: "linkedin", delayDays: 0, condition: "always", role: "invitation" },
+  { id: 12, stepOrder: 2, channel: "linkedin", delayDays: 1, condition: "if_invite_accepted", role: "premier_message" },
+  { id: 13, stepOrder: 3, channel: "linkedin", delayDays: 5, condition: "if_invite_accepted", role: "relance" },
+  { id: 14, stepOrder: 4, channel: "email", delayDays: 7, condition: "if_invite_not_accepted", role: "email_ouverture" },
+];
+
+function entree(p: Partial<EntreeSuivi> & { lead?: Partial<EntreeSuivi["lead"]> } = {}): EntreeSuivi {
+  return {
+    steps: STEPS,
+    etat: null,
+    envois: [],
+    messages: [],
+    aVenir: [
+      { stepId: 11, subject: null, body: "Hello Sam, note", edited: false, qualite: "ok" },
+      { stepId: 12, subject: null, body: "Merci d'avoir accepté", edited: false, qualite: "ok" },
+    ],
+    conversations: [],
+    maintenant: J(14),
+    ...p,
+    lead: { id: 1, stage: "messages_ready", validatedAt: null, linkedinConnectedAt: null, archivedAt: null, ...(p.lead ?? {}) },
+  };
+}
+
+const enSequence = (currentStep: number, nextRunAt: Date | null, status = "active") =>
+  ({ status, currentStep, nextRunAt, lastStepSentAt: J(10), repliedAt: null });
+
+describe("à valider", () => {
+  it("pas encore contacté : action valider, messages à venir", () => {
+    const s = construireSuivi(entree());
+    expect(s.etat).toEqual({ code: "a_valider", phrase: "Pas encore contacté · messages à valider" });
+    expect(s.action).toEqual({ type: "valider" });
+    expect(s.fil.filter((e) => e.type === "a_venir").map((e) => e.stepId)).toContain(11);
+    expect(s.fil.find((e) => e.stepId === 12)?.texte).toBe("Merci d'avoir accepté");
+  });
+});
+
+describe("invitation sans note", () => {
+  it("un corps vide est une invitation sans note, pas un message manquant", () => {
+    const s = construireSuivi(entree({ aVenir: [{ stepId: 11, subject: null, body: "", edited: true, qualite: "ok" }] }));
+    expect(s.fil.find((e) => e.stepId === 11)).toMatchObject({ type: "a_venir", sansNote: true, texte: "" });
+  });
+  it("un corps pas encore rédigé n'est pas « sans note »", () => {
+    const s = construireSuivi(entree({ aVenir: [] }));
+    expect(s.fil.find((e) => e.stepId === 11)).toMatchObject({ sansNote: false, texte: "" });
+  });
+});
+
+describe("envoyé, texte parti", () => {
+  it("montre le texte réellement envoyé, jamais le brouillon", () => {
+    const s = construireSuivi(entree({
+      lead: { validatedAt: J(9), stage: "connection_sent" },
+      etat: enSequence(1, J(15)),
+      envois: [{ stepOrder: 1, channel: "linkedin", status: "sent", sentAt: J(10) }],
+      messages: [{ id: 50, messageType: "step_1_invite", subject: null, body: "Hello", sentAt: J(10) }],
+      aVenir: [{ stepId: 11, subject: null, body: "Brouillon", edited: false, qualite: "ok" }],
+    }));
+    const inv = s.fil.find((e) => e.stepId === 11)!;
+    expect(inv).toMatchObject({ type: "envoye", texte: "Hello", date: J(10).toISOString(), dateEstimee: false });
+  });
+});
+
+describe("claimed", () => {
+  it("une étape réservée sans date d'envoi est « envoi en cours »", () => {
+    const s = construireSuivi(entree({
+      lead: { validatedAt: J(9), stage: "connected", linkedinConnectedAt: J(11) },
+      etat: enSequence(1, J(12)),
+      envois: [
+        { stepOrder: 1, channel: "linkedin", status: "sent", sentAt: J(10) },
+        { stepOrder: 2, channel: "linkedin", status: "claimed", sentAt: null },
+      ],
+    }));
+    expect(s.fil.find((e) => e.stepId === 12)?.type).toBe("envoi_en_cours");
+  });
+});
+
+describe("acceptée", () => {
+  it("date d'acceptation sur l'invitation, branche « non acceptée » retirée", () => {
+    const s = construireSuivi(entree({
+      lead: { validatedAt: J(9), stage: "connected", linkedinConnectedAt: J(11) },
+      etat: enSequence(1, J(12)),
+      envois: [{ stepOrder: 1, channel: "linkedin", status: "sent", sentAt: J(10) }],
+    }));
+    expect(s.fil.find((e) => e.stepId === 11)?.accepteeLe).toBe(J(11).toISOString());
+    expect(s.fil.some((e) => e.stepId === 14)).toBe(false);
+    expect(s.fil.find((e) => e.stepId === 12)?.conditionAVenir).toBeNull();
+  });
+});
+
+describe("branches", () => {
+  it("rien de tranché : les deux branches à venir, marquées", () => {
+    const s = construireSuivi(entree({
+      lead: { validatedAt: J(9), stage: "connection_sent" },
+      etat: enSequence(1, J(15)),
+      envois: [{ stepOrder: 1, channel: "linkedin", status: "sent", sentAt: J(10) }],
+    }));
+    expect(s.fil.find((e) => e.stepId === 12)?.conditionAVenir).toBe("si_acceptee");
+    expect(s.fil.find((e) => e.stepId === 14)?.conditionAVenir).toBe("si_non_acceptee");
+    expect(s.etat).toEqual({ code: "invitation_envoyee", phrase: "Invitation envoyée le 10 déc., en attente d'acceptation" });
+  });
+});
+
+describe("dates à venir", () => {
+  it("la prochaine prend nextRunAt, la suivante s'ajoute son délai ; toutes estimées", () => {
+    const s = construireSuivi(entree({
+      lead: { validatedAt: J(9), stage: "connected", linkedinConnectedAt: J(11) },
+      etat: enSequence(2, J(17)),
+      envois: [
+        { stepOrder: 1, channel: "linkedin", status: "sent", sentAt: J(10) },
+        { stepOrder: 2, channel: "linkedin", status: "sent", sentAt: J(12) },
+      ],
+      messages: [{ id: 51, messageType: "step_2", subject: null, body: "Message", sentAt: J(12) }],
+      steps: [...STEPS.slice(0, 3), { id: 15, stepOrder: 4, channel: "linkedin", delayDays: 7, condition: "if_invite_accepted", role: "cloture" }],
+    }));
+    expect(s.fil.find((e) => e.stepId === 13)).toMatchObject({ date: J(17).toISOString(), dateEstimee: true });
+    expect(s.fil.find((e) => e.stepId === 15)).toMatchObject({ date: J(24).toISOString(), dateEstimee: true });
+    expect(s.etat).toEqual({ code: "en_cours", phrase: "Message envoyé le 12 déc. · relance prévue le 17 déc." });
+  });
+});
+
+describe("réponse", () => {
+  it("message reçu dans le fil, action répondre, séquence arrêtée", () => {
+    const s = construireSuivi(entree({
+      lead: { validatedAt: J(9), stage: "in_discussion", linkedinConnectedAt: J(11) },
+      etat: { ...enSequence(2, null, "stopped_replied"), repliedAt: J(13) },
+      envois: [
+        { stepOrder: 1, channel: "linkedin", status: "sent", sentAt: J(10) },
+        { stepOrder: 2, channel: "linkedin", status: "sent", sentAt: J(12) },
+      ],
+      messages: [{ id: 51, messageType: "step_2", subject: null, body: "Message", sentAt: J(12) }],
+      conversations: [{ id: 7, channel: "linkedin", statut: "a_traiter", messages: [
+        { sens: "sortant", nature: "nous", subject: null, body: "Message", sentAt: J(12) },
+        { sens: "entrant", nature: "reponse", subject: null, body: "Happy to chat", sentAt: J(13) },
+      ] }],
+    }));
+    const recus = s.fil.filter((e) => e.type === "recu");
+    expect(recus).toHaveLength(1);
+    expect(recus[0]).toMatchObject({ texte: "Happy to chat", date: J(13).toISOString() });
+    expect(s.fil.filter((e) => e.type === "sortant")).toHaveLength(0); // déjà dans le fil comme envoi
+    expect(s.action).toEqual({ type: "repondre", conversationId: 7 });
+    expect(s.etat).toEqual({ code: "a_repondu", phrase: "A répondu le 13 déc. · séquence arrêtée" });
+    expect(s.fil.some((e) => e.type === "a_venir")).toBe(false);
+  });
+});
+
+describe("linkedin à la main", () => {
+  it("le brouillon attend : action sur l'étape", () => {
+    const s = construireSuivi(entree({
+      lead: { validatedAt: J(9), stage: "connected", linkedinConnectedAt: J(11) },
+      etat: { ...enSequence(1, null, "awaiting_linkedin") },
+      envois: [
+        { stepOrder: 1, channel: "linkedin", status: "sent", sentAt: J(10) },
+        { stepOrder: 2, channel: "linkedin", status: "draft", sentAt: null },
+      ],
+      messages: [{ id: 52, messageType: "step_2", subject: null, body: "À envoyer", sentAt: null }],
+    }));
+    const e = s.fil.find((x) => x.stepId === 12)!;
+    expect(e).toMatchObject({ type: "a_venir", texte: "À envoyer", action: { type: "linkedin_a_envoyer", outreachMessageId: 52 } });
+    expect(s.action).toEqual({ type: "linkedin_a_envoyer", outreachMessageId: 52 });
+  });
+});
+
+describe("ordre", () => {
+  it("par date, les éléments sans date à la fin dans l'ordre des étapes", () => {
+    const s = construireSuivi(entree({
+      lead: { validatedAt: J(9), stage: "connection_sent" },
+      etat: enSequence(1, null, "paused"),
+      envois: [{ stepOrder: 1, channel: "linkedin", status: "sent", sentAt: J(10) }],
+    }));
+    expect(s.fil.map((e) => e.stepId)).toEqual([11, 12, 13, 14]);
+    expect(s.fil[1].date).toBeNull();
+  });
+});
+
+describe("invitation sans retour", () => {
+  it("propose « elle a accepté » sur l'invitation", () => {
+    const s = construireSuivi(entree({
+      lead: { validatedAt: J(9), stage: "connection_sent" },
+      etat: enSequence(1, J(15)),
+      envois: [{ stepOrder: 1, channel: "linkedin", status: "sent", sentAt: J(10) }],
+    }));
+    expect(s.action).toEqual({ type: "invitation_acceptee" });
+    expect(s.fil.find((e) => e.stepId === 11)?.action).toEqual({ type: "invitation_acceptee" });
+  });
+});
+
+describe("écarté", () => {
+  it("rien ne part, aucune action", () => {
+    const s = construireSuivi(entree({ lead: { stage: "no_follow" } }));
+    expect(s.etat).toEqual({ code: "ecarte", phrase: "Écarté · rien ne part" });
+    expect(s.action).toBeNull();
+    expect(s.fil.some((e) => e.type === "a_venir")).toBe(false);
+  });
+});
+
+describe("autres états", () => {
+  it("validé pas encore inscrit : prêt", () => {
+    expect(construireSuivi(entree({ lead: { validatedAt: J(9) } })).etat).toEqual({ code: "pret", phrase: "Validé · partira avec la prochaine salve" });
+  });
+  it("hors séquence", () => {
+    expect(construireSuivi(entree({ lead: { stage: "identified" }, aVenir: [] })).etat.code).toBe("hors_sequence");
+  });
+  it("en séquence mais plus validé : retenu, action valider", () => {
+    const s = construireSuivi(entree({ etat: enSequence(0, J(15)) }));
+    expect(s.etat.code).toBe("retenu");
+    expect(s.action).toEqual({ type: "valider" });
+  });
+  it("séquence terminée", () => {
+    const s = construireSuivi(entree({
+      lead: { validatedAt: J(9), stage: "followup2_sent" },
+      etat: { ...enSequence(3, null, "completed"), lastStepSentAt: J(20) },
+      envois: [{ stepOrder: 1, channel: "linkedin", status: "sent", sentAt: J(10) }],
+    }));
+    expect(s.etat).toEqual({ code: "termine", phrase: "Séquence terminée le 20 déc. sans réponse" });
+  });
+});
