@@ -12,6 +12,12 @@ import {
 import { delivrerCode, echangerCode, enregistrerClient, renouveler, revoquer, verifierAcces, type DepsJetons } from "./services/connecteur/jetons";
 import { contexte, listerReels, proposerRegles, rangerReel, SOURCES, type DepsOutils } from "./services/connecteur/outils";
 import { confirmerFichier, demanderANaya, envoyerFichier, lienDepot, type DepsTout } from "./services/connecteur/tout";
+import type { Appeler } from "./services/connecteur/pont";
+import {
+  campagneAction, discussion, envoyerReponse, lireProspects, MAX_SUPPRESSION, messageSequence, modifierProspect, RAISONS_ECART,
+  sequenceProspect, supprimerProspects, type DepsGestion,
+} from "./services/connecteur/prospection-gestion";
+import { ETAPES_PROSPECT } from "./services/prospection-validation";
 import { ajouterProspects, CONDITIONS, contexteProspection, creerCampagne, modifierCampagne, MAX_ETAPES, MAX_PROSPECTS_PAR_APPEL, ROLES, type DepsProspection } from "./services/connecteur/prospection";
 
 const etapeSchema = z.object({
@@ -32,6 +38,8 @@ export interface DepsConnecteur {
   echanges(userId: string, contentId: number): Promise<unknown[]>;
   tout: DepsTout;
   prospection: DepsProspection;
+  /** Pont vers les routes de l'écran Prospection (gestion complète par Claude). */
+  appeler: Appeler;
   base(): string;
   secret(): string;
   maintenant(): Date;
@@ -42,6 +50,7 @@ async function depsParDefaut(): Promise<DepsConnecteur> {
   const { depsProspection } = await import("./services/connecteur/deps-prospection");
   return {
     prospection: depsProspection,
+    appeler: (await import("./services/connecteur/pont")).pont,
     jetons: d.depsJetons, outils: d.depsOutils, actif: (u) => d.connecteurActifPour(u),
     tout: d.depsTout, applications: d.applicationsConnectees, deconnecter: d.deconnecter, echanges: d.echangesDuReel,
     base: () => (process.env.CONNECTEUR_BASE_URL || "https://www.hellonaya.app").replace(/\/+$/, ""),
@@ -97,7 +106,7 @@ function identifiantsClient(req: Request): { client_id?: unknown; client_secret?
 
 function serveurMcp(d: DepsConnecteur, userId: string): McpServer {
   const s = new McpServer({ name: "naya", version: "1.0.0" }, {
-    instructions: "Naya est l'outil de planification de l'utilisatrice (tâches, projets, contenus, campagnes, notes). Une campagne de prospection ne passe jamais par naya_demander (voir la fin). Pour tout ce qu'elle veut mettre dans Naya ou lui demander (créer une tâche cette semaine, noter une idée, ranger une info, un rappel, retrouver quelque chose), utilise naya_demander en lui transmettant sa demande avec le contexte utile. Pour un fichier (vidéo, image, PDF) : si tu as le fichier sur la machine (Claude Code, Codex), naya_envoyer_fichier puis naya_confirmer_fichier ; sinon donne-lui le lien de naya_lien_depot. Pour un script de Reel : lis naya_contexte avant d'écrire ; quand elle valide la version finale, range-la avec naya_ranger_reel ; propose ses corrections récurrentes en règles avec naya_proposer_regles. Pour monter une campagne de prospection : naya_prospection_contexte d'abord, puis naya_creer_campagne_prospection et naya_ajouter_prospects, chacun après son accord ; pour changer une campagne existante, naya_modifier_campagne_prospection après son accord ; elle valide ensuite chaque prospect et lance l'envoi dans Naya.",
+    instructions: "Naya est l'outil de planification de l'utilisatrice (tâches, projets, contenus, campagnes, notes). Une campagne de prospection ne passe jamais par naya_demander (voir la fin). Pour tout ce qu'elle veut mettre dans Naya ou lui demander (créer une tâche cette semaine, noter une idée, ranger une info, un rappel, retrouver quelque chose), utilise naya_demander en lui transmettant sa demande avec le contexte utile. Pour un fichier (vidéo, image, PDF) : si tu as le fichier sur la machine (Claude Code, Codex), naya_envoyer_fichier puis naya_confirmer_fichier ; sinon donne-lui le lien de naya_lien_depot. Pour un script de Reel : lis naya_contexte avant d'écrire ; quand elle valide la version finale, range-la avec naya_ranger_reel ; propose ses corrections récurrentes en règles avec naya_proposer_regles. Pour monter une campagne de prospection : naya_prospection_contexte d'abord, puis naya_creer_campagne_prospection et naya_ajouter_prospects, chacun après son accord ; pour changer une campagne existante, naya_modifier_campagne_prospection après son accord. Pour tout le reste de la prospection (lire, modifier, supprimer des prospects, réécrire leurs messages, valider, mettre en séquence, salves, discussions, réponses) : naya_prospects pour lire, puis naya_modifier_prospect, naya_supprimer_prospects, naya_message_sequence, naya_sequence_prospect, naya_discussion, naya_envoyer_reponse et naya_campagne_action. Envoyer, valider, mettre en séquence, ouvrir une salve et supprimer se font en deux temps : le premier appel ne fait rien et rend un aperçu avec un code ; montre-lui l'aperçu tel quel, attends son oui explicite à ce texte précis, et seulement alors rappelle avec le code. Ne rappelle jamais avec le code sans ce oui.",
   });
   const texte = (t: string, erreur = false) => ({ content: [{ type: "text" as const, text: t }], ...(erreur ? { isError: true } : {}) });
   s.registerTool("naya_contexte", {
@@ -190,7 +199,7 @@ function serveurMcp(d: DepsConnecteur, userId: string): McpServer {
   }, async (a) => texte(await contexteProspection(d.prospection, userId, a)));
   s.registerTool("naya_creer_campagne_prospection", {
     title: "Créer une campagne de prospection dans Naya",
-    description: `Crée une campagne de prospection et sa séquence (au plus ${MAX_ETAPES} étapes) dans Naya. N'appelle qu'après son accord sur l'offre, la cible et la séquence. Aucun message ne part : elle valide chaque prospect et lance l'envoi dans Naya.`,
+    description: `Crée une campagne de prospection et sa séquence (au plus ${MAX_ETAPES} étapes) dans Naya. N'appelle qu'après son accord sur l'offre, la cible et la séquence. Aucun message ne part à la création.`,
     inputSchema: {
       nom: z.string().max(120),
       projetId: z.number().int().positive().optional().describe("Le projet qui envoie (voir naya_prospection_contexte). Sans projet : son compte perso."),
@@ -263,6 +272,102 @@ function serveurMcp(d: DepsConnecteur, userId: string): McpServer {
     const r = await ajouterProspects(d.prospection, userId, a as any);
     return texte(r.message, !r.ok);
   });
+
+  // ── Gestion complète de la prospection (14 déc. 2026) : les mêmes routes que l'écran. ──
+  const g: DepsGestion = { appeler: d.appeler, secret: d.secret, maintenant: d.maintenant };
+  const ACCORD = "En deux temps : sans confirmation, rien n'est fait et tu reçois un aperçu avec un code. Montre-lui l'aperçu tel quel et attends son oui explicite à ce texte précis ; seulement alors, rappelle avec exactement les mêmes arguments et confirmation. Ne rappelle jamais avec le code sans ce oui.";
+  const fin = (r: { ok: boolean; message: string }) => texte(r.message, !r.ok);
+  const confirmation = z.string().max(80).optional().describe("Le code rendu par l'aperçu, seulement après son oui explicite.");
+  s.registerTool("naya_prospects", {
+    title: "Lire les prospects de Naya",
+    description: "Liste ses prospects (filtres : campagneId, etape, recherche sur nom/entreprise/e-mail). Avec prospectId : tout sur ce prospect (fiche, messages de séquence avec leur etapeId, état de la séquence, discussions avec conversationId et messageId). À lire avant toute modification. Ouvrir une discussion la marque lue, comme dans Naya.",
+    inputSchema: {
+      prospectId: z.number().int().positive().optional(),
+      campagneId: z.number().int().positive().optional(),
+      etape: z.enum(ETAPES_PROSPECT as unknown as [string, ...string[]]).optional(),
+      recherche: z.string().max(200).optional(),
+      limite: z.number().int().min(1).max(200).optional(),
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  }, async (a) => fin(await lireProspects(g, userId, a)));
+  s.registerTool("naya_modifier_prospect", {
+    title: "Modifier un prospect dans Naya",
+    description: `Modifie un prospect après son accord : fiche (nom, entreprise, poste, secteur, email, linkedin, notes), étape (${ETAPES_PROSPECT.join(", ")} ; passer en in_discussion arrête sa séquence, no_follow arrête tout), brief (raison, angles, registre tu/vous, declencheur {fait, url}, proposition {type, contenu}), campagneId (le déplace, séquence en cours suspendue), archiver (réversible).`,
+    inputSchema: {
+      prospectId: z.number().int().positive(),
+      nom: z.string().max(200).optional(), entreprise: z.string().max(200).optional(), poste: z.string().max(200).optional(),
+      secteur: z.string().max(200).optional(), email: z.string().max(320).optional(), linkedin: z.string().max(500).optional(),
+      notes: z.string().max(4000).optional(),
+      etape: z.enum(ETAPES_PROSPECT as unknown as [string, ...string[]]).optional(),
+      brief: z.record(z.unknown()).optional(),
+      campagneId: z.number().int().positive().optional(),
+      archiver: z.boolean().optional(),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  }, async (a) => fin(await modifierProspect(g, userId, a as any)));
+  s.registerTool("naya_supprimer_prospects", {
+    title: "Supprimer des prospects de Naya",
+    description: `Supprime DÉFINITIVEMENT au plus ${MAX_SUPPRESSION} prospects (fiche, messages, historique). Pour un retrait réversible, préfère archiver avec naya_modifier_prospect. ${ACCORD}`,
+    inputSchema: { prospectIds: z.array(z.number().int().positive()).min(1).max(MAX_SUPPRESSION), confirmation },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  }, async (a) => fin(await supprimerProspects(g, userId, a)));
+  s.registerTool("naya_message_sequence", {
+    title: "Réécrire ou écarter un message de séquence",
+    description: `Sur un message d'un prospect (etapeId lu dans naya_prospects), après son accord : reecrire (objet, texte : il partira tel quel ; seule une invitation LinkedIn peut être vide, elle part alors sans note) ou ecarter (raison parmi ${RAISONS_ECART.join(", ")}, precision facultative : Naya le réécrira et retient la raison).`,
+    inputSchema: {
+      prospectId: z.number().int().positive(), etapeId: z.number().int().positive(),
+      action: z.enum(["reecrire", "ecarter"]),
+      objet: z.string().max(200).optional(), texte: z.string().max(5000).optional(),
+      raison: z.enum(RAISONS_ECART as unknown as [string, ...string[]]).optional(), precision: z.string().max(500).optional(),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  }, async (a) => fin(await messageSequence(g, userId, a as any)));
+  s.registerTool("naya_sequence_prospect", {
+    title: "Valider, mettre en séquence ou retirer un prospect",
+    description: `valider (ses messages pourront partir ; forcer: true accepte les messages « à revoir »), inscrire (un prospectId, ou prospectIds + campagneId, au plus 5 : au-delà, une salve via naya_campagne_action), devalider, retirer (pause de la séquence), invitation_acceptee. valider et inscrire : ${ACCORD}`,
+    inputSchema: {
+      action: z.enum(["valider", "devalider", "inscrire", "retirer", "invitation_acceptee"]),
+      prospectId: z.number().int().positive().optional(),
+      prospectIds: z.array(z.number().int().positive()).max(100).optional(),
+      campagneId: z.number().int().positive().optional(),
+      forcer: z.boolean().optional(),
+      confirmation,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  }, async (a) => fin(await sequenceProspect(g, userId, a as any)));
+  s.registerTool("naya_discussion", {
+    title: "Agir sur une discussion avec un prospect",
+    description: "Sur une discussion de la boîte Réponses (conversationId et messageId lus dans naya_prospects), après son accord : proposer (Naya rédige une réponse, rien ne part), traitee, pas_une_reponse (faux positif : la séquence reprend), et pour une relance demandée par le prospect (messageId de son message) : relance_valider (date AAAA-MM-JJ facultative ; crée une tâche datée, rien ne part), relance_refuser, relance_texte (texte), relance_date (date), relance_proposer. Pour envoyer : naya_envoyer_reponse.",
+    inputSchema: {
+      conversationId: z.number().int().positive(),
+      action: z.enum(["proposer", "traitee", "pas_une_reponse", "relance_valider", "relance_refuser", "relance_texte", "relance_date", "relance_proposer"]),
+      messageId: z.number().int().positive().optional(),
+      texte: z.string().max(5000).optional(),
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  }, async (a) => fin(await discussion(g, userId, a as any)));
+  s.registerTool("naya_envoyer_reponse", {
+    title: "Envoyer une réponse à un prospect",
+    description: `Envoie un message dans une discussion (e-mail ou LinkedIn, selon la discussion), depuis sa boîte. Ce qui part ne se rattrape pas. ${ACCORD}`,
+    inputSchema: { conversationId: z.number().int().positive(), texte: z.string().min(1).max(5000), confirmation },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  }, async (a) => fin(await envoyerReponse(g, userId, a)));
+  s.registerTool("naya_campagne_action", {
+    title: "Agir sur une campagne de prospection",
+    description: `supprimer (définitif ; ses prospects sont archivés), salve (ouvre l'envoi : nombre, parJour, prospectIds facultatifs), salves (liste), arreter_salve (salveId), routine (actif : recherche automatique de prospects), routine_maintenant. supprimer et salve : ${ACCORD}`,
+    inputSchema: {
+      campagneId: z.number().int().positive(),
+      action: z.enum(["supprimer", "salve", "salves", "arreter_salve", "routine", "routine_maintenant"]),
+      nombre: z.number().int().min(1).max(100).optional(),
+      parJour: z.number().int().min(1).max(30).optional(),
+      prospectIds: z.array(z.number().int().positive()).max(100).optional(),
+      salveId: z.number().int().positive().optional(),
+      actif: z.boolean().optional(),
+      confirmation,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  }, async (a) => fin(await campagneAction(g, userId, a as any)));
   return s;
 }
 

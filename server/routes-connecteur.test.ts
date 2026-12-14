@@ -52,6 +52,7 @@ function monter(sessionUser: string | null, actifs = ["u1"]) {
     async applications() { return []; },
     async deconnecter() {},
     async echanges() { return []; },
+    appeler: async () => ({ statut: 200, corps: [] }),
     base: () => "https://naya.test",
     secret: () => "secret-de-test",
     maintenant: () => new Date(),
@@ -119,7 +120,7 @@ describe("connecteur — routes", () => {
       const init = await mcp({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } });
       expect(init.status).toBe(200);
       const outils = await (await mcp({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} })).json();
-      expect(outils.result.tools.map((t: any) => t.name).sort()).toEqual(["naya_ajouter_prospects", "naya_confirmer_fichier", "naya_contexte", "naya_creer_campagne_prospection", "naya_demander", "naya_envoyer_fichier", "naya_lien_depot", "naya_modifier_campagne_prospection", "naya_proposer_regles", "naya_prospection_contexte", "naya_ranger_reel", "naya_reels"]);
+      expect(outils.result.tools.map((t: any) => t.name).sort()).toEqual(["naya_ajouter_prospects", "naya_campagne_action", "naya_confirmer_fichier", "naya_contexte", "naya_creer_campagne_prospection", "naya_demander", "naya_discussion", "naya_envoyer_fichier", "naya_envoyer_reponse", "naya_lien_depot", "naya_message_sequence", "naya_modifier_campagne_prospection", "naya_modifier_prospect", "naya_proposer_regles", "naya_prospection_contexte", "naya_prospects", "naya_ranger_reel", "naya_reels", "naya_sequence_prospect", "naya_supprimer_prospects"]);
       const ctx = await (await mcp({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "naya_contexte", arguments: {} } })).json();
       expect(ctx.result.content[0].text).toContain("Jamais de ton corporate");
       const rg = await (await mcp({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "naya_ranger_reel", arguments: { reelId: 1, script: "Final", source: "claude" } } })).json();

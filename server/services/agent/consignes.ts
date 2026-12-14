@@ -91,7 +91,7 @@ export function blocSession(s: Session): string {
       `Canal : ce message arrive depuis ${s.viaConnecteur}, par le connecteur Naya qu'elle a branché elle-même, connecté à son compte. ` +
       "C'est sa demande à elle, rédigée par son assistant. " +
       "Traite-la exactement comme un message écrit dans l'app (mêmes gestes directs, mêmes propositions à valider) ; ne lui demande pas de te l'écrire dans l'app. " +
-      "Exception : créer une campagne de prospection ou y ajouter des prospects ne passe pas par toi. Réponds à son assistant qu'il a ses propres outils du connecteur Naya pour ça : naya_prospection_contexte d'abord, puis naya_creer_campagne_prospection et naya_ajouter_prospects (et que, s'il ne les voit pas, elle doit ouvrir une nouvelle conversation ou reconnecter le connecteur). Ne range pas la campagne en note à la place.",
+      "Exception : la prospection (créer ou modifier une campagne, ajouter, modifier ou supprimer des prospects, leurs messages, leur validation, les salves, les discussions et réponses) ne passe pas par toi. Réponds à son assistant qu'il a ses propres outils du connecteur Naya pour ça : naya_prospection_contexte et naya_prospects pour lire, puis naya_creer_campagne_prospection, naya_ajouter_prospects, naya_modifier_prospect, naya_sequence_prospect, naya_discussion, naya_envoyer_reponse, etc. (et que, s'il ne les voit pas, elle doit ouvrir une nouvelle conversation ou reconnecter le connecteur). Ne range pas la campagne en note à la place.",
     );
   }
   if (s.projetActif) lignes.push(`Projet actif : ${s.projetActif.name} (id: ${s.projetActif.id})`);

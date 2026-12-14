@@ -1,10 +1,9 @@
 // Connecteur Naya : Claude (ou ChatGPT) construit une campagne de prospection dans Naya
 // (demande de Jeanne, 14 déc. 2026). Pur derrière ses dépendances.
 //
-// Ce que l'IA peut faire : lire le contexte, créer une campagne et sa séquence, y ajouter des
-// prospects avec leurs messages rédigés. Ce qu'elle ne peut PAS faire : valider un prospect,
-// l'enrôler, lancer une salve. Valider reste la seule décision réservée à l'utilisatrice
-// (prospection-validation.ts) : rien ne part sans son clic dans Naya.
+// Ce module : lire le contexte, créer et modifier une campagne, y ajouter des prospects avec leurs
+// messages rédigés. Valider, enrôler, lancer une salve, envoyer : prospection-gestion.ts, en deux
+// temps (aperçu puis code après son « oui », décision de Jeanne du 14 déc. 2026).
 import { controlerMessage, type Defaut } from "../prospection/qualite";
 import { LIMITES, OBJET_MOTS, type Canal, type RoleTouche } from "../prospection/doctrine";
 
@@ -76,7 +75,7 @@ const REGLES_ECRITURE = [
   "Naya contrôle chaque message : un message avec un défaut n'est pas enregistré, le défaut t'est renvoyé pour que tu le corriges.",
 ].join("\n");
 
-const DEROULE = "Déroulé : (1) naya_prospection_contexte ; (2) avec elle, définir l'offre, la cible et la séquence, puis naya_creer_campagne_prospection après son accord ; (3) chercher des prospects réels, vérifier un fait par marque, rédiger les messages avec elle, puis naya_ajouter_prospects. Pour changer une campagne existante (offre, cible, consignes, séquence, pause) : naya_prospection_contexte avec son campagneId, puis naya_modifier_campagne_prospection après son accord. Elle valide ensuite chaque prospect dans Naya (onglet Prospection) et lance l'envoi par salve : toi, tu ne valides ni n'envoies rien.";
+const DEROULE = "Déroulé : (1) naya_prospection_contexte ; (2) avec elle, définir l'offre, la cible et la séquence, puis naya_creer_campagne_prospection après son accord ; (3) chercher des prospects réels, vérifier un fait par marque, rédiger les messages avec elle, puis naya_ajouter_prospects. Pour changer une campagne existante (offre, cible, consignes, séquence, pause) : naya_prospection_contexte avec son campagneId, puis naya_modifier_campagne_prospection après son accord. Ensuite, tout se gère d'ici : naya_prospects (lire), naya_modifier_prospect, naya_message_sequence, naya_sequence_prospect (valider, mettre en séquence), naya_campagne_action (salve), naya_discussion et naya_envoyer_reponse. Valider, mettre en séquence, ouvrir une salve, envoyer et supprimer se font en deux temps : aperçu et code d'abord, puis seulement après son oui explicite, rappel avec le code.";
 
 export async function contexteProspection(deps: DepsProspection, userId: string, a: { campagneId?: number }): Promise<string> {
   if (a.campagneId != null) {
@@ -165,7 +164,7 @@ export async function creerCampagne(deps: DepsProspection, userId: string, a: Ar
   await deps.ecrireEtapes(id, userId, propres);
   return {
     ok: true,
-    message: `Campagne #${id} « ${nom} » créée dans Naya avec ${propres.length} étape${propres.length > 1 ? "s" : ""}. Ajoute les prospects et leurs messages avec naya_ajouter_prospects (campagneId: ${id}). Rien ne part avant qu'elle valide chaque prospect et lance une salve dans Naya.`,
+    message: `Campagne #${id} « ${nom} » créée dans Naya avec ${propres.length} étape${propres.length > 1 ? "s" : ""}. Ajoute les prospects et leurs messages avec naya_ajouter_prospects (campagneId: ${id}). Rien ne part avant la validation de chaque prospect et l'ouverture d'une salve (dans Naya ou avec naya_sequence_prospect et naya_campagne_action, après son accord).`,
   };
 }
 
@@ -248,7 +247,7 @@ export async function ajouterProspects(deps: DepsProspection, userId: string, a:
     message: [
       `${crees} prospect${crees > 1 ? "s" : ""} ajouté${crees > 1 ? "s" : ""}, ${majs} mis à jour, ${messagesOk} message${messagesOk > 1 ? "s" : ""} rangé${messagesOk > 1 ? "s" : ""}${messagesRefuses ? `, ${messagesRefuses} à corriger (rappelle naya_ajouter_prospects avec le même prospect et le texte corrigé)` : ""}.`,
       ...lignes,
-      "Elle valide chaque prospect dans Naya (Prospection, campagne), puis lance une salve : rien ne part avant.",
+      "Ensuite, rien ne part avant la validation de chaque prospect et une salve (dans Naya, ou avec naya_sequence_prospect puis naya_campagne_action après son accord).",
     ].join("\n"),
   };
 }
@@ -356,5 +355,5 @@ export async function modifierCampagne(deps: DepsProspection, userId: string, a:
     nouvelles && sequenceChange && enSequence ? `${enSequence} prospect${enSequence > 1 ? "s" : ""} déjà en séquence continue${enSequence > 1 ? "nt" : ""} à son rang actuel dans la nouvelle séquence.` : null,
     perimes ? `${perimes} message${perimes > 1 ? "s" : ""} déjà rédigé${perimes > 1 ? "s" : ""} par Naya ${perimes > 1 ? "seront réécrits" : "sera réécrit"} avec ${projetChange ? "le nouveau projet" : "les nouvelles consignes"}${projetChange ? "" : " (ceux écrits avec elle sont gardés)"}.` : null,
   ].filter(Boolean);
-  return { ok: true, message: [`Campagne #${c.id} « ${champs.nom ?? c.nom} » modifiée : ${changes.join(", ")}.`, ...notes, "Rien n'est parti : elle valide toujours chaque prospect et lance l'envoi dans Naya."].join("\n") };
+  return { ok: true, message: [`Campagne #${c.id} « ${champs.nom ?? c.nom} » modifiée : ${changes.join(", ")}.`, ...notes, "Rien n'est parti : chaque prospect doit encore être validé et mis en séquence."].join("\n") };
 }
