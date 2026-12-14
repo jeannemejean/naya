@@ -495,6 +495,9 @@ export default function Landing() {
           <Link href="/privacy" className="font-mono text-[11px] text-naya-olive-35 hover:text-naya-olive transition-colors tracking-[0.02em] cursor-pointer border-b border-transparent hover:border-naya-olive-18">
             Politique de confidentialité
           </Link>
+          <Link href="/mentions-legales" className="font-mono text-[11px] text-naya-olive-35 hover:text-naya-olive transition-colors tracking-[0.02em] cursor-pointer border-b border-transparent hover:border-naya-olive-18">
+            {t("landing.mentionsLegales")}
+          </Link>
         </div>
       </footer>
 

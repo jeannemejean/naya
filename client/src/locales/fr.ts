@@ -171,6 +171,7 @@ const fr = {
  // ── Footer ──
  footer: "NAYA · 2026",
  footerTagline: "Ton OS stratégique solo",
+ mentionsLegales: "Mentions légales",
  },
 
  dashboard: {
@@ -4923,6 +4924,24 @@ const fr = {
    sansBudget: "Les envies prennent une place dans ton budget de production : il faut d'abord un budget sur un projet.",
   },
   accueilComprendre: "Comprendre tes chiffres",
+ },
+ mentionsLegalesPage: {
+  titrePage: "Mentions légales — Naya",
+  surtitre: "Mentions légales",
+  titre: "Qui édite Naya.",
+  miseAJour: "Dernière mise à jour : décembre 2026",
+  retour: "← Retour",
+  editeurTitre: "Éditeur",
+  editeur: "Naya (www.hellonaya.app) est édité et opéré par Jeanne Mejean (Agence JMD). Contact :",
+  hebergementTitre: "Hébergement",
+  hebergement: "Le service est hébergé par Railway Corporation (railway.com), et ses données par Neon (neon.tech).",
+  tdmTitre: "Propriété intellectuelle et fouille de textes et de données",
+  tdm: "Naya est la propriété de Jeanne Mejean (Agence JMD). Toute copie, extraction ou fouille de textes et de données (TDM) est interdite, en particulier pour l'entraînement ou l'alimentation d'intelligences artificielles (opposition expresse, article 4 de la directive (UE) 2019/790).",
+  licences: "Licences :",
+  voirAussi: "Voir aussi",
+  conditions: "Conditions d'utilisation",
+  confidentialite: "Politique de confidentialité",
+  conditionsSuite: "Conditions →",
  },
 };
 

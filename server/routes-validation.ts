@@ -8,6 +8,7 @@
 //    Jeton inconnu, coupé, expiré ou validation désactivée : la même réponse (404).
 //  - AUTHENTIFIÉES : réglages de la marque, lien du portail, envoi en validation. Tout passe par
 //    req.userId ; la marque ou le post d'un autre compte est introuvable (404).
+import { ROBOTS_PRIVE } from "./securite-http";
 import type { Express, Response } from "express";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { isAuthenticated } from "./auth";
@@ -85,7 +86,7 @@ export function registerValidationPublique(app: Express, deps: DepsValidation = 
 
   /** Le portail, sa marque et ses réglages — ou null (404 déjà envoyée). */
   async function portailOuvert(token: unknown, res: Response) {
-    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    res.setHeader("X-Robots-Tag", ROBOTS_PRIVE);
     res.setHeader("Cache-Control", "no-store");
     const t = String(token ?? "");
     if (!JETON_RE.test(t)) { indisponible(res); return null; }

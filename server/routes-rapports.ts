@@ -1,6 +1,7 @@
 // server/routes-rapports.ts — les rapports d'un projet CLIENT : préparer (Naya rédige le
 // brouillon), relire et corriger, publier, partager par lien privé, couper le lien. La lecture
 // publique (`/api/public/rapports/:jeton`) ne rend que ce qui est publié ET partagé.
+import { ROBOTS_PRIVE } from "./securite-http";
 import type { Express } from "express";
 import { randomBytes } from "node:crypto";
 import { isAuthenticated } from "./auth";
@@ -211,7 +212,7 @@ export function registerRapportsRoutes(app: Express) {
 
   // Lecture PUBLIQUE, sans compte. Jeton inconnu, lien coupé ou brouillon → la même réponse.
   app.get("/api/public/rapports/:jeton", async (req: any, res) => {
-    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    res.setHeader("X-Robots-Tag", ROBOTS_PRIVE);
     res.setHeader("Cache-Control", "no-store");
     try {
       const jeton = String(req.params.jeton);

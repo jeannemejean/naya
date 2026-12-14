@@ -2,7 +2,7 @@ import express, { type Request, Response, NextFunction } from "express";
 import { cheminJournal, corpsJournalisable, estPagePrivee } from "./journal-requetes";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
-import { entetesSecurite, apiIntrouvable } from "./securite-http";
+import { entetesSecurite, apiIntrouvable, ROBOTS_PRIVE } from "./securite-http";
 import { seedUserPersonaArchetypes } from "./services/persona-intelligence";
 import { scheduleAutoPlanner, scheduleEndOfDayRollover } from "./services/auto-planner";
 import { scheduleTokenRefresh } from "./services/social-token-refresh";
@@ -50,7 +50,7 @@ app.use(express.urlencoded({ extended: false }));
 // Page d'un rapport client (lien privé) : jamais indexée, jamais mise en cache partagé.
 app.use((req, res, next) => {
   if (estPagePrivee(req.path)) {
-    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    res.setHeader("X-Robots-Tag", ROBOTS_PRIVE);
     res.setHeader("Cache-Control", "no-store");
   }
   next();

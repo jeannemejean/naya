@@ -1,7 +1,45 @@
+# Naya — propriété de Jeanne Mejean (Agence JMD). Toute copie, extraction ou fouille de textes
+# et de données (TDM) est interdite, en particulier pour l'entraînement ou l'alimentation
+# d'intelligences artificielles (opposition expresse, article 4 de la directive (UE) 2019/790).
+# Licences : naya.ai.app@gmail.com
+# Conditions : https://www.hellonaya.app/mentions-legales
+
+# Robots d'intelligence artificielle : aucun accès.
+User-agent: GPTBot
+User-agent: ChatGPT-User
+User-agent: OAI-SearchBot
+User-agent: ClaudeBot
+User-agent: Claude-User
+User-agent: Claude-SearchBot
+User-agent: Claude-Web
+User-agent: anthropic-ai
+User-agent: Google-Extended
+User-agent: GoogleOther
+User-agent: Applebot-Extended
+User-agent: CCBot
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Bytespider
+User-agent: Meta-ExternalAgent
+User-agent: Amazonbot
+User-agent: cohere-ai
+User-agent: Diffbot
+User-agent: omgili
+Disallow: /
+
+# Moteurs de recherche (Googlebot, Bingbot…) : la page d'accueil publique et les pages légales
+# seulement, avec ce qu'il faut pour les afficher. L'app connectée et l'API restent fermées.
 User-agent: *
-Allow: /
-Disallow: /api/
-Disallow: /v/
-Disallow: /rapport/
+Allow: /$
+Allow: /privacy
+Allow: /terms
+Allow: /data-deletion
+Allow: /mentions-legales
+Allow: /assets/
+Allow: /saisons/
+Allow: /naya-mark-elephant.png
+Allow: /naya-wordmark.png
+Allow: /sitemap.xml
+Disallow: /
 
 Sitemap: https://www.hellonaya.app/sitemap.xml

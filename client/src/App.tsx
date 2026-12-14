@@ -16,6 +16,7 @@ import Privacy from "@/pages/privacy";
 import RapportPublic from "@/pages/rapport-public";
 import PortailValidation from "@/pages/validation-portail";
 import Terms from "@/pages/terms";
+import MentionsLegales from "@/pages/mentions-legales";
 import DataDeletion from "@/pages/data-deletion";
 import Paywall from "@/pages/paywall";
 import Welcome from "@/pages/welcome";
@@ -102,6 +103,7 @@ function Router() {
  <Route path="/rapport/:jeton" component={RapportPublic} />
  <Route path="/v/:token" component={PortailValidation} />
  <Route path="/terms" component={Terms} />
+ <Route path="/mentions-legales" component={MentionsLegales} />
  <Route path="/data-deletion" component={DataDeletion} />
  {isLoading ? (
  <Route><LoadingScreen label="Naya prépare ton espace…" /></Route>
