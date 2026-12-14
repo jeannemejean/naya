@@ -29,3 +29,9 @@ describe("ongletDepuisRecherche", () => {
     expect(ongletDepuisRecherche("", permis, "sequence")).toBe("sequence");
   });
 });
+
+describe("onglet de l'accueil prospection sans Pipeline", () => {
+  it("un ancien lien ?onglet=pipeline retombe sur les campagnes", () => {
+    expect(ongletDepuisRecherche("?onglet=pipeline", ["campaigns", "reponses"] as const, "campaigns")).toBe("campaigns");
+  });
+});

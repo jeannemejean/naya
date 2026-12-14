@@ -1,26 +1,24 @@
 // Carte de campagne — remplace l'ancienne liste dense de CampaignsTab (voir git history,
 // client/src/pages/outreach.tsx ~935-1200) par une carte cliquable qui navigue vers le nouvel
-// espace de travail dédié /outreach/campaigns/:id.
-import { Link, useLocation } from 'wouter';
+// espace de travail dédié /outreach/campaigns/:id. Le nombre d'actions qui t'attendent vient de
+// « À toi de jouer » (GET /api/prospection/a-faire), même calcul que le bandeau.
+import { Link } from 'wouter';
 import { useTranslation } from 'react-i18next';
-import { Users, CheckCircle2, MessageSquareReply } from 'lucide-react';
+import { Users } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { channelMeta, campaignChannels } from './channels';
-import { urlReponses } from './reponses-logique';
 
 export interface CampaignLeadCount {
   /** Nombre total de prospects rattachés à cette campagne (hors archivés). */
   total: number;
-  /** Prospects dont le message est prêt (stage === 'messages_ready'). */
-  ready: number;
 }
 
 interface CampaignCardProps {
   campaign: any;
   leadCount: CampaignLeadCount;
-  /** Réponses « à traiter » de cette campagne (boîte Réponses). */
-  aTraiter?: number;
+  /** Actions qui attendent l'utilisatrice sur cette campagne (« À toi de jouer »). */
+  aFaire?: number;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -35,9 +33,8 @@ const STATUS_VARIANT: Record<string, 'default' | 'sulphur' | 'outline'> = {
   completed: 'outline',
 };
 
-export default function CampaignCard({ campaign, leadCount, aTraiter = 0 }: CampaignCardProps) {
+export default function CampaignCard({ campaign, leadCount, aFaire = 0 }: CampaignCardProps) {
   const { t } = useTranslation();
-  const [, naviguer] = useLocation();
   const channels = campaignChannels(campaign.channel);
   const statusVariant = STATUS_VARIANT[campaign.status] ?? 'outline';
   const statusLabel = STATUS_LABEL[campaign.status] ?? campaign.status;
@@ -78,25 +75,12 @@ export default function CampaignCard({ campaign, leadCount, aTraiter = 0 }: Camp
             <Users className="w-3.5 h-3.5 text-muted-foreground" />
             {leadCount.total} prospect{leadCount.total > 1 ? 's' : ''}
           </span>
-          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            {leadCount.ready} prêts / {leadCount.total} prospects
+          <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
+            aFaire > 0 ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
+          }`}>
+            {aFaire > 0 ? t('outreach.aToiDeJouer.carte', { count: aFaire }) : t('outreach.aToiDeJouer.rien')}
           </span>
         </div>
-
-        <button
-          type="button"
-          onClick={() => naviguer(urlReponses({ campagne: campaign.id }))}
-          className={`relative z-10 -mx-1 inline-flex items-center gap-1.5 self-start rounded-full px-2.5 py-1 text-xs font-medium hover:underline ${
-            aTraiter > 0 ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
-          }`}
-          data-testid="reponses-campagne"
-        >
-          <MessageSquareReply className="w-3.5 h-3.5" />
-          {aTraiter > 0
-            ? t('outreach.reponses.aTraiterCampagne', { count: aTraiter })
-            : t('outreach.reponses.aucuneATraiterCampagne')}
-        </button>
     </Card>
   );
 }

@@ -27,7 +27,7 @@ import {
   useCampaign, useCampaigns, useLeads, useSequence,
   useEnrollments, useBulkEnroll, useUnenrollLead, useAFaire, useValidateLeads,
 } from './useOutreach';
-import { SCORE_LABEL, SCORE_VARIANT } from './LeadCard';
+import { SCORE_LABEL, SCORE_VARIANT } from './score';
 import LeadDetail from './LeadDetail';
 import AddLeadForm from './dialogs/AddLeadForm';
 import SupprimerProspectsDialog from './dialogs/SupprimerProspectsDialog';

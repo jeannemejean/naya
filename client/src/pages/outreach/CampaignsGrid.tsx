@@ -6,36 +6,41 @@ import { Plus, Target } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { useCampaigns, useLeads } from './useOutreach';
+import { useAFaire, useCampaigns, useLeads } from './useOutreach';
 import CampaignCard, { type CampaignLeadCount } from './CampaignCard';
 import CampaignForm from './dialogs/CampaignForm';
-import { useReponsesListe } from './useReponses';
-import { compterATraiterParCampagne } from './reponses-logique';
+import AToiDeJouer from './AToiDeJouer';
+import ProspectsSansCampagne from './ProspectsSansCampagne';
 
 export default function CampaignsGrid() {
   const { data: campaigns, isLoading } = useCampaigns();
   const { data: leads } = useLeads();
   const [formOpen, setFormOpen] = useState(false);
-  // Même requête que la boîte Réponses (cache partagé) : compte « à traiter » par campagne.
-  const { data: aTraiter } = useReponsesListe('a_traiter', null);
-  const reponsesParCampagne = useMemo(() => compterATraiterParCampagne(aTraiter ?? []), [aTraiter]);
+  // « À toi de jouer » toutes campagnes : le bandeau en haut, et le total par carte.
+  const { data: aFaire } = useAFaire();
+  const aFaireParCampagne = useMemo(() => {
+    const m = new Map<number, number>();
+    for (const l of aFaire?.lignes ?? []) m.set(l.campagneId, (m.get(l.campagneId) ?? 0) + l.nombre);
+    return m;
+  }, [aFaire]);
 
   const leadCounts = useMemo(() => {
     const byCampaign = new Map<number, CampaignLeadCount>();
     for (const lead of leads ?? []) {
       const campaignId = (lead as any).prospectionCampaignId;
       if (campaignId == null || (lead as any).archivedAt) continue;
-      const entry = byCampaign.get(campaignId) ?? { total: 0, ready: 0 };
+      const entry = byCampaign.get(campaignId) ?? { total: 0 };
       entry.total += 1;
-      if ((lead as any).stage === 'messages_ready') entry.ready += 1;
       byCampaign.set(campaignId, entry);
     }
     return byCampaign;
   }, [leads]);
 
   return (
-    <div className="p-6">
-      <div className="flex items-center justify-between mb-4">
+    <div className="p-6 space-y-4">
+      <AToiDeJouer />
+      <ProspectsSansCampagne nombre={aFaire?.sansCampagne ?? 0} />
+      <div className="flex items-center justify-between"> 
         <p className="text-sm text-muted-foreground">
           {campaigns?.length ?? 0} campagne{(campaigns?.length ?? 0) > 1 ? 's' : ''}
         </p>
@@ -76,8 +81,8 @@ export default function CampaignsGrid() {
             <CampaignCard
               key={campaign.id}
               campaign={campaign}
-              leadCount={leadCounts.get(campaign.id) ?? { total: 0, ready: 0 }}
-              aTraiter={reponsesParCampagne.get(campaign.id) ?? 0}
+              leadCount={leadCounts.get(campaign.id) ?? { total: 0 }}
+              aFaire={aFaireParCampagne.get(campaign.id) ?? 0}
             />
           ))}
         </div>
