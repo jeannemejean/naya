@@ -6,7 +6,9 @@
 // ouvrir une salve et supprimer passent par l'accord en deux temps (confirmation.ts).
 import type { Appeler } from "./pont";
 import { codeAccord, verifierAccord } from "./confirmation";
+import { createHash } from "node:crypto";
 import { ETAPES_PROSPECT } from "../prospection-validation";
+import { ENROLEMENT_DIRECT_MAX } from "../prospection-salves";
 
 export interface DepsGestion { appeler: Appeler; secret: () => string; maintenant: () => Date }
 export type Resultat = { ok: boolean; message: string };
@@ -151,16 +153,35 @@ async function detail(d: DepsGestion, userId: string, l: any): Promise<string> {
 }
 
 // ── Modification ──────────────────────────────────────────────────────────────────────────
+async function prospect(d: DepsGestion, userId: string, id: number): Promise<any> {
+  const tous = await tousLesProspects(d, userId);
+  if (!Array.isArray(tous)) return tous;
+  return tous.find((l) => l.id === id) ?? ko(`Prospect #${id} introuvable.`);
+}
+
 const COLONNES: Record<string, string> = {
   nom: "name", entreprise: "company", poste: "role", secteur: "sector", email: "email", linkedin: "linkedinUrl", notes: "notes", etape: "stage",
 };
 
 export async function modifierProspect(
   d: DepsGestion, userId: string,
-  a: { prospectId: number; nom?: string; entreprise?: string; poste?: string; secteur?: string; email?: string; linkedin?: string; notes?: string; etape?: string; brief?: Record<string, unknown>; campagneId?: number; archiver?: boolean },
+  a: { prospectId: number; nom?: string; entreprise?: string; poste?: string; secteur?: string; email?: string; linkedin?: string; notes?: string; etape?: string; brief?: Record<string, unknown>; campagneId?: number; archiver?: boolean; confirmation?: string },
 ): Promise<Resultat> {
   if (a.etape !== undefined && !(ETAPES_PROSPECT as readonly string[]).includes(a.etape)) {
     return ko(`Étape inconnue « ${a.etape} ». Étapes : ${ETAPES_PROSPECT.join(", ")}. Rien n'a été modifié.`);
+  }
+  // Un prospect validé reçoit ses messages à cette adresse : la changer, c'est changer un envoi.
+  if (a.email !== undefined || a.linkedin !== undefined) {
+    const lead = await prospect(d, userId, a.prospectId);
+    if (!("id" in lead)) return lead;
+    if (lead.validatedAt) {
+      const { confirmation, ...args } = a;
+      const apercu = confirmation ? "" : `Prospect #${lead.id} · ${lead.name} est validé : ses messages partiront à la nouvelle adresse.
+${a.email !== undefined ? `E-mail : ${lead.email ?? "(aucun)"} → ${a.email}
+` : ""}${a.linkedin !== undefined ? `LinkedIn : ${lead.linkedinUrl ?? "(aucun)"} → ${a.linkedin}` : ""}`;
+      const refus = accord(d, userId, "modifier_adresse", args, confirmation, apercu.trim());
+      if (refus) return refus;
+    }
   }
   const champs = Object.fromEntries(Object.entries(a).filter(([k, v]) => k in COLONNES && v !== undefined).map(([k, v]) => [COLONNES[k], v]));
   const faits: string[] = [];
@@ -217,10 +238,23 @@ export async function supprimerProspects(d: DepsGestion, userId: string, a: { pr
 
 export async function messageSequence(
   d: DepsGestion, userId: string,
-  a: { prospectId: number; etapeId: number; action: "reecrire" | "ecarter"; objet?: string; texte?: string; raison?: string; precision?: string },
+  a: { prospectId: number; etapeId: number; action: "reecrire" | "ecarter"; objet?: string; texte?: string; raison?: string; precision?: string; confirmation?: string },
 ): Promise<Resultat> {
   const base = `/api/leads/${a.prospectId}/step-messages/${a.etapeId}`;
   if (a.action === "reecrire") {
+    // Prospect validé : le texte réécrit partira tel quel, sans nouvelle validation.
+    const lead = await prospect(d, userId, a.prospectId);
+    if (!("id" in lead)) return lead;
+    if (lead.validatedAt) {
+      const args = { prospectId: a.prospectId, etapeId: a.etapeId, objet: a.objet ?? null, texte: a.texte ?? "" };
+      const apercu = a.confirmation ? "" : `Prospect #${lead.id} · ${lead.name} est validé : ce texte partira tel quel à l'étape ${a.etapeId}.
+---
+${a.objet ? `Objet : ${a.objet}
+` : ""}${a.texte ?? ""}
+---`;
+      const refus = accord(d, userId, "reecrire", args, a.confirmation, apercu);
+      if (refus) return refus;
+    }
     const r = await d.appeler(userId, "PUT", base, { subject: a.objet ?? null, body: a.texte ?? "" });
     if (!reussi(r.statut)) return ko(traduire(r.statut, r.corps));
     const defauts = (r.corps?.defauts ?? []) as any[];
@@ -242,6 +276,11 @@ export async function sequenceProspect(
   const directs: Record<string, string> = { devalider: "unvalidate", retirer: "unenroll", invitation_acceptee: "invitation-acceptee" };
   if (directs[a.action]) {
     if (a.prospectId == null) return ko("prospectId requis.");
+    if (a.action === "invitation_acceptee") {
+      const apercu = a.confirmation ? "" : `Noter que le prospect #${a.prospectId} a accepté l'invitation LinkedIn : s'il est en séquence, son prochain message LinkedIn peut partir aussitôt.`;
+      const refus = accord(d, userId, "invitation_acceptee", { prospectId: a.prospectId }, a.confirmation, apercu);
+      if (refus) return refus;
+    }
     const r = await d.appeler(userId, "POST", `/api/leads/${a.prospectId}/${directs[a.action]}`);
     if (!reussi(r.statut)) return ko(traduire(r.statut, r.corps));
     const quoi = { devalider: "n'est plus validé : rien ne lui partira tant qu'il n'est pas revalidé",
@@ -252,11 +291,13 @@ export async function sequenceProspect(
 
   if (a.action === "valider") {
     if (a.prospectId == null) return ko("prospectId requis.");
-    const args = { prospectId: a.prospectId, forcer: !!a.forcer };
+    // Les textes montrés sont signés : un message réécrit entre l'aperçu et le oui invalide le code.
+    const m = await d.appeler(userId, "GET", `/api/leads/${a.prospectId}/step-messages`);
+    if (!reussi(m.statut) || !Array.isArray(m.corps)) return ko(traduire(m.statut, m.corps));
+    const textes = createHash("sha256").update(JSON.stringify((m.corps as any[]).map((x) => [x.stepId, x.subject ?? null, x.body ?? null]))).digest("hex").slice(0, 16);
+    const args = { prospectId: a.prospectId, forcer: !!a.forcer, textes };
     let apercu = "";
     if (!a.confirmation) {
-      const m = await d.appeler(userId, "GET", `/api/leads/${a.prospectId}/step-messages`);
-      if (!reussi(m.statut)) return ko(traduire(m.statut, m.corps));
       apercu = [
         `Valider le prospect #${a.prospectId} : ses messages pourront partir tels quels (s'il est déjà en séquence, elle reprend aussitôt).${a.forcer ? " Les messages « à revoir » seront acceptés tels quels." : ""}`,
         ...(m.corps as any[]).map((x) => `- étape ${x.stepOrder} · ${x.channel} · ${x.role ?? "?"}\n${x.body == null ? "  (pas encore rédigé : Naya l'écrira)" : x.body === "" ? "  (invitation sans note)" : `${x.subject ? `  Objet : ${x.subject}\n` : ""}  ${x.body}`}`),
@@ -266,7 +307,7 @@ export async function sequenceProspect(
     if (refus) return refus;
     const r = await d.appeler(userId, "POST", `/api/leads/${a.prospectId}/validate`, { forcer: !!a.forcer });
     if (r.statut === 409 && r.corps?.message === "messages_a_revoir") {
-      const liste = (r.corps.aRevoir ?? []).map((x: any) => `- ${x.stepOrder != null ? `étape ${x.stepOrder}` : `étape ${x.stepId ?? "?"}`} : ${(x.defauts ?? []).map((y: any) => y?.message ?? y?.code ?? y).join(" ; ")}`).join("\n");
+      const liste = (r.corps.aRevoir ?? []).map((x: any) => `- ${x.canal ?? "?"} (etapeId ${x.stepId ?? "?"}) : ${(x.defauts ?? []).map((y: any) => y?.raison ?? y?.message ?? y?.code ?? y).join(" ; ")}`).join("\n");
       return ko(`Pas validé : des messages sont encore « à revoir ».\n${liste}\nCorrige-les avec naya_message_sequence, ou, si elle accepte ces textes tels quels, refais la demande avec forcer: true (nouvel aperçu, nouvel accord).`);
     }
     if (!reussi(r.statut)) return ko(traduire(r.statut, r.corps));
@@ -278,6 +319,9 @@ export async function sequenceProspect(
   if (!plusieurs && a.prospectId == null) return ko("prospectId (ou prospectIds avec campagneId) requis.");
   if (plusieurs && a.campagneId == null) return ko("campagneId requis pour inscrire plusieurs prospects.");
   const ids = plusieurs ? Array.from(new Set(a.prospectIds!)) : [a.prospectId!];
+  if (ids.length > ENROLEMENT_DIRECT_MAX) {
+    return ko(`Au-delà de ${ENROLEMENT_DIRECT_MAX} prospects, l'inscription passe par une salve étalée : utilise naya_campagne_action avec action « salve » (nombre, parJour, prospectIds). Rien n'a été fait.`);
+  }
   const args = plusieurs ? { campagneId: a.campagneId, prospectIds: [...ids].sort((x, y) => x - y) } : { prospectId: a.prospectId };
   const apercu = a.confirmation ? "" : `Mettre en séquence ${ids.length} prospect(s) (${ids.map((i) => `#${i}`).join(", ")}) : le premier message part au prochain créneau d'envoi, puis la séquence suit son cours. Seuls les prospects validés entrent.`;
   const refus = accord(d, userId, plusieurs ? "inscrire_plusieurs" : "inscrire", args, a.confirmation, apercu);
@@ -297,9 +341,14 @@ export async function sequenceProspect(
 // ── Discussions (boîte Réponses) ──────────────────────────────────────────────────────────
 export async function discussion(
   d: DepsGestion, userId: string,
-  a: { conversationId: number; action: "proposer" | "traitee" | "pas_une_reponse" | "relance_valider" | "relance_refuser" | "relance_texte" | "relance_date" | "relance_proposer"; messageId?: number; texte?: string; date?: string },
+  a: { conversationId: number; action: "proposer" | "traitee" | "pas_une_reponse" | "relance_valider" | "relance_refuser" | "relance_texte" | "relance_date" | "relance_proposer"; messageId?: number; texte?: string; date?: string; confirmation?: string },
 ): Promise<Resultat> {
   const base = `/api/reponses/${a.conversationId}`;
+  if (a.action === "pas_une_reponse") {
+    const apercu = a.confirmation ? "" : `Marquer la discussion #${a.conversationId} « pas une vraie réponse » : la séquence de ce prospect reprend là où elle était, ses relances peuvent repartir.`;
+    const refus = accord(d, userId, "pas_une_reponse", { conversationId: a.conversationId }, a.confirmation, apercu);
+    if (refus) return refus;
+  }
   if (a.action.startsWith("relance_") && a.messageId == null) return ko("messageId requis (le « message N » du prospect dans naya_prospects).");
   const rel = `${base}/relances/${a.messageId}`;
   const plan: Record<typeof a.action, [string, unknown, string]> = {

@@ -58,7 +58,7 @@ lire, créer et modifier une campagne, et ajouter des prospects.
   avant de rappeler avec le code.
 - Actions concernées : envoyer une réponse ; valider un prospect (un prospect retenu en séquence
   repart à la validation) ; inscrire en séquence (un prospect ou plusieurs) ; ouvrir une salve ; au-delà de 5 prospects (`ENROLEMENT_DIRECT_MAX`), l'inscription passe par une salve, comme à l'écran ;
-  supprimer des prospects ; supprimer une campagne.
+  supprimer des prospects ; supprimer une campagne ; et, après la revue finale, tout ce qui change ce qui partira ou relance des envois : réécrire le message d'un prospect validé, changer l'e-mail ou le LinkedIn d'un prospect validé, « invitation acceptée », « pas une vraie réponse ». L'accord de validation signe aussi les textes montrés : un message réécrit entre l'aperçu et le oui invalide le code.
 
 ### Les outils (`server/services/connecteur/prospection-gestion.ts` + enregistrement dans
 `routes-connecteur.ts`)

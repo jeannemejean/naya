@@ -292,7 +292,7 @@ function serveurMcp(d: DepsConnecteur, userId: string): McpServer {
   }, async (a) => fin(await lireProspects(g, userId, a)));
   s.registerTool("naya_modifier_prospect", {
     title: "Modifier un prospect dans Naya",
-    description: `Modifie un prospect après son accord : fiche (nom, entreprise, poste, secteur, email, linkedin, notes), étape (${ETAPES_PROSPECT.join(", ")} ; passer en in_discussion arrête sa séquence, no_follow arrête tout), brief (raison, angles, registre tu/vous, declencheur {fait, url}, proposition {type, contenu}), campagneId (le déplace, séquence en cours suspendue), archiver (réversible).`,
+    description: `Modifie un prospect après son accord : fiche (nom, entreprise, poste, secteur, email, linkedin, notes), étape (${ETAPES_PROSPECT.join(", ")} ; passer en in_discussion arrête sa séquence, no_follow arrête tout), brief (raison, angles, registre tu/vous, declencheur {fait, url}, proposition {type, contenu}), campagneId (le déplace, séquence en cours suspendue), archiver (réversible). Changer l'email ou le linkedin d'un prospect validé : ${ACCORD}`,
     inputSchema: {
       prospectId: z.number().int().positive(),
       nom: z.string().max(200).optional(), entreprise: z.string().max(200).optional(), poste: z.string().max(200).optional(),
@@ -302,6 +302,7 @@ function serveurMcp(d: DepsConnecteur, userId: string): McpServer {
       brief: z.record(z.unknown()).optional(),
       campagneId: z.number().int().positive().optional(),
       archiver: z.boolean().optional(),
+      confirmation,
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, async (a) => fin(await modifierProspect(g, userId, a as any)));
@@ -313,18 +314,19 @@ function serveurMcp(d: DepsConnecteur, userId: string): McpServer {
   }, async (a) => fin(await supprimerProspects(g, userId, a)));
   s.registerTool("naya_message_sequence", {
     title: "Réécrire ou écarter un message de séquence",
-    description: `Sur un message d'un prospect (etapeId lu dans naya_prospects), après son accord : reecrire (objet, texte : il partira tel quel ; seule une invitation LinkedIn peut être vide, elle part alors sans note) ou ecarter (raison parmi ${RAISONS_ECART.join(", ")}, precision facultative : Naya le réécrira et retient la raison).`,
+    description: `Sur un message d'un prospect (etapeId lu dans naya_prospects), après son accord : reecrire (objet, texte : il partira tel quel ; seule une invitation LinkedIn peut être vide, elle part alors sans note) ou ecarter (raison parmi ${RAISONS_ECART.join(", ")}, precision facultative : Naya le réécrira et retient la raison). Réécrire le message d'un prospect validé (il partira tel quel) : ${ACCORD}`,
     inputSchema: {
       prospectId: z.number().int().positive(), etapeId: z.number().int().positive(),
       action: z.enum(["reecrire", "ecarter"]),
       objet: z.string().max(200).optional(), texte: z.string().max(5000).optional(),
       raison: z.enum(RAISONS_ECART as unknown as [string, ...string[]]).optional(), precision: z.string().max(500).optional(),
+      confirmation,
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, async (a) => fin(await messageSequence(g, userId, a as any)));
   s.registerTool("naya_sequence_prospect", {
     title: "Valider, mettre en séquence ou retirer un prospect",
-    description: `valider (ses messages pourront partir ; forcer: true accepte les messages « à revoir »), inscrire (un prospectId, ou prospectIds + campagneId, au plus 5 : au-delà, une salve via naya_campagne_action), devalider, retirer (pause de la séquence), invitation_acceptee. valider et inscrire : ${ACCORD}`,
+    description: `valider (ses messages pourront partir ; forcer: true accepte les messages « à revoir »), inscrire (un prospectId, ou prospectIds + campagneId, au plus 5 : au-delà, une salve via naya_campagne_action), devalider, retirer (pause de la séquence), invitation_acceptee (réveille la séquence). valider, inscrire et invitation_acceptee : ${ACCORD}`,
     inputSchema: {
       action: z.enum(["valider", "devalider", "inscrire", "retirer", "invitation_acceptee"]),
       prospectId: z.number().int().positive().optional(),
@@ -337,13 +339,14 @@ function serveurMcp(d: DepsConnecteur, userId: string): McpServer {
   }, async (a) => fin(await sequenceProspect(g, userId, a as any)));
   s.registerTool("naya_discussion", {
     title: "Agir sur une discussion avec un prospect",
-    description: "Sur une discussion de la boîte Réponses (conversationId et messageId lus dans naya_prospects), après son accord : proposer (Naya rédige une réponse, rien ne part), traitee, pas_une_reponse (faux positif : la séquence reprend), et pour une relance demandée par le prospect (messageId de son message) : relance_valider (date AAAA-MM-JJ facultative ; crée une tâche datée, rien ne part), relance_refuser, relance_texte (texte), relance_date (date), relance_proposer. Pour envoyer : naya_envoyer_reponse.",
+    description: "Sur une discussion de la boîte Réponses (conversationId et messageId lus dans naya_prospects), après son accord : proposer (Naya rédige une réponse, rien ne part), traitee, pas_une_reponse (faux positif : la séquence reprend), et pour une relance demandée par le prospect (messageId de son message) : relance_valider (date AAAA-MM-JJ facultative ; crée une tâche datée, rien ne part), relance_refuser, relance_texte (texte), relance_date (date), relance_proposer. Pour envoyer : naya_envoyer_reponse. pas_une_reponse (la séquence reprend) : " + ACCORD,
     inputSchema: {
       conversationId: z.number().int().positive(),
       action: z.enum(["proposer", "traitee", "pas_une_reponse", "relance_valider", "relance_refuser", "relance_texte", "relance_date", "relance_proposer"]),
       messageId: z.number().int().positive().optional(),
       texte: z.string().max(5000).optional(),
       date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      confirmation,
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   }, async (a) => fin(await discussion(g, userId, a as any)));
