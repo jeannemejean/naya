@@ -18,6 +18,7 @@ export interface EtapeVue { id: number; ordre: number; canal: Canal; role: RoleT
 export interface CampagneVue {
   id: number; nom: string; statut: string; projectId: number | null; canal: string | null; audience: string | null;
   marche: string | null; langue: string | null; offre: string | null; angle: string | null; consignes: string | null;
+  cible?: string | null; brief?: string | null; signaux?: string | null;
 }
 export interface ProspectVue {
   id: number; nom: string; entreprise: string | null; linkedin: string | null; email: string | null;
@@ -41,13 +42,20 @@ export interface DepsProspection {
   consignesGlobales(userId: string): Promise<string>;
   /** Crée la campagne comme l'écran Naya (rythme dérivé des objectifs, routine de sourcing). */
   creerCampagne(userId: string, c: NouvelleCampagne): Promise<{ id: number }>;
-  ecrireEtapes(campagneId: number, userId: string, etapes: Array<{ stepOrder: number; channel: Canal; delayDays: number; role: RoleTouche; condition: Condition; intention: string; subjectTemplate: string | null }>): Promise<void>;
+  ecrireEtapes(campagneId: number, userId: string, etapes: EtapePropre[]): Promise<void>;
   creerProspect(p: NouveauProspect): Promise<{ id: number }>;
   majProspect(userId: string, id: number, p: Partial<NouveauProspect>): Promise<void>;
   ecrireMessage(m: { leadId: number; stepId: number; subject: string | null; body: string }): Promise<void>;
   nomStructure(userId: string, projectId: number | null): Promise<string | null>;
   synchroValidation(userId: string, campagneId: number): Promise<void>;
+  /** Met à jour les champs fournis de la campagne (comme l'écran Naya). */
+  majCampagne(userId: string, id: number, champs: Partial<NouvelleCampagne> & { statut?: "active" | "paused" }): Promise<void>;
+  /** Remplace la séquence ; les messages des étapes `garder` (ancien id → nouveau rang) sont reportés, les autres effacés. */
+  remplacerEtapes(campagneId: number, userId: string, etapes: EtapePropre[], garder: Array<{ ancienId: number; ordre: number }>): Promise<void>;
+  /** Efface les messages déjà rédigés de la campagne (Naya les réécrira) ; `garderEdites` épargne ceux écrits avec elle. */
+  perimerMessages(campagneId: number, o: { garderEdites: boolean }): Promise<number>;
 }
+export type EtapePropre = { stepOrder: number; channel: Canal; delayDays: number; role: RoleTouche; condition: Condition; intention: string; subjectTemplate: string | null };
 
 const coupe = (s: unknown, n: number): string | null => {
   const t = typeof s === "string" ? s.trim() : "";
@@ -68,7 +76,7 @@ const REGLES_ECRITURE = [
   "Naya contrôle chaque message : un message avec un défaut n'est pas enregistré, le défaut t'est renvoyé pour que tu le corriges.",
 ].join("\n");
 
-const DEROULE = "Déroulé : (1) naya_prospection_contexte ; (2) avec elle, définir l'offre, la cible et la séquence, puis naya_creer_campagne_prospection après son accord ; (3) chercher des prospects réels, vérifier un fait par marque, rédiger les messages avec elle, puis naya_ajouter_prospects. Elle valide ensuite chaque prospect dans Naya (onglet Prospection) et lance l'envoi par salve : toi, tu ne valides ni n'envoies rien.";
+const DEROULE = "Déroulé : (1) naya_prospection_contexte ; (2) avec elle, définir l'offre, la cible et la séquence, puis naya_creer_campagne_prospection après son accord ; (3) chercher des prospects réels, vérifier un fait par marque, rédiger les messages avec elle, puis naya_ajouter_prospects. Pour changer une campagne existante (offre, cible, consignes, séquence, pause) : naya_prospection_contexte avec son campagneId, puis naya_modifier_campagne_prospection après son accord. Elle valide ensuite chaque prospect dans Naya (onglet Prospection) et lance l'envoi par salve : toi, tu ne valides ni n'envoies rien.";
 
 export async function contexteProspection(deps: DepsProspection, userId: string, a: { campagneId?: number }): Promise<string> {
   if (a.campagneId != null) {
@@ -78,8 +86,11 @@ export async function contexteProspection(deps: DepsProspection, userId: string,
     const siens = prospects.filter((p) => p.campagneId === c.id);
     return [
       `# Campagne #${c.id} — ${c.nom} (${c.statut})`,
-      `Canal : ${c.canal ?? "?"} · audience : ${c.audience ?? "?"} · marché : ${c.marche ?? "?"} · langue : ${c.langue ?? "?"}`,
+      `Canal : ${c.canal ?? "?"} · audience : ${c.audience ?? "?"} · marché : ${c.marche ?? "?"} · langue : ${c.langue ?? "?"} · projet : ${c.projectId ?? "aucun"}`,
+      c.cible ? `## Cible\n${c.cible}` : null,
       c.offre ? `## Offre\n${c.offre}` : null,
+      c.brief ? `## Proposition en une phrase\n${c.brief}` : null,
+      c.signaux ? `## Signaux qui qualifient un prospect\n${c.signaux}` : null,
       c.angle ? `## Angle\n${c.angle}` : null,
       c.consignes ? `## Consignes de rédaction de la campagne\n${c.consignes}` : null,
       `## Séquence\n${etapes.length ? etapes.map((e) => `- étape ${e.ordre} · ${e.canal} · ${e.role ?? "?"} · ${e.condition} · J+${e.delaiJours}${e.objet ? ` · objet « ${e.objet} »` : ""}${e.intention ? ` — ${e.intention}` : ""}`).join("\n") : "(aucune étape)"}`,
@@ -101,7 +112,31 @@ export async function contexteProspection(deps: DepsProspection, userId: string,
 export interface ArgsCampagne {
   nom: string; projetId?: number | null; offre: string; cible?: string; canal: "linkedin" | "email" | "both";
   audience?: "froid" | "relations"; marche?: string; langue?: "fr" | "en"; angle?: string; brief?: string; consignes?: string; signaux?: string;
-  etapes: Array<{ canal: Canal; role: RoleTouche; delaiJours: number; condition?: Condition; intention: string; objet?: string }>;
+  etapes: ArgEtape[];
+}
+
+type ArgEtape = { canal: Canal; role: RoleTouche; delaiJours: number; condition?: Condition; intention: string; objet?: string };
+
+function validerEtapes(brutes: ArgEtape[] | undefined, canal: string): { propres: EtapePropre[] } | { erreur: string } {
+  const etapes = (brutes ?? []).slice(0, MAX_ETAPES + 1);
+  if (etapes.length === 0) return { erreur: "Il faut au moins une étape de séquence." };
+  if (etapes.length > MAX_ETAPES) return { erreur: `${MAX_ETAPES} étapes au plus.` };
+  const propres: EtapePropre[] = [];
+  for (const [i, e] of etapes.entries()) {
+    const n = i + 1;
+    if (e.canal !== "linkedin" && e.canal !== "email") return { erreur: `Étape ${n} : canal linkedin ou email.` };
+    if (canal !== "both" && e.canal !== canal) return { erreur: `Étape ${n} : la campagne est en ${canal}, l'étape en ${e.canal}.` };
+    if (!ROLES.includes(e.role)) return { erreur: `Étape ${n} : role parmi ${ROLES.join(", ")}.` };
+    if (e.role === "invitation" && e.canal !== "linkedin") return { erreur: `Étape ${n} : une invitation est forcément LinkedIn.` };
+    const condition = e.condition ?? "always";
+    if (!(CONDITIONS as readonly string[]).includes(condition)) return { erreur: `Étape ${n} : condition parmi ${CONDITIONS.join(", ")}.` };
+    const intention = coupe(e.intention, 1000);
+    if (!intention) return { erreur: `Étape ${n} : l'intention est vide (ce que cette touche doit faire).` };
+    const delai = Math.round(Number(e.delaiJours));
+    if (!Number.isFinite(delai) || delai < 0 || delai > 90) return { erreur: `Étape ${n} : delaiJours entre 0 et 90.` };
+    propres.push({ stepOrder: n, channel: e.canal, delayDays: delai, role: e.role, condition: condition as Condition, intention, subjectTemplate: e.canal === "email" ? coupe(e.objet, 120) : null });
+  }
+  return { propres };
 }
 
 export async function creerCampagne(deps: DepsProspection, userId: string, a: ArgsCampagne): Promise<{ ok: boolean; message: string }> {
@@ -118,24 +153,9 @@ export async function creerCampagne(deps: DepsProspection, userId: string, a: Ar
   if (projectId != null && !projets.some((p) => p.id === projectId)) return non(`Projet ${projectId} introuvable (voir naya_prospection_contexte).`);
   if ((await deps.campagnes(userId)).some((c) => c.nom.trim().toLowerCase() === nom.toLowerCase())) return non(`Une campagne « ${nom} » existe déjà.`);
 
-  const etapes = (a.etapes ?? []).slice(0, MAX_ETAPES + 1);
-  if (etapes.length === 0) return non("Il faut au moins une étape de séquence.");
-  if (etapes.length > MAX_ETAPES) return non(`${MAX_ETAPES} étapes au plus.`);
-  const propres: Parameters<DepsProspection["ecrireEtapes"]>[2] = [];
-  for (const [i, e] of etapes.entries()) {
-    const n = i + 1;
-    if (e.canal !== "linkedin" && e.canal !== "email") return non(`Étape ${n} : canal linkedin ou email.`);
-    if (a.canal !== "both" && e.canal !== a.canal) return non(`Étape ${n} : la campagne est en ${a.canal}, l'étape en ${e.canal}.`);
-    if (!ROLES.includes(e.role)) return non(`Étape ${n} : role parmi ${ROLES.join(", ")}.`);
-    if (e.role === "invitation" && e.canal !== "linkedin") return non(`Étape ${n} : une invitation est forcément LinkedIn.`);
-    const condition = e.condition ?? "always";
-    if (!(CONDITIONS as readonly string[]).includes(condition)) return non(`Étape ${n} : condition parmi ${CONDITIONS.join(", ")}.`);
-    const intention = coupe(e.intention, 1000);
-    if (!intention) return non(`Étape ${n} : l'intention est vide (ce que cette touche doit faire).`);
-    const delai = Math.round(Number(e.delaiJours));
-    if (!Number.isFinite(delai) || delai < 0 || delai > 90) return non(`Étape ${n} : delaiJours entre 0 et 90.`);
-    propres.push({ stepOrder: n, channel: e.canal, delayDays: delai, role: e.role, condition: condition as Condition, intention, subjectTemplate: e.canal === "email" ? coupe(e.objet, 120) : null });
-  }
+  const v = validerEtapes(a.etapes, a.canal);
+  if ("erreur" in v) return non(v.erreur);
+  const propres = v.propres;
 
   const { id } = await deps.creerCampagne(userId, {
     nom, projectId, offre, cible: coupe(a.cible, 500), canal: a.canal, audience: a.audience === "relations" ? "relations" : "froid",
@@ -231,4 +251,110 @@ export async function ajouterProspects(deps: DepsProspection, userId: string, a:
       "Elle valide chaque prospect dans Naya (Prospection, campagne), puis lance une salve : rien ne part avant.",
     ].join("\n"),
   };
+}
+
+export interface ArgsModif {
+  campagneId: number; nom?: string; projetId?: number | null; offre?: string; cible?: string; canal?: "linkedin" | "email" | "both";
+  audience?: "froid" | "relations"; marche?: string; langue?: "fr" | "en"; angle?: string; brief?: string; consignes?: string; signaux?: string;
+  statut?: "active" | "paused"; etapes?: ArgEtape[];
+}
+
+/**
+ * Modifie une campagne existante : seuls les champs fournis changent ; `etapes` remplace toute la séquence.
+ * Ce qui est déjà rédigé suit les règles de l'écran Naya : un changement de consignes périme les messages
+ * générés par Naya (pas ceux écrits avec elle) ; un changement de projet (qui signe) les périme tous et est
+ * refusé tant que des prospects sont en séquence ; une étape inchangée garde ses messages.
+ */
+export async function modifierCampagne(deps: DepsProspection, userId: string, a: ArgsModif): Promise<{ ok: boolean; message: string }> {
+  const non = (message: string) => ({ ok: false, message: `${message} Rien n'a été modifié.` });
+  const campagnes = await deps.campagnes(userId);
+  const c = campagnes.find((x) => x.id === a.campagneId);
+  if (!c) return non(`Campagne #${a.campagneId} introuvable (voir naya_prospection_contexte).`);
+  const champs: Parameters<DepsProspection["majCampagne"]>[2] = {};
+  const changes: string[] = [];
+  const texteLibre = (cle: "offre" | "cible" | "angle" | "brief" | "consignes" | "signaux", n: number, libelle: string) => {
+    if (a[cle] === undefined) return;
+    const v = coupe(a[cle], n);
+    if ((v ?? null) !== ((c as any)[cle] ?? null)) { (champs as any)[cle] = v; changes.push(libelle); }
+  };
+
+  if (a.nom !== undefined) {
+    const nom = coupe(a.nom, 120);
+    if (!nom) return non("Le nom de la campagne est vide.");
+    if (campagnes.some((x) => x.id !== c.id && x.nom.trim().toLowerCase() === nom.toLowerCase())) return non(`Une autre campagne s'appelle déjà « ${nom} ».`);
+    if (nom !== c.nom) { champs.nom = nom; changes.push("nom"); }
+  }
+  if (a.offre !== undefined && !coupe(a.offre, 4000)) return non("L'offre ne peut pas être vidée.");
+  texteLibre("offre", 4000, "offre"); texteLibre("cible", 500, "cible"); texteLibre("angle", 1000, "angle");
+  texteLibre("brief", 1000, "proposition"); texteLibre("consignes", 4000, "consignes"); texteLibre("signaux", 2000, "signaux");
+  if (a.canal !== undefined) {
+    if (!["linkedin", "email", "both"].includes(a.canal)) return non("canal doit être linkedin, email ou both.");
+    if (a.canal !== c.canal) { champs.canal = a.canal; changes.push("canal"); }
+  }
+  if (a.audience !== undefined && a.audience !== c.audience) {
+    if (a.audience !== "froid" && a.audience !== "relations") return non("audience : froid ou relations.");
+    champs.audience = a.audience; changes.push("audience");
+  }
+  if (a.marche !== undefined) {
+    const m = a.marche.trim().toUpperCase() || null;
+    if (m && !PAYS.test(m)) return non("marche doit être un code pays à 2 lettres (ex. GB, FR).");
+    if (m !== (c.marche ?? null)) { champs.marche = m; changes.push("marché"); }
+  }
+  if (a.langue !== undefined && a.langue !== c.langue) {
+    if (a.langue !== "fr" && a.langue !== "en") return non("langue : fr ou en.");
+    champs.langue = a.langue; changes.push("langue");
+  }
+  if (a.statut !== undefined && a.statut !== c.statut) {
+    if (a.statut !== "active" && a.statut !== "paused") return non("statut : active ou paused.");
+    champs.statut = a.statut; changes.push(a.statut === "paused" ? "mise en pause" : "réactivée");
+  }
+  const prospects = (await deps.prospects(userId)).filter((p) => p.campagneId === c.id);
+  const enSequence = prospects.filter((p) => p.enSequence).length;
+  let projetChange = false;
+  if (a.projetId !== undefined) {
+    const pid = a.projetId ?? null;
+    if (pid != null && !(await deps.projets(userId)).some((p) => p.id === pid)) return non(`Projet ${pid} introuvable (voir naya_prospection_contexte).`);
+    if (pid !== (c.projectId ?? null)) {
+      if (enSequence) return non(`${enSequence} prospect${enSequence > 1 ? "s sont" : " est"} en séquence : le projet qui envoie et signe ne peut pas changer en cours de route.`);
+      champs.projectId = pid; projetChange = true; changes.push("projet");
+    }
+  }
+
+  // Séquence : toujours revérifiée contre le canal final de la campagne.
+  const canalFinal = champs.canal ?? c.canal ?? "both";
+  const actuelles = await deps.etapes(c.id);
+  let nouvelles: EtapePropre[] | null = null;
+  if (a.etapes !== undefined) {
+    const v = validerEtapes(a.etapes, canalFinal);
+    if ("erreur" in v) return non(v.erreur);
+    nouvelles = v.propres;
+  } else if (champs.canal && canalFinal !== "both" && actuelles.some((e) => e.canal !== canalFinal)) {
+    return non(`La séquence actuelle a des étapes hors ${canalFinal} : envoie aussi la nouvelle séquence (etapes).`);
+  }
+  const memes = (n: EtapePropre, e: EtapeVue) => n.channel === e.canal && n.role === (e.role ?? n.role) && n.intention === (e.intention ?? "");
+  let sequenceChange = false;
+  let garder: Array<{ ancienId: number; ordre: number }> = [];
+  if (nouvelles) {
+    garder = nouvelles.flatMap((n) => { const e = actuelles.find((x) => x.ordre === n.stepOrder); return e && memes(n, e) ? [{ ancienId: e.id, ordre: n.stepOrder }] : []; });
+    sequenceChange = nouvelles.length !== actuelles.length || nouvelles.some((n) => {
+      const e = actuelles.find((x) => x.ordre === n.stepOrder);
+      return !e || !memes(n, e) || e.delaiJours !== n.delayDays || e.condition !== n.condition || (e.objet ?? null) !== n.subjectTemplate;
+    });
+    if (sequenceChange) changes.push("séquence");
+  }
+
+  if (!changes.length) return { ok: true, message: `Campagne #${c.id} « ${c.nom} » : rien à changer, tout est déjà ainsi.` };
+
+  if (Object.keys(champs).length) await deps.majCampagne(userId, c.id, champs);
+  if (nouvelles && sequenceChange) await deps.remplacerEtapes(c.id, userId, nouvelles, garder);
+  let perimes = 0;
+  if (projetChange) perimes = await deps.perimerMessages(c.id, { garderEdites: false });
+  else if ("consignes" in champs || "langue" in champs) perimes = await deps.perimerMessages(c.id, { garderEdites: true });
+
+  const notes = [
+    nouvelles && sequenceChange ? `Séquence remplacée (${nouvelles.length} étape${nouvelles.length > 1 ? "s" : ""}) ; les messages des étapes inchangées sont gardés, ceux des étapes modifiées seront rédigés par Naya ou par toi (naya_ajouter_prospects).` : null,
+    nouvelles && sequenceChange && enSequence ? `${enSequence} prospect${enSequence > 1 ? "s" : ""} déjà en séquence continue${enSequence > 1 ? "nt" : ""} à son rang actuel dans la nouvelle séquence.` : null,
+    perimes ? `${perimes} message${perimes > 1 ? "s" : ""} déjà rédigé${perimes > 1 ? "s" : ""} par Naya ${perimes > 1 ? "seront réécrits" : "sera réécrit"} avec ${projetChange ? "le nouveau projet" : "les nouvelles consignes"}${projetChange ? "" : " (ceux écrits avec elle sont gardés)"}.` : null,
+  ].filter(Boolean);
+  return { ok: true, message: [`Campagne #${c.id} « ${champs.nom ?? c.nom} » modifiée : ${changes.join(", ")}.`, ...notes, "Rien n'est parti : elle valide toujours chaque prospect et lance l'envoi dans Naya."].join("\n") };
 }

@@ -119,7 +119,7 @@ describe("connecteur — routes", () => {
       const init = await mcp({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } });
       expect(init.status).toBe(200);
       const outils = await (await mcp({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} })).json();
-      expect(outils.result.tools.map((t: any) => t.name).sort()).toEqual(["naya_ajouter_prospects", "naya_confirmer_fichier", "naya_contexte", "naya_creer_campagne_prospection", "naya_demander", "naya_envoyer_fichier", "naya_lien_depot", "naya_proposer_regles", "naya_prospection_contexte", "naya_ranger_reel", "naya_reels"]);
+      expect(outils.result.tools.map((t: any) => t.name).sort()).toEqual(["naya_ajouter_prospects", "naya_confirmer_fichier", "naya_contexte", "naya_creer_campagne_prospection", "naya_demander", "naya_envoyer_fichier", "naya_lien_depot", "naya_modifier_campagne_prospection", "naya_proposer_regles", "naya_prospection_contexte", "naya_ranger_reel", "naya_reels"]);
       const ctx = await (await mcp({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "naya_contexte", arguments: {} } })).json();
       expect(ctx.result.content[0].text).toContain("Jamais de ton corporate");
       const rg = await (await mcp({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "naya_ranger_reel", arguments: { reelId: 1, script: "Final", source: "claude" } } })).json();

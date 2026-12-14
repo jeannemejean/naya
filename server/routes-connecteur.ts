@@ -12,7 +12,16 @@ import {
 import { delivrerCode, echangerCode, enregistrerClient, renouveler, revoquer, verifierAcces, type DepsJetons } from "./services/connecteur/jetons";
 import { contexte, listerReels, proposerRegles, rangerReel, SOURCES, type DepsOutils } from "./services/connecteur/outils";
 import { confirmerFichier, demanderANaya, envoyerFichier, lienDepot, type DepsTout } from "./services/connecteur/tout";
-import { ajouterProspects, CONDITIONS, contexteProspection, creerCampagne, MAX_ETAPES, MAX_PROSPECTS_PAR_APPEL, ROLES, type DepsProspection } from "./services/connecteur/prospection";
+import { ajouterProspects, CONDITIONS, contexteProspection, creerCampagne, modifierCampagne, MAX_ETAPES, MAX_PROSPECTS_PAR_APPEL, ROLES, type DepsProspection } from "./services/connecteur/prospection";
+
+const etapeSchema = z.object({
+  canal: z.enum(["linkedin", "email"]),
+  role: z.enum(ROLES as unknown as [string, ...string[]]).describe("invitation (LinkedIn), premier_message, email_ouverture, relance ou cloture."),
+  delaiJours: z.number().int().min(0).max(90).describe("Jours après l'étape précédente."),
+  condition: z.enum(CONDITIONS as unknown as [string, ...string[]]).optional().describe("Quand cette étape part (défaut : always)."),
+  intention: z.string().max(1000).describe("Ce que cette touche doit faire, pour la rédaction."),
+  objet: z.string().max(120).optional().describe("Objet par défaut d'un e-mail."),
+});
 
 export interface DepsConnecteur {
   jetons: DepsJetons;
@@ -88,7 +97,7 @@ function identifiantsClient(req: Request): { client_id?: unknown; client_secret?
 
 function serveurMcp(d: DepsConnecteur, userId: string): McpServer {
   const s = new McpServer({ name: "naya", version: "1.0.0" }, {
-    instructions: "Naya est l'outil de planification de l'utilisatrice (tâches, projets, contenus, campagnes, notes). Une campagne de prospection ne passe jamais par naya_demander (voir la fin). Pour tout ce qu'elle veut mettre dans Naya ou lui demander (créer une tâche cette semaine, noter une idée, ranger une info, un rappel, retrouver quelque chose), utilise naya_demander en lui transmettant sa demande avec le contexte utile. Pour un fichier (vidéo, image, PDF) : si tu as le fichier sur la machine (Claude Code, Codex), naya_envoyer_fichier puis naya_confirmer_fichier ; sinon donne-lui le lien de naya_lien_depot. Pour un script de Reel : lis naya_contexte avant d'écrire ; quand elle valide la version finale, range-la avec naya_ranger_reel ; propose ses corrections récurrentes en règles avec naya_proposer_regles. Pour monter une campagne de prospection : naya_prospection_contexte d'abord, puis naya_creer_campagne_prospection et naya_ajouter_prospects, chacun après son accord ; elle valide ensuite chaque prospect et lance l'envoi dans Naya.",
+    instructions: "Naya est l'outil de planification de l'utilisatrice (tâches, projets, contenus, campagnes, notes). Une campagne de prospection ne passe jamais par naya_demander (voir la fin). Pour tout ce qu'elle veut mettre dans Naya ou lui demander (créer une tâche cette semaine, noter une idée, ranger une info, un rappel, retrouver quelque chose), utilise naya_demander en lui transmettant sa demande avec le contexte utile. Pour un fichier (vidéo, image, PDF) : si tu as le fichier sur la machine (Claude Code, Codex), naya_envoyer_fichier puis naya_confirmer_fichier ; sinon donne-lui le lien de naya_lien_depot. Pour un script de Reel : lis naya_contexte avant d'écrire ; quand elle valide la version finale, range-la avec naya_ranger_reel ; propose ses corrections récurrentes en règles avec naya_proposer_regles. Pour monter une campagne de prospection : naya_prospection_contexte d'abord, puis naya_creer_campagne_prospection et naya_ajouter_prospects, chacun après son accord ; pour changer une campagne existante, naya_modifier_campagne_prospection après son accord ; elle valide ensuite chaque prospect et lance l'envoi dans Naya.",
   });
   const texte = (t: string, erreur = false) => ({ content: [{ type: "text" as const, text: t }], ...(erreur ? { isError: true } : {}) });
   s.registerTool("naya_contexte", {
@@ -137,7 +146,7 @@ function serveurMcp(d: DepsConnecteur, userId: string): McpServer {
   }, async (a) => texte(await proposerRegles(d.outils, userId, a as any)));
   s.registerTool("naya_demander", {
     title: "Demander à Naya",
-    description: "Transmet une demande à l'assistant de Naya, qui a les mêmes pouvoirs que dans l'app : créer une tâche (avec jour), une note, un rappel, une liste, ranger une information dans un projet, déplacer ou cocher des tâches, lire son planning ou ses projets. Les gestes simples sont faits (annulables 24 h dans l'app) ; les plus lourds deviennent des propositions qu'elle valide. Écris la demande comme elle la dirait, avec le contexte utile (projet, jour, ce qui a été fait). Pour valider une proposition après son accord, envoie « oui ». Pas pour la prospection : une campagne et ses prospects se créent avec naya_prospection_contexte, naya_creer_campagne_prospection et naya_ajouter_prospects.",
+    description: "Transmet une demande à l'assistant de Naya, qui a les mêmes pouvoirs que dans l'app : créer une tâche (avec jour), une note, un rappel, une liste, ranger une information dans un projet, déplacer ou cocher des tâches, lire son planning ou ses projets. Les gestes simples sont faits (annulables 24 h dans l'app) ; les plus lourds deviennent des propositions qu'elle valide. Écris la demande comme elle la dirait, avec le contexte utile (projet, jour, ce qui a été fait). Pour valider une proposition après son accord, envoie « oui ». Pas pour la prospection : une campagne et ses prospects se créent et se modifient avec naya_prospection_contexte, naya_creer_campagne_prospection, naya_modifier_campagne_prospection et naya_ajouter_prospects.",
     inputSchema: {
       message: z.string().max(4000).describe("La demande, en français, complète et autonome."),
       source: z.enum(SOURCES as [string, ...string[]]).describe("Où se tient cette discussion."),
@@ -195,18 +204,36 @@ function serveurMcp(d: DepsConnecteur, userId: string): McpServer {
       brief: z.string().max(1000).optional().describe("La proposition en une phrase."),
       consignes: z.string().max(4000).optional().describe("Ses consignes de rédaction propres à cette campagne (interdits, ton, ce qu'il ne faut jamais dire)."),
       signaux: z.string().max(2000).optional().describe("Les critères qui font qu'un prospect vaut la peine."),
-      etapes: z.array(z.object({
-        canal: z.enum(["linkedin", "email"]),
-        role: z.enum(ROLES as unknown as [string, ...string[]]).describe("invitation (LinkedIn), premier_message, email_ouverture, relance ou cloture."),
-        delaiJours: z.number().int().min(0).max(90).describe("Jours après l'étape précédente."),
-        condition: z.enum(CONDITIONS as unknown as [string, ...string[]]).optional().describe("Quand cette étape part (défaut : always)."),
-        intention: z.string().max(1000).describe("Ce que cette touche doit faire, pour la rédaction."),
-        objet: z.string().max(120).optional().describe("Objet par défaut d'un e-mail."),
-      })).min(1).max(MAX_ETAPES),
+      etapes: z.array(etapeSchema).min(1).max(MAX_ETAPES),
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   }, async (a) => {
     const r = await creerCampagne(d.prospection, userId, a as any);
+    return texte(r.message, !r.ok);
+  });
+  s.registerTool("naya_modifier_campagne_prospection", {
+    title: "Modifier une campagne de prospection dans Naya",
+    description: `Modifie une campagne existante : seuls les champs fournis changent (nom, projet, offre, cible, canal, audience, marché, langue, angle, proposition, consignes, signaux, statut active/paused). \`etapes\` remplace toute la séquence (au plus ${MAX_ETAPES} étapes) : renvoie toutes les étapes, y compris celles qui ne changent pas ; une étape inchangée garde ses messages. Lis d'abord la campagne avec naya_prospection_contexte (campagneId) et n'appelle qu'après son accord sur les changements. Aucun message ne part.`,
+    inputSchema: {
+      campagneId: z.number().int().positive(),
+      nom: z.string().max(120).optional(),
+      projetId: z.number().int().positive().nullable().optional().describe("Le projet qui envoie et signe ; null = son compte perso. Refusé si des prospects sont en séquence."),
+      offre: z.string().max(4000).optional(),
+      cible: z.string().max(500).optional(),
+      canal: z.enum(["linkedin", "email", "both"]).optional(),
+      audience: z.enum(["froid", "relations"]).optional(),
+      marche: z.string().max(2).optional(),
+      langue: z.enum(["fr", "en"]).optional(),
+      angle: z.string().max(1000).optional(),
+      brief: z.string().max(1000).optional(),
+      consignes: z.string().max(4000).optional().describe("Remplace ses consignes de la campagne ; les messages rédigés par Naya seront réécrits avec elles."),
+      signaux: z.string().max(2000).optional(),
+      statut: z.enum(["active", "paused"]).optional().describe("paused : plus aucun sourcing ni envoi pour cette campagne."),
+      etapes: z.array(etapeSchema).min(1).max(MAX_ETAPES).optional().describe("La séquence complète qui remplace l'actuelle."),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  }, async (a) => {
+    const r = await modifierCampagne(d.prospection, userId, a as any);
     return texte(r.message, !r.ok);
   });
   s.registerTool("naya_ajouter_prospects", {

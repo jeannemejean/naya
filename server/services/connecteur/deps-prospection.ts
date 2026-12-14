@@ -1,7 +1,7 @@
 // Connecteur Naya : branchements réels de la prospection (voir prospection.ts).
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "../../db";
-import { leadSequenceState } from "@shared/schema";
+import { campaignSequenceSteps, leadSequenceState, leadStepMessages } from "@shared/schema";
 import { storage } from "../../storage";
 import { prospectsParJourDerive } from "../prospection-pipeline";
 import { routineSourcingPour } from "../routines/ordonnanceur";
@@ -16,6 +16,7 @@ export const depsProspection: DepsProspection = {
     return (await storage.getProspectionCampaigns(userId)).map((c: any) => ({
       id: c.id, nom: c.name, statut: c.status, projectId: c.projectId ?? null, canal: c.channel ?? null, audience: c.audience ?? null,
       marche: c.marche ?? null, langue: c.langue ?? null, offre: c.offer ?? null, angle: c.messageAngle ?? null, consignes: c.messageInstructions ?? null,
+      cible: c.targetSector ?? null, brief: c.campaignBrief ?? null, signaux: c.buyingSignals ?? null,
     }));
   },
   async etapes(campagneId) {
@@ -90,5 +91,36 @@ export const depsProspection: DepsProspection = {
   async synchroValidation(userId, campagneId) {
     await synchroniserValidationsProspection(userId, undefined, { campaignId: campagneId })
       .catch((e: any) => console.error("[connecteur] synchro validation :", e?.message));
+  },
+  async majCampagne(userId, id, c) {
+    const colonnes: Record<string, string> = {
+      nom: "name", projectId: "projectId", offre: "offer", cible: "targetSector", canal: "channel", audience: "audience", marche: "marche",
+      langue: "langue", angle: "messageAngle", brief: "campaignBrief", consignes: "messageInstructions", signaux: "buyingSignals", statut: "status",
+    };
+    const maj = Object.fromEntries(Object.entries(c).filter(([k]) => k in colonnes).map(([k, v]) => [colonnes[k], v]));
+    if (Object.keys(maj).length) await storage.updateProspectionCampaign(id, userId, maj as any);
+  },
+  async remplacerEtapes(campagneId, userId, etapes, garder) {
+    // Les messages des étapes inchangées survivent au remplacement (qui recrée les lignes d'étapes).
+    const anciens = garder.length
+      ? await db.select().from(leadStepMessages).where(inArray(leadStepMessages.stepId, garder.map((g) => g.ancienId)))
+      : [];
+    const nouvelles = await storage.replaceSequenceSteps(campagneId, userId, etapes);
+    const parOrdre = new Map(nouvelles.map((s: any) => [s.stepOrder, s.id]));
+    const versOrdre = new Map(garder.map((g) => [g.ancienId, g.ordre]));
+    const reportes = anciens.flatMap((m) => {
+      const stepId = parOrdre.get(versOrdre.get(m.stepId)!);
+      return stepId ? [{ leadId: m.leadId, stepId, subject: m.subject, body: m.body, edited: m.edited, qualite: m.qualite, defauts: m.defauts }] : [];
+    });
+    if (reportes.length) await db.insert(leadStepMessages).values(reportes as any);
+  },
+  async perimerMessages(campagneId, o) {
+    const etapes = (await db.select({ id: campaignSequenceSteps.id }).from(campaignSequenceSteps)
+      .where(eq(campaignSequenceSteps.campaignId, campagneId))).map((e) => e.id);
+    if (!etapes.length) return 0;
+    const cible = o.garderEdites
+      ? and(inArray(leadStepMessages.stepId, etapes), eq(leadStepMessages.edited, false))
+      : inArray(leadStepMessages.stepId, etapes);
+    return (await db.delete(leadStepMessages).where(cible).returning({ id: leadStepMessages.id })).length;
   },
 };

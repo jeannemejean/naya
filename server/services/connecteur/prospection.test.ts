@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { ajouterProspects, contexteProspection, creerCampagne, type DepsProspection, type EtapeVue, type ProspectVue } from "./prospection";
+import { ajouterProspects, contexteProspection, creerCampagne, modifierCampagne, type DepsProspection, type EtapeVue, type ProspectVue } from "./prospection";
 
 const ETAPES: EtapeVue[] = [
   { id: 101, ordre: 1, canal: "linkedin", role: "invitation", condition: "always", delaiJours: 0, intention: "invitation", objet: null },
@@ -21,6 +21,9 @@ function fausses(o: { prospects?: ProspectVue[]; etapes?: EtapeVue[] } = {}) {
     ecrireMessage: vi.fn(async (m) => { ecrits.push(m); }),
     nomStructure: async () => "Agence JMD",
     synchroValidation: vi.fn(async () => {}),
+    majCampagne: vi.fn(async () => {}),
+    remplacerEtapes: vi.fn(async () => {}),
+    perimerMessages: vi.fn(async () => 3),
   };
   return { deps, ecrits, crees, majs };
 }
@@ -133,5 +136,65 @@ describe("ajouterProspects", () => {
     expect(r.message).toContain("Sans contact : ignoré");
     expect(r.message).toContain("Mauvais lien : ignoré");
     expect((await ajouterProspects(deps, "u", { campagneId: 99, prospects: [lucy] })).ok).toBe(false);
+  });
+});
+
+describe("modifierCampagne", () => {
+  const SEQ = [
+    { canal: "linkedin" as const, role: "invitation" as const, delaiJours: 0, intention: "invitation" },
+    { canal: "email" as const, role: "email_ouverture" as const, delaiJours: 7, condition: "if_invite_not_accepted" as const, intention: "e-mail", objet: "Votre prochaine saison" },
+  ];
+  it("ne change que les champs fournis et réécrit les messages de Naya si les consignes changent", async () => {
+    const { deps } = fausses();
+    const r = await modifierCampagne(deps, "u", { campagneId: 9, offre: "IN LINEA", consignes: "Jamais le voyage.", statut: "paused" });
+    expect(r.ok).toBe(true);
+    expect(deps.majCampagne).toHaveBeenCalledWith("u", 9, { offre: "IN LINEA", consignes: "Jamais le voyage.", statut: "paused" });
+    expect(deps.perimerMessages).toHaveBeenCalledWith(9, { garderEdites: true });
+    expect(deps.remplacerEtapes).not.toHaveBeenCalled();
+    expect(r.message).toContain("mise en pause");
+  });
+  it("rien à changer : aucune écriture", async () => {
+    const { deps } = fausses();
+    const r = await modifierCampagne(deps, "u", { campagneId: 9, offre: "IN SCENA", marche: "gb", etapes: SEQ });
+    expect(r.message).toContain("rien à changer");
+    expect(deps.majCampagne).not.toHaveBeenCalled();
+    expect(deps.remplacerEtapes).not.toHaveBeenCalled();
+  });
+  it("remplace la séquence en gardant les messages des étapes inchangées", async () => {
+    const { deps } = fausses();
+    const r = await modifierCampagne(deps, "u", { campagneId: 9, etapes: [SEQ[0], { ...SEQ[1], intention: "autre angle" }, { canal: "linkedin", role: "relance", delaiJours: 5, intention: "relancer" }] });
+    expect(r.ok).toBe(true);
+    const [, , nouvelles, garder] = (deps.remplacerEtapes as any).mock.calls[0];
+    expect(nouvelles).toHaveLength(3);
+    expect(garder).toEqual([{ ancienId: 101, ordre: 1 }]);
+    expect(deps.perimerMessages).not.toHaveBeenCalled();
+  });
+  it("refuse sans rien écrire : campagne inconnue, nom pris, offre vidée, canal incompatible, projet changé en pleine séquence", async () => {
+    const enSeq: ProspectVue = { id: 1, nom: "Lucy", entreprise: null, linkedin: null, email: null, campagneId: 9, etape: null, valide: true, enSequence: true };
+    for (const [a, o] of [
+      [{ campagneId: 99, offre: "x" }, {}],
+      [{ campagneId: 9, nom: "Offre JMD Angleterre ", offre: "x" }, { autre: true }],
+      [{ campagneId: 9, offre: "  " }, {}],
+      [{ campagneId: 9, canal: "email" }, {}],
+      [{ campagneId: 9, projetId: null }, { prospects: [enSeq] }],
+    ] as any[]) {
+      const { deps } = fausses(o);
+      if (o.autre) deps.campagnes = async () => [
+        { id: 9, nom: "Autre", statut: "active", projectId: 7, canal: "both", audience: "froid", marche: "GB", langue: "en", offre: "IN SCENA", angle: null, consignes: null },
+        { id: 10, nom: "Offre JMD Angleterre", statut: "active", projectId: 7, canal: "both", audience: "froid", marche: "GB", langue: "en", offre: "x", angle: null, consignes: null },
+      ];
+      const r = await modifierCampagne(deps, "u", a);
+      expect(r.ok, JSON.stringify(a)).toBe(false);
+      expect(r.message).toContain("Rien n'a été modifié");
+      expect(deps.majCampagne).not.toHaveBeenCalled();
+      expect(deps.remplacerEtapes).not.toHaveBeenCalled();
+    }
+  });
+  it("changer de projet hors séquence périme tous les messages", async () => {
+    const { deps } = fausses();
+    const r = await modifierCampagne(deps, "u", { campagneId: 9, projetId: null });
+    expect(r.ok).toBe(true);
+    expect(deps.majCampagne).toHaveBeenCalledWith("u", 9, { projectId: null });
+    expect(deps.perimerMessages).toHaveBeenCalledWith(9, { garderEdites: false });
   });
 });
