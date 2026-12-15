@@ -18,7 +18,7 @@ describe("filtrerProspects", () => {
     expect(filtrerProspects(P, ETATS, "tous", [4, 2]).map((p) => p.id)).toEqual([2, 4]);
   });
   it("l'ordre des pastilles", () => {
-    expect(FILTRES).toEqual(["tous", "a_valider", "prets", "en_cours", "ont_repondu", "termines", "ecartes", "autres"]);
+    expect(FILTRES).toEqual(["tous", "a_preparer", "a_valider", "prets", "en_cours", "ont_repondu", "termines", "ecartes", "autres"]);
   });
 });
 

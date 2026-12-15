@@ -1,9 +1,9 @@
 // Filtres de la liste des prospects d'une campagne. L'état de chaque prospect vient du serveur
 // (GET /api/prospection/a-faire, `etats`) : le même calcul que le bandeau « À toi de jouer ».
-export type EtatListe = "a_valider" | "prets" | "en_cours" | "ont_repondu" | "termines" | "ecartes" | "autres";
+export type EtatListe = "a_preparer" | "a_valider" | "prets" | "en_cours" | "ont_repondu" | "termines" | "ecartes" | "autres";
 export type Filtre = EtatListe | "tous";
 
-export const FILTRES: Filtre[] = ["tous", "a_valider", "prets", "en_cours", "ont_repondu", "termines", "ecartes", "autres"];
+export const FILTRES: Filtre[] = ["tous", "a_preparer", "a_valider", "prets", "en_cours", "ont_repondu", "termines", "ecartes", "autres"];
 
 /** `ids` (venus d'une ligne du bandeau) l'emportent sur l'état. */
 export function filtrerProspects<T extends { id: number }>(

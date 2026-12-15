@@ -184,6 +184,7 @@ export function construireSuivi(e: EntreeSuivi): Suivi {
   } else if (!etat) {
     if (lead.stage === "messages_ready" && !valide) { code = "a_valider"; phrase = "Pas encore contacté · messages à valider"; }
     else if (valide && lead.stage === "messages_ready") { code = "pret"; phrase = "Validé · partira avec la prochaine salve"; }
+    else if (!lead.stage || lead.stage === "identified") { code = "hors_sequence"; phrase = "Trouvé, pas encore préparé : ni audit ni messages"; }
     else { code = "hors_sequence"; phrase = "Pas encore en séquence"; }
   } else if (!valide) { code = "retenu"; phrase = RAISON_VALIDATION_MANQUANTE; }
   else if (dernier && dernier.role === "invitation" && dernier.canal === "linkedin" && !acceptee) {

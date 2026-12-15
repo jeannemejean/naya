@@ -1376,6 +1376,8 @@ const fr = {
   aToiDeJouer: {
    titre: "À toi de jouer",
    lignes: {
+    a_preparer_one: "{{count}} prospect trouvé, pas encore préparé (ni audit ni messages)",
+    a_preparer_other: "{{count}} prospects trouvés, pas encore préparés (ni audit ni messages)",
     a_valider_one: "{{count}} prospect : messages à valider",
     a_valider_other: "{{count}} prospects : messages à valider",
     linkedin_a_envoyer_one: "{{count}} message LinkedIn à envoyer à la main",
@@ -1388,6 +1390,7 @@ const fr = {
     prets_pour_salve_other: "{{count}} prospects validés prêts à partir : ouvrir une salve ?",
    },
    boutons: {
+    a_preparer: "Voir",
     a_valider: "Relire",
     linkedin_a_envoyer: "Voir",
     reponses_a_traiter: "Ouvrir",
@@ -1409,6 +1412,7 @@ const fr = {
    erreur: "Déplacement impossible.",
   },
   etatProspect: {
+   a_preparer: "À préparer",
    a_valider: "À valider",
    prets: "Prêt à partir",
    en_cours: "En séquence",
@@ -1418,6 +1422,11 @@ const fr = {
    autres: "Identifié",
   },
   filtres: {
+   a_preparer: "À préparer",
+   preparerSelection: "Préparer (audit et messages)",
+   prepares_one: "{{count}} prospect préparé : ses messages sont à valider.",
+   prepares_other: "{{count}} prospects préparés : leurs messages sont à valider.",
+   preparationErreur: "Préparation impossible, réessaie.",
    tous: "Tous",
    a_valider: "À valider",
    prets: "Prêts",
@@ -1441,6 +1450,13 @@ const fr = {
    pourquoi: "Pourquoi ce prospect",
    brancheNonAcceptee_one: "Si l'invitation n'est pas acceptée : {{count}} message",
    brancheNonAcceptee_other: "Si l'invitation n'est pas acceptée : {{count}} messages",
+   preparation: {
+    enCours: "Naya écrit les messages qui manquent… (rien ne part)",
+    manquants_one: "{{count}} message pas encore écrit.",
+    manquants_other: "{{count}} messages pas encore écrits.",
+    briefIncomplet: "Naya n'a pas de raison concrète d'écrire à ce prospect : complète « Pourquoi ce prospect » plus bas.",
+    ecrire: "Les écrire maintenant",
+   },
    libelles: {
     envoye: "{{nom}} · envoi du {{date}}",
     envoyeAcceptee: "{{nom}} · envoi du {{date}} · acceptée le {{acceptee}}",
@@ -1452,7 +1468,7 @@ const fr = {
     siAcceptee: "Si l'invitation est acceptée",
     siNonAcceptee: "Si l'invitation n'est pas acceptée",
     sansNote: "Invitation sans note",
-    pasRedige: "Rédigé au moment venu",
+    pasRedige: "Pas encore écrit",
    },
    actions: {
     jeLaiEnvoye: "Je l'ai envoyé",

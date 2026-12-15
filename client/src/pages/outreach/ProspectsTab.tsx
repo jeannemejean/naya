@@ -30,7 +30,7 @@ import { useToast } from '@/hooks/use-toast';
 import { headerCheckboxState, toggleId, setSelection, countSelectedIn } from '@/lib/bulk-selection';
 import {
   useCampaign, useCampaigns, useLeads, useSequence,
-  useEnrollments, useBulkEnroll, useUnenrollLead, useAFaire, useValidateLeads, useBulkMoveLeads, useBulkArchiveLeads,
+  useEnrollments, useBulkEnroll, useUnenrollLead, useAFaire, useValidateLeads, useBulkMoveLeads, useBulkArchiveLeads, useBulkEnrich,
 } from './useOutreach';
 import { SCORE_LABEL, SCORE_VARIANT } from './score';
 import LeadDetail from './LeadDetail';
@@ -81,6 +81,7 @@ export default function ProspectsTab({ campaignId, filtre, ids, onFiltre, ouvrir
   const validate = useValidateLeads();
   const deplacer = useBulkMoveLeads();
   const archiver = useBulkArchiveLeads();
+  const preparerLot = useBulkEnrich();
   const [confirmArchiveOpen, setConfirmArchiveOpen] = useState(false);
   const { toast } = useToast();
 
@@ -141,6 +142,12 @@ export default function ProspectsTab({ campaignId, filtre, ids, onFiltre, ouvrir
   // Parmi la sélection, ceux qu'on peut valider (à valider, ou séquence retenue faute de validation).
   const retenus = (aFaire?.lignes ?? []).filter((l) => l.type === 'retenus_sans_validation' && l.campagneId === campaignId).flatMap((l) => l.prospectIds);
   const selectedAValider = idsAValider(selectedList, etats, retenus);
+  // Trouvés mais pas encore préparés : audit + messages par Naya (IA), sur demande.
+  const selectedAPreparer = selectedList.filter((id) => etats[id] === 'a_preparer');
+  const preparerSelection = () => preparerLot.mutate([{ campaignId, prospectIds: selectedAPreparer }], {
+    onSuccess: (r) => { clearSelection(); toast({ title: t('outreach.filtres.prepares', { count: r.enriched }) }); },
+    onError: () => toast({ title: t('outreach.filtres.preparationErreur'), variant: 'destructive' }),
+  });
   const validerSelection = () => validate.mutate(selectedAValider, {
     onSuccess: ({ valides, aRevoir }) => {
       if (valides > 0) toast({ title: t('outreach.validation.valides'), description: t('outreach.validation.resume', { count: valides }) });
@@ -275,6 +282,12 @@ export default function ProspectsTab({ campaignId, filtre, ids, onFiltre, ouvrir
             {bulkEnroll.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Rocket className="w-3.5 h-3.5" />}
             Ajouter la sélection à la séquence
           </Button>
+          {selectedAPreparer.length > 0 && (
+            <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={preparerSelection} disabled={preparerLot.isPending}>
+              {preparerLot.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+              {t('outreach.filtres.preparerSelection')} ({selectedAPreparer.length})
+            </Button>
+          )}
           {selectedAValider.length > 0 && (
             <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={validerSelection} disabled={validate.isPending}>
               {validate.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
@@ -432,7 +445,7 @@ export default function ProspectsTab({ campaignId, filtre, ids, onFiltre, ouvrir
 // Une seule étiquette d'état (celle des filtres) au lieu de l'étape, de la validation et du statut
 // de séquence qui disaient la même chose ; « en séquence » se précise seulement quand il attend.
 const VARIANTE_ETAT: Record<EtatListe, NonNullable<BadgeProps['variant']>> = {
-  a_valider: 'sulphur', prets: 'salvia', en_cours: 'salvia', ont_repondu: 'mauve', termines: 'default', ecartes: 'outline', autres: 'outline',
+  a_preparer: 'outline', a_valider: 'sulphur', prets: 'salvia', en_cours: 'salvia', ont_repondu: 'mauve', termines: 'default', ecartes: 'outline', autres: 'outline',
 };
 
 function ProspectRow({

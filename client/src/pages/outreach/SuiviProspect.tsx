@@ -2,7 +2,7 @@
 // en une phrase, puis le fil de ses messages (envoyés, réponses, à venir) avec l'action qui
 // l'attend, posée sur l'élément concerné. Tout vient de GET /api/leads/:id/suivi ; les actions
 // appellent les routes existantes (validation, LinkedIn à la main, invitation acceptée).
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'wouter';
 import { Check, Copy, ExternalLink, Loader2, MessageSquare, SkipForward, UserCheck, UserX } from 'lucide-react';
@@ -10,16 +10,30 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import type { Lead } from '@shared/schema';
 import {
-  useInvitationAcceptee, useLinkedInTaskAction, useSuivi, useUnvalidateLead, useUpdateLead, useValidateLeads,
+  useInvitationAcceptee, useLinkedInTaskAction, usePreparerMessages, useSuivi, useUnvalidateLead, useUpdateLead, useValidateLeads,
 } from './useOutreach';
 import { channelMeta } from './channels';
 import { urlReponses } from './reponses-logique';
 import { BriefPanel, MessageCarte } from './MessagesProspect';
-import { grouperFil, libelleElement, type CodeEtatSuivi, type ElementFil } from './suivi-affichage';
+import { grouperFil, libelleElement, messagesManquants, type CodeEtatSuivi, type ElementFil } from './suivi-affichage';
+
+// Un essai automatique par prospect et par chargement de page : rouvrir la fiche ne relance pas
+// l'écriture (coût IA) d'un message qui n'a pas pu être écrit ; le bouton reste là pour réessayer.
+const DEJA_TENTES = new Set<number>();
 
 export default function SuiviProspect({ lead }: { lead: Lead }) {
   const { t } = useTranslation();
   const { data: suivi, isLoading, isError } = useSuivi(lead.id);
+  // Tout doit être écrit avant de valider : les messages qui manquent sont écrits une fois à
+  // l'ouverture de la fiche (aucun envoi), puis à la demande.
+  const preparer = usePreparerMessages();
+  const manquants = suivi ? messagesManquants(suivi) : 0;
+  useEffect(() => {
+    if (manquants > 0 && !DEJA_TENTES.has(lead.id) && !preparer.isPending) {
+      DEJA_TENTES.add(lead.id);
+      preparer.mutate(lead.id);
+    }
+  }, [lead.id, manquants]);
 
   if (isLoading) {
     return <p className="text-xs text-muted-foreground flex items-center gap-1.5"><Loader2 className="w-3 h-3 animate-spin" />{t('outreach.suivi.chargement')}</p>;
@@ -33,7 +47,25 @@ export default function SuiviProspect({ lead }: { lead: Lead }) {
         <p className="text-sm font-medium text-foreground">{suivi.etat.phrase}</p>
       </div>
 
-      <ValidationMessages lead={lead} code={suivi.etat.code} />
+      {(preparer.isPending || manquants > 0) && (
+        <div className="rounded-lg border border-border bg-white px-3 py-2 flex items-center justify-between gap-2">
+          <p className="text-xs text-foreground flex items-center gap-1.5">
+            {preparer.isPending && <Loader2 className="w-3 h-3 animate-spin" />}
+            {preparer.isPending
+              ? t('outreach.suivi.preparation.enCours')
+              : preparer.data?.briefIncomplet
+                ? t('outreach.suivi.preparation.briefIncomplet')
+                : t('outreach.suivi.preparation.manquants', { count: manquants })}
+          </p>
+          {!preparer.isPending && (
+            <Button size="sm" variant="outline" className="h-7 text-xs flex-shrink-0" onClick={() => preparer.mutate(lead.id)}>
+              {t('outreach.suivi.preparation.ecrire')}
+            </Button>
+          )}
+        </div>
+      )}
+
+      <ValidationMessages lead={lead} code={suivi.etat.code} ecritureEnCours={preparer.isPending} />
 
       {suivi.fil.length === 0 ? (
         <p className="text-xs text-muted-foreground">{t('outreach.suivi.vide')}</p>
@@ -177,7 +209,7 @@ function ActionsElement({ lead, e }: { lead: Lead; e: ElementFil }) {
 // L'accord explicite avant tout contact (prospection-validation.ts). Visible à l'étape
 // « Messages prêts », et quand le robot retient une séquence faute de validation.
 // Suit l'état calculé par le serveur (même source que la phrase du haut).
-function ValidationMessages({ lead, code }: { lead: Lead; code: CodeEtatSuivi }) {
+function ValidationMessages({ lead, code, ecritureEnCours }: { lead: Lead; code: CodeEtatSuivi; ecritureEnCours: boolean }) {
   const { t } = useTranslation();
   const { toast } = useToast();
   const validate = useValidateLeads();
@@ -202,7 +234,7 @@ function ValidationMessages({ lead, code }: { lead: Lead; code: CodeEtatSuivi })
           <Button
             size="sm"
             className="h-8 text-xs bg-primary text-primary-foreground hover:opacity-90"
-            disabled={validate.isPending}
+            disabled={validate.isPending || ecritureEnCours}
             onClick={() => validate.mutate(aRevoir ? { ids: [lead.id], forcer: true } : [lead.id], {
               onSuccess: (r) => {
                 if (r.aRevoir.length > 0) {

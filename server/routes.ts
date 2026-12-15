@@ -118,6 +118,7 @@ import { plafondDeLaMarque } from "./services/campagne/rythme";
 import { getProspectionPlan, getLinkedInRequestsThisWeek, buildProspectionStatus } from "./services/prospection-access";
 import { runCampaignSearch, sourcerCampagne, cibleDeCampagne, prospectsParJourDerive, enrichProspects, prospectionErrorResponse, resolveFounderName } from "./services/prospection-pipeline";
 import { generateStepMessage, combineInstructions, BriefIncompletError } from "./services/sequence-message";
+import { preparerSequence, bilanPreparation } from "./services/prospection/preparer-sequence";
 import { etatGardeApercu, lireGarde } from "./services/sequence-distinct";
 import { requireActiveSubscription, gateNayaAccess } from "./middleware/require-subscription";
 import { checkAndUnlockMilestones } from "./services/milestone-engine";
@@ -8489,6 +8490,37 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
     }
   });
 
+  // Contexte de rédaction d'une campagne (signature, consignes) : même résolution que l'envoi,
+  // pour que le texte écrit d'avance soit exactement celui qui partira. 409 si la signature manque.
+  async function contexteRedaction(userId: string, campaign: any) {
+    const dna = await storage.getBrandDna(userId);
+    const user = await storage.getUser(userId);
+    const prefs = await storage.getUserPreferences(userId);
+    const founderName = signatureCampagne(await identiteCampagne(userId, campaign.id, prefs), () => resolveFounderName(user, dna as any));
+    return {
+      campaignWithFounder: { ...campaign, founderName },
+      instructions: combineInstructions((prefs as any)?.messageInstructions, (campaign as any)?.messageInstructions),
+      senderLastName: (user as any)?.lastName ?? null,
+    };
+  }
+
+  // Écrit toute la séquence d'un prospect (cache lead_step_messages), AUCUN envoi.
+  async function ecrireSequence(userId: string, campaign: any, lead: any, force: boolean) {
+    const steps = await storage.getSequenceSteps(campaign.id);
+    const ctx = await contexteRedaction(userId, campaign);
+    const allSteps = steps.map((s) => ({
+      id: s.id, channel: s.channel, intention: s.intention ?? null,
+      condition: s.condition ?? "always", bodyTemplate: (s as any).bodyTemplate ?? null,
+      role: (s as any).role ?? null,
+    }));
+    const etapes = await preparerSequence(allSteps, (step, avant) => generateStepMessage(userId, {
+      lead, campaign: ctx.campaignWithFounder, step, steps: allSteps, previousTexts: avant,
+      senderLastName: ctx.senderLastName, useCache: !force, instructions: ctx.instructions,
+    }), BriefIncompletError);
+    for (const e of etapes) if (e.erreur) console.error('[prospection/ecrire-sequence] step failed', e.stepId);
+    return { steps, etapes };
+  }
+
   // Aperçu de la séquence rendue avec un vrai prospect (lecture/génération, AUCUN envoi).
   // Réutilise generateStepMessage (cache lead_step_messages) pour que l'aperçu et l'envoi
   // affichent exactement le même texte.
@@ -8502,61 +8534,24 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       const force = req.query.refresh === '1';
       const campaign = await storage.getProspectionCampaign(campaignId);
       if (!campaign || (campaign as any).userId !== userId) return res.status(404).json({ message: "Campagne introuvable" });
-      const steps = await storage.getSequenceSteps(campaignId);
       const lead = (await storage.getLeads(userId)).find((l) => l.id === leadId);
       if (!lead) return res.status(404).json({ message: "Prospect introuvable" });
-
-      // Signature = PRÉNOM du créateur (jamais le nom d'agence) ; pour un projet client, la
-      // signature du client — même résolution que l'envoi (le message en cache est réutilisé).
-      const dna = await storage.getBrandDna(userId);
-      const user = await storage.getUser(userId);
-      const prefs = await storage.getUserPreferences(userId);
-      let founderName: string;
+      let ecrit;
       try {
-        founderName = signatureCampagne(await identiteCampagne(userId, campaignId, prefs), () => resolveFounderName(user, dna as any));
+        ecrit = await ecrireSequence(userId, campaign, lead, force);
       } catch (e) {
         if (e instanceof SignatureClientManquanteError) return res.status(409).json({ message: e.code });
         throw e;
       }
-      const campaignWithFounder = { ...campaign, founderName };
-      const instructions = combineInstructions((prefs as any)?.messageInstructions, (campaign as any)?.messageInstructions);
-
-      const rendered: any[] = [];
-      const allSteps = steps.map((s) => ({
-        id: s.id, channel: s.channel, intention: s.intention ?? null,
-        condition: s.condition ?? "always", bodyTemplate: (s as any).bodyTemplate ?? null,
-        role: (s as any).role ?? null,
-      }));
-      // Textes produits plus haut dans CET aperçu (y compris ceux signalés trop proches,
-      // qui ne sont pas en cache) : l'étape suivante doit s'en distinguer aussi.
-      const produits: string[] = [];
-      for (const [i, step] of steps.entries()) {
-        try {
-          const msg = await generateStepMessage(userId, {
-            lead, campaign: campaignWithFounder,
-            step: allSteps[i], steps: allSteps, previousTexts: [...produits],
-            senderLastName: (user as any)?.lastName ?? null,
-            useCache: !force, instructions,
-          });
-          produits.push(msg.body);
-          rendered.push({
-            stepOrder: step.stepOrder, channel: step.channel, delayDays: step.delayDays,
-            intention: step.intention ?? null, condition: step.condition ?? "always",
-            subject: msg.subject, body: msg.body, error: false, tropProche: !!msg.tropProche,
-            stepId: step.id, aRevoir: !!msg.aRevoir, defauts: msg.defauts ?? [],
-          });
-        } catch (stepError: any) {
-          // Une étape ratée (sortie IA vide/imparsable — non mise en cache) ne doit pas faire
-          // échouer tout l'aperçu : on la marque error:true, l'UI proposera "régénérer".
-          const briefIncomplet = stepError instanceof BriefIncompletError;
-          if (!briefIncomplet) console.error('[prospection/preview] step failed', step.id, stepError.message);
-          rendered.push({
-            stepOrder: step.stepOrder, channel: step.channel, delayDays: step.delayDays,
-            intention: step.intention ?? null, condition: step.condition ?? "always",
-            subject: null, body: null, error: !briefIncomplet, briefIncomplet, stepId: step.id,
-          });
-        }
-      }
+      const { steps, etapes } = ecrit;
+      const rendered = steps.map((step, i) => ({
+        stepOrder: step.stepOrder, channel: step.channel, delayDays: step.delayDays,
+        intention: step.intention ?? null, condition: step.condition ?? "always",
+        subject: etapes[i].subject, body: etapes[i].body, error: etapes[i].erreur,
+        ...(etapes[i].briefIncomplet ? { briefIncomplet: true } : {}),
+        tropProche: etapes[i].tropProche, stepId: step.id,
+        aRevoir: !!etapes[i].aRevoir, defauts: etapes[i].defauts ?? [],
+      })) as any[];
       // Garde « message trop proche » du moteur : quand il a renoncé, la raison est montrée
       // en tête de l'aperçu et l'étape bloquée est marquée.
       const garde = etatGardeApercu(lead, steps.map((s) => s.id));
@@ -8568,6 +8563,32 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       });
     } catch (e: any) {
       console.error('[prospection/preview]', e.message);
+      res.status(500).json({ message: e.message });
+    }
+  });
+
+  // Écrire d'avance tous les messages d'un prospect (fiche : « tout doit être prévu avant de
+  // valider »). Aucun envoi ; un texte édité à la main est gardé (generateStepMessage).
+  app.post('/api/leads/:id/preparer-messages', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.userId;
+      if (await isAiBlocked(userId)) return res.status(429).json({ message: 'ai_monthly_limit_reached' });
+      const lead = await storage.getLead(Number(req.params.id), userId);
+      if (!lead) return res.status(404).json({ message: 'not_found' });
+      if (!lead.prospectionCampaignId) return res.status(400).json({ message: 'sans_campagne' });
+      const campaign = await storage.getProspectionCampaign(lead.prospectionCampaignId);
+      if (!campaign || campaign.userId !== userId) return res.status(404).json({ message: 'not_found' });
+      try {
+        // Jamais de réécriture forcée ici : seuls les messages manquants sont écrits, et un texte
+        // édité à la main ou déjà relu reste tel quel.
+        const { etapes } = await ecrireSequence(userId, campaign, lead, false);
+        res.json(bilanPreparation(etapes));
+      } catch (e) {
+        if (e instanceof SignatureClientManquanteError) return res.status(409).json({ message: e.code });
+        throw e;
+      }
+    } catch (e: any) {
+      console.error('[prospection/preparer-messages]', e.message);
       res.status(500).json({ message: e.message });
     }
   });

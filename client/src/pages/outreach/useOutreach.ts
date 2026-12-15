@@ -31,6 +31,16 @@ queryClient.getMutationCache().subscribe((ev) => {
 export const useSuivi = (leadId: number) =>
   useQuery<Suivi>({ queryKey: [`/api/leads/${leadId}/suivi`], ...OPTIONS_LECTURE_SUIVI });
 
+// Écrire d'avance les messages manquants d'un prospect (aucun envoi).
+export interface BilanPreparation { ecrits: number; tropProches: number; rates: number; briefIncomplet: boolean }
+export const usePreparerMessages = () =>
+  useMutation<BilanPreparation, Error, number>({
+    mutationFn: (leadId) => apiRequest("POST", `/api/leads/${leadId}/preparer-messages`).then((r) => r.json()),
+    onSettled: (_r, _e, leadId) => {
+      queryClient.invalidateQueries({ queryKey: [`/api/leads/${leadId}/step-messages`] });
+    },
+  });
+
 export const useAFaire = (campagneId?: number | null) =>
   useQuery<AFaire>({
     queryKey: [campagneId ? `/api/prospection/a-faire?campagneId=${campagneId}` : "/api/prospection/a-faire"],

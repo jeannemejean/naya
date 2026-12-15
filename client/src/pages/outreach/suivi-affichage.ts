@@ -62,3 +62,12 @@ export function grouperFil(fil: ElementFil[]): { principal: ElementFil[]; nonAcc
     nonAcceptee: fil.filter((e) => e.conditionAVenir === "si_non_acceptee"),
   };
 }
+
+/**
+ * Messages à venir pas encore écrits, tant que rien n'est parti (à valider, retenu, prêt) : tout doit
+ * être relu avant de valider. En séquence, les suivants s'écrivent au moment de partir.
+ */
+export function messagesManquants(s: Suivi): number {
+  if (!["a_valider", "retenu", "pret"].includes(s.etat.code)) return 0;
+  return s.fil.filter((e) => e.type === "a_venir" && !e.texte && !e.sansNote).length;
+}

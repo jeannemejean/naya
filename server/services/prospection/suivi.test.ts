@@ -203,7 +203,7 @@ describe("autres états", () => {
     expect(construireSuivi(entree({ lead: { validatedAt: J(9) } })).etat).toEqual({ code: "pret", phrase: "Validé · partira avec la prochaine salve" });
   });
   it("hors séquence", () => {
-    expect(construireSuivi(entree({ lead: { stage: "identified" }, aVenir: [] })).etat.code).toBe("hors_sequence");
+    expect(construireSuivi(entree({ lead: { stage: "connected" }, aVenir: [] })).etat).toEqual({ code: "hors_sequence", phrase: "Pas encore en séquence" });
   });
   it("en séquence mais plus validé : retenu, action valider", () => {
     const s = construireSuivi(entree({ etat: enSequence(0, J(15)) }));
@@ -259,5 +259,11 @@ describe("revue finale", () => {
     }));
     const types = s.fil.map((e) => e.type);
     expect(types.indexOf("envoi_en_cours")).toBeLessThan(types.indexOf("a_venir"));
+  });
+});
+
+describe("pas encore préparé", () => {
+  it("identifié : la phrase dit qu'il n'est pas encore préparé", () => {
+    expect(construireSuivi(entree({ lead: { stage: "identified" }, aVenir: [] })).etat).toEqual({ code: "hors_sequence", phrase: "Trouvé, pas encore préparé : ni audit ni messages" });
   });
 });

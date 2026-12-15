@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import fr from "@/locales/fr";
 import en from "@/locales/en";
-import { grouperFil, libelleElement, type ElementFil } from "./suivi-affichage";
+import { grouperFil, libelleElement, messagesManquants, type ElementFil } from "./suivi-affichage";
 
 const base: ElementFil = {
   type: "a_venir", canal: "linkedin", date: null, dateEstimee: false, stepId: 11, stepOrder: 1, role: "invitation",
@@ -52,5 +52,20 @@ describe("grouperFil", () => {
     const b = { ...base, stepId: 14, conditionAVenir: "si_non_acceptee" as const };
     const c = { ...base, stepId: 12, conditionAVenir: "si_acceptee" as const };
     expect(grouperFil([a, b, c])).toEqual({ principal: [a, c], nonAcceptee: [b] });
+  });
+});
+
+describe("messagesManquants", () => {
+  const suivi = (code: any, fil: ElementFil[]) => ({ etat: { code, phrase: "" }, fil, action: null });
+  const manque = { ...base, stepId: 12, role: "premier_message", texte: "" };
+  const ecrit = { ...base, stepId: 13, role: "relance", texte: "Hello" };
+  const sansNote = { ...base, stepId: 11, texte: "", sansNote: true };
+  it("compte les messages à venir pas encore écrits, l'invitation sans note n'en est pas un", () => {
+    expect(messagesManquants(suivi("a_valider", [sansNote, manque, ecrit]))).toBe(1);
+  });
+  it("seulement avant le départ (à valider, retenu, prêt) : en séquence, ils s'écrivent au fil de l'eau", () => {
+    expect(messagesManquants(suivi("en_cours", [manque]))).toBe(0);
+    expect(messagesManquants(suivi("retenu", [manque]))).toBe(1);
+    expect(messagesManquants(suivi("pret", [manque]))).toBe(1);
   });
 });
