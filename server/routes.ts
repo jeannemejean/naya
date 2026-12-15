@@ -118,7 +118,8 @@ import { plafondDeLaMarque } from "./services/campagne/rythme";
 import { getProspectionPlan, getLinkedInRequestsThisWeek, buildProspectionStatus } from "./services/prospection-access";
 import { runCampaignSearch, sourcerCampagne, cibleDeCampagne, prospectsParJourDerive, enrichProspects, prospectionErrorResponse, resolveFounderName } from "./services/prospection-pipeline";
 import { generateStepMessage, combineInstructions, BriefIncompletError } from "./services/sequence-message";
-import { preparerSequence, bilanPreparation } from "./services/prospection/preparer-sequence";
+import { bilanPreparation } from "./services/prospection/preparer-sequence";
+import { ecrireSequence } from "./services/prospection/ecrire-sequence";
 import { etatGardeApercu, lireGarde } from "./services/sequence-distinct";
 import { requireActiveSubscription, gateNayaAccess } from "./middleware/require-subscription";
 import { checkAndUnlockMilestones } from "./services/milestone-engine";
@@ -8489,37 +8490,6 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       res.status(500).json({ message: e.message });
     }
   });
-
-  // Contexte de rédaction d'une campagne (signature, consignes) : même résolution que l'envoi,
-  // pour que le texte écrit d'avance soit exactement celui qui partira. 409 si la signature manque.
-  async function contexteRedaction(userId: string, campaign: any) {
-    const dna = await storage.getBrandDna(userId);
-    const user = await storage.getUser(userId);
-    const prefs = await storage.getUserPreferences(userId);
-    const founderName = signatureCampagne(await identiteCampagne(userId, campaign.id, prefs), () => resolveFounderName(user, dna as any));
-    return {
-      campaignWithFounder: { ...campaign, founderName },
-      instructions: combineInstructions((prefs as any)?.messageInstructions, (campaign as any)?.messageInstructions),
-      senderLastName: (user as any)?.lastName ?? null,
-    };
-  }
-
-  // Écrit toute la séquence d'un prospect (cache lead_step_messages), AUCUN envoi.
-  async function ecrireSequence(userId: string, campaign: any, lead: any, force: boolean) {
-    const steps = await storage.getSequenceSteps(campaign.id);
-    const ctx = await contexteRedaction(userId, campaign);
-    const allSteps = steps.map((s) => ({
-      id: s.id, channel: s.channel, intention: s.intention ?? null,
-      condition: s.condition ?? "always", bodyTemplate: (s as any).bodyTemplate ?? null,
-      role: (s as any).role ?? null,
-    }));
-    const etapes = await preparerSequence(allSteps, (step, avant) => generateStepMessage(userId, {
-      lead, campaign: ctx.campaignWithFounder, step, steps: allSteps, previousTexts: avant,
-      senderLastName: ctx.senderLastName, useCache: !force, instructions: ctx.instructions,
-    }), BriefIncompletError);
-    for (const e of etapes) if (e.erreur) console.error('[prospection/ecrire-sequence] step failed', e.stepId);
-    return { steps, etapes };
-  }
 
   // Aperçu de la séquence rendue avec un vrai prospect (lecture/génération, AUCUN envoi).
   // Réutilise generateStepMessage (cache lead_step_messages) pour que l'aperçu et l'envoi

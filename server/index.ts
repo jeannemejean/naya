@@ -290,6 +290,11 @@ function demarrerTachesDeFond() {
   // ─── Indexeur de la recherche par sens de l'agent (un lot toutes les 2 min) ─────
   demarrerIndexeur();
 
+  // ─── Préparation automatique des prospects dès leur arrivée (toutes les 5 min, aucun envoi) ──
+  import("./services/prospection/preparation-auto")
+    .then(({ schedulePreparationProspects }) => schedulePreparationProspects())
+    .catch((e: any) => console.error("[prospection/preparation] non démarrée :", e?.message));
+
   // ─── Poller Unipile : acceptation d'invitation LinkedIn (lecture seule, chaque 15 min) ──
   scheduleLinkedInSync();
 

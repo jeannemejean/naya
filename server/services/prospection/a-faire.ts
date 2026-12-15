@@ -3,8 +3,8 @@
 // l'utilisatrice, campagne par campagne. Pur : la route GET /api/prospection/a-faire charge.
 import { estValide } from "../prospection-validation";
 
-export type EtatListe = "a_preparer" | "a_valider" | "prets" | "en_cours" | "ont_repondu" | "termines" | "ecartes" | "autres";
-export const ETATS_LISTE: EtatListe[] = ["a_preparer", "a_valider", "prets", "en_cours", "ont_repondu", "termines", "ecartes", "autres"];
+export type EtatListe = "en_preparation" | "a_valider" | "prets" | "en_cours" | "ont_repondu" | "termines" | "ecartes" | "autres";
+export const ETATS_LISTE: EtatListe[] = ["en_preparation", "a_valider", "prets", "en_cours", "ont_repondu", "termines", "ecartes", "autres"];
 
 const TERMINES = new Set(["completed", "bounced", "failed", "unsubscribed"]);
 const EN_COURS = new Set(["active", "awaiting_linkedin", "paused"]);
@@ -23,13 +23,13 @@ export function etatProspect(p: {
   if (p.stage === "messages_ready" && !valide) return "a_valider";
   // Même barrière que l'envoi (peutEtreContacte) : validé ET toujours à « messages prêts ».
   if (valide && !p.sequence && p.stage === "messages_ready") return "prets";
-  // Trouvé (recherche automatique, ajout) mais pas encore préparé : ni audit ni messages.
-  if (!valide && !p.sequence && (p.stage === "identified" || !p.stage)) return "a_preparer";
+  // Trouvé (recherche automatique, ajout) : Naya le prépare seule (preparation-auto), rien à faire.
+  if (!valide && !p.sequence && (p.stage === "identified" || !p.stage)) return "en_preparation";
   return "autres";
 }
 
-export type TypeAFaire = "a_valider" | "linkedin_a_envoyer" | "reponses_a_traiter" | "retenus_sans_validation" | "prets_pour_salve" | "a_preparer";
-const ORDRE: TypeAFaire[] = ["a_valider", "linkedin_a_envoyer", "reponses_a_traiter", "retenus_sans_validation", "prets_pour_salve", "a_preparer"];
+export type TypeAFaire = "a_valider" | "linkedin_a_envoyer" | "reponses_a_traiter" | "retenus_sans_validation" | "prets_pour_salve";
+const ORDRE: TypeAFaire[] = ["a_valider", "linkedin_a_envoyer", "reponses_a_traiter", "retenus_sans_validation", "prets_pour_salve"];
 
 export interface LigneAFaire { type: TypeAFaire; campagneId: number; campagneNom: string; nombre: number; prospectIds: number[] }
 export interface SalveEnCours { campagneId: number; campagneNom: string; salveId: number; parJour: number; enAttente: number; prochainEnvoi: string | null }
@@ -76,7 +76,6 @@ export function construireAFaire(e: EntreeAFaire): AFaire {
     if (p.conversationATraiter) ajouter("reponses_a_traiter", c, p.id);
     if (p.sequence && EN_COURS.has(p.sequence) && p.stage !== "no_follow" && !estValide(p.validatedAt)) ajouter("retenus_sans_validation", c, p.id);
     if (etat === "prets" && campagnes.get(c)!.active) ajouter("prets_pour_salve", c, p.id);
-    if (etat === "a_preparer") ajouter("a_preparer", c, p.id);
   }
 
   const lignes: LigneAFaire[] = [];

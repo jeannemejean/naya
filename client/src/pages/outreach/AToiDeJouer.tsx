@@ -34,9 +34,9 @@ export default function AToiDeJouer({ campagneId, onFiltrer, onOuvrirProspect }:
       return naviguer(urlReponses({ campagne: l.campagneId }));
     }
     if (campagneId && onFiltrer) {
-      return onFiltrer(l.type === 'a_valider' || l.type === 'a_preparer' ? { filtre: l.type } : { ids: l.prospectIds });
+      return onFiltrer(l.type === 'a_valider' ? { filtre: l.type } : { ids: l.prospectIds });
     }
-    const suite = l.type === 'a_valider' || l.type === 'a_preparer' ? `filtre=${l.type}` : `ids=${l.prospectIds.join(',')}`;
+    const suite = l.type === 'a_valider' ? `filtre=${l.type}` : `ids=${l.prospectIds.join(',')}`;
     naviguer(`/outreach/campaigns/${l.campagneId}?onglet=prospects&${suite}`);
   };
 

@@ -1,19 +1,19 @@
 /**
  * Routine `sourcing_prospects` : chaque jour, pour une campagne active, Naya cherche des
  * prospects (Bright Data, requêtes dérivées de l'objectif de la campagne) jusqu'à la cible,
- * puis prépare quelques prospects neufs (audit, brief, premiers messages) à valider.
+ * puis prépare tous les prospects neufs (audit, brief, tous les messages) à valider.
  *
  * Rien ne part sans la validation de l'utilisatrice : cette routine n'enrôle jamais.
  * Coûts bornés : un passage par jour, plafond d'appels SERP de sourcerCampagne, préparation
- * limitée à `prospectsPerDay` et à la limite LinkedIn hebdomadaire.
+ * limitée par la limite LinkedIn hebdomadaire.
  */
 import type { Routine } from "@shared/schema";
 import { storage } from "../../storage";
-import { sourcerCampagne, enrichProspects } from "../prospection-pipeline";
-import { hasProspectionEnrichment, LinkedInWeeklyLimitError, ProspectionAccessError } from "../prospection-access";
+import { sourcerCampagne } from "../prospection-pipeline";
+import { preparerCampagne } from "../prospection/preparation-auto";
 import { serpConfigured } from "../serp";
 import { gardeDepense } from "./garde";
-import { resumeSourcing, rechercheEnPanne, type EtatEnrichissement } from "./sourcing-resume";
+import { resumeSourcing, rechercheEnPanne } from "./sourcing-resume";
 import type { ResultatPassage } from "./types";
 
 export const KIND_SOURCING = "sourcing_prospects";
@@ -48,32 +48,10 @@ export async function executerSourcing(routine: Routine): Promise<ResultatPassag
     };
   }
 
-  // Préparation : les prospects neufs de la campagne (y compris ceux importés les jours
-  // précédents et pas encore préparés), au plus `prospectsPerDay` par passage.
-  let prepares = 0;
-  let enrichissement: EtatEnrichissement = "ok";
-  const quota = Math.max(1, Number(campaign.prospectsPerDay) || 3);
-  if (await hasProspectionEnrichment(routine.userId)) {
-    const leads = await storage.getLeadsByCampaign(campaign.id, routine.userId);
-    const ids = leads
-      .filter((l: any) => l.stage === "identified" && !l.enriched && !l.archivedAt)
-      .slice(0, quota)
-      .map((l: any) => l.id);
-    if (ids.length > 0) {
-      try {
-        prepares = (await enrichProspects(routine.userId, campaign, ids)).enriched;
-      } catch (e: any) {
-        if (e instanceof LinkedInWeeklyLimitError) enrichissement = "limite";
-        else if (e instanceof ProspectionAccessError) enrichissement = "plan";
-        else {
-          enrichissement = "erreur";
-          console.error(`[routines/sourcing] préparation échouée (campagne ${campaign.id}) :`, e?.message);
-        }
-      }
-    }
-  } else {
-    enrichissement = "plan";
-  }
+  // Préparation : TOUS les prospects neufs de la campagne (y compris ceux importés avant et pas
+  // encore préparés), avec tous leurs messages, dans la limite LinkedIn de la semaine. Le passage
+  // automatique (toutes les 5 min) fait de même pour les prospects ajoutés autrement.
+  const { prepares, etat: enrichissement } = await preparerCampagne(routine.userId, campaign);
 
   const details = {
     importes: s.imported, prepares, cible: s.cible, reserve: s.reserve, appels: s.appels,

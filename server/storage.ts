@@ -656,6 +656,7 @@ export interface IStorage {
   importerMesures(userId: string, projectId: number, lignes: Array<{ mois: string; data: Partial<InsertMesureMensuelle> }>): Promise<number>;
   setBilanMesure(userId: string, projectId: number, mois: string, bilan: string, lu?: Date | string | null): Promise<void>;
   getAllActiveProspectionCampaigns(): Promise<ProspectionCampaign[]>;
+  getAllProspectionCampaignsEnCours(): Promise<ProspectionCampaign[]>;
   getLearnedRules(userId: string, projectId: number, statut?: string): Promise<ProspectionLearnedRule[]>;
   /** Ce qui marche : messages envoyés du projet avec leur accroche et la tonalité de la réponse. */
   getEnvoisAccroches(userId: string, projectId: number): Promise<Array<{ accroche: any; responseReceived: boolean; reponseTonalite: string | null }>>;
@@ -2692,6 +2693,11 @@ export class DatabaseStorage implements IStorage {
 
   async getAllActiveProspectionCampaigns(): Promise<ProspectionCampaign[]> {
     return db.select().from(prospectionCampaigns).where(eq(prospectionCampaigns.status, "active"));
+  }
+
+  // Campagnes actives ou en pause (pas terminées) : la préparation automatique y passe.
+  async getAllProspectionCampaignsEnCours(): Promise<ProspectionCampaign[]> {
+    return db.select().from(prospectionCampaigns).where(inArray(prospectionCampaigns.status, ["active", "paused"]));
   }
 
   async markFeedbackExtracted(userId: string, ids: number[]): Promise<void> {

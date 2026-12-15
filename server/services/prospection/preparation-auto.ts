@@ -1,0 +1,129 @@
+// Préparation automatique (demande de Jeanne, 15 déc.) : dès qu'un prospect arrive dans une
+// campagne (recherche automatique, ajout à la main, Claude, Lead Finder), Naya le prépare
+// (audit, brief) et écrit TOUS les messages de sa séquence. L'utilisatrice n'a plus qu'à valider.
+// Rien ne part : la validation reste obligatoire avant tout envoi.
+//
+// Garde-fous : la limite LinkedIn de la semaine (LINKEDIN_WEEKLY_LIMIT) n'est jamais dépassée,
+// ceux qui dépassent attendent la semaine suivante ; un prospect dont la préparation a échoué
+// n'est réessayé qu'après 24 h ; jamais deux préparations en même temps sur une campagne ;
+// accès actif et budget IA du mois vérifiés (mêmes règles que les actions à la main).
+import { storage } from "../../storage";
+import { enrichProspects } from "../prospection-pipeline";
+import {
+  hasProspectionEnrichment, getLinkedInRequestsThisWeek, LinkedInWeeklyLimitError, ProspectionAccessError,
+} from "../prospection-access";
+import { LINKEDIN_WEEKLY_LIMIT } from "../prospection-config";
+import { gardeDepense } from "../routines/garde";
+import { ecrireSequence } from "./ecrire-sequence";
+import { estLeadTest } from "@shared/mode-test";
+import type { EtatEnrichissement } from "../routines/sourcing-resume";
+
+const DELAI_REESSAI_MS = 24 * 3600_000;
+export const INTERVALLE_PREPARATION_MS = 5 * 60_000;
+
+/** Dernier essai de préparation par prospect (mémoire du processus). */
+const essais = new Map<number, number>();
+/** Prospects à valider dont la séquence a déjà été complétée depuis le démarrage. */
+const completes = new Set<number>();
+const enCours = new Set<number>();
+
+export function _reinitialiser() {
+  essais.clear(); completes.clear(); enCours.clear();
+}
+
+type LeadMin = {
+  id: number; stage?: string | null; enriched?: boolean | null; archivedAt?: Date | null;
+  tags?: string[] | null; linkedinUrl?: string | null; validatedAt?: Date | null;
+};
+
+/** Les prospects à préparer maintenant, dans la limite LinkedIn restante. PUR. */
+export function choisirAPreparer(
+  leads: LeadMin[], placesLinkedIn: number, maintenant: Date, derniersEssais: Map<number, number>,
+): { ids: number[]; enAttenteLimite: number } {
+  const neufs = leads.filter((l) => (l.stage === "identified" || !l.stage) && !l.enriched && !l.archivedAt && !estLeadTest(l)
+    && !(maintenant.getTime() - (derniersEssais.get(l.id) ?? -Infinity) < DELAI_REESSAI_MS));
+  // Limite atteinte : l'enrichissement refuse tout, même un prospect sans LinkedIn.
+  if (placesLinkedIn <= 0) return { ids: [], enAttenteLimite: neufs.length };
+  const ids: number[] = [];
+  let places = placesLinkedIn, enAttenteLimite = 0;
+  for (const l of neufs) {
+    if (l.linkedinUrl) {
+      if (places <= 0) { enAttenteLimite++; continue; }
+      places--;
+    }
+    ids.push(l.id);
+  }
+  return { ids, enAttenteLimite };
+}
+
+export interface BilanPreparationCampagne { prepares: number; etat: EtatEnrichissement; enAttenteLimite: number }
+
+/** Prépare les nouveaux prospects d'une campagne, puis écrit toute la séquence des prospects à valider. */
+export async function preparerCampagne(userId: string, campaign: any, maintenant = new Date()): Promise<BilanPreparationCampagne> {
+  const rien: BilanPreparationCampagne = { prepares: 0, etat: "ok", enAttenteLimite: 0 };
+  if (enCours.has(campaign.id)) return rien;
+  enCours.add(campaign.id);
+  try {
+    if (!(await hasProspectionEnrichment(userId))) return { ...rien, etat: "plan" };
+    let leads: any[] = await storage.getLeadsByCampaign(campaign.id, userId);
+    const places = LINKEDIN_WEEKLY_LIMIT - (await getLinkedInRequestsThisWeek(userId, maintenant));
+    const { ids, enAttenteLimite } = choisirAPreparer(leads, places, maintenant, essais);
+    let prepares = 0;
+    let etat: EtatEnrichissement = enAttenteLimite > 0 ? "limite" : "ok";
+    if (ids.length > 0) {
+      for (const id of ids) essais.set(id, maintenant.getTime());
+      try {
+        prepares = (await enrichProspects(userId, campaign, ids)).enriched;
+      } catch (e: any) {
+        if (e instanceof LinkedInWeeklyLimitError) etat = "limite";
+        else if (e instanceof ProspectionAccessError) etat = "plan";
+        else {
+          etat = "erreur";
+          console.error(`[prospection/preparation] campagne ${campaign.id} :`, e?.message);
+        }
+      }
+      leads = await storage.getLeadsByCampaign(campaign.id, userId);
+    }
+
+    // Tous les messages écrits avant de valider : l'enrichissement n'écrit que les premières touches.
+    for (const l of leads) {
+      if (l.stage !== "messages_ready" || l.validatedAt || l.archivedAt || estLeadTest(l) || completes.has(l.id)) continue;
+      completes.add(l.id);
+      try {
+        await ecrireSequence(userId, campaign, l, false);
+      } catch (e: any) {
+        console.error(`[prospection/preparation] séquence du prospect ${l.id} :`, e?.message);
+      }
+    }
+    return { prepares, etat, enAttenteLimite };
+  } finally {
+    enCours.delete(campaign.id);
+  }
+}
+
+/** Un passage : toutes les campagnes actives ou en pause, compte par compte. */
+export async function passagePreparation(maintenant = new Date()): Promise<void> {
+  const campagnes: any[] = await storage.getAllProspectionCampaignsEnCours();
+  const refus = new Map<string, boolean>();
+  for (const c of campagnes) {
+    if (!refus.has(c.userId)) refus.set(c.userId, !!(await gardeDepense(c.userId)));
+    if (refus.get(c.userId)) continue;
+    try {
+      await preparerCampagne(c.userId, c, maintenant);
+    } catch (e: any) {
+      console.error(`[prospection/preparation] campagne ${c.id} :`, e?.message);
+    }
+  }
+}
+
+let passageEnCours = false;
+export function schedulePreparationProspects(): void {
+  console.log("[prospection/preparation] Worker démarré (toutes les 5 min) : prépare les prospects dès leur arrivée");
+  setInterval(() => {
+    if (passageEnCours) return;
+    passageEnCours = true;
+    passagePreparation()
+      .catch((e) => console.error("[prospection/preparation]", e?.message || e))
+      .finally(() => { passageEnCours = false; });
+  }, INTERVALLE_PREPARATION_MS);
+}

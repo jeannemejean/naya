@@ -28,9 +28,9 @@ describe("etatProspect", () => {
     expect(etatProspect(p())).toBe("a_valider");
     expect(etatProspect(p({ validatedAt: V }))).toBe("prets");
   });
-  it("identifié sans messages → à préparer", () => {
-    expect(etatProspect(p({ stage: "identified" }))).toBe("a_preparer");
-    expect(etatProspect(p({ stage: null }))).toBe("a_preparer");
+  it("identifié sans messages → en préparation (Naya s'en charge seule)", () => {
+    expect(etatProspect(p({ stage: "identified" }))).toBe("en_preparation");
+    expect(etatProspect(p({ stage: null }))).toBe("en_preparation");
   });
   it("validé mais sorti de « messages prêts » : pas prêt (la salve ne le prendrait pas)", () => {
     expect(etatProspect(p({ stage: "connected", validatedAt: V }))).toBe("autres");
@@ -87,15 +87,14 @@ describe("construireAFaire", () => {
   });
 });
 
-describe("à préparer", () => {
-  it("une ligne « à préparer » par campagne, en dernier", () => {
+describe("en préparation", () => {
+  it("compté, mais jamais une action pour l'utilisatrice", () => {
     const a = construireAFaire({
       campagnes: [{ id: 9, nom: "Angleterre", active: true }],
       prospects: [prospect(1, 9), prospect(2, 9, { stage: "identified" }), prospect(3, 9, { stage: "identified", test: true })],
       linkedinAEnvoyer: [], salves: [],
     });
-    expect(a.lignes.map((l) => l.type)).toEqual(["a_valider", "a_preparer"]);
-    expect(a.lignes[1].prospectIds).toEqual([2]);
-    expect(a.comptes[9].a_preparer).toBe(1);
+    expect(a.lignes.map((l) => l.type)).toEqual(["a_valider"]);
+    expect(a.comptes[9].en_preparation).toBe(1);
   });
 });

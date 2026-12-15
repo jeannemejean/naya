@@ -262,8 +262,8 @@ describe("revue finale", () => {
   });
 });
 
-describe("pas encore préparé", () => {
-  it("identifié : la phrase dit qu'il n'est pas encore préparé", () => {
-    expect(construireSuivi(entree({ lead: { stage: "identified" }, aVenir: [] })).etat).toEqual({ code: "hors_sequence", phrase: "Trouvé, pas encore préparé : ni audit ni messages" });
+describe("en préparation", () => {
+  it("identifié : la phrase dit que Naya le prépare", () => {
+    expect(construireSuivi(entree({ lead: { stage: "identified" }, aVenir: [] })).etat).toEqual({ code: "hors_sequence", phrase: "Naya le prépare : audit et messages en cours d'écriture" });
   });
 });

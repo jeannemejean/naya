@@ -1372,8 +1372,6 @@ const en = {
   aToiDeJouer: {
    titre: "Your move",
    lignes: {
-    a_preparer_one: "{{count}} prospect found, not prepared yet (no audit, no messages)",
-    a_preparer_other: "{{count}} prospects found, not prepared yet (no audit, no messages)",
     a_valider_one: "{{count}} prospect: messages to approve",
     a_valider_other: "{{count}} prospects: messages to approve",
     linkedin_a_envoyer_one: "{{count}} LinkedIn message to send by hand",
@@ -1386,7 +1384,6 @@ const en = {
     prets_pour_salve_other: "{{count}} approved prospects ready to go: start a batch?",
    },
    boutons: {
-    a_preparer: "View",
     a_valider: "Review",
     linkedin_a_envoyer: "View",
     reponses_a_traiter: "Open",
@@ -1408,7 +1405,7 @@ const en = {
    erreur: "Could not move them.",
   },
   etatProspect: {
-   a_preparer: "To prepare",
+   en_preparation: "Being prepared",
    a_valider: "To approve",
    prets: "Ready to go",
    en_cours: "In sequence",
@@ -1418,11 +1415,7 @@ const en = {
    autres: "Identified",
   },
   filtres: {
-   a_preparer: "To prepare",
-   preparerSelection: "Prepare (audit and messages)",
-   prepares_one: "{{count}} prospect prepared: its messages are ready to approve.",
-   prepares_other: "{{count}} prospects prepared: their messages are ready to approve.",
-   preparationErreur: "Preparation failed, try again.",
+   en_preparation: "Being prepared",
    tous: "All",
    a_valider: "To approve",
    prets: "Ready",
