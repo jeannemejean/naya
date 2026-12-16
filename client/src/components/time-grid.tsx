@@ -1,8 +1,8 @@
-import { useState, useRef, useCallback, useMemo } from "react";
+import { useEffect, useState, useRef, useCallback, useMemo } from "react";
 import { voiesPlanning } from "@/lib/voies-planning";
 import { useTranslation } from "react-i18next";
 import { estTachePerso } from "@shared/vie-perso";
-import { laneGeometry } from "./time-grid-geometry";
+import { laneGeometry, suivreRedimension } from "./time-grid-geometry";
 import { taskPaletteFor } from "@/lib/task-palette";
 import { raisonRefusTache } from "@/lib/refus-tache";
 import { useQueryClient, useMutation } from "@tanstack/react-query";
@@ -212,7 +212,11 @@ function TaskBlock({
   task, lane, totalLanes, isBlocked, onTaskClick, onToggle, onDragStart, onResize, onMilestoneConfirm, fullWidth,
 }: TaskBlockProps) {
   const startMin = task.scheduledTime ? timeToMinutes(task.scheduledTime) : GRID_START_HOUR * 60;
-  const duration = Math.max(task.estimatedDuration || 30, 15);
+  // Pendant qu'on étire la tâche : la durée à l'écran, gardée jusqu'à ce que la liste la reprenne.
+  const [dureeEnCours, setDureeEnCours] = useState<number | null>(null);
+  const vientDEtirer = useRef(false);
+  useEffect(() => setDureeEnCours(null), [task.estimatedDuration]);
+  const duration = dureeEnCours ?? Math.max(task.estimatedDuration || 30, 15);
   const top    = minutesToGridPx(startMin);
   const height = Math.max(duration * PX_PER_MINUTE, 28);
 
@@ -230,31 +234,19 @@ function TaskBlock({
     .map(b => b.titre)
     .join(', ');
 
-  const resizing = useRef(false);
-  const resizeStartY = useRef(0);
-  const resizeStartDur = useRef(0);
-
   const handleResizeMouseDown = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();
     e.preventDefault();
-    resizing.current = true;
-    resizeStartY.current = e.clientY;
-    resizeStartDur.current = duration;
-
-    function onMove(ev: MouseEvent) {
-      if (!resizing.current) return;
-      const delta = ev.clientY - resizeStartY.current;
-      const deltaMin = delta / PX_PER_MINUTE;
-      const newDur = snapToQuarter(Math.max(15, resizeStartDur.current + deltaMin));
-      onResize(task.id, newDur);
-    }
-    function onUp() {
-      resizing.current = false;
-      document.removeEventListener('mousemove', onMove);
-      document.removeEventListener('mouseup', onUp);
-    }
-    document.addEventListener('mousemove', onMove);
-    document.addEventListener('mouseup', onUp);
+    suivreRedimension(document, {
+      departY: e.clientY, duree: duration, pxParMinute: PX_PER_MINUTE, apercu: setDureeEnCours,
+      fin: (minutes) => {
+        if (minutes === null) { setDureeEnCours(null); return; }
+        // Le relâchement produit aussi un clic, qui ouvrirait la tâche.
+        vientDEtirer.current = true;
+        setTimeout(() => { vientDEtirer.current = false; }, 0);
+        onResize(task.id, minutes);
+      },
+    });
   }, [duration, task.id, onResize]);
 
   const showDuration = height >= 50;
@@ -305,7 +297,7 @@ function TaskBlock({
         zIndex: isMilestone ? 15 : 10,
       }}
       onClick={() => {
-        if (isGcalEvent) return;
+        if (isGcalEvent || vientDEtirer.current) return;
         onTaskClick(task);
       }}
     >
@@ -354,7 +346,7 @@ function TaskBlock({
         )}
         {showDuration && task.estimatedDuration && !isMilestone && (
           <p className="text-[9px] pl-3.5 opacity-50 font-mono" style={{ color: palette.text }}>
-            {task.estimatedDuration}min
+            {duration}min
           </p>
         )}
         {showGroup && task.workflowGroup && (
