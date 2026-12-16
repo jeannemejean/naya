@@ -2569,7 +2569,7 @@ const fr = {
  erreur: "L'annulation n'est pas passée. Réessaie.",
  },
  proposition: {
- expiree: "Proposition expirée : redemande-moi si tu veux toujours.",
+ expiree: "Plus valable : l'heure est passée ou quelque chose a changé entre-temps. Redemande-moi si tu veux toujours.",
  deja_traitee: "Cette proposition est déjà traitée.",
  introuvable: "Je ne retrouve pas cette proposition.",
  erreur: "Ça n'est pas passé. Réessaie.",
