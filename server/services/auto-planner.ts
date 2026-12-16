@@ -839,11 +839,16 @@ export async function runDailyAutoPlanner(dateStr?: string, moment?: Date): Prom
             .catch((e: any) => console.error(`[AutoPlanner] Apprentissage du profil failed for ${userId}:`, e?.message));
         }
         // 2 quater. Campagnes dans le budget (spec 2026-12-04) : à partir du jeudi, la semaine
-        //          suivante est écrite (sources choisies par priorité + déclinaisons). Idempotent.
+        //          suivante est écrite (sources choisies par priorité + déclinaisons) ; avant, une
+        //          semaine en cours sans aucun contenu est rattrapée. Idempotent.
         if (budgetProductionActifPour(userId)) {
           const aujourdhuiBudget = parisTodayString(new Date());
           await import("./campagne/budget/ecrire-semaine")
-            .then(async ({ ecrireSemaine, lundiAEcrire }) => {
+            .then(async ({ ecrireSemaine, lundiAEcrire, lundiARattraper }) => {
+              const { depsSemaine } = await import("./campagne/budget/ecrire-semaine-deps");
+              // Une semaine en cours restée vide se rattrape jusqu'au mercredi (spec 2026-12-16).
+              const aRattraper = lundiARattraper(aujourdhuiBudget);
+              if (aRattraper) return ecrireSemaine(userId, aRattraper, aujourdhuiBudget, depsSemaine, { siVide: true });
               const lundi = lundiAEcrire(aujourdhuiBudget);
               if (!lundi) return null;
               // Lot 2 (spec 2026-12-09) : la semaine à venir s'écrit après lecture de la réception.
@@ -853,7 +858,7 @@ export async function runDailyAutoPlanner(dateStr?: string, moment?: Date): Prom
                     return (c: any, l: string) => relireSemaine(userId, c, l, new Date(), depsRelecture);
                   })
                 : undefined;
-              return ecrireSemaine(userId, lundi, aujourdhuiBudget, (await import("./campagne/budget/ecrire-semaine-deps")).depsSemaine, { relire });
+              return ecrireSemaine(userId, lundi, aujourdhuiBudget, depsSemaine, { relire });
             })
             .then((r) => { if (r && r.sources + r.declinaisons) console.log(`[campagnes] semaine écrite : ${r.sources} source(s), ${r.declinaisons} déclinaison(s) user=${userId}`); })
             .catch((e: any) => console.error(`[AutoPlanner] Écriture de la semaine failed for ${userId}:`, e?.message));

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { campagnesPrioritaires, ecrireSemaine, ecrireSemainesCourantes, lundiAEcrire, placesRestantes, type DepsSemaine } from "./ecrire-semaine";
+import { campagnesPrioritaires, ecrireSemaine, ecrireSemainesCourantes, lundiAEcrire, lundiARattraper, placesRestantes, type DepsSemaine } from "./ecrire-semaine";
 import type { PiecePlan } from "./pieces";
 
 const piece = (o: Partial<PiecePlan>): PiecePlan => ({
@@ -113,6 +113,26 @@ describe("écritures simultanées (matin + lancement)", () => {
     }, plans);
     const [r1, r2] = await Promise.all([ecrireSemaine("u", "2026-12-07", "2026-12-04", d), ecrireSemaine("u", "2026-12-07", "2026-12-04", d)]);
     expect(r1.sources + r2.sources).toBe(1);
+  });
+});
+
+describe("rattrapage", () => {
+  it("lundiARattraper : du lundi au mercredi seulement", () => {
+    expect(["2026-12-14", "2026-12-16", "2026-12-17", "2026-12-20"].map(lundiARattraper)).toEqual(["2026-12-14", "2026-12-14", null, null]);
+  });
+  it("siVide : un projet qui a déjà un contenu cette semaine n'est pas touché", async () => {
+    const d = deps({ projetsAvecBudget: vi.fn(async () => [{ id: 15, budget: { habituel: 2, max: 2 } }]),
+      postsDeLaSemaine: vi.fn(async () => [{ scheduledFor: new Date("2026-12-07T09:00:00Z"), sourceId: null, platform: "linkedin" }]) });
+    expect(await ecrireSemaine("u", "2026-12-07", "2026-12-08", d, { siVide: true })).toEqual({ sources: 0, declinaisons: 0 });
+    expect(d.placer).not.toHaveBeenCalled();
+  });
+  it("siVide : une semaine vide reçoit d'abord ses sujets, puis celui de la semaine d'avant", async () => {
+    const plans = { a: [piece({ week: "Week 9", angle: "Retard" }), piece({ angle: "Semaine" })], b: [] };
+    const d = deps({ projetsAvecBudget: vi.fn(async () => [{ id: 15, budget: { habituel: 2, max: 2 } }]), objectifPrioritaire: vi.fn(async () => ({ campaignIds: [] })) }, plans);
+    await ecrireSemaine("u", "2026-12-07", "2026-12-08", d, { siVide: true });
+    const plan = (d.placer as any).mock.calls[0][2];
+    expect(plan.filter((x: any) => x.declineDe == null).map((x: any) => x.angle)).toEqual(["Semaine", "Retard"]);
+    expect((d.placer as any).mock.calls[0][4]).toBe("2026-12-09");
   });
 });
 

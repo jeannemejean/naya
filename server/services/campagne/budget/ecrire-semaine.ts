@@ -43,6 +43,15 @@ export function lundiAEcrire(aujourdhui: string): string | null {
   return iso >= 3 ? plus(lundiDe(aujourdhui), 7) : null;
 }
 
+/**
+ * Du lundi au mercredi, la semaine en cours peut encore se rattraper : après, il ne reste plus le temps
+ * de relire et de produire, ses sujets passent à la semaine suivante (écrite le jeudi).
+ */
+export function lundiARattraper(aujourdhui: string): string | null {
+  const iso = (new Date(aujourdhui + "T12:00:00Z").getUTCDay() + 6) % 7;
+  return iso <= 2 ? lundiDe(aujourdhui) : null;
+}
+
 /** Les campagnes en cours la semaine qui commence `lundi`. */
 export function campagnesDeLaSemaine<C extends { startDate: string; endDate: string | null }>(campagnes: C[], lundi: string): C[] {
   return campagnes.filter((c) => semaineDeCampagne(c.startDate, lundi) >= 1 && (!c.endDate || c.endDate >= lundi));
@@ -74,8 +83,11 @@ const enCours = new Map<string, Promise<unknown>>();
 /** Lot 2 (spec 2026-12-09) : relire la réception et retoucher le fil d'une campagne avant d'écrire sa semaine. */
 export type Relire = (c: CampagneSemaine, lundi: string) => Promise<CampagneSemaine>;
 
+/** `siVide` : seulement les projets qui n'ont encore aucun contenu cette semaine (rattrapage). */
+export interface OptionsSemaine { relire?: Relire; siVide?: boolean }
+
 export async function ecrireSemaine(
-  userId: string, lundi: string, aujourdhui: string, deps: DepsSemaine, o: { relire?: Relire } = {},
+  userId: string, lundi: string, aujourdhui: string, deps: DepsSemaine, o: OptionsSemaine = {},
 ): Promise<{ sources: number; declinaisons: number }> {
   const precedent = enCours.get(userId) ?? Promise.resolve();
   const courant = precedent.catch(() => {}).then(() => ecrireSemaineSeule(userId, lundi, aujourdhui, deps, o));
@@ -88,7 +100,7 @@ export async function ecrireSemaine(
 }
 
 async function ecrireSemaineSeule(
-  userId: string, lundi: string, aujourdhui: string, deps: DepsSemaine, o: { relire?: Relire } = {},
+  userId: string, lundi: string, aujourdhui: string, deps: DepsSemaine, o: OptionsSemaine = {},
 ): Promise<{ sources: number; declinaisons: number }> {
   const bilan = { sources: 0, declinaisons: 0 };
   const apartirDe = plus(aujourdhui, 1);
@@ -96,8 +108,10 @@ async function ecrireSemaineSeule(
     let campagnes = campagnesDeLaSemaine(await deps.campagnesActives(userId, projet.id), lundi);
     const essais = await deps.essaisDeLaSemaine(userId, projet.id, lundi);
     if (campagnes.length === 0 && essais.length === 0) continue;
+    const posts = await deps.postsDeLaSemaine(userId, projet.id, lundi);
+    if (o.siVide && sourcesDeLaSemaine(posts, lundi) > 0) continue;
     // Un essai en cours porte la semaine à son maximum et prend la première place (priorité « essai »).
-    let places = placesRestantes(projet.budget, campagnes, await deps.postsDeLaSemaine(userId, projet.id, lundi), lundi, essais.length > 0);
+    let places = placesRestantes(projet.budget, campagnes, posts, lundi, essais.length > 0);
     for (const e of essais) {
       if (e.dejaPlace || places <= 0) continue;
       if ((await deps.placerEssai(userId, projet.id, e, lundi, apartirDe)) != null) { places--; bilan.sources++; }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RAISON_MAX, normaliserPiece, decalerSemaines, canauxDeCampagne, canauxADecliner, canauxRelais, candidatesDeLaSemaine, declinaisons, numeroSemainePiece, piecesInstagramDm, semaineDeCampagne, type PiecePlan } from "./pieces";
+import { lundiDeLaPiece, sujetsNonEcrits, RAISON_MAX, normaliserPiece, decalerSemaines, canauxDeCampagne, canauxADecliner, canauxRelais, candidatesDeLaSemaine, declinaisons, numeroSemainePiece, piecesInstagramDm, semaineDeCampagne, type PiecePlan } from "./pieces";
 
 const piece = (o: Partial<PiecePlan>): PiecePlan => ({
   phase: 1, week: "Week 1", platform: "instagram", format: "Carousel", angle: "Sujet", pillar: "P", goal: "engagement", copyDirections: "Écrire.", ...o,
@@ -28,6 +28,20 @@ describe("pièces de la semaine", () => {
     const r = candidatesDeLaSemaine(c, "2026-12-07", "prioritaire");
     expect(r.map((x) => [x.cle, x.piece.angle, x.priorite, x.ordre])).toEqual([["7|0", "A", "prioritaire", 0]]);
     expect(piecesInstagramDm(c, 2).map((x) => x.piece.angle)).toEqual(["DM"]);
+  });
+
+  it("un sujet resté sans place revient deux semaines, après ceux de la semaine ; plus vieux, non", () => {
+    const c = { id: 7, startDate: "2026-12-03", contentPlan: [
+      piece({ week: "Week 1", angle: "Trop vieux" }), piece({ week: "Week 2", angle: "Deux semaines" }),
+      piece({ week: "Week 3", angle: "Une semaine" }), piece({ week: "Week 4", angle: "De la semaine" }), piece({ week: "Week 5", angle: "Plus tard" }),
+    ] };
+    const r = candidatesDeLaSemaine(c, "2026-12-21", "campagne").sort((a, b) => a.ordre - b.ordre);
+    expect(r.map((x) => x.piece.angle)).toEqual(["De la semaine", "Une semaine", "Deux semaines"]);
+  });
+
+  it("sujetsNonEcrits et lundiDeLaPiece : ce qui reste du plan, à sa semaine", () => {
+    const c = { contentPlan: [piece({ angle: "Écrit", materialisee: "2026-12-07" }), piece({ angle: "DM", platform: "instagram-dm" }), piece({ week: "Week 3", angle: "Reste" })] };
+    expect(sujetsNonEcrits(c).map((x) => [x.index, x.piece.angle, lundiDeLaPiece("2026-12-03", x.piece)])).toEqual([[2, "Reste", "2026-12-14"]]);
   });
 
   it("canauxDeCampagne : channels, sinon le plan ; sans doublon ni message privé", () => {

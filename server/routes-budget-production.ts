@@ -29,6 +29,13 @@ export function registerBudgetProductionRoutes(app: Express) {
       if (budget !== null && !budgetValide(budget)) return res.status(400).json({ message: "budget_invalide" });
       await storage.updateProject(projet.id, req.userId, { budgetProduction: budget } as any);
       res.json({ id: projet.id, budget });
+      // Un rythme qui vient d'être choisi remplit la semaine tout de suite, sans attendre le jeudi.
+      // Le réglage est déjà enregistré : un échec d'écriture n'est jamais un échec du réglage.
+      if (budget !== null && budget.max > 0) {
+        import("./services/campagne/budget/ecrire-semaine-deps")
+          .then(({ ecrireDansLeBudget }) => ecrireDansLeBudget(req.userId, projet.id))
+          .catch((e) => console.error("[budget-production] écriture de la semaine :", e?.message ?? e));
+      }
     } catch (e: any) {
       res.status(500).json({ message: e.message });
     }

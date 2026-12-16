@@ -80,17 +80,36 @@ export function numeroSemainePiece(p: PiecePlan): number {
   return 1;
 }
 
+/**
+ * Un sujet qui n'a pas eu de place sa semaine reste candidat deux semaines (spec 2026-12-16) : au-delà,
+ * il n'est plus d'actualité. Les sujets de la semaine passent toujours avant les sujets en retard.
+ */
+export const SEMAINES_RATTRAPAGE = 2;
+const PAR_SEMAINE_DE_RETARD = 1000;
+
 export function candidatesDeLaSemaine(
   c: { id: number; startDate: string; contentPlan: PiecePlan[]; channels?: unknown }, lundi: string, priorite: Priorite,
 ): PieceCandidate[] {
   const semaine = semaineDeCampagne(c.startDate, lundi);
+  return sujetsNonEcrits(c).flatMap(({ piece, index }) => {
+    const retard = semaine - numeroSemainePiece(piece);
+    return retard >= 0 && retard <= SEMAINES_RATTRAPAGE
+      ? [{ cle: `${c.id}|${index}`, priorite, ordre: retard * PAR_SEMAINE_DE_RETARD + index, campaignId: c.id, index, piece }]
+      : [];
+  });
+}
+
+/** Les sujets du plan pas encore écrits en posts (hors messages privés et réseaux relais). */
+export function sujetsNonEcrits(c: { contentPlan: PiecePlan[]; channels?: unknown }): { piece: PiecePlan; index: number }[] {
   // Un réseau relais n'a pas de sujet à lui : ses pièces du plan ne sont jamais des sources.
   const relais = new Set(canauxRelais(c).map((x) => x.toLowerCase()));
   return (c.contentPlan ?? []).flatMap((piece, index) =>
-    numeroSemainePiece(piece) === semaine && !piece.materialisee && !estDm(piece.platform)
-      && !relais.has(piece.platform.trim().toLowerCase())
-      ? [{ cle: `${c.id}|${index}`, priorite, ordre: index, campaignId: c.id, index, piece }]
-      : []);
+    !piece.materialisee && !estDm(piece.platform) && !relais.has(piece.platform.trim().toLowerCase()) ? [{ piece, index }] : []);
+}
+
+/** Le lundi de la semaine d'une pièce du plan. */
+export function lundiDeLaPiece(debutCampagne: string, piece: PiecePlan): string {
+  return new Date(Date.parse(lundiDe(debutCampagne) + "T00:00:00Z") + (numeroSemainePiece(piece) - 1) * 7 * JOUR).toISOString().slice(0, 10);
 }
 
 const RELAIS = /amplif|reformul|repris|reprend|relais|d[ée]clin|repurpos|cross-?post/i;

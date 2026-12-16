@@ -15,6 +15,9 @@ vi.mock("./storage", () => ({ storage: storageMock }));
 const drapeau = vi.hoisted(() => ({ actif: true }));
 vi.mock("./services/fil/interrupteur", () => ({ budgetProductionActifPour: () => drapeau.actif }));
 
+const ecrire = vi.hoisted(() => vi.fn(async () => ({ sources: 1, declinaisons: 0 })));
+vi.mock("./services/campagne/budget/ecrire-semaine-deps", () => ({ ecrireDansLeBudget: ecrire }));
+
 const { registerBudgetProductionRoutes } = await import("./routes-budget-production");
 const app = express();
 app.use(express.json());
@@ -43,6 +46,16 @@ describe("budget de production", () => {
     expect(storageMock.updateProject).toHaveBeenCalledWith(15, "user-1", { budgetProduction: { habituel: 1, max: 2 } });
     await appel("PUT", "/api/projects/15/budget-production", { budget: null });
     expect(storageMock.updateProject).toHaveBeenLastCalledWith(15, "user-1", { budgetProduction: null });
+  });
+
+  it("PUT : un budget réglé écrit la semaine ; effacé ou à zéro, rien ; un échec d'écriture ne casse pas le réglage", async () => {
+    ecrire.mockRejectedValueOnce(new Error("panne"));
+    expect((await appel("PUT", "/api/projects/15/budget-production", { budget: { habituel: 1, max: 2 } })).status).toBe(200);
+    await vi.waitFor(() => expect(ecrire).toHaveBeenCalledWith("user-1", 15));
+    await appel("PUT", "/api/projects/15/budget-production", { budget: null });
+    await appel("PUT", "/api/projects/15/budget-production", { budget: { habituel: 0, max: 0 } });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(ecrire).toHaveBeenCalledTimes(1);
   });
 
   it("PUT : valeur invalide → 400 ; projet d'une autre → 404 ; hors drapeau → 404", async () => {

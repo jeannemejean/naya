@@ -65,6 +65,7 @@ import { horsViePerso } from "@shared/vie-perso";
 import { plateformeDe, problemesProgrammation, type GenreMedia } from "@shared/programmation";
 import { lireOptionsPost, optionsPourReseau } from "@shared/options-post";
 import { registerOrchestreRoutes } from "./routes-orchestre";
+import { registerParcoursRoutes } from "./routes-parcours";
 import { registerRapportsRoutes } from "./routes-rapports";
 import { compteDePublication, porteeReseauxDuProjet } from "./services/connexions/comptes";
 import { comptesDuPerimetre } from "./services/connexions/portee";
@@ -11648,6 +11649,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
   registerAppelsOffresRoutes(app);
   registerViePersoRoutes(app);
   registerOrchestreRoutes(app);
+  registerParcoursRoutes(app);
   registerRapportsRoutes(app);
   registerAgentRoutes(app);
   registerFilRoutes(app);
