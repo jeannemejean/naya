@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { traiterEvenement, normaliser, adressesPropresDepuis, marquerDernierMessageRepondu, noterTonalite, type DepsIngestion, type EvenementNormalise } from "./ingestion";
+import { RAISON_ECRIT_TOI_MEME, sequencesAMettreEnPause } from "./message-manuel";
+import { corpsEmailGmail } from "../prospection-sender";
 import { planAcceptance } from "../sequence-signals";
 
 const NOW = new Date("2026-11-02T10:00:00Z");
@@ -277,6 +279,107 @@ describe("traiterEvenement — messages de Jeanne", () => {
     await traiterEvenement(reponseLinkedIn({ fromSelf: true, providerMessageId: "moi-0", sentAt: new Date("2026-11-02T09:00:00Z") }), deps);
     expect(db.conversations[0].statut).toBe("a_traiter");
     expect(db.tasks[0].completed).toBe(false);
+  });
+});
+
+describe("traiterEvenement — Jeanne écrit elle-même à un prospect en séquence", () => {
+  const NAYA = "Bonjour Marc, votre nouvelle boutique m'a fait m'arrêter. Vous ouvrez la suivante au printemps ?";
+  const PARTI = new Date("2026-10-30T09:00:00Z");
+  const moi = (over: Partial<EvenementNormalise> = {}) =>
+    reponseLinkedIn({ fromSelf: true, providerMessageId: "moi-1", body: "Marc, je te rappelle demain comme promis.", ...over });
+  /** La base de test, avec ce que Naya a envoyé et l'écriture de pause. */
+  function avecSequence() {
+    const m = fausseBase();
+    const pauses: { leadId: number; raison: string }[] = [];
+    m.deps.tracesSequence = vi.fn(async () => ({
+      sequences: [{ leadId: 7, status: m.db.state.status, enrolledAt: new Date("2026-10-29T09:00:00Z"), delayAnchorAt: m.db.state.delayAnchorAt }],
+      messages: [{ leadId: 7, canal: "linkedin", messageType: "step_1_invitation", texte: NAYA, sentAt: PARTI, providerMessageId: null }],
+      envois: [{ leadId: 7, canal: "linkedin", stepOrder: 1, status: "sent", le: PARTI }],
+    }));
+    m.deps.mettreEnPause = vi.fn(async (leadId: number, raison: string) => {
+      if (m.db.state.status !== "active") return false;
+      Object.assign(m.db.state, { status: "paused", nextRunAt: null });
+      pauses.push({ leadId, raison });
+      return true;
+    });
+    return { ...m, pauses };
+  }
+
+  it("la séquence passe en pause et dit pourquoi ; ni tâche, ni conversation, ni message stocké", async () => {
+    const { db, deps, pauses } = avecSequence();
+    await traiterEvenement(moi(), deps);
+    expect(db.state).toMatchObject({ status: "paused", nextRunAt: null });
+    expect(pauses).toEqual([{ leadId: 7, raison: RAISON_ECRIT_TOI_MEME }]);
+    expect(db.tasks).toHaveLength(0);
+    expect(db.conversations).toHaveLength(0);
+    expect(db.messages).toHaveLength(0);
+  });
+
+  it("la note d'invitation de Naya qui ouvre le fil à l'acceptation : aucune pause", async () => {
+    const { db, deps } = avecSequence();
+    await traiterEvenement(moi({ providerMessageId: "note-1", body: NAYA }), deps);
+    expect(db.state.status).toBe("active");
+    expect(deps.mettreEnPause).not.toHaveBeenCalled();
+  });
+
+  it("fil déjà ouvert (après une absence) et séquence encore active : pause aussi, message gardé dans le fil", async () => {
+    const { db, deps } = avecSequence();
+    db.conversations.push({ id: 1, leadId: 7, channel: "linkedin", providerChatId: "chat-1", statut: "traitee", nonLu: false, taskId: null });
+    await traiterEvenement(moi(), deps);
+    expect(db.state.status).toBe("paused");
+    expect(db.messages[0]).toMatchObject({ sens: "sortant", nature: "nous" });
+    expect(db.tasks).toHaveLength(0);
+  });
+
+  it("l'écho d'une réponse envoyée depuis la boîte de Naya : aucune pause", async () => {
+    const { db, deps } = avecSequence();
+    db.conversations.push({ id: 1, leadId: 7, channel: "linkedin", providerChatId: "chat-1", statut: "traitee", nonLu: false, taskId: null });
+    db.messages.push({ conversationId: 1, providerMessageId: "boite-1", sens: "sortant", nature: "nous", body: "Avec plaisir, mardi ?", sentAt: new Date("2026-11-02T09:29:00Z") });
+    await traiterEvenement(moi({ providerMessageId: "echo-1", body: "Avec plaisir, mardi ?" }), deps);
+    expect(db.state.status).toBe("active");
+  });
+
+  it("le vrai e-mail de Naya, tel que Gmail le renvoie en HTML : reconnu à son seul texte", async () => {
+    const texte = "Bonjour Marc,\n\nL'ouverture de « Turenne » & l'atelier m'ont donné une idée : c'est \"le\" moment ?";
+    const evt = normaliser({
+      event: "mail_sent", account_id: "acc-gm", email_id: "autre", date: "2026-11-05T09:00:00Z", to_attendees: [{ identifier: "marc@acme.fr" }],
+      body: corpsEmailGmail(texte, "Jeanne Mejean", "Agence JMD, Paris", "https://x.fr/d?a=1&b=2"),
+    })!;
+    const traces = {
+      sequences: [{ leadId: 7, status: "active", enrolledAt: null, delayAnchorAt: null }],
+      messages: [{ leadId: 7, canal: "email", messageType: "step_1", texte, sentAt: PARTI, providerMessageId: null }], envois: [],
+    };
+    expect(evt.body).toContain("Agence JMD");
+    expect(sequencesAMettreEnPause(evt, "email", traces)).toEqual([]);
+    expect(sequencesAMettreEnPause({ ...evt, body: "Marc, je t'appelle demain." }, "email", traces)).toEqual([7]);
+  });
+
+  it("un message du prospect ne passe jamais par là : la séquence s'arrête comme avant", async () => {
+    const { db, deps } = avecSequence();
+    await traiterEvenement(reponseLinkedIn(), deps);
+    expect(db.state.status).toBe("stopped_replied");
+    expect(deps.tracesSequence).not.toHaveBeenCalled();
+  });
+
+  it("jamais contacté par Naya mais en séquence : retrouvé par son profil, mis en pause", async () => {
+    const { db, deps } = avecSequence();
+    deps.leadParProviderId = vi.fn(async () => null); // « déjà contacté » : non
+    deps.leadEnSequence = vi.fn(async () => 7);
+    await traiterEvenement(moi({ senderPublicId: "marc-dupont" }), deps);
+    expect(deps.leadEnSequence).toHaveBeenCalledWith("u1", { providerId: "ACo-marc", publicId: "marc-dupont", email: null });
+    expect(db.state.status).toBe("paused");
+    // Un message reçu de quelqu'un que Naya n'a jamais contacté reste ignoré.
+    await traiterEvenement(reponseLinkedIn({ providerMessageId: "m-9" }), deps);
+    expect(deps.leadEnSequence).toHaveBeenCalledTimes(1);
+    expect(db.messages).toHaveLength(0);
+  });
+
+  it("une lecture en panne ne casse rien et ne met rien en pause", async () => {
+    const { db, deps } = avecSequence();
+    deps.tracesSequence = vi.fn(async () => { throw new Error("db"); });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(traiterEvenement(moi(), deps)).resolves.toBeUndefined();
+    expect(db.state.status).toBe("active");
   });
 });
 
@@ -603,6 +706,14 @@ describe("normaliser", () => {
       body: "<div>Merci&nbsp;Marc</div><blockquote>vieux texte</blockquote>",
     });
     expect(e).toMatchObject({ fromSelf: true, senderEmail: "marc@acme.fr", body: "Merci Marc" });
+  });
+
+  it("email : tous ses identifiants, l'envoi de Naya n'en retient qu'un", () => {
+    const e = normaliser({
+      event: "mail_sent", account_id: "acc-gm", email_id: "em-3", provider_id: "gm-3", message_id: "<z@mail>", date: "2026-11-02T09:00:00Z",
+      to_attendees: [{ identifier: "marc@acme.fr" }], body_plain: "Bonjour",
+    });
+    expect(e!.identifiants).toEqual(["em-3", "gm-3", "<z@mail>"]);
   });
 
   it("is_sender présent : fromSelf même si les identifiants diffèrent", () => {

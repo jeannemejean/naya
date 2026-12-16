@@ -11,6 +11,8 @@ import { finFenetre } from "./services/communaute/pur";
 import { PERM_COMMENTAIRES, PERM_MESSAGES } from "./services/communaute/releve";
 import { messagesPriveesActifs } from "./services/social-oauth";
 import type { Regle } from "./services/regles/pur";
+import { fichePourMessage, prospectExistant } from "./services/communaute/prospect";
+import type { LeadConnu } from "./services/engagement/regles";
 
 export type Onglet = "a_toi" | "journal" | "tout";
 type Resultat = { ok: true } | { ok: false; erreur: string };
@@ -34,6 +36,8 @@ export interface DepsRoutesCommunaute {
   prolongerRodage(compteId: number, maintenant: Date): Promise<void>;
   proposerRegle(userId: string, projectId: number, messageId: number, proposee: string, envoyee: string): Promise<PropositionVue | null>;
   creerLead(lead: InsertLead): Promise<{ id: number }>;
+  /** Les prospects de l'utilisatrice, hors archivés. */
+  prospects(userId: string): Promise<(LeadConnu & { id: number })[]>;
   reglesCommunaute(userId: string, projectId: number): Promise<Regle[]>;
   /** Vrai si la communauté de l'utilisatrice passe par Metricool (lit sans permission Instagram). */
   viaMetricool?(userId: string): boolean;
@@ -105,6 +109,7 @@ export const depsRoutesCommunaute: DepsRoutesCommunaute = {
     return proposerRegleCommunaute(depsRegleCommunaute, u, p, i, a, b);
   },
   creerLead: async (l) => ({ id: (await (await import("./storage")).storage.createLead(l)).id }),
+  prospects: async (u) => (await import("./storage")).storage.getLeads(u),
   viaMetricool: (u) => metricoolCommunautePour(u),
   reglesCommunaute: async (u, p) => (await import("./services/regles/stockage")).reglesCommunaute(u, p),
   retirerRegle: async (u, i) => {
@@ -156,7 +161,12 @@ export function registerCommunauteRoutes(app: Express, deps: DepsRoutesCommunaut
     const messages = await deps.messages(req.userId, onglet, compteId);
     const ids = Array.from(new Set(messages.map((m) => m.contentId).filter((x): x is number => x != null)));
     const legendes = ids.length ? await deps.legendes(req.userId, ids) : new Map<number, string>();
-    res.json({ comptes: vueComptes, messages: messages.map((m) => vueMessage(m, legendes)) });
+    // Une fiche supprimée ou archivée depuis n'est plus un lien : « Ajouter aux prospects » revient.
+    const vivantes = messages.some((m) => m.leadId != null) ? new Set((await deps.prospects(req.userId)).map((f) => f.id)) : new Set<number>();
+    res.json({
+      comptes: vueComptes,
+      messages: messages.map((m) => vueMessage({ ...m, leadId: m.leadId != null && vivantes.has(m.leadId) ? m.leadId : null }, legendes)),
+    });
   }));
 
   app.post("/api/communaute/messages/:id/envoyer", prudent(async (req, res) => {
@@ -204,15 +214,11 @@ export function registerCommunauteRoutes(app: Express, deps: DepsRoutesCommunaut
     const i = id(req.params.id);
     const m = i != null ? await deps.message(req.userId, i) : null;
     if (!m) return res.status(404).json({ message: "not_found" });
-    if (m.leadId != null) return res.json({ ok: true, leadId: m.leadId });
-    const extrait = m.texte.length > 80 ? `${m.texte.slice(0, 79)}…` : m.texte;
-    const lead = await deps.creerLead({
-      userId: req.userId, projectId: m.projectId, name: `@${m.auteurHandle}`, instagramUrl: `https://instagram.com/${m.auteurHandle}`,
-      profileUrl: `https://instagram.com/${m.auteurHandle}`, status: "discovered", platform: "instagram",
-      notes: `Vu dans la Communauté (${m.type === "message_prive" ? "message privé" : "commentaire"}) : « ${extrait} »`,
-    } as InsertLead);
-    await deps.majMessage(m.id, { leadId: lead.id });
-    res.json({ ok: true, leadId: lead.id });
+    const fiches = await deps.prospects(req.userId);
+    const existant = fiches.some((f) => f.id === m.leadId) ? m.leadId : prospectExistant(m, fiches);
+    const leadId = existant ?? (await deps.creerLead(fichePourMessage(req.userId, m))).id;
+    if (leadId !== m.leadId) await deps.majMessage(m.id, { leadId });
+    res.json({ ok: true, leadId, existait: existant != null });
   }));
 
   app.get("/api/communaute/regles", prudent(async (req, res) => {

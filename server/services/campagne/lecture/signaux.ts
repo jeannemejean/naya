@@ -46,7 +46,7 @@ export function apparierStat(post: PostPublie, stats: StatPostMc[]): StatPostMc 
   return apparierParJourEtTexte(post, memeReseau);
 }
 
-const CIBLE = new Set(["retenu", "en_attente", "expire"]);
+const CIBLE = new Set(["retenu", "en_attente", "expire", "prospect"]);
 /** Écartées seulement parce qu'elles étaient déjà connues : ce sont de vraies personnes de la cible. */
 const CIBLE_CONNUE = new Set(["deja_prospect", "analyse_complete"]);
 const estCible = (p: PersonneVue) => CIBLE.has(p.statut) || (p.statut === "hors_cible" && CIBLE_CONNUE.has(p.raison ?? ""));

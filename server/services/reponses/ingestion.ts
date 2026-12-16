@@ -10,6 +10,8 @@
  *  - idempotent : un `providerMessageId` déjà en base n'est jamais retraité (Unipile renvoie
  *    jusqu'à 5 fois) ;
  *  - une vraie réponse arrête la séquence sur TOUS les canaux ; une absence ou un accusé non ;
+ *  - l'utilisatrice écrit elle-même à un prospect en séquence : pause (message-manuel.ts) ; jamais
+ *    pour un envoi de Naya, et au moindre doute rien ne change ;
  *  - jamais coupée par PROSPECTION_SENDING_ENABLED (c'est de la lecture) ;
  *  - on ne journalise jamais le sujet ni le corps d'un message.
  */
@@ -24,9 +26,10 @@ import type {
 import type { IStorage } from "../../storage";
 import { listUnipileAccounts, publicIdFromUrl } from "../linkedin";
 import { classerMessage, type Classement } from "./tri";
-import { rattacherLead, normaliserEmail } from "./rattachement";
+import { rattacherLead, normaliserEmail, type ViaRattachement } from "./rattachement";
 import { avecRelances, estEtatAvant } from "./relance-etat";
 import { vueRelances } from "./relance";
+import { RAISON_ECRIT_TOI_MEME, sequencesAMettreEnPause, type TracesSequence } from "./message-manuel";
 import { rattacheurDuPassage, type BrouillonTache, type Rattachement } from "../fil/rattachement";
 import { fuseauUtilisatrice } from "../../utils/timezone";
 
@@ -34,6 +37,8 @@ export interface EvenementNormalise {
   kind: "message" | "mail" | "relation" | "suivi" | "compte";
   accountId: string;
   providerMessageId?: string;
+  /** Email : tous ses identifiants (Unipile, Gmail, RFC) ; l'envoi de Naya n'en a gardé qu'un. */
+  identifiants?: string[];
   chatId?: string;
   threadId?: string;
   /** Identifiants du message auquel celui-ci répond (email). */
@@ -94,6 +99,12 @@ export interface DepsIngestion {
   /** Les collègues de ce prospect dont une séquence est en cours. */
   collegues: (lead: Lead, userId: string) => Promise<number[]>;
   suspendreSequence: (leadId: number, raison: string) => Promise<unknown>;
+  /** Les séquences de cette personne (toutes ses fiches) et la trace de ce que Naya lui a envoyé. Absent : jamais de pause. */
+  tracesSequence?: (lead: Lead, userId: string) => Promise<TracesSequence>;
+  /** « active » devient « paused », avec sa raison ; false si elle n'était plus active (rien n'est écrit). */
+  mettreEnPause?: (leadId: number, raison: string) => Promise<boolean>;
+  /** Un prospect en séquence, même jamais contacté : seulement pour un message écrit par l'utilisatrice. */
+  leadEnSequence?: (userId: string, qui: { providerId: string | null; publicId: string | null; email: string | null }) => Promise<number | null>;
   updateOutreachMessage: (id: number, patch: Partial<OutreachMessage>) => Promise<unknown>;
   getTask: (id: number) => Promise<Task | undefined>;
   createTask: (t: InsertTask) => Promise<Task>;
@@ -320,6 +331,7 @@ export function normaliser(payload: any): EvenementNormalise | null {
     const body = str(payload.body_plain) ?? (typeof payload.body === "string" ? texteDepuisHtml(payload.body) : "");
     return {
       kind: "mail", accountId, providerMessageId, threadId: str(payload.thread_id),
+      identifiants: [str(payload.email_id), str(payload.provider_id), str(payload.message_id)].filter((x): x is string => !!x),
       inReplyTo: inReplyTo.length ? inReplyTo : undefined, fromSelf,
       senderEmail: interlocuteur ? normaliserEmail(interlocuteur) : undefined,
       destinataires: destinataires.length ? destinataires : undefined,
@@ -380,12 +392,19 @@ export async function traiterEvenement(evt: EvenementNormalise, deps: DepsIngest
     return;
   }
 
-  const trouve = await rattacherLead(evt, {
+  let trouve: { leadId: number; via: ViaRattachement | "sequence" } | null = await rattacherLead(evt, {
     leadParFil: (ids) => deps.leadParFil(userId, ids),
     leadParProviderId: (p) => deps.leadParProviderId(userId, p),
     leadParPublicId: (p) => deps.leadParPublicId(userId, p),
     leadContacteParEmail: (e) => deps.leadContacteParEmail(userId, e),
   });
+  // Elle écrit la première à quelqu'un que Naya s'apprête à contacter : sa séquence doit attendre.
+  if (!trouve && evt.fromSelf && deps.leadEnSequence && (evt.kind === "message" || evt.kind === "mail")) {
+    const leadId = await deps.leadEnSequence(userId, {
+      providerId: evt.senderProviderId ?? null, publicId: evt.senderPublicId ?? null, email: evt.senderEmail ? normaliserEmail(evt.senderEmail) : null,
+    });
+    if (leadId != null) trouve = { leadId, via: "sequence" };
+  }
   if (!trouve) return;
   const lead = await deps.getLead(trouve.leadId, userId);
   if (!lead) return;
@@ -430,16 +449,30 @@ export async function traiterEvenement(evt: EvenementNormalise, deps: DepsIngest
       && !!evt.participants?.includes(idLead) && evt.senderProviderId !== idLead)
     || (await adresseNous());
 
+  // Écrit à la main à un prospect en séquence : pause, sans tâche ni conversation. Ne peut que
+  // retenir des envois ; une panne ici ne doit pas empêcher de ranger le message.
+  const pauseSiEcritALaMain = async (sortants: string[]) => {
+    if (!deps.tracesSequence || !deps.mettreEnPause) return;
+    try {
+      const traces = await deps.tracesSequence(lead, userId);
+      for (const id of sequencesAMettreEnPause(evt, channel, traces, sortants)) await deps.mettreEnPause(id, RAISON_ECRIT_TOI_MEME);
+    } catch (e: any) {
+      console.error(`[Reponses] lead ${lead.id} : pause après un message écrit à la main échouée — ${String(e?.message ?? e).split(/\bparams:/)[0].slice(0, 160)}`);
+    }
+  };
+
   if (deChezNous) {
     // Jeanne écrit (depuis Naya ou son téléphone) : ajouté au fil existant, jamais une réponse.
     const conv = await deps.getConversation(lead.id, channel);
-    if (!conv) return;
+    if (!conv) return pauseSiEcritALaMain([]);
+    const sortants = (await deps.messagesConversation(conv.id)).filter((m) => m.sens === "sortant");
+    await pauseSiEcritALaMain(sortants.map((m) => m.body ?? ""));
     const dernierEntrant = await deps.dernierEntrantAt(conv.id);
     // Écho d'une réponse envoyée depuis la boîte (identifiant fournisseur différent, ex. Gmail) :
     // même texte sortant déjà stocké (ou en vol) dans les 10 minutes → pas de doublon.
     const corps = (evt.body ?? "").trim();
-    const deja = !!corps && (await deps.messagesConversation(conv.id)).some((m) =>
-      m.sens === "sortant" && (m.nature === "nous" || m.nature === "en_attente")
+    const deja = !!corps && sortants.some((m) =>
+      (m.nature === "nous" || m.nature === "en_attente")
       && (m.body ?? "").trim() === corps
       && Math.abs(new Date(m.sentAt).getTime() - evt.sentAt.getTime()) <= ECHO_FENETRE_MS);
     if (!deja && !(await deps.ajouterMessage(message(conv.id, "sortant", "nous")))) return;
@@ -584,6 +617,9 @@ export function depsDepuisStorage(s: IStorage): DepsIngestion {
     dernierMessageEnvoye: (l) => s.getLatestOutreachByLead(l),
     collegues: (l, u) => s.colleguesEnSequence(l, u),
     suspendreSequence: (l, raison) => s.suspendreSequence(l, raison),
+    tracesSequence: (l, u) => s.tracesSequence(l, u),
+    mettreEnPause: (l, raison) => s.mettreEnPauseSiActive(l, raison),
+    leadEnSequence: (u, qui) => s.leadEnSequence(u, qui),
     updateOutreachMessage: (id, p) => s.updateOutreachMessage(id, p),
     getTask: (id) => s.getTask(id),
     createTask: (t) => s.createTask(t),

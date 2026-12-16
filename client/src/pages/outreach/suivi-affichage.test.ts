@@ -37,6 +37,15 @@ describe("libelleElement", () => {
   it("envoi en cours", () => {
     expect(libelleElement({ ...base, type: "envoi_en_cours" }).cle).toBe("outreach.suivi.libelles.enCours");
   });
+  it("réaction à un post : qui a fait quoi, sur quel compte, à sa date", () => {
+    expect(libelleElement({ ...base, type: "reaction", role: null, stepId: null, date: "2026-12-12T09:00:00.000Z", reaction: { genre: "commentaire", compte: "perso" } }))
+      .toEqual({ cle: "outreach.suivi.libelles.reaction.commentaire.perso", params: { date: "12 déc." } });
+  });
+  it("chaque réaction a son texte en français et en anglais", () => {
+    for (const loc of [fr, en] as any[]) for (const genre of ["like", "commentaire", "abonne"]) for (const compte of ["perso", "page", "instagram"]) {
+      expect(loc.outreach.suivi.libelles.reaction[genre][compte], `${genre}.${compte}`).toContain("{{date}}");
+    }
+  });
   it("toutes les clés existent en français et en anglais", () => {
     for (const loc of [fr, en] as any[]) {
       for (const k of ["envoye", "envoyeAcceptee", "enCours", "recu", "sortant", "aVenirDate", "aVenir", "siAcceptee", "siNonAcceptee", "sansNote", "pasRedige"]) {

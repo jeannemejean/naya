@@ -59,6 +59,9 @@ describe("signauxDuPost", () => {
     expect(s).toMatchObject({ commentaires: 2, conversations: 2, prospects: 1, cible: 2, reactionsLinkedin: 3, enregistrements: 12, partages: 5, vues: 400 });
     expect(s.taux).toBeCloseTo(17 / 400);
   });
+  it("un prospect déjà connu qui réagit compte dans la cible", () => {
+    expect(signauxDuPost({ stat: null, messages: [], personnes: [{ statut: "prospect", raison: "deja_prospect" }, { statut: "hors_cible" }] }).cible).toBe(1);
+  });
   it("sans chiffre : taux null", () => {
     expect(signauxDuPost({ stat: null, messages: [], personnes: [] }).taux).toBeNull();
   });

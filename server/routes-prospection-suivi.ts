@@ -4,6 +4,7 @@ import type { Express } from "express";
 import { isAuthenticated } from "./auth";
 import { storage } from "./storage";
 import { construireSuivi } from "./services/prospection/suivi";
+import { reactionsDuProspect } from "./services/prospection/reactions-deps";
 import { contexteLead, messagesEtapesAffichables } from "./routes-prospection-apprentissage";
 import { construireAFaire } from "./services/prospection/a-faire";
 import { bilanDeSalve } from "./services/prospection-salves";
@@ -32,11 +33,16 @@ export function registerSuiviRoutes(app: Express) {
       const lead: any = leadId ? await storage.getLead(leadId, req.userId) : undefined;
       if (!lead) return res.status(404).json({ message: "not_found" });
       const conversations = await conversationsDe(lead.id);
+      // Un plus dans le fil : illisibles, la fiche s'ouvre quand même.
+      const reactions = await reactionsDuProspect(req.userId, lead.id).catch((e: any) => {
+        console.error("[suivi] réactions illisibles", lead.id, e?.message ?? e);
+        return [];
+      });
       const c = await contexteLead(req.userId, lead.id);
       if (!c) {
-        // Sans campagne, sa fiche s'ouvre aussi : seulement ses échanges, s'il y en a.
+        // Sans campagne, sa fiche s'ouvre aussi : seulement ses échanges et ses réactions, s'il y en a.
         return res.json(construireSuivi({
-          lead, steps: [], etat: null, envois: [], messages: [], aVenir: [], conversations, maintenant: new Date(),
+          lead, steps: [], etat: null, envois: [], messages: [], aVenir: [], conversations, reactions, maintenant: new Date(),
         }));
       }
       const [etat, envois, messages, aVenir] = await Promise.all([
@@ -47,7 +53,7 @@ export function registerSuiviRoutes(app: Express) {
       ]);
       res.json(construireSuivi({
         lead, steps: c.steps, etat: (etat as any) ?? null, envois: envois as any, messages: messages as any,
-        aVenir: aVenir as any, conversations, maintenant: new Date(),
+        aVenir: aVenir as any, conversations, reactions, maintenant: new Date(),
       }));
     } catch (e: any) {
       res.status(500).json({ message: e.message });

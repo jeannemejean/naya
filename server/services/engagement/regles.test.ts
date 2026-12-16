@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { clesDesLeads, aEnrichirCetteSemaine, aExpirer, campagnesPermises, cleDePersonne, cleUrl, exclusion, parleDuPost, revueDue, type Contexte } from "./regles";
+import {
+  clesDesLeads, aEnrichirCetteSemaine, aExpirer, campagnesPermises, cleDePersonne, cleReaction, cleUrl, exclusion, indexerLeads, leadConnu, lienAPoser,
+  parleDuPost, reactionNeuve, revueDue, type Contexte, type PersonneVue,
+} from "./regles";
 
 const ctx = (x: Partial<Contexte> = {}): Contexte => ({
   monProviderId: "MOI", clesLeads: new Set(), bloque: () => false, clientes: new Set(), dejaVues: new Map(), ...x,
@@ -92,5 +95,84 @@ describe("corrections de la relecture", () => {
   it("un prospect existant reconnu par son nom quand l'URL diffère", () => {
     const cles = clesDesLeads([{ linkedinProviderId: null, linkedinUrl: "https://linkedin.com/in/ana-lima", instagramUrl: null, profileUrl: null, name: "Ána Lima", archivedAt: null, tags: null }]);
     expect(exclusion(p({ profilUrl: "https://www.linkedin.com/in/ACoAAB123" }), ctx({ clesLeads: cles }))).toBe("deja_prospect");
+  });
+});
+
+describe("retrouver le prospect d'une personne", () => {
+  const lead = (x: any = {}) => ({
+    id: 1, linkedinProviderId: null, linkedinUrl: null, instagramUrl: null, profileUrl: null, name: null, archivedAt: null, tags: null, ...x,
+  });
+  const avec = (ls: any[], x: Partial<Contexte> = {}) => ctx({ leads: indexerLeads(ls), ...x });
+  const vue = (x: Partial<PersonneVue> = {}): PersonneVue => ({ statut: "hors_cible", raison: "deja_prospect", leadId: null, reaction: "like", postCle: "li:1", nom: null, profilUrl: null, ...x });
+
+  it("par identifiant LinkedIn, par handle Instagram, par adresse de profil", () => {
+    expect(leadConnu(p(), avec([lead({ id: 7, linkedinProviderId: "P1" })]))).toBe(7);
+    expect(leadConnu(p(), avec([lead({ id: 8, linkedinUrl: "https://linkedin.com/in/Ana?x=1" })]))).toBe(8);
+    expect(leadConnu({ cle: "ig:maison.lu", nom: "@maison.lu" }, avec([lead({ id: 9, instagramUrl: "https://www.instagram.com/Maison.Lu/" })]))).toBe(9);
+    expect(leadConnu(p(), avec([]))).toBeNull();
+    expect(leadConnu(p(), ctx())).toBeNull(); // contexte sans index : personne n'est reconnu
+  });
+  it("par le nom, quand rien ne le contredit", () => {
+    expect(leadConnu(p({ profilUrl: null }), avec([lead({ id: 3, name: "Ána LIMA" })]))).toBe(3);
+    // Identifiant interne dans l'adresse : elle ne contredit rien.
+    expect(leadConnu(p(), avec([lead({ id: 3, name: "Ana Lima", linkedinUrl: "https://linkedin.com/in/ACoAAB12" })]))).toBe(3);
+  });
+  it("un homonyme n'est jamais confondu", () => {
+    expect(leadConnu(p(), avec([lead({ id: 3, name: "Ana Lima", linkedinProviderId: "AUTRE" })]))).toBeNull();
+    expect(leadConnu(p(), avec([lead({ id: 3, name: "Ana Lima", linkedinUrl: "https://linkedin.com/in/ana-lima-42" })]))).toBeNull();
+    expect(leadConnu(p({ profilUrl: null }), avec([lead({ id: 3, name: "Ana Lima" }), lead({ id: 4, name: "Ana Lima" })]))).toBeNull();
+  });
+  it("un prospect archivé n'est pas un prospect connu", () => {
+    expect(leadConnu(p(), avec([lead({ id: 3, linkedinProviderId: "P1", archivedAt: new Date() })]))).toBeNull();
+  });
+  it("une page d'entreprise ou l'utilisatrice elle-même : jamais", () => {
+    const c = avec([lead({ id: 3, name: "Ana Lima", linkedinProviderId: "P1" }), lead({ id: 4, linkedinProviderId: "MOI" })]);
+    expect(leadConnu(p({ entreprise: true }), c)).toBeNull();
+    expect(leadConnu(p({ cle: "li:MOI", linkedinProviderId: "MOI" }), c)).toBeNull();
+  });
+  it("un compte Instagram déjà rattaché est reconnu sans nouvelle recherche, tant que la fiche vit", () => {
+    const ig = { cle: "ig:maisonlu", nom: "@maisonlu" };
+    expect(leadConnu(ig, avec([lead({ id: 5 })], { vues: new Map([["ig:maisonlu", vue({ leadId: 5 })]]) }))).toBe(5);
+    expect(leadConnu(ig, avec([lead({ id: 5, archivedAt: new Date() })], { vues: new Map([["ig:maisonlu", vue({ leadId: 5 })]]) }))).toBeNull();
+    // Ligne d'avant ce changement : identifiée, sans leadId.
+    expect(leadConnu(ig, avec([lead({ id: 6, linkedinUrl: "https://linkedin.com/in/lucie" })], { vues: new Map([["ig:maisonlu", vue({ profilUrl: "https://www.linkedin.com/in/lucie/" })]]) }))).toBe(6);
+  });
+});
+
+describe("une réaction est-elle nouvelle ?", () => {
+  const like = (postCle: string) => ({ reaction: "like", postCle });
+  const com = (postCle: string) => ({ reaction: "commentaire", postCle });
+  const avant = (r: { reaction: string; postCle: string }): PersonneVue => ({ statut: "prospect", raison: "deja_prospect", leadId: 1, nom: null, profilUrl: null, ...r });
+  const memoire = (...rs: { reaction: string; postCle: string }[]) => new Set(rs.map((r) => cleReaction("li:P1", r)));
+
+  it("la même réaction relue : non", () => {
+    expect(reactionNeuve("li:P1", [like("a")], avant(like("a")), new Set())).toBeNull();
+    expect(reactionNeuve("li:P1", [like("a"), like("b")], avant(like("b")), memoire(like("a"), like("b")))).toBeNull();
+  });
+  it("un autre post, même plus ancien : oui", () => {
+    expect(reactionNeuve("li:P1", [like("a"), like("b")], avant(like("b")), memoire(like("b")))).toEqual(like("a"));
+  });
+  it("d'un like à un commentaire sur le même post : oui ; l'inverse : non", () => {
+    expect(reactionNeuve("li:P1", [like("a"), com("a")], avant(like("a")), memoire(like("a")))).toEqual(com("a"));
+    expect(reactionNeuve("li:P1", [like("a"), com("a")], avant(com("a")), new Set())).toBeNull();
+    expect(reactionNeuve("li:P1", [like("a"), com("a"), like("b")], avant(like("b")), memoire(com("a"), like("b")))).toBeNull();
+  });
+  it("plusieurs nouvelles : le commentaire d'abord ; un abonnement n'est pas une réaction à un post", () => {
+    expect(reactionNeuve("li:P1", [like("a"), com("b"), like("c")], undefined, new Set())).toEqual(com("b"));
+    expect(reactionNeuve("li:P1", [{ reaction: "abonne", postCle: null }], undefined, new Set())).toBeNull();
+  });
+});
+
+describe("rattacher une ligne déjà notée", () => {
+  const v = (x: Partial<PersonneVue> = {}): PersonneVue => ({ statut: "hors_cible", raison: "deja_prospect", leadId: null, reaction: "like", postCle: "a", nom: null, profilUrl: null, ...x });
+  it("pose l'id du prospect et le statut", () => {
+    expect(lienAPoser(v(), 7)).toEqual({ leadId: 7, statut: "prospect", raison: "deja_prospect" });
+    expect(lienAPoser(v({ statut: "prospect", leadId: 7 }), 7)).toBeNull();
+  });
+  it("ne réveille ni le premier passage, ni une personne retenue ou écartée, ni un simple abonnement", () => {
+    expect(lienAPoser(v({ statut: "ancien" }), 7)).toEqual({ leadId: 7 });
+    expect(lienAPoser(v({ statut: "retenu", leadId: 7 }), 7)).toBeNull();
+    expect(lienAPoser(v({ statut: "ecarte", leadId: 7 }), 7)).toBeNull();
+    expect(lienAPoser(v({ reaction: "abonne", postCle: null }), 7)).toEqual({ leadId: 7 });
   });
 });

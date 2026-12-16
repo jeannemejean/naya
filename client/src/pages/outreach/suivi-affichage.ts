@@ -10,9 +10,12 @@ export type ActionSuivi =
   | { type: "repondre"; conversationId: number }
   | { type: "invitation_acceptee" };
 
+export type Reaction = { genre: "like" | "commentaire" | "abonne"; compte: "perso" | "page" | "instagram" };
+
 export interface ElementFil {
-  type: "envoye" | "envoi_en_cours" | "recu" | "sortant" | "a_venir";
-  canal: "linkedin" | "email";
+  /** « reaction » : rien n'a été écrit ni reçu, `texte` est l'extrait du post. */
+  type: "envoye" | "envoi_en_cours" | "recu" | "sortant" | "a_venir" | "reaction";
+  canal: "linkedin" | "email" | "instagram";
   date: string | null;
   dateEstimee: boolean;
   stepId: number | null; stepOrder: number | null; role: string | null;
@@ -22,6 +25,7 @@ export interface ElementFil {
   conditionAVenir: "si_acceptee" | "si_non_acceptee" | null;
   edite: boolean; qualite: "ok" | "a_revoir" | null;
   action: ActionSuivi | null;
+  reaction?: Reaction;
 }
 
 export interface Suivi { etat: { code: CodeEtatSuivi; phrase: string }; fil: ElementFil[]; action: ActionSuivi | null }
@@ -35,7 +39,9 @@ const jour = (iso: string) => fmt.format(new Date(iso));
 export function libelleElement(e: ElementFil): Libelle {
   const role = e.role ?? "";
   let l: Libelle;
-  if (e.type === "recu") l = { cle: "outreach.suivi.libelles.recu", params: { date: e.date ? jour(e.date) : "" } };
+  if (e.type === "reaction") {
+    l = { cle: `outreach.suivi.libelles.reaction.${e.reaction?.genre ?? "like"}.${e.reaction?.compte ?? "perso"}`, params: { date: e.date ? jour(e.date) : "" } };
+  } else if (e.type === "recu") l = { cle: "outreach.suivi.libelles.recu", params: { date: e.date ? jour(e.date) : "" } };
   else if (e.type === "sortant") l = { cle: "outreach.suivi.libelles.sortant", params: { date: e.date ? jour(e.date) : "" } };
   else if (e.type === "envoi_en_cours") l = { cle: "outreach.suivi.libelles.enCours", params: { role } };
   else if (e.type === "envoye") {

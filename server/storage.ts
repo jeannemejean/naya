@@ -227,11 +227,12 @@ import type { StepSendKey } from "./services/prospection-idempotence";
 import type { LeadSequenceGuard } from "./services/sequence-distinct";
 import { creditSumFromAggregate } from "./services/attribution/credit-sum";
 import { publicIdFromUrl } from "./services/linkedin";
-import { clesPersonne, memePersonne } from "./services/reponses/rattachement";
+import { clesPersonne, memePersonne, type ClesPersonne } from "./services/reponses/rattachement";
 import { extraitDe } from "@shared/citation";
 import { estLeadTest, TAG_LEAD_TEST } from "./services/prospection-mode-test";
 import { sansDeconnexion } from "./services/connexions/unipile";
 import type { PlanEntrant } from "./services/reponses/ingestion";
+import type { TracesSequence } from "./services/reponses/message-manuel";
 import { RESERVATION_RELANCE_MS, type DecisionRelance } from "./services/reponses/relance-etat";
 import { ETAPE_EN_ATTENTE_DE_VALIDATION, ETAPE_PREMIER_CONTACT } from "./services/prospection-validation";
 import { memeEntreprise } from "./services/prospection-entreprises";
@@ -692,6 +693,12 @@ export interface IStorage {
   marquerPremierContact(leadId: number, userId: string): Promise<void>;
   /** Met une séquence en pause, raison visible dans l'aperçu. */
   suspendreSequence(leadId: number, raison: string): Promise<void>;
+  /** « active » devient « paused », avec sa raison ; false si elle n'était plus active (rien n'est écrit). */
+  mettreEnPauseSiActive(leadId: number, raison: string): Promise<boolean>;
+  /** Les séquences de cette personne (toutes ses fiches) et la trace de ce que Naya lui a envoyé. */
+  tracesSequence(lead: Pick<Lead, "id" | "email" | "linkedinProviderId" | "linkedinUrl">, userId: string): Promise<TracesSequence>;
+  /** Prospect en séquence active qui correspond à ces identifiants, même jamais contacté. */
+  leadEnSequence(userId: string, qui: ClesPersonne): Promise<number | null>;
   /** Les prospects de la même entreprise et du même projet dont une séquence est en cours. */
   colleguesEnSequence(lead: Pick<Lead, "id" | "company" | "email" | "projectId">, userId: string): Promise<number[]>;
   /** Les prospects d'un projet qui ont répondu : leurs collègues ne sont pas à recontacter en masse. */
@@ -2879,6 +2886,45 @@ export class DatabaseStorage implements IStorage {
     await this.setLeadSequenceGuard(leadId, { tropProcheConsecutifs: 0, stepId: null, attention: raison });
   }
 
+  async mettreEnPauseSiActive(leadId: number, raison: string): Promise<boolean> {
+    const [pausee] = await db.update(leadSequenceState)
+      .set({ status: "paused", nextRunAt: null, updatedAt: new Date() })
+      .where(and(eq(leadSequenceState.leadId, leadId), eq(leadSequenceState.status, "active")))
+      .returning({ id: leadSequenceState.id });
+    if (!pausee) return false;
+    await this.setLeadSequenceGuard(leadId, { tropProcheConsecutifs: 0, stepId: null, attention: raison });
+    return true;
+  }
+
+  async tracesSequence(lead: Pick<Lead, "id" | "email" | "linkedinProviderId" | "linkedinUrl">, userId: string): Promise<TracesSequence> {
+    const cle = clesPersonne({ email: lead.email, pid: lead.linkedinProviderId, url: lead.linkedinUrl });
+    const ids = [...new Set([lead.id, ...await this.fichesDeLaPersonne(userId, cle)])];
+    const [sequences, messages, envois] = await Promise.all([
+      db.select({
+        leadId: leadSequenceState.leadId, status: leadSequenceState.status, enrolledAt: leadSequenceState.enrolledAt, delayAnchorAt: leadSequenceState.delayAnchorAt,
+      }).from(leadSequenceState).where(and(eq(leadSequenceState.userId, userId), inArray(leadSequenceState.leadId, ids))),
+      db.select({
+        leadId: outreachMessages.leadId, canal: outreachMessages.platform, messageType: outreachMessages.messageType, texte: outreachMessages.body,
+        sentAt: outreachMessages.sentAt, providerMessageId: outreachMessages.providerMessageId,
+      }).from(outreachMessages).where(and(eq(outreachMessages.userId, userId), inArray(outreachMessages.leadId, ids))),
+      db.select({
+        leadId: outreachStepSends.leadId, canal: outreachStepSends.channel, stepOrder: outreachStepSends.stepOrder, status: outreachStepSends.status,
+        le: sql<Date | null>`coalesce(${outreachStepSends.sentAt}, ${outreachStepSends.claimedAt})`.mapWith(outreachStepSends.claimedAt),
+      }).from(outreachStepSends).where(and(eq(outreachStepSends.userId, userId), inArray(outreachStepSends.leadId, ids))),
+    ]);
+    return { sequences, messages, envois };
+  }
+
+  async leadEnSequence(userId: string, qui: ClesPersonne): Promise<number | null> {
+    const ids = await this.fichesDeLaPersonne(userId, {
+      email: qui.email, providerId: qui.providerId, publicId: qui.publicId?.replace(/\/+$/, "").toLowerCase() ?? null,
+    }, and(
+      isNull(leads.archivedAt),
+      sql`exists (select 1 from ${leadSequenceState} where ${leadSequenceState.leadId} = ${leads.id} and ${leadSequenceState.status} = 'active')`,
+    ));
+    return ids[0] ?? null;
+  }
+
   async colleguesEnSequence(lead: Pick<Lead, "id" | "company" | "email" | "projectId">, userId: string): Promise<number[]> {
     const candidats = await db.select({ id: leads.id, company: leads.company, email: leads.email })
       .from(leads)
@@ -3242,7 +3288,11 @@ export class DatabaseStorage implements IStorage {
   private async autreFicheDeLaPersonne(
     leadId: number, userId: string, lead: { email?: string | null; pid?: string | null; url?: string | null }, condition: SQL,
   ): Promise<boolean> {
-    const cle = clesPersonne(lead);
+    return (await this.fichesDeLaPersonne(userId, clesPersonne(lead), and(ne(leads.id, leadId), condition))).length > 0;
+  }
+
+  /** Les fiches de l'utilisatrice pour cette personne (même email, même profil LinkedIn). */
+  private async fichesDeLaPersonne(userId: string, cle: ClesPersonne, condition?: SQL): Promise<number[]> {
     const conditions: SQL[] = [];
     if (cle.email) conditions.push(sql`lower(regexp_replace(${leads.email}, '\\s', '', 'g')) = ${cle.email}`);
     if (cle.providerId) conditions.push(eq(leads.linkedinProviderId, cle.providerId));
@@ -3251,18 +3301,13 @@ export class DatabaseStorage implements IStorage {
       conditions.push(sql`${leads.linkedinUrl} ilike ${motif(cle.publicId)}`);
       conditions.push(sql`${leads.linkedinUrl} ilike ${motif(encodeURIComponent(cle.publicId))}`);
     }
-    if (!conditions.length) return false;
-    const candidats = await db.select({ email: leads.email, pid: leads.linkedinProviderId, url: leads.linkedinUrl })
+    if (!conditions.length) return [];
+    const candidats = await db.select({ id: leads.id, email: leads.email, pid: leads.linkedinProviderId, url: leads.linkedinUrl })
       .from(leads)
-      .where(and(
-        eq(leads.userId, userId),
-        ne(leads.id, leadId),
-        or(...conditions),
-        condition,
-      ))
+      .where(and(eq(leads.userId, userId), or(...conditions), condition))
       .limit(50);
     // Le filtre SQL sur l'URL est large (ilike) : la correspondance exacte se décide ici.
-    return candidats.some((c) => memePersonne(cle, clesPersonne(c)));
+    return candidats.filter((c) => memePersonne(cle, clesPersonne(c))).map((c) => c.id);
   }
 
   async getLinkedInDraftsForCampaign(campaignId: number, userId: string) {

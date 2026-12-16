@@ -11,7 +11,8 @@ import { lundiIso } from "../cerveau/couche";
 import { lireFormesEtIdees, lireTri, promptFormes, promptTri, type Forme } from "./ia";
 import type { IdentiteIg } from "./instagram";
 import {
-  AUDITS_MAX_SEMAINE, FENETRE_JOURS, aExpirer, campagnesPermises, cleDePersonne, cleUrl, exclusion, normaliserNom, parleDuPost, revueDue,
+  AUDITS_MAX_SEMAINE, FENETRE_JOURS, aExpirer, ajouterLead, campagnesPermises, cleDePersonne, cleReaction, cleUrl, exclusion, leadConnu, lienAPoser,
+  normaliserNom, parleDuPost, reactionNeuve, revueDue, surUnPost,
   type Contexte,
 } from "./regles";
 import { BudgetEpuise, ErreurUnipile, SIGNAL_RESTRICTION, type PersonneLi, type PostLi } from "./unipile";
@@ -42,7 +43,9 @@ export interface Personne {
   /** Instagram : la recherche « qui est derrière » a déjà compté dans le plafond de la semaine. */
   identifie?: boolean;
 }
-export type Note = Partial<Personne> & { cle: string; statut: string; raison?: string | null; campagneId?: number | null; leadId?: number | null; enrichiLe?: Date | null };
+export type Note = Partial<Personne> & { cle: string; statut: string; raison?: string | null; campagneId?: number | null; leadId?: number | null; enrichiLe?: Date | null;
+  /** Même réaction que celle déjà notée : la date du signal (updatedAt) ne bouge pas. */
+  memeReaction?: boolean };
 
 export interface DepsEngagement {
   actif(userId: string): boolean;
@@ -63,6 +66,10 @@ export interface DepsEngagement {
   trier(userId: string, entreprise: number, prompt: string): Promise<string>;
   identifierIg(userId: string, handle: string): Promise<IdentiteIg | null>;
   noter(userId: string, projectId: number, note: Note): Promise<void>;
+  /** Rattache une ligne à la fiche de son prospect, sans toucher à sa date. */
+  lier?(userId: string, cle: string, patch: { leadId: number; statut?: string; raison?: string }): Promise<void>;
+  /** Retient des réactions de prospects connus (cleReaction) : demain, elles ne seront plus neuves. */
+  retenirReactions?(userId: string, cles: string[]): Promise<void>;
   enrichisDepuis(userId: string, lundi: string): Promise<number>;
   creerLead(userId: string, data: Record<string, unknown>): Promise<{ id: number }>;
   /** Analyse complète et messages ; false si le prospect n'est pas gardé (écarté, sans message). */
@@ -240,19 +247,60 @@ export async function engagementDuJour(userId: string, maintenant: Date, deps: D
     const personnes = fusionner(releve);
     bilan.vues += personnes.length;
     const ctx: Contexte = { ...(await deps.contexte(userId)), monProviderId };
+    const reactionsVues = ctx.reactionsVues ?? new Set<string>();
+    const toutesDe = (cle: string) => releve.filter((r) => r.cle === cle);
+    const noter = (note: Note) => {
+      const avant = ctx.vues?.get(note.cle);
+      const memeReaction = !!avant && avant.reaction === note.reaction && avant.postCle === note.postCle;
+      return deps.noter(userId, entreprise, { ...note, memeReaction });
+    };
+    const retenir = async (cle: string) => {
+      const neuves = surUnPost(toutesDe(cle)).map((r) => cleReaction(cle, r)).filter((c) => !reactionsVues.has(c));
+      if (neuves.length) await deps.retenirReactions?.(userId, [...new Set(neuves)]);
+    };
+    const enRevue = new Set([...(ctx.vues?.values() ?? [])].filter((v) => v.statut === "en_attente").map((v) => v.leadId));
+    /**
+     * Un prospect connu a réagi : sa ligne porte l'id de sa fiche, et ne change que pour une réaction
+     * jamais vue. Ni tri, ni analyse, ni nouveau prospect. En attente de revue, rien ne bouge (son
+     * message parle du post noté) : ce qu'il fait entre-temps remontera après la revue.
+     */
+    const suivreProspect = async (p: Personne, leadId: number, plus: Partial<Note> = {}) => {
+      const avant = ctx.vues?.get(p.cle);
+      const aRevoir = enRevue.has(leadId) || avant?.statut === "en_attente";
+      const neuve = aRevoir ? null : reactionNeuve(p.cle, toutesDe(p.cle), avant, reactionsVues);
+      const lien = { raison: "deja_prospect", leadId, ...plus };
+      const identite = !avant || p.identifie; // sinon la ligne garde le nom déjà retrouvé
+      if (neuve) {
+        const { reaction, compte, postCle, postForme, postIdee } = neuve;
+        await noter({ ...(identite ? p : { cle: p.cle }), reaction, compte, postCle, postForme, postIdee, statut: "prospect", ...lien });
+      } else if (identite) {
+        await noter({ ...p, statut: aRevoir || p.reaction === "abonne" ? "hors_cible" : "prospect", ...lien });
+      } else if (!aRevoir) {
+        const patch = lienAPoser(avant, leadId);
+        if (patch) await deps.lier?.(userId, p.cle, patch);
+      }
+      if (!aRevoir) await retenir(p.cle);
+    };
 
     // 4. Premier passage : on prend la photo, personne n'est proposé.
     if (premierPassage) {
-      for (const p of personnes) if (!ctx.dejaVues.has(p.cle)) await deps.noter(userId, entreprise, { ...p, statut: "ancien" });
+      for (const p of personnes) {
+        if (ctx.dejaVues.has(p.cle)) continue;
+        const leadId = leadConnu(p, ctx);
+        await noter({ ...p, statut: "ancien", leadId });
+        if (leadId != null) await retenir(p.cle);
+      }
       continue;
     }
 
-    // 5. Exclusions.
+    // 5. Prospects connus, puis exclusions.
     const restants: Personne[] = [];
     for (const p of personnes) {
+      const connu = leadConnu(p, ctx);
+      if (connu != null) { await suivreProspect(p, connu); continue; }
       const ex = exclusion(p, ctx);
       if (ex === "deja_vue" || ex === "ecartee") continue;
-      if (ex) { await deps.noter(userId, entreprise, { ...p, statut: "hors_cible", raison: ex }); continue; }
+      if (ex) { await noter({ ...p, statut: "hors_cible", raison: ex }); continue; }
       restants.push(p);
     }
 
@@ -265,14 +313,16 @@ export async function engagementDuJour(userId: string, maintenant: Date, deps: D
     for (const p of restants) {
       if (p.reseau !== "instagram") { prets.push(p); continue; }
       if (!igUtile) continue; // pas notée : reconsidérée quand une campagne existera
-      if (identifiables <= 0 || enrichis >= AUDITS_MAX_SEMAINE) { await deps.noter(userId, entreprise, { ...p, statut: "vu" }); continue; }
+      if (identifiables <= 0 || enrichis >= AUDITS_MAX_SEMAINE) { await noter({ ...p, statut: "vu" }); continue; }
       identifiables--;
       enrichis++; // recherche payante : elle compte dans les 20 de la semaine (enrichiLe)
       const id = await deps.identifierIg(userId, p.instagramHandle ?? "").catch(() => null);
-      if (!id) { await deps.noter(userId, entreprise, { ...p, statut: "introuvable", enrichiLe: maintenant }); continue; }
+      if (!id) { await noter({ ...p, statut: "introuvable", enrichiLe: maintenant }); continue; }
       const ident: Personne = { ...p, nom: id.nom, titre: id.titre, profilUrl: id.linkedinUrl, marque: id.marque, identifie: true };
+      const connu = leadConnu(ident, ctx);
+      if (connu != null) { await suivreProspect(ident, connu, { enrichiLe: maintenant }); continue; }
       const ex = exclusion(ident, ctx);
-      if (ex && ex !== "deja_vue") { await deps.noter(userId, entreprise, { ...ident, statut: "hors_cible", raison: ex, enrichiLe: maintenant }); continue; }
+      if (ex && ex !== "deja_vue") { await noter({ ...ident, statut: "hors_cible", raison: ex, enrichiLe: maintenant }); continue; }
       prets.push(ident);
     }
 
@@ -294,7 +344,7 @@ export async function engagementDuJour(userId: string, maintenant: Date, deps: D
       if (verdicts.size === 0) continue; // tri indisponible : on réessaiera demain, rien n'est noté
       for (const p of groupe) {
         const v = verdicts.get(p.cle);
-        if (!v || !v.dedans || v.campagneId == null) { await deps.noter(userId, entreprise, { ...p, statut: "hors_cible", raison: v?.raison || "hors_cible" }); continue; }
+        if (!v || !v.dedans || v.campagneId == null) { await noter({ ...p, statut: "hors_cible", raison: v?.raison || "hors_cible" }); continue; }
         retenus.push({ p, campagneId: v.campagneId, rang: v.rang, raison: v.raison });
       }
     }
@@ -306,17 +356,17 @@ export async function engagementDuJour(userId: string, maintenant: Date, deps: D
       const { p } = r;
       // La même personne vue sur deux réseaux (Instagram identifiée, puis LinkedIn) : un seul prospect.
       if (exclusion({ ...p, cle: `${p.cle}#neuf` }, ctx) === "deja_prospect") {
-        await deps.noter(userId, entreprise, { ...p, statut: "hors_cible", raison: "deja_prospect" });
+        await noter({ ...p, statut: "hors_cible", raison: "deja_prospect", leadId: leadConnu(p, ctx) });
         continue;
       }
-      if (!p.identifie && enrichis >= AUDITS_MAX_SEMAINE) { await deps.noter(userId, entreprise, { ...p, statut: "vu", raison: r.raison }); continue; }
+      if (!p.identifie && enrichis >= AUDITS_MAX_SEMAINE) { await noter({ ...p, statut: "vu", raison: r.raison }); continue; }
+      const identite = {
+        name: p.nom, linkedinUrl: p.profilUrl, linkedinProviderId: p.linkedinProviderId,
+        instagramUrl: p.instagramHandle ? `https://instagram.com/${p.instagramHandle}` : null, profileUrl: p.profilUrl,
+      };
       const lead = await deps.creerLead(userId, {
         userId, projectId: entreprise, prospectionCampaignId: r.campagneId,
-        name: p.nom, role: p.titre, company: p.marque ?? null,
-        linkedinUrl: p.profilUrl,
-        linkedinProviderId: p.linkedinProviderId,
-        instagramUrl: p.instagramHandle ? `https://instagram.com/${p.instagramHandle}` : null,
-        profileUrl: p.profilUrl,
+        ...identite, role: p.titre, company: p.marque ?? null,
         platform: p.reseau, status: "discovered", stage: "identified", tags: ["engagement"],
       });
       for (const k of [`li:${p.linkedinProviderId}`, cleUrl(p.profilUrl), normaliserNom(p.nom).includes(" ") ? `nom:${normaliserNom(p.nom)}` : null]) {
@@ -331,16 +381,18 @@ export async function engagementDuJour(userId: string, maintenant: Date, deps: D
       } catch (e: any) {
         console.error("[engagement] enrichissement", userId, lead.id, e?.message || e);
         await deps.archiverLead(userId, lead.id);
-        await deps.noter(userId, entreprise, { ...p, statut: "vu", raison: r.raison });
+        await noter({ ...p, statut: "vu", raison: r.raison });
         enrichis = AUDITS_MAX_SEMAINE; // quota ou panne : plus d'enrichissement aujourd'hui
         continue;
       }
       if (!garde) {
         await deps.archiverLead(userId, lead.id);
-        await deps.noter(userId, entreprise, { ...p, statut: "hors_cible", raison: "analyse_complete", leadId: lead.id, campagneId: r.campagneId, enrichiLe: maintenant });
+        await noter({ ...p, statut: "hors_cible", raison: "analyse_complete", leadId: lead.id, campagneId: r.campagneId, enrichiLe: maintenant });
         continue;
       }
-      await deps.noter(userId, entreprise, { ...p, statut: "en_attente", raison: r.raison, leadId: lead.id, campagneId: r.campagneId, enrichiLe: maintenant });
+      await noter({ ...p, statut: "en_attente", raison: r.raison, leadId: lead.id, campagneId: r.campagneId, enrichiLe: maintenant });
+      await retenir(p.cle);
+      if (ctx.leads) ajouterLead(ctx.leads, { id: lead.id, ...identite, archivedAt: null, tags: null });
     }
   }
 

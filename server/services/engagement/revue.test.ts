@@ -44,7 +44,7 @@ describe("validerRevue", () => {
   it("valider : cochées validées, autres écartées et archivées", async () => {
     const d = deps([ligne(1, 11), ligne(2, 12)], [lead(11), lead(12)]);
     const r = await validerRevue("u", { retenus: [1] }, d);
-    expect(r).toEqual({ retenus: 1, ecartes: 1, aRelire: 0 });
+    expect(r).toEqual({ retenus: 1, ecartes: 1, aRelire: 0, campagnes: [{ id: 6, nom: "Saisons" }] });
     expect(d.accepterARevoir).toHaveBeenCalledWith("u", 11);
     expect(d.valider).toHaveBeenCalledWith("u", 11);
     expect(d.majPersonne).toHaveBeenCalledWith(1, { statut: "retenu" });
@@ -59,14 +59,14 @@ describe("validerRevue", () => {
     expect(d.deplacer).toHaveBeenCalledWith("u", 11, 7);
     expect(d.valider).not.toHaveBeenCalled();
     expect(d.majPersonne).toHaveBeenCalledWith(1, { campagneId: 7 });
-    expect(r).toEqual({ retenus: 0, ecartes: 0, aRelire: 1 });
+    expect(r).toEqual({ retenus: 0, ecartes: 0, aRelire: 1, campagnes: [] });
   });
   it("un déplacement qui échoue : la personne reste en attente, rien n'est validé", async () => {
     const d = deps([ligne(1, 11)], [lead(11)]);
     d.deplacer.mockResolvedValue(false);
     const r = await validerRevue("u", { retenus: [1], campagnes: { 1: 7 } }, d);
     expect(d.valider).not.toHaveBeenCalled();
-    expect(r).toEqual({ retenus: 0, ecartes: 0, aRelire: 1 });
+    expect(r).toEqual({ retenus: 0, ecartes: 0, aRelire: 1, campagnes: [] });
   });
   it("une campagne inconnue est ignorée", async () => {
     const d = deps([ligne(1, 11)], [lead(11)]);
@@ -83,8 +83,13 @@ describe("validerRevue", () => {
   it("un prospect déjà validé ailleurs et non coché n'est pas écarté", async () => {
     const d = deps([ligne(1, 11)], [lead(11, { validatedAt: new Date() })]);
     const r = await validerRevue("u", { retenus: [] }, d);
-    expect(r).toEqual({ retenus: 0, ecartes: 0, aRelire: 0 });
+    expect(r).toEqual({ retenus: 0, ecartes: 0, aRelire: 0, campagnes: [] });
     expect(d.archiverLead).not.toHaveBeenCalled();
     expect(d.majPersonne).toHaveBeenCalledWith(1, { statut: "retenu" });
+  });
+  it("le bilan nomme les campagnes où l'envoi reste à ouvrir : une fois chacune, seulement celles des retenues", async () => {
+    const d = deps([ligne(1, 11), ligne(2, 12), ligne(3, 13), ligne(4, 14)], [lead(11), lead(12), lead(13, { prospectionCampaignId: 7 }), lead(14, { prospectionCampaignId: 8 })]);
+    const r = await validerRevue("u", { retenus: [1, 2, 3] }, d);
+    expect(r.campagnes).toEqual([{ id: 6, nom: "Saisons" }, { id: 7, nom: "Autre" }]);
   });
 });

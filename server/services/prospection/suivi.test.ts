@@ -267,3 +267,51 @@ describe("en préparation", () => {
     expect(construireSuivi(entree({ lead: { stage: "identified" }, aVenir: [] })).etat).toEqual({ code: "hors_sequence", phrase: "Naya le prépare : audit et messages en cours d'écriture" });
   });
 });
+
+describe("réactions à ses posts", () => {
+  const reactions: EntreeSuivi["reactions"] = [
+    { genre: "commentaire", compte: "perso", reseau: "linkedin", le: J(12), texte: "Notre  regard\nsur la saison", idee: "la saison" },
+    { genre: "like", compte: "instagram", reseau: "instagram", le: J(8), texte: null, idee: "les coulisses" },
+  ];
+  const envoyee = { lead: { validatedAt: J(9), stage: "connection_sent" }, etat: enSequence(1, J(24)), envois: [{ stepOrder: 1, channel: "linkedin", status: "sent", sentAt: J(10) }] };
+
+  it("prennent leur place dans le fil, à leur date", () => {
+    const s = construireSuivi(entree({ ...envoyee, reactions }));
+    expect(s.fil.slice(0, 3).map((e) => [e.type, e.date?.slice(0, 10)])).toEqual([["reaction", "2026-12-08"], ["envoye", "2026-12-10"], ["reaction", "2026-12-12"]]);
+    expect(s.fil[2]).toMatchObject({ canal: "linkedin", texte: "Notre regard sur la saison", reaction: { genre: "commentaire", compte: "perso" }, action: null });
+    // Sans le texte du post, son idée.
+    expect(s.fil[0]).toMatchObject({ canal: "instagram", texte: "les coulisses", reaction: { genre: "like", compte: "instagram" } });
+  });
+  it("ne changent ni l'état, ni l'action", () => {
+    const sans = construireSuivi(entree(envoyee));
+    const avec = construireSuivi(entree({ ...envoyee, reactions }));
+    expect(avec.etat).toEqual(sans.etat);
+    expect(avec.action).toEqual(sans.action);
+  });
+  it("un long post est coupé", () => {
+    const s = construireSuivi(entree({ reactions: [{ genre: "like", compte: "perso", reseau: "linkedin", le: J(12), texte: "a".repeat(400), idee: null }] }));
+    expect(s.fil.find((e) => e.type === "reaction")!.texte).toHaveLength(140);
+  });
+});
+
+describe("séquence en pause : la fiche dit pourquoi", () => {
+  const raison = "Tu as écrit toi-même à ce prospect : séquence en pause.";
+  const enPause = (attention: string | null, plus: any = {}) => construireSuivi(entree({
+    lead: { validatedAt: J(9), stage: "connection_sent", enrichedProfile: { nayaSequence: { attention } }, ...plus },
+    etat: enSequence(1, null, "paused"),
+    envois: [{ stepOrder: 1, channel: "linkedin", status: "sent", sentAt: J(10) }],
+  }));
+  it("la raison remplace la phrase, même invitation encore en attente", () => {
+    expect(enPause(raison).etat.phrase).toBe(raison);
+    expect(enPause(raison, { linkedinConnectedAt: J(11) }).etat.phrase).toBe(raison);
+  });
+  it("sans raison notée, la phrase d'avant", () => {
+    expect(enPause(null, { linkedinConnectedAt: J(11) }).etat.phrase).toBe("Invitation envoyée le 10 déc. · séquence en pause");
+  });
+  it("une vieille raison ne parle plus quand la séquence tourne", () => {
+    const s = construireSuivi(entree({
+      lead: { validatedAt: J(9), stage: "connection_sent", enrichedProfile: { nayaSequence: { attention: raison } } }, etat: enSequence(1, J(15)),
+    }));
+    expect(s.etat.phrase).not.toBe(raison);
+  });
+});

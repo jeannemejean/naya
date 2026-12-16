@@ -49,12 +49,20 @@ async function enTeteCampagne(d: DepsGestion, userId: string, campagneId: number
   const etats = Object.entries(comptes).filter(([, n]) => (n as number) > 0).map(([e, n]) => `${ETATS_FR[e] ?? e} ${n}`);
   return [...lignes, ...(etats.length ? [`États : ${etats.join(" · ")}`] : [])];
 }
+const REACTIONS_FR: Record<string, string> = { like: "a aimé", commentaire: "a commenté" };
+const COMPTES_FR: Record<string, string> = {
+  perso: "un post LinkedIn de l'utilisatrice", page: "un post de sa page LinkedIn d'entreprise", instagram: "un post Instagram de l'utilisatrice",
+};
+const reactionFr = (e: any): string => (e.reaction?.genre === "abonne"
+  ? "s'est abonné(e) au compte de l'utilisatrice"
+  : `${REACTIONS_FR[e.reaction?.genre] ?? "a réagi à"} ${COMPTES_FR[e.reaction?.compte] ?? "un post de l'utilisatrice"}${e.texte ? ` « ${e.texte} »` : ""}`);
 
 /** Où on en est et le fil daté d'un prospect (GET /api/leads/:id/suivi). */
 function blocSuivi(s: any): string[] {
   const fil = (s.fil ?? []).map((e: any) => {
     const role = ROLES_FR[e.role] ?? e.role ?? "";
     const cond = e.conditionAVenir === "si_acceptee" ? " (si l'invitation est acceptée)" : e.conditionAVenir === "si_non_acceptee" ? " (si l'invitation n'est pas acceptée)" : "";
+    if (e.type === "reaction") return `- le ${court(e.date)}, ${reactionFr(e)}`;
     if (e.type === "recu") return `- reçu le ${court(e.date)} · ${e.texte}`;
     if (e.type === "sortant") return `- envoyé hors séquence le ${court(e.date)} · ${e.texte}`;
     if (e.type === "envoi_en_cours") return `- envoi en cours · ${role}`;

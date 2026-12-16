@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { engagementDuJour, type DepsEngagement, type LecteurLi } from "./jour";
+import { cleReaction, clesDesLeads, indexerLeads, type PersonneVue } from "./regles";
 import { BudgetEpuise, ErreurUnipile, type PersonneLi } from "./unipile";
 
 const MAINTENANT = new Date("2026-12-08T07:00:00Z"); // mardi
@@ -328,5 +329,156 @@ describe("engagementDuJour : Instagram sans campagne", () => {
     await engagementDuJour("u", MAINTENANT, m.deps);
     await engagementDuJour("u", new Date(MAINTENANT.getTime() + 86400000), m.deps);
     expect(identifierIg).not.toHaveBeenCalled();
+  });
+});
+
+describe("engagementDuJour : un prospect connu réagit", () => {
+  const fiche = (x: any = {}) => ({
+    id: 42, linkedinProviderId: "A", linkedinUrl: null, instagramUrl: null, profileUrl: null, name: "Nom A", archivedAt: null, tags: null, ...x,
+  });
+  /** Un monde qui se souvient d'un jour à l'autre, comme la base : lignes, réactions déjà vues, dates. */
+  function suite(o: { fiches?: any[]; lignes?: [string, PersonneVue][]; reactions?: Record<string, { like?: PersonneLi[]; com?: PersonneLi[] }>; abonnes?: PersonneLi[]; commentairesIg?: any[]; identite?: any } = {}) {
+    const m = monde({ abonnes: o.abonnes, commentairesIg: o.commentairesIg, identite: o.identite });
+    const lignes = new Map<string, any>((o.lignes ?? []).map(([k, v]) => [k, { cle: k, vuLe: "avant", ...v }]));
+    const vuesReactions = new Set<string>();
+    const fiches = o.fiches ?? [fiche()];
+    const posts = { reactions: o.reactions ?? {} };
+    let jour = "";
+    m.deps.postsEntreprise = async () => [];
+    const lecteur: LecteurLi = {
+      lectures: 0, moi: async () => "MOI", socialIdDe: async (u) => u, abonnes: async () => o.abonnes ?? [],
+      posts: async () => Object.keys(posts.reactions).map((socialId) => ({ socialId, texte: `Post ${socialId}`, publieLe: "2026-12-05T09:00:00Z" })),
+      reactions: async (s) => posts.reactions[s]?.like ?? [],
+      commentaires: async (s) => posts.reactions[s]?.com ?? [],
+    };
+    m.deps.lecteur = async () => lecteur;
+    m.deps.contexte = async () => ({
+      clesLeads: clesDesLeads(fiches), leads: indexerLeads(fiches), bloque: () => false, clientes: new Set<string>(),
+      dejaVues: new Map([...lignes].map(([k, v]) => [k, v.statut])),
+      vues: new Map([...lignes].map(([k, v]) => [k, { nom: null, profilUrl: null, leadId: null, raison: null, ...v }])),
+      reactionsVues: new Set(vuesReactions),
+    });
+    m.deps.noter = async (_u, _p, n) => {
+      const { memeReaction, ...champs } = n;
+      lignes.set(n.cle, { ...lignes.get(n.cle), ...champs, ...(memeReaction ? {} : { vuLe: jour }) });
+    };
+    m.deps.lier = async (_u, cle, patch) => { lignes.set(cle, { ...lignes.get(cle), ...patch }); };
+    m.deps.retenirReactions = async (_u, cles) => { for (const c of cles) vuesReactions.add(c); };
+    const identifierIg = vi.fn(async () => o.identite ?? null);
+    m.deps.identifierIg = identifierIg;
+    const passer = async (j: string) => { jour = j; return engagementDuJour("u", MAINTENANT, m.deps); };
+    return { ...m, lignes, posts, passer, identifierIg, vuesReactions };
+  }
+  const rienDePlus = (m: any) => {
+    expect(m.leads).toHaveLength(0);
+    expect(m.trier).not.toHaveBeenCalled();
+    expect(m.enrichir).not.toHaveBeenCalled();
+    expect(m.identifierIg).not.toHaveBeenCalled();
+    expect(m.creerRevue).not.toHaveBeenCalled();
+  };
+
+  it("sa réaction est gardée avec l'id de sa fiche, sans tri, sans analyse, sans nouveau prospect", async () => {
+    const m = suite({ reactions: { p1: { like: [pers("A")] } } });
+    await m.passer("j1");
+    expect(m.lignes.get("li:A")).toMatchObject({ statut: "prospect", raison: "deja_prospect", leadId: 42, reaction: "like", postCle: "li:p1", postIdee: "idée de li:p1", vuLe: "j1" });
+    rienDePlus(m);
+  });
+
+  it("la même réaction relue le lendemain ne bouge pas la date ; un autre post, si", async () => {
+    const m = suite({ reactions: { p1: { like: [pers("A")] } } });
+    await m.passer("j1");
+    await m.passer("j2");
+    expect(m.lignes.get("li:A").vuLe).toBe("j1");
+    m.posts.reactions = { p2: { like: [pers("A")] }, p1: { like: [pers("A")] } };
+    await m.passer("j3");
+    expect(m.lignes.get("li:A")).toMatchObject({ postCle: "li:p2", postIdee: "idée de li:p2", vuLe: "j3" });
+    // Deux posts relus chaque matin : pas d'aller-retour entre les deux, même quand l'un sort de la fenêtre.
+    await m.passer("j4");
+    m.posts.reactions = { p1: { like: [pers("A")] } };
+    await m.passer("j5");
+    expect(m.lignes.get("li:A")).toMatchObject({ postCle: "li:p2", vuLe: "j3" });
+    rienDePlus(m);
+  });
+
+  it("du like au commentaire, même sur un post plus ancien : la ligne suit", async () => {
+    const m = suite({ reactions: { p2: { like: [pers("A")] }, p1: { like: [pers("A")] } } });
+    await m.passer("j1");
+    m.posts.reactions = { p2: { like: [pers("A")] }, p1: { like: [pers("A")], com: [pers("A")] } };
+    await m.passer("j2");
+    expect(m.lignes.get("li:A")).toMatchObject({ reaction: "commentaire", postCle: "li:p1", vuLe: "j2" });
+    await m.passer("j3");
+    expect(m.lignes.get("li:A").vuLe).toBe("j2");
+    rienDePlus(m);
+  });
+
+  it("une ligne notée avant ce changement reçoit l'id de la fiche sans rajeunir", async () => {
+    const m = suite({
+      reactions: { p1: { like: [pers("A")] } },
+      lignes: [["li:A", { statut: "hors_cible", raison: "deja_prospect", leadId: null, reaction: "like", postCle: "li:p1", nom: "Nom A", profilUrl: null }]],
+    });
+    await m.passer("j1");
+    expect(m.lignes.get("li:A")).toMatchObject({ statut: "prospect", leadId: 42, vuLe: "avant" });
+    rienDePlus(m);
+  });
+
+  it("en attente de revue : sa ligne ne bouge pas, son message parle de ce post-là", async () => {
+    const m = suite({
+      reactions: { p2: { com: [pers("A")] } },
+      lignes: [["li:A", { statut: "en_attente", raison: "dans la cible", leadId: 42, reaction: "like", postCle: "li:p1", nom: "Nom A", profilUrl: null }]],
+    });
+    await m.passer("j1");
+    expect(m.lignes.get("li:A")).toMatchObject({ statut: "en_attente", reaction: "like", postCle: "li:p1", vuLe: "avant" });
+    // Validée entre-temps : la réaction qui attendait remonte.
+    m.lignes.get("li:A").statut = "retenu";
+    await m.passer("j2");
+    expect(m.lignes.get("li:A")).toMatchObject({ statut: "prospect", reaction: "commentaire", postCle: "li:p2", leadId: 42, vuLe: "j2" });
+  });
+
+  it("préparée par ce flux puis retenue : les réactions déjà lues ce jour-là ne remontent pas comme neuves", async () => {
+    const m = suite({ fiches: [], reactions: { p1: { like: [pers("A")] }, p2: { like: [pers("A")] } } });
+    await m.passer("j1");
+    expect(m.lignes.get("li:A")).toMatchObject({ statut: "en_attente", leadId: 101 });
+    expect(m.vuesReactions.has(cleReaction("li:A", { reaction: "like", postCle: "li:p2" }))).toBe(true);
+  });
+
+  it("un compte Instagram rattaché à une fiche : un nouveau commentaire remonte sans recherche payante", async () => {
+    const m = suite({
+      fiches: [fiche({ linkedinProviderId: null, linkedinUrl: "https://linkedin.com/in/lucie" })],
+      commentairesIg: [{ handle: "maisonlu", postCle: "ig:m2", texteDuPost: "x" }],
+      lignes: [["ig:maisonlu", { statut: "prospect", raison: "deja_prospect", leadId: 42, reaction: "commentaire", postCle: "ig:m1", nom: "Lucie Durand", profilUrl: "https://linkedin.com/in/lucie" }]],
+    });
+    await m.passer("j1");
+    // Son nom retrouvé n'est pas remplacé par son pseudo.
+    expect(m.lignes.get("ig:maisonlu")).toMatchObject({ postCle: "ig:m2", vuLe: "j1", leadId: 42, nom: "Lucie Durand" });
+    rienDePlus(m);
+  });
+
+  it("Instagram identifiée pour la première fois et déjà prospect : la fiche est liée, la recherche comptée", async () => {
+    const m = suite({
+      fiches: [fiche({ linkedinProviderId: null, linkedinUrl: "https://linkedin.com/in/lucie" })],
+      commentairesIg: [{ handle: "maisonlu", postCle: "ig:m1", texteDuPost: "x" }],
+      identite: { nom: "Lucie Durand", titre: "fondatrice", marque: "Maison Lu", linkedinUrl: "https://linkedin.com/in/lucie", providerId: null },
+    });
+    await m.passer("j1");
+    expect(m.lignes.get("ig:maisonlu")).toMatchObject({ statut: "prospect", leadId: 42, nom: "Lucie Durand", enrichiLe: MAINTENANT });
+    expect(m.leads).toHaveLength(0);
+    await m.passer("j2");
+    expect(m.identifierIg).toHaveBeenCalledTimes(1);
+    expect(m.lignes.get("ig:maisonlu").vuLe).toBe("j1");
+  });
+
+  it("un prospect qui s'abonne seulement : noté avec sa fiche, sans être une réaction à un post", async () => {
+    const m = suite({ abonnes: [pers("A")] });
+    await m.passer("j1");
+    expect(m.lignes.get("li:A")).toMatchObject({ statut: "hors_cible", raison: "deja_prospect", reaction: "abonne", leadId: 42 });
+    rienDePlus(m);
+  });
+
+  it("prospect archivé : comme avant, hors cible et sans fiche", async () => {
+    const m = suite({ fiches: [fiche({ archivedAt: new Date() })], reactions: { p1: { like: [pers("A")] } } });
+    await m.passer("j1");
+    expect(m.lignes.get("li:A")).toMatchObject({ statut: "hors_cible", raison: "deja_prospect" });
+    expect(m.lignes.get("li:A").leadId ?? null).toBeNull();
+    rienDePlus(m);
   });
 });

@@ -38,6 +38,8 @@ const storageMock = {
   salvesDeCampagne: vi.fn(async () => [] as any[]),
 };
 vi.mock("./storage", () => ({ storage: storageMock }));
+const reactionsDuProspect = vi.fn(async (_u: string, _l: number) => [] as any[]);
+vi.mock("./services/prospection/reactions-deps", () => ({ reactionsDuProspect }));
 
 const { registerSuiviRoutes } = await import("./routes-prospection-suivi");
 
@@ -53,6 +55,7 @@ const lire = (path: string) => fetch(`http://127.0.0.1:${port}${path}`);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  reactionsDuProspect.mockResolvedValue([]);
   storageMock.getLead.mockImplementation(async (id: number, userId: string) => {
     if (userId !== "user-1") return undefined;
     if (id === 1) return { id: 1, userId: "user-1", prospectionCampaignId: 5, stage: "connection_sent", validatedAt: new Date("2026-12-09T09:00:00Z"), linkedinConnectedAt: null, archivedAt: null, prospectBrief: null };
@@ -86,6 +89,22 @@ describe("GET /api/leads/:id/suivi", () => {
     const s = await r.json();
     expect(s.etat.code).toBe("hors_sequence");
     expect(s.fil).toEqual([]);
+  });
+
+  it("ses réactions aux posts sont dans le fil, avec ou sans campagne", async () => {
+    reactionsDuProspect.mockResolvedValue([{ genre: "like", compte: "perso", reseau: "linkedin", le: new Date("2026-12-12T09:00:00Z"), texte: "Un post", idee: null }]);
+    for (const id of [1, 3]) {
+      const s = await (await lire(`/api/leads/${id}/suivi`)).json();
+      expect(s.fil[0]).toMatchObject({ type: "reaction", texte: "Un post", date: "2026-12-12T09:00:00.000Z" });
+      expect(reactionsDuProspect).toHaveBeenLastCalledWith("user-1", id);
+    }
+  });
+
+  it("réactions illisibles : la fiche s'ouvre sans elles", async () => {
+    reactionsDuProspect.mockRejectedValue(new Error("panne"));
+    const r = await lire("/api/leads/1/suivi");
+    expect(r.status).toBe(200);
+    expect((await r.json()).fil.some((e: any) => e.type === "reaction")).toBe(false);
   });
 
   it("une conversation à traiter devient l'action « répondre »", async () => {

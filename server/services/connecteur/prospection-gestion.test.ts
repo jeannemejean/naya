@@ -410,6 +410,22 @@ describe("lireProspects : suivi et « À toi de jouer »", () => {
     expect(r.message.indexOf("## Où on en est")).toBeLessThan(r.message.indexOf("## Messages de séquence"));
   });
 
+  it("détail : une réaction à un post se lit comme telle, jamais comme un envoi à venir", async () => {
+    const { d } = faux({
+      "GET /api/leads/2/suivi": { statut: 200, corps: {
+        etat: { code: "en_cours", phrase: "En séquence" }, action: null,
+        fil: [
+          { type: "reaction", canal: "linkedin", date: "2026-12-12T09:00:00.000Z", role: null, stepId: null, texte: "Notre regard", reaction: { genre: "commentaire", compte: "perso" } },
+          { type: "reaction", canal: "linkedin", date: "2026-12-13T09:00:00.000Z", role: null, stepId: null, texte: "", reaction: { genre: "like", compte: "page" } },
+        ],
+      } },
+    });
+    const r = await lireProspects(d, "u1", { prospectId: 2 });
+    expect(r.message).toContain("- le 12 déc., a commenté un post LinkedIn de l'utilisatrice « Notre regard »");
+    expect(r.message).toContain("- le 13 déc., a aimé un post de sa page LinkedIn d'entreprise");
+    expect(r.message).not.toContain("etapeId null");
+  });
+
   it("liste d'une campagne : « À toi de jouer » et comptes par état en tête", async () => {
     const { d } = faux({
       "GET /api/prospection/a-faire?campagneId=9": { statut: 200, corps: {

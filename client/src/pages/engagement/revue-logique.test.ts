@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { RegistreSauvegardes, basculer, nouvellesCoches, etatInitial, libelleBouton, libelleOrigine, type LigneRevue } from "./revue-logique";
+import i18next from "i18next";
+import fr from "@/locales/fr";
+import en from "@/locales/en";
+import { RegistreSauvegardes, basculer, phrasesDuBilan, nouvellesCoches, etatInitial, libelleBouton, libelleOrigine, type LigneRevue } from "./revue-logique";
 
 const t = (k: string, o?: any) => (o ? `${k}:${JSON.stringify(o)}` : k);
 const l = (x: Partial<LigneRevue> = {}): LigneRevue => ({
@@ -43,5 +46,42 @@ describe("sauvegardes en cours", () => {
     const reg = new RegistreSauvegardes();
     reg.ajouter(Promise.reject(new Error("x")));
     await expect(reg.attendre()).resolves.toBeUndefined();
+  });
+});
+
+describe("après la validation : dire vrai", () => {
+  const langues = { fr, en } as const;
+  const rendre = async (lng: "fr" | "en") => {
+    const i = i18next.createInstance();
+    await i.init({ lng, resources: { fr: { translation: fr }, en: { translation: en } }, fallbackLng: false, interpolation: { escapeValue: false } });
+    return (k: string, o?: any) => i.t(k, o) as string;
+  };
+  const bilan = (x = {}) => ({ retenus: 0, ecartes: 0, aRelire: 0, campagnes: [], ...x });
+
+  it("des personnes retenues : rien n'est parti, l'envoi reste à lancer", async () => {
+    const tr = await rendre("fr");
+    expect(phrasesDuBilan(bilan({ retenus: 3, ecartes: 2 }), tr)).toEqual([
+      "3 personnes retenues, 2 écartées.", "Rien n'est parti : il te reste à lancer l'envoi (la salve) dans leur campagne.",
+    ]);
+    expect(phrasesDuBilan(bilan({ retenus: 1 }), tr)[0]).toBe("1 personne retenue.");
+  });
+  it("personne de retenu : aucun envoi à lancer", async () => {
+    const tr = await rendre("fr");
+    expect(phrasesDuBilan(bilan({ ecartes: 1 }), tr)).toEqual(["1 écartée."]);
+    expect(phrasesDuBilan(bilan(), tr)).toEqual(["C'est noté."]);
+  });
+  it("une personne qui change de campagne reste à relire", async () => {
+    const tr = await rendre("fr");
+    const p = phrasesDuBilan(bilan({ aRelire: 1 }), tr);
+    expect(p).toHaveLength(1);
+    expect(p[0]).toContain("relis-les avant de valider");
+  });
+  it.each(["fr", "en"] as const)("aucun texte ne promet un départ (%s)", async (lng) => {
+    const { origine, ...textes } = langues[lng].engagement as any;
+    expect(JSON.stringify(textes)).not.toMatch(/part(ent)? en campagne|faire partir|go into a campaign|into the campaign/i);
+    const tr = await rendre(lng);
+    for (const x of [bilan({ retenus: 2, ecartes: 1, aRelire: 1 }), bilan({ retenus: 1 }), bilan()]) {
+      for (const phrase of phrasesDuBilan(x, tr)) expect(phrase).not.toMatch(/engagement\.|\{\{/);
+    }
   });
 });

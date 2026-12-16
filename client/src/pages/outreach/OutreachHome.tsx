@@ -12,6 +12,7 @@ import { useReponsesCompte } from './useReponses';
 import ReponsesTab from './ReponsesTab';
 import ProspectionAccessBar from './dialogs/ProspectionAccessBar';
 import CampaignsGrid from './CampaignsGrid';
+import FicheDemandee from './FicheDemandee';
 
 interface OutreachHomeProps {
   onSearchClick?: () => void;
@@ -46,6 +47,7 @@ export default function OutreachHome({ onSearchClick }: OutreachHomeProps) {
         </header>
 
         <ProspectionAccessBar status={prospectionStatus} />
+        <FicheDemandee />
 
         {/* Entry tabs */}
         <div className="flex-1 overflow-hidden flex flex-col">

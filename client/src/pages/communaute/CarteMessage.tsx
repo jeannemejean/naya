@@ -2,14 +2,27 @@
 // Ignorer / Ajouter aux prospects, compte à rebours d'un message privé. Journal : Annuler la réponse
 // en attente, Supprimer la réponse envoyée, Ré-afficher un commentaire masqué. Tout : reclasser.
 import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Clock, EyeOff, MessageCircle, Sparkles, UserPlus } from "lucide-react";
+import { Link } from "wouter";
+import { Clock, EyeOff, MessageCircle, Sparkles, UserPlus, UserRound } from "lucide-react";
 import type { PropositionVue } from "@shared/agent";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { lienProspect } from "@/lib/lien-tache";
 import { arobase, communauteApi, tempsRestant, type OngletCommunaute, type VueMessage } from "@/lib/communaute";
+
+/** La fiche du prospect qui a écrit ce message. */
+export function LienFiche({ leadId }: { leadId: number }) {
+  const { t } = useTranslation();
+  return (
+    <Button asChild variant="ghost" className="min-h-[44px]">
+      <Link href={lienProspect(leadId)}><UserRound className="mr-1.5 h-4 w-4" aria-hidden />{t("communaute.voirSaFiche")}</Link>
+    </Button>
+  );
+}
 
 const MESSAGES_A_TOI = ["a_toi", "a_verifier", "fenetre_fermee"];
 
@@ -21,6 +34,7 @@ export default function CarteMessage({
 }) {
   const { t, i18n } = useTranslation();
   const { toast } = useToast();
+  const qc = useQueryClient();
   const [texte, setTexte] = useState(message.brouillon ?? "");
   const [occupe, setOccupe] = useState(false);
   const [maintenant, setMaintenant] = useState(() => new Date());
@@ -54,6 +68,14 @@ export default function CarteMessage({
     const r = await agir(() => communauteApi.envoyer(message.id, texte.trim()), t("communaute.envoye"));
     if (r?.proposition) onRegle(r.proposition);
   };
+  const ajouterAuxProspects = async () => {
+    const r = await agir(() => communauteApi.prospect(message.id));
+    if (!r) return;
+    toast({ title: t(r.existait ? "communaute.dejaProspect" : "communaute.ajouteAuxProspects") });
+    // La fiche ouverte juste après doit déjà connaître ce prospect.
+    qc.invalidateQueries({ queryKey: ["/api/leads"] });
+  };
+  const fiche = message.leadId != null && <LienFiche leadId={message.leadId} />;
 
   return (
     <article
@@ -87,6 +109,7 @@ export default function CarteMessage({
             <div className="flex flex-wrap gap-2">
               <Button asChild variant="outline" className="min-h-[44px]"><a href="https://www.instagram.com/direct/inbox/" target="_blank" rel="noreferrer">{t("communaute.ouvrirInstagram")}</a></Button>
               <Button variant="ghost" className="min-h-[44px]" disabled={occupe} onClick={() => agir(() => communauteApi.ignorer(message.id))}>{t("communaute.cestFait")}</Button>
+              {fiche}
             </div>
           </div>
         ) : (
@@ -102,11 +125,11 @@ export default function CarteMessage({
             <div className="flex flex-wrap gap-2">
               <Button className="min-h-[44px]" disabled={occupe || !texte.trim()} onClick={envoyer}>{t("communaute.envoyer")}</Button>
               <Button variant="outline" className="min-h-[44px]" disabled={occupe} onClick={() => agir(() => communauteApi.ignorer(message.id))}>{t("communaute.ignorer")}</Button>
-              {message.leadId == null ? (
-                <Button variant="ghost" className="min-h-[44px]" disabled={occupe} onClick={() => agir(() => communauteApi.prospect(message.id), t("communaute.ajouteAuxProspects"))}>
+              {fiche || (
+                <Button variant="ghost" className="min-h-[44px]" disabled={occupe} onClick={ajouterAuxProspects}>
                   <UserPlus className="mr-1.5 h-4 w-4" aria-hidden />{t("communaute.ajouterAuxProspects")}
                 </Button>
-              ) : <span className="self-center text-[13px] text-muted-foreground">{t("communaute.dansLesProspects")}</span>}
+              )}
             </div>
           </div>
         )
@@ -151,6 +174,7 @@ export default function CarteMessage({
           {(message.categorieCorrigee ?? message.categorie) === "a_toi" && (
             <Button variant="ghost" className="min-h-[44px]" disabled={occupe} onClick={() => agir(() => communauteApi.reclasser(message.id, "simple"), t("communaute.noteRetenue"))}>{t("communaute.etaitSimple")}</Button>
           )}
+          {fiche}
         </div>
       )}
     </article>

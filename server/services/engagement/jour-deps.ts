@@ -1,5 +1,5 @@
 /** Chantier C : branchements réels du relevé d'engagement (base, Unipile, Metricool, IA). */
-import { and, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import { db } from "../../db";
 import {
   clients, engagementAbonnes, engagementPersonnes, engagementPosts, leads, messagesCommunaute, prospectionCampaigns, tasks,
@@ -7,8 +7,15 @@ import {
 import { depsRelais } from "../relais/matin";
 import { engagementActifPour } from "./interrupteur";
 import type { DepsEngagement } from "./jour";
-import { LECTURES_MAX_JOUR, PAUSE_LECTURE_MS, clesDesLeads, normaliserNom } from "./regles";
+import { LECTURES_MAX_JOUR, PAUSE_LECTURE_MS, clesDesLeads, indexerLeads, normaliserNom } from "./regles";
 import { LecteurUnipile } from "./unipile";
+
+/**
+ * Réactions de prospects connus déjà relevées : des lignes d'engagement_posts marquées « reaction »
+ * (comme « marqueur » pour les jours). Oubliées après 60 jours : leur post n'est plus relu depuis longtemps.
+ */
+const COMPTE_REACTION = "reaction";
+const MEMOIRE_REACTIONS_MS = 60 * 86400000;
 
 export const depsEngagement: DepsEngagement = {
   actif: (userId) => engagementActifPour(userId),
@@ -80,21 +87,28 @@ export const depsEngagement: DepsEngagement = {
   async contexte(userId) {
     const { storage } = await import("../../storage");
     const { clesBlocage } = await import("../prospection-suppression");
-    const [ls, cs, vues, bloques] = await Promise.all([
+    const [ls, cs, vues, bloques, reactions] = await Promise.all([
       db.select({
-        linkedinProviderId: leads.linkedinProviderId, linkedinUrl: leads.linkedinUrl, instagramUrl: leads.instagramUrl,
+        id: leads.id, linkedinProviderId: leads.linkedinProviderId, linkedinUrl: leads.linkedinUrl, instagramUrl: leads.instagramUrl,
         profileUrl: leads.profileUrl, name: leads.name, archivedAt: leads.archivedAt, tags: leads.tags,
       }).from(leads).where(eq(leads.userId, userId)),
       db.select({ nom: clients.name, contact: clients.contactName }).from(clients).where(eq(clients.userId, userId)),
-      db.select({ cle: engagementPersonnes.cle, statut: engagementPersonnes.statut }).from(engagementPersonnes).where(eq(engagementPersonnes.userId, userId)),
+      db.select({
+        cle: engagementPersonnes.cle, statut: engagementPersonnes.statut, raison: engagementPersonnes.raison, leadId: engagementPersonnes.leadId,
+        reaction: engagementPersonnes.reaction, postCle: engagementPersonnes.postCle, nom: engagementPersonnes.nom, profilUrl: engagementPersonnes.profilUrl,
+      }).from(engagementPersonnes).where(eq(engagementPersonnes.userId, userId)),
       storage.getProspectsBloques(userId),
+      db.select({ cle: engagementPosts.cle }).from(engagementPosts).where(and(eq(engagementPosts.userId, userId), eq(engagementPosts.compte, COMPTE_REACTION))),
     ]);
-    const clesLeads = clesDesLeads(ls as any);
+    const clesLeads = clesDesLeads(ls);
     const clientes = new Set<string>();
     for (const c of cs) for (const n of [c.nom, c.contact]) { const k = normaliserNom(n); if (k) clientes.add(k); }
     return {
       clesLeads, clientes,
       dejaVues: new Map(vues.map((v) => [v.cle, v.statut])),
+      vues: new Map(vues.map(({ cle, ...v }) => [cle, v])),
+      leads: indexerLeads(ls),
+      reactionsVues: new Set(reactions.map((r) => r.cle)),
       bloque: (p) => clesBlocage({ linkedinProviderId: p.linkedinProviderId ?? null, linkedinUrl: p.profilUrl ?? null } as any)
         .linkedinIds.some((id) => bloques.linkedinIds.has(id)),
     };
@@ -129,10 +143,23 @@ export const depsEngagement: DepsEngagement = {
   },
 
   async noter(userId, projectId, note) {
-    const { entreprise: _e, marque: _m, ...champs } = note as any;
-    const ligne = { ...champs, userId, projectId, updatedAt: new Date() };
+    const { entreprise: _e, marque: _m, identifie: _i, memeReaction, ...champs } = note as any;
+    // updatedAt est la date du signal, affichée à l'écran : une réaction relue ne la rajeunit pas.
+    const ligne = { ...champs, userId, projectId, ...(memeReaction ? {} : { updatedAt: new Date() }) };
     await db.insert(engagementPersonnes).values({ reseau: "linkedin", compte: "perso", reaction: "like", ...ligne })
       .onConflictDoUpdate({ target: [engagementPersonnes.userId, engagementPersonnes.cle], set: ligne });
+  },
+
+  async lier(userId, cle, patch) {
+    await db.update(engagementPersonnes).set(patch).where(and(eq(engagementPersonnes.userId, userId), eq(engagementPersonnes.cle, cle)));
+  },
+
+  async retenirReactions(userId, cles) {
+    if (!cles.length) return;
+    await db.insert(engagementPosts).values(cles.map((cle) => ({ userId, cle, compte: COMPTE_REACTION }))).onConflictDoNothing();
+    await db.delete(engagementPosts).where(and(
+      eq(engagementPosts.userId, userId), eq(engagementPosts.compte, COMPTE_REACTION), lt(engagementPosts.createdAt, new Date(Date.now() - MEMOIRE_REACTIONS_MS)),
+    ));
   },
 
   async enrichisDepuis(userId, lundi) {
@@ -186,15 +213,16 @@ export const depsEngagement: DepsEngagement = {
   },
 
   // Vie privée : les personnes non retenues ne gardent ni nom, ni titre, ni lien après 90 jours ; la clé reste.
+  // updatedAt ne bouge pas : c'est la date de la réaction, pas celle du ménage.
   async purgerNoms(userId, avant) {
-    const r = await db.update(engagementPersonnes).set({ nom: null, titre: null, profilUrl: null, updatedAt: new Date() } as any)
+    const r = await db.update(engagementPersonnes).set({ nom: null, titre: null, profilUrl: null })
       .where(and(eq(engagementPersonnes.userId, userId), sql`${engagementPersonnes.statut} NOT IN ('retenu', 'en_attente')`,
         sql`coalesce(${engagementPersonnes.updatedAt}, ${engagementPersonnes.createdAt}) < ${avant}`, isNotNull(engagementPersonnes.nom)))
       .returning({ id: engagementPersonnes.id });
     return r.length;
   },
   async marquer(userId, cle, statut) {
-    await db.update(engagementPersonnes).set({ statut, updatedAt: new Date() })
+    await db.update(engagementPersonnes).set({ statut })
       .where(and(eq(engagementPersonnes.userId, userId), eq(engagementPersonnes.cle, cle)));
   },
 
@@ -215,7 +243,7 @@ export const depsEngagement: DepsEngagement = {
       title: `Les personnes qui ont réagi cette semaine (${n})`,
       type: "planning", category: "conversion", priority: 2,
       scheduledDate: aujourdhui, estimatedDuration: 20, source: "engagement",
-      pourquoi: "Elles ont réagi à vos posts et entrent dans la cible : coche celles qui partent en campagne.",
+      pourquoi: "Elles ont réagi à tes posts et entrent dans la cible : coche celles à qui tu veux écrire. Rien ne part sans toi.",
       taskEnergyType: ENERGIE_DE_NATURE.reflexion,
       actionData: { lien: "/engagement/revue" },
     });

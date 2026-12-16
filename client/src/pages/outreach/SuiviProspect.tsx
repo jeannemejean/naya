@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'wouter';
-import { Check, Copy, ExternalLink, Loader2, MessageSquare, SkipForward, UserCheck, UserX } from 'lucide-react';
+import { Check, Copy, ExternalLink, Heart, Loader2, MessageCircle, MessageSquare, SkipForward, UserCheck, UserPlus, UserX } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import type { Lead } from '@shared/schema';
@@ -134,6 +134,7 @@ function ListeFil({ lead, elements, prochain, lecture }: { lead: Lead; elements:
 
 function ElementDuFil({ lead, e, prochain, montrerCondition, lecture }: { lead: Lead; e: ElementFil; prochain: boolean; montrerCondition: boolean; lecture: Lecture }) {
   const { t } = useTranslation();
+  if (e.type === 'reaction') return <ReactionDuFil e={e} />;
   const meta = channelMeta(e.canal);
   const Icon = meta.Icon;
   const l = libelleElement(e);
@@ -173,6 +174,23 @@ function ElementDuFil({ lead, e, prochain, montrerCondition, lecture }: { lead: 
         )}
         <ActionsElement lead={lead} e={e} lecture={lecture} />
       </div>
+    </li>
+  );
+}
+
+/** Une réaction à un post : une ligne discrète, sans carte ni action. Rien n'a été écrit, rien n'attend. */
+function ReactionDuFil({ e }: { e: ElementFil }) {
+  const { t } = useTranslation();
+  const l = libelleElement(e);
+  const Icone = e.reaction?.genre === 'commentaire' ? MessageCircle : e.reaction?.genre === 'abonne' ? UserPlus : Heart;
+  return (
+    <li className="relative pl-4">
+      <span className="absolute -left-[5px] top-1.5 w-2 h-2 rounded-full bg-border" aria-hidden />
+      <p className="text-xs text-foreground/80 flex items-center gap-1.5">
+        <Icone className="w-3 h-3 flex-shrink-0" aria-hidden />
+        {t(l.cle, l.params)}
+      </p>
+      {e.texte && <p className="mt-0.5 text-xs italic text-foreground/80 break-words line-clamp-2">« {e.texte} »</p>}
     </li>
   );
 }

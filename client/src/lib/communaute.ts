@@ -41,7 +41,7 @@ export const communauteApi = {
   supprimerReponse: (id: number) => poster(`${id}/supprimer-reponse`),
   reafficher: (id: number) => poster(`${id}/reafficher`),
   reclasser: (id: number, categorie: "simple" | "a_toi") => poster(`${id}/reclasser`, { categorie }),
-  prospect: (id: number) => poster<{ ok: true; leadId: number }>(`${id}/prospect`),
+  prospect: (id: number) => poster<{ ok: true; leadId: number; existait: boolean }>(`${id}/prospect`),
   reglages: async (compteId: number, patch: { projectId?: number | null; repondSeule?: boolean; pause24h?: boolean }) =>
     (await apiRequest("PATCH", `/api/communaute/reglages/${compteId}`, patch)).json(),
 };

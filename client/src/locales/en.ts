@@ -1194,6 +1194,7 @@ const en = {
  },
 
  outreach: {
+  ficheIntrouvable: "This prospect is no longer in your list.",
   suppression: {
     bouton: "Delete permanently",
     boutonFiche: "Delete this prospect",
@@ -3913,7 +3914,7 @@ const en = {
  },
  engagement: {
   titre: "People who reacted",
-  intro: "They reacted to your posts and match the target. Tick the ones who go into a campaign; their messages are ready and you can edit them.",
+  intro: "They reacted to your posts and match the target. Tick the ones you want to write to: their messages are ready and you can edit them. Nothing is sent from here, you start the batch next.",
   vide: "Nobody to review for now.",
   erreur: "Could not load the review.",
   raison: "Why Naya picked them",
@@ -3924,11 +3925,17 @@ const en = {
   enregistre: "Saved",
   dejaValide: "Already approved",
   profil: "View profile",
-  cocher: "Send {{nom}} into the campaign",
+  cocher: "Keep {{nom}}",
   valider: "Approve selection ({{n}})",
   ecarterTout: "Set everyone aside",
   aRelire: "{{n}} person(s) changed campaign: their messages were rewritten, read them before approving.",
-  fait: "{{retenus}} person(s) go into a campaign, {{ecartes}} set aside.",
+  retenues_one: "{{count}} person kept",
+  retenues_other: "{{count}} people kept",
+  ecartees_one: "{{count}} set aside",
+  ecartees_other: "{{count}} set aside",
+  resteALancer: "Nothing has been sent: you still need to start the batch in their campaign.",
+  rienAFaire: "Noted.",
+  ouvrirCampagne: "Open the campaign “{{nom}}”",
   origine: {
    like: { perso: "Liked your LinkedIn post", page: "Liked a company LinkedIn post", instagram: "Liked an Instagram post" },
    commentaire: { perso: "Commented on your LinkedIn post", page: "Commented on a company LinkedIn post", instagram: "Commented on an Instagram post" },
@@ -4258,7 +4265,8 @@ const en = {
   ignorer: "Ignore",
   ajouterAuxProspects: "Add to prospects",
   ajouteAuxProspects: "Added to your prospects (no message is sent)",
-  dansLesProspects: "In your prospects",
+  dejaProspect: "Already in your prospects: open their record under the message",
+  voirSaFiche: "View record",
   aVerifier: "The reply couldn't be confirmed: check on Instagram before sending again.",
   fenetre: "Reply within {{temps}}",
   fenetreFermee: "Instagram's 24-hour window has passed: reply from the Instagram app.",

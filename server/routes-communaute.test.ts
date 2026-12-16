@@ -9,6 +9,7 @@ const message = (o: any = {}) => ({
   id: 9, userId: "user-1", projectId: 15, socialAccountId: 6, type: "commentaire", externalId: "c9", auteurHandle: "lea", auteurId: "u9",
   texte: "c'est combien ?", recuLe: new Date("2026-12-07T09:00:00Z"), statut: "a_toi", brouillon: "Je t'envoie ça en privé !", contentId: null, leadId: null, ...o,
 });
+const fiche = (o: any = {}) => ({ id: 1, name: "Léa", linkedinProviderId: null, linkedinUrl: null, instagramUrl: null, profileUrl: null, archivedAt: null, tags: null, ...o });
 const reglage = (o: any = {}) => ({ socialAccountId: 6, userId: "user-1", projectId: 15, repondSeule: true, pauseJusqua: null, rodageJusqua: null, revueVueLe: null, ...o });
 const deps = {
   actif: vi.fn(() => true),
@@ -28,6 +29,7 @@ const deps = {
   prolongerRodage: vi.fn(async () => {}),
   proposerRegle: vi.fn(async () => ({ id: 77, resume: "r", changements: [], expireA: "" }) as any),
   creerLead: vi.fn(async () => ({ id: 501 })),
+  prospects: vi.fn(async () => [] as any[]),
   reglesCommunaute: vi.fn(async () => [{ id: 3, projectId: 15, texte: "Toujours tutoyer", sens: "suivre", source: "note" }]),
   retirerRegle: vi.fn(async () => true),
   remettreAToi: vi.fn(async () => true),
@@ -90,15 +92,46 @@ describe("routes de la communauté", () => {
   });
   it("prospect deux fois → un seul lead, aucune campagne", async () => {
     const r1: any = await (await req("POST", "/api/communaute/messages/9/prospect")).json();
-    expect(r1).toEqual({ ok: true, leadId: 501 });
+    expect(r1).toEqual({ ok: true, leadId: 501, existait: false });
     expect(deps.creerLead).toHaveBeenCalledWith(expect.objectContaining({
       userId: "user-1", projectId: 15, name: "@lea", instagramUrl: "https://instagram.com/lea", status: "discovered", platform: "instagram",
     }));
     expect(deps.creerLead.mock.calls[0][0]).not.toHaveProperty("prospectionCampaignId");
     deps.message.mockResolvedValueOnce(message({ leadId: 501 }));
+    deps.prospects.mockResolvedValueOnce([fiche({ id: 501, instagramUrl: "https://instagram.com/lea" })]);
     const r2: any = await (await req("POST", "/api/communaute/messages/9/prospect")).json();
-    expect(r2).toEqual({ ok: true, leadId: 501 });
+    expect(r2).toEqual({ ok: true, leadId: 501, existait: true });
     expect(deps.creerLead).toHaveBeenCalledTimes(1);
+  });
+  it("déjà prospect : on retrouve sa fiche au lieu d'en créer une seconde", async () => {
+    deps.prospects.mockResolvedValueOnce([fiche({ id: 88, instagramUrl: "https://www.instagram.com/Lea/?hl=fr" })]);
+    const r: any = await (await req("POST", "/api/communaute/messages/9/prospect")).json();
+    expect(r).toEqual({ ok: true, leadId: 88, existait: true });
+    expect(deps.prospects).toHaveBeenCalledWith("user-1");
+    expect(deps.creerLead).not.toHaveBeenCalled();
+    expect(deps.majMessage).toHaveBeenCalledWith(9, { leadId: 88 });
+  });
+  it("sa fiche a été supprimée depuis : une nouvelle est créée, plus de lien mort", async () => {
+    deps.message.mockResolvedValueOnce(message({ leadId: 77 }));
+    const r: any = await (await req("POST", "/api/communaute/messages/9/prospect")).json();
+    expect(r).toEqual({ ok: true, leadId: 501, existait: false });
+    expect(deps.majMessage).toHaveBeenCalledWith(9, { leadId: 501 });
+  });
+  it("page LinkedIn : aucune adresse Instagram inventée", async () => {
+    deps.message.mockResolvedValueOnce(message({ socialAccountId: -2, auteurHandle: "Camille Durand", auteurId: "Camille Durand" }));
+    await req("POST", "/api/communaute/messages/9/prospect");
+    const cree: any = (deps.creerLead.mock.calls as any)[0][0];
+    expect(cree).toMatchObject({ name: "Camille Durand", platform: "linkedin", status: "discovered", projectId: 15 });
+    expect(cree.instagramUrl ?? null).toBeNull();
+    expect(cree.profileUrl ?? null).toBeNull();
+  });
+  it("liste : une fiche supprimée n'est plus un lien ; sans fiche, aucune lecture en plus", async () => {
+    await req("GET", "/api/communaute/messages?onglet=a_toi");
+    expect(deps.prospects).not.toHaveBeenCalled();
+    deps.messages.mockResolvedValueOnce([message({ id: 9, leadId: 88 }), message({ id: 10, leadId: 77 })]);
+    deps.prospects.mockResolvedValueOnce([fiche({ id: 88 })]);
+    const r: any = await (await req("GET", "/api/communaute/messages?onglet=a_toi")).json();
+    expect(r.messages.map((m: any) => m.leadId)).toEqual([88, null]);
   });
   it("reclasser vers à toi → correction gardée et rodage prolongé", async () => {
     expect((await req("POST", "/api/communaute/messages/9/reclasser", { categorie: "a_toi" })).status).toBe(200);

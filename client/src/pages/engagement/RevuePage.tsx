@@ -1,5 +1,6 @@
 // Chantier C : la revue de la semaine, en atelier. Une case devant chaque personne, ses messages
 // déjà écrits et modifiables sur place, la campagne qu'on peut changer ; puis valider la sélection.
+// Valider n'envoie rien : la page mène ensuite à la campagne, où l'envoi se lance à la main.
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -9,7 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiRequest } from "@/lib/queryClient";
-import { RegistreSauvegardes, basculer, etatInitial, nouvellesCoches, libelleBouton, libelleOrigine, type LigneRevue, type MessageRevue } from "./revue-logique";
+import { RegistreSauvegardes, basculer, etatInitial, nouvellesCoches, libelleBouton, libelleOrigine, type BilanRevue, type LigneRevue, type MessageRevue } from "./revue-logique";
+import SuiteRevue from "./SuiteRevue";
 
 type Vue = { personnes: LigneRevue[]; campagnes: { id: number; nom: string }[] };
 const CLE = ["/api/engagement/revue"];
@@ -46,22 +48,24 @@ export default function RevuePage({ onSearchClick }: { onSearchClick?: () => voi
   const { data, isLoading, isError } = useQuery<Vue>({ queryKey: CLE, retry: false });
   const [coches, setCoches] = useState<Set<number>>(new Set());
   const [campagnes, setCampagnes] = useState<Record<number, number>>({});
-  const [fait, setFait] = useState<{ retenus: number; ecartes: number; aRelire: number } | null>(null);
+  const [fait, setFait] = useState<BilanRevue | null>(null);
   const registre = useRef(new RegistreSauvegardes()).current;
   useEffect(() => { if (data) setCoches(etatInitial(data.personnes)); }, [data]);
 
   const valider = useMutation({
     mutationFn: async () => {
-      // Un message en cours de frappe s'enregistre d'abord : c'est ce texte-là qui doit partir.
+      // Un message en cours de frappe s'enregistre d'abord : c'est ce texte-là qu'elle valide.
       (document.activeElement as HTMLElement | null)?.blur?.();
       await registre.attendre();
       return (await apiRequest("POST", "/api/engagement/revue/valider", { retenus: [...coches], campagnes })).json();
     },
-    onSuccess: (r: { retenus: number; ecartes: number; aRelire: number }) => {
+    onSuccess: (r: BilanRevue) => {
       setCampagnes({});
       setFait(r);
       qc.invalidateQueries({ queryKey: CLE });
       qc.invalidateQueries({ queryKey: ["/api/tasks/range"] });
+      // La campagne ouverte juste après doit déjà compter les personnes retenues.
+      qc.invalidateQueries({ queryKey: ["/api/leads"] });
     },
   });
 
@@ -78,7 +82,7 @@ export default function RevuePage({ onSearchClick }: { onSearchClick?: () => voi
           </header>
           {isLoading && <Skeleton className="h-40 w-full" />}
           {isError && <p className="text-muted-foreground">{t("engagement.erreur")}</p>}
-          {fait && <p role="status" className="rounded-xl bg-muted p-4 text-[15px] text-foreground">{t("engagement.fait", fait)}{fait.aRelire > 0 ? ` ${t("engagement.aRelire", { n: fait.aRelire })}` : ""}</p>}
+          {fait && <SuiteRevue bilan={fait} />}
           {data && data.personnes.length === 0 && !fait && <p className="text-muted-foreground">{t("engagement.vide")}</p>}
 
           {data?.personnes.map((p) => {

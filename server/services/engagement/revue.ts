@@ -1,8 +1,9 @@
 /**
  * Chantier C : la revue de la semaine, en atelier. L'utilisatrice voit chaque personne en attente
- * avec ses messages déjà écrits (modifiables par PATCH /api/leads/:id), coche celles qui partent,
+ * avec ses messages déjà écrits (modifiables par PATCH /api/leads/:id), coche celles qu'elle retient,
  * peut changer leur campagne, puis valide la sélection. Cocher vaut accord pour la personne ET
- * ses messages ; une personne non cochée est écartée.
+ * ses messages ; une personne non cochée est écartée. Rien ne part d'ici : l'envoi (une salve) se
+ * lance à la main dans la campagne.
  */
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "../../db";
@@ -58,16 +59,21 @@ export async function vueRevue(userId: string, deps: DepsRevue): Promise<{ perso
   return { personnes, campagnes: await deps.campagnes(userId) };
 }
 
+/** `campagnes` : celles des personnes retenues, où l'envoi reste à lancer. */
+export interface BilanRevue { retenus: number; ecartes: number; aRelire: number; campagnes: { id: number; nom: string }[] }
+
 export async function validerRevue(
   userId: string, corps: { retenus: number[]; campagnes?: Record<number, number> }, deps: DepsRevue,
-): Promise<{ retenus: number; ecartes: number; aRelire: number }> {
+): Promise<BilanRevue> {
   const vis = await visibles(userId, deps);
   const coches = new Set((corps.retenus ?? []).map(Number));
-  const campagnesValides = new Set((await deps.campagnes(userId)).map((c) => c.id));
+  const campagnes = await deps.campagnes(userId);
+  const campagnesValides = new Set(campagnes.map((c) => c.id));
   const bilan = { retenus: 0, ecartes: 0, aRelire: 0 };
+  const aLancer = new Set<number>();
   for (const { a, lead } of vis) {
     if (!coches.has(a.id)) {
-      // Validée ailleurs (page de la campagne) : elle part déjà, on ne l'écarte pas.
+      // Validée ailleurs (page de la campagne) : déjà retenue, on ne l'écarte pas.
       if (lead.validatedAt) { await deps.majPersonne(a.id, { statut: "retenu" }); continue; }
       await deps.archiverLead(userId, lead.id);
       await deps.majPersonne(a.id, { statut: "ecarte" });
@@ -86,9 +92,10 @@ export async function validerRevue(
     await deps.valider(userId, lead.id);
     await deps.majPersonne(a.id, { statut: "retenu" });
     bilan.retenus++;
+    if (lead.prospectionCampaignId != null) aLancer.add(lead.prospectionCampaignId);
   }
   await deps.cocherRevue(userId);
-  return bilan;
+  return { ...bilan, campagnes: campagnes.filter((c) => aLancer.has(c.id)) };
 }
 
 export const depsRevue: DepsRevue = {
@@ -128,8 +135,9 @@ export const depsRevue: DepsRevue = {
       .where(and(eq(engagementPosts.userId, userId), inArray(engagementPosts.cle, cles)));
     return new Map(l.map((x) => [x.cle, (x.texte ?? "").replace(/\s+/g, " ").trim().slice(0, 160)]));
   },
+  // Sans toucher à updatedAt : c'est la date de la réaction, pas celle de la revue.
   async majPersonne(id, patch) {
-    await db.update(engagementPersonnes).set({ ...patch, updatedAt: new Date() } as any).where(eq(engagementPersonnes.id, id));
+    await db.update(engagementPersonnes).set(patch as any).where(eq(engagementPersonnes.id, id));
   },
   async deplacer(userId, leadId, campagneId) {
     const [{ storage }, { enrichProspects }] = await Promise.all([import("../../storage"), import("../prospection-pipeline")]);

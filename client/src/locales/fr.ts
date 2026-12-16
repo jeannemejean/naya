@@ -1198,6 +1198,7 @@ const fr = {
  },
 
  outreach: {
+  ficheIntrouvable: "Ce prospect n'est plus dans ta liste.",
   suppression: {
     bouton: "Supprimer définitivement",
     boutonFiche: "Supprimer ce prospect",
@@ -3917,7 +3918,7 @@ const fr = {
  },
  engagement: {
   titre: "Les personnes qui ont réagi",
-  intro: "Elles ont réagi à tes posts et entrent dans la cible. Coche celles qui partent en campagne ; leurs messages sont prêts, tu peux les retoucher.",
+  intro: "Elles ont réagi à tes posts et entrent dans la cible. Coche celles à qui tu veux écrire : leurs messages sont prêts, tu peux les retoucher. Rien ne part d'ici, tu lances l'envoi ensuite.",
   vide: "Personne à passer en revue pour l'instant.",
   erreur: "Impossible de charger la revue.",
   raison: "Pourquoi Naya la retient",
@@ -3928,11 +3929,17 @@ const fr = {
   enregistre: "Enregistré",
   dejaValide: "Déjà validée",
   profil: "Voir le profil",
-  cocher: "Faire partir {{nom}}",
+  cocher: "Retenir {{nom}}",
   valider: "Valider la sélection ({{n}})",
   ecarterTout: "Écarter tout le monde",
   aRelire: "{{n}} personne(s) changent de campagne : leurs messages sont réécrits, relis-les avant de valider.",
-  fait: "{{retenus}} personne(s) partent en campagne, {{ecartes}} écartée(s).",
+  retenues_one: "{{count}} personne retenue",
+  retenues_other: "{{count}} personnes retenues",
+  ecartees_one: "{{count}} écartée",
+  ecartees_other: "{{count}} écartées",
+  resteALancer: "Rien n'est parti : il te reste à lancer l'envoi (la salve) dans leur campagne.",
+  rienAFaire: "C'est noté.",
+  ouvrirCampagne: "Ouvrir la campagne « {{nom}} »",
   origine: {
    like: { perso: "A aimé ton post LinkedIn", page: "A aimé un post LinkedIn de l'entreprise", instagram: "A aimé un post Instagram" },
    commentaire: { perso: "A commenté ton post LinkedIn", page: "A commenté un post LinkedIn de l'entreprise", instagram: "A commenté un post Instagram" },
@@ -4262,7 +4269,8 @@ const fr = {
   ignorer: "Ignorer",
   ajouterAuxProspects: "Ajouter aux prospects",
   ajouteAuxProspects: "Ajouté à tes prospects (aucun message ne part)",
-  dansLesProspects: "Dans tes prospects",
+  dejaProspect: "Déjà dans tes prospects : ouvre sa fiche sous le message",
+  voirSaFiche: "Voir sa fiche",
   aVerifier: "L'envoi n'a pas pu être confirmé : vérifie sur Instagram avant de renvoyer.",
   fenetre: "À répondre d'ici {{temps}}",
   fenetreFermee: "Le délai de 24 h d'Instagram est passé : réponds depuis l'app Instagram.",

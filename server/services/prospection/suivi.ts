@@ -5,6 +5,7 @@
 import { roleDeTouche } from "../sequence-message";
 import { stepOrderFromMessageType } from "../sequence-engine";
 import { estValide, RAISON_VALIDATION_MANQUANTE } from "../prospection-validation";
+import { lireGarde } from "../sequence-distinct";
 
 export type CodeEtatSuivi = "hors_sequence" | "a_valider" | "retenu" | "pret" | "invitation_envoyee"
   | "en_cours" | "a_repondu" | "termine" | "ecarte";
@@ -15,9 +16,13 @@ export type ActionSuivi =
   | { type: "repondre"; conversationId: number }
   | { type: "invitation_acceptee" };
 
+/** Ce qu'elle a fait sur un compte de l'utilisatrice (relevé d'engagement). */
+export type Reaction = { genre: "like" | "commentaire" | "abonne"; compte: "perso" | "page" | "instagram" };
+
 export interface ElementFil {
-  type: "envoye" | "envoi_en_cours" | "recu" | "sortant" | "a_venir";
-  canal: "linkedin" | "email";
+  /** « reaction » : rien n'a été écrit ni reçu, `texte` est l'extrait du post. */
+  type: "envoye" | "envoi_en_cours" | "recu" | "sortant" | "a_venir" | "reaction";
+  canal: "linkedin" | "email" | "instagram";
   date: string | null;
   dateEstimee: boolean;
   stepId: number | null; stepOrder: number | null; role: string | null;
@@ -27,7 +32,10 @@ export interface ElementFil {
   conditionAVenir: "si_acceptee" | "si_non_acceptee" | null;
   edite: boolean; qualite: "ok" | "a_revoir" | null;
   action: ActionSuivi | null;
+  reaction?: Reaction;
 }
+
+export type ReactionProspect = Reaction & { reseau: "linkedin" | "instagram"; le: Date; texte: string | null; idee: string | null };
 
 export interface Suivi { etat: { code: CodeEtatSuivi; phrase: string }; fil: ElementFil[]; action: ActionSuivi | null }
 
@@ -39,6 +47,7 @@ export interface EntreeSuivi {
   messages: { id: number; messageType: string; subject: string | null; body: string; sentAt: Date | null }[];
   aVenir: { stepId: number; subject: string | null; body: string | null; edited: boolean; qualite: "ok" | "a_revoir" | null }[];
   conversations: { id: number; channel: string; statut: string; messages: { sens: string; nature: string; subject: string | null; body: string; sentAt: Date }[] }[];
+  reactions?: ReactionProspect[];
   maintenant: Date;
 }
 
@@ -60,6 +69,8 @@ const nomDe = (role: string | null) => NOMS[role ?? ""] ?? { nom: "message", env
 const majuscule = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const canalDe = (c: string): "linkedin" | "email" => (c === "linkedin" ? "linkedin" : "email");
 const norm = (s: string) => s.replace(/\s+/g, " ").trim();
+const EXTRAIT_MAX = 140;
+const extrait = (s: string) => { const t = norm(s); return t.length > EXTRAIT_MAX ? `${t.slice(0, EXTRAIT_MAX - 1)}…` : t; };
 
 function element(p: Partial<ElementFil> & Pick<ElementFil, "type" | "canal">): ElementFil {
   return {
@@ -113,6 +124,14 @@ export function construireSuivi(e: EntreeSuivi): Suivi {
         date: m.sentAt.toISOString(), texte: m.body, sujet: m.subject ?? null,
       }));
     }
+  }
+
+  // ── Ses réactions aux posts : un signal dans le fil, sans effet sur l'état ni sur l'action.
+  for (const r of e.reactions ?? []) {
+    fil.push(element({
+      type: "reaction", canal: r.reseau, date: r.le.toISOString(),
+      texte: extrait(r.texte || r.idee || ""), reaction: { genre: r.genre, compte: r.compte },
+    }));
   }
 
   // ── Avenir : les étapes pas encore parties, tant que la séquence peut continuer.
@@ -199,6 +218,10 @@ export function construireSuivi(e: EntreeSuivi): Suivi {
       phrase = `${majuscule(n.nom)} ${n.envoye} le ${jour(dernier.date!)}${suite ? ` · ${suite}` : ""}`;
     } else phrase = suite ? `En séquence · ${suite}` : "En séquence";
   }
+
+  // En pause : la raison notée dit aussi comment reprendre, ce que « séquence en pause » ne dit pas.
+  const raisonPause = etat?.status === "paused" ? lireGarde(lead)?.attention : null;
+  if (raisonPause && (code === "en_cours" || code === "invitation_envoyee")) phrase = raisonPause;
 
   // ── Action : une seule, posée aussi sur l'élément concerné.
   let action: ActionSuivi | null = null;
