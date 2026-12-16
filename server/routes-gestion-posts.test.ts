@@ -164,6 +164,14 @@ describe("actions groupées", () => {
     expect(deps.mettreALaCorbeille).toHaveBeenCalledTimes(1);
     expect(deps.journaliser).toHaveBeenCalledWith("u1", 1, "supprime", expect.anything());
   });
+  it("déplacer un post en échec à une date à venir le remet en file ; jamais s'il a pu partir", async () => {
+    const futur = new Date(Date.now() + 5 * 86_400_000);
+    const echec = { ...POST, autoPost: true, postStatus: "failed", scheduledFor: futur };
+    deps.posts.mockResolvedValueOnce([{ ...echec, id: 1, lastError: "compte_expire" }, { ...echec, id: 2, lastError: "publication_a_verifier" }] as any);
+    await req("POST", "/api/content/actions-groupees", { ids: [1, 2], action: "deplacer", jours: 1 });
+    expect((deps.deplacer.mock.calls as any[]).map((c) => [c[0], c[3]])).toEqual([[1, { repart: true }], [2, undefined]]);
+  });
+
   it("déplacer de n jours ; un post parti entre-temps est signalé", async () => {
     deps.deplacer.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
     const j: any = await (await req("POST", "/api/content/actions-groupees", { ids: [1, 2], action: "deplacer", jours: 1 })).json();

@@ -6973,6 +6973,12 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       }
       // Reprogrammé : un réessai en attente repart de zéro.
       if (dateChange && String((existing as any).lastError ?? '').startsWith('reessai:')) updates.lastError = null;
+      // En échec sans être parti : le déplacer le reprogramme (sinon il resterait en échec à sa nouvelle date).
+      const { repartApresDeplacement } = await import('./services/publication/fiabilite');
+      if (dateChange && !('autoPost' in updates && updates.autoPost !== true) && repartApresDeplacement(existing as any, updates.scheduledFor, new Date())) {
+        updates.postStatus = 'pending';
+        updates.lastError = null;
+      }
       if (updates.scheduledFor && typeof updates.scheduledFor === 'string') {
         updates.scheduledFor = new Date(updates.scheduledFor);
       }

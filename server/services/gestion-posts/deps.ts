@@ -16,8 +16,11 @@ export interface DepsGestionPosts {
   posts(userId: string, ids: number[]): Promise<Content[]>;
   projet(id: number, userId: string): Promise<{ id: number } | undefined>;
   creer(row: Record<string, any>): Promise<Content>;
-  /** Déplace un post (jamais s'il est parti entre-temps). Rend false s'il n'a pas bougé. */
-  deplacer(id: number, userId: string, quand: Date): Promise<boolean>;
+  /**
+   * Déplace un post (jamais s'il est parti entre-temps). Rend false s'il n'a pas bougé.
+   * `repart` : un post en échec (rien n'était parti) redevient programmé.
+   */
+  deplacer(id: number, userId: string, quand: Date, opts?: { repart: boolean }): Promise<boolean>;
   mettreALaCorbeille(id: number, userId: string): Promise<boolean>;
   restaurer(id: number, userId: string): Promise<boolean>;
   corbeille(userId: string, depuis: Date): Promise<Content[]>;
@@ -37,12 +40,13 @@ export const depsGestionPosts: DepsGestionPosts = {
   posts: (userId, ids) => storage.getContentsByIds(userId, ids),
   projet: async (id, userId) => (await storage.getProject(id, userId)) ?? undefined,
   creer: (row) => storage.createContent(row as any),
-  async deplacer(id, userId, quand) {
+  async deplacer(id, userId, quand, opts) {
     const [fait] = await db.update(content)
       .set({
         scheduledFor: quand, updatedAt: new Date(),
         // Reprogrammé : un réessai en attente repart de zéro (même règle que PATCH /api/content/:id).
         lastError: sql`case when ${content.lastError} like 'reessai:%' then null else ${content.lastError} end`,
+        ...(opts?.repart ? { postStatus: "pending", lastError: null } : {}),
       } as any)
       .where(and(
         eq(content.id, id), eq(content.userId, userId), isNull(content.supprimeLe), isNull(content.publishedAt),

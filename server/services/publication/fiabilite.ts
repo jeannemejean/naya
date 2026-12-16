@@ -68,6 +68,19 @@ export function estBloque(p: { postStatus?: string | null; updatedAt?: Date | st
   return maintenant.getTime() - new Date(p.updatedAt).getTime() > DELAI_BLOQUE_MIN * 60_000;
 }
 
+/**
+ * Un post en échec déplacé à une date à venir est reprogrammé : il repart (l'alerte le propose).
+ * Jamais s'il a pu partir (ou si l'on ne sait pas pourquoi il a échoué) : il se vérifie d'abord.
+ */
+export function repartApresDeplacement(
+  p: { postStatus?: string | null; autoPost?: boolean | null; lastError?: string | null; publishedAt?: unknown },
+  nouvelleDate: Date | string | null | undefined, maintenant: Date,
+): boolean {
+  if (p.postStatus !== "failed" || p.autoPost !== true || p.publishedAt || !p.lastError || !nouvelleDate) return false;
+  if (p.lastError.startsWith(PREFIXE_VERIFIER) || p.lastError === "publication_a_verifier" || natureErreur(p.lastError) === "incertain") return false;
+  return new Date(nouvelleDate).getTime() > maintenant.getTime();
+}
+
 const RAISONS: Record<string, string> = {
   compte_expire: "La connexion au compte a expiré : reconnecte-le dans Réglages, puis reprogramme le post.",
   compte_absent: "Aucun compte connecté pour ce réseau.",
