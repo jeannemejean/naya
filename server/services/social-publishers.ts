@@ -233,6 +233,15 @@ function liHeaders(token: string, json = true): Record<string, string> {
   };
 }
 
+/**
+ * Le texte d'un post LinkedIn (`commentary`) est au format « little text » : ses caractères réservés
+ * s'échappent, sinon LinkedIn les lit comme du balisage et coupe le texte (à la première parenthèse).
+ * Un « # » collé à un mot reste un hashtag.
+ */
+export function echapperTexteLinkedIn(texte: string): string {
+  return texte.replace(/[\\|{}@[\]()<>*_~]|#(?![\p{L}\p{N}])/gu, "\\$&");
+}
+
 /** URN auteur LinkedIn : organisation (page) ou personne (profil). Pur & testable. */
 export function linkedinAuthorUrn(accountPlatform: string | undefined, accountId: string): string {
   if (accountPlatform && accountPlatform.startsWith("linkedin_page")) return `urn:li:organization:${accountId}`;
@@ -378,7 +387,7 @@ async function publishLinkedIn(input: PubInput): Promise<PubResult> {
 
   const body: any = {
     author,
-    commentary: input.caption || "",
+    commentary: echapperTexteLinkedIn(input.caption || ""),
     visibility: "PUBLIC",
     distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] },
     lifecycleState: "PUBLISHED",
