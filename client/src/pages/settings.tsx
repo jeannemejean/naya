@@ -4,6 +4,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useApparence } from "@/hooks/useApparence";
 import type { Apparence } from "@shared/saisons";
 import { apiRequest } from "@/lib/queryClient";
+import { formatLocalDate } from "@/lib/dateUtils";
 import { oublierMarqueStockee } from "@/lib/marque-active-stockee";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "react-i18next";
@@ -869,7 +870,7 @@ export default function Settings({ onSearchClick }: SettingsProps) {
            value={replanDate}
            onChange={e => setReplanDate(e.target.value)}
            className="text-sm"
-           min={new Date().toISOString().slice(0, 10)}
+           min={formatLocalDate(new Date())}
          />
        </div>
        <Button
