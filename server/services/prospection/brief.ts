@@ -17,6 +17,7 @@ import { serpSearch, serpConfigured } from "../serp";
 import { logProspectionUsage } from "../prospection-access";
 import { normaliserTexte } from "../sequence-distinct";
 import { texteDePreuve } from "./preuves";
+import { noteUtilisatrice } from "./textes";
 import type { ProjectProof } from "@shared/schema";
 
 export interface Declencheur { fait: string; source: string; url?: string; date?: string }
@@ -38,7 +39,7 @@ const txt = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+
 
 function lireDeclencheur(d: any): Declencheur | null {
   const fait = txt(d?.fait, 400);
-  if (!fait) return null;
+  if (!fait || !noteUtilisatrice(fait)) return null;
   const out: Declencheur = { fait, source: txt(d?.source, 60) || "inconnue" };
   const url = txt(d?.url, 500);
   if (/^https?:\/\//i.test(url)) out.url = url;
@@ -225,7 +226,7 @@ export async function genererBrief(userId: string, args: {
   const { lead, campaign } = args;
   const actu = await actualiteEntreprise(userId, lead?.company || "", campaign?.id, lead?.id);
   const preuves = args.preuves.filter((p) => p.status === "validated");
-  const note = typeof lead?.notes === "string" ? lead.notes.trim() : "";
+  const note = noteUtilisatrice(lead?.notes);
   const aujourdhui = new Date();
   const jour = aujourdhui.toISOString().slice(0, 10);
   const collecte = lead?.enrichedAt ? new Date(lead.enrichedAt).toISOString().slice(0, 10) : jour;

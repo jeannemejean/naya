@@ -123,7 +123,7 @@ function isWebsite(url?: string | null): boolean {
 // enrichmentText et parseJsonObject vivent dans prospection/textes.ts (module feuille, sans
 // import circulaire avec sequence-message.ts) ; réexportés ici pour les appelants existants.
 export { enrichmentText, parseJsonObject } from "./prospection/textes";
-import { enrichmentText, parseJsonObject } from "./prospection/textes";
+import { enrichmentText, noteUtilisatrice, parseJsonObject } from "./prospection/textes";
 
 // ─── PHASE 4 : audit (Claude Sonnet, sections adaptées au type de projet) ──────
 
@@ -476,7 +476,7 @@ export async function enrichProspects(
         if (r.ok) brief = { ...r.brief, edite: (brief as any)?.edite ?? false };
       }
       // Filet : une note de l'utilisatrice est un déclencheur réel, même si le brief a échoué.
-      const note = typeof (lead as any).notes === "string" ? (lead as any).notes.trim() : "";
+      const note = noteUtilisatrice((lead as any).notes);
       if (!briefActionnable(brief) && note) {
         const r = appliquerEditionBrief(brief, { declencheur: { fait: note.slice(0, 400), source: "note" } }, []);
         if (r.ok) brief = { ...r.brief, edite: (brief as any)?.edite ?? false };

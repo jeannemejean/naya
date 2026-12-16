@@ -57,6 +57,10 @@ describe("angleDeTouche", () => {
 });
 
 describe("briefActionnable / lireBrief", () => {
+  it("un brief déjà enregistré sur la trace du chercheur d'adresse n'a pas de déclencheur", () => {
+    const b = { declencheur: { fait: "Aucun e-mail trouvé par Icypeas le 11/12/2026 (recherche sur x.com).", source: "note" }, angles: [] };
+    expect(briefActionnable(lireBrief(b))).toBe(false);
+  });
   it("null n'est pas actionnable", () => {
     expect(briefActionnable(null)).toBe(false);
   });

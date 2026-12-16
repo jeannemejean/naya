@@ -149,6 +149,26 @@ describe("enrichProspects — prospect écarté par la qualification", () => {
   });
 });
 
+describe("enrichProspects — la trace du chercheur d'adresse n'est pas une raison d'écrire", () => {
+  it("sans déclencheur réel et avec cette seule « note » : aucun message, le prospect reste à compléter", async () => {
+    (storage.getLead as any).mockResolvedValue({
+      id: 10, userId: "u1", name: "Marie Dupont", company: "Maison X", linkedinUrl: "https://linkedin.com/in/marie",
+      notes: "Aucun e-mail trouvé par Icypeas le 11/12/2026 (recherche sur maisonx.com).",
+    });
+    const ia = (claude.callClaudeWithContext as any).getMockImplementation();
+    const prompts: string[] = [];
+    (claude.callClaudeWithContext as any).mockImplementation(async (a: any) => {
+      prompts.push(a.userMessage);
+      return a.userMessage.includes("BRIEF d'une prise de contact") ? JSON.stringify({ declencheur: null, angles: [] }) : ia(a);
+    });
+    await enrichProspects("u1", campaign, [10]);
+    expect(prompts.join("\n")).not.toContain("Icypeas");
+    const ecrit = (storage.updateLead as any).mock.calls.at(-1)[2];
+    expect(ecrit.stage).toBe("identified");
+    expect(ecrit.linkedinMessage).toBeUndefined();
+  });
+});
+
 describe("enrichProspects — collecte en panne", () => {
   const ecarter = () => {
     const ia = (claude.callClaudeWithContext as any).getMockImplementation();
