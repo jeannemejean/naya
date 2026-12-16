@@ -25,6 +25,8 @@ export interface PointParcours {
   campagneId: number | null;
   reste: Reste | null;
   externe: boolean;
+  /** Le même sujet repris sur un autre réseau : il ne compte pas dans le rythme. */
+  decline: boolean;
   lien: string | null;
 }
 
@@ -32,7 +34,7 @@ export interface PostSource {
   id: number; title?: string | null; consigne?: string | null; platform: string; postFormat?: string | null;
   scheduledFor: Date | string | null; publishedAt?: Date | string | null; postStatus?: string | null; contentStatus?: string | null;
   autoPost?: boolean | null; campaignId?: number | null; projectId?: number | null; body?: string | null;
-  tendanceProjetId?: number | null; essaiId?: number | null; origine?: string | null;
+  tendanceProjetId?: number | null; essaiId?: number | null; origine?: string | null; sourceId?: number | null;
   tourner?: { completed: boolean } | null; monter?: { completed: boolean } | null;
 }
 
@@ -65,7 +67,7 @@ export function pointDePost(p: PostSource, maintenant: Date, projet: string | nu
     reseau: p.platform, format: p.postFormat ?? null, nombre: 1,
     projectId: p.projectId ?? null, projet, campagneId: p.campaignId ?? null,
     reste: e === "fait" || pret ? null : tournage ? "tourner" : montage ? "monter" : etat === "brouillon" ? "relire" : "ecrire",
-    externe,
+    externe, decline: p.sourceId != null,
     // Un post suivi depuis Metricool ne s'ouvre pas dans l'éditeur : sa semaine, sans le post.
     lien: p.scheduledFor ? `${lienAtelier(lundiDe(jourDe(p.scheduledFor)))}${externe ? "" : `&post=${p.id}`}` : null,
   };
@@ -85,7 +87,7 @@ export function pointsDeMessages(messages: MessageSource[], noms: { campagne: (i
       cle, jour, heure: null, genre: "message", etat: m.envoye ? "fait" : "prevu",
       titre: (m.campagneId != null ? noms.campagne(m.campagneId) : null) ?? "", reseau: m.canal, format: null, nombre: 1,
       projectId: m.projectId, projet: m.projectId != null ? noms.projet(m.projectId) : null, campagneId: m.campagneId,
-      reste: null, externe: false, lien: m.campagneId != null ? `/outreach/campaigns/${m.campagneId}` : "/outreach",
+      reste: null, externe: false, decline: false, lien: m.campagneId != null ? `/outreach/campaigns/${m.campagneId}` : "/outreach",
     });
   }
   return Array.from(groupes.values());
@@ -94,6 +96,20 @@ export function pointsDeMessages(messages: MessageSource[], noms: { campagne: (i
 const RANG_GENRE: Record<GenrePoint, number> = { etape: 0, post: 1, message: 2, reaction: 3, reponse: 4 };
 export const ordreDesPoints = (a: PointParcours, b: PointParcours) =>
   a.jour.localeCompare(b.jour) || (a.heure ?? "99").localeCompare(b.heure ?? "99") || RANG_GENRE[a.genre] - RANG_GENRE[b.genre] || a.cle.localeCompare(b.cle);
+
+/**
+ * Le même sujet sorti le même jour sur plusieurs réseaux : une seule ligne (« LinkedIn, Instagram »).
+ * Seulement pour ce qui est déjà sorti : un post encore à travailler garde sa ligne, il s'ouvre.
+ */
+export function regrouperSortis(points: PointParcours[]): (PointParcours & { reseaux: string[] })[] {
+  const lignes: (PointParcours & { reseaux: string[] })[] = [];
+  for (const p of points) {
+    const meme = p.genre === "post" && p.etat === "fait" && p.titre
+      ? lignes.find((x) => x.genre === "post" && x.etat === "fait" && x.jour === p.jour && x.projectId === p.projectId && x.titre === p.titre) : undefined;
+    if (meme) { if (p.reseau && !meme.reseaux.includes(p.reseau)) meme.reseaux.push(p.reseau); } else lignes.push({ ...p, reseaux: p.reseau ? [p.reseau] : [] });
+  }
+  return lignes;
+}
 
 export const joursDe = (lundi: string) => Array.from({ length: 7 }, (_, i) => plusJours(lundi, i));
 
@@ -109,9 +125,11 @@ export interface CampagneVue {
 }
 export interface ProjetVue { id: number; nom: string; budget: { habituel: number; max: number } | null }
 
-export type CodeVide =
-  | "semaine_passee" | "aucune_campagne" | "campagne_brouillon" | "campagne_en_pause" | "campagne_finie" | "campagne_a_venir"
-  | "sans_budget" | "budget_zero" | "ecrit_demain" | "ecrit_le" | "sujets_reportes" | "sans_sujet";
+export const CODES_VIDES = [
+  "semaine_passee", "aucune_campagne", "campagne_brouillon", "campagne_en_pause", "campagne_finie", "campagne_a_venir",
+  "sans_budget", "budget_zero", "rythme_tenu", "ecrit_demain", "ecrit_le", "sujets_reportes", "sans_sujet",
+] as const;
+export type CodeVide = (typeof CODES_VIDES)[number];
 
 export interface RaisonVide {
   projectId: number; projet: string;
@@ -119,7 +137,7 @@ export interface RaisonVide {
   dejaSortis: number;
   prochain: PointParcours | null;
   code: CodeVide;
-  params: { campagne?: string; jour?: string; n?: number };
+  params: { campagne?: string; jour?: string; n?: number; rythme?: number };
   lien: string | null;
 }
 
@@ -133,9 +151,10 @@ const joursDepuisLundi = (jour: string) => (new Date(`${jour}T12:00:00Z`).getUTC
  * où elle se règle. `sujets` : les sujets pas encore écrits du projet, toutes semaines confondues.
  */
 export function raisonDuVide(
-  p: ProjetVue, campagnes: CampagneVue[], sujets: SujetPrevu[], o: { lundi: string; aujourdhui: string; budgetActif: boolean },
+  p: ProjetVue, campagnes: CampagneVue[], sujets: SujetPrevu[],
+  o: { lundi: string; aujourdhui: string; budgetActif: boolean; /** Contenus sortis, sans leurs déclinaisons. */ dejaSortis?: number },
 ): Pick<RaisonVide, "code" | "params" | "lien"> {
-  const { lundi, aujourdhui } = o;
+  const { lundi, aujourdhui, dejaSortis = 0 } = o;
   const dimanche = plusJours(lundi, 6);
   const courante = lundiDe(aujourdhui);
   if (dimanche < aujourdhui) return { code: "semaine_passee", params: {}, lien: null };
@@ -160,10 +179,15 @@ export function raisonDuVide(
   const ids = new Set(enCours.map((c) => c.id));
   // Un sujet non placé reste candidat deux semaines (rattrapage) : ils comptent avec ceux de la semaine.
   const n = sujets.filter((s) => ids.has(s.campagneId) && s.lundi <= lundi && s.lundi >= plusJours(lundi, -14)).length;
+  // Tout est sorti et le rythme choisi est atteint : il n'y a pas de problème, seulement une bonne nouvelle.
+  if (o.budgetActif && p.budget && p.budget.habituel > 0 && dejaSortis >= p.budget.habituel) {
+    return { code: "rythme_tenu", params: { rythme: p.budget.habituel, n }, lien: null };
+  }
   if (n === 0) return { code: "sans_sujet", params: { campagne: enCours[0].nom }, lien: lienCampagne(p.id, enCours[0].id) };
   const rang = joursDepuisLundi(aujourdhui);
   if (lundi === courante) {
-    return rang <= 1 ? { code: "ecrit_demain", params: { n }, lien: null } : { code: "sujets_reportes", params: { n }, lien: null };
+    // Le rattrapage (lundi → mercredi) ne touche qu'une semaine encore sans aucun contenu.
+    return rang <= 1 && dejaSortis === 0 ? { code: "ecrit_demain", params: { n }, lien: null } : { code: "sujets_reportes", params: { n }, lien: null };
   }
   const jeudi = plusJours(lundi, -4);
   return jeudi <= aujourdhui ? { code: "ecrit_demain", params: { n }, lien: null } : { code: "ecrit_le", params: { n, jour: jeudi }, lien: null };
@@ -181,19 +205,23 @@ export function videsDeLaSemaine(
     const siens = posts.filter((x) => x.projectId === p.id);
     const semaine = siens.filter((x) => x.jour >= o.lundi && x.jour <= dimanche);
     if (semaine.some((x) => x.etat === "prevu" || x.etat === "a_toi" || x.etat === "passe")) continue;
-    const dejaSortis = semaine.filter((x) => x.etat === "fait").length;
+    const sortis = semaine.filter((x) => x.etat === "fait");
+    const dejaSortis = sortis.length;
     if (dimanche < o.aujourdhui && dejaSortis > 0) continue; // une semaine passée avec des posts n'a rien à expliquer
     const prochain = siens.filter((x) => x.jour > dimanche && x.jour >= o.aujourdhui && x.etat !== "fait").sort(ordreDesPoints)[0] ?? null;
-    res.push({ projectId: p.id, projet: p.nom, dejaSortis, prochain, ...raisonDuVide(p, campagnes, sujets, o) });
+    res.push({ projectId: p.id, projet: p.nom, dejaSortis, prochain, ...raisonDuVide(p, campagnes, sujets, { ...o, dejaSortis: sortis.filter((x) => !x.decline).length }) });
   }
   return res;
 }
 
 // ── Ce que Naya voit venir ──────────────────────────────────────────────────────────────────
 
-export type CodeAlerte =
-  | "reponse" | "reaction" | "post_passe" | "post_a_finir" | "messages_a_valider" | "valides_sans_envoi"
-  | "campagne_finie" | "messages_sans_post" | "campagne_finit" | "semaine_sans_sujet" | "sans_reponse" | "echeance" | "surcharge";
+/** Du plus urgent au moins urgent : c'est l'ordre d'affichage. */
+export const CODES_ALERTES = [
+  "reponse", "reaction", "post_passe", "post_a_finir", "echeance", "messages_a_valider", "valides_sans_envoi",
+  "campagne_finie", "messages_sans_post", "campagne_finit", "semaine_sans_sujet", "surcharge", "sans_reponse",
+] as const;
+export type CodeAlerte = (typeof CODES_ALERTES)[number];
 
 export interface Alerte {
   /** Stable d'un jour à l'autre : « masquer » retient cette clé. */
@@ -228,10 +256,6 @@ export interface EntreeAlertes {
   projetsAvecBudget: Set<number>;
 }
 
-const URGENCE: CodeAlerte[] = [
-  "reponse", "reaction", "post_passe", "post_a_finir", "echeance", "messages_a_valider", "valides_sans_envoi",
-  "campagne_finie", "messages_sans_post", "campagne_finit", "semaine_sans_sujet", "surcharge", "sans_reponse",
-];
 /** Une réaction est un signal chaud : passé une semaine, l'écrire n'a plus de sens. */
 const REACTION_JOURS = 7;
 const POST_BIENTOT_JOURS = 3;
@@ -312,7 +336,7 @@ export function alertes(e: EntreeAlertes): Alerte[] {
       break; // la première semaine vide suffit : la régler fait apparaître la suivante
     }
   }
-  return a.map((x, i) => ({ x, i })).sort((u, v) => URGENCE.indexOf(u.x.code) - URGENCE.indexOf(v.x.code) || u.i - v.i).map(({ x }) => x);
+  return a.map((x, i) => ({ x, i })).sort((u, v) => CODES_ALERTES.indexOf(u.x.code) - CODES_ALERTES.indexOf(v.x.code) || u.i - v.i).map(({ x }) => x);
 }
 
 // ── Le parcours de la cible d'une campagne ──────────────────────────────────────────────────
@@ -321,8 +345,8 @@ export interface TempsParcours {
   campagne: { id: number; nom: string; debut: string | null; fin: string | null; statut: string };
   decouvre: { sortis: number; aVenir: number; aFinir: number; sujets: number; prochain: PointParcours | null };
   reagit: { suivi: boolean; personnes: number; prospects: number };
-  /** null : aucune campagne de prospection reliée. */
-  ecris: { prospectionId: number; nom: string; aValider: number; prets: number; enCours: number; partis: number; prochain: string | null } | null;
+  /** null : aucune prospection en cours. `reliee` faux : c'est celle du projet, pas celle de la campagne. */
+  ecris: { prospectionId: number; nom: string; reliee: boolean; aValider: number; prets: number; enCours: number; partis: number; prochain: string | null } | null;
   repond: { repondu: number; aTraiter: number };
 }
 

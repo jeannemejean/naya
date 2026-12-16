@@ -7,12 +7,14 @@ import { apiRequest } from "@/lib/queryClient";
 import { fetchJson } from "@/lib/fetchJson";
 import { tenterUneFois } from "@/lib/one-shot-guard";
 import { useTranslation } from "react-i18next";
-import { Link } from "wouter";
+import { Link, useSearch } from "wouter";
 import Sidebar from "@/components/sidebar";
 import OngletsEspace from "@/components/navigation/OngletsEspace";
 import GeneratingOverlay from "@/components/GeneratingOverlay";
 import RepenserCampagneDialog from "@/components/repenser-campagne-dialog";
 import BudgetProduction from "@/components/campagnes/BudgetProduction";
+import TempsCampagne from "@/components/parcours/TempsCampagne";
+import { campagneDemandee } from "@/lib/campagne-demandee";
 import { campagneRepensable } from "@/lib/repenser-campagne";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -753,7 +755,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  });
  const articulations = articulationData?.articulations ?? [];
 
- const { data: campaignList = [], isLoading: campaignsLoading } = useQuery<Campaign[]>({
+ const { data: campaignList = [], isLoading: campaignsLoading, isFetching: campaignsFetching } = useQuery<Campaign[]>({
  queryKey: ["/api/campaigns", selectedProjectId],
  queryFn: async () => {
  const url = selectedProjectId
@@ -775,6 +777,24 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  setPanelState("detail");
  }
  }, [campaignList, selectedCampaignId, pendingReviewCampaign]);
+
+ // Un lien peut demander un projet et une campagne (?projet=…&campagne=…) : l'Atelier, la Semaine et
+ // « Naya voit venir » y mènent. La demande sert une fois, les clics suivants restent à l'utilisatrice.
+ const recherche = useSearch();
+ const [demande, setDemande] = useState(() => campagneDemandee(recherche));
+ useEffect(() => { setDemande(campagneDemandee(recherche)); }, [recherche]);
+ useEffect(() => {
+ if (!demande || projects.length === 0) return;
+ if (demande.projet !== selectedProjectId) {
+ if (projects.some((p) => p.id === demande.projet)) setSelectedProjectId(demande.projet);
+ else setDemande(null);
+ return;
+ }
+ const c = campaignList.find((x) => x.id === demande.campagne);
+ if (!c && demande.campagne != null && campaignsFetching) return;
+ if (c) handleSelectCampaign(c);
+ setDemande(null);
+ }, [demande, projects, selectedProjectId, campaignList, campaignsFetching]);
 
  const selectedCampaign = campaignList.find((c) => c.id === selectedCampaignId);
 
@@ -1614,9 +1634,10 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  (Repenser) et toutes les autres dans un menu « … » — l'ancienne version empilait
  jusqu'à sept boutons et un encart qui débordaient sur les écrans moyens. */}
  <div className="space-y-3">
- <div className="flex items-start justify-between gap-3">
+ {/* Au téléphone, les boutons passent sous le titre : à côté, il ne lui restait qu'une lettre par ligne. */}
+ <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
  <h2 className="text-xl text-foreground min-w-0 break-words">{selectedCampaign.name}</h2>
- <div className="flex items-center gap-2 shrink-0">
+ <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
  {selectedCampaign.status === "active" && (
  <Button size="sm" onClick={() => deployerMutation.mutate(selectedCampaign.id)}
  disabled={deployerMutation.isPending} data-testid="button-deployer-campagne">
@@ -1695,6 +1716,9 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  </div>
  )}
  </div>
+ {selectedCampaign.projectId != null && selectedCampaign.status !== "draft" && (
+ <TempsCampagne key={selectedCampaign.id} projectId={selectedCampaign.projectId} campagneId={selectedCampaign.id} />
+ )}
  <div className="flex flex-col gap-2">
  {selectedCampaign.status === "active" && showPauseDialog && (
  <div className="rounded-lg border border-[rgba(212,201,122,0.35)] bg-[rgba(212,201,122,0.12)] p-3 space-y-2">

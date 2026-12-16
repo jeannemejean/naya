@@ -31,6 +31,7 @@ import AIRecommendations from "@/components/accueil-retire/AIRecommendations";
 import PersonaCard from "@/components/accueil-retire/PersonaCard";
 import { VeilleProjet } from "@/pages/veille";
 import { MesureProjet } from "@/pages/mesure";
+import CommentCaSePasse from "@/components/parcours/CommentCaSePasse";
 import { lienOnglet, ongletDe, ongletPourAutreProjet, type Onglet } from "./onglets";
 
 interface ProjectPageProps {
@@ -139,6 +140,7 @@ export default function ProjectPage({ id, onSearchClick }: ProjectPageProps) {
         {project && (
           <main className="flex-1 overflow-y-auto p-4 sm:p-6">
               <TabsContent value="ensemble" className="mt-0 space-y-6">
+                <CommentCaSePasse key={id} projectId={id} />
                 <section>
                   <h2 className="text-sm font-semibold text-foreground mb-2">{t("projet.resume")}</h2>
                   <ProjectSummaryBar project={project} goals={project.goals} strategyProfile={project.strategyProfile} milestones={milestones} projectId={id} />

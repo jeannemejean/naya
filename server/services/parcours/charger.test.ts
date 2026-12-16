@@ -53,11 +53,19 @@ describe("chargerParcours", () => {
       campagne: { id: 3, nom: "Lancement", debut: "2026-12-07", fin: "2027-02-28", statut: "active" },
       decouvre: { sortis: 1, aVenir: 1, aFinir: 1, sujets: 1, prochain: expect.objectContaining({ cle: "post|2" }) },
       reagit: { suivi: true, personnes: 12, prospects: 2 },
-      ecris: { prospectionId: 9, nom: "Angleterre", aValider: 2, prets: 0, enCours: 3, partis: 1, prochain: "2026-12-18T09:00:00.000Z" },
+      ecris: { prospectionId: 9, nom: "Angleterre", reliee: true, aValider: 2, prets: 0, enCours: 3, partis: 1, prochain: "2026-12-18T09:00:00.000Z" },
       repond: { repondu: 1, aTraiter: 0 },
     });
     expect(r.points.filter((p) => p.genre === "message")).toHaveLength(2);
     expect(r.vides).toEqual([]);
+  });
+
+  it("une campagne sans prospection reliée : celle du projet, dite comme telle ; aucune en cours, rien", async () => {
+    const demande = { du: "2026-12-07", au: "2027-02-28", projectId: null, campagneId: 3 };
+    const seule = deps({ campagnes: async () => [campagne({ prospectionId: null })] });
+    expect((await chargerParcours("u", demande, AUJ, MAINTENANT, seule)).temps?.ecris).toMatchObject({ prospectionId: 9, reliee: false });
+    const sans = deps({ campagnes: async () => [campagne({ prospectionId: null })], prospection: async () => ({ campagnes: [], messages: [] }) });
+    expect((await chargerParcours("u", demande, AUJ, MAINTENANT, sans)).temps?.ecris).toBeNull();
   });
 
   it("une lecture en panne retire son morceau, jamais l'écran ; sans les posts, l'erreur remonte", async () => {

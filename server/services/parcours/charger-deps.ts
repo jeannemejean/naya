@@ -24,7 +24,7 @@ const champsPost = {
   id: content.id, title: content.title, consigne: content.consigne, platform: content.platform, postFormat: content.postFormat,
   scheduledFor: content.scheduledFor, publishedAt: content.publishedAt, postStatus: content.postStatus, contentStatus: content.contentStatus,
   autoPost: content.autoPost, campaignId: content.campaignId, projectId: content.projectId, body: content.body,
-  tendanceProjetId: content.tendanceProjetId, essaiId: content.essaiId, origine: content.origine,
+  tendanceProjetId: content.tendanceProjetId, essaiId: content.essaiId, origine: content.origine, sourceId: content.sourceId,
 };
 
 async function avecVideos(userId: string, posts: PostSource[]): Promise<PostSource[]> {

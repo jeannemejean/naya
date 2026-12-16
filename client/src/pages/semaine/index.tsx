@@ -14,6 +14,9 @@ import { cn } from "@/lib/utils";
 import { heureLocale } from "../aujourdhui/logique";
 import { ListeTaches } from "../aujourdhui/ListeTaches";
 import { sansJalons, useActionsTaches, type TacheJour } from "../aujourdhui/useActionsTaches";
+import { NayaVoitVenir } from "@/components/parcours/NayaVoitVenir";
+import { useParcours } from "@/components/parcours/useParcours";
+import { CeQuiSort } from "./CeQuiSort";
 import { joursDeLaSemaine, lundiDe, plusJours } from "./semaine";
 
 const ROND = "flex h-11 w-11 items-center justify-center rounded-full bg-card text-foreground shadow-cocon transition-colors duration-150 hover:bg-muted motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -56,6 +59,9 @@ export default function Semaine({ onSearchClick }: { onSearchClick?: () => void 
     }
     return m;
   }, [data, jours]);
+  // Ce qui sort (posts, messages) et ce que Naya voit venir : une panne ne retire que ces morceaux.
+  const { parcours } = useParcours({ du: lundi, au: dimanche, projet: activeProjectId });
+  const sorties = (j: string) => (parcours?.points ?? []).filter((p) => p.jour === j && p.genre !== "etape");
   const toutes = [...parJour.values()].flat();
   const faites = toutes.filter((x) => x.completed).length;
 
@@ -137,9 +143,12 @@ export default function Semaine({ onSearchClick }: { onSearchClick?: () => void 
 
             {isError && <p className="mt-6 text-[16px] text-muted-foreground">{t("accueil.fil.erreur")}</p>}
 
+            {parcours && lundi === lundiCourant && <NayaVoitVenir alertes={parcours.alertes} className="mt-4" />}
+
             <div className="mt-4 space-y-4">
               {jours.map((j) => {
                 const ts = parJour.get(j) ?? [];
+                const sortent = sorties(j);
                 const estAujourdhui = j === aujourdhui;
                 const passe = j < aujourdhui;
                 const replie = passe && !depliés.has(j);
@@ -184,7 +193,7 @@ export default function Semaine({ onSearchClick }: { onSearchClick?: () => void 
                       <div aria-hidden="true" className="mt-3 space-y-3">
                         {[0, 1].map((i) => <div key={i} className="h-6 animate-pulse rounded-full bg-muted motion-reduce:animate-none" />)}
                       </div>
-                    ) : ts.length === 0 ? (
+                    ) : ts.length === 0 && sortent.length > 0 ? null : ts.length === 0 ? (
                       <p className="text-[16px] text-muted-foreground">{t("semaine.rienCeJour")}</p>
                     ) : (
                       <ListeTaches
@@ -196,6 +205,7 @@ export default function Semaine({ onSearchClick }: { onSearchClick?: () => void 
                         estOuvrable={estOuvrable}
                       />
                     )}
+                    {!replie && <CeQuiSort points={sortent} avecProjet={!activeProjectId} />}
                   </section>
                 );
               })}

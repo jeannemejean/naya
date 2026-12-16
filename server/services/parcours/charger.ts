@@ -53,7 +53,7 @@ const ETATS_ETAPE: Record<string, PointParcours["etat"]> = { completed: "fait", 
 export function pointsDesEtapes(etapes: EtapeLue[], campagnes: CampagneVue[], aujourdhui: string, nomProjet: (id: number) => string | null): PointParcours[] {
   const base = (cle: string, jour: string, projectId: number | null): PointParcours => ({
     cle, jour, heure: null, genre: "etape", etat: "prevu", titre: "", reseau: null, format: null, nombre: 1,
-    projectId, projet: projectId != null ? nomProjet(projectId) : null, campagneId: null, reste: null, externe: false, lien: null,
+    projectId, projet: projectId != null ? nomProjet(projectId) : null, campagneId: null, reste: null, externe: false, decline: false, lien: null,
   });
   const points: PointParcours[] = [];
   for (const e of etapes) {
@@ -109,7 +109,8 @@ export async function chargerParcours(userId: string, d: DemandeParcours, aujour
     && (d.campagneId == null || (p.genre === "message" ? lie != null && p.campagneId === lie : p.campagneId === d.campagneId));
   const points = tous.filter(garde);
 
-  const actives = new Set(campagnes.filter((c) => c.statut === "active").map((c) => c.projectId));
+  // En cours, ou prête à lancer (un vieux brouillon dont les dates sont passées ne compte pas).
+  const actives = new Set(campagnes.filter((c) => c.statut === "active" || (c.statut === "draft" && c.fin != null && c.fin >= aujourdhui)).map((c) => c.projectId));
   // Un projet sans campagne, sans budget et sans post n'est pas « vide » : il ne publie pas.
   const publient = projets.filter((p) => (d.projectId == null || p.id === d.projectId)
     && (p.budget || actives.has(p.id) || tous.some((x) => x.genre === "post" && x.projectId === p.id) || p.id === d.projectId));
@@ -149,7 +150,11 @@ async function tempsDeLaCampagne(
   ]);
   const points = posts.flatMap((p) => pointDePost(p, maintenant) ?? []).sort(ordreDesPoints);
   const n = (etat: PointParcours["etat"]) => points.filter((p) => p.etat === etat).length;
-  const pros = c.prospectionId != null ? lu.prospection.campagnes.find((x) => x.campagneId === c.prospectionId) ?? null : null;
+  // Pas de prospection reliée : celle du projet qui tourne le plus. On la montre, on ne la relie pas
+  // (rejeter une campagne supprime les prospects de la prospection reliée).
+  const reliee = c.prospectionId != null ? lu.prospection.campagnes.find((x) => x.campagneId === c.prospectionId) ?? null : null;
+  const pros = reliee ?? lu.prospection.campagnes.filter((x) => x.active && c.projectId != null && x.projectId === c.projectId)
+    .sort((a, b) => b.enCours - a.enCours || b.aValider - a.aValider)[0] ?? null;
   const messages = pros ? lu.prospection.messages.filter((m) => m.campagneId === pros.campagneId) : [];
   const aVenir = messages.filter((m) => !m.envoye).map((m) => new Date(m.le).toISOString()).sort();
   return {
@@ -161,7 +166,7 @@ async function tempsDeLaCampagne(
     },
     reagit: personnes,
     ecris: pros ? {
-      prospectionId: pros.campagneId, nom: pros.nom, aValider: pros.aValider, prets: pros.prets, enCours: pros.enCours,
+      prospectionId: pros.campagneId, nom: pros.nom, reliee: reliee != null, aValider: pros.aValider, prets: pros.prets, enCours: pros.enCours,
       partis: messages.filter((m) => m.envoye).length, prochain: aVenir[0] ?? null,
     } : null,
     repond: { repondu: pros?.ontRepondu ?? 0, aTraiter: pros ? lu.reponses.filter((r) => r.campagneId === pros.campagneId).length : 0 },

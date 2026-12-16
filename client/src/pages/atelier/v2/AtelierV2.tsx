@@ -29,6 +29,9 @@ import { CeQuiMarche } from "./CeQuiMarche";
 import { TesEnvies } from "./TesEnvies";
 import { Tuiles, type Tuile } from "./Tuiles";
 import { phraseSemaine } from "./phrase";
+import { SemaineEnUnCoupDOeil } from "./SemaineEnUnCoupDOeil";
+import { NayaVoitVenir } from "@/components/parcours/NayaVoitVenir";
+import { useParcours } from "@/components/parcours/useParcours";
 import { tacheVideoACocher } from "./video";
 
 const versBoard = (p: PostAtelier, enRedaction: Set<number>): PostBoard => ({
@@ -37,6 +40,9 @@ const versBoard = (p: PostAtelier, enRedaction: Set<number>): PostBoard => ({
   tourner: p.tourner ?? null, monter: p.monter ?? null, regle: p.reglesAppliquees?.[0]?.texte ?? null, enRedaction: enRedaction.has(p.id), projet: p.projet, raison: p.raison ?? null,
   externe: p.externe === true, ...(p.aConfirmer ? { aConfirmer: p.aConfirmer } : {}),
 });
+
+/** Ce que Naya signale ici : seulement ce qui se règle depuis les contenus (le reste est sur Semaine). */
+const ALERTES_ATELIER = ["post_passe", "campagne_finie", "messages_sans_post", "campagne_finit", "semaine_sans_sujet"] as const;
 
 const adresseDe = (s: string, projet: number | "tout") => `/atelier?semaine=${s}${projet === "tout" ? "" : `&projet=${projet}`}`;
 
@@ -51,7 +57,11 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
   const filtre: number | "tout" = projetUrl && /^\d+$/.test(projetUrl) ? Number(projetUrl) : "tout";
   const { data, isLoading, isLoadingError: isError } = useQuery<DonneesAtelier>({ queryKey: cleAtelier(semaine) });
   const posts = data?.posts ?? [];
-  const rafraichir = () => qc.invalidateQueries({ queryKey: cleAtelier(semaine) });
+  const { parcours } = useParcours({ du: semaine, au: plusJours(semaine, 6) });
+  const rafraichir = () => {
+    void qc.invalidateQueries({ queryKey: ["/api/parcours"] });
+    return qc.invalidateQueries({ queryKey: cleAtelier(semaine) });
+  };
   const enRedaction = useRedactionAuto(posts, rafraichir);
   const [actif, setActif] = useState<number | null>(null);
   const [regleProposee, setRegleProposee] = useState<PropositionVue | null>(null);
@@ -69,7 +79,11 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
   const chiffres = chiffresDuBoard(postsBoard, filtre);
   // Un post écrit hors de Naya ne s'ouvre jamais dans l'éditeur (lecture seule).
   const postActif = posts.find((p) => p.id === actif && !p.externe) ?? null;
-  const filtres = Array.from(new Map(posts.filter((p) => p.projectId != null).map((p) => [p.projectId!, p.projet ?? ""])).entries());
+  // Une semaine sans post garde ses filtres : les projets qui publient d'habitude viennent du parcours.
+  const filtres = Array.from(new Map([
+    ...posts.filter((p) => p.projectId != null).map((p) => [p.projectId!, p.projet ?? ""] as const),
+    ...(parcours?.vides ?? []).map((v) => [v.projectId, v.projet] as const),
+  ]).entries());
   const v2 = data?.v2;
   const budgets = (v2?.budgets ?? []).filter((b) => filtre === "tout" || b.projectId === filtre);
   const budget = budgets.length ? budgets.reduce((a, b) => ({ sources: a.sources + b.sources, plafond: a.plafond + b.plafond }), { sources: 0, plafond: 0 }) : null;
@@ -230,6 +244,10 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
               <div className="space-y-3"><Skeleton className="h-24 w-full" /><Skeleton className="h-96 w-full" /></div>
             ) : (
               <>
+                {parcours && (
+                  <SemaineEnUnCoupDOeil parcours={parcours} filtre={filtre} essaisParJour={data?.essaisParJour} onOuvrir={setActif} />
+                )}
+                {parcours && <NayaVoitVenir codes={ALERTES_ATELIER} alertes={parcours.alertes.filter((a) => filtre === "tout" || a.projectId === filtre)} />}
                 <Tuiles tuiles={tuiles} />
                 {regleProposee && <CarteRetenir proposition={regleProposee} onFini={() => setRegleProposee(null)} />}
                 <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  alertes, pointDePost, pointsDeMessages, postsEnsuite, raisonDuVide, videsDeLaSemaine,
+  alertes, pointDePost, pointsDeMessages, postsEnsuite, raisonDuVide, regrouperSortis, videsDeLaSemaine,
   type CampagneVue, type EntreeAlertes, type PointParcours, type PostSource, type ProjetVue, type SujetPrevu,
 } from "./parcours";
 
@@ -10,7 +10,7 @@ const AUJ = "2026-12-16", LUNDI = "2026-12-14";
 const post = (x: Partial<PostSource>): PostSource => ({ id: 1, title: "Titre", platform: "linkedin", scheduledFor: "2026-12-17T10:00:00Z", projectId: 7, campaignId: 3, contentStatus: "draft", ...x });
 const point = (x: Partial<PointParcours>): PointParcours => ({
   cle: "post|1", jour: "2026-12-17", heure: "11:00", genre: "post", etat: "prevu", titre: "T", reseau: "linkedin", format: null, nombre: 1,
-  projectId: 7, projet: "JMD", campagneId: 3, reste: null, externe: false, lien: "/atelier", ...x,
+  projectId: 7, projet: "JMD", campagneId: 3, reste: null, externe: false, decline: false, lien: "/atelier", ...x,
 });
 const camp = (x: Partial<CampagneVue> = {}): CampagneVue => ({ id: 3, nom: "Lancement", projectId: 7, statut: "active", debut: "2026-11-30", fin: "2027-02-28", ...x });
 const projet: ProjetVue = { id: 7, nom: "JMD", budget: { habituel: 2, max: 3 } };
@@ -68,6 +68,10 @@ describe("raisonDuVide", () => {
     expect(code([camp()], [sujet({ lundi: "2026-12-21" })], projet, { ...o, lundi: "2026-12-21" })).toMatchObject({ code: "ecrit_le", params: { jour: "2026-12-17" } });
     expect(code([camp()], [sujet({ lundi: "2026-12-21" })], projet, { ...o, lundi: "2026-12-21", aujourdhui: "2026-12-18" }).code).toBe("ecrit_demain");
   });
+  it("le rythme choisi est atteint : une bonne nouvelle, pas un manque ; sinon rien ne se rattrape une semaine entamée", () => {
+    expect(code([camp()], [], projet, { ...o, dejaSortis: 2 } as any)).toEqual({ code: "rythme_tenu", params: { rythme: 2, n: 0 }, lien: null });
+    expect(code([camp()], [sujet()], projet, { ...o, aujourdhui: "2026-12-14", dejaSortis: 1 } as any).code).toBe("sujets_reportes");
+  });
   it("une semaine passée ne cherche pas de cause", () => {
     expect(code([], [], projet, { ...o, lundi: "2026-12-07" })).toEqual({ code: "semaine_passee", params: {}, lien: null });
   });
@@ -79,6 +83,11 @@ describe("videsDeLaSemaine", () => {
     const v = videsDeLaSemaine([projet], [camp()], [], [point({ etat: "fait", jour: "2026-12-14" }), point({ cle: "post|2", jour: "2026-12-21" })], o);
     expect(v).toHaveLength(1);
     expect(v[0]).toMatchObject({ dejaSortis: 1, code: "sans_sujet", prochain: { cle: "post|2" } });
+  });
+  it("le rythme compte les contenus, pas leurs déclinaisons", () => {
+    const sorti = (cle: string, decline = false) => point({ cle, etat: "fait", jour: "2026-12-14", decline });
+    expect(videsDeLaSemaine([projet], [camp()], [], [sorti("a"), sorti("b", true)], o)[0]).toMatchObject({ dejaSortis: 2, code: "sans_sujet" });
+    expect(videsDeLaSemaine([projet], [camp()], [], [sorti("a"), sorti("b", true), sorti("c")], o)[0]).toMatchObject({ dejaSortis: 3, code: "rythme_tenu" });
   });
   it("un post encore à sortir ou à faire : rien à expliquer", () => {
     expect(videsDeLaSemaine([projet], [camp()], [], [point({})], o)).toEqual([]);
@@ -131,6 +140,12 @@ describe("alertes", () => {
     expect(codes({ prospection: [{ ...pros, termines: 6, enCours: 1 }] })).toEqual([]);
     expect(codes({ prospection: [{ ...pros, termines: 6 }] })).toEqual(["sans_reponse"]);
   });
+});
+
+it("regrouperSortis : un sujet sorti sur deux réseaux tient en une ligne, un post à venir garde la sienne", () => {
+  const a = point({ cle: "a", etat: "fait" }), b = point({ cle: "b", etat: "fait", reseau: "instagram" });
+  expect(regrouperSortis([a, b]).map((x) => x.reseaux)).toEqual([["linkedin", "instagram"]]);
+  expect(regrouperSortis([point({ cle: "a" }), point({ cle: "b", reseau: "instagram" })])).toHaveLength(2);
 });
 
 it("postsEnsuite : après la semaine, jamais un post déjà sorti, trois au plus", () => {
