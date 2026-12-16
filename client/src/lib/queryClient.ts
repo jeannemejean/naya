@@ -14,6 +14,15 @@ export function is401(error: unknown): boolean {
  return /^401\b/.test(msg);
 }
 
+/**
+ * Faut-il remplacer l'écran par l'écran d'erreur ? Seulement quand il n'y a RIEN à montrer : un
+ * rafraîchissement de fond raté (une mise en ligne, un réseau qui tousse) garde les données déjà
+ * affichées. `null` est une réponse (« rien »), seul `undefined` veut dire « jamais chargé ».
+ */
+export function erreurBloquante(error: unknown, query: { state: { data: unknown } }): boolean {
+ return !is401(error) && query.state.data === undefined;
+}
+
 export async function apiRequest(
  method: string,
  url: string,
@@ -71,10 +80,10 @@ export const queryClient = new QueryClient({
  refetchOnWindowFocus: false,
  staleTime: Infinity,
  retry: 1, // un retry pour absorber les aléas transitoires avant d'afficher une erreur
- // Les erreurs persistantes non-401 remontent à l'ErrorBoundary (écran « Naya cherche
- // la meilleure réponse… ») au lieu de laisser une UI cassée/blanche. Le 401 reste géré
- // par le flux d'auth (pas d'écran d'erreur quand on est simplement déconnecté).
- throwOnError: (error: unknown) => !is401(error),
+ // Les erreurs persistantes non-401 remontent à l'ErrorBoundary au lieu de laisser une UI
+ // cassée/blanche, mais seulement au premier chargement (voir erreurBloquante). Le 401 reste
+ // géré par le flux d'auth (pas d'écran d'erreur quand on est simplement déconnecté).
+ throwOnError: erreurBloquante,
  },
  mutations: {
  retry: false,

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { throwIfResNotOk, is401, apiRequest, getQueryFn } from "./queryClient";
+import { QueryClient } from "@tanstack/react-query";
+import { throwIfResNotOk, is401, apiRequest, getQueryFn, queryClient } from "./queryClient";
 import { isUnauthorizedError } from "./authUtils";
 
 describe("apiRequest — timeout optionnel (génération de campagne)", () => {
@@ -81,5 +82,38 @@ describe("getQueryFn — corps de réponse vide", () => {
 
   it("200 avec du JSON invalide non vide → lève toujours (vraie anomalie)", async () => {
     await expect(run("<html>")).rejects.toThrow();
+  });
+});
+
+describe("erreur de lecture : seul un écran SANS donnée part à l'écran d'erreur", () => {
+  // Le compagnon interroge le serveur toutes les 60 s, l'accueil toutes les 2 min. Pendant une mise
+  // en ligne, UN de ces rafraîchissements en échec remplaçait toute l'application par l'écran
+  // d'erreur, alors que les données étaient déjà affichées (saisie en cours perdue).
+  const regle = queryClient.getDefaultOptions().queries!.throwOnError as (e: Error, q: any) => boolean;
+  const requete = (data: unknown) => ({ state: { data } });
+
+  it("rafraîchissement raté, données déjà affichées → l'écran reste debout", () => {
+    expect(regle(new Error("502: Bad Gateway"), requete([{ id: 1 }]))).toBe(false);
+    expect(regle(new Error("500: oups"), requete(null))).toBe(false); // « rien » est une réponse
+  });
+
+  it("premier chargement raté → l'écran d'erreur, comme avant", () => {
+    expect(regle(new Error("500: oups"), requete(undefined))).toBe(true);
+  });
+
+  it("401 → jamais l'écran d'erreur", () => {
+    expect(regle(new Error("401: Unauthorized"), requete(undefined))).toBe(false);
+  });
+
+  it("bout en bout : un rafraîchissement raté ne lève pas chez l'observateur", async () => {
+    let appels = 0;
+    const client = new QueryClient({ defaultOptions: { queries: { ...queryClient.getDefaultOptions().queries, retry: false } } });
+    const options = { queryKey: ["/x"], queryFn: async () => { if (appels++) throw new Error("502: Bad Gateway"); return ["tâche"]; } };
+    await client.fetchQuery(options);
+    await client.refetchQueries({ queryKey: ["/x"] });
+    const q = client.getQueryCache().find({ queryKey: ["/x"] })!;
+    expect(q.state.status).toBe("error");
+    expect(q.state.data).toEqual(["tâche"]);
+    expect(regle(q.state.error as Error, q)).toBe(false);
   });
 });
