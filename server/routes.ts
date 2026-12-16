@@ -16,6 +16,7 @@ import { runReadingRoom } from "./services/reading/runner";
 import { statutApresReponse } from "./services/reading/statut";
 import { setupAuth, isAuthenticated, hashPassword, verifyPassword, generateUserId, generateJWT, ouvrirSession } from "./auth";
 import { creerLimiteur } from "@shared/validation-client";
+import { signatureSendgridValide } from "./services/sendgrid-signature";
 import { registerLivrablesRoutes } from "./routes-livrables";
 import { registerProgrammationRoutes } from "./routes-programmation";
 import { registerAtelierRoutes } from "./routes-atelier";
@@ -9239,7 +9240,14 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
 
   // ─── Webhook SendGrid (tracking : ouvertures / clics / bounces / désinscriptions) ──
   // Pas d'auth (appelé par SendGrid). Corrélation via custom_args.leadId.
+  // Signature exigée dès que SENDGRID_WEBHOOK_PUBLIC_KEY est définie ; sans elle, traité comme
+  // avant (une désinscription ne se perd jamais), avec un avertissement au journal.
   app.post('/api/sendgrid/webhook', async (req, res) => {
+    const cleSendgrid = process.env.SENDGRID_WEBHOOK_PUBLIC_KEY;
+    if (!cleSendgrid) console.warn('[SendGrid webhook] événement non vérifié : SENDGRID_WEBHOOK_PUBLIC_KEY absente');
+    else if (!signatureSendgridValide(cleSendgrid, (req as any).corpsBrut, req.get('x-twilio-email-event-webhook-signature'), req.get('x-twilio-email-event-webhook-timestamp'))) {
+      return res.status(401).json({ error: 'signature_invalide' });
+    }
     try {
       const events = Array.isArray(req.body) ? req.body : [];
       for (const ev of events) {

@@ -46,6 +46,8 @@ app.use("/api/unipile/webhook", express.json({ type: () => true, limit: "2mb" })
 app.use(/^\/api\/appels-offres\/\d+\/premier-jet$/, express.json({ limit: "512kb" }));
 // Connecteur MCP : un script de Reel et son déroulé peuvent dépasser 100 ko une fois échappés.
 app.use("/mcp", express.json({ limit: "512kb" }));
+// SendGrid signe le corps brut de ses événements : gardé à côté du JSON (lots de plusieurs centaines de Ko).
+app.use("/api/sendgrid/webhook", express.json({ limit: "2mb", verify: (req: any, _res, brut) => { req.corpsBrut = brut; } }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
