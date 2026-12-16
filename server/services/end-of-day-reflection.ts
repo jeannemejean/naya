@@ -1,5 +1,6 @@
 import { storage } from "../storage";
 import { callClaude, CLAUDE_MODELS } from "./claude";
+import { dernierMoment, passageUnique } from "./passage-unique";
 
 // ════════════════════════════════════════════════════════════════════════════════
 // BILAN DE FIN DE JOURNÉE (Part 4)
@@ -20,8 +21,8 @@ const SIGNAL_TYPE = "avoidance_pattern"; // marqueur dans behavioral_signals (hi
 
 type Reason = { key: string; label: string };
 
-function parisToday(): string {
-  return new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Paris" }); // YYYY-MM-DD
+function parisToday(d: Date = new Date()): string {
+  return d.toLocaleDateString("en-CA", { timeZone: "Europe/Paris" }); // YYYY-MM-DD
 }
 
 // Infère le motif dominant des tâches non faites.
@@ -101,7 +102,7 @@ export async function runEndOfDayReflectionForUser(
     if (!dryRun) {
       const pending = await storage.getPendingMessages(userId).catch(() => []);
       const already = (pending as any[]).some(
-        (m) => m.triggerType === TRIGGER_TYPE && String(m.createdAt).slice(0, 10) === today,
+        (m) => m.triggerType === TRIGGER_TYPE && parisToday(new Date(m.createdAt)) === today,
       );
       if (already) return { asked: false };
     }
@@ -154,7 +155,9 @@ export async function runEndOfDayReflection(): Promise<void> {
   const userIds = await storage.getActiveUserIds().catch(() => [] as string[]);
   console.log(`[EoD] Running end-of-day reflection for ${userIds.length} users (${today})`);
   for (const userId of userIds) {
-    await runEndOfDayReflectionForUser(userId, today);
+    // Deux serveurs pendant un déploiement : une seule question (et un seul appel à l'IA).
+    await passageUnique(`reflexion_soir:${userId}`, dernierMoment(16, new Date()), () => runEndOfDayReflectionForUser(userId, today))
+      .catch((e: any) => console.error(`[EoD] ${userId}:`, e?.message));
   }
   console.log("[EoD] Done");
 }
