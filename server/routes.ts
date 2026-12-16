@@ -7367,6 +7367,8 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       if (estPublieOuEnCours(existing as any)) {
         return res.status(409).json({ message: "already_published" });
       }
+      // Un post écrit hors de Naya (Metricool) ne se réécrit pas ici.
+      if (estExterne(existing)) return res.status(409).json({ message: "post_externe" });
 
       const brandDna = await storage.getBrandDna(userId);
       const bd: any = brandDna || {};
@@ -7440,9 +7442,14 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       const pourLangue: any = { title: replacement.title, description: replacement.body };
       await imposerLangueDuCompte([pourLangue], userId).catch(() => {});
 
+      const texte = { title: String(pourLangue.title).slice(0, 200), body: String(pourLangue.description).slice(0, 5000) };
       const updated = await storage.updateContent(id, {
-        title: String(pourLangue.title).slice(0, 200),
-        body: String(pourLangue.description).slice(0, 5000),
+        ...texte,
+        // Déjà validé par le client : il doit revoir ce nouveau texte.
+        ...champsRelanceValidation(existing, texte),
+        // L'ancienne consigne ferait passer ces nouvelles directions pour un brouillon déjà rédigé.
+        consigne: null,
+        script: null,
         contentStatus: 'idea',
         // Un texte réécrit n'a pas été relu : il ne part jamais seul.
         autoPost: false,
