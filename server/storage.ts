@@ -238,7 +238,7 @@ import { ETAPE_EN_ATTENTE_DE_VALIDATION, ETAPE_PREMIER_CONTACT } from "./service
 import { memeEntreprise } from "./services/prospection-entreprises";
 import { assembleConversionsWithCredits } from "./services/attribution/credits-view";
 import { parisDayBoundsUTC, localWallClock, wallClockToInstant } from "./utils/timezone";
-import { contenuSupprimable, statutALaCorbeille } from "./services/campagne/gardes-sql";
+import { contenuBrut, contenuSupprimable, statutALaCorbeille } from "./services/campagne/gardes-sql";
 import {
   supprimerLeadDansTransaction, conditionBlocage, estContrainteLead, purgerSuppressionsExpirees,
   bloquerDesinscritsAvantSuppression, desinscrireProspect, type RaisonRefus, type IssueDesinscription,
@@ -936,7 +936,6 @@ export interface IStorage {
   deleteCampaign(id: number, userId: string): Promise<void>;
   remplacerCampagnesDuProjet(userId: string, projectId: number, nouvelleId: number): Promise<{ remplacees: Array<{ id: number; name: string }>; posts: number }>;
   compterPostsAVenir(userId: string, campaignId: number): Promise<number>;
-  deleteAllIncompleteCampaignTasks(campaignId: number): Promise<number>;
 
   // Business Memory operations
   getBusinessMemories(userId: string, opts?: { archived?: boolean; limit?: number }): Promise<BusinessMemory[]>;
@@ -1990,9 +1989,9 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Supprime ces seuls contenus, et seulement s'ils appartiennent bien à la campagne (et à
-  // l'utilisatrice si fournie). Les conditions de garde (publié / en cours de publication)
-  // sont REDITES en SQL — mêmes que « repenser » (`contenuSupprimable`) : entre la lecture
-  // de la route et ici, le publieur a pu prendre un post. Les posts partants sont
+  // l'utilisatrice si fournie). Les conditions de garde (idée brute, jamais touchée) sont
+  // REDITES en SQL (`contenuBrut`) : entre la lecture de la route et ici, elle a pu écrire
+  // dessus, ou le publieur prendre le post. Les posts partants sont
   // verrouillés ; leurs tâches de production non faites sont supprimées, les faites
   // détachées (`tasks.content_id` en NO ACTION) ; puis les posts sont supprimés, en une
   // transaction. Rend le nombre réellement supprimé.
@@ -2003,7 +2002,7 @@ export class DatabaseStorage implements IStorage {
         eq(content.campaignId, campaignId),
         ...(userId ? [eq(content.userId, userId)] : []),
         inArray(content.id, ids),
-        contenuSupprimable(),
+        contenuBrut(),
       );
       const partants = await tx.select({ id: content.id }).from(content).where(portee).for("update");
       if (partants.length === 0) return 0;
@@ -2013,7 +2012,7 @@ export class DatabaseStorage implements IStorage {
         eq(content.campaignId, campaignId),
         ...(userId ? [eq(content.userId, userId)] : []),
         inArray(content.id, idsPartants),
-        contenuSupprimable(),
+        contenuBrut(),
       )).returning({ id: content.id });
       return deleted.length;
     });
@@ -5466,16 +5465,6 @@ export class DatabaseStorage implements IStorage {
       const posts = await this.corbeilleDesCampagnes(tx, userId, ids, maintenant);
       return { remplacees: anciennes, posts };
     });
-  }
-
-  async deleteAllIncompleteCampaignTasks(campaignId: number): Promise<number> {
-    const toDelete = await db.select({ id: tasks.id }).from(tasks).where(
-      and(
-        eq(tasks.campaignId, campaignId),
-        eq(tasks.completed, false)
-      )
-    );
-    return await this.deleteTasksByIds(toDelete.map((t) => t.id));
   }
 
   async getBusinessMemories(userId: string, opts?: { archived?: boolean; limit?: number }): Promise<BusinessMemory[]> {

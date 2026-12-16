@@ -44,7 +44,6 @@ const storageMock = {
   getTachesAtelier: vi.fn(async () => [] as any[]),
   updateTask: vi.fn(async (id: number, p: any) => ({ id, ...p })),
   fixOverlappingTasks: vi.fn(async () => {}),
-  deleteAllIncompleteCampaignTasks: vi.fn(async () => 2),
   deleteAllCampaignContent: vi.fn(async () => 5),
   getContent: vi.fn(async () => []),
   deleteCampaignContentItems: vi.fn(async (_cid: number, ids: number[]) => ids.length),
@@ -61,6 +60,8 @@ const budgetMock = vi.hoisted(() => ({
 }));
 vi.mock("./services/campagne/budget/ecrire-semaine-deps", () => budgetMock);
 const rangement = vi.hoisted(() => ({ rendrePause: vi.fn(async () => null as any) }));
+const regenerer = vi.hoisted(() => ({ postsTouches: vi.fn(async () => new Set<number>()), rangerPerimes: vi.fn(async () => 0) }));
+vi.mock("./services/campagne/regenerer-deps", () => regenerer);
 vi.mock("./services/rangement/deps", () => rangement);
 const { registerRoutes } = await import("./routes");
 const { lundiDe } = await import("@shared/atelier");
@@ -170,7 +171,7 @@ describe("placement de campagne : caractérisation des routes", () => {
     expect(res.status).toBe(200);
     expect(json.contentCreated).toBe(2);
     expect(storageMock.createContent).not.toHaveBeenCalled();
-    expect(budgetMock.dematerialiserPlan).toHaveBeenCalledWith(3);
+    expect(budgetMock.dematerialiserPlan).toHaveBeenCalledWith(3, new Map());
   });
 
   it("launch : la nouvelle campagne remplace celle qui tournait sur le projet, avant l'écriture de la semaine", async () => {
@@ -243,7 +244,7 @@ describe("placement de campagne : caractérisation des routes", () => {
     expect(storageMock.createTask).not.toHaveBeenCalled();
   });
 
-  it("regenerate-content : supprime tout puis recrée les posts depuis la date de début", async () => {
+  it("regenerate-content : recrée les posts du plan depuis la date de début", async () => {
     storageMock.getCampaign.mockResolvedValue(campagne({ status: "active" }));
     const res = await call("regenerate-content");
     const json: any = await res.json();
@@ -258,22 +259,21 @@ describe("placement de campagne : caractérisation des routes", () => {
     expect(storageMock.getDayAvailabilityRange).toHaveBeenCalledWith("user-1", "2026-10-12", "2026-11-11");
   });
 
-  it("regenerate-content : un post publié ou en cours de publication survit, `deleted` = le nombre réellement supprimé", async () => {
-    storageMock.getCampaign.mockResolvedValue(campagne({ status: "active" }));
-    storageMock.getContent.mockResolvedValue([
-      { id: 1, postStatus: "pending", contentStatus: "idea", publishedAt: null },
-      { id: 2, postStatus: "posted", contentStatus: "idea", publishedAt: null },
-      { id: 3, postStatus: "pending", contentStatus: "published", publishedAt: null },
-      { id: 4, postStatus: "pending", contentStatus: "idea", publishedAt: new Date() },
-      { id: 5, postStatus: "posting", contentStatus: "idea", publishedAt: null },
-      { id: 6, postStatus: null, contentStatus: "idea", publishedAt: null },
-    ] as any);
+  it("regenerate-content : seules les idées brutes du plan sont replacées ; un post travaillé reste, son sujet n'est pas recréé", async () => {
+    const c = campagne({ status: "active", contentPlan: [piece("Week 1", "brute"), piece("Week 1", "retouchée"), piece("Week 2", "publiée"), piece("Week 2", "neuve")] });
+    storageMock.getCampaign.mockResolvedValue(c);
+    const de = (id: number, i: number, o = {}) => ({
+      id, title: c.contentPlan[i].angle, body: c.contentPlan[i].copyDirections, platform: c.contentPlan[i].platform,
+      postStatus: "pending", contentStatus: "idea", publishedAt: null, scheduledFor: new Date("2026-10-14T09:00:00Z"), ...o,
+    });
+    storageMock.getContent.mockResolvedValue([de(1, 0), de(2, 1, { body: "MON TEXTE", contentStatus: "draft" }), de(3, 2, { publishedAt: new Date() })] as any);
     const res = await call("regenerate-content");
     const json: any = await res.json();
     expect(res.status).toBe(200);
-    expect(storageMock.deleteCampaignContentItems).toHaveBeenCalledWith(3, [1, 6]);
+    expect(storageMock.deleteCampaignContentItems).toHaveBeenCalledWith(3, [1], "user-1");
     expect(storageMock.deleteAllCampaignContent).not.toHaveBeenCalled();
-    expect(json).toEqual({ deleted: 2, contentCreated: 6, tasksCreated: ATELIERS_LANCEMENT.length, postsAVenir: 0, parSemaine: false });
+    expect(storageMock.createContent.mock.calls.map(([p]: any[]) => p.title)).toEqual(["brute", "neuve"]);
+    expect(json).toMatchObject({ gardes: 1, contentCreated: 2 });
   });
 
   it("regenerate-content : sans date de fin, disponibilités sur 365 jours", async () => {
@@ -287,7 +287,7 @@ describe("placement de campagne : caractérisation des routes", () => {
     const res = await call("redeploy");
     const json: any = await res.json();
     expect(res.status).toBe(200);
-    expect({ tasksCreated: json.tasksCreated, tasksRemoved: json.tasksRemoved }).toEqual({ tasksCreated: 2, tasksRemoved: 2 });
+    expect(json.tasksCreated).toBe(2);
     expect(tasksCreated()).toMatchSnapshot("redeploy tâches");
     expect(storageMock.checkSlotAvailability).not.toHaveBeenCalled();
     expect(storageMock.createContent).not.toHaveBeenCalled();
@@ -327,7 +327,20 @@ describe("placement de campagne : caractérisation des routes", () => {
     expect(premier.contentPlan.map((p: any) => [p.week, p.angle])).toEqual([["Week 1", "x1"], ["Week 2", "x2"]]);
   });
 
-  it("redeploy : les posts à venir retrouvent leurs tâches de production (retirées avec les tâches non faites)", async () => {
+  it("redeploy : rien n'est effacé ; une tâche du plan déjà là est déplacée, celles qu'elle a ajoutées ou épinglées ne bougent pas", async () => {
+    storageMock.getCampaign.mockResolvedValue(campagne({ status: "active", generatedTasks: [task("Plan review", 1), task("Bilan", 1), task("Wrap up", 2)] }));
+    storageMock.getTasks.mockResolvedValueOnce([
+      { id: 70, title: "Plan review", source: "campaign", completed: false },
+      { id: 71, title: "Bilan", source: "campaign", completed: false, schedulingMode: "fixed" },
+      { id: 72, title: "Appeler la galerie", source: "manual", completed: false },
+    ]);
+    const json: any = await (await call("redeploy")).json();
+    expect(storageMock.createTask.mock.calls.map(([t]: any[]) => t).filter((t: any) => !t.taskType).map((t: any) => t.title)).toEqual(["Wrap up"]);
+    expect(storageMock.updateTask.mock.calls.map(([id, p]: any[]) => [id, Object.keys(p)])).toEqual([[70, ["scheduledDate", "scheduledTime", "scheduledEndTime"]]]);
+    expect(json.tasksCreated).toBe(2);
+  });
+
+  it("redeploy : les posts à venir retrouvent leurs tâches de production manquantes", async () => {
     storageMock.getCampaign.mockResolvedValue(campagne({ status: "active" }));
     storageMock.getContent.mockResolvedValue([
       { id: 40, title: "Mon post", postFormat: "feed_image", contentType: "post", autoPost: false, campaignId: 3, projectId: 9,

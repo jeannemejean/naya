@@ -44,7 +44,7 @@ exports[`placement de campagne : caractérisation des routes > redeploy : tâche
 ]
 `;
 
-exports[`placement de campagne : caractérisation des routes > regenerate-content : supprime tout puis recrée les posts depuis la date de début > regenerate posts 1`] = `
+exports[`placement de campagne : caractérisation des routes > regenerate-content : recrée les posts du plan depuis la date de début > regenerate posts 1`] = `
 [
   "2026-10-12 09:00 a1 carousel auto=false",
   "2026-10-13 09:00 a2 carousel auto=false",

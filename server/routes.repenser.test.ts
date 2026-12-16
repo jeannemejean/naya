@@ -85,7 +85,6 @@ const storageMock = {
   checkSlotAvailability: vi.fn(),
   createTask: vi.fn(),
   createContent: vi.fn(),
-  deleteAllIncompleteCampaignTasks: vi.fn(),
   deleteCampaignContentItems: vi.fn(),
   getContent: vi.fn(),
   updateCampaign: vi.fn(),
@@ -360,7 +359,7 @@ describe("routes de placement pendant un « repenser » en cours → 409 deja_en
     expect(autrui.status).toBe(404);
     for (const f of [
       h.mettreCampagneEnPause,
-      storageMock.deleteAllIncompleteCampaignTasks, storageMock.deleteCampaignContentItems,
+      storageMock.deleteCampaignContentItems,
       storageMock.updateCampaign, storageMock.createTask, storageMock.createContent,
     ]) expect(f).not.toHaveBeenCalled();
     relacher();

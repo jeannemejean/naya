@@ -420,13 +420,15 @@ export async function placerTachesProductionPourCampagne(
  */
 export async function placerPostsCampagne(
   deps: PlacementDeps,
-  { userId, campaign, debut, fin, bornerA, aujourdhui, controleCreneaux = true, plafondParSemaine = null, apartirDe }: {
+  { userId, campaign, debut, fin, bornerA, aujourdhui, controleCreneaux = true, plafondParSemaine = null, apartirDe, portees }: {
     userId: string; campaign: CampagnePlacable; debut: Date; fin?: Date; bornerA?: Date;
     aujourdhui?: string; controleCreneaux?: boolean;
     /** Aucun post un jour antérieur (spec 2026-12-04 : semaine courante écrite en cours de route). */
     apartirDe?: string;
     /** Rythme retenu pour la marque (campagne/rythme.ts) : au plus round(n) posts par semaine. */
     plafondParSemaine?: number | null;
+    /** Sujets (index du plan) déjà portés par un post resté en place : ils gardent leur part de la semaine, sans être recréés. */
+    portees?: { has(index: number): boolean };
   },
 ): Promise<{ crees: number; tachesProduction: number; ids: number[]; idsParIndex: (number | null)[] }> {
   const borneStr = bornerA ? campaignDateToStr(bornerA) : null;
@@ -493,10 +495,13 @@ export async function placerPostsCampagne(
   const quota = (w: number) => Math.ceil(w * rythme! - 1e-9) - Math.ceil((w - 1) * rythme! - 1e-9);
   for (const [weekNum, planSemaine] of Array.from(contentByWeek.entries())) {
     const plafond = rythme != null ? quota(Math.max(1, weekNum)) : null;
-    // Au-delà du rythme de la marque : on garde des pièces prises dans tout le plan de la semaine.
-    const pieces = plafond === 0 ? [] : plafond != null && planSemaine.length > plafond
-      ? Array.from({ length: plafond }, (_, j) => planSemaine[Math.floor((j * planSemaine.length) / plafond)])
-      : planSemaine;
+    const dejaLa = (p: (typeof planSemaine)[number]) => portees?.has(indexDe.get(p)!) === true;
+    // Au-delà du rythme de la marque : on garde des pièces prises dans tout le plan de la semaine,
+    // celles qui ont déjà leur post comptant d'abord.
+    const aPrendre = planSemaine.filter((p) => !dejaLa(p));
+    const places = plafond == null ? aPrendre.length : Math.min(aPrendre.length, Math.max(0, plafond - (planSemaine.length - aPrendre.length)));
+    const prises = new Set(Array.from({ length: places }, (_, j) => aPrendre[Math.floor((j * aPrendre.length) / places)]));
+    const pieces = plafond === 0 ? [] : planSemaine.filter((p) => dejaLa(p) || prises.has(p));
     const weekStart = campaignAddDays(startDate, (weekNum - 1) * 7);
     const workDaysInWeek: string[] = [];
     for (let d = 0; d < 7; d++) {
@@ -520,6 +525,7 @@ export async function placerPostsCampagne(
       if (borneStr !== null && dayStr > borneStr) continue;
       const usageCount = dayUsageCounts.get(dayStr) || 0;
       dayUsageCounts.set(dayStr, usageCount + 1);
+      if (dejaLa(piece)) continue;
       const jourIso = (new Date(dayStr + 'T12:00:00Z').getUTCDay() + 6) % 7;
       const heures = heuresDuJour(await matriceDe(piece.platform), jourIso, { debut: debutTravail, fin: finTravail });
       const hour = heures[usageCount % heures.length];

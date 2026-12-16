@@ -144,11 +144,12 @@ export async function placesDeLaSemaine(userId: string, projectId: number | null
   return placesRestantes(budget, await depsSemaine.campagnesActives(userId, projectId), await depsSemaine.postsDeLaSemaine(userId, projectId, lundi), lundi);
 }
 
-/** Toutes les pièces du plan redeviennent des sujets (après régénération). */
-export async function dematerialiserPlan(campaignId: number): Promise<void> {
+/** Les pièces du plan redeviennent des sujets (après régénération), sauf celles qu'un post resté en place porte déjà. */
+export async function dematerialiserPlan(campaignId: number, portees: ReadonlyMap<number, Date | null> = new Map()): Promise<void> {
   await db.transaction(async (tx) => {
     const [c] = await tx.select({ plan: campaigns.contentPlan }).from(campaigns).where(eq(campaigns.id, campaignId)).for("update");
-    const plan = (Array.isArray(c?.plan) ? (c!.plan as any[]) : []).map(({ materialisee: _m, ...p }) => p);
+    const plan = (Array.isArray(c?.plan) ? (c!.plan as any[]) : []).map(({ materialisee, ...p }, i) =>
+      portees.has(i) ? { ...p, materialisee: materialisee ?? lundiDe(parisTodayString(portees.get(i) ?? new Date())) } : p);
     await tx.update(campaigns).set({ contentPlan: plan } as any).where(eq(campaigns.id, campaignId));
   });
 }

@@ -20,6 +20,16 @@ export function contenuSupprimable(): SQL {
   )!;
 }
 
+/** Une idée brute, jamais touchée : redit en SQL pour qu'un texte écrit entre-temps ne parte jamais (regenerer.ts). */
+export function contenuBrut(): SQL {
+  return and(
+    contenuSupprimable(),
+    sql`lower(trim(coalesce(${content.contentStatus}, 'idea'))) in ('', 'idea')`,
+    sql`${content.autoPost} is not true`,
+    isNull(content.mediaUrl), isNull(content.consigne), isNull(content.script),
+  )!;
+}
+
 export function tacheSupprimable(): SQL {
   return sql`${tasks.completed} is not true`;
 }

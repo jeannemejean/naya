@@ -1094,10 +1094,10 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  const res = await apiRequest("POST", `/api/campaigns/${id}/redeploy`, {});
  return res.json();
  },
- onSuccess: (data: { campaign: Campaign; tasksCreated: number; tasksRemoved: number }) => {
+ onSuccess: (data: { campaign: Campaign; tasksCreated: number }) => {
  queryClient.invalidateQueries({ queryKey: ["/api/campaigns", selectedProjectId] });
  queryClient.invalidateQueries({ queryKey: ["/api/tasks"] });
- toast({ title: t('campaigns.campaignRedeployed'), description: t('campaigns.campaignRedeployedDescription', { tasksRemoved: data.tasksRemoved, tasksCreated: data.tasksCreated }) });
+ toast({ title: t('campaigns.campaignRedeployed'), description: t('campaigns.campaignRedeployedDescription', { count: data.tasksCreated }) });
  triggerAutoRebalance();
  },
  onError: () => toast({ title: t('campaigns.failedToRedeploy'), variant: "destructive" }),
@@ -1108,16 +1108,16 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  const res = await apiRequest("POST", `/api/campaigns/${id}/regenerate-content`, {});
  return res.json();
  },
- onSuccess: (data: { deleted: number; contentCreated: number; postsAVenir?: number; parSemaine?: boolean }) => {
+ onSuccess: (data: { gardes: number; contentCreated: number; postsAVenir?: number; parSemaine?: boolean }) => {
  queryClient.invalidateQueries({ queryKey: ["/api/campaigns", selectedProjectId] });
  queryClient.invalidateQueries({ queryKey: ["/api/content"] });
- toast({ title: t('campaigns.regeneratedTitle'), description: `${t('campaigns.regeneratedEtat', { deleted: data.deleted })} ${etatCampagne(t, data.postsAVenir, data.parSemaine)}`.trim() });
+ toast({ title: t('campaigns.regeneratedTitle'), description: [etatCampagne(t, data.postsAVenir, data.parSemaine), data.gardes ? t('campaigns.postsGardes', { count: data.gardes }) : ""].filter(Boolean).join(" ") });
  },
  onError: () => toast({ title: t('campaigns.regenerateFailed'), variant: "destructive" }),
  });
 
  // « Déployer dans le calendrier » : un clic = les tâches du plan (redeploy) PUIS ses posts
- // (regenerate-content). Les posts publiés et les tâches faites restent ; les posts créés
+ // (regenerate-content). Tout post travaillé et toute tâche ajoutée restent en place ; les posts créés
  // ne partent jamais seuls (autoPost false côté serveur).
  const deployerMutation = useMutation({
  mutationFn: async (id: number) => {
@@ -1126,14 +1126,16 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  let posts: number | null = null;
  let parSemaine: boolean | undefined;
  let etatReel = false;
+ let gardes = 0;
  try {
  const r2 = await apiRequest("POST", `/api/campaigns/${id}/regenerate-content`, {});
- const r2Json = await r2.json() as { contentCreated: number; postsAVenir?: number; parSemaine?: boolean };
+ const r2Json = await r2.json() as { contentCreated: number; gardes?: number; postsAVenir?: number; parSemaine?: boolean };
  posts = r2Json.postsAVenir ?? r2Json.contentCreated;
  parSemaine = r2Json.parSemaine;
  etatReel = r2Json.postsAVenir !== undefined;
+ gardes = r2Json.gardes ?? 0;
  } catch { /* plan de contenu absent ou erreur : les tâches restent déployées */ }
- return { taches: taches.tasksCreated, posts, parSemaine, etatReel };
+ return { taches: taches.tasksCreated, posts, parSemaine, etatReel, gardes };
  },
  onSuccess: (data) => {
  queryClient.invalidateQueries({ queryKey: ["/api/campaigns", selectedProjectId] });
@@ -1144,7 +1146,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  description: data.posts === null
  ? t('campaigns.deployedTasksOnly', { tasks: data.taches })
  : data.etatReel
- ? `${t('campaigns.deployedEtat', { tasks: data.taches })} ${etatCampagne(t, data.posts, data.parSemaine)}`
+ ? [t('campaigns.deployedEtat', { tasks: data.taches }), etatCampagne(t, data.posts, data.parSemaine), data.gardes ? t('campaigns.postsGardes', { count: data.gardes }) : ""].filter(Boolean).join(" ")
  : t('campaigns.deployedDescription', { tasks: data.taches, posts: data.posts }),
  });
  triggerAutoRebalance();

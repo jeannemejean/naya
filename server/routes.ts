@@ -214,7 +214,6 @@ import { verifierRegles } from "./services/quand-alors/declencher-deps";
 import { echeanceDepuisTexte, estRegleConditionnelle } from "./services/capture/lire-capture";
 import { isolerJson, listeComplete } from "./services/ai/json-modele";
 import { formatDate as sharedFormatDate, addDays as sharedAddDays } from "./utils/dateUtils";
-import { contenuEstPublie } from "./services/campaign-reject/rejeter";
 import {
   DAY_ABBRS, parseWorkDays, hhmmToMin,
   DEFAULT_WORK_DAYS, placerTachesCampagne, placerPostsCampagne, placerTachesProductionPourCampagne,
@@ -11049,13 +11048,17 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
         return res.status(400).json({ message: "Aucun plan de contenu trouvé — relance la campagne d'abord." });
       }
 
-      // Supprime les posts de la campagne SAUF ceux déjà publiés ou en cours de publication :
-      // les effacer falsifierait l'historique de l'utilisatrice.
+      // Seules les idées brutes, identiques au plan, sont replacées. Un post travaillé, programmé ou
+      // publié reste où il est, et son sujet n'est pas recréé.
+      const { trierPourRegenerer } = await import("./services/campagne/regenerer");
+      const { postsTouches, rangerPerimes } = await import("./services/campagne/regenerer-deps");
       const existants = await storage.getContent(userId, 100000, undefined, id);
-      const aSupprimer = existants.filter((c: any) => !estPublieOuEnCours(c) && !contenuEstPublie(c));
-      const deleted = aSupprimer.length > 0
-        ? await storage.deleteCampaignContentItems(id, aSupprimer.map((c: any) => c.id))
-        : 0;
+      const tri = trierPourRegenerer({
+        plan: contentPlan, posts: existants, touches: await postsTouches(userId, existants.map((c) => c.id)),
+        aujourdhui: wallClockToInstant("Europe/Paris", parisTodayString(new Date()), "00:00"),
+      });
+      if (tri.remplaces.length) await storage.deleteCampaignContentItems(id, tri.remplaces, userId);
+      await rangerPerimes(userId, tri.perimes);
 
       const rawStart = campaign.startDate || new Date().toISOString().slice(0, 10);
       const startDate = new Date(rawStart + 'T00:00:00');
@@ -11065,7 +11068,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       const parSemaine = !!(await budgetCampagnes.budgetSiActif(userId, campaign.projectId));
       if (parSemaine) {
         // Budget de production : les pièces redeviennent des sujets, la semaine est réécrite.
-        await budgetCampagnes.dematerialiserPlan(id);
+        await budgetCampagnes.dematerialiserPlan(id, tri.portees);
         const ecrit = await budgetCampagnes.ecrireDansLeBudget(userId, campaign.projectId);
         contentCreated = (ecrit?.sources ?? 0) + (ecrit?.declinaisons ?? 0);
         tachesProduction = 0;
@@ -11073,14 +11076,14 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
         ({ crees: contentCreated, tachesProduction } = await placerPostsCampagne(storage, {
           userId, campaign, debut: startDate,
           fin: campaign.endDate ? new Date(campaign.endDate + 'T00:00:00') : campaignAddDays(startDate, 365),
-          plafondParSemaine: await plafondDeLaMarque(userId, campaign.projectId),
+          plafondParSemaine: await plafondDeLaMarque(userId, campaign.projectId), portees: tri.portees,
         }));
       }
       await storage.fixOverlappingTasks(userId, campaignDateToStr(new Date())).catch(() => {});
 
       // L'état réel du calendrier : sous budget, « créés » ne compte que la semaine écrite ici.
       const postsAVenir = await storage.compterPostsAVenir(userId, id);
-      res.json({ deleted, contentCreated, tasksCreated: tachesProduction, postsAVenir, parSemaine });
+      res.json({ gardes: tri.gardes.length, contentCreated, tasksCreated: tachesProduction, postsAVenir, parSemaine });
     } catch (error) {
       console.error("Error regenerating campaign content:", error);
       res.status(500).json({ message: "Failed to regenerate content" });
@@ -11218,8 +11221,6 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       if (!campaign) return res.status(404).json({ message: "Campaign not found" });
       if (repenserEnCours(userId, id)) return res.status(409).json({ message: "deja_en_cours" });
 
-      const tasksRemoved = await storage.deleteAllIncompleteCampaignTasks(id);
-
       const rdStartDateStr = new Date().toISOString().slice(0, 10);
       const rdStartDate = new Date(rdStartDateStr + 'T00:00:00');
 
@@ -11244,17 +11245,16 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
         ...(planRealigne !== planActuel ? { contentPlan: planRealigne } : {}),
       } as any);
 
-      // Les tâches non faites viennent d'être retirées, production comprise : les posts à
-      // venir retrouvent leurs tâches de production, puis les autres tâches sont replacées.
+      // Rien n'est effacé : les posts à venir retrouvent leurs étapes manquantes, puis les tâches
+      // du plan sont posées depuis aujourd'hui ; celles qui sont déjà dans l'agenda sont déplacées.
       // /redeploy n'a jamais contrôlé les créneaux en base : on garde ce comportement.
       const { creees: rdProduction } = await placerTachesProductionPourCampagne(storage, {
         userId, campaignId: id, controleCreneaux: false,
       });
-      // Les tâches déjà faites restent faites : seul ce qui manque est replacé.
-      const { resteAPlacer } = await import("./services/campagne/reprise");
-      const rdExistantes = await storage.getTasks(userId, undefined, undefined, id);
-      const { creees: rdAutres } = await placerTachesCampagne(storage, {
-        userId, campaign: { ...campaign, generatedTasks: resteAPlacer(campaign.generatedTasks, rdExistantes) }, debut: rdStartDate, fin: rdEndDate,
+      const { partagerPourRedeployer, deplacerAuLieuDeCreer } = await import("./services/campagne/reprise");
+      const { aPlacer, deplacees } = partagerPourRedeployer(campaign.generatedTasks, await storage.getTasks(userId, undefined, undefined, id));
+      const { creees: rdAutres } = await placerTachesCampagne(deplacerAuLieuDeCreer(storage as any, deplacees), {
+        userId, campaign: { ...campaign, generatedTasks: aPlacer as any }, debut: rdStartDate, fin: rdEndDate,
         controleCreneaux: false,
       });
       const rdTasksCreated = rdProduction + rdAutres;
@@ -11263,7 +11263,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       await storage.updateCampaign(id, userId, { tasksGenerated: true });
       const updatedCampaign = await storage.getCampaign(id, userId);
       await arbitrerApres(userId, 'campaign redeploy');
-      res.json({ campaign: updatedCampaign, tasksCreated: rdTasksCreated, tasksRemoved });
+      res.json({ campaign: updatedCampaign, tasksCreated: rdTasksCreated });
     } catch (error) {
       console.error("Error redeploying campaign:", error);
       res.status(500).json({ message: "Failed to redeploy campaign" });
