@@ -1,7 +1,9 @@
-import express, { type Request, Response, NextFunction } from "express";
+import express from "express";
 import { cheminJournal, corpsJournalisable, estPagePrivee } from "./journal-requetes";
 import { registerRoutes } from "./routes";
-import { setupVite, serveStatic, log } from "./vite";
+import { erreurFinale, rattraperErreursAsync } from "./erreurs-http";
+import { setupVite, serveStatic, dossierDuBuild, log } from "./vite";
+import { servirFichiersDuBuild } from "./statiques";
 import { entetesSecurite, apiIntrouvable, ROBOTS_PRIVE } from "./securite-http";
 import { seedUserPersonaArchetypes } from "./services/persona-intelligence";
 import { scheduleAutoPlanner, scheduleEndOfDayRollover } from "./services/auto-planner";
@@ -25,6 +27,9 @@ import { scheduleAutolistes } from "./services/autolistes/planificateur";
 import { scheduleCommunaute } from "./services/communaute/planificateur";
 import { scheduleSuiviMetricool } from "./services/metricool/suivi/planificateur";
 import { suivrePassage } from "./services/fil/etat-taches-fond";
+import { dernierMoment, passageUnique } from "./services/passage-unique";
+import { installerArretPropre, passage, suivreTravail } from "./arret-propre";
+import { pool } from "./db";
 
 // Prevent unhandled rejections and exceptions from crashing the server
 process.on('unhandledRejection', (reason, promise) => {
@@ -35,6 +40,7 @@ process.on('uncaughtException', (err) => {
 });
 
 const app = express();
+rattraperErreursAsync(app); // avant toute route : une route async qui échoue répond 500 au lieu de rester muette
 app.use(entetesSecurite(process.env.NODE_ENV === "production"));
 // Stripe exige le corps BRUT pour vérifier la signature du webhook — monté avant express.json().
 app.use("/api/stripe/webhook", express.raw({ type: "application/json" }));
@@ -44,6 +50,8 @@ app.use("/api/unipile/webhook", express.json({ type: () => true, limit: "2mb" })
 app.use(/^\/api\/appels-offres\/\d+\/premier-jet$/, express.json({ limit: "512kb" }));
 // Connecteur MCP : un script de Reel et son déroulé peuvent dépasser 100 ko une fois échappés.
 app.use("/mcp", express.json({ limit: "512kb" }));
+// SendGrid signe le corps brut de ses événements : gardé à côté du JSON (lots de plusieurs centaines de Ko).
+app.use("/api/sendgrid/webhook", express.json({ limit: "2mb", verify: (req: any, _res, brut) => { req.corpsBrut = brut; } }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
@@ -94,14 +102,17 @@ app.use((req, res, next) => {
 function scheduleWeeklyIntelligence() {
   const SUNDAY = 0;
   const TARGET_HOUR = 23;
+  const RATTRAPAGE_MS = 24 * 3600_000;
 
-  setInterval(async () => {
-    const now = new Date();
-    if (now.getUTCDay() !== SUNDAY || now.getUTCHours() !== TARGET_HOUR) return;
+  setInterval(passage("WeeklyIntelligence", async () => {
+    // Le dernier dimanche 23 h UTC. Serveur redémarré dans l'heure : le calcul de la semaine était perdu ;
+    // il se rattrape pendant un jour, une seule fois par utilisatrice (réservation en base).
+    const moment = dernierMoment(TARGET_HOUR, new Date());
+    moment.setUTCDate(moment.getUTCDate() - ((moment.getUTCDay() - SUNDAY + 7) % 7));
+    if (Date.now() - moment.getTime() > RATTRAPAGE_MS) return;
 
-    console.log('[WeeklyIntelligence] Starting weekly analytics run');
     const userIds = await storage.getActiveUserIds().catch(() => [] as string[]);
-    for (const userId of userIds) {
+    for (const userId of userIds) await passageUnique(`intelligence_semaine:${userId}`, moment, async () => {
       // Un try/catch par job : une erreur dans le calibrage ou l'analyse de patterns
       // ne doit JAMAIS empêcher silencieusement l'ajustement du tampon de tourner
       // cette semaine-là, et inversement (finding MINOR 6 de la revue finale).
@@ -121,9 +132,8 @@ function scheduleWeeklyIntelligence() {
         console.error(`[WeeklyIntelligence] adjustBufferForUser error for user ${userId}:`, err.message);
       }
       console.log(`[WeeklyIntelligence] Updated analytics for user ${userId}`);
-    }
-    console.log('[WeeklyIntelligence] Done');
-  }, 60 * 60 * 1000); // vérification chaque heure
+    }).catch((err: any) => console.error(`[WeeklyIntelligence] user ${userId}:`, err?.message));
+  }), 60 * 60 * 1000); // vérification chaque heure
 }
 
 // La revue du matin : 05:00 UTC, soit 07:00 à Paris — avant l'auto-planner de 06:00,
@@ -160,7 +170,7 @@ function scheduleReadingRoom() {
     setTimeout(async () => {
       console.log('[Lecture] Début de la revue du matin');
       // Suivie pour le matin : une revue échouée pour une utilisatrice compte comme passage en échec.
-      await suivrePassage("revue_du_matin", async () => {
+      await suivreTravail("Lecture", suivrePassage("revue_du_matin", async () => {
         // Une lecture ratée lève : la revue est notée en erreur, pas en succès.
         const userIds = await storage.getActiveUserIds();
         let echecs = 0;
@@ -174,7 +184,7 @@ function scheduleReadingRoom() {
           }
         }
         if (echecs > 0) throw new Error(`revue échouée pour ${echecs} utilisatrice(s)`);
-      }).catch((err: any) => {
+      })).catch((err: any) => {
         // Les échecs par utilisatrice sont déjà journalisés ; celui-ci dit la cause du passage en erreur.
         console.error('[Lecture] revue du matin en erreur :', err?.message ?? err);
       });
@@ -187,6 +197,9 @@ function scheduleReadingRoom() {
 }
 
 (async () => {
+  // Avant les routes : un fichier du build n'a besoin ni de la session ni de la base.
+  if (app.get("env") !== "development") servirFichiersDuBuild(app, dossierDuBuild());
+
   const server = await registerRoutes(app);
 
   // Seed persona archetypes on startup
@@ -207,12 +220,7 @@ function scheduleReadingRoom() {
   // Après toutes les routes : une adresse d'API inconnue répond 404 (et non la page de l'app).
   app.use("/api", apiIntrouvable);
 
-  app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
-    const status = err.status || err.statusCode || 500;
-    const message = err.message || "Internal Server Error";
-    console.error(`[error] ${status} — ${err.message || err}`);
-    res.status(status).json({ message });
-  });
+  app.use(erreurFinale);
 
   // importantly only setup vite in development and after
   // setting up all the other routes so the catch-all route
@@ -228,6 +236,8 @@ function scheduleReadingRoom() {
   server.listen(port, "0.0.0.0", () => {
     log(`serving on port ${port}`);
   });
+  // 100 s : moins que le délai laissé par l'hébergeur (railway.toml, drainingSeconds).
+  installerArretPropre({ serveur: server, pool, delaiMs: 100_000 });
 })();
 
 // Toutes les tâches de fond du serveur (planificateur, publication, prospection, veille…).

@@ -1,5 +1,6 @@
 const en = {
  common: {
+ gesteRate: "That didn't work. Try again in a moment.",
  newVersion: "A new version of Naya is available.",
  reloadApp: "Reload",
  search: "Search...",
@@ -619,6 +620,8 @@ const en = {
  },
 
  strategy: {
+ restaurer: "Restore",
+ archiver: "Archive",
  title: "Strategy",
  subtitle: "Your brand's direction, this week's focus, and conditional planning rules",
  nayasRead: "Naya's read on {{name}}",
@@ -695,6 +698,7 @@ const en = {
  },
 
  contentCalendar: {
+ tonCompte: "Your account",
  cal: {
  aujourdhui: "Today",
  mois: "Month",
@@ -821,17 +825,14 @@ const en = {
  searchPosts: "Search posts...",
  socialMediaAccounts: "Social Media Accounts",
  socialMediaAccountsDescription: "Connect your social media accounts to enable automated posting and content scheduling.",
- demoModeActive: "Demo Mode Active",
- demoModeDescription: "The current social media connections use demo tokens for testing purposes.",
- setupInstructions: "Click here for setup instructions",
  connected: "Connected",
  notConnected: "Not connected",
  accountConnectedLabel: "Account Connected",
  disconnecting: "Disconnecting...",
  disconnect: "Disconnect",
- connectTo: "Connect to {{platform}} using demo credentials for testing.",
+ connectTo: "Connect {{platform}} so Naya can publish there.",
  connecting: "Connecting...",
- connectDemo: "Connect Demo {{platform}}",
+ connecterReseau: "Connect {{platform}}",
  connectionStatus: "Connection Status",
  connectedCount: "Connected: {{count}}/4 platforms",
  readyForPosting: "Ready for automated posting",
@@ -902,6 +903,15 @@ const en = {
  },
 
  planning: {
+ refus: { jourNonTravaille: "That's not one of your work days: pick another one.", rituelDejaCeJour: "This recurring slot already exists that day: pick another day.", etapePrecedente: "First: {{titres}}." },
+ suite: {
+  autreHeure: "That slot isn't free: \"{{titre}}\" is at {{heure}}.",
+  autreJour: "No room left that day: \"{{titre}}\" moves to {{jour}}.",
+  aCaser: "\"{{titre}}\" doesn't fit in one block that day: it stays to be scheduled, at the top of the day.",
+  reporteeUne: "To make room, \"{{titre}}\" moves to {{jour}}.",
+  reporteesPlusieurs: "To make room, {{n}} tasks change day: {{titres}}",
+  citation: "\"{{titre}}\"",
+ },
  waitsFor: "waits for:",
  title: "Planning",
  day: "Day",
@@ -997,6 +1007,8 @@ const en = {
  },
 
  campaigns: {
+ dureeCourteAutorite: "Authority campaigns typically need at least 3 months for lasting results.",
+ dureeCourteProspects: "Lead generation campaigns typically need at least 2 months to build a lasting pipeline.",
  lectures: {
  titre: "What Naya learned",
  semaine: "Before the week of {{date}}",
@@ -1073,7 +1085,7 @@ const en = {
  campaignPausedLabel: "Campaign paused",
  savedNote: "Saved note",
  pauseThisCampaign: "Pause this campaign",
- pauseDescription: "Future tasks linked to this campaign will be removed from your planning. You can resume at any time.",
+ pauseDescription: "Its upcoming tasks are removed from your planning and its upcoming posts, not yet published, are deleted. You can resume at any time: the tasks come back, and \"Regenerate calendar\" recreates the posts.",
  pauseAIInstruction: "Optional AI instruction — e.g. 'Shift tasks by 2 weeks' or 'Add a LinkedIn phase'",
  confirmPause: "Confirm pause",
  resumeAIInstruction: "Optional AI instruction before resuming — e.g. 'Shift by 2 weeks' or 'Reduce LinkedIn frequency'",
@@ -1427,6 +1439,8 @@ const en = {
    depuisBandeau: "List filtered from “Your move”",
    toutAfficher: "Show all",
    validerSelection: "Approve selection",
+   chargement: "Loading prospects…",
+   etatsEnPanne: "Prospect statuses couldn't be read.",
    aucun: "No prospects in this filter.",
   },
   suivi: {
@@ -1435,6 +1449,8 @@ const en = {
    audit: "Audit",
    chargement: "Loading follow-up…",
    erreurChargement: "Could not load this prospect's follow-up.",
+   erreurRelecture: "This record couldn't be refreshed: it may predate your last action.",
+   reessayer: "Try again",
    vide: "No messages yet.",
    pourquoi: "Why this prospect",
    brancheNonAcceptee_one: "If the invitation is not accepted: {{count}} message",
@@ -1468,6 +1484,7 @@ const en = {
     ouvrirConversation: "Open the conversation",
     elleAAccepte: "Invitation accepted",
     ecarter: "Set this prospect aside",
+    miseAJour: "Noted, updating this record…",
     ok: "Done.",
     erreur: "Action failed, try again.",
    },
@@ -1604,11 +1621,12 @@ const en = {
  },
 
  analytics: {
+ tachesDesCampagnes: "Tasks created by your campaigns: {{n}}",
  title: "Analytics",
  subtitle: "Track your progress and performance across projects",
  tasksCompleted: "Tasks Completed",
  completionRate: "Completion Rate",
- contentPieces: "Content Pieces",
+ contentPieces: "Published content",
  activeCampaigns: "Active Campaigns",
  weeklyCompletion: "Weekly Completion",
  contentPipeline: "Content Pipeline",
@@ -1617,12 +1635,21 @@ const en = {
  strategicFocus: "This Week's Strategic Focus",
  noData: "No data available yet",
  selectProject: "Select a project to view analytics",
+ sansProjet: "Create your first project: its numbers will show up here.",
+ creerProjet: "Create a project",
+ surTotal: "{{faites}} of {{total}}",
+ total: "Total",
+ cetteSemaine: "This week",
+ semaineMoins: "W-{{n}}",
+ types: { content: "Content", outreach: "Outreach", admin: "Admin", planning: "Planning", strategy: "Strategy", sales: "Sales", milestone: "Milestone" },
+ volets: { contenu: "Content", prospection: "Outreach", aSuivre: "Watch" },
  },
 
  projects: {
  title: "Projects",
  subtitle: "Manage your projects, goals, and brand DNA",
  createProject: "New Project",
+ creerLeProjet: "Create project",
  projectName: "Project Name",
  projectType: "Project Type",
  description: "Description",
@@ -1761,8 +1788,9 @@ const en = {
  },
 
  notFound: {
- title: "404 Page Not Found",
- description: "Did you forget to add the page to the router?",
+ title: "This page doesn't exist",
+ description: "The link may be old, or the address may have a typo.",
+ retour: "Back to my day",
  },
 
  todaysTasks: {
@@ -2423,6 +2451,7 @@ const en = {
     fait: "“{{titre}}” filmed: on to editing.",
   },
  taskWorkspace: {
+ voirLePost: "View the post in the calendar",
  sentToContentCalendar: "Sent to the content calendar, as a draft",
  save: "Save",
  unsaved: "Unsaved",
@@ -2506,17 +2535,24 @@ const en = {
 
  globalSearch: {
  title: "Search",
- placeholder: "Search tasks, content, leads, strategies...",
- noResults: "No results found",
- tryDifferent: "Try a different search term",
- searchEverything: "Search everything in NAYA",
- searchEverythingDescription: "Find tasks, content, leads, strategies, and more with intelligent search",
- tasks: "Tasks",
- content: "Content",
- leads: "Leads",
- strategy: "Strategy",
- recentSearches: "Recent Searches",
- clearRecent: "Clear recent",
+ placeholder: "A task, a post, a prospect, a note…",
+ noResults: "Nothing found for “{{q}}”",
+ tryDifferent: "Try a single word, or part of the title.",
+ searchEverythingDescription: "Naya searches your tasks, posts, prospects, replies, notes, deliverables and projects.",
+ erreur: "The search didn't go through. Try again in a moment.",
+ sansTitre: "Untitled",
+ faite: "done",
+ publie: "published",
+ types: {
+ tache: "Tasks",
+ contenu: "Posts",
+ prospect: "Prospects",
+ reponse: "Prospect replies",
+ note: "Notes",
+ livrable: "Deliverables",
+ projet: "Projects",
+ campagne: "Outreach campaigns",
+ },
  },
 
  timeGrid: {
@@ -2544,6 +2580,7 @@ const en = {
  mesureProjetInconnu: "Figures not saved: tell me which project and which month.",
  mesureEnregistree: "{{mois}} figures saved",
  ouvrir: "Open →",
+ fermer: "Close Naya",
  title: "Naya",
  placeholder: "Send a message to Naya…",
  thinking: "Naya is thinking…",
@@ -2565,7 +2602,7 @@ const en = {
  erreur: "The undo didn't go through. Try again.",
  },
  proposition: {
- expiree: "Proposal expired: ask me again if you still want it.",
+ expiree: "No longer valid: the hour has passed or something changed in the meantime. Ask me again if you still want it.",
  deja_traitee: "This proposal has already been handled.",
  introuvable: "I can't find this proposal.",
  erreur: "That didn't go through. Try again.",
@@ -2580,6 +2617,7 @@ const en = {
  missing_credentials: "Enter your email and password.",
  email_already_registered: "An account already exists with this email.",
  invalid_credentials: "Incorrect email or password.",
+ too_many_attempts: "Too many attempts. Wait fifteen minutes, then try again.",
  register_failed: "Account creation failed. Please try again.",
  login_failed: "Sign-in failed. Please try again.",
  language_save_failed: "Saving your language failed. Please try again.",
@@ -2593,6 +2631,71 @@ const en = {
  publication_echouee: "Publishing failed: {{raison}}",
  publication_occupee: "This post is already being published (or already published): nothing was restarted.",
  publication_impossible: "Cannot publish: {{raison}}",
+ },
+
+ connexion: {
+  titre: "Welcome to Naya",
+  sousTitre: "Your strategic intelligence, focused on what matters.",
+  seConnecter: "Log in",
+  creerCompte: "Create account",
+  connexionEnCours: "Logging in…",
+  creationEnCours: "Creating your account…",
+  email: "Email",
+  emailExemple: "you@example.com",
+  motDePasse: "Password",
+  huitCaracteres: "At least 8 characters",
+  prenom: "First name",
+  nom: "Last name",
+ },
+
+ typesNote: {
+  task: "Task",
+  idea: "Idea",
+  note: "Note",
+  reminder: "Reminder",
+  unknown: "To sort",
+  emotional_signal: "Heard",
+  behavioral_insight: "Noted",
+  milestone_trigger: "Trigger",
+ },
+
+ typesProjet: {
+  Business: "Business",
+  "Personal Brand": "Personal brand",
+  "Passion Project": "Passion project",
+  "Client Project": "Client project",
+  Agency: "Agency",
+  Internal: "Internal",
+  Lifestyle: "Lifestyle",
+  Creative: "Creative",
+  Learning: "Learning",
+  etat: { active: "Active", paused: "Paused", incubating: "Incubating", archived: "Archived" },
+ },
+
+ nonPlanifiees: {
+  titre: "To reschedule",
+  aide: "Past tasks that left your schedule: do them today or dismiss them.",
+  reportee: "Moved to today",
+  echecReport: "The task could not be moved",
+  ignoree: "Task dismissed",
+  echec: "The task could not be dismissed",
+  ignorer: "Dismiss this task",
+ },
+
+ affichage: {
+  retourCampagnes: "All campaigns",
+  taches_one: "{{count}} task",
+  taches_other: "{{count}} tasks",
+  tachesTitre: "Tasks",
+  faites: "Done",
+  deplacerVers: "Move to “{{colonne}}”",
+  genereLe: "Generated {{date}}",
+  modifier: "Edit",
+  planningAJour: "Schedule updated",
+  majTacheEchouee: "The task could not be updated",
+  dateInconnue: "Unknown date",
+  notesArticle: "Your thoughts, key takeaways, or how this relates to your business…",
+  apercuPost: "Post preview",
  },
 
  auth: {
@@ -4340,7 +4443,7 @@ const en = {
    ensuite: "next",
    compte: "{{faites}} of {{total}} done",
    cocher: "Mark “{{titre}}” as done",
-   decocher: "Mark “{{titre}}” as not done",
+   decocher: "Mark “{{titre}}” as to do",
   },
   capture: {
    placeholder: "An idea, a note for Naya…",
@@ -4836,6 +4939,8 @@ const en = {
     chapo: "Open for more than 7 days. For each one: do it, move it or drop it. I won't decide for you.",
     ouverteDepuis: "Open for {{n}} days",
     rien: "Nothing left to decide: you can tick this task.",
+    erreur: "I couldn't put the list together.",
+    reessayer: "Try again",
     chargement: "Gathering the list…",
     faire: "Do it today",
     deplacer: "Move",
@@ -4948,6 +5053,18 @@ const en = {
    },
    erreurDepot: "The move couldn't be saved. The card went back to its place.",
   },
+  sansDate: {
+   titre_one: "{{count}} post without a date",
+   titre_other: "{{count}} posts without a date",
+   aide: "They aren't in any week. Pick a day to bring them back into your workshop.",
+   jourDe: "Day for “{{titre}}”",
+   poser: "Place",
+   pose: "Post placed on {{jour}}, at 9 am. You can change the time in the post.",
+   retirer: "Move “{{titre}}” to the trash",
+   corbeille: "Post moved to the trash (can be restored for 30 days).",
+   plus: "Only the 50 most recent are shown.",
+   erreur: "The change couldn't be saved. Try again.",
+  },
   formats: { reel: "Reel", carousel: "Carousel", feed_image: "Image", feed_video: "Video", story: "Story", short: "Short", text: "Text", article: "Article" },
   ceQuiMarche: {
    titre: "What works",
@@ -4969,6 +5086,9 @@ const en = {
    rien: "No measured project yet.",
    erreur: "Couldn't read the figures right now.",
    erreurAction: "That didn't work. Try again in a moment.",
+   erreurPlafond: "This brand already has 20 rules: remove one in “What Naya remembers” to add another.",
+   erreurPerime: "The numbers have moved since: this no longer holds.",
+   dejaRetenu: "Already remembered: I apply it to every post.",
    groupes: {
     format: { reel: "Reels", carrousel: "Carousels", image: "Images", texte: "Text posts", story: "Stories", post: "Posts" },
     pilier: "The “{{valeur}}” pillar",
@@ -5042,6 +5162,13 @@ const en = {
   conditions: "Terms of use",
   confidentialite: "Privacy policy",
   conditionsSuite: "Terms →",
+ },
+ // Error screen (ErrorBoundary): say it is an error, what is safe, and how to get out.
+ erreurPage: {
+  titre: "This page couldn't load",
+  texte: "The server didn't respond as expected. Everything you saved is safe. Try again; if it keeps happening, wait a minute or go back home.",
+  reessayer: "Try again",
+  accueil: "Back to home",
  },
 };
 

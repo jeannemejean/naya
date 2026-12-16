@@ -10,7 +10,7 @@ function monde(o: {
   forme?: string; tri?: (cles: string[]) => any[]; dejaVues?: [string, string][]; enrichis?: number;
   lecteurErreur?: Error; commentairesIg?: { handle: string; postCle: string; texteDuPost: string }[];
   identite?: any; enAttente?: { cle: string; leadId: number; createdAt: string; valide?: boolean; vivant?: boolean }[]; revueDeja?: boolean; actif?: boolean;
-  jour?: "deja" | "premier" | "suite"; erreurPost?: Error;
+  jour?: "deja" | "premier" | "suite"; erreurPost?: Error; erreurAbonnes?: Error; erreurMoi?: Error;
 } = {}) {
   const notes = new Map<string, any>();
   const leads: any[] = [];
@@ -18,6 +18,7 @@ function monde(o: {
   const creerRevue = vi.fn(async () => {});
   const restriction = vi.fn(async () => {});
   const archiverLead = vi.fn(async () => {});
+  const ajouterAbonnes = vi.fn(async (_u: string, _ids: string[]) => {});
   const trier = vi.fn(async (_u: string, _e: number, prompt: string) => {
     const cles = [...prompt.matchAll(/\[((?:li|ig):[^\]]+)\]/g)].map((m) => m[1]);
     return JSON.stringify({ personnes: (o.tri ?? ((cs) => cs.map((cle, i) => ({ cle, dedans: true, campagneId: 6, rang: i + 1, raison: "dans la cible" }))))(cles) });
@@ -25,7 +26,7 @@ function monde(o: {
   let appelsReactions = 0;
   const lecteur: LecteurLi = {
     lectures: 0,
-    moi: async () => "MOI",
+    moi: async () => { if (o.erreurMoi) throw o.erreurMoi; return "MOI"; },
     posts: async () => [{ socialId: "urn:li:activity:1", texte: "Notre regard sur la saison", publieLe: "2026-12-05T09:00:00Z" }],
     socialIdDe: async (urn) => urn,
     reactions: async () => {
@@ -35,7 +36,7 @@ function monde(o: {
       return o.reactions ?? [];
     },
     commentaires: async () => o.commentaires ?? [],
-    abonnes: async () => o.abonnes ?? [],
+    abonnes: async () => { if (o.erreurAbonnes) throw o.erreurAbonnes; return o.abonnes ?? []; },
   };
   const deps: DepsEngagement = {
     actif: () => o.actif ?? true,
@@ -49,7 +50,7 @@ function monde(o: {
     classer: async (_u, _p, prompt) => JSON.stringify({ posts: [...prompt.matchAll(/\[([^\]]+)\]/g)].map((m) => ({ cle: m[1], forme: o.forme ?? "regard", idee: `idée de ${m[1]}` })) }),
     enregistrerPosts: async () => {},
     abonnesConnus: async () => new Set(o.abonnesConnus ?? ["X"]),
-    ajouterAbonnes: async () => {},
+    ajouterAbonnes,
     contexte: async () => ({ clesLeads: new Set(), bloque: () => false, clientes: new Set(), dejaVues: new Map(o.dejaVues ?? []) }),
     campagnes: async () => [{ id: 6, nom: "Saisons", cible: "marques de mode", audience: "froid" }],
     trier,
@@ -67,7 +68,7 @@ function monde(o: {
     creerRevue,
     restriction,
   };
-  return { deps, notes, leads, enrichir, creerRevue, restriction, archiverLead, trier };
+  return { deps, notes, leads, enrichir, creerRevue, restriction, archiverLead, trier, ajouterAbonnes };
 }
 
 describe("engagementDuJour", () => {
@@ -248,6 +249,29 @@ describe("engagementDuJour", () => {
     await engagementDuJour("u", MAINTENANT, m.deps);
     expect(m.restriction).not.toHaveBeenCalled();
     expect(m.leads).toHaveLength(1); // le post suivant a été lu
+  });
+
+  // 10 au 16 déc. 2026 : la liste d'abonnés refusée (400) coupait tout, les réactions et les
+  // commentaires n'ont jamais été lus.
+  it("un 400 sur les abonnés : les réactions sont lues quand même, le compte n'est pas mis en pause", async () => {
+    const m = monde({ reactions: [pers("A")], erreurAbonnes: new ErreurUnipile(400, { type: "errors/invalid_parameters" }) });
+    await engagementDuJour("u", MAINTENANT, m.deps);
+    expect(m.restriction).not.toHaveBeenCalled();
+    expect(m.leads).toHaveLength(1);
+  });
+
+  it("identité illisible (400) : aucune autre lecture, Naya pourrait proposer l'utilisatrice elle-même", async () => {
+    const m = monde({ reactions: [pers("A")], erreurMoi: new ErreurUnipile(400, { type: "errors/invalid_parameters" }) });
+    await engagementDuJour("u", MAINTENANT, m.deps);
+    expect(m.leads).toHaveLength(0);
+  });
+
+  it("première lecture réussie des abonnés : la photo est prise, les abonnés de toujours ne sont pas des nouveaux", async () => {
+    const m = monde({ jour: "suite", abonnesConnus: [], abonnes: [pers("ANCIEN")], reactions: [pers("A")] });
+    await engagementDuJour("u", MAINTENANT, m.deps);
+    expect(m.ajouterAbonnes).toHaveBeenCalledWith("u", ["ANCIEN"]);
+    expect(m.notes.has("li:ANCIEN")).toBe(false);
+    expect(m.leads).toHaveLength(1); // la réaction, elle, est récente
   });
 
   it("un vrai signal de restriction met le compte en pause", async () => {

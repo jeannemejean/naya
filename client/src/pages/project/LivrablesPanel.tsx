@@ -5,7 +5,7 @@ import { cleLivrablesProjet, type LivrableClient } from "@/lib/livrables-api";
 
 export default function LivrablesPanel({ projectId }: { projectId: number }) {
   const { t } = useTranslation();
-  const { data: livrables = [], isError } = useQuery<LivrableClient[]>({ queryKey: cleLivrablesProjet(projectId), throwOnError: false });
+  const { data: livrables = [], isLoadingError: isError } = useQuery<LivrableClient[]>({ queryKey: cleLivrablesProjet(projectId), throwOnError: false });
 
   return (
     <div>

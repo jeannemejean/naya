@@ -1,5 +1,6 @@
 import { storage } from "../storage";
 import { etatConnexion, doitEtreRafraichie } from "./social-connection-state";
+import { passage } from "../arret-propre";
 
 /**
  * Renouvellement des jetons d'accès aux réseaux sociaux.
@@ -222,12 +223,13 @@ async function demanderReconnexion(userId: string, plateforme: string, now: Date
   const nom = NOMS[plateforme.startsWith("linkedin") ? "linkedin" : plateforme] ?? plateforme;
   const titre = `Reconnecter ${nom} dans Naya`;
   // Une seule fois par semaine au plus : ni doublon, ni retour toutes les 6 h d'une alerte ignorée.
+  // Rangée sans être faite (archivée), elle ne compte plus comme ouverte : le compte, lui, est toujours mort.
   const { db } = await import("../db");
   const { tasks } = await import("@shared/schema");
-  const { and, eq, gte, or } = await import("drizzle-orm");
+  const { and, eq, gte, isNull, or } = await import("drizzle-orm");
   const [deja] = await db.select({ id: tasks.id }).from(tasks).where(and(
     eq(tasks.userId, userId), eq(tasks.title, titre),
-    or(eq(tasks.completed, false), gte(tasks.createdAt, new Date(now.getTime() - 7 * 86_400_000))),
+    or(and(eq(tasks.completed, false), isNull(tasks.archivedAt)), gte(tasks.createdAt, new Date(now.getTime() - 7 * 86_400_000))),
   ));
   if (deja) return;
   const jour = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
@@ -243,13 +245,10 @@ const INTERVALLE_MS = 6 * 60 * 60 * 1000;
 
 export function scheduleTokenRefresh(): void {
   console.log("[TokenRefresh] Worker démarré (toutes les 6 h)");
-  const passer = () => {
-    rafraichirJetonsSociaux()
-      .then(({ tentes, renouveles }) => {
-        if (tentes > 0) console.log(`[TokenRefresh] ${renouveles}/${tentes} renouvelé(s).`);
-      })
-      .catch((e) => console.error("[TokenRefresh] erreur non rattrapée:", e));
-  };
-  passer();
+  const passer = passage("TokenRefresh", async () => {
+    const { tentes, renouveles } = await rafraichirJetonsSociaux();
+    if (tentes > 0) console.log(`[TokenRefresh] ${renouveles}/${tentes} renouvelé(s).`);
+  });
+  void passer();
   setInterval(passer, INTERVALLE_MS);
 }

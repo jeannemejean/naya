@@ -148,13 +148,17 @@ export const depsEngagement: DepsEngagement = {
   },
 
   async enrichir(userId, campagneId, leadId, idee) {
-    const [{ storage }, { enrichProspects }] = await Promise.all([import("../../storage"), import("../prospection-pipeline")]);
+    const [{ storage }, { enrichProspects }, { redactionARefaire }] = await Promise.all([
+      import("../../storage"), import("../prospection-pipeline"), import("../prospection/preparation-auto"),
+    ]);
     const campagne = await storage.getProspectionCampaign(campagneId);
     if (!campagne || (campagne as any).userId !== userId) return false;
     const r = await enrichProspects(userId, campagne, [leadId], { angleNotrePost: idee ? { [leadId]: idee } : {} });
     // Une panne (IA, Bright Data) n'est pas un « non » : l'appelant la retentera un autre jour.
     if (r.failed > 0) throw new Error("enrichissement en panne");
     const lead: any = await storage.getLead(leadId, userId);
+    // Même règle pour la seule rédaction : une raison d'écrire, mais aucun message écrit.
+    if (lead?.prospectionCampaignId === campagneId && !lead.archivedAt && redactionARefaire(lead, new Date())) throw new Error("rédaction en panne");
     // Gardé : toujours dans la campagne (« retirer » la détache) avec au moins un message prêt.
     return !!lead && lead.prospectionCampaignId === campagneId && !lead.archivedAt && !!(lead.linkedinMessage || lead.emailMessage);
   },

@@ -107,6 +107,27 @@ describe("storage.isLeadUnsubscribed — liste « ne plus contacter »", () => {
     expect(q(h.appels[2].where).params).toContain("unsubscribed");
   });
 
+  it("désinscrite via une autre fiche, reconnue par son seul profil LinkedIn → true", async () => {
+    const url = "https://www.linkedin.com/in/marie-d/";
+    h.resultats = [
+      [{ email: null, linkedinProviderId: null, linkedinUrl: url }], [], [],
+      [{ email: "marie@ex.fr", pid: null, url: "https://fr.linkedin.com/in/Marie-D?trk=x" }],
+    ];
+    expect(await storage.isLeadUnsubscribed(7, "u1")).toBe(true);
+    const { sql, params } = q(h.appels[3].where);
+    expect(sql).toContain(`"leads"."user_id" = $1`);
+    expect(params).toEqual(expect.arrayContaining(["u1", 7, "%marie-d%"]));
+    expect(sql).toContain("'unsubscribed'");
+  });
+
+  it("une autre personne au profil voisin ne compte pas", async () => {
+    h.resultats = [
+      [{ email: null, linkedinProviderId: null, linkedinUrl: "https://www.linkedin.com/in/marie-d/" }], [], [],
+      [{ email: null, pid: null, url: "https://www.linkedin.com/in/marie-dupont/" }],
+    ];
+    expect(await storage.isLeadUnsubscribed(7, "u1")).toBe(false);
+  });
+
   it("enrollLead : une personne bloquée n'entre jamais en séquence", async () => {
     h.resultats = [
       [{ tags: null }],                                   // prospect test ?

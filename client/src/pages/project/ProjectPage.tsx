@@ -123,7 +123,7 @@ export default function ProjectPage({ id, onSearchClick }: ProjectPageProps) {
                       <TabsTrigger
                         key={o}
                         value={o}
-                        className="gap-1.5 rounded-none border-b-2 border-transparent px-3 pb-2.5 pt-1 data-[state=active]:border-foreground data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+                        className="gap-1.5 rounded-none border-b-2 border-transparent px-3 pb-2.5 pt-1 data-[state=active]:border-foreground data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none"
                       >
                         <Icone className="w-4 h-4" />
                         {t(`projet.onglets.${o}`)}

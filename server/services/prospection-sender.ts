@@ -39,6 +39,7 @@ import {
 } from "./prospection-linkedin-guard";
 import { LINKEDIN_FENETRE, linkedinGapMs } from "./linkedin-rythme";
 import { isTargetReachableAt } from "./prospection-target-hours";
+import { passage } from "../arret-propre";
 // Fonctions PURES déjà exportées par les fichiers validés de ce lot — jamais
 // modifiées ici, seulement consommées (même statut que `isTargetReachableAt`
 // elle-même). Utilisées uniquement pour déterminer le JOUR CIVIL de la cible
@@ -48,24 +49,15 @@ import { isTargetReachableAt } from "./prospection-target-hours";
 import { zonesForCountry } from "./prospection-target-zones";
 import { zoneForCity } from "./prospection-target-cities";
 import { estContrainteLead } from "./prospection-suppression";
+import { fuseauUtilisatrice } from "../utils/timezone";
 import { suivrePassage } from "./fil/etat-taches-fond";
 
 const POLL_MS = 60_000;
 let running = false;
 
-// Repli UNIQUE pour "le fuseau de l'utilisatrice" quand `prefs?.timezone` est absent.
-// Revue post-commit d95c42a, mineur : trois valeurs différentes cohabitaient pour ce
-// même concept — "Europe/Paris" dans le calcul du jour civil (todayStr), "UTC" dans
-// `localNow` (fenêtre d'envoi) et dans `sessionsDe` (bornes de session). Un
-// utilisateur SANS AUCUNE préférence, dans la bande 22h-00h UTC (où le jour civil de
-// Paris et celui de l'UTC diffèrent), obtenait donc une fenêtre de session construite
-// pour le jour de Paris mais bornée dans le fuseau UTC — deux jours différents pour
-// une même fenêtre. UTC choisi (pas Europe/Paris, repli initial de la ronde
-// précédente) : c'est déjà la convention préexistante de `localNow` et de
-// `decideLinkedInAction` (toutes deux antérieures à ce lot), et c'est le fuseau réel
-// du serveur de production (voir server/utils/timezone.ts, tête de fichier) — le
-// choix le plus neutre quand on ne sait strictement rien de l'utilisatrice.
-const DEFAULT_USER_TIMEZONE = "UTC";
+// Fuseau de l'utilisatrice : `fuseauUtilisatrice` (utils/timezone.ts), le MÊME partout (jour civil,
+// fenêtre d'envoi, bornes de session) : deux replis différents fabriquent deux jours différents.
+// L'ancien repli UTC faisait partir des messages jusqu'à 19 h à Paris, 20 h l'été.
 
 export interface PlanResult {
   sendIndex: number | null;
@@ -142,12 +134,6 @@ export function emailGapElapsed(lastSentAt: Date | null, now: Date): boolean {
   return now.getTime() - lastSentAt.getTime() >= emailGapMs(lastSentAt);
 }
 
-// Délai minimum ALÉATOIRE entre deux consultations de statut du poller LinkedIn
-// (`linkedin-sync.ts`). Les ENVOIS suivent désormais le rythme de `linkedin-rythme.ts`
-// (≈ 20 min, pauses) ; ces constantes ne servent plus qu'au poller (3 à 7 min).
-export const LINKEDIN_SYNC_MIN_DELAY_BASE_MS = 3 * 60_000;
-export const LINKEDIN_SYNC_MIN_DELAY_JITTER_MS = 4 * 60_000;
-
 // Recul + abandon sur échec LinkedIn franc, PAR LEAD (pas par compte — le compte est
 // protégé séparément par la garde de risque, qui peut décider indépendamment de mettre
 // TOUT le compte en pause). Sans ceci, un lead dont le profil ne se résout jamais (ex.
@@ -210,6 +196,18 @@ export function nextLinkedInFailureState(previousConsecutiveFailures: number, no
   }
   const backoffMin = LINKEDIN_FAILURE_BACKOFF_BASE_MIN * Math.pow(2, consecutiveFailures - 1);
   return { abandon: false, consecutiveFailures, nextRunAt: new Date(now.getTime() + backoffMin * 60_000) };
+}
+
+/** Vérification de relation en panne après plusieurs essais : on n'abandonne pas, on revient le lendemain. */
+const VERIFICATION_REPORT_MS = 24 * 60 * 60_000;
+
+// Un refus de la garde vaut pour le compte et revient à chaque minute, pour chaque prospect dû : on
+// journalise le premier, puis seulement quand la raison change (6 500 lignes en huit jours).
+const dernierRefusJournalise = new Map<string, string>();
+function refusAJournaliser(cleCompte: string, raison: string): boolean {
+  if (dernierRefusJournalise.get(cleCompte) === raison) return false;
+  dernierRefusJournalise.set(cleCompte, raison);
+  return true;
 }
 
 /** Vrai si on est dans la fenêtre d'envoi (jour ouvré + heures de travail). Pure & testable. */
@@ -431,6 +429,9 @@ export async function envoyerEmailProspect(
       trackingLabel: `lead:${o.leadId}:step:${o.stepOrder}`,
       headers: { "List-Unsubscribe": `<${o.lienDesinscription}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
     });
+    // Coupure après le départ de la demande : l'email est peut-être parti. `sendOnce` garde la
+    // réservation sur une exception (jamais deux fois le même email).
+    if (res.incertain) throw new Error(`envoi Gmail à l'issue inconnue : ${res.error ?? ""}`);
     return { ok: res.ok, providerId: res.providerId ?? null, threadId: res.threadId ?? null };
   }
   const ok = await sendEmail({
@@ -534,7 +535,7 @@ async function passerProspection(): Promise<void> {
     const derniereTentative = historique && historique.length
       ? new Date(Math.max(...historique.map((d) => new Date(d).getTime())))
       : null;
-    return decideLinkedInAction({
+    const decisionGarde = decideLinkedInAction({
       now: a.now,
       timezone: a.timezone,
       workDayStartMin: LINKEDIN_FENETRE.startMin,
@@ -545,6 +546,8 @@ async function passerProspection(): Promise<void> {
       restriction: a.identite.linkedin?.restriction ?? null,
       minDelayMs: derniereTentative ? linkedinGapMs(derniereTentative, a.cleCompte) : 0,
     });
+    if (decisionGarde.allowed) dernierRefusJournalise.delete(a.cleCompte);
+    return decisionGarde;
   };
   // Signal de restriction : arrêt dur immédiat pour ce compte, pour le reste du tick, puis
   // persistance de la pause (là où vit le compte : chez l'utilisatrice, ou chez le client).
@@ -573,7 +576,7 @@ async function passerProspection(): Promise<void> {
   // distinctes, calculées chacune PAR LEAD, au point d'appel dans la boucle (voir
   // plus bas) — jamais ici, en tête de passage, puisqu'elles dépendent de données
   // (prefs de l'utilisatrice, pays/ville du lead) qui varient par lead :
-  // `todayUserDateStr` (fuseau de l'utilisatrice, repli `DEFAULT_USER_TIMEZONE`) pour
+  // `todayUserDateStr` (fuseau de l'utilisatrice, `fuseauUtilisatrice`) pour
   // les sessions ; `targetDateStr` (fuseau de la cible) pour `isTargetReachableAt`.
   //
   // Cache des leads par utilisateur : `storage.getLeads` était appelé À CHAQUE LEAD
@@ -637,6 +640,14 @@ async function passerProspection(): Promise<void> {
       // de filet de sécurité).
       const reservedOrders = new Set(await storage.getReservedStepOrders(state.leadId, state.campaignId).catch(() => []));
 
+      let envois: Awaited<ReturnType<typeof storage.getStepSendsForLead>> | null = null;
+      const partieLe = async (rang: number): Promise<Date | null> => {
+        envois ??= await storage.getStepSendsForLead(state.leadId);
+        const envoi = envois.find((e) => e.campaignId === state.campaignId && e.stepOrder === rang && e.status !== "draft");
+        const quand = envoi?.sentAt ?? envoi?.claimedAt;
+        return quand ? new Date(quand) : null;
+      };
+
       // Sélection conditionnelle : sauter les étapes dont la condition est fausse
       // (un skip avance currentStep mais ne consomme PAS de délai), dépasser celles
       // déjà réservées (déjà parties, donc sans envoi ni génération IA), attendre,
@@ -649,11 +660,21 @@ async function passerProspection(): Promise<void> {
         if (decision.action === "send") {
           console.log(`[ProspectionSender] étape ${decision.index + 1} déjà réservée pour le lead ${state.leadId} — rattrapage sans envoi ni génération IA`);
         }
-        const newAnchorAt = decision.action === "skip" ? decision.newAnchorAt : undefined;
+        // Étape partie sans que la séquence ait pu avancer (base coupée entre l'envoi et l'écriture) :
+        // le délai de la suivante court depuis cet envoi-là, sinon la relance partirait dans la minute.
+        // Un envoi plus ancien que la référence (campagne relancée) ne la recule jamais.
+        const partiLe = decision.action === "send" ? await partieLe(decision.index + 1) : null;
+        const envoiManque = partiLe && partiLe > anchorAt ? partiLe : undefined;
+        const newAnchorAt = decision.action === "skip" ? decision.newAnchorAt : envoiManque;
         await storage.updateLeadSequenceState(
           state.leadId,
-          { currentStep: decision.index + 1, ...(newAnchorAt ? { delayAnchorAt: newAnchorAt } : {}) },
+          {
+            currentStep: decision.index + 1,
+            ...(envoiManque ? { lastStepSentAt: envoiManque } : {}),
+            ...(newAnchorAt ? { delayAnchorAt: newAnchorAt } : {}),
+          },
         );
+        if (envoiManque) state.lastStepSentAt = envoiManque;
         state.currentStep = decision.index + 1;
         if (newAnchorAt) anchorAt = newAnchorAt;
         decision = decideNextStep(state.currentStep, engineSteps, signals, { anchorAt, now });
@@ -677,7 +698,7 @@ async function passerProspection(): Promise<void> {
       // ouvrées de l'utilisatrice ; LinkedIn → fenêtre fixe 8 h-18 h en semaine
       // (`LINKEDIN_FENETRE`), dans le fuseau de l'utilisatrice, sans tenir compte de ses
       // horaires de travail.
-      const userTz = prefs?.timezone || DEFAULT_USER_TIMEZONE;
+      const userTz = fuseauUtilisatrice(prefs?.timezone);
       const { nowMin, dayAbbr } = localNow(userTz);
       const inWindow = step.channel === "linkedin"
         ? withinSendingWindow(nowMin, dayAbbr, LINKEDIN_FENETRE)
@@ -746,7 +767,7 @@ async function passerProspection(): Promise<void> {
       // LinkedIn existante ; une campagne « relations » ne s'adresse qu'à elles. Même garde
       // de risque que l'envoi (la vérification est une requête LinkedIn comptée). Sans
       // compte relié ni URL, aucune vérification : la séquence continue. Une erreur de
-      // vérification n'exclut JAMAIS (5xx/réseau : réessai ; erreur permanente : non vérifiable, la séquence continue ;
+      // vérification n'exclut JAMAIS (5xx/réseau : réessai avec recul ; erreur permanente : non vérifiable, la séquence continue ;
       // compte restreint : non vérifiable, l'étape suit sa propre garde).
       if (
         state.currentStep === 0 &&
@@ -767,7 +788,7 @@ async function passerProspection(): Promise<void> {
             if (garde.reason === "restricted") {
               verifiable = false;
             } else {
-              console.log(
+              if (refusAJournaliser(cleCompte, garde.reason)) console.log(
                 `[ProspectionSender] vérification de relation lead ${lead.id} refusée par la garde de risque (${garde.reason}) : ${garde.detail}`,
               );
               continue;
@@ -784,7 +805,7 @@ async function passerProspection(): Promise<void> {
         const hist = liHistoryCache.get(cleCompte);
         if (hist) hist.push(new Date());
         if (!verif.ok) {
-          console.error(`[ProspectionSender] vérification de relation lead ${lead.id} en erreur (${verif.error}) — rien envoyé, réessai au prochain passage.`);
+          console.error(`[ProspectionSender] vérification de relation lead ${lead.id} en erreur (${verif.error}) — rien envoyé, réessai plus tard.`);
           if (isLinkedInRestrictionSignal(verif.error)) {
             await traiterRestriction(state.userId, portee, cleCompte, verif.error);
             continue;
@@ -795,9 +816,19 @@ async function passerProspection(): Promise<void> {
             await storage.markRelationVerifiee(lead.id, false, false);
             (lead as any).relationVerifieeAt = now;
           } else {
-            continue; // 5xx / réseau : réessai au prochain passage
+            // 5xx / réseau : réessai plus tard, avec recul. Sans lui, ce prospect restait premier
+            // de la file et reprenait chaque créneau LinkedIn. Jamais abandonné ni exclu.
+            const recul = nextLinkedInFailureState(state.linkedinConsecutiveFailures || 0, now);
+            await storage.updateLeadSequenceState(state.leadId, recul.abandon
+              ? { linkedinConsecutiveFailures: state.linkedinConsecutiveFailures, nextRunAt: new Date(now.getTime() + VERIFICATION_REPORT_MS) }
+              : { linkedinConsecutiveFailures: recul.consecutiveFailures, nextRunAt: recul.nextRunAt });
+            continue;
           }
         } else {
+        if (state.linkedinConsecutiveFailures) {
+          await storage.updateLeadSequenceState(state.leadId, { linkedinConsecutiveFailures: 0 });
+          state.linkedinConsecutiveFailures = 0;
+        }
         const campagnePublic = await storage.getProspectionCampaign(state.campaignId);
         const audience = normaliserPublic((campagnePublic as any)?.audience);
         if (decisionPublic(audience, verif.connected) === "exclure") {
@@ -858,7 +889,7 @@ async function passerProspection(): Promise<void> {
         // et cette MÊME fonction `targetDateStrFor` est réutilisée telle quelle par
         // `sessionsDe` (voir plus haut) pour que les DEUX endroits qui ont besoin du
         // jour civil d'une cible s'accordent sur une seule et même résolution.
-        const todayUserDateStr = todayStringIn(prefs?.timezone || DEFAULT_USER_TIMEZONE, now);
+        const todayUserDateStr = todayStringIn(fuseauUtilisatrice(prefs?.timezone), now);
         const pays = leadCountryCode(lead) ?? await marcheDe(state.campaignId);
         const ville = leadCity(lead);
         const targetDateStr = targetDateStrFor(pays, ville, now, todayUserDateStr);
@@ -875,11 +906,13 @@ async function passerProspection(): Promise<void> {
           // fenêtre) et se reproduit à chaque minute pour chaque lead — le journaliser
           // produirait de l'ordre de 20 000 lignes/jour sur une liste réelle, sans rien
           // apprendre de nouveau.
-          if (joignable.reason === "country_unknown" || joignable.reason === "no_common_window") {
+          const raison = `${joignable.reason}: ${joignable.detail}`;
+          // Déjà signalé pour la même raison : rien à réécrire à chaque minute.
+          if ((joignable.reason === "country_unknown" || joignable.reason === "no_common_window") && (lead as any).outreachUnreachableReason !== raison) {
             console.log(
               `[ProspectionSender] LinkedIn lead ${lead.id} refusé : cible non joignable (${joignable.reason}) : ${joignable.detail}`,
             );
-            await storage.setLeadUnreachable(lead.id, `${joignable.reason}: ${joignable.detail}`)
+            await storage.setLeadUnreachable(lead.id, raison)
               .catch((e: any) => console.error("[ProspectionSender] signalement non joignable échoué", e.message));
           }
           continue; // temporel ou structurel : pas d'envoi maintenant, jamais de coût DB/IA au-delà
@@ -895,7 +928,7 @@ async function passerProspection(): Promise<void> {
           userId: state.userId, portee, cleCompte, identite, now, timezone: userTz,
         });
         if (!guardDecision.allowed) {
-          console.log(
+          if (refusAJournaliser(cleCompte, guardDecision.reason)) console.log(
             `[ProspectionSender] LinkedIn lead ${lead.id} refusé par la garde de risque (${guardDecision.reason}) : ${guardDecision.detail} — avant tout coût DB/IA.`,
           );
           if (guardDecision.reason === "restricted") {
@@ -1087,11 +1120,12 @@ async function passerProspection(): Promise<void> {
         console.log(`[ProspectionSender] lead ${state.leadId} n'est plus actif (${etatFrais?.status ?? "absent"}) — rien envoyé`);
         continue;
       }
-      // « Ne plus contacter » (désinscrit puis supprimé, puis réimporté) : tous canaux, juste
-      // avant l'envoi. Lecture ratée : rien ne part (jamais écrire à quelqu'un peut-être désinscrit).
+      // « Ne plus contacter » (désinscrit puis supprimé, puis réimporté), ou désinscrit via une
+      // autre fiche de la même personne : tous canaux, juste avant l'envoi. Lecture ratée : rien
+      // ne part (jamais écrire à quelqu'un peut-être désinscrit).
       let bloque: boolean;
       try {
-        bloque = await storage.estProspectBloque(state.userId, lead);
+        bloque = (await storage.estProspectBloque(state.userId, lead)) || (await storage.isLeadUnsubscribed(state.leadId, state.userId));
       } catch (e: any) {
         console.error(`[ProspectionSender] liste « ne plus contacter » illisible (lead ${state.leadId}) — rien envoyé : ${String(e?.message ?? e)}`);
         continue;
@@ -1206,7 +1240,9 @@ async function passerProspection(): Promise<void> {
         // second tirage aléatoire de `minDelayMs` incohérent avec le premier.
         if (willAttemptRealLinkedInSend) {
           const outcome = await sendOnce(claimStore, sendKey, async () => {
-            const result = await sendLinkedInStep({ accountId: liAccountId!, linkedinUrl: linkedinUrl!, text: body });
+            let inconnue: unknown = null;
+            const result = await sendLinkedInStep({ accountId: liAccountId!, linkedinUrl: linkedinUrl!, text: body })
+              .catch((e) => { inconnue = e ?? new Error("inconnue"); return { ok: false, action: "none" as const, error: "issue_inconnue" } as Awaited<ReturnType<typeof sendLinkedInStep>>; });
             const attemptAt = new Date();
             // Journal de TOUTE tentative (succès ou échec) — source de vérité des
             // plafonds de la garde (revue post-commit 261835e, défaut Critique 2 :
@@ -1223,6 +1259,8 @@ async function passerProspection(): Promise<void> {
             // au moins CE tick reste correctement borné localement.
             const hist = liHistoryCache.get(cleCompte);
             if (hist) hist.push(attemptAt);
+            // Issue inconnue : la tentative est comptée, puis `sendOnce` tranche (réservation gardée).
+            if (inconnue) throw inconnue;
 
             if (!result.ok) {
               console.error(`[ProspectionSender] LinkedIn lead ${lead.id} — détail échec : ${result.error}`);
@@ -1363,7 +1401,5 @@ export function scheduleProspectionSender(): void {
   console.log(
     `[ProspectionSender] Worker démarré (chaque minute) — envoi global ${masterSendingEnabled() ? "ACTIVÉ" : "DÉSACTIVÉ (dry-run)"} ; chaque user envoie depuis SA propre adresse`,
   );
-  setInterval(() => {
-    runProspectionSender().catch((e) => console.error("[ProspectionSender]", e.message));
-  }, POLL_MS);
+  setInterval(passage("ProspectionSender", () => runProspectionSender()), POLL_MS);
 }

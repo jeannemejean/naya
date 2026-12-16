@@ -9,6 +9,8 @@ const h = vi.hoisted(() => ({
     getContentById: vi.fn(),
     getPostsEntre: vi.fn(async () => [] as any[]),
     getTachesAtelier: vi.fn(async () => [] as any[]),
+    getPostsSansDate: vi.fn(async () => [] as any[]),
+    getProjects: vi.fn(async () => [{ id: 4, name: "Atelier Lune" }]),
     getProject: vi.fn(async () => ({ name: "Projet" })),
   },
   db: { update: vi.fn(() => ({ set: () => ({ where: () => ({ returning: async () => [{ id: 9 }] }) }) })), execute: vi.fn(async () => ({})) },
@@ -75,6 +77,14 @@ describe("routes de l'atelier", () => {
     expect((await req("GET", "/api/atelier/2026-10-19")).status).toBe(200);
   });
 
+  it("les posts sans date ont leur liste, au plus 50, avec le nom du projet", async () => {
+    h.storage.getPostsSansDate.mockResolvedValueOnce(Array.from({ length: 51 }, (_, i) => ({ id: i + 1, title: i ? `Post ${i}` : "", consigne: "Raconter l'atelier", platform: "instagram", postFormat: null, projectId: i ? null : 4 })));
+    const json: any = await (await req("GET", "/api/atelier/sans-date")).json();
+    expect(json.posts).toHaveLength(50);
+    expect(json.plus).toBe(true);
+    expect(json.posts[0]).toEqual({ id: 1, titre: "Raconter l'atelier", platform: "instagram", postFormat: null, projectId: 4, projet: "Atelier Lune" });
+  });
+
   it("la semaine ne montre que les posts de cette semaine", async () => {
     h.storage.getPostsEntre.mockResolvedValueOnce([
       { id: 1, title: "a", body: "x", platform: "linkedin", postFormat: "text", scheduledFor: new Date("2026-10-19T09:00:00Z"), contentStatus: "draft", campaignId: 3 },
@@ -91,6 +101,15 @@ describe("routes de l'atelier", () => {
     ]);
     const json: any = await (await req("GET", "/api/atelier/2026-10-19")).json();
     expect(json.posts[0]).toMatchObject({ id: 3, campaignId: null, tendanceProjetId: 12 });
+  });
+
+  it("un échec de publication se dit en clair (« vérifie avant de republier »), jamais en code interne", async () => {
+    h.storage.getPostsEntre.mockResolvedValueOnce([
+      { id: 5, userId: "user-1", projectId: null, title: "A", body: "B", platform: "linkedin", scheduledFor: new Date("2026-10-20T08:00:00Z"), contentStatus: "ready", autoPost: true, postStatus: "failed", lastError: "a_verifier|fetch failed" },
+    ]);
+    const { posts } = await (await req("GET", "/api/atelier/2026-10-19")).json() as any;
+    expect(posts[0].erreurPublication).toContain("Vérifie sur le réseau avant de le republier");
+    expect(posts[0].erreurPublication).not.toContain("a_verifier|");
   });
 
   it("le post d'un autre compte est introuvable partout", async () => {

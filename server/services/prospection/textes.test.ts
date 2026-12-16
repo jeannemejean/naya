@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseJsonObject } from "./textes";
+import { enrichmentText, noteUtilisatrice, parseJsonObject } from "./textes";
 import { sanitizeEmailBody, sanitizeMessage } from "../prospection-audit";
 
 describe("parseJsonObject", () => {
@@ -29,5 +29,18 @@ describe("sanitizeEmailBody", () => {
   it("un texte sans saut de ligne ressort comme sanitizeMessage", () => {
     const t = "Bonjour, un mot — puis  un autre ?";
     expect(sanitizeEmailBody(t)).toBe(sanitizeMessage(t));
+  });
+});
+
+// Le chercheur d'adresse écrit une ligne dans les notes du prospect ; la rédaction la prenait pour
+// une note de l'utilisatrice, donc pour une raison d'écrire (« fait vérifié »).
+describe("noteUtilisatrice", () => {
+  it("retire les lignes du chercheur d'adresse, garde ce qu'elle a écrit", () => {
+    expect(noteUtilisatrice("Vue au salon\nAucun e-mail trouvé par Icypeas le 11/12/2026 (recherche sur maison.com).")).toBe("Vue au salon");
+    expect(noteUtilisatrice("E-mail trouvé par Icypeas le 11/12/2026 (vérifié).")).toBe("");
+    expect(noteUtilisatrice(null)).toBe("");
+  });
+  it("enrichmentText ne transmet pas ces lignes à l'audit", () => {
+    expect(enrichmentText({ role: "DA", notes: "E-mail trouvé par Icypeas le 11/12/2026 (vérifié)." }, {})).toBe("Rôle: DA");
   });
 });

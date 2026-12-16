@@ -107,7 +107,7 @@ export function SemaineRepas() {
           <div className="grid gap-3 md:grid-cols-2">
             {plan.contenu.jours.map((j) => (
               <div key={j.date} className="rounded-lg border border-naya-olive-10 bg-card p-4 space-y-3">
-                <h3 className="text-sm font-semibold capitalize">{formatJour(j.date, { weekday: "long", day: "numeric", month: "long" })}</h3>
+                <h3 className="text-sm font-semibold first-letter:uppercase">{formatJour(j.date, { weekday: "long", day: "numeric", month: "long" })}</h3>
                 {REPAS.map((r) => j[r] && <CarteRepas key={r} cle={cle} jour={j.date} repas={r} valeur={j[r]!} />)}
               </div>
             ))}

@@ -21,7 +21,7 @@ import { cleAtelier, valider, type DonneesAtelier } from "./api";
 import { useRedactionAuto } from "./useRedactionAuto";
 import { useAtelierV2Actif } from "@/lib/atelier-v2";
 import AtelierV2 from "./v2/AtelierV2";
-import { aValider, aujourdhuiParis, postSuivant, progression, semaineDepuisRecherche } from "./navigation";
+import { aValider, aujourdhuiParis, postSuivant, progression, postDepuisRecherche, semaineDepuisRecherche } from "./navigation";
 import ListePosts from "./ListePosts";
 import EditeurPost from "./EditeurPost";
 
@@ -30,8 +30,9 @@ function AtelierActuel({ onSearchClick }: { onSearchClick?: () => void }) {
   const { toast } = useToast();
   const qc = useQueryClient();
   const [, navigate] = useLocation();
-  const semaine = semaineDepuisRecherche(useSearch(), aujourdhuiParis());
-  const { data, isLoading, isError } = useQuery<DonneesAtelier>({ queryKey: cleAtelier(semaine) });
+  const recherche = useSearch();
+  const semaine = semaineDepuisRecherche(recherche, aujourdhuiParis());
+  const { data, isLoading, isLoadingError: isError } = useQuery<DonneesAtelier>({ queryKey: cleAtelier(semaine) });
   const posts = data?.posts ?? [];
   const [actif, setActif] = useState<number | null>(null);
   // Naya t'écoute : la règle proposée après une note, affichée en haut de l'atelier (l'éditeur du post peut se fermer).
@@ -46,6 +47,10 @@ function AtelierActuel({ onSearchClick }: { onSearchClick?: () => void }) {
     if (actif == null || !posts.some((p) => p.id === actif)) setActif((posts.find(aValider) ?? posts[0]).id);
   }, [posts, actif]);
   useEffect(() => { setActif(null); setConfirmeTout(false); }, [semaine]);
+  // ?post= (la recherche) : ce post, une fois la semaine chargée.
+  const postDemande = postDepuisRecherche(recherche);
+  const postTrouve = postDemande != null && posts.some((p) => p.id === postDemande);
+  useEffect(() => { if (postTrouve) setActif(postDemande); }, [postDemande, postTrouve]);
 
   // Rédaction par Naya de ce qui ne l'est pas encore (une seule demande par post et par ouverture).
   const enRedaction = useRedactionAuto(posts, rafraichir);

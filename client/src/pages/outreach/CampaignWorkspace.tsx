@@ -93,9 +93,9 @@ export default function CampaignWorkspace({ id, onSearchClick }: CampaignWorkspa
             </p>
           ) : (
             <>
-              <div className="flex items-start justify-between gap-3">
-                <h1 className="text-2xl font-bold tracking-tight text-foreground">{campaign.name}</h1>
-                <div className="flex gap-2 flex-shrink-0">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <h1 className="min-w-0 text-2xl font-bold tracking-tight text-foreground">{campaign.name}</h1>
+                <div className="flex flex-wrap gap-2 flex-shrink-0">
                   <Button size="sm" variant={campaign.status === 'active' ? 'outline' : 'default'} className="gap-1.5" disabled={majCampagne.isPending} onClick={basculerStatut}>
                     {majCampagne.isPending
                       ? <Loader2 className="w-3.5 h-3.5 animate-spin" />

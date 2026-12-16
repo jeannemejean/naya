@@ -24,7 +24,7 @@ export const PLATFORMS: Array<{ value: PlateformeConnue; label: string; color: s
 ];
 
 export const CONTENT_TYPES: Array<{ value: TypeContenuConnu; label: string }> = [
-  { value: 'post', label: 'Social Post' },
+  { value: 'post', label: 'Post' },
   { value: 'story', label: 'Story' },
   { value: 'email', label: 'Email' },
   { value: 'article', label: 'Article' },

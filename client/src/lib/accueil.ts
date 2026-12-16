@@ -26,14 +26,30 @@ export function useAccueil(actif: boolean) {
   });
 }
 
+// Le dernier état connu, gardé par le navigateur : sans lui, chaque ouverture montrait l'accueil
+// d'avant (et lançait toutes ses lectures) le temps que le serveur réponde, puis sautait au nouveau.
+const MEMOIRE_ACTIF = "naya_accueil_v2";
+function actifEnMemoire(): boolean {
+  try { return localStorage.getItem(MEMOIRE_ACTIF) === "1"; } catch { return false; }
+}
+
+/** Lève sur une réponse en erreur : un 502 n'est pas « désactivé » (retenu jusqu'au rechargement). */
+export async function lireActif(): Promise<{ actif: boolean }> {
+  const r = await fetch("/api/accueil/actif", { credentials: "include" });
+  if (!r.ok) throw new Error(`${r.status}: accueil/actif`);
+  const etat = await r.json() as { actif: boolean };
+  try { localStorage.setItem(MEMOIRE_ACTIF, etat.actif ? "1" : "0"); } catch { /* stockage bloqué : on s'en passe */ }
+  return etat;
+}
+
 /** Léger (sans données) : pour la barre latérale et le thème, sur toutes les pages. */
 export function useAccueilV2Actif(): boolean {
   const { data } = useQuery<{ actif: boolean }>({
-    queryKey: ["/api/accueil/actif"],
-    queryFn: async () => { const r = await fetch("/api/accueil/actif", { credentials: "include" }); return r.ok ? r.json() : { actif: false }; },
-    staleTime: Infinity,
+    queryKey: ["/api/accueil/actif"], queryFn: lireActif, staleTime: Infinity, throwOnError: false,
+    // Tant qu'aucune réponse n'est arrivée, on redemande ; ensuite, plus jamais.
+    refetchInterval: (q) => (q.state.data === undefined ? 30_000 : false),
   });
-  return data?.actif === true;
+  return data ? data.actif === true : actifEnMemoire();
 }
 
 export type EntreeBarre = { id: string; cle: string; href: string };

@@ -1,11 +1,12 @@
 // Capture rapide (« Une idée, une note pour Naya… ») : extraite du dashboard telle quelle,
 // pour servir aussi à l'accueil « Aujourd'hui ».
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useProject } from "@/lib/project-context";
 import { usePageVisible } from "@/hooks/usePageVisible";
 import { apiRequest } from "@/lib/queryClient";
+import { nombreDeTachesCreees, rythmeCapture } from "@/lib/capture";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -14,15 +15,15 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Zap, Plus, X, ChevronDown } from "lucide-react";
 import type { QuickCaptureEntry, MilestoneTrigger } from "@shared/schema";
 
-const CLASSIFIED_TYPE_CONFIG: Record<string, { icon: string; label: string; colorClass: string; noteKey?: string }> = {
-  task:               { icon: "✓",  label: "Task",    colorClass: "bg-naya-olive-10 text-naya-olive border-naya-olive-18" },
-  idea:               { icon: "◆",  label: "Idea",    colorClass: "bg-[rgba(212,201,122,0.18)] text-[#2E4652] border-[rgba(212,201,122,0.35)]" },
-  note:               { icon: "—",  label: "Note",    colorClass: "bg-naya-olive-06 text-naya-olive-70 border-naya-olive-10" },
-  reminder:           { icon: "○",  label: "Reminder",colorClass: "bg-[rgba(212,201,122,0.12)] text-[#2E4652] border-[rgba(212,201,122,0.25)]" },
-  unknown:            { icon: "?",  label: "Unknown", colorClass: "bg-naya-olive-06 text-naya-olive-55 border-naya-olive-10" },
-  emotional_signal:   { icon: "♥",  label: "Heard",   colorClass: "bg-[rgba(158,126,135,0.18)] text-[#6E2F3A] border-[rgba(158,126,135,0.35)]", noteKey: "nayaNotedEmotional" },
-  behavioral_insight: { icon: "◈",  label: "Noted",   colorClass: "bg-[rgba(125,143,168,0.18)] text-[#2D4683] border-[rgba(125,143,168,0.35)]", noteKey: "nayaLoggedPattern" },
-  milestone_trigger:  { icon: "⬡",  label: "Trigger", colorClass: "bg-naya-olive-10 text-naya-olive border-naya-olive-18", noteKey: "nayaCreatedRule" },
+const CLASSIFIED_TYPE_CONFIG: Record<string, { icon: string; colorClass: string; noteKey?: string }> = {
+  task:               { icon: "✓",  colorClass: "bg-naya-olive-10 text-naya-olive border-naya-olive-18" },
+  idea:               { icon: "◆",  colorClass: "bg-[rgba(212,201,122,0.18)] text-[#2E4652] border-[rgba(212,201,122,0.35)]" },
+  note:               { icon: "—",  colorClass: "bg-naya-olive-06 text-naya-olive-70 border-naya-olive-10" },
+  reminder:           { icon: "○",  colorClass: "bg-[rgba(212,201,122,0.12)] text-[#2E4652] border-[rgba(212,201,122,0.25)]" },
+  unknown:            { icon: "?",  colorClass: "bg-naya-olive-06 text-naya-olive-55 border-naya-olive-10" },
+  emotional_signal:   { icon: "♥",  colorClass: "bg-[rgba(158,126,135,0.18)] text-[#6E2F3A] border-[rgba(158,126,135,0.35)]", noteKey: "nayaNotedEmotional" },
+  behavioral_insight: { icon: "◈",  colorClass: "bg-[rgba(125,143,168,0.18)] text-[#2D4683] border-[rgba(125,143,168,0.35)]", noteKey: "nayaLoggedPattern" },
+  milestone_trigger:  { icon: "⬡",  colorClass: "bg-naya-olive-10 text-naya-olive border-naya-olive-18", noteKey: "nayaCreatedRule" },
 };
 
 // « carte » : le bloc complet de l'ancien dashboard (champ + boîte de réception).
@@ -39,22 +40,31 @@ export default function QuickCapture({ variante = "carte" }: { variante?: "carte
   const [expandedMilestones, setExpandedMilestones] = useState<Set<number>>(new Set());
   const [notesOuvertes, setNotesOuvertes] = useState(false);
 
-  const { data: entries = [] } = useQuery<QuickCaptureEntry[]>({
+  const { data: entries = [], isSuccess: notesLues } = useQuery<QuickCaptureEntry[]>({
     queryKey: ["/api/capture"],
     // Une panne de la capture ne doit pas faire tomber la page qui l'héberge (l'accueil).
     throwOnError: false,
     // Poll rapide UNIQUEMENT tant qu'il reste des captures en cours de classification IA ;
     // sinon poll lent. ET en pause totale quand l'onglet n'est pas visible.
-    refetchInterval: (q) => {
-      if (!pageVisible) return false;
-      const data = q.state.data as QuickCaptureEntry[] | undefined;
-      const pending = Array.isArray(data) && data.some((e) => !e.classifiedType);
-      return pending ? 4000 : 60000;
-    },
+    refetchInterval: (q) => rythmeCapture(q.state.data as QuickCaptureEntry[] | undefined, pageVisible),
   });
+
+  // Une note est devenue une tâche : la journée se relit à ce moment-là (avant : 4,5 s après l'envoi,
+  // à l'aveugle, et sans la liste du jour).
+  const nbTaches = nombreDeTachesCreees(entries);
+  const tachesVues = useRef<number | null>(null);
+  useEffect(() => {
+    if (!notesLues) return;
+    if (tachesVues.current !== null && nbTaches > tachesVues.current) {
+      queryClient.invalidateQueries({ queryKey: ["/api/tasks"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/tasks/range"] });
+    }
+    tachesVues.current = nbTaches;
+  }, [notesLues, nbTaches, queryClient]);
 
   const { data: milestoneTriggers = [] } = useQuery<MilestoneTrigger[]>({
     queryKey: ["/api/milestone-triggers"],
+    enabled: entries.some((e) => e.classifiedType === "milestone_trigger"), // seules ces notes s'en servent
     refetchInterval: pageVisible ? 30000 : false, // en pause quand l'onglet n'est pas visible
     throwOnError: false,
   });
@@ -70,23 +80,37 @@ export default function QuickCapture({ variante = "carte" }: { variante?: "carte
       queryClient.invalidateQueries({ queryKey: ["/api/capture"] });
       setTimeout(() => {
         queryClient.invalidateQueries({ queryKey: ["/api/capture"] });
-        queryClient.invalidateQueries({ queryKey: ["/api/tasks"] });
         setClassifyingIds(prev => { const s = new Set(prev); s.delete(entry.id); return s; });
       }, 4500);
     },
   });
 
+  // La note s'en va au clic ; refusé par le serveur, elle revient et on le dit.
+  const retirer = async (garder: (e: QuickCaptureEntry) => boolean) => {
+    await queryClient.cancelQueries({ queryKey: ["/api/capture"] });
+    const avant = queryClient.getQueryData<QuickCaptureEntry[]>(["/api/capture"]);
+    if (avant) queryClient.setQueryData(["/api/capture"], avant.filter(garder));
+    return { avant };
+  };
+  const remettre = (_e: unknown, _v: unknown, ctx: { avant?: QuickCaptureEntry[] } | undefined) => {
+    if (ctx?.avant) queryClient.setQueryData(["/api/capture"], ctx.avant);
+    toast({ title: t("common.gesteRate"), variant: "destructive" });
+  };
+  const relireNotes = () => queryClient.invalidateQueries({ queryKey: ["/api/capture"] });
+
   const deleteMutation = useMutation({
     mutationFn: (id: number) => apiRequest("DELETE", `/api/capture/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/capture"] }),
+    onMutate: (id: number) => retirer((e) => e.id !== id),
+    onError: remettre,
+    onSettled: relireNotes,
   });
 
-  const clearRoutedMutation = useMutation({
+  const clearRoutedMutation = useMutation<unknown, Error, void, { avant?: QuickCaptureEntry[] }>({
     mutationFn: () => apiRequest("POST", "/api/capture/clear-routed", {}),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/capture"] });
-      toast({ title: t("dashboard.inboxCleared") });
-    },
+    onMutate: () => retirer((e) => e.routingStatus !== "routed"),
+    onSuccess: () => toast({ title: t("dashboard.inboxCleared") }),
+    onError: remettre,
+    onSettled: relireNotes,
   });
 
   const handleSubmit = () => {
@@ -145,7 +169,7 @@ export default function QuickCapture({ variante = "carte" }: { variante?: "carte
                   <span className="text-[13px] text-muted-foreground italic">{t("dashboard.classifying")}</span>
                 ) : config ? (
                   <span className={`text-[13px] px-1.5 py-0.5 rounded-pill border ${config.colorClass}`}>
-                    {config.label}
+                    {t(`typesNote.${CLASSIFIED_TYPE_CONFIG[entry.classifiedType ?? ""] ? entry.classifiedType : "unknown"}`)}
                   </span>
                 ) : null}
                 {isMilestone && unlockCount > 0 && (

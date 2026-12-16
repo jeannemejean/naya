@@ -1,3 +1,4 @@
+import { jourAffiche } from "@/lib/date-affichee";
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useLocation } from 'wouter';
 import { fetchJson } from '@/lib/fetchJson';
@@ -121,12 +122,6 @@ const INTENTS = [
 const CONTENT_STATUS_STEPS = ['idea', 'draft', 'ready', 'published'] as const;
 type ContentStatusStep = typeof CONTENT_STATUS_STEPS[number];
 
-const CONTENT_STATUS_LABELS: Record<ContentStatusStep, string> = {
- idea: 'Idea',
- draft: 'Draft',
- ready: 'Ready',
- published: 'Published',
-};
 
 const CONTENT_STATUS_COLORS: Record<ContentStatusStep, string> = {
  idea: 'bg-[rgba(212,201,122,0.20)] text-[#2E4652] border-[rgba(212,201,122,0.35)]',
@@ -310,13 +305,13 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
 
  const createContentMutation = useMutation({
  mutationFn: (data: PostFormData) =>
- fetch('/api/content', {
+ fetchJson<any>('/api/content', {
  method: 'POST',
  headers: { 'Content-Type': 'application/json' },
  // '' (non renseignée dans le formulaire) devient `null` : jamais une chaîne vide en
  // base, jamais une intention devinée.
  body: JSON.stringify({ ...data, intent: data.intent || null, projectId: selectedProjectId }),
- }).then(res => res.json()),
+ }),
  onSuccess: (data) => {
  queryClient.invalidateQueries({ queryKey: ['/api/content'] });
  setShowCreateDialog(false);
@@ -414,11 +409,11 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
 
  const connectAccountMutation = useMutation({
  mutationFn: (data: { platform: string; accessToken: string; accountId: string; accountName: string }) =>
- fetch('/api/social-accounts', {
+ fetchJson<any>('/api/social-accounts', {
  method: 'POST',
  headers: { 'Content-Type': 'application/json' },
  body: JSON.stringify(data),
- }).then(res => res.json()),
+ }),
  onSuccess: () => {
  queryClient.invalidateQueries({ queryKey: ['/api/social-accounts'] });
  toast({ title: t('contentCalendar.accountConnected') });
@@ -430,7 +425,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
 
  const disconnectAccountMutation = useMutation({
  mutationFn: (id: number) =>
- fetch(`/api/social-accounts/${id}`, { method: 'DELETE' }).then(res => res.json()),
+ fetchJson<any>(`/api/social-accounts/${id}`, { method: 'DELETE' }),
  onSuccess: () => {
  queryClient.invalidateQueries({ queryKey: ['/api/social-accounts'] });
  toast({ title: t('contentCalendar.accountDisconnected') });
@@ -446,11 +441,11 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
 
  const uploadMediaMutation = useMutation({
  mutationFn: async (data: { fileUrl: string; fileName: string; fileType: string; fileSize: number }) =>
- fetch('/api/media-library', {
+ fetchJson<any>('/api/media-library', {
  method: 'PUT',
  headers: { 'Content-Type': 'application/json' },
  body: JSON.stringify(data),
- }).then(res => res.json()),
+ }),
  onSuccess: () => {
  queryClient.invalidateQueries({ queryKey: ['/api/media-library'] });
  toast({ title: t('contentCalendar.mediaUploaded') });
@@ -462,7 +457,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
 
  const deleteMediaMutation = useMutation({
  mutationFn: (id: number) =>
- fetch(`/api/media-library/${id}`, { method: 'DELETE' }).then(res => res.json()),
+ fetchJson<any>(`/api/media-library/${id}`, { method: 'DELETE' }),
  onSuccess: () => {
  queryClient.invalidateQueries({ queryKey: ['/api/media-library'] });
  toast({ title: t('contentCalendar.mediaDeleted') });
@@ -484,14 +479,14 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
 
  const generateContentMutation = useMutation({
  mutationFn: (params: { platform: string; goal: string; pillar: string; topic: string }) =>
- fetch('/api/content/generate', {
+ fetchJson<any>('/api/content/generate', {
  method: 'POST',
  headers: { 'Content-Type': 'application/json' },
  body: JSON.stringify({
  ...params,
  projectId: selectedProjectId,
  }),
- }).then(res => res.json()),
+ }),
  onSuccess: (data: { title: string; content: string; pillar: string; intent: string | null }) => {
  setFormData(prev => ({
  ...prev,
@@ -911,15 +906,20 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  }
  };
 
- const handleEventDrop = ({ event, start }: { event: ContentEvent; start: Date; end: Date }) => {
- handleUpdatePost(event.id, { scheduledFor: start });
- toast({ title: t('contentCalendar.eventMoved'), description: t('contentCalendar.rescheduledTo', { date: format(start, 'MMM d, h:mm a') }) });
+ // Le post se pose tout de suite à sa nouvelle place ; « déplacé » n'est dit qu'une fois enregistré.
+ // Refusé ou coupé : la relecture de la mutation le remet où il était, avec le message d'erreur.
+ const deplacerPost = (id: number, start: Date, titre: string) => {
+ void queryClient.cancelQueries({ queryKey: ['/api/content'] });
+ queryClient.setQueriesData<Content[]>({ queryKey: ['/api/content'] }, (liste) =>
+ Array.isArray(liste) ? liste.map((p) => (p.id === id ? { ...p, scheduledFor: start } : p)) : liste);
+ updateContentMutation.mutate({ id, data: { scheduledFor: start } }, {
+ onSuccess: () => toast({ title: titre, description: t('contentCalendar.rescheduledTo', { date: jourAffiche(start, i18n.language, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }) }),
+ });
  };
 
- const handleEventResize = ({ event, start }: { event: ContentEvent; start: Date; end: Date }) => {
- handleUpdatePost(event.id, { scheduledFor: start });
- toast({ title: t('contentCalendar.eventUpdated'), description: t('contentCalendar.rescheduledTo', { date: format(start, 'MMM d, h:mm a') }) });
- };
+ const handleEventDrop = ({ event, start }: { event: ContentEvent; start: Date; end: Date }) => deplacerPost(event.id, start, t('contentCalendar.eventMoved'));
+
+ const handleEventResize = ({ event, start }: { event: ContentEvent; start: Date; end: Date }) => deplacerPost(event.id, start, t('contentCalendar.eventUpdated'));
 
  const handleSelectSlot = ({ start }: { start: Date }) => {
  setFormData(prev => ({ ...prev, scheduledFor: start }));
@@ -1024,7 +1024,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  <span className="text-xs px-1.5 py-0.5 border border-naya-olive-18 rounded text-naya-cream0">{item.pillar}</span>
  )}
  {item.scheduledFor && (
- <span className="text-xs text-naya-olive-35">{format(new Date(item.scheduledFor), 'MMM d')}</span>
+ <span className="text-xs text-naya-olive-35">{jourAffiche(item.scheduledFor, i18n.language, { day: 'numeric', month: 'short' })}</span>
  )}
  <PastillePublication item={item} />
  <BadgeValidation statut={(item as any).validationStatut} />
@@ -1069,7 +1069,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  <button
  className="w-6 h-6 rounded bg-naya-olive-10 hover:bg-naya-olive-18 flex items-center justify-center"
  onClick={() => moveContentStatus(item, 'left')}
- title={`Move to ${CONTENT_STATUS_LABELS[CONTENT_STATUS_STEPS[statusIdx - 1]]}`}
+ title={t('affichage.deplacerVers', { colonne: t(`contentCalendar.${CONTENT_STATUS_STEPS[statusIdx - 1]}`) })}
  >
  <ChevronLeft className="w-3.5 h-3.5 text-naya-olive-55" />
  </button>
@@ -1078,7 +1078,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  <button
  className="w-6 h-6 rounded bg-naya-olive-10 hover:bg-naya-olive-18 flex items-center justify-center"
  onClick={() => moveContentStatus(item, 'right')}
- title={`Move to ${CONTENT_STATUS_LABELS[CONTENT_STATUS_STEPS[statusIdx + 1]]}`}
+ title={t('affichage.deplacerVers', { colonne: t(`contentCalendar.${CONTENT_STATUS_STEPS[statusIdx + 1]}`) })}
  >
  <ChevronRight className="w-3.5 h-3.5 text-naya-olive-55" />
  </button>
@@ -1527,13 +1527,13 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  <span className="text-white text-sm">B</span>
  </div>
  <div className="ml-3">
- <div className="font-semibold text-sm">your_business</div>
+ <div className="font-semibold text-sm">{t('contentCalendar.tonCompte')}</div>
  <div className="text-xs text-naya-cream0">{t('contentCalendar.sponsored')}</div>
  </div>
  </div>
  <div className="aspect-square bg-gradient-to-br from-gray-100 to-gray-200 flex items-center justify-center relative">
  {(formData.mediaUrl || apercuMedia) ? (
- <img src={formData.mediaUrl || apercuMedia} alt="Post preview" className="w-full h-full object-cover" />
+ <img src={formData.mediaUrl || apercuMedia} alt={t('affichage.apercuPost')} className="w-full h-full object-cover" />
  ) : (
  <div className="text-naya-olive-35 text-center">
  <p className="text-xs">{t('contentCalendar.yourMediaWillAppear')}</p>
@@ -1545,7 +1545,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  <span>♥</span><span>◯</span><span>↗</span>
  </div>
  <div className="text-sm whitespace-pre-wrap">
- <span className="font-semibold">your_business</span>
+ <span className="font-semibold">{t('contentCalendar.tonCompte')}</span>
  <span className="ml-1">{formData.body ? formatTextWithHighlights(formData.body) : t('contentCalendar.yourCaptionWillAppear')}</span>
  </div>
  </div>
@@ -1558,8 +1558,8 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  <span className="text-white">B</span>
  </div>
  <div className="ml-3">
- <div className="font-semibold text-sm">Your Business</div>
- <div className="text-xs text-naya-cream0">1,234 followers • 2h</div>
+ <div className="font-semibold text-sm">{t('contentCalendar.tonCompte')}</div>
+ <div className="text-xs text-naya-cream0">2 h</div>
  </div>
  </div>
  <div className="p-4">
@@ -1583,9 +1583,9 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  </div>
  <div className="flex-1">
  <div className="flex items-center gap-1">
- <span className="font-bold text-sm">Your Business</span>
+ <span className="font-bold text-sm">{t('contentCalendar.tonCompte')}</span>
  <span className="text-naya-salvia">✓</span>
- <span className="text-naya-cream0 text-sm">@yourbusiness • 2h</span>
+ <span className="text-naya-cream0 text-sm">2 h</span>
  </div>
  <div className="mt-1 text-sm whitespace-pre-wrap">
  {formData.body ? formatTextWithHighlights(formData.body) : t('contentCalendar.tweetPlaceholder')}
@@ -1608,9 +1608,9 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  return (
  <div className="flex h-screen bg-background">
  <Sidebar onSearchClick={onSearchClick} />
- <div className="flex-1 flex flex-col overflow-hidden">
+ <div className="flex-1 min-w-0 flex flex-col overflow-x-hidden overflow-y-auto md:overflow-hidden">
  <OngletsEspace />
- <header className="bg-card border-b border-border px-6 pt-5 pb-4 flex-shrink-0">
+ <header className="bg-card border-b border-border px-4 md:px-6 pt-5 pb-4 flex-shrink-0">
  <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
  <div className="min-w-0">
  <h1 className="font-accueil text-[28px] leading-tight text-foreground whitespace-nowrap">
@@ -1618,7 +1618,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  </h1>
  <p className="text-sm text-muted-foreground mt-1">{t('contentCalendar.subtitle')}</p>
  </div>
- <div className="flex flex-wrap items-center gap-2">
+ <div className="flex flex-wrap items-center gap-2 max-sm:[&>*]:h-10 max-sm:[&>*]:px-3 max-sm:[&>*]:text-xs">
  <Button asChild variant="outline" className="flex items-center gap-2 whitespace-nowrap">
  <Link href="/atelier"><PenLine className="h-4 w-4" />{t('atelier.lienCalendrier')}</Link>
  </Button>
@@ -1881,27 +1881,27 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  )}
  </header>
 
- <div className="flex-1 flex flex-col overflow-hidden">
- <div className="bg-white border-b border-naya-olive-18 px-6 py-3">
+ <div className="max-md:flex-none md:flex-1 md:min-h-0 flex flex-col md:overflow-hidden">
+ <div className="bg-white border-b border-naya-olive-18 px-4 md:px-6 py-3">
  {plafondContenuAtteint && (
  <p className="text-xs text-naya-cream0 mb-2" data-testid="content-limit-warning">
  {t('contentCalendar.limitReachedWarning', { n: LIMITE_CONTENUS_PAGE })}
  </p>
  )}
- <div className="flex items-center justify-between">
- <div className="flex items-center gap-4">
- <div className="flex items-center gap-2">
+ <div className="flex flex-wrap items-center justify-between gap-3">
+ <div className="flex items-center gap-4 max-md:w-full">
+ <div className="flex items-center gap-2 max-md:w-full">
  <Search className="h-4 w-4 text-naya-cream0" />
  <Input
  placeholder={t('contentCalendar.searchPosts')}
  value={searchQuery}
  onChange={(e) => setSearchQuery(e.target.value)}
- className="w-64"
+ className="w-full md:w-64"
  />
  </div>
  </div>
 
- <Tabs value={view} onValueChange={(value) => setView(value as typeof view)}>
+ <Tabs value={view} onValueChange={(value) => setView(value as typeof view)} className="max-md:w-full max-md:overflow-x-auto">
  <TabsList>
  <TabsTrigger value="pipeline" className="flex items-center gap-2">
  <List className="h-4 w-4" />
@@ -1924,7 +1924,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  </div>
  </div>
 
- <main className="flex-1 overflow-hidden flex flex-col">
+ <main className="max-md:h-[75vh] max-md:flex-none md:flex-1 overflow-hidden flex flex-col">
  {campaignFilter && (
  <div className="mx-6 mt-4 flex items-center gap-2 px-3 py-2 bg-naya-olive-06 border border-naya-olive-18 rounded-lg text-sm text-[#2D4683] ">
  <span className="text-xs">→ Filtre campagne actif — uniquement les posts de cette campagne</span>
@@ -1937,7 +1937,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  </div>
  )}
  {view === 'pipeline' ? (
- <div className="flex-1 overflow-hidden p-6">
+ <div className="flex-1 overflow-hidden p-4 md:p-6">
  {isLoading ? (
  <div className="flex items-center justify-center h-full">
  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-900" />
@@ -2028,26 +2028,6 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  <div>
  <h2 className="text-xl text-foreground mb-2">{t('contentCalendar.socialMediaAccounts')}</h2>
  <p className="text-naya-olive-55">{t('contentCalendar.socialMediaAccountsDescription')}</p>
- <div className="mt-4 p-4 bg-[rgba(212,201,122,0.12)] border border-[rgba(212,201,122,0.35)] rounded-lg">
- <div className="flex items-start gap-3">
- <div className="w-5 h-5 bg-[rgba(212,201,122,0.12)]0 rounded-full flex items-center justify-center mt-0.5">
- <span className="text-foreground text-xs">!</span>
- </div>
- <div>
- <h4 className="font-medium text-[#2E4652] mb-1">{t('contentCalendar.demoModeActive')}</h4>
- <p className="text-[#2E4652] text-sm">{t('contentCalendar.demoModeDescription')}</p>
- <details className="mt-2">
- <summary className="text-[#2E4652] text-sm cursor-pointer hover:text-[#2E4652]">{t('contentCalendar.setupInstructions')}</summary>
- <div className="mt-2 text-sm text-[#2E4652] space-y-2">
- <p><strong>LinkedIn:</strong> Create an app at developer.linkedin.com</p>
- <p><strong>Instagram:</strong> Set up Facebook App with Instagram Basic Display API</p>
- <p><strong>Twitter:</strong> Create app at developer.twitter.com with OAuth 2.0 enabled</p>
- <p><strong>Facebook:</strong> Create app at developers.facebook.com with Pages permissions</p>
- </div>
- </details>
- </div>
- </div>
- </div>
  </div>
  <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
  {PLATFORMS.filter(p => ['instagram', 'linkedin', 'twitter', 'facebook'].includes(p.value)).map(platform => {
@@ -2102,7 +2082,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  className="w-full bg-slate-600 hover:bg-slate-700"
  data-testid={`connect-${platform.value}`}
  >
- {connectAccountMutation.isPending ? t('contentCalendar.connecting') : t('contentCalendar.connectDemo', { platform: platform.label })}
+ {connectAccountMutation.isPending ? t('contentCalendar.connecting') : t('contentCalendar.connecterReseau', { platform: platform.label })}
  <ExternalLink className="h-4 w-4 ml-2" />
  </Button>
  </div>
@@ -2203,7 +2183,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  <span>{formatFileSize(media.size)}</span>
  </div>
  <p className="text-xs text-naya-olive-35">
- {media.createdAt ? format(new Date(media.createdAt), 'MMM d, yyyy') : t('contentCalendar.unknownDate')}
+ {media.createdAt ? jourAffiche(media.createdAt, i18n.language, { day: 'numeric', month: 'short', year: 'numeric' }) : t('contentCalendar.unknownDate')}
  </p>
  </div>
  </CardContent>

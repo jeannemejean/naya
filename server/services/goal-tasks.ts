@@ -14,6 +14,8 @@ import { callClaudeWithContext, CLAUDE_MODELS } from "./claude";
 import { storage } from "../storage";
 import { imposerLangueDuCompte, langueDuCompte } from "./garde-langue";
 import { consignesGenerateur } from "./consignes-generateur";
+import { objetsDe } from "./ai/json-modele";
+import { aujourdhuiParis } from "./repack-from";
 import { marquerTachesDesJalonsVerrouilles } from "./jalons-verrouilles";
 import { filActifPour } from "./fil/interrupteur";
 import { rattacherAvantCreation } from "./fil/rattachement";
@@ -39,6 +41,8 @@ export interface GeneratedTask {
   category?: string;
 }
 
+const cleTitre = (t: unknown) => String(t ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+
 export async function generateGoalTasks(
   userId: string,
   goalId: number
@@ -48,9 +52,11 @@ export async function generateGoalTasks(
   const goal = await storage.getProjectGoal(goalId);
   if (!goal) throw new Error("Goal not found");
 
-  // 2. Charger le projet + Brand DNA
-  const brandDna = await storage.getBrandDna(userId);
+  // 2. Charger le projet + Brand DNA de SA marque (l'identité globale seulement à défaut)
+  const brandDna = (await storage.getBrandDnaForProject(userId, goal.projectId)) ?? (await storage.getBrandDna(userId));
   const project = await storage.getProject(goal.projectId, userId);
+  // Ce qui existe déjà pour cet objectif : sans ça, un deuxième clic refait le même plan.
+  const dejaLa = ((await storage.getTasks(userId, undefined, goal.projectId)) ?? []).filter((t) => t.goalId === goalId);
 
   const businessName = brandDna?.businessName || "L'agence";
   const founderName = (brandDna as any)?.founderName || (brandDna as any)?.contactName || "Fondateur";
@@ -59,7 +65,7 @@ export async function generateGoalTasks(
 
   // 3. Calculer la date cible
   const dueDate = goal.dueDate ? new Date(goal.dueDate).toISOString().slice(0, 10) : null;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = aujourdhuiParis();
   const langue = await langueDuCompte(userId);
 
   const prompt = `Tu es Naya, un OS IA pour entrepreneurs. Tu dois générer un plan d'action concret et actionnable pour atteindre l'objectif suivant.
@@ -78,7 +84,7 @@ Fondateur : ${founderName}
 Offres : ${offers}
 Audience : ${audience}
 Projet : ${project?.name || ""}
-
+${dejaLa.length ? `\nDÉJÀ PRÉVU OU FAIT POUR CET OBJECTIF (ne le refais pas, complète-le) :\n${dejaLa.slice(0, 40).map((t) => `- ${t.title}${t.completed ? " (faite)" : ""}`).join("\n")}\n` : ""}
 RÈGLES DE GÉNÉRATION :
 1. Génère entre 6 et 12 tâches concrètes qui permettent d'atteindre l'objectif.
 2. Pour chaque tâche, choisis le bon taskType parmi :
@@ -126,22 +132,23 @@ ${consignesGenerateur(langue)}`;
     projectId: goal.projectId ?? null,
     userMessage: prompt,
     model: CLAUDE_MODELS.smart,
-    max_tokens: 3000,
+    max_tokens: 6000, // 12 tâches, dont des emails rédigés en entier
     temperature: 0.4,
   });
 
-  try {
-    const json = raw.match(/\{[\s\S]*\}/)?.[0] || raw;
-    const parsed = JSON.parse(json);
-    const tasks: GeneratedTask[] = parsed.tasks || [];
-    // Garde de sortie : titres et descriptions dans la langue du compte.
-    await imposerLangueDuCompte(tasks as any[], userId);
-    // Règle des jalons verrouillés : marque, retiré par filtrerTachesGenerees à l'enregistrement.
-    await marquerTachesDesJalonsVerrouilles(tasks as any[], userId, goal.projectId ?? null);
-    return tasks;
-  } catch {
-    return [];
+  const lues = objetsDe(raw, "tasks") as unknown as GeneratedTask[];
+  if (lues.length === 0) throw new Error("plan_illisible");
+  const titresLa = new Set(dejaLa.map((t) => cleTitre(t.title)));
+  const tasks = lues.filter((t) => cleTitre(t.title) && !titresLa.has(cleTitre(t.title)));
+  for (const t of tasks) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(t.scheduledDate ?? "")) t.scheduledDate = undefined;
+    else if (t.scheduledDate! < today) t.scheduledDate = today;
   }
+  // Garde de sortie : titres et descriptions dans la langue du compte.
+  await imposerLangueDuCompte(tasks as any[], userId);
+  // Règle des jalons verrouillés : marque, retiré par filtrerTachesGenerees à l'enregistrement.
+  await marquerTachesDesJalonsVerrouilles(tasks as any[], userId, goal.projectId ?? null);
+  return tasks;
 }
 
 /**

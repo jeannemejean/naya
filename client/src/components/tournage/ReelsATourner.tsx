@@ -16,7 +16,7 @@ export default function ReelsATourner({ tacheId }: { tacheId: number }) {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const cle = ["/api/tournage/reels", tacheId];
-  const { data, isLoading, isError } = useQuery<{ reels: ReelVu[] }>({
+  const { data, isLoading, isLoadingError: isError } = useQuery<{ reels: ReelVu[] }>({
     queryKey: cle,
     queryFn: async () => (await apiRequest("GET", `/api/tournage/reels?tache=${tacheId}`)).json(),
     staleTime: 0,
@@ -24,6 +24,7 @@ export default function ReelsATourner({ tacheId }: { tacheId: number }) {
   const [ouvert, setOuvert] = useState<number | null>(null);
   const [tournes, setTournes] = useState<string[]>([]);
   const tourne = useMutation({
+    meta: { erreurGeree: true }, // écrite sous la liste
     mutationFn: (r: ReelVu) => apiRequest("POST", `/api/tournage/reels/${r.id}/tourne`),
     onSuccess: (_x, r) => {
       setTournes((l) => [...l, r.titre]);

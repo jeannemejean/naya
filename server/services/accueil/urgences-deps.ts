@@ -5,6 +5,8 @@ import { content, tasks } from "@shared/schema";
 import { storage } from "../../storage";
 import { accueilV2ActifPour } from "../fil/interrupteur";
 import { archiverTache, creerTache } from "../taches/ecrire-tache";
+import { joursTravaillesSuivants } from "../fil/allegement";
+import { plusJours } from "@shared/atelier";
 import { SOURCE_URGENCE, type DepsUrgences, type GenreUrgence } from "./urgences";
 
 const JOUR = 86400000;
@@ -31,6 +33,10 @@ export const depsUrgences: DepsUrgences = {
       ouverte: !l.completed && !l.archivedAt,
       creeLe: l.createdAt ? jourParis(new Date(l.createdAt)) : "",
     }));
+  },
+  async jourTravaille(userId, jour) {
+    const prefs = await storage.getUserPreferences(userId).catch(() => null);
+    return joursTravaillesSuivants(plusJours(jour, -1), prefs?.workDays, 1)[0] ?? jour;
   },
   async creerTache(userId, t) {
     // Date sans heure : le chemin d'écriture la pose au premier créneau libre du jour.

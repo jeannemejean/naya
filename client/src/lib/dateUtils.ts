@@ -2,10 +2,11 @@ export function formatLocalDate(d: Date): string {
  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export function formatDisplayDate(dateStr: string | Date | null | undefined): string {
- if (!dateStr) return '';
- const d = typeof dateStr === 'string' ? new Date(dateStr + 'T00:00:00') : dateStr;
- return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+/** Le jour local, `n` jours plus tard. En jours de calendrier : un jour de changement d'heure dure 23 ou 25 h. */
+export function jourLocalDans(n: number, depuis = new Date()): string {
+ const d = new Date(depuis);
+ d.setDate(d.getDate() + n);
+ return formatLocalDate(d);
 }
 
 export function getISOWeekNumber(d: Date): number {

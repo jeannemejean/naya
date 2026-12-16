@@ -31,6 +31,8 @@ export function TendancesSecteur({ projectId, compact = false }: { projectId: nu
   const statut = useMutation({
     mutationFn: ({ id, s }: { id: number; s: string }) => apiRequest("PATCH", `/api/profils-veille/tendances/${id}`, { statut: s }),
     onSuccess: rafraichir,
+    // « vu » part tout seul à l'ouverture : raté, il n'y a rien à dire. Un vrai clic, si.
+    onError: (_e, { s }) => { if (s !== "vu") toast({ title: t("common.gesteRate"), variant: "destructive" }); },
   });
   const enPost = useMutation({
     mutationFn: (id: number) => apiRequest("POST", `/api/profils-veille/tendances/${id}/post`).then((r) => r.json()),

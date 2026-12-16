@@ -1,12 +1,25 @@
 /** Utilitaires de texte de la prospection. PURS, sans dépendance (module feuille). */
 
+/** Ligne écrite par le chercheur d'adresse (email-finder.ts) dans les notes du prospect. */
+const TRACE_RECHERCHE_EMAIL = /^(E-mail trouvé|Aucun e-mail trouvé) par Icypeas le /;
+
+/**
+ * Ce que l'utilisatrice a écrit sur ce prospect. Sa note vaut raison d'écrire : une trace technique
+ * rangée au même endroit ne doit jamais en tenir lieu.
+ */
+export function noteUtilisatrice(notes: unknown): string {
+  if (typeof notes !== "string") return "";
+  return notes.split("\n").filter((l) => !TRACE_RECHERCHE_EMAIL.test(l.trim())).join("\n").trim();
+}
+
 /** Aplati les données enrichies + notes existantes en un bloc de texte (audit / signal). */
 export function enrichmentText(lead: any, data: any): string {
   const parts: string[] = [];
   if (lead?.role) parts.push(`Rôle: ${lead.role}`);
   if (lead?.company) parts.push(`Société: ${lead.company}`);
   if (lead?.sector) parts.push(`Secteur: ${lead.sector}`);
-  if (lead?.notes) parts.push(`Notes: ${lead.notes}`);
+  const note = noteUtilisatrice(lead?.notes);
+  if (note) parts.push(`Notes: ${note}`);
   const li = data?.linkedin;
   if (li) parts.push(`LinkedIn — ${[li.headline, li.company, li.location, li.about].filter(Boolean).join(" | ")}`);
   const ig = data?.instagram;

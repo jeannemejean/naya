@@ -22,6 +22,8 @@ export interface DepsValidation {
   lirePost(id: number, userId: string): Promise<any | undefined>;
   majPost(id: number, userId: string, patch: Record<string, unknown>): Promise<any>;
   mediasDuPost(userId: string, post: any): Promise<GenreMedia[]>;
+  /** Les visuels du post qui existent encore, si certains ont quitté la médiathèque ; null : rien à retirer. */
+  visuelsRestants?(userId: string, post: any): Promise<number[] | null>;
   /**
    * Les fichiers du post dans l'ordre (adresse dans la médiathèque, nom, nature) : ce que la
    * tâche « Publier » propose de télécharger (lot 10). Absent : aucun lien de téléchargement.
@@ -161,6 +163,10 @@ export async function validerPost(deps: DepsValidation, userId: string, id: numb
     patch.contentStatus = "draft";
     if (post.consigne == null) patch.consigne = (post.body ?? "").trim() || post.title || "—";
   }
+  // Un visuel supprimé de la médiathèque n'est plus à l'écran : on valide ce qu'elle voit. (Supprimé
+  // APRÈS la validation, le publieur refuse et le dit : `media_manquant`.)
+  const restants = await deps.visuelsRestants?.(userId, post);
+  if (restants) patch.mediaIds = restants;
   if (Object.keys(patch).length) post = await deps.majPost(id, userId, patch);
 
   const maintenant = deps.maintenant();

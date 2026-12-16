@@ -20,6 +20,7 @@ import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
+import { raisonRefusTache } from "@/lib/refus-tache";
 import { fetchJson } from "@/lib/fetchJson";
 import { useProject } from "@/lib/project-context";
 import { Plus, Target, TrendingUp, Star, Settings, CheckCircle2, Circle, Archive, Loader2, Clock, Sparkles, Dna } from "lucide-react";
@@ -29,7 +30,7 @@ import { BrandDnaEditor } from "@/components/brand-dna-editor";
 import MilestoneRoadmap from "@/pages/project/MilestoneRoadmap";
 import { ProjectStatusNote, StatusNotePopover, SUCCESS_MODE_COLORS } from "@/components/accueil-retire/ActiveProjectBand";
 import { useLocation } from "wouter";
-import { formatLocalDate } from "@/lib/dateUtils";
+import { formatLocalDate, jourLocalDans } from "@/lib/dateUtils";
 import type { Project, ProjectGoal, Client, Task } from "@shared/schema";
 import { GestionGroupesMarques } from "@/components/groupes/GroupesMarques";
 
@@ -55,6 +56,9 @@ const PROJECT_TYPE_ICONS: Record<string, string> = {
  "Internal": "—",
  "Lifestyle": "◇",
 };
+
+/** La valeur enregistrée (« Personal Brand ») est un identifiant ; un type écrit à la main s'affiche tel quel. */
+const typeProjetAffiche = (t: (c: string, o?: any) => string, type: string) => t(`typesProjet.${type}`, { defaultValue: type });
 
 const MONETIZATION_LABELS: Record<string, { labelKey: string; color: string }> = {
  "revenue-now": { labelKey: "projectsPage.monetization.revenueNow", color: "bg-[rgba(158,126,135,0.20)] text-[#6E2F3A] " },
@@ -336,9 +340,9 @@ function ProjectTasksPanel({ project }: { project: Project }) {
  const { toast } = useToast();
  const [isGenerating, setIsGenerating] = useState(false);
 
- const today = new Date().toISOString().split('T')[0];
- const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
- const upcoming = new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0];
+ const today = jourLocalDans(0);
+ const tomorrow = jourLocalDans(1);
+ const upcoming = jourLocalDans(7);
 
  const { data: todayTasks = [], isLoading: todayLoading } = useQuery<any[]>({
  queryKey: ['/api/tasks', { projectId: project.id, date: today }],
@@ -367,7 +371,10 @@ function ProjectTasksPanel({ project }: { project: Project }) {
  },
  // Cochage instantané : la tâche se barre au clic (lib/cochage-optimiste.ts), le serveur suit.
  onMutate: async (taskId: number) => ({ annuler: await cocherDansLeCache(queryClient, taskId) }),
- onError: (_e, _id, ctx) => { ctx?.annuler(); },
+ onError: (e, _id, ctx) => {
+ ctx?.annuler();
+ toast({ title: t('common.error'), description: raisonRefusTache(t, e), variant: "destructive" });
+ },
  onSettled: () => {
  if (!derniereCocheEnVol(queryClient)) return;
  queryClient.invalidateQueries({ queryKey: ['/api/tasks'] });
@@ -389,6 +396,12 @@ function ProjectTasksPanel({ project }: { project: Project }) {
  },
  onSettled: () => setIsGenerating(false),
  });
+
+ // Une tâche n'est que dans un onglet : le retard en tête d'aujourd'hui, le reste (dès après-demain, ou
+ // sans date) dans « À venir ». Cochée, elle reste à l'écran, barrée, comme partout.
+ const cocheeAujourdhui = (task: any) => !!task.completedAt && formatLocalDate(new Date(task.completedAt)) === today;
+ const enRetard = upcomingTasks.filter((task: any) => task.scheduledDate && task.scheduledDate < today && (!task.completed || cocheeAujourdhui(task)));
+ const aVenir = upcomingTasks.filter((task: any) => (task.scheduledDate ? task.scheduledDate > tomorrow : !task.completed || cocheeAujourdhui(task)));
 
  function TaskList({ tasks, loading }: { tasks: any[]; loading: boolean }) {
  if (loading) return <div className="py-4 flex justify-center"><Loader2 className="h-4 w-4 animate-spin text-naya-olive-35" /></div>;
@@ -448,9 +461,9 @@ function ProjectTasksPanel({ project }: { project: Project }) {
  <TabsTrigger value="tomorrow" className="text-xs px-3 h-6">{t('projectsPage.tomorrow')}</TabsTrigger>
  <TabsTrigger value="upcoming" className="text-xs px-3 h-6">{t('projectsPage.upcoming')}</TabsTrigger>
  </TabsList>
- <TabsContent value="today"><TaskList tasks={todayTasks} loading={todayLoading} /></TabsContent>
+ <TabsContent value="today"><TaskList tasks={[...enRetard, ...todayTasks]} loading={todayLoading} /></TabsContent>
  <TabsContent value="tomorrow"><TaskList tasks={tomorrowTasks} loading={tomorrowLoading} /></TabsContent>
- <TabsContent value="upcoming"><TaskList tasks={upcomingTasks.filter((task: any) => !task.completed)} loading={upcomingLoading} /></TabsContent>
+ <TabsContent value="upcoming"><TaskList tasks={aVenir} loading={upcomingLoading} /></TabsContent>
  </Tabs>
  </div>
  );
@@ -502,7 +515,7 @@ function ProjectCard({ project, overcommitted = false }: { project: Project; ove
  <Badge className="text-[10px] h-5 bg-primary/10 text-primary border-0">{t('projectsPage.primary')}</Badge>
  )}
  <Badge variant="outline" className="text-[10px] h-5">
- {project.type}
+ {typeProjetAffiche(t, project.type)}
  </Badge>
  {overcommitted && (
  <Badge variant="outline" className="text-[10px] h-5 border-[rgba(212,201,122,0.55)] bg-[rgba(212,201,122,0.18)] text-[#2E4652]" title={t("projectsPage.planningChargeTitre")}>
@@ -522,13 +535,13 @@ function ProjectCard({ project, overcommitted = false }: { project: Project; ove
  <div className="mt-3 rounded-lg bg-naya-olive-06 px-3 py-2">
  <div className="flex items-center gap-2">
  <Target className="h-3 w-3 text-naya-olive-55 flex-shrink-0" />
- <p className="text-xs text-foreground line-clamp-1 flex-1">{topGoal.title}</p>
+ <p className="text-xs text-foreground line-clamp-1 min-w-0 flex-1">{topGoal.title}</p>
  {topGoal.successMode && (
- <Badge className={`text-[9px] border ${SUCCESS_MODE_COLORS[topGoal.successMode] || "bg-naya-olive-06 text-naya-olive-55"}`}>
+ <Badge className={`shrink-0 text-[9px] border ${SUCCESS_MODE_COLORS[topGoal.successMode] || "bg-naya-olive-06 text-naya-olive-55"}`}>
  {SUCCESS_MODE_KEYS[topGoal.successMode] ? t(SUCCESS_MODE_KEYS[topGoal.successMode]) : topGoal.successMode}
  </Badge>
  )}
- {daysLeft !== null && daysLeft >= 0 && <span className="text-[10px] text-naya-olive-55">{daysLeft} j</span>}
+ {daysLeft !== null && daysLeft >= 0 && <span className="shrink-0 whitespace-nowrap text-[10px] text-naya-olive-55">{daysLeft} j</span>}
  </div>
  {progressPct !== null && <Progress value={progressPct} className="h-[2px] mt-2" />}
  </div>
@@ -543,7 +556,7 @@ function ProjectCard({ project, overcommitted = false }: { project: Project; ove
  project.projectStatus === 'paused' ? 'bg-[rgba(212,201,122,0.20)] text-[#2E4652]' :
  'bg-naya-olive-10 text-naya-olive-55'
  }`}>
- {project.projectStatus}
+ {t(`typesProjet.etat.${project.projectStatus || 'active'}`, { defaultValue: project.projectStatus ?? '' })}
  </span>
  </div>
 
@@ -764,12 +777,12 @@ export default function Projects({ onSearchClick }: ProjectsProps) {
  <OngletsEspace />
  <header className="bg-card border-b border-border px-6 py-4 relative overflow-hidden flex-shrink-0">
  <div className="absolute top-0 left-0 right-0 h-[3px]" style={{ background: 'linear-gradient(90deg, #6C5CE7, #a78bfa, #fd79a8, #fdcb6e)' }} />
- <div className="flex items-center justify-between">
- <div>
+ <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+ <div className="min-w-0">
  <h1 className="text-2xl font-bold tracking-tight text-foreground">{t('projects.title')}</h1>
  <p className="text-sm text-muted-foreground mt-1">{t('projects.subtitle')}</p>
  </div>
- <div className="flex items-center gap-2">
+ <div className="flex flex-wrap items-center gap-2">
  <GestionGroupesMarques projets={projects.map(p => ({ id: p.id, name: p.name, color: p.color }))} />
  <Dialog open={createOpen} onOpenChange={setCreateOpen}>
  <DialogTrigger asChild>
@@ -905,7 +918,7 @@ export default function Projects({ onSearchClick }: ProjectsProps) {
  />
  </div>
 
- <div className="grid grid-cols-3 gap-3">
+ <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
  <FormField
  control={createForm.control}
  name="category"
@@ -941,7 +954,7 @@ export default function Projects({ onSearchClick }: ProjectsProps) {
  control={createForm.control}
  name="priorityLevel"
  render={({ field }) => (
- <FormItem>
+ <FormItem className="col-span-2 sm:col-span-1">
  <FormLabel>{t('projectsPage.priorite')}</FormLabel>
  <Select onValueChange={field.onChange} defaultValue={field.value}>
  <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
@@ -991,7 +1004,7 @@ export default function Projects({ onSearchClick }: ProjectsProps) {
  {t('common.cancel')}
  </Button>
  <Button type="submit" disabled={createProjectMutation.isPending}>
- {createProjectMutation.isPending ? t('common.loading') : t('projects.createProject')}
+ {createProjectMutation.isPending ? t('common.loading') : t('projects.creerLeProjet')}
  </Button>
  </div>
  </form>
@@ -1079,7 +1092,7 @@ export default function Projects({ onSearchClick }: ProjectsProps) {
  <SheetTitle>{selectedProject.name}</SheetTitle>
  </div>
  <div className="flex gap-2 mt-2 flex-wrap">
- <Badge variant="outline">{selectedProject.type}</Badge>
+ <Badge variant="outline">{typeProjetAffiche(t, selectedProject.type)}</Badge>
  <Badge className={`border-0 ${MONETIZATION_LABELS[selectedProject.monetizationIntent || 'exploratory']?.color}`}>
  {t(MONETIZATION_LABELS[selectedProject.monetizationIntent || 'exploratory']?.labelKey ?? 'projectsPage.monetization.exploratory')}
  </Badge>

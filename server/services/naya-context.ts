@@ -55,8 +55,8 @@ export async function buildNayaContext(
       globalBrandDna,
       user,
       project,
-      activeGoals,
-      stratProfile,
+      objectifsLus,
+      profilLu,
       targetPersonas,
       userPersona,
       recentMemories,
@@ -78,6 +78,11 @@ export async function buildNayaContext(
       // (au lieu d'un aller-retour séquentiel supplémentaire après).
       projectId ? storage.getBrandDnaForProject(userId, projectId).catch(() => null) : null,
     ]);
+
+    // Objectifs et profil stratégique se lisent par projet, sans compte : si le projet n'est pas
+    // à cette personne, ils n'entrent jamais dans son contexte.
+    const activeGoals = project ? objectifsLus : [];
+    const stratProfile = project ? profilLu : null;
 
     // Load goal progress for all active goals
     const goalProgressMap: Record<number, { completed: number; total: number }> = {};
@@ -191,18 +196,26 @@ Déclencheurs de décision : ${(tp.decisionTriggers || []).join(', ')}
 Leviers de persuasion : ${(tp.persuasionDrivers || []).join(', ')}`);
     }
 
-    // Section 6 : État fondateur aujourd'hui
+    // Section 6 : État fondateur aujourd'hui. Le jour est celui de l'utilisatrice (le serveur est
+    // en UTC), et l'énergie ne vaut que pour le jour où elle a été réglée, comme dans le brief du
+    // matin et la session du companion : un « à plat » d'il y a deux semaines pesait encore.
+    const maintenant = new Date();
+    let fuseau = !energyPrefs?.timezone || energyPrefs.timezone === 'UTC' ? 'Europe/Paris' : energyPrefs.timezone;
+    try { new Intl.DateTimeFormat('fr-FR', { timeZone: fuseau }); } catch { fuseau = 'Europe/Paris'; }
     if (!tiers && energyPrefs) {
-      sections.push(`## État fondateur aujourd'hui
-Niveau d'énergie : ${energyPrefs.currentEnergyLevel || 'high'}
-Contexte émotionnel : ${energyPrefs.currentEmotionalContext || 'Aucun'}
-Mis à jour le : ${energyPrefs.energyUpdatedDate || 'Non renseigné'}`);
+      const aujourdhui = new Intl.DateTimeFormat('en-CA', { timeZone: fuseau, year: 'numeric', month: '2-digit', day: '2-digit' }).format(maintenant);
+      const enClair = new Intl.DateTimeFormat('fr-FR', { timeZone: fuseau, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(maintenant);
+      const duJour = energyPrefs.energyUpdatedDate === aujourdhui && energyPrefs.currentEnergyLevel;
+      sections.push(`## État fondateur aujourd'hui (${enClair})
+${duJour
+  ? `Niveau d'énergie : ${energyPrefs.currentEnergyLevel}\nContexte émotionnel : ${energyPrefs.currentEmotionalContext || 'Aucun'}`
+  : "Niveau d'énergie : pas renseigné aujourd'hui (ne le suppose pas)"}`);
     }
 
     // Section 6b : Patterns comportementaux (si disponibles)
     const bp = (energyPrefs as any)?.behaviorPatterns;
     if (!tiers && bp) {
-      const todayName = new Date().toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase();
+      const todayName = maintenant.toLocaleDateString('en-US', { weekday: 'long', timeZone: fuseau }).toLowerCase();
       sections.push(formatBehaviorPatternsForContext(bp, todayName));
     }
 

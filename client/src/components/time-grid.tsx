@@ -1,9 +1,11 @@
-import { useState, useRef, useCallback, useMemo } from "react";
+import { useEffect, useState, useRef, useCallback, useMemo } from "react";
 import { voiesPlanning } from "@/lib/voies-planning";
 import { useTranslation } from "react-i18next";
+import { suiteGeste } from "@/lib/suite-geste";
 import { estTachePerso } from "@shared/vie-perso";
-import { laneGeometry } from "./time-grid-geometry";
+import { laneGeometry, minuteDOuverture, suivreRedimension } from "./time-grid-geometry";
 import { taskPaletteFor } from "@/lib/task-palette";
+import { raisonRefusTache } from "@/lib/refus-tache";
 import { useQueryClient, useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -211,7 +213,11 @@ function TaskBlock({
   task, lane, totalLanes, isBlocked, onTaskClick, onToggle, onDragStart, onResize, onMilestoneConfirm, fullWidth,
 }: TaskBlockProps) {
   const startMin = task.scheduledTime ? timeToMinutes(task.scheduledTime) : GRID_START_HOUR * 60;
-  const duration = Math.max(task.estimatedDuration || 30, 15);
+  // Pendant qu'on étire la tâche : la durée à l'écran, gardée jusqu'à ce que la liste la reprenne.
+  const [dureeEnCours, setDureeEnCours] = useState<number | null>(null);
+  const vientDEtirer = useRef(false);
+  useEffect(() => setDureeEnCours(null), [task.estimatedDuration]);
+  const duration = dureeEnCours ?? Math.max(task.estimatedDuration || 30, 15);
   const top    = minutesToGridPx(startMin);
   const height = Math.max(duration * PX_PER_MINUTE, 28);
 
@@ -229,31 +235,19 @@ function TaskBlock({
     .map(b => b.titre)
     .join(', ');
 
-  const resizing = useRef(false);
-  const resizeStartY = useRef(0);
-  const resizeStartDur = useRef(0);
-
   const handleResizeMouseDown = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();
     e.preventDefault();
-    resizing.current = true;
-    resizeStartY.current = e.clientY;
-    resizeStartDur.current = duration;
-
-    function onMove(ev: MouseEvent) {
-      if (!resizing.current) return;
-      const delta = ev.clientY - resizeStartY.current;
-      const deltaMin = delta / PX_PER_MINUTE;
-      const newDur = snapToQuarter(Math.max(15, resizeStartDur.current + deltaMin));
-      onResize(task.id, newDur);
-    }
-    function onUp() {
-      resizing.current = false;
-      document.removeEventListener('mousemove', onMove);
-      document.removeEventListener('mouseup', onUp);
-    }
-    document.addEventListener('mousemove', onMove);
-    document.addEventListener('mouseup', onUp);
+    suivreRedimension(document, {
+      departY: e.clientY, duree: duration, pxParMinute: PX_PER_MINUTE, apercu: setDureeEnCours,
+      fin: (minutes) => {
+        if (minutes === null) { setDureeEnCours(null); return; }
+        // Le relâchement produit aussi un clic, qui ouvrirait la tâche.
+        vientDEtirer.current = true;
+        setTimeout(() => { vientDEtirer.current = false; }, 0);
+        onResize(task.id, minutes);
+      },
+    });
   }, [duration, task.id, onResize]);
 
   const showDuration = height >= 50;
@@ -304,7 +298,7 @@ function TaskBlock({
         zIndex: isMilestone ? 15 : 10,
       }}
       onClick={() => {
-        if (isGcalEvent) return;
+        if (isGcalEvent || vientDEtirer.current) return;
         onTaskClick(task);
       }}
     >
@@ -353,7 +347,7 @@ function TaskBlock({
         )}
         {showDuration && task.estimatedDuration && !isMilestone && (
           <p className="text-[9px] pl-3.5 opacity-50 font-mono" style={{ color: palette.text }}>
-            {task.estimatedDuration}min
+            {duration}min
           </p>
         )}
         {showGroup && task.workflowGroup && (
@@ -404,6 +398,7 @@ export default function TimeGrid({
   onMilestoneConfirm,
   rangeQueryKey,
 }: TimeGridProps) {
+  const { t, i18n } = useTranslation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { triggerAutoRebalance } = useAutoRebalance();
@@ -430,8 +425,8 @@ export default function TimeGrid({
       if (taskId < 0) return null;
       const res = await apiRequest("PATCH", `/api/tasks/${taskId}`, body);
       if (!res.ok) {
-        const errorData = await res.json().catch(() => ({ message: "Failed to update task" }));
-        throw new Error(errorData.message || "Failed to update task");
+        const errorData = await res.json().catch(() => ({ message: t("affichage.majTacheEchouee") }));
+        throw new Error(errorData.message || t("affichage.majTacheEchouee"));
       }
       return res.json();
     },
@@ -455,11 +450,16 @@ export default function TimeGrid({
       }
       return { previous };
     },
+    onSuccess: (recu, payload, context: any) => {
+      // Ce que Naya a dû bouger en plus du geste : toujours dit, jamais en silence.
+      const avant = (context?.previous as Task[] | undefined)?.find((x) => x.id === payload.taskId);
+      const suite = suiteGeste(t, i18n.language, { jour: payload.scheduledDate ?? avant?.scheduledDate, heure: payload.scheduledTime ?? avant?.scheduledTime }, recu);
+      if (suite) toast({ description: suite });
+    },
     onError: (error: any, _payload, context: any) => {
       // Rollback : on remet l'état précédent si le serveur refuse.
       if (context?.previous) queryClient.setQueryData(rangeQueryKey, context.previous);
-      const msg = error?.message || "Erreur lors de la mise à jour.";
-      toast({ title: "Erreur", description: msg, variant: "destructive" });
+      toast({ title: t("common.error"), description: raisonRefusTache(t, error), variant: "destructive" });
     },
     onSettled: () => {
       // Réconciliation avec le serveur (silencieuse — l'optimiste correspond déjà).
@@ -520,6 +520,21 @@ export default function TimeGrid({
   }
 
   const gridRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  // À l'ouverture et quand on change de jour, la grille se place sur l'heure utile. Ensuite elle
+  // ne bouge plus toute seule : seul l'affichage d'autres jours la replace.
+  const defilement = useRef<HTMLDivElement | null>(null);
+  const joursAffiches = dates.join(",");
+  useEffect(() => {
+    if (!defilement.current) return;
+    const n = new Date();
+    defilement.current.scrollTop = minutesToGridPx(minuteDOuverture({
+      aujourdHuiVisible: joursAffiches.split(",").includes(today),
+      maintenantMin: n.getHours() * 60 + n.getMinutes(),
+      debutTravailMin: timeToMinutes(defaultWorkStart),
+      debutGrilleMin: GRID_START_HOUR * 60,
+    }));
+  }, [joursAffiches, today, defaultWorkStart]);
 
   function handleResize(taskId: number, newDurationMin: number) {
     updateTaskMutation.mutate({ taskId, estimatedDuration: newDurationMin });
@@ -676,7 +691,7 @@ export default function TimeGrid({
       )}
 
       {/* Grille scrollable */}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden">
+      <div ref={defilement} className="flex-1 overflow-y-auto overflow-x-hidden">
         <div className="flex" style={{ height: totalGridHeight }}>
 
           {/* Labels d'heure */}

@@ -10,7 +10,7 @@ const opts = (message: string, historique: any[]) => ({ userId: "u1", message, h
 
 describe("propositionsDuDernierTour", () => {
   it("lit les propositions de la dernière réponse de Naya", () => {
-    expect(propositionsDuDernierTour([tourAvecProposition(4), { role: "user" }, tourAvecProposition(5)])).toEqual([{ id: 5, resume: "Supprimer 11 tâches" }]);
+    expect(propositionsDuDernierTour([tourAvecProposition(4), { role: "user" }, tourAvecProposition(5)])).toEqual([{ id: 5, resume: "Supprimer 11 tâches", expireA: "2026-11-16T09:56:00Z" }]);
   });
   it("ignore une proposition d'un tour plus ancien", () => {
     expect(propositionsDuDernierTour([tourAvecProposition(4), { role: "assistant", actions: { propositions: [] } }])).toEqual([]);
@@ -60,5 +60,24 @@ describe("repondreAuConsentement", () => {
     const r = await repondreAuConsentement(opts("oui", [tourAvecProposition(5)]), { valider });
     expect(r?.message).toMatch(/Rien n'a été appliqué/);
     expect(r?.faites).toEqual([]);
+  });
+
+  it("l'heure n'est pas passée mais le planning a bougé : on donne la vraie raison", async () => {
+    const valider = vi.fn().mockResolvedValue({ ok: false, raison: "expiree" });
+    const r = await repondreAuConsentement(opts("oui", [tourAvecProposition(5)]), { valider }); // valable jusqu'à 9 h 56, il est 9 h
+    expect(r?.message).toBe("Rien n'a été appliqué : ce que je te proposais a changé entre-temps. Redis-moi ce que tu veux faire et je te la repropose.");
+    const passee = { role: "assistant", actions: { propositions: [{ id: 6, resume: "x", expireA: "2026-11-16T08:30:00Z" }] } };
+    expect((await repondreAuConsentement(opts("oui", [passee]), { valider }))?.message).toContain("a expiré (elle reste valable une heure)");
+  });
+
+  it("deux propositions, une seule applicable : l'autre n'est pas passée sous silence", async () => {
+    const tour = { role: "assistant", actions: { propositions: [
+      { id: 1, resume: "Décaler 3 tâches", expireA: "2026-11-16T09:56:00Z" }, { id: 2, resume: "Supprimer « Atelier »", expireA: "2026-11-16T09:56:00Z" },
+    ] } };
+    const valider = vi.fn()
+      .mockResolvedValueOnce({ ok: true, reussis: ["3 tâches décalées"], echecs: [] })
+      .mockResolvedValueOnce({ ok: false, raison: "expiree" });
+    const r = await repondreAuConsentement(opts("oui", [tour]), { valider });
+    expect(r?.message).toBe("C'est fait :\n- 3 tâches décalées\n\nPas pu le faire :\n- Supprimer « Atelier » : ce que je te proposais a changé entre-temps");
   });
 });

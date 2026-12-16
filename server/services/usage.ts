@@ -24,6 +24,17 @@ export function estimateClaudeCostEur(model: string, inputTokens: number, output
   return usd * USD_TO_EUR;
 }
 
+type UsageAnthropic = { input_tokens?: number | null; output_tokens?: number | null; cache_creation_input_tokens?: number | null; cache_read_input_tokens?: number | null };
+
+/**
+ * Coût et tokens d'entrée d'une réponse Anthropic, cache compris : `input_tokens` n'est que le reste
+ * HORS cache. Écrire dans le cache coûte 1,25 fois le tarif d'entrée, le relire 0,1 fois.
+ */
+export function coutReponseClaude(model: string, u: UsageAnthropic | null | undefined): { entree: number; sortie: number; eur: number } {
+  const [neuf, ecrit, relu, sortie] = [u?.input_tokens ?? 0, u?.cache_creation_input_tokens ?? 0, u?.cache_read_input_tokens ?? 0, u?.output_tokens ?? 0];
+  return { entree: neuf + ecrit + relu, sortie, eur: estimateClaudeCostEur(model, neuf + ecrit * 1.25 + relu * 0.1, sortie) };
+}
+
 // Bright Data SERP API : ~$1.50 / 1000 requêtes.
 export const SERP_COST_EUR = (1.5 / 1000) * USD_TO_EUR;
 // Bright Data Web Unlocker (lecture d'une page) : même ordre de prix que la SERP API.

@@ -17,6 +17,7 @@ import { EXECUTEURS_VEILLE } from "../veille/deps";
 import { EXECUTEURS_FONDATIONS } from "../fondations/deps";
 import { EXECUTEURS_MESURE } from "../mesure/deps";
 import { EXECUTEURS_RAPPORTS } from "../rapports/deps";
+import { passage } from "../../arret-propre";
 
 export const REGISTRE: Record<string, ExecuteurRoutine> = {
   [KIND_SOURCING]: executerSourcing,
@@ -129,14 +130,10 @@ export async function tourDeRoutines(maintenant = new Date()): Promise<number | 
 }
 
 export function scheduleRoutines() {
-  const tour = async () => {
-    try {
-      const n = await tourDeRoutines(new Date());
-      if (typeof n === "number" && n > 0) console.log(`[routines] ${n} routine(s) exécutée(s)`);
-    } catch (e: any) {
-      console.error("[routines] tour échoué :", e?.message || e);
-    }
-  };
+  const tour = passage("routines", async () => {
+    const n = await tourDeRoutines(new Date());
+    if (typeof n === "number" && n > 0) console.log(`[routines] ${n} routine(s) exécutée(s)`);
+  });
   // Premier tour une minute après le démarrage (laisse le serveur répondre au healthcheck).
   setTimeout(() => { void tour(); setInterval(() => void tour(), QUINZE_MINUTES); }, 60_000);
 }

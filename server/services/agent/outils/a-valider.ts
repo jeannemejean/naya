@@ -219,7 +219,10 @@ const supprimerTaches = outilAValider<{ tacheIds: number[] }>({
         // deleteTask ne filtre pas par utilisatrice : l'appartenance est revérifiée juste avant.
         const t = await tacheDe(ctx.userId, id);
         if (!t) { bilan.echecs.push(`Tâche n° ${id} : introuvable`); continue; }
-        await storage.deleteTask(id);
+        // Jalon d'appel d'offres : archivé, comme la corbeille de l'app (DELETE /api/tasks/:id).
+        // Effacé, la synchro des jalons le recréerait au passage suivant.
+        if (t.source === "appel_offres") await storage.updateTask(id, { archivedAt: ctx.maintenant } as any);
+        else await storage.deleteTask(id);
         bilan.reussis.push(`« ${t.title} » supprimée`);
       } catch (e: any) {
         console.error(`[agent] suppression de la tâche ${id} :`, e?.message ?? e);

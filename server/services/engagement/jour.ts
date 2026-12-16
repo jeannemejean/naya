@@ -14,11 +14,9 @@ import {
   AUDITS_MAX_SEMAINE, FENETRE_JOURS, aExpirer, campagnesPermises, cleDePersonne, cleUrl, exclusion, normaliserNom, parleDuPost, revueDue,
   type Contexte,
 } from "./regles";
-import { BudgetEpuise, ErreurUnipile, type PersonneLi, type PostLi } from "./unipile";
+import { BudgetEpuise, ErreurUnipile, SIGNAL_RESTRICTION, type PersonneLi, type PostLi } from "./unipile";
 
 const JOUR = 86400000;
-/** Dans le corps d'une réponse Unipile : un vrai signal de restriction du compte. */
-const SIGNAL_RESTRICTION = /checkpoint|challenge|captcha|restrict|security[_ ]verification/i;
 
 export interface LecteurLi {
   lectures: number;
@@ -145,10 +143,11 @@ export async function engagementDuJour(userId: string, maintenant: Date, deps: D
   /**
    * Une lecture LinkedIn. Un vrai signal de restriction (ou un refus sur une lecture du compte
    * lui-même) met le compte en pause et ferme le relevé ; un refus sur UN post (post retiré,
-   * invisible pour ce compte) saute ce post ; un 429, un budget épuisé ou une panne ferment le
+   * invisible pour ce compte) saute ce post ; une requête refusée (400) saute cette lecture-là, les
+   * autres n'ont rien à voir avec elle ; un 429, un budget épuisé ou une panne ferment le
    * relevé du jour sans rien mettre en pause.
    */
-  const lire = async <T>(f: () => Promise<T>, duCompte = false): Promise<T | null> => {
+  const lire = async <T>(quoi: string, f: () => Promise<T>, duCompte = false): Promise<T | null> => {
     if (!lectureOuverte || !lecteur) return null;
     try {
       return await f();
@@ -165,8 +164,12 @@ export async function engagementDuJour(userId: string, maintenant: Date, deps: D
         console.error("[engagement] post illisible, ignoré", userId, statut);
         return null;
       }
+      if (statut === 400) {
+        console.error(`[engagement] lecture « ${quoi} » refusée, ignorée`, userId, corps.slice(0, 300));
+        return null;
+      }
       lectureOuverte = false;
-      console.error("[engagement] lecture LinkedIn arrêtée", userId, statut || corps.slice(0, 120));
+      console.error(`[engagement] lecture LinkedIn arrêtée (${quoi})`, userId, statut || corps.slice(0, 120));
       return null;
     }
   };
@@ -176,8 +179,12 @@ export async function engagementDuJour(userId: string, maintenant: Date, deps: D
     const releve: Personne[] = [];
 
     // 2. Les posts récents : les siens (Unipile) et ceux de l'entreprise (Metricool → URN).
-    if (i === 0) monProviderId = await lire(() => lecteur!.moi(), true);
-    const mesPosts = monProviderId ? (await lire(() => lecteur!.posts(monProviderId!, depuis))) ?? [] : [];
+    if (i === 0) {
+      monProviderId = await lire("identité", () => lecteur!.moi(), true);
+      // Sans savoir qui elle est, Naya pourrait la proposer elle-même : on ne lit rien d'autre.
+      if (!monProviderId) lectureOuverte = false;
+    }
+    const mesPosts = monProviderId ? (await lire("posts", () => lecteur!.posts(monProviderId!, depuis))) ?? [] : [];
     const postsEnt = (await deps.postsEntreprise(userId, entreprise, depuis, maintenant).catch(() => [] as PostSource[])).filter((p) => p.linkedinUrn);
     const commentairesIg = await deps.commentairesIg(userId, entreprise, depuis).catch(() => [] as CommentaireIg[]);
 
@@ -201,11 +208,12 @@ export async function engagementDuJour(userId: string, maintenant: Date, deps: D
     // 3. Abonnés (une fois par jour, compte de l'utilisatrice), puis réactions et commentaires.
     if (!abonnesLus) {
       abonnesLus = true;
-      const abonnes = await lire(() => lecteur!.abonnes(), true);
+      const abonnes = await lire("abonnés", () => lecteur!.abonnes(), true);
       if (abonnes) {
         const neufs = abonnes.filter((a) => !abonnesConnus.has(a.providerId));
         if (neufs.length) await deps.ajouterAbonnes(userId, neufs.map((a) => a.providerId));
-        for (const a of neufs) releve.push(deLinkedIn(a, "perso", "abonne", null));
+        // Aucun abonné encore connu : c'est la première liste lue, une photo, pas des nouveaux venus.
+        if (abonnesConnus.size > 0 || premierPassage) for (const a of neufs) releve.push(deLinkedIn(a, "perso", "abonne", null));
       }
     }
     const postsLi = [
@@ -213,9 +221,9 @@ export async function engagementDuJour(userId: string, maintenant: Date, deps: D
       ...postsEnt.map((p) => ({ cle: p.cle, socialId: p.linkedinUrn as string, compte: "page" as const })),
     ];
     for (const p of postsLi) {
-      const reactions = await lire(() => lecteur!.reactions(p.socialId));
+      const reactions = await lire("réactions", () => lecteur!.reactions(p.socialId));
       for (const r of reactions ?? []) releve.push(deLinkedIn(r, p.compte, "like", infoPost(p.cle)));
-      const coms = await lire(() => lecteur!.commentaires(p.socialId));
+      const coms = await lire("commentaires", () => lecteur!.commentaires(p.socialId));
       for (const c of coms ?? []) releve.push(deLinkedIn(c, p.compte, "commentaire", infoPost(p.cle)));
     }
     for (const c of commentairesIg) {

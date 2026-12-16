@@ -113,6 +113,26 @@ describe("relance atomique de la validation client", () => {
   });
 });
 
+describe("PATCH /api/content/:id : déplacer un post en échec", () => {
+  const demain = () => new Date(Date.now() + 86_400_000).toISOString();
+  const enEchec = (lastError: string) => enValidation({ validationStatut: null, autoPost: true, postStatus: "failed", lastError, scheduledFor: new Date("2026-12-01T09:00:00Z") });
+  it("rien n'était parti : il est reprogrammé pour de vrai (« Reprogrammé au … »)", async () => {
+    h.storage.getContentById.mockResolvedValue(enEchec("publication_manquee"));
+    await req("PATCH", "/api/content/9", { scheduledFor: demain() });
+    expect(h.storage.updateContent.mock.calls[0][1]).toMatchObject({ postStatus: "pending", lastError: null });
+  });
+  it("il a pu partir : il reste en échec, à vérifier", async () => {
+    h.storage.getContentById.mockResolvedValue(enEchec("a_verifier|fetch failed"));
+    await req("PATCH", "/api/content/9", { scheduledFor: demain() });
+    expect(h.storage.updateContent.mock.calls[0][1]).not.toHaveProperty("postStatus");
+  });
+  it("seul le texte change : il reste en échec", async () => {
+    h.storage.getContentById.mockResolvedValue(enEchec("media_manquant"));
+    await req("PATCH", "/api/content/9", { body: "x" });
+    expect(h.storage.updateContent.mock.calls[0][1]).not.toHaveProperty("postStatus");
+  });
+});
+
 describe("post écrit hors de Naya (metricool)", () => {
   it("PATCH /api/content/:id d'un post externe : 409 post_externe, rien d'écrit", async () => {
     h.storage.getContentById.mockResolvedValueOnce(enValidation({ origine: "metricool" }));

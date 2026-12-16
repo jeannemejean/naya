@@ -53,6 +53,15 @@ describe("validerPost", () => {
     }));
   });
 
+  it("un visuel disparu de la médiathèque avant la validation est retiré : on valide ce que l'écran montre", async () => {
+    const deps = fabrique(post({ mediaIds: [5, 6] }), { visuelsRestants: vi.fn(async () => [5]) });
+    expect(await validerPost(deps, "u", 5, {})).toEqual({ statut: "programme" });
+    expect(deps.ecrits).toContainEqual(expect.objectContaining({ mediaIds: [5] }));
+    const intact = fabrique(post({ mediaIds: [5, 6] }), { visuelsRestants: vi.fn(async () => null) });
+    await validerPost(intact, "u", 5, {});
+    expect(intact.ecrits.some((e: any) => "mediaIds" in e)).toBe(false);
+  });
+
   it("compte connecté, rien ne manque : programmé (Naya publie seule) et validé", async () => {
     const deps = fabrique();
     const r = await validerPost(deps, "u", 5, {});

@@ -26,3 +26,9 @@ export function postSuivant<P extends { id: number; etat: EtatPost }>(posts: P[]
 export function progression(posts: Array<{ etat: EtatPost }>): { faits: number; total: number } {
   return { faits: posts.filter((x) => x.etat === "valide" || x.etat === "publie").length, total: posts.length };
 }
+
+/** Le post demandé par `?post=` (un résultat de recherche), ou null. */
+export function postDepuisRecherche(search: string): number | null {
+  const v = Number(new URLSearchParams(search).get("post"));
+  return Number.isInteger(v) && v > 0 ? v : null;
+}

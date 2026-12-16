@@ -2,6 +2,7 @@
 import { useTranslation } from "react-i18next";
 import { CheckCircle2, Circle, CircleDashed, Loader2, Send } from "lucide-react";
 import type { PostAtelier } from "./api";
+import { nomReseau } from "./v2/CarteBoard";
 
 const PASTILLE: Record<PostAtelier["etat"], { icone: typeof Circle; classe: string }> = {
   a_rediger: { icone: CircleDashed, classe: "text-muted-foreground" },
@@ -37,8 +38,8 @@ export default function ListePosts({ posts, actif, enRedaction, onChoisir }: {
           >
             <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
               {redige ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Icone className={`w-3.5 h-3.5 ${classe}`} />}
-              <span className="capitalize">{quand(p.scheduledFor)}</span>
-              <span className="ml-auto capitalize">{p.platform}</span>
+              <span className="inline-block first-letter:uppercase">{quand(p.scheduledFor)}</span>
+              <span className="ml-auto">{nomReseau(p.platform)}</span>
             </div>
             <p className="mt-1 text-sm font-medium text-foreground line-clamp-2">{p.title}</p>
             <div className="mt-1 flex items-center gap-2 text-[11px]">

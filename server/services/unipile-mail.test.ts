@@ -49,6 +49,20 @@ describe("sendEmailUnipile", () => {
     expect(r.error).toContain("500");
   });
 
+  it("coupure après le départ de la requête, ou 504 : l'envoi est marqué incertain", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNRESET" } })));
+    let m = await import("./unipile-mail");
+    expect(await m.sendEmailUnipile({ accountId: "a", to: "x@y.fr", toName: "X", subject: "s", body: "b" })).toMatchObject({ ok: false, incertain: true });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 504, text: async () => "" }));
+    expect(await m.sendEmailUnipile({ accountId: "a", to: "x@y.fr", toName: "X", subject: "s", body: "b" })).toMatchObject({ ok: false, incertain: true });
+  });
+  it("connexion jamais établie, ou refus du fournisseur : rien n'est parti", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(Object.assign(new TypeError("fetch failed"), { cause: { code: "ENOTFOUND" } })));
+    const m = await import("./unipile-mail");
+    expect((await m.sendEmailUnipile({ accountId: "a", to: "x@y.fr", toName: "X", subject: "s", body: "b" })).incertain).toBeFalsy();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 500, text: async () => "" }));
+    expect((await m.sendEmailUnipile({ accountId: "a", to: "x@y.fr", toName: "X", subject: "s", body: "b" })).incertain).toBeFalsy();
+  });
   it("erreur réseau -> ok:false", async () => {
     f.mockRejectedValue(new Error("boom"));
     const r = await sendEmailUnipile({ accountId: "a", to: "x@y.fr", toName: "X", subject: "S", body: "B" });

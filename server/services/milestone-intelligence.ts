@@ -3,6 +3,7 @@ import { storage } from "../storage";
 import { imposerLangueDuCompte, langueDuCompte } from "./garde-langue";
 import { consignesGenerateur } from "./consignes-generateur";
 import { filtrerTachesGenerees } from "./filtre-taches-generees";
+import { isolerJson } from "./ai/json-modele";
 import { DEFAULT_LANGUAGE, type Language } from "@shared/language";
 import type { MilestoneTrigger } from "@shared/schema";
 
@@ -94,7 +95,7 @@ ${consignesGenerateur(langue)}`;
       max_tokens: 1500,
     });
 
-    const parsed = JSON.parse(raw || "{}") as ParsedMilestoneTrigger;
+    const parsed = JSON.parse(isolerJson(raw)) as ParsedMilestoneTrigger;
     // Garde de sortie : ces tâches sont stockées puis créées telles quelles au déclenchement.
     if (Array.isArray(parsed.tasksToUnlock)) {
       parsed.tasksToUnlock = filtrerTachesGenerees(parsed.tasksToUnlock, 'règle de jalon');
@@ -168,7 +169,9 @@ export async function checkMilestoneTriggers(
   if (watchingTriggers.length === 0) return [];
 
   const completedTitles = (context.recentlyCompletedTasks || []).map(t => t.title.toLowerCase());
-  const captureTexts = (context.recentCaptures || []).map(c => c.content.toLowerCase());
+  // Une capture qui a CRÉÉ une règle contient ses mots-clés : elle ne peut pas la déclencher.
+  const sesRegles = new Set(allWatchingTriggers.map(t => t.rawCondition.trim().toLowerCase()));
+  const captureTexts = (context.recentCaptures || []).map(c => c.content.trim().toLowerCase()).filter(c => !sesRegles.has(c));
   const notesText = (context.recentWorkspaceNotes || '').toLowerCase();
   const allText = [...completedTitles, ...captureTexts, notesText].join(' ');
 

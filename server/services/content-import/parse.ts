@@ -71,7 +71,7 @@ export function construireMessageExtraction(texte: string, aujourdhui: Date): st
  * chaînes JSON (une accolade à l'intérieur d'une chaîne, ou une guillemet échappée,
  * ne doit pas perturber le comptage de profondeur).
  */
-function extraireObjetsComplets(raw: string, debutTableau: number): string[] {
+export function extraireObjetsComplets(raw: string, debutTableau: number): string[] {
   const objets: string[] = [];
   const n = raw.length;
   let i = debutTableau + 1;

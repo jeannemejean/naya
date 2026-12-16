@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
+import { formatLocalDate } from "@/lib/dateUtils";
 import { X, Calendar } from "lucide-react";
 import { Link } from "wouter";
 
@@ -16,7 +17,7 @@ export default function PlanningStartBanner() {
  });
 
  const planningStartDate: string | null = prefs?.planningStartDate ?? null;
- const today = new Date().toISOString().slice(0, 10);
+ const today = formatLocalDate(new Date());
 
  if (!planningStartDate || planningStartDate <= today) return null;
 

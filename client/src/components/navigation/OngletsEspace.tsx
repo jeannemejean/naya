@@ -1,6 +1,7 @@
 // Les onglets en pilule de l'espace courant, en tête du contenu de chaque page. Rien hors
 // espace (Réglages, adresse inconnue). Dans Projets (hors page d'un projet), le choix du
 // projet actif s'y ajoute.
+import { useEffect, useRef } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
@@ -19,6 +20,16 @@ export default function OngletsEspace() {
   // La requête compte : /projects/4?onglet=veille appartient à l'espace Veille.
   const position = espaceDuChemin(recherche ? `${location}?${recherche}` : location);
   const espace = position ? ESPACES.find((e) => e.id === position.espace) : undefined;
+
+  // Au téléphone la rangée déborde : l'onglet ouvert se place de lui-même dans la partie visible.
+  const rangee = useRef<HTMLElement | null>(null);
+  const [onglet, nbOptions] = [position?.onglet, Number(!!viePerso?.active) + Number(!!communaute?.actif)];
+  useEffect(() => {
+    const nav = rangee.current;
+    const actif = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (nav && actif) nav.scrollLeft = actif.offsetLeft - nav.offsetLeft - (nav.clientWidth - actif.offsetWidth) / 2;
+  }, [onglet, nbOptions, user?.role]);
+
   if (!position || !espace) return null;
 
   const options = new Set([...(viePerso?.active ? ["viePerso"] : []), ...(communaute?.actif ? ["communaute"] : [])]);
@@ -26,7 +37,7 @@ export default function OngletsEspace() {
 
   return (
     <div className="flex shrink-0 items-center gap-3 px-4 pb-2 pt-4 sm:px-6">
-      <nav aria-label={t(espace.cle)} className="-ml-1 min-w-0 flex-1 overflow-x-auto">
+      <nav ref={rangee} aria-label={t(espace.cle)} className="-ml-1 min-w-0 flex-1 overflow-x-auto">
         {/* Marge intérieure : l'anneau de focus ne doit pas être rogné par le défilement. */}
         <ul className="flex w-max items-center gap-2 p-1">
           {onglets.map((o) => {

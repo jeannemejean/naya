@@ -433,7 +433,7 @@ export default function Onboarding() {
  type="button"
  onClick={toggleLanguage}
  className="text-xs px-3 py-1.5 rounded-full bg-naya-olive-10 text-naya-olive-55 hover:bg-naya-olive-18 transition-colors"
- aria-label="Switch language"
+ aria-label={t('settings.language')}
  >
  {i18n.language === "fr" ? "EN" : "FR"}
  </button>

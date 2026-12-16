@@ -54,7 +54,19 @@ export function lireQualification(brut: unknown): Qualification | null {
     ? (o.confiance as Confiance)
     : "basse";
 
+  // Écarter faute d'information, ce n'est pas écarter : la collecte a pu échouer, et cela ne dit
+  // rien du prospect. Jamais assez pour agir sans relecture.
+  if (verdict === "ecarte" && o.manque_information === true) return { verdict, raison, confiance: "basse" };
+
   return { verdict, raison, confiance };
+}
+
+/**
+ * Rien n'a pu être collecté sur ce prospect (profil illisible, panne) : un « écarté » ne peut pas
+ * être sûr, il est signalé au lieu de retirer le prospect de sa campagne. PURE.
+ */
+export function prudenceSansCollecte(q: Qualification | null, collecte: boolean): Qualification | null {
+  return q && !collecte && q.verdict === "ecarte" && q.confiance === "haute" ? { ...q, confiance: "moyenne" } : q;
 }
 
 export type DecisionCampagne =

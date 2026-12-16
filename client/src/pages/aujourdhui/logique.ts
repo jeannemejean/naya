@@ -8,6 +8,14 @@ export type TacheAccueil = {
   actionData?: unknown; projectId?: number | null;
 };
 
+/**
+ * « n en retard » : rangée sous « /api/tasks », pour se relire avec les tâches et suivre la coche dès le
+ * clic (cochage-optimiste). Avec sa propre adresse, le compte restait faux jusqu'au rechargement.
+ */
+export const cleEnRetard = (today: string) => ["/api/tasks", "en-retard", today];
+export const nombreEnRetard = (taches: unknown): number =>
+  Array.isArray(taches) ? taches.filter((t) => !t?.completed).length : 0;
+
 const PRIORITE_PAR_DEFAUT = 5;
 const DUREE_PAR_DEFAUT = 30;
 

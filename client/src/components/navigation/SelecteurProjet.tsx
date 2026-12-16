@@ -40,7 +40,7 @@ export default function SelecteurProjet() {
         ) : (
           <Layers className="h-4 w-4 shrink-0" strokeWidth={1.75} />
         )}
-        <span className="truncate">{libelle}</span>
+        <span className="hidden truncate sm:inline">{libelle}</span>
         <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>
 

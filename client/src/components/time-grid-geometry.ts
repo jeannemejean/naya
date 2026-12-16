@@ -52,3 +52,42 @@ export function laneGeometry(lane: number, totalLanes: number, fullWidth: boolea
     width: `calc((${utile}) / ${totalLanes} - ${gap}px)`,
   };
 }
+
+/**
+ * Minute de la journée à placer en haut de la grille quand elle s'ouvre. Si aujourd'hui est à
+ * l'écran : une heure avant maintenant (sans jamais cacher le début de la journée de travail tant
+ * qu'elle n'a pas commencé). Sinon : une demi-heure avant le début du travail.
+ */
+export function minuteDOuverture(o: {
+  aujourdHuiVisible: boolean; maintenantMin: number; debutTravailMin: number; debutGrilleMin: number;
+}): number {
+  const avantTravail = o.debutTravailMin - 30;
+  const cible = o.aujourdHuiVisible ? Math.max(avantTravail, o.maintenantMin - 60) : avantTravail;
+  return Math.max(o.debutGrilleMin, cible);
+}
+
+/**
+ * Étirer une tâche : suit la souris sur toute la page jusqu'au relâchement. `apercu` reçoit chaque
+ * nouvelle durée (au quart d'heure), `fin` une seule fois la durée à enregistrer, ou null si elle
+ * n'a pas changé. Enregistrer pendant le geste envoyait une écriture par pixel de souris.
+ */
+export function suivreRedimension(page: EventTarget, { departY, duree, pxParMinute, apercu, fin }: {
+  departY: number; duree: number; pxParMinute: number;
+  apercu: (minutes: number) => void; fin: (minutes: number | null) => void;
+}): void {
+  let derniere = duree;
+  const bouger = (e: Event) => {
+    const minutes = duree + ((e as MouseEvent).clientY - departY) / pxParMinute;
+    const auQuart = Math.max(15, Math.round(minutes / 15) * 15);
+    if (auQuart === derniere) return;
+    derniere = auQuart;
+    apercu(auQuart);
+  };
+  const lacher = () => {
+    page.removeEventListener("mousemove", bouger);
+    page.removeEventListener("mouseup", lacher);
+    fin(derniere === duree ? null : derniere);
+  };
+  page.addEventListener("mousemove", bouger);
+  page.addEventListener("mouseup", lacher);
+}

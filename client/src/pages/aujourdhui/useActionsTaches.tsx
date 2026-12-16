@@ -9,9 +9,9 @@ import TaskWorkspace from "@/components/task-workspace";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { ClotureDuJour } from "./SignauxMatin";
 import { useToast } from "@/hooks/use-toast";
-import { useAutoRebalance } from "@/hooks/use-auto-rebalance";
 import { useCocherAvecLivrable } from "@/hooks/useCocherAvecLivrable";
 import { apiRequest } from "@/lib/queryClient";
+import { raisonRefusTache } from "@/lib/refus-tache";
 import { lienInterneDeTache } from "@/lib/lien-tache";
 import { CLE_MUTATION_COCHAGE, cocherDansLeCache, derniereCocheEnVol } from "@/lib/cochage-optimiste";
 import { basculerEvenementAgenda, estEvenementAgenda } from "@/lib/agenda-api";
@@ -38,7 +38,6 @@ export function useActionsTaches() {
   const { toast } = useToast();
   const qc = useQueryClient();
   const [, naviguer] = useLocation();
-  const { triggerAutoRebalance } = useAutoRebalance();
   const [ouverte, setOuverte] = useState<TacheJour | null>(null);
   // La tâche « Trancher les {n} tâches ouvertes » ouvre sa liste (son lien « / » ne menait nulle part).
   const [cloture, setCloture] = useState<TacheJour | null>(null);
@@ -51,7 +50,7 @@ export function useActionsTaches() {
     mutationKey: CLE_MUTATION_COCHAGE,
     mutationFn: async (taskId: number) => (await apiRequest("POST", `/api/tasks/${taskId}/toggle`)).json(),
     onMutate: async (taskId: number) => ({ annuler: await cocherDansLeCache(qc, taskId) }),
-    onSuccess: () => triggerAutoRebalance(),
+    // Cocher ne déplace rien d'autre : le planning ne bouge pas sous les yeux (arbitrage du 17 sept. 2026).
     onSettled: () => {
       if (!derniereCocheEnVol(qc)) return;
       qc.invalidateQueries({ queryKey: ["/api/tasks/range"] });
@@ -60,9 +59,9 @@ export function useActionsTaches() {
       // Le matin du fil (tâches clés, avancement) ; hors interrupteur, aucune requête.
       qc.invalidateQueries({ queryKey: CLE_FIL_MATIN });
     },
-    onError: (_e, _id, ctx) => {
+    onError: (e, _id, ctx) => {
       ctx?.annuler();
-      toast({ title: t("common.error"), description: t("todaysTasks.failedUpdateTask"), variant: "destructive" });
+      toast({ title: t("common.error"), description: raisonRefusTache(t, e), variant: "destructive" });
     },
   });
   const agenda = useMutation({

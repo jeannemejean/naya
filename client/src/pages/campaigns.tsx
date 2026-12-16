@@ -1,3 +1,4 @@
+import { jourAffiche } from "@/lib/date-affichee";
 import { useState, useEffect, useRef } from "react";
 import { lecturesAffichees } from "./campagne-lectures";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -50,7 +51,8 @@ import {
 import {
  Rocket, Plus, Loader2, CheckCircle2, Pause, Trash2, Edit2, X,
  Clock, Zap, Brain, Users, Settings, Lightbulb, Target,
- ChevronUp, ChevronDown, AlertTriangle, CalendarDays, RotateCcw, ArrowRight, RefreshCw, MoreHorizontal
+ ChevronUp, ChevronDown, AlertTriangle, CalendarDays, RotateCcw, ArrowRight, RefreshCw, MoreHorizontal,
+ ChevronLeft,
 } from "lucide-react";
 import {
  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -233,13 +235,14 @@ function formaterDateCampagne(iso: string, langue: string): string {
 const UNDER_3_MONTHS = new Set(["1_week", "2_weeks", "3_weeks", "1_month", "2_months"]);
 const UNDER_2_MONTHS = new Set(["1_week", "2_weeks", "3_weeks", "1_month"]);
 
+/** Clé de traduction de l'avertissement, ou null. */
 function getDurationWarning(objective: string, duration: string): string | null {
  const objLower = objective.toLowerCase();
  if (objLower.includes("authority") && UNDER_3_MONTHS.has(duration)) {
- return "Authority building campaigns typically need at least 3 months for sustainable results.";
+ return "campaigns.dureeCourteAutorite";
  }
  if (objLower.includes("lead gen") && UNDER_2_MONTHS.has(duration)) {
- return "Lead generation campaigns typically need at least 2 months for sustainable pipeline building.";
+ return "campaigns.dureeCourteProspects";
  }
  return null;
 }
@@ -1191,18 +1194,18 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
 
  <div className="flex-1 flex flex-col overflow-hidden">
  <OngletsEspace />
- <header className="bg-card border-b border-border px-6 py-4 relative overflow-hidden flex-shrink-0">
+ <header className="bg-card border-b border-border px-4 md:px-6 py-4 relative overflow-hidden flex-shrink-0">
  <div className="absolute top-0 left-0 right-0 h-[3px]" style={{ background: 'linear-gradient(90deg, #6C5CE7, #a78bfa, #fd79a8, #fdcb6e)' }} />
- <div className="flex items-center justify-between">
- <div>
- <h1 className="text-2xl font-bold tracking-tight text-foreground">
+ <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+ <div className="min-w-0">
+ <h1 className="text-xl md:text-2xl font-bold tracking-tight text-foreground">
  {t('campaigns.title')}{selectedProject ? ` — ${selectedProject.name}` : ""}
  </h1>
  <p className="text-sm text-muted-foreground mt-1">
  {t('campaigns.defineGoal')}
  </p>
  </div>
- <Button onClick={handleStartNew} size="sm">
+ <Button onClick={handleStartNew} size="sm" className="shrink-0">
  <Plus className="h-4 w-4 mr-1" />
  {t('campaigns.createCampaign')}
  </Button>
@@ -1242,7 +1245,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
 
  <main className="flex-1 overflow-hidden flex">
  {/* Left Panel — Campaign List */}
- <div className="w-[40%] border-r border-naya-olive-18 overflow-y-auto p-4 space-y-2">
+ <div className={`w-full md:w-[40%] md:border-r border-naya-olive-18 overflow-y-auto p-4 space-y-2 ${panelState === "empty" ? "" : "max-md:hidden"}`}>
  {campaignsLoading ? (
  <div className="flex items-center justify-center py-12">
  <Loader2 className="h-6 w-6 animate-spin text-naya-olive-35" />
@@ -1291,7 +1294,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  </div>
  <div className="flex items-center gap-3 mt-2 text-[11px] text-naya-olive-35 ">
  {c.campaignType && <span className="capitalize">{c.campaignType.replace("_", " ")}</span>}
- <span>{(c.generatedTasks as GeneratedTask[] | null)?.length || 0} tasks</span>
+ <span>{t('affichage.taches', { count: (c.generatedTasks as GeneratedTask[] | null)?.length || 0 })}</span>
  {(c as any).linkedProspectionCampaignId && (
  <span className="flex items-center gap-1 text-naya-salvia ">
  <span>→</span> Prospection liée
@@ -1299,7 +1302,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  )}
  {c.createdAt && (
  <span>
- {new Date(c.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+ {jourAffiche(c.createdAt, i18n.language, { day: "numeric", month: "short" })}
  </span>
  )}
  </div>
@@ -1310,7 +1313,12 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  </div>
 
  {/* Right Panel — Detail / Creation */}
- <div className="w-[60%] overflow-y-auto p-6">
+ <div className={`w-full md:w-[60%] overflow-y-auto p-4 md:p-6 ${panelState === "empty" ? "max-md:hidden" : ""}`}>
+ {panelState !== "empty" && (
+ <button type="button" onClick={() => setPanelState("empty")} className="md:hidden flex items-center gap-1.5 min-h-[44px] mb-2 text-sm text-naya-olive-70">
+ <ChevronLeft className="h-4 w-4" />{t('affichage.retourCampagnes')}
+ </button>
+ )}
  {panelState === "empty" && (
  <div className="flex flex-col items-center justify-center h-full text-center">
  <div className="w-16 h-16 rounded-full bg-naya-olive-10 flex items-center justify-center mb-4">
@@ -1366,7 +1374,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  {durationWarning && (
  <div className="flex items-start gap-2 mt-2 p-2 rounded-lg bg-[rgba(212,201,122,0.12)] border border-[rgba(212,201,122,0.35)] ">
  <AlertTriangle className="h-3.5 w-3.5 text-naya-sulphur mt-0.5 flex-shrink-0" />
- <p className="text-xs text-[#2E4652] ">{durationWarning}</p>
+ <p className="text-xs text-[#2E4652] ">{t(durationWarning)}</p>
  </div>
  )}
  </div>
@@ -1509,7 +1517,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  {selectedCampaign.objective && selectedCampaign.duration && getDurationWarning(selectedCampaign.objective, selectedCampaign.duration) && (
  <div className="flex items-center gap-2 mt-2 p-2.5 bg-[rgba(212,201,122,0.12)] border border-[rgba(212,201,122,0.35)] rounded-lg">
  <AlertTriangle className="h-4 w-4 text-naya-sulphur flex-shrink-0" />
- <p className="text-xs text-[#2E4652] ">{getDurationWarning(selectedCampaign.objective, selectedCampaign.duration)}</p>
+ <p className="text-xs text-[#2E4652] ">{t(getDurationWarning(selectedCampaign.objective, selectedCampaign.duration)!)}</p>
  </div>
  )}
  </div>
@@ -1683,7 +1691,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  {selectedCampaign.objective && selectedCampaign.duration && getDurationWarning(selectedCampaign.objective, selectedCampaign.duration) && (
  <div className="flex items-center gap-2 p-2.5 bg-[rgba(212,201,122,0.12)] border border-[rgba(212,201,122,0.35)] rounded-lg">
  <AlertTriangle className="h-4 w-4 text-naya-sulphur flex-shrink-0" />
- <p className="text-xs text-[#2E4652] ">{getDurationWarning(selectedCampaign.objective, selectedCampaign.duration)}</p>
+ <p className="text-xs text-[#2E4652] ">{t(getDurationWarning(selectedCampaign.objective, selectedCampaign.duration)!)}</p>
  </div>
  )}
  </div>

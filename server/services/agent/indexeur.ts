@@ -10,6 +10,7 @@ import { db } from "../../db";
 import { rechercheEmbeddings } from "@shared/schema";
 import { suivrePassage } from "../fil/etat-taches-fond";
 import { embedTextsParLots, lireEtatEmbeddings } from "../memory/embed";
+import { passage } from "../../arret-propre";
 
 export const TEXTE_MAX = 8000;
 const SOURCES_INDEXEES = new Set(["tache_reponse", "livrable", "note", "conversation"]);
@@ -152,5 +153,5 @@ export async function passerIndexeur(): Promise<void> {
 
 export function demarrerIndexeur(): void {
   console.log("[Indexeur] Worker démarré (toutes les 2 min)");
-  setInterval(() => { void passerIndexeur(); }, INTERVALLE_MS);
+  setInterval(passage("Indexeur", passerIndexeur), INTERVALLE_MS);
 }

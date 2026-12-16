@@ -208,7 +208,7 @@ import { memesChiffres } from "./services/mesure/calculs";
 import { eq, and, or, desc, gt, gte, lt, lte, isNull, isNotNull, inArray, notInArray, ne, sql, type SQL } from "drizzle-orm";
 import { sqlBloqueParValidation, sqlValideDansLaGrace } from "./services/validation/garde-publication";
 import { encryptToken, encryptNullable, decryptToken } from "./services/token-crypto";
-import { repackDayParRang } from "./services/schedule-repack";
+import { gardeSonHeurePassee, plusLonguePlage, repackEnCascade, type GesteRetassage } from "./services/schedule-repack";
 import { aRamener, contrainteDe, comparerRang, jourDeRamenee } from "./services/orchestre/contrainte";
 import { TYPE_ATELIER, TYPE_VALIDATION, echeanceAtelier } from "@shared/atelier";
 import { estTachePerso, SOURCE_VIE_PERSO } from "@shared/vie-perso";
@@ -217,7 +217,7 @@ import { clesRetirees } from "./services/fondations/sections";
 import { agregerAvancement } from "./services/fil/avancement";
 import { chevauchements, heurePublicationLibre, peutDeplacerPublication } from "./services/publication-libre";
 import { respecterPrecedences } from "./services/precedence";
-import { champsJourFait, cochee } from "./services/taches/jour-fait";
+import { champsJourFait, cochee, decochee, memoireDeCoche } from "./services/taches/jour-fait";
 import { stabiliserPlanning, calendrierDepuisPreferences, deplacementsAdmissibles } from "./services/stabiliser-planning";
 import { BUFFER_MIN_CEILING } from "./services/rhythm-buffer";
 import { blockedRangesByDate } from "./services/task-schedule-fields";
@@ -237,7 +237,7 @@ import { ETAPE_EN_ATTENTE_DE_VALIDATION, ETAPE_PREMIER_CONTACT } from "./service
 import { memeEntreprise } from "./services/prospection-entreprises";
 import { assembleConversionsWithCredits } from "./services/attribution/credits-view";
 import { parisDayBoundsUTC, localWallClock, wallClockToInstant } from "./utils/timezone";
-import { contenuSupprimable } from "./services/campagne/gardes-sql";
+import { contenuSupprimable, statutALaCorbeille } from "./services/campagne/gardes-sql";
 import {
   supprimerLeadDansTransaction, conditionBlocage, estContrainteLead, purgerSuppressionsExpirees,
   bloquerDesinscritsAvantSuppression, desinscrireProspect, type RaisonRefus, type IssueDesinscription,
@@ -357,7 +357,7 @@ export interface IStorage {
   // Task Feedback operations
   createTaskFeedback(data: InsertTaskFeedback): Promise<TaskFeedback>;
   getRecentTaskFeedback(userId: string, projectId?: number, limit?: number): Promise<TaskFeedback[]>;
-  updateTaskFeedback(id: number, data: Partial<InsertTaskFeedback>): Promise<TaskFeedback>;
+  updateTaskFeedback(id: number, userId: string, data: Partial<InsertTaskFeedback>): Promise<TaskFeedback | undefined>;
 
   // Daily Rhythm Feedback operations
   recordDailyRhythmFeedback(entry: {
@@ -416,7 +416,7 @@ export interface IStorage {
   // Task Dependency operations
   getTaskDependencies(taskId: number): Promise<TaskDependency[]>;
   createTaskDependency(data: InsertTaskDependency): Promise<TaskDependency>;
-  deleteTaskDependency(id: number): Promise<void>;
+  deleteTaskDependency(id: number, userId: string): Promise<boolean>;
   getTaskDependenciesForUser(userId: string, projectId?: number): Promise<TaskDependency[]>;
 
   // Task range query (for planning views)
@@ -438,7 +438,7 @@ export interface IStorage {
   // Task operations
   getTask(taskId: number): Promise<Task | undefined>;
   getTasks(userId: string, dueDate?: Date, projectId?: number, campaignId?: number): Promise<Task[]>;
-  checkSlotAvailability(userId: string, date: string, startTime: string, durationMinutes: number, excludeTaskId?: number): Promise<{ available: boolean; nextAvailableTime?: string }>;
+  checkSlotAvailability(userId: string, date: string, startTime: string, durationMinutes: number, excludeTaskId?: number, fixesSeulement?: boolean): Promise<{ available: boolean; nextAvailableTime?: string }>;
   findFirstFreeSlot(userId: string, fromDate: string, durationMinutes: number): Promise<{ date: string; time: string }>;
   createTask(task: InsertTask): Promise<Task>;
   updateTask(id: number, updates: Partial<Task>): Promise<Task>;
@@ -468,6 +468,8 @@ export interface IStorage {
   getTasksForContents(userId: string, contentIds: number[]): Promise<Task[]>;
   /** Posts dont la publication tombe dans [debut, fin[ (atelier de contenu). */
   getPostsEntre(userId: string, debut: Date, fin: Date): Promise<Content[]>;
+  /** Posts ni datés ni publiés, hors corbeille, du plus récent au plus ancien. */
+  getPostsSansDate(userId: string, limite: number): Promise<Content[]>;
   /**
    * Meilleures heures (lot 7) : les posts publiés de la marque (projet, ou null = marque des
    * Réglages) sur ce réseau depuis `depuis`, avec leur DERNIÈRE mesure de réception.
@@ -709,7 +711,7 @@ export interface IStorage {
    * Critique : sans limite, un compte avec des centaines de leads en attente ferait
    * consulter LinkedIn sans aucune borne, à chaque passage du poller).
    */
-  getLeadsAwaitingInvite(limit: number): Promise<{ id: number; userId: string; linkedinUrl: string | null; campaignId: number | null }[]>;
+  getLeadsAwaitingInvite(limit: number, consulteAvant: Date): Promise<{ id: number; userId: string; linkedinUrl: string | null; campaignId: number | null }[]>;
   /**
    * Trace une raison de non-joignabilité STRUCTURELLE (pays inconnu, aucun créneau
    * commun) — jamais une raison temporelle (pas un jour ouvré, hors fenêtre du jour),
@@ -953,7 +955,7 @@ export interface IStorage {
     createdAt: Date | null;
   }>>;
 
-  markPendingMessageRead(id: number): Promise<void>;
+  markPendingMessageRead(id: number, userId: string): Promise<boolean>;
 
   getPendingMessageByTaskAndType(taskId: number, triggerType: string): Promise<{ id: number } | undefined>;
 
@@ -1535,7 +1537,7 @@ export class DatabaseStorage implements IStorage {
     if (!current) throw new Error("Task not found");
     const [updated] = await db
       .update(tasks)
-      .set(!current.completed ? cochee() as any : { completed: false, completedAt: null })
+      .set((!current.completed ? { ...cochee(), ...memoireDeCoche(current) } : decochee(current)) as any)
       .where(eq(tasks.id, id))
       .returning();
     return updated;
@@ -1590,7 +1592,7 @@ export class DatabaseStorage implements IStorage {
     const maintenant = new Date();
     return db.transaction(async (tx) => {
       const [fait] = await tx.update(content)
-        .set({ supprimeLe: maintenant, autoPost: false, updatedAt: maintenant } as any)
+        .set({ supprimeLe: maintenant, autoPost: false, contentStatus: statutALaCorbeille(), updatedAt: maintenant } as any)
         .where(and(eq(content.id, id), eq(content.userId, userId), isNull(content.supprimeLe),
           // Jamais un post en train de partir. Un post publié peut quitter le calendrier : il est
           // déjà en ligne, la corbeille ne fait que le cacher.
@@ -1825,6 +1827,13 @@ export class DatabaseStorage implements IStorage {
     )).orderBy(content.scheduledFor);
   }
 
+  async getPostsSansDate(userId: string, limite: number): Promise<Content[]> {
+    return await db.select().from(content).where(and(
+      eq(content.userId, userId), isNull(content.scheduledFor), isNull(content.publishedAt), isNull(content.supprimeLe),
+      sql`coalesce(${content.postStatus}, 'pending') not in ('posted', 'posting', 'processing', 'uploading')`,
+    )).orderBy(desc(content.id)).limit(limite);
+  }
+
   async getMesuresPublication(userId: string, projectId: number | null, reseau: string, depuis: Date) {
     const rows = await db.select({
       contentId: content.id, publieLe: content.publishedAt, saves: contentReception.saves, shares: contentReception.shares,
@@ -1954,6 +1963,8 @@ export class DatabaseStorage implements IStorage {
   async deleteCampaignFutureContent(campaignId: number, fromDate: string): Promise<number> {
     return this.supprimerContenusEtLeursTaches(and(
       eq(content.campaignId, campaignId),
+      // Le post publié ce matin, celui qui part à l'instant et ceux de la corbeille restent.
+      contenuSupprimable(), isNull(content.supprimeLe),
       gte(content.scheduledFor, new Date(fromDate + 'T00:00:00')),
     )!);
   }
@@ -3041,7 +3052,11 @@ export class DatabaseStorage implements IStorage {
 
   // Leads enrôlés (séquence active) dont l'invitation LinkedIn n'a pas encore été confirmée
   // acceptée — candidats au poller Unipile.
-  async getLeadsAwaitingInvite(limit: number): Promise<{ id: number; userId: string; linkedinUrl: string | null; campaignId: number | null }[]> {
+  // `consulteAvant` : ceux qu'on a consultés ou contactés depuis cet instant ne reviennent pas, et le
+  // plus anciennement consulté passe en premier. Sans cela, c'était toujours le même prospect qui
+  // sortait en tête : relu tous les quarts d'heure, il mangeait le budget LinkedIn du jour.
+  async getLeadsAwaitingInvite(limit: number, consulteAvant: Date): Promise<{ id: number; userId: string; linkedinUrl: string | null; campaignId: number | null }[]> {
+    const derniereConsultation = sql`coalesce((select max(${linkedinSendAttempts.attemptedAt}) from ${linkedinSendAttempts} where ${linkedinSendAttempts.userId} = ${leads.userId} and ${linkedinSendAttempts.leadId} = ${leads.id}), ${leadSequenceState.lastStepSentAt})`;
     // `campaignId` : la campagne de la séquence, qui décide du compte LinkedIn (mode agence).
     return await db.select({ id: leads.id, userId: leads.userId, linkedinUrl: leads.linkedinUrl, campaignId: leadSequenceState.campaignId })
       .from(leads)
@@ -3053,7 +3068,9 @@ export class DatabaseStorage implements IStorage {
         isNotNull(leadSequenceState.lastStepSentAt),
         isNull(leads.linkedinConnectedAt),
         isNull(leads.archivedAt),
+        sql`${derniereConsultation} < ${sql.param(consulteAvant, linkedinSendAttempts.attemptedAt)}`,
       ))
+      .orderBy(derniereConsultation)
       .limit(limit);
   }
 
@@ -3204,13 +3221,27 @@ export class DatabaseStorage implements IStorage {
         memeAdresse,
       ))
       .limit(1);
-    return rows.length > 0;
+    if (rows.length > 0) return true;
+    // L'email est déjà comparé ci-dessus : reste une autre fiche au même profil LinkedIn.
+    if (!lead) return false;
+    return this.autreFicheDeLaPersonne(leadId, userId, { pid: lead.linkedinProviderId, url: lead.linkedinUrl },
+      sql`exists (select 1 from ${leadSequenceState} where ${leadSequenceState.leadId} = ${leads.id} and ${leadSequenceState.status} = 'unsubscribed')`);
   }
 
   async memePersonneARepondu(leadId: number, userId: string): Promise<boolean> {
     const [lead] = await db.select({ email: leads.email, pid: leads.linkedinProviderId, url: leads.linkedinUrl })
       .from(leads).where(and(eq(leads.id, leadId), eq(leads.userId, userId)));
     if (!lead) return false;
+    return this.autreFicheDeLaPersonne(leadId, userId, lead, or(
+      sql`exists (select 1 from ${leadSequenceState} where ${leadSequenceState.leadId} = ${leads.id} and ${leadSequenceState.status} = 'stopped_replied')`,
+      sql`exists (select 1 from ${inboxConversations} where ${inboxConversations.leadId} = ${leads.id} and ${inboxConversations.statut} = 'a_traiter')`,
+    )!);
+  }
+
+  /** Une AUTRE fiche de la même personne (même email, même profil LinkedIn) remplit-elle `condition` ? */
+  private async autreFicheDeLaPersonne(
+    leadId: number, userId: string, lead: { email?: string | null; pid?: string | null; url?: string | null }, condition: SQL,
+  ): Promise<boolean> {
     const cle = clesPersonne(lead);
     const conditions: SQL[] = [];
     if (cle.email) conditions.push(sql`lower(regexp_replace(${leads.email}, '\\s', '', 'g')) = ${cle.email}`);
@@ -3227,10 +3258,7 @@ export class DatabaseStorage implements IStorage {
         eq(leads.userId, userId),
         ne(leads.id, leadId),
         or(...conditions),
-        or(
-          sql`exists (select 1 from ${leadSequenceState} where ${leadSequenceState.leadId} = ${leads.id} and ${leadSequenceState.status} = 'stopped_replied')`,
-          sql`exists (select 1 from ${inboxConversations} where ${inboxConversations.leadId} = ${leads.id} and ${inboxConversations.statut} = 'a_traiter')`,
-        ),
+        condition,
       ))
       .limit(50);
     // Le filtre SQL sur l'URL est large (ilike) : la correspondance exacte se décide ici.
@@ -4382,8 +4410,9 @@ export class DatabaseStorage implements IStorage {
       .limit(limit);
   }
 
-  async updateTaskFeedback(id: number, data: Partial<InsertTaskFeedback>): Promise<TaskFeedback> {
-    const [row] = await db.update(taskFeedback).set(data).where(eq(taskFeedback.id, id)).returning();
+  async updateTaskFeedback(id: number, userId: string, data: Partial<InsertTaskFeedback>): Promise<TaskFeedback | undefined> {
+    const [row] = await db.update(taskFeedback).set(data)
+      .where(and(eq(taskFeedback.id, id), eq(taskFeedback.userId, userId))).returning();
     return row;
   }
 
@@ -4454,7 +4483,9 @@ export class DatabaseStorage implements IStorage {
     date: string,
     startTime: string,
     durationMinutes: number,
-    excludeTaskId?: number
+    excludeTaskId?: number,
+    /** Un geste à la main : seul ce que le re-tassage ne déplace pas occupe la place. */
+    fixesSeulement = false,
   ): Promise<{ available: boolean; nextAvailableTime?: string }> {
     // Le garde de collision doit voir ce que la grille affiche : les tâches TERMINÉES
     // occupent toujours leur créneau à l'écran, donc elles bloquent (avant, cocher une
@@ -4479,8 +4510,12 @@ export class DatabaseStorage implements IStorage {
     const newStart = parseMin(startTime);
     const newEnd = newStart + durationMinutes;
 
+    const deplacable = (t: typeof dayTasks[number]) => !t.completed && t.schedulingMode !== 'fixed' && !estTachePerso(t)
+      && !(t.contentId != null && estTachePublier(t.title)) && !gardeSonHeurePassee(t, maintenantParis());
+
     // Build occupied intervals from tasks that have a scheduled time…
     const occupied = dayTasks
+      .filter(t => !fixesSeulement || !deplacable(t))
       .filter(t => t.scheduledTime && /^\d{2}:\d{2}$/.test(t.scheduledTime))
       .map(t => ({
         start: parseMin(t.scheduledTime!),
@@ -4537,6 +4572,7 @@ export class DatabaseStorage implements IStorage {
       return d.toISOString().slice(0, 10);
     };
 
+    const { aujourdhui, maintenantMin } = maintenantParis();
     let currentDate = fromDate;
     for (let guard = 0; guard < 14; guard++) {
       if (!isWorkDay(currentDate)) { currentDate = nextDay(currentDate); continue; }
@@ -4559,7 +4595,8 @@ export class DatabaseStorage implements IStorage {
 
       occupied.sort((a, b) => a.start - b.start);
 
-      let candidate = DAY_START;
+      // Aujourd'hui : jamais une heure déjà passée.
+      let candidate = currentDate === aujourdhui ? Math.max(DAY_START, maintenantMin) : DAY_START;
       while (candidate + durationMinutes <= DAY_END) {
         const candidateEnd = candidate + durationMinutes;
         if (lunchEnabled && candidate < LUNCH_END && candidateEnd > LUNCH_START) { candidate = LUNCH_END; continue; }
@@ -4580,7 +4617,7 @@ export class DatabaseStorage implements IStorage {
    * celui d'avant (un seul re-tassage). Renvoie le nombre de tâches touchées
    * (re-tassées + déplacées par la règle).
    */
-  async fixOverlappingTasks(userId: string, fromDate: string): Promise<number> {
+  async fixOverlappingTasks(userId: string, fromDate: string, geste?: GesteRetassage): Promise<number> {
     // Étapes de production : remises dans l'ordre de leur post et avant sa publication AVANT
     // le re-tassage, qui respecte ensuite cet ordre dans chaque journée. Ne fait jamais
     // échouer l'appelant.
@@ -4591,10 +4628,12 @@ export class DatabaseStorage implements IStorage {
     // Une étape remise à un jour plus tôt que `fromDate` y a perdu son heure : le re-tassage
     // doit couvrir ce jour-là aussi (jamais avant aujourd'hui, le passé n'est pas re-tassé).
     const { aujourdhui: jourCourant } = maintenantParis();
-    const depart = plusTot && plusTot < fromDate ? (plusTot > jourCourant ? plusTot : jourCourant) : fromDate;
+    const demande = plusTot && plusTot < fromDate ? plusTot : fromDate;
+    const depart = demande > jourCourant ? demande : jourCourant;
 
     // Durées des tâches du dernier calcul, pour recalculer l'heure de fin à l'application.
     let durees = new Map<number, number>();
+    const connues = new Map<number, { titre: string; jour: string | null }>();
     // Optimisation : une fois qu'un calcul a constaté qu'aucune tâche chargée n'a de dépendance,
     // les calculs suivants (vérifications après re-tassage) n'interrogent plus la base —
     // le re-tassage ne crée ni tâche ni dépendance, la situation ne peut pas changer.
@@ -4625,6 +4664,7 @@ export class DatabaseStorage implements IStorage {
         if (dependances.length === 0) { sansDependance = true; return []; }
 
         durees = new Map(visibles.map((t) => [t.id, t.estimatedDuration || 30]));
+        for (const t of visibles) connues.set(t.id, { titre: t.title, jour: t.scheduledDate });
         const proposes = respecterPrecedences({
           taches: visibles.map((t) => ({
             id: t.id,
@@ -4640,7 +4680,9 @@ export class DatabaseStorage implements IStorage {
         return deplacementsAdmissibles(proposes, {
           aujourdhui,
           maintenantMin,
-          idsFixes: new Set(visibles.filter((t) => t.schedulingMode === 'fixed').map((t) => t.id)),
+          idsFixes: new Set(visibles
+            .filter((t) => t.schedulingMode === 'fixed' || gardeSonHeurePassee(t, { aujourdhui, maintenantMin }))
+            .map((t) => t.id)),
         });
       },
       appliquerDeplacements: async (d) => {
@@ -4654,9 +4696,14 @@ export class DatabaseStorage implements IStorage {
               scheduledEndTime: `${String(Math.floor(fin / 60)).padStart(2, '0')}:${String(fin % 60).padStart(2, '0')}`,
             })
             .where(and(eq(tasks.id, mv.id), eq(tasks.userId, userId)));
+          geste?.changes.set(mv.id, {
+            id: mv.id, titre: connues.get(mv.id)?.titre ?? "",
+            jourAvant: geste.changes.get(mv.id)?.jourAvant ?? connues.get(mv.id)?.jour ?? null,
+            jour: mv.scheduledDate, heure: mv.scheduledTime, fin: `${String(Math.floor(fin / 60)).padStart(2, '0')}:${String(fin % 60).padStart(2, '0')}`,
+          });
         }
       },
-      retasser: () => this.retasserJours(userId, depart),
+      retasser: () => this.retasserJours(userId, depart, geste),
     });
 
     if (deplaces > 0) {
@@ -4740,7 +4787,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   /** Re-tassage jour par jour (corps historique de fixOverlappingTasks, inchangé). */
-  private async retasserJours(userId: string, fromDate: string): Promise<number> {
+  private async retasserJours(userId: string, fromDate: string, geste?: GesteRetassage): Promise<number> {
     // Le re-tassage doit voir EXACTEMENT ce que la grille affiche, sinon il réattribue
     // des créneaux qui semblent occupés à l'utilisateur :
     //  - les tâches ARCHIVÉES sont exclues (la grille ne les montre pas — cf. getTasksInRange) ;
@@ -4798,13 +4845,18 @@ export class DatabaseStorage implements IStorage {
     // Chef d'orchestre (spec 2026-11-19) : une tâche partie après son échéance revient aujourd'hui ;
     // le rangement par rang ci-dessous décide ensuite si elle garde sa place.
     let ramenees = 0;
+    // Partie à plus d'un an parce qu'aucune journée ne peut l'accueillir (débordement sans fin
+    // corrigé le 16 déc. 2026) : elle revient aussi, « à caser ».
+    const plage = plusLonguePlage({ dayStartMin, dayEndMin, lunchStartMin, lunchEndMin, lunchEnabled });
+    const dansUnAn = `${Number(parisToday.slice(0, 4)) + 1}${parisToday.slice(4)}`;
+    const egaree = (t: typeof toFix[number]) => (t.estimatedDuration || 30) > plage && (t.scheduledDate ?? '') > dansUnAn;
     const jourRamenee = jourDeRamenee(parisToday, fromDate,
       (j) => workDaySet.has(DAY_ABBRS_FIX[new Date(`${j}T12:00:00Z`).getUTCDay()]), nextWorkDay);
     for (const t of toFix) {
-      if (!jourRamenee || t.schedulingMode === 'fixed') continue;
+      if (!jourRamenee || t.schedulingMode === 'fixed' || t.ritualId != null) continue;
       // Au-delà du prochain jour ouvré seulement : une tâche ramenée qui déborde à demain ne
       // repart pas en boucle à chaque tour du re-tassage.
-      if (!aRamener(t, parisToday) || (t.scheduledDate ?? '') <= nextWorkDay(jourRamenee)) continue;
+      if (!egaree(t) && (!aRamener(t, parisToday) || (t.scheduledDate ?? '') <= nextWorkDay(jourRamenee))) continue;
       const jour = jourRamenee;
       await db.update(tasks).set({ scheduledDate: jour, scheduledTime: null, scheduledEndTime: null })
         .where(and(eq(tasks.id, t.id), eq(tasks.userId, userId)));
@@ -4840,10 +4892,16 @@ export class DatabaseStorage implements IStorage {
     const estPublierFixe = (t: typeof toFix[number]) =>
       t.contentId != null && estTachePublier(t.title) && !!t.scheduledTime && /^\d{2}:\d{2}$/.test(t.scheduledTime);
 
-    const byDate = new Map<string, Array<{ id: number; startMin: number; durationMin: number; unplaced?: boolean; anchored?: boolean; echeance?: string | null; apres?: number[]; depend?: number[]; auPlusTot?: boolean; rang?: number }>>();
+    // Aujourd'hui, ce dont l'heure est passée reste à son heure jusqu'à la reprise du soir.
+    const passees = new Set(toFix
+      .filter((t) => !estPublierFixe(t) && gardeSonHeurePassee(t, { aujourdhui: parisToday, maintenantMin: parisNowMin }))
+      .map((t) => t.id));
+
+    const byDate = new Map<string, Array<{ id: number; startMin: number; durationMin: number; unplaced?: boolean; anchored?: boolean; echeance?: string | null; apres?: number[]; depend?: number[]; auPlusTot?: boolean; rang?: number; epinglee?: boolean; posee?: boolean }>>();
     for (const t of toFix) {
       if (!t.scheduledDate) continue;
       if (estPublierFixe(t)) continue;
+      if (passees.has(t.id)) continue;
       const hasTime = t.scheduledTime && /^\d{2}:\d{2}$/.test(t.scheduledTime);
       if (!byDate.has(t.scheduledDate)) byDate.set(t.scheduledDate, []);
       byDate.get(t.scheduledDate)!.push({
@@ -4851,8 +4909,11 @@ export class DatabaseStorage implements IStorage {
         startMin: hasTime ? parseTime(t.scheduledTime!) : 0,
         durationMin: t.estimatedDuration || 30,
         ...(hasTime ? {} : { unplaced: true as const }),
+        ...(hasTime && geste?.posee === t.id ? { posee: true as const } : {}),
         ...(hasTime && t.schedulingMode === 'fixed' ? { anchored: true as const } : {}),
         ...(hasTime && t.schedulingMode === 'fixed' && t.ritualId != null ? { rituel: true as const } : {}),
+        // Une occurrence par rituel et par jour (tasks_ritual_date_uq) : jamais reportée au lendemain.
+        ...(t.ritualId != null ? { epinglee: true as const } : {}),
         // Chef d'orchestre (spec 2026-11-19 §2) : seule une échéance DURE retient une tâche dans
         // une journée pleine ; une échéance souple passe devant par son rang (calculé par jour).
         echeance: (() => {
@@ -4872,6 +4933,11 @@ export class DatabaseStorage implements IStorage {
       if (!blockedByDate.has(date)) blockedByDate.set(date, []);
       blockedByDate.get(date)!.push({ start, end });
     };
+    for (const t of toFix) {
+      if (!passees.has(t.id)) continue;
+      const debut = parseTime(t.scheduledTime!);
+      addBlocked(t.scheduledDate!, debut, debut + (t.estimatedDuration || 30));
+    }
     // 0) Les publications : leur créneau est celui du post. Elles sont posées APRÈS la
     //    lecture de l'agenda (plus bas), pour vérifier qu'elles ne tombent sur rien.
 
@@ -4879,7 +4945,13 @@ export class DatabaseStorage implements IStorage {
     // publié le plus tôt d'abord), puis dans l'ordre de leur post. Une étape DÉPEND de la
     // précédente du même post : si celle-ci déborde au jour suivant, elle la suit.
     const parId = new Map(toFix.map((t) => [t.id, t] as const));
-    const ordonnerJour = (jour: Array<{ id: number; echeance?: string | null; apres?: number[]; depend?: number[]; auPlusTot?: boolean }>) => {
+    // Une étape dont elle a choisi l'heure (`heureChoisie`, taches/ecrire-tache.ts) y reste : elle ne
+    // repart pas « au plus tôt », et les étapes des AUTRES posts ne l'attendent pas.
+    const heureChoisie = (x: { id: number; unplaced?: boolean }) => {
+      const t = parId.get(x.id)!;
+      return !x.unplaced && (t.actionData as { heureChoisie?: unknown } | null)?.heureChoisie === t.scheduledDate;
+    };
+    const ordonnerJour = (jour: Array<{ id: number; unplaced?: boolean; echeance?: string | null; apres?: number[]; depend?: number[]; auPlusTot?: boolean }>) => {
       for (const x of jour) { delete x.apres; delete x.depend; delete x.auPlusTot; }
       const prod = jour
         .filter((x) => parId.get(x.id)?.contentId != null)
@@ -4890,10 +4962,14 @@ export class DatabaseStorage implements IStorage {
         })
         .sort((a, b) => (a.x.echeance ?? '9999').localeCompare(b.x.echeance ?? '9999')
           || a.jourPost.localeCompare(b.jourPost) || a.cid - b.cid || a.rang - b.rang || a.x.id - b.x.id);
-      for (const p of prod) p.x.auPlusTot = true;
+      const choisies = new Set(prod.filter((p) => heureChoisie(p.x)));
+      for (const p of prod) if (!choisies.has(p)) p.x.auPlusTot = true;
       for (let i = 1; i < prod.length; i++) {
-        prod[i].x.apres = [prod[i - 1].x.id];
-        const memePost = prod.slice(0, i).filter((p) => p.cid === prod[i].cid).pop();
+        const avant = prod.slice(0, i);
+        const memePost = avant.filter((p) => p.cid === prod[i].cid).pop();
+        const precedente = choisies.has(prod[i]) ? undefined : avant.filter((p) => !choisies.has(p)).pop();
+        const apres = [precedente, memePost].filter((p) => !!p).map((p) => p!.x.id);
+        if (apres.length > 0) prod[i].x.apres = Array.from(new Set(apres));
         if (memePost) prod[i].x.depend = [memePost.x.id];
       }
     };
@@ -4962,69 +5038,53 @@ export class DatabaseStorage implements IStorage {
       addBlocked(jour, debut, debut + duree);
     }
 
-    let fixed = 0;
     // Ordre chronologique STRICT : le débordement d'un jour alimente le suivant,
     // en cascade (« tout redécaler »), au lieu d'être déplanifié.
-    const queue = datesWithTasks;
-    for (let i = 0; i < queue.length && i < 400; i++) {
-      const date = queue[i];
-      const dayTasks = byDate.get(date)!;
-      if (dayTasks.length === 0) continue;
-      // Calculé ici, pas avant la boucle : le débordement de la veille vient d'y arriver.
-      ordonnerJour(dayTasks);
-      // Rang commun : qui garde sa place si la journée déborde (échéance, priorité, ancienneté).
-      const rangs = dayTasks
-        .map((x) => {
-          const t = parId.get(x.id)!;
-          return { id: x.id, priority: t.priority, scheduledDate: t.scheduledDate, critique: (t as any).critique === true,
-            contrainte: contrainteDe(t, { aujourdhui: parisToday, jourPost: t.contentId != null ? jourParPost.get(t.contentId) : null }) };
-        })
-        .sort(comparerRang);
-      rangs.forEach((r, i) => { const x = dayTasks.find((d) => d.id === r.id); if (x) x.rang = i; });
-
-      const { moves, overflow, forcees } = repackDayParRang(dayTasks, {
+    const { positions, forcees, sansPlace } = repackEnCascade({
+      parJour: byDate,
+      jourSuivant: nextWorkDay,
+      options: (date) => ({
         dayStartMin, dayEndMin, lunchStartMin, lunchEndMin, lunchEnabled,
         floorMin: date === parisToday ? parisNowMin : undefined,
         blockedRanges: blockedByDate.get(date) ?? [],
         bufferMin,
-      }, date, nextWorkDay(date));
-      if (forcees.length > 0) {
-        console.warn(`[fixOverlappingTasks] ${forcees.length} tâche(s) à échéance gardée(s) le ${date} malgré une journée pleine user=${userId}`);
-      }
-
-      for (const mv of moves) {
-        await db.update(tasks)
-          .set({ scheduledTime: formatTime(mv.newStartMin), scheduledEndTime: formatTime(mv.newEndMin) })
-          .where(eq(tasks.id, mv.id));
-        fixed++;
-      }
-
-      // Ce qui ne tient pas est REPORTÉ au jour ouvré suivant (jamais déplanifié),
-      // puis retassé avec les tâches de ce jour-là.
-      if (overflow.length > 0) {
-        const target = nextWorkDay(date);
-        const overflowSet = new Set(overflow);
-        const moved = dayTasks.filter(t => overflowSet.has(t.id));
-
-        for (const t of moved) {
-          await db.update(tasks)
-            .set({ scheduledDate: target, scheduledTime: null, scheduledEndTime: null })
-            .where(eq(tasks.id, t.id));
-          fixed++;
-        }
-
-        if (!byDate.has(target)) {
-          byDate.set(target, []);
-          queue.push(target);
-          queue.sort();
-        }
-        // `unplaced` : elles se rangent derrière les tâches déjà horodatées du jour cible.
-        // On retire `anchored` : une tâche qui a débordé n'a plus d'heure à préserver,
-        // elle redevient une tâche normale à replacer côté jour cible.
-        byDate.get(target)!.push(...moved.map(({ anchored, ...t }) => ({ ...t, startMin: 0, unplaced: true as const })));
-      }
+      }),
+      preparer: (dayTasks) => {
+        // Calculé ici, pas avant la cascade : le débordement de la veille vient d'y arriver.
+        ordonnerJour(dayTasks);
+        // Rang commun : qui garde sa place si la journée déborde (échéance, priorité, ancienneté).
+        const rangs = dayTasks
+          .map((x) => {
+            const t = parId.get(x.id)!;
+            return { id: x.id, priority: t.priority, scheduledDate: t.scheduledDate, critique: (t as any).critique === true,
+              contrainte: contrainteDe(t, { aujourdhui: parisToday, jourPost: t.contentId != null ? jourParPost.get(t.contentId) : null }) };
+          })
+          .sort(comparerRang);
+        rangs.forEach((r, i) => { const x = dayTasks.find((d) => d.id === r.id); if (x) x.rang = x.posee ? -1 : i; });
+      },
+    });
+    for (const f of forcees) {
+      console.warn(`[fixOverlappingTasks] ${f.n} tâche(s) à échéance gardée(s) le ${f.jour} malgré une journée pleine user=${userId}`);
     }
-    return fixed;
+    if (sansPlace.length > 0) {
+      console.warn(`[fixOverlappingTasks] sans place, gardée(s) à leur jour sans heure : ${sansPlace.slice(0, 10).join(', ')} user=${userId}`);
+    }
+    // Une écriture par tâche, à sa place finale.
+    for (const [id, pos] of Array.from(positions)) {
+      await db.update(tasks)
+        .set({
+          ...(pos.jour !== parId.get(id)!.scheduledDate ? { scheduledDate: pos.jour } : {}),
+          scheduledTime: pos.debut == null ? null : formatTime(pos.debut),
+          scheduledEndTime: pos.fin == null ? null : formatTime(pos.fin),
+        })
+        .where(eq(tasks.id, id));
+      geste?.changes.set(id, {
+        id, titre: parId.get(id)!.title,
+        jourAvant: geste.changes.get(id)?.jourAvant ?? parId.get(id)!.scheduledDate,
+        jour: pos.jour, heure: pos.debut == null ? null : formatTime(pos.debut), fin: pos.fin == null ? null : formatTime(pos.fin),
+      });
+    }
+    return positions.size;
   }
 
   async deleteIncompleteFutureTasks(userId: string, fromDate: string): Promise<number> {
@@ -5130,8 +5190,15 @@ export class DatabaseStorage implements IStorage {
     return row;
   }
 
-  async deleteTaskDependency(id: number): Promise<void> {
-    await db.delete(taskDependencies).where(eq(taskDependencies.id, id));
+  /** Supprime une dépendance si la tâche qui la porte est à userId. false : rien supprimé. */
+  async deleteTaskDependency(id: number, userId: string): Promise<boolean> {
+    const lignes = await db.delete(taskDependencies)
+      .where(and(
+        eq(taskDependencies.id, id),
+        inArray(taskDependencies.taskId, db.select({ id: tasks.id }).from(tasks).where(eq(tasks.userId, userId))),
+      ))
+      .returning({ id: taskDependencies.id });
+    return lignes.length > 0;
   }
 
   async getTaskDependenciesForUser(userId: string, projectId?: number): Promise<TaskDependency[]> {
@@ -5299,7 +5366,7 @@ export class DatabaseStorage implements IStorage {
    */
   private async corbeilleDesCampagnes(tx: any, userId: string, ids: number[], maintenant: Date): Promise<number> {
     const posts: Array<{ id: number }> = await tx.update(content)
-      .set({ supprimeLe: maintenant, autoPost: false, updatedAt: maintenant } as any)
+      .set({ supprimeLe: maintenant, autoPost: false, contentStatus: statutALaCorbeille(), updatedAt: maintenant } as any)
       .where(and(eq(content.userId, userId), inArray(content.campaignId, ids), isNull(content.supprimeLe), contenuSupprimable()))
       .returning({ id: content.id });
     const idsPosts = posts.map((x) => x.id);
@@ -5417,8 +5484,13 @@ export class DatabaseStorage implements IStorage {
     });
   }
 
-  async updateTaskListItem(id: number, data: { completed?: boolean }): Promise<TaskListItem | null> {
-    const [row] = await db.update(taskListItems).set(data).where(eq(taskListItems.id, id)).returning();
+  async updateTaskListItem(id: number, userId: string, data: { completed?: boolean; title?: string; order?: number }): Promise<TaskListItem | null> {
+    const [row] = await db.update(taskListItems).set(data)
+      .where(and(
+        eq(taskListItems.id, id),
+        inArray(taskListItems.listId, db.select({ id: taskLists.id }).from(taskLists).where(eq(taskLists.userId, userId))),
+      ))
+      .returning();
     return row || null;
   }
 
@@ -5466,11 +5538,13 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(companionPendingMessages.createdAt));
   }
 
-  async markPendingMessageRead(id: number) {
-    await db
+  async markPendingMessageRead(id: number, userId: string): Promise<boolean> {
+    const lignes = await db
       .update(companionPendingMessages)
       .set({ isRead: true })
-      .where(eq(companionPendingMessages.id, id));
+      .where(and(eq(companionPendingMessages.id, id), eq(companionPendingMessages.userId, userId)))
+      .returning({ id: companionPendingMessages.id });
+    return lignes.length > 0;
   }
 
   async getPendingMessageByTaskAndType(taskId: number, triggerType: string) {
@@ -5524,6 +5598,14 @@ export class DatabaseStorage implements IStorage {
   async getMilestones(projectId: number, userId: string): Promise<ProjectMilestone[]> {
     return db.select().from(projectMilestones)
       .where(and(eq(projectMilestones.projectId, projectId), eq(projectMilestones.userId, userId)))
+      .orderBy(projectMilestones.order);
+  }
+
+  /** Les jalons de plusieurs projets en UNE lecture (le planning en chargeait un projet à la fois). */
+  async getMilestonesDeProjets(projectIds: number[], userId: string): Promise<ProjectMilestone[]> {
+    if (projectIds.length === 0) return [];
+    return db.select().from(projectMilestones)
+      .where(and(inArray(projectMilestones.projectId, projectIds), eq(projectMilestones.userId, userId)))
       .orderBy(projectMilestones.order);
   }
 
@@ -5600,8 +5682,26 @@ export class DatabaseStorage implements IStorage {
       .where(eq(milestoneConditions.milestoneId, milestoneId));
   }
 
+  /** Les conditions de plusieurs jalons en UNE lecture, rangées par jalon. */
+  async getConditionsDeJalons(milestoneIds: number[]): Promise<Map<number, MilestoneCondition[]>> {
+    const res = new Map<number, MilestoneCondition[]>();
+    if (milestoneIds.length === 0) return res;
+    const lignes = await db.select().from(milestoneConditions)
+      .where(inArray(milestoneConditions.milestoneId, milestoneIds));
+    for (const c of lignes) {
+      const deja = res.get(c.milestoneId);
+      if (deja) deja.push(c); else res.set(c.milestoneId, [c]);
+    }
+    return res;
+  }
+
   async createMilestoneCondition(data: InsertMilestoneCondition): Promise<MilestoneCondition> {
     const [c] = await db.insert(milestoneConditions).values(data).returning();
+    return c;
+  }
+
+  async getMilestoneCondition(id: number): Promise<MilestoneCondition | undefined> {
+    const [c] = await db.select().from(milestoneConditions).where(eq(milestoneConditions.id, id));
     return c;
   }
 

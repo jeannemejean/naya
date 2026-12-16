@@ -8,7 +8,7 @@
 import { identitePourCampagne, signatureCampagne, SignatureClientManquanteError } from "./connexions/resolution";
 import { callClaudeWithContext } from "./claude";
 import { qualifierProspect } from "./prospection-qualify-call";
-import { decisionCampagne, champsMiseAJourQualification } from "./prospection-qualification";
+import { decisionCampagne, champsMiseAJourQualification, prudenceSansCollecte } from "./prospection-qualification";
 import { genererBrief, briefActionnable, lireBrief, appliquerEditionBrief } from "./prospection/brief";
 import { redigerTouche, roleDeTouche, combineInstructions } from "./sequence-message";
 import { sansLeadsTest } from "./prospection-mode-test";
@@ -123,7 +123,7 @@ function isWebsite(url?: string | null): boolean {
 // enrichmentText et parseJsonObject vivent dans prospection/textes.ts (module feuille, sans
 // import circulaire avec sequence-message.ts) ; réexportés ici pour les appelants existants.
 export { enrichmentText, parseJsonObject } from "./prospection/textes";
-import { enrichmentText, parseJsonObject } from "./prospection/textes";
+import { enrichmentText, noteUtilisatrice, parseJsonObject } from "./prospection/textes";
 
 // ─── PHASE 4 : audit (Claude Sonnet, sections adaptées au type de projet) ──────
 
@@ -308,7 +308,7 @@ export async function sourcerCampagne(
         erreursRecherche++;
         derniereErreurRecherche = e?.message || String(e);
         console.warn(`[prospection] recherche en échec (campagne ${campaign.id}) : ${derniereErreurRecherche}`);
-        return [];
+        throw e; // le sourcing rejoue plus tard une recherche bloquée
       }
     },
     estConnu: (cle) => connus.has(cle),
@@ -429,7 +429,10 @@ export async function enrichProspects(
         if (web) data.web = web;
       }
 
-      const text = enrichmentText(lead, data);
+      // Une collecte en panne n'efface pas ce qu'on savait déjà (pays, profil) : on complète.
+      const profil: Record<string, any> = { ...((lead as any).enrichedProfile ?? {}), ...data };
+
+      const text = enrichmentText(lead, profil);
       const priority = detectPriority(text, campaign.buyingSignals);
 
       // PHASE 4 — audit (Sonnet)
@@ -442,12 +445,12 @@ export async function enrichProspects(
       // Enveloppe : un verdict indisponible vaut « pas qualifie », jamais « ecarte ». Perdre
       // un prospect parce qu'un appel reseau a rate serait le defaut que ce dispositif
       // existe pour eviter.
-      const qualification = await qualifierProspect({
+      const qualification = prudenceSansCollecte(await qualifierProspect({
         userId,
         projectId: (project as any)?.id ?? null,
         audit,
         contexteProspect: text,
-      }).catch(() => null);
+      }).catch(() => null), !!(profil.linkedin || profil.instagram || profil.web));
 
       const decision = decisionCampagne(qualification);
 
@@ -472,7 +475,7 @@ export async function enrichProspects(
         if (r.ok) brief = { ...r.brief, edite: (brief as any)?.edite ?? false };
       }
       // Filet : une note de l'utilisatrice est un déclencheur réel, même si le brief a échoué.
-      const note = typeof (lead as any).notes === "string" ? (lead as any).notes.trim() : "";
+      const note = noteUtilisatrice((lead as any).notes);
       if (!briefActionnable(brief) && note) {
         const r = appliquerEditionBrief(brief, { declencheur: { fait: note.slice(0, 400), source: "note" } }, []);
         if (r.ok) brief = { ...r.brief, edite: (brief as any)?.edite ?? false };
@@ -500,7 +503,7 @@ export async function enrichProspects(
           }
           try {
             const t = await redigerTouche(userId, {
-              lead: { ...lead, prospectBrief: brief, auditNotes: JSON.stringify(audit), enrichedProfile: data },
+              lead: { ...lead, prospectBrief: brief, auditNotes: JSON.stringify(audit), enrichedProfile: profil },
               campaign: { ...campaign, projectName }, role, canal, brief, rang: 0,
               intention: iStep >= 0 ? (steps[iStep] as any).intention || "" : "",
               previousTexts: [], instructions, founderName,
@@ -525,6 +528,9 @@ export async function enrichProspects(
       // historique (détail prospect, badges LeadCard) reste cohérent après unification.
       const hasMessage = !!(msg.linkedinMessage || msg.emailMessage);
       const auditJson = JSON.stringify(audit);
+      // L'analyse dure une minute ou deux : ce que le robot a noté entre-temps (la raison d'une
+      // pause) est relu, sinon « Valider » ne relançait plus la séquence.
+      const actuel: any = await storage.getLead(lead.id, userId).catch(() => null);
       await storage.updateLead(lead.id, userId, {
         enriched: true,
         enrichedAt: new Date(),
@@ -532,7 +538,7 @@ export async function enrichProspects(
         auditNotes: auditJson,
         linkedinMessage: msg.linkedinMessage,
         emailMessage: msg.emailMessage,
-        enrichedProfile: data,
+        enrichedProfile: { ...(actuel ? actuel.enrichedProfile ?? {} : profil), ...data },
         prospectBrief: brief,
         stage: etapeApresEnrichissement((lead as any).stage, hasMessage),
         // Des messages neufs n'ont été lus par personne : une validation donnée aux

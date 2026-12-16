@@ -132,14 +132,17 @@ export async function chercherEmailPourLead(
     return issue;
   }
   const maintenant = new Date();
+  // La recherche dure jusqu'à une minute : la fiche est relue pour n'effacer ni une note écrite ni
+  // un état posé entre-temps.
+  const actuel: any = (await storage.getLead(leadId, userId)) ?? lead;
   const rechercheEmail = { statut: issue.statut, domaine, le: maintenant.toISOString(), ...(issue.statut === "trouve" ? { fiabilite: issue.fiabilite } : {}) };
   const ligne = issue.statut === "trouve"
     ? `E-mail trouvé par Icypeas le ${dateFr(maintenant)} (${issue.fiabilite === "verifie" ? "vérifié" : "probable, serveur qui accepte tout"}).`
     : `Aucun e-mail trouvé par Icypeas le ${dateFr(maintenant)} (recherche sur ${domaine}).`;
   await storage.updateLead(leadId, userId, {
     ...(issue.statut === "trouve" ? { email: issue.email } : {}),
-    enrichedProfile: { ...profil, rechercheEmail },
-    notes: lead.notes ? `${lead.notes}\n${ligne}` : ligne,
+    enrichedProfile: { ...(actuel.enrichedProfile && typeof actuel.enrichedProfile === "object" ? actuel.enrichedProfile : {}), rechercheEmail },
+    notes: actuel.notes ? `${actuel.notes}\n${ligne}` : ligne,
   } as any);
   return issue;
 }

@@ -71,3 +71,11 @@ export function messagesManquants(s: Suivi): number {
   if (!["a_valider", "retenu", "pret"].includes(s.etat.code)) return 0;
   return s.fil.filter((e) => e.type === "a_venir" && !e.texte && !e.sansNote).length;
 }
+
+/**
+ * Geste enregistré (« Valider », « Je l'ai envoyé »…) mais fiche pas encore relue : la relecture prend
+ * ~5 s, et pendant ce temps l'ancien bouton ne doit pas être proposé une deuxième fois. Une relecture
+ * ratée compte aussi : ce qui est affiché date d'avant le geste.
+ */
+export const gesteEnAttenteDeRelecture = (fait: boolean, lecture: { isFetching: boolean; isError: boolean }): boolean =>
+  fait && (lecture.isFetching || lecture.isError);

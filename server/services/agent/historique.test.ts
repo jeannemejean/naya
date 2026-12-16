@@ -45,3 +45,39 @@ describe("historiqueSauvegarde", () => {
     expect(r[2].content).toBe("Autre");
   });
 });
+
+// Valider, écarter ou laisser passer une proposition se fait par un bouton : le modèle n'en
+// savait rien et la refaisait, ou parlait comme si elle attendait encore.
+describe("historiqueSauvegarde : ce que sont devenues les propositions", () => {
+  const maintenant = new Date("2026-12-16T10:00:00Z");
+  const tour = (id: number, expireA: string) => ({ role: "assistant", content: `P${id}`, actions: { faites: [], propositions: [{ id, resume: `R${id}`, expireA }] } });
+  const tours = [
+    tour(1, "2026-12-16T09:30:00Z"), tour(2, "2026-12-16T09:30:00Z"), tour(3, "2026-12-16T09:30:00Z"),
+    tour(4, "2026-12-16T09:30:00Z"), tour(5, "2026-12-16T10:30:00Z"),
+  ];
+  const etats = vi.fn(async () => [
+    { id: 1, statut: "validee", expireA: new Date("2026-12-16T09:30:00Z"), echecs: 0 },
+    { id: 2, statut: "validee", expireA: new Date("2026-12-16T09:30:00Z"), echecs: 2 },
+    { id: 3, statut: "annulee", expireA: new Date("2026-12-16T09:30:00Z"), echecs: 0 },
+    { id: 4, statut: "en_attente", expireA: new Date("2026-12-16T09:30:00Z"), echecs: 0 },
+    { id: 5, statut: "en_attente", expireA: new Date("2026-12-16T10:30:00Z"), echecs: 0 },
+  ]);
+
+  it("une note par proposition, en une seule requête", async () => {
+    const r = await historiqueSauvegarde("u1", tours as any, async () => [], { etats, maintenant });
+    expect(etats).toHaveBeenCalledTimes(1);
+    expect(etats).toHaveBeenCalledWith("u1", [1, 2, 3, 4, 5]);
+    expect(r.map((t) => t.content)).toEqual([
+      "P1\n(Validée ensuite par l'utilisatrice, c'est appliqué : R1)",
+      "P2\n(Validée ensuite par l'utilisatrice, appliquée en partie seulement, 2 échec(s) : R2)",
+      "P3\n(Écartée ensuite par l'utilisatrice, rien n'est appliqué : R3)",
+      "P4\n(Expirée sans validation, rien n'est appliqué : R4)",
+      "P5\n(Attend toujours sa validation, rien n'est appliqué : R5)",
+    ]);
+  });
+
+  it("lecture en panne : l'historique reste, sans note", async () => {
+    const r = await historiqueSauvegarde("u1", tours as any, async () => [], { etats: async () => { throw new Error("base"); }, maintenant });
+    expect(r[0].content).toBe("P1");
+  });
+});

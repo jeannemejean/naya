@@ -7,7 +7,9 @@ type Traduire = (cle: string, opts?: Record<string, unknown>) => string;
 
 /** « Étape : être visible sur LinkedIn, 3 tâches sur 7 faites. Objectif : 3 nouveaux clients d'ici fin décembre ». */
 export function texteLien(l: LienFil, t: Traduire): string {
-  const objectif = l.cible?.trim() || l.objectifTitre;
+  // « 3 » ou « 20 d'ici le 5 janvier » ne dit pas de quoi il s'agit : le titre, lui, le dit.
+  const cible = l.cible?.trim() ?? "";
+  const objectif = !cible || /^[\d\s.,]+[%€$]?(\s+d'ici\b.*)?$/.test(cible) || /^d'ici\b/.test(cible) ? l.objectifTitre : cible;
   if (!l.etapeTitre) return t("filConducteur.lien.objectifSeul", { objectif });
   if (l.etapePrevues <= 0) return t("filConducteur.lien.sansAvancement", { etape: l.etapeTitre, objectif });
   const avancement = t(l.etapeFaites < 2 ? "filConducteur.lien.avancementUn" : "filConducteur.lien.avancement",
@@ -233,4 +235,12 @@ export function paramsCarteBascule(b: Bascule, langue: string): { n: number; dat
   const date = new Intl.DateTimeFormat(langue.startsWith("en") ? "en-US" : "fr-FR", { day: "numeric", month: "long", timeZone: "UTC" })
     .format(new Date(b.jusquau + "T12:00:00Z"));
   return { n: b.n, date };
+}
+
+/** Le « pourquoi » de la reprise redit « Rien n'a avancé sur … depuis … : » ; l'écran vient de le dire. */
+export function sansRedite(pourquoi: string, objectif: string): string {
+  const redite = `Rien n'a avancé sur « ${objectif} » depuis `;
+  const fin = pourquoi.startsWith(redite) ? pourquoi.indexOf(" : ", redite.length) : -1;
+  const reste = fin < 0 ? "" : pourquoi.slice(fin + 3).trim();
+  return reste ? reste.charAt(0).toUpperCase() + reste.slice(1) : pourquoi;
 }

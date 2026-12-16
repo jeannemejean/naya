@@ -2,6 +2,7 @@
 // idempotente en base (unicité), donc un redémarrage ou une seconde instance ne double rien,
 // et une étape manquée à l'heure est rattrapée au tour suivant du même jour.
 import { REGLES, PLATEFORMES_LOT1, semaineDe, semaineAnalysee, type PlateformeVeille } from "@shared/profils-veille";
+import { passage } from "../../arret-propre";
 
 export interface DepsTour {
   projetsARattacher(): Promise<any[]>;
@@ -115,6 +116,6 @@ export function scheduleProfilsVeille(): void {
     enCours = true;
     try { await tourProfilsVeille(new Date()); } finally { enCours = false; }
   };
-  setInterval(tick, 15 * 60_000);
+  setInterval(passage("profils-veille", tick), 15 * 60_000);
   console.log("[profils-veille] robot planifié (toutes les 15 min)");
 }

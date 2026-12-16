@@ -17,6 +17,7 @@ export function useApparence(enabled = true): {
     queryKey: ["/api/preferences"],
     enabled,
     retry: false,
+    throwOnError: false, // en panne : la saison par défaut, jamais l'écran d'erreur pour un décor
   });
 
   const apparence = useMemo(

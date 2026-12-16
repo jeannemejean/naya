@@ -1,5 +1,6 @@
 const fr = {
  common: {
+ gesteRate: "Ça n'a pas marché. Réessaie dans un instant.",
  newVersion: "Nouvelle version de Naya disponible.",
  reloadApp: "Recharger",
  search: "Rechercher...",
@@ -619,6 +620,8 @@ const fr = {
  },
 
  strategy: {
+ restaurer: "Restaurer",
+ archiver: "Archiver",
  title: "Stratégie",
  subtitle: "La direction de ta marque, le focus de la semaine et les règles de planification conditionnelle",
  nayasRead: "L'analyse de Naya sur {{name}}",
@@ -695,6 +698,7 @@ const fr = {
  },
 
  contentCalendar: {
+ tonCompte: "Ton compte",
  cal: {
  aujourdhui: "Aujourd'hui",
  mois: "Mois",
@@ -825,17 +829,14 @@ const fr = {
  searchPosts: "Rechercher des publications...",
  socialMediaAccounts: "Comptes de réseaux sociaux",
  socialMediaAccountsDescription: "Connecte tes comptes de réseaux sociaux pour activer la publication automatique et la programmation de contenu.",
- demoModeActive: "Mode démo actif",
- demoModeDescription: "Les connexions actuelles utilisent des tokens de démonstration à des fins de test.",
- setupInstructions: "Clique ici pour les instructions de configuration",
  connected: "Connecté",
  notConnected: "Non connecté",
  accountConnectedLabel: "Compte connecté",
  disconnecting: "Déconnexion...",
  disconnect: "Déconnecter",
- connectTo: "Connecte-toi à {{platform}} avec des identifiants de démo pour tester.",
+ connectTo: "Connecte-toi à {{platform}} pour que Naya puisse y publier.",
  connecting: "Connexion...",
- connectDemo: "Connecter {{platform}} (démo)",
+ connecterReseau: "Connecter {{platform}}",
  connectionStatus: "Statut de connexion",
  connectedCount: "Connecté : {{count}}/4 plateformes",
  readyForPosting: "Prêt pour la publication automatique",
@@ -906,6 +907,15 @@ const fr = {
  },
 
  planning: {
+ refus: { jourNonTravaille: "Ce jour n'est pas un de tes jours travaillés : choisis-en un autre.", rituelDejaCeJour: "Ce créneau régulier existe déjà ce jour-là : choisis un autre jour.", etapePrecedente: "D'abord : {{titres}}." },
+ suite: {
+  autreHeure: "Ce créneau n'est pas libre : « {{titre}} » est à {{heure}}.",
+  autreJour: "Plus de place ce jour-là : « {{titre}} » passe au {{jour}}.",
+  aCaser: "« {{titre}} » ne tient pas d'un seul tenant dans la journée : elle reste à planifier, en haut du jour.",
+  reporteeUne: "Pour faire de la place, « {{titre}} » passe au {{jour}}.",
+  reporteesPlusieurs: "Pour faire de la place, {{n}} tâches changent de jour : {{titres}}",
+  citation: "« {{titre}} »",
+ },
  waitsFor: "attend :",
  title: "Planification",
  day: "Jour",
@@ -1001,6 +1011,8 @@ const fr = {
  },
 
  campaigns: {
+ dureeCourteAutorite: "Une campagne d'autorité demande en général au moins 3 mois pour des résultats durables.",
+ dureeCourteProspects: "Une campagne de prospects demande en général au moins 2 mois pour remplir durablement ton pipeline.",
  lectures: {
  titre: "Ce que Naya a retenu",
  semaine: "Avant la semaine du {{date}}",
@@ -1077,7 +1089,7 @@ const fr = {
  campaignPausedLabel: "Campagne en pause",
  savedNote: "Note sauvegardée",
  pauseThisCampaign: "Mettre cette campagne en pause",
- pauseDescription: "Les tâches futures liées à cette campagne seront retirées de ta planification. Tu peux reprendre à tout moment.",
+ pauseDescription: "Ses tâches à venir sont retirées de ta planification et ses posts à venir, pas encore publiés, sont supprimés. Tu peux reprendre à tout moment : les tâches reviennent, et « Régénérer le calendrier » recrée les posts.",
  pauseAIInstruction: "Instruction IA optionnelle — ex. 'Décaler les tâches de 2 semaines' ou 'Ajouter une phase LinkedIn'",
  confirmPause: "Confirmer la pause",
  resumeAIInstruction: "Instruction IA optionnelle avant de reprendre — ex. 'Décaler de 2 semaines' ou 'Réduire la fréquence LinkedIn'",
@@ -1431,6 +1443,8 @@ const fr = {
    depuisBandeau: "Liste filtrée depuis « À toi de jouer »",
    toutAfficher: "Tout afficher",
    validerSelection: "Valider la sélection",
+   chargement: "Chargement des prospects…",
+   etatsEnPanne: "L'état des prospects n'a pas pu être lu.",
    aucun: "Aucun prospect dans ce filtre.",
   },
   suivi: {
@@ -1439,6 +1453,8 @@ const fr = {
    audit: "Audit",
    chargement: "Chargement du suivi…",
    erreurChargement: "Impossible de charger le suivi de ce prospect.",
+   erreurRelecture: "La fiche n'a pas pu être relue : elle peut dater d'avant ta dernière action.",
+   reessayer: "Réessayer",
    vide: "Aucun message pour l'instant.",
    pourquoi: "Pourquoi ce prospect",
    brancheNonAcceptee_one: "Si l'invitation n'est pas acceptée : {{count}} message",
@@ -1472,6 +1488,7 @@ const fr = {
     ouvrirConversation: "Ouvrir la conversation",
     elleAAccepte: "L'invitation est acceptée",
     ecarter: "Écarter ce prospect",
+    miseAJour: "C'est noté, la fiche se met à jour…",
     ok: "C'est noté.",
     erreur: "Action impossible, réessaie.",
    },
@@ -1608,11 +1625,12 @@ const fr = {
  },
 
  analytics: {
+ tachesDesCampagnes: "Tâches créées par tes campagnes : {{n}}",
  title: "Analytique",
  subtitle: "Suis ta progression et tes performances à travers les projets",
  tasksCompleted: "Tâches terminées",
  completionRate: "Taux de complétion",
- contentPieces: "Contenus",
+ contentPieces: "Contenus publiés",
  activeCampaigns: "Campagnes actives",
  weeklyCompletion: "Complétion hebdomadaire",
  contentPipeline: "Pipeline de contenu",
@@ -1621,12 +1639,21 @@ const fr = {
  strategicFocus: "Focus stratégique de la semaine",
  noData: "Aucune donnée disponible",
  selectProject: "Sélectionne un projet pour voir les analytiques",
+ sansProjet: "Crée ton premier projet : ses chiffres s'afficheront ici.",
+ creerProjet: "Créer un projet",
+ surTotal: "{{faites}} sur {{total}}",
+ total: "Total",
+ cetteSemaine: "Cette semaine",
+ semaineMoins: "S-{{n}}",
+ types: { content: "Contenu", outreach: "Prospection", admin: "Administratif", planning: "Organisation", strategy: "Stratégie", sales: "Vente", milestone: "Jalon" },
+ volets: { contenu: "Contenu", prospection: "Prospection", aSuivre: "À suivre" },
  },
 
  projects: {
  title: "Projets",
  subtitle: "Gère tes projets, objectifs et ADN de marque",
  createProject: "Nouveau projet",
+ creerLeProjet: "Créer le projet",
  projectName: "Nom du projet",
  projectType: "Type de projet",
  description: "Description",
@@ -1765,8 +1792,9 @@ const fr = {
  },
 
  notFound: {
- title: "404 Page non trouvée",
- description: "As-tu oublié d'ajouter la page au routeur ?",
+ title: "Cette page n'existe pas",
+ description: "Le lien est peut-être ancien, ou l'adresse a une faute de frappe.",
+ retour: "Revenir à ma journée",
  },
 
  todaysTasks: {
@@ -2361,12 +2389,12 @@ const fr = {
  titre: "Meilleures heures pour publier",
  reseau: "Réseau",
  generique: "générique",
- generiqueAide: "Tendances moyennes d'études publiques (Sprout Social, Hootsuite, Later, Buffer), à l'heure de Paris : pas encore assez de vos posts mesurés.",
- donnees_one: "vos données ({{count}} post)",
- donnees_other: "vos données ({{count}} posts)",
- mixte_one: "vos données ({{count}} post) + générique",
- mixte_other: "vos données ({{count}} posts) + générique",
- donneesAide: "Engagement mesuré de vos posts publiés (enregistrements, partages, commentaires / portée), par jour et heure de publication, complété par les études là où vous n'avez jamais publié.",
+ generiqueAide: "Tendances moyennes d'études publiques (Sprout Social, Hootsuite, Later, Buffer), à l'heure de Paris : pas encore assez de tes posts mesurés.",
+ donnees_one: "tes données ({{count}} post)",
+ donnees_other: "tes données ({{count}} posts)",
+ mixte_one: "tes données ({{count}} post) + générique",
+ mixte_other: "tes données ({{count}} posts) + générique",
+ donneesAide: "Engagement mesuré de tes posts publiés (enregistrements, partages, commentaires / portée), par jour et heure de publication, complété par les études là où tu n'as jamais publié.",
  suggestions: "Meilleurs créneaux",
  appliquer: "Publier le {{quand}}",
  afficherGrille: "Voir la grille",
@@ -2427,6 +2455,7 @@ const fr = {
     fait: "« {{titre}} » tourné : il passe au montage.",
   },
  taskWorkspace: {
+ voirLePost: "Voir le post dans le calendrier",
  sentToContentCalendar: "Envoyé au calendrier de contenu, en brouillon",
  save: "Enregistrer",
  unsaved: "Non enregistré",
@@ -2510,17 +2539,24 @@ const fr = {
 
  globalSearch: {
  title: "Recherche",
- placeholder: "Rechercher des tâches, contenus, leads, stratégies...",
- noResults: "Aucun résultat trouvé",
- tryDifferent: "Essaie un autre terme de recherche",
- searchEverything: "Rechercher dans tout NAYA",
- searchEverythingDescription: "Trouve des tâches, contenus, leads, stratégies et plus avec la recherche intelligente",
- tasks: "Tâches",
- content: "Contenu",
- leads: "Leads",
- strategy: "Stratégie",
- recentSearches: "Recherches récentes",
- clearRecent: "Effacer les récentes",
+ placeholder: "Une tâche, un post, un prospect, une note…",
+ noResults: "Rien trouvé pour « {{q}} »",
+ tryDifferent: "Essaie un seul mot, ou un bout du titre.",
+ searchEverythingDescription: "Naya cherche dans tes tâches, posts, prospects, réponses, notes, livrables et projets.",
+ erreur: "La recherche n'a pas abouti. Réessaie dans un instant.",
+ sansTitre: "Sans titre",
+ faite: "faite",
+ publie: "publié",
+ types: {
+ tache: "Tâches",
+ contenu: "Posts",
+ prospect: "Prospects",
+ reponse: "Réponses de prospects",
+ note: "Notes",
+ livrable: "Livrables",
+ projet: "Projets",
+ campagne: "Campagnes de prospection",
+ },
  },
 
  timeGrid: {
@@ -2548,6 +2584,7 @@ const fr = {
  mesureProjetInconnu: "Chiffres non enregistrés : dis-moi pour quel projet et quel mois.",
  mesureEnregistree: "Mesure de {{mois}} enregistrée",
  ouvrir: "Ouvrir →",
+ fermer: "Fermer Naya",
  title: "Naya",
  placeholder: "Envoie un message à Naya…",
  thinking: "Naya réfléchit…",
@@ -2569,7 +2606,7 @@ const fr = {
  erreur: "L'annulation n'est pas passée. Réessaie.",
  },
  proposition: {
- expiree: "Proposition expirée : redemande-moi si tu veux toujours.",
+ expiree: "Plus valable : l'heure est passée ou quelque chose a changé entre-temps. Redemande-moi si tu veux toujours.",
  deja_traitee: "Cette proposition est déjà traitée.",
  introuvable: "Je ne retrouve pas cette proposition.",
  erreur: "Ça n'est pas passé. Réessaie.",
@@ -2584,6 +2621,7 @@ const fr = {
  missing_credentials: "Renseigne ton email et ton mot de passe.",
  email_already_registered: "Un compte existe déjà avec cet email.",
  invalid_credentials: "Email ou mot de passe incorrect.",
+ too_many_attempts: "Trop d'essais. Attends un quart d'heure, puis réessaie.",
  register_failed: "La création du compte a échoué. Réessaie.",
  login_failed: "La connexion a échoué. Réessaie.",
  language_save_failed: "L'enregistrement de la langue a échoué. Réessaie.",
@@ -2597,6 +2635,71 @@ const fr = {
  publication_echouee: "La publication a échoué : {{raison}}",
  publication_occupee: "Ce post est déjà en train de partir (ou déjà publié) : rien n'a été relancé.",
  publication_impossible: "Publication impossible : {{raison}}",
+ },
+
+ connexion: {
+  titre: "Bienvenue dans Naya",
+  sousTitre: "Ton intelligence stratégique, pour avancer sur ce qui compte.",
+  seConnecter: "Se connecter",
+  creerCompte: "Créer un compte",
+  connexionEnCours: "Connexion…",
+  creationEnCours: "Création du compte…",
+  email: "E-mail",
+  emailExemple: "toi@exemple.fr",
+  motDePasse: "Mot de passe",
+  huitCaracteres: "8 caractères au minimum",
+  prenom: "Prénom",
+  nom: "Nom",
+ },
+
+ typesNote: {
+  task: "Tâche",
+  idea: "Idée",
+  note: "Note",
+  reminder: "Rappel",
+  unknown: "À classer",
+  emotional_signal: "Entendu",
+  behavioral_insight: "Noté",
+  milestone_trigger: "Déclencheur",
+ },
+
+ typesProjet: {
+  Business: "Entreprise",
+  "Personal Brand": "Marque personnelle",
+  "Passion Project": "Projet passion",
+  "Client Project": "Projet client",
+  Agency: "Agence",
+  Internal: "Interne",
+  Lifestyle: "Mode de vie",
+  Creative: "Créatif",
+  Learning: "Apprentissage",
+  etat: { active: "Actif", paused: "En pause", incubating: "En préparation", archived: "Archivé" },
+ },
+
+ nonPlanifiees: {
+  titre: "À replacer",
+  aide: "Des tâches passées qui ne sont plus dans ton planning : fais-les aujourd'hui ou ignore-les.",
+  reportee: "Placée aujourd'hui",
+  echecReport: "La tâche n'a pas pu être replacée",
+  ignoree: "Tâche ignorée",
+  echec: "La tâche n'a pas pu être ignorée",
+  ignorer: "Ignorer cette tâche",
+ },
+
+ affichage: {
+  retourCampagnes: "Toutes les campagnes",
+  taches_one: "{{count}} tâche",
+  taches_other: "{{count}} tâches",
+  tachesTitre: "Tâches",
+  faites: "Faites",
+  deplacerVers: "Déplacer vers « {{colonne}} »",
+  genereLe: "Généré le {{date}}",
+  modifier: "Modifier",
+  planningAJour: "Planning mis à jour",
+  majTacheEchouee: "La tâche n'a pas pu être modifiée",
+  dateInconnue: "Date inconnue",
+  notesArticle: "Ce que tu en penses, ce que tu retiens, le lien avec ton activité…",
+  apercuPost: "Aperçu du post",
  },
 
  auth: {
@@ -3809,7 +3912,7 @@ const fr = {
  },
  engagement: {
   titre: "Les personnes qui ont réagi",
-  intro: "Elles ont réagi à vos posts et entrent dans la cible. Coche celles qui partent en campagne ; leurs messages sont prêts, tu peux les retoucher.",
+  intro: "Elles ont réagi à tes posts et entrent dans la cible. Coche celles qui partent en campagne ; leurs messages sont prêts, tu peux les retoucher.",
   vide: "Personne à passer en revue pour l'instant.",
   erreur: "Impossible de charger la revue.",
   raison: "Pourquoi Naya la retient",
@@ -4344,7 +4447,7 @@ const fr = {
    ensuite: "ensuite",
    compte: "{{faites}} sur {{total}} faites",
    cocher: "Marquer « {{titre}} » comme faite",
-   decocher: "Marquer « {{titre}} » comme pas faite",
+   decocher: "Marquer « {{titre}} » comme à faire",
   },
   capture: {
    placeholder: "Une idée, une note pour Naya…",
@@ -4840,6 +4943,8 @@ const fr = {
     chapo: "Ouvertes depuis plus de 7 jours. Pour chacune : la faire, la déplacer ou l'abandonner. Je ne tranche pas à ta place.",
     ouverteDepuis: "Ouverte depuis {{n}} jours",
     rien: "Plus rien à trancher : tu peux cocher cette tâche.",
+    erreur: "Je n'ai pas réussi à rassembler la liste.",
+    reessayer: "Réessayer",
     chargement: "Je rassemble la liste…",
     faire: "La faire aujourd'hui",
     deplacer: "Déplacer",
@@ -4952,6 +5057,18 @@ const fr = {
    },
    erreurDepot: "Le déplacement n'a pas pu être enregistré. La carte revient à sa place.",
   },
+  sansDate: {
+   titre_one: "{{count}} post sans date",
+   titre_other: "{{count}} posts sans date",
+   aide: "Ils ne sont dans aucune semaine. Choisis un jour pour les remettre dans ton atelier.",
+   jourDe: "Jour de « {{titre}} »",
+   poser: "Placer",
+   pose: "Post placé {{jour}}, à 9 h. Tu peux changer l'heure dans le post.",
+   retirer: "Mettre « {{titre}} » à la corbeille",
+   corbeille: "Post mis à la corbeille (restaurable 30 jours).",
+   plus: "Seuls les 50 plus récents sont affichés.",
+   erreur: "Le changement n'a pas pu être enregistré. Réessaie.",
+  },
   formats: { reel: "Reel", carousel: "Carrousel", feed_image: "Image", feed_video: "Vidéo", story: "Story", short: "Short", text: "Texte", article: "Article" },
   ceQuiMarche: {
    titre: "Ce qui marche",
@@ -4973,6 +5090,9 @@ const fr = {
    rien: "Aucun projet mesuré pour l'instant.",
    erreur: "Impossible de lire les chiffres pour l'instant.",
    erreurAction: "Ça n'a pas marché. Réessaie dans un instant.",
+   erreurPlafond: "Cette marque a déjà 20 règles : retire-en une dans « Ce que Naya a retenu » pour en ajouter.",
+   erreurPerime: "Les chiffres ont bougé depuis : ce constat n'est plus vrai.",
+   dejaRetenu: "C'est déjà retenu : je l'applique à chaque post.",
    groupes: {
     format: { reel: "Les reels", carrousel: "Les carrousels", image: "Les images", texte: "Les posts texte", story: "Les stories", post: "Les posts" },
     pilier: "Le pilier « {{valeur}} »",
@@ -5046,6 +5166,13 @@ const fr = {
   conditions: "Conditions d'utilisation",
   confidentialite: "Politique de confidentialité",
   conditionsSuite: "Conditions →",
+ },
+ // Écran d'erreur (ErrorBoundary) : dire que c'est une erreur, ce qui est sûr, et comment en sortir.
+ erreurPage: {
+  titre: "Cette page n'a pas pu se charger",
+  texte: "Le serveur n'a pas répondu comme prévu. Ce que tu as enregistré est en sécurité. Réessaie ; si ça recommence, attends une minute ou reviens à l'accueil.",
+  reessayer: "Réessayer",
+  accueil: "Revenir à l'accueil",
  },
 };
 

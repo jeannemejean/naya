@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { apiRequest } from "@/lib/queryClient";
 import { fetchJson } from "@/lib/fetchJson";
+import { formatLocalDate } from "@/lib/dateUtils";
 import { useProject } from "@/lib/project-context";
 import { Send, Loader2, ChevronDown } from "lucide-react";
 import { useLocation } from "wouter";
@@ -15,7 +16,7 @@ import { Propositions, type SuiviProposition } from "@/components/companion/Prop
 import { SeanceBandeau, type EtatSeance } from "@/components/companion/SeanceBandeau";
 import { useToast } from "@/hooks/use-toast";
 import { LigneRecherches } from "@/components/companion/LigneRecherches";
-import { aValiderParBouton, doitInvalider, messageDepuisHistorique, propositionsAAjuster, raisonDeErreur, uneFoisALaFois } from "@/components/companion/companion-logique";
+import { aValiderParBouton, avecHistorique, avecMessagesEnAttente, doitInvalider, messageDepuisHistorique, propositionsAAjuster, raisonDeErreur, uneFoisALaFois, type MessageEnAttente } from "@/components/companion/companion-logique";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -44,51 +45,59 @@ function useCompanionChat() {
  const [open, setOpen] = useState(false);
  const [input, setInput] = useState("");
  const [messages, setMessages] = useState<Message[]>([]);
- const [pendingLoaded, setPendingLoaded] = useState(false);
+ const historiquePose = useRef(false);
+ const attenteMontree = useRef(new Set<number>());
  const { activeProjectId } = useProject();
- const { data: projects = [] } = useQuery<any[]>({ queryKey: ['/api/projects?limit=200'] });
+ // Tout ce que lit l'assistant est secondaire : une panne ici ne touche jamais la page.
+ const { data: projects = [] } = useQuery<any[]>({ queryKey: ['/api/projects?limit=200'], throwOnError: false });
  const activeProject = projects.find((p: any) => p.id === activeProjectId) ?? null;
- const today = new Date().toISOString().slice(0, 10);
- const { data: todayTasks = [] } = useQuery<any[]>({ queryKey: ['/api/tasks', today], queryFn: () => fetchJson(`/api/tasks?date=${today}`) });
+ // Les tâches du jour ne servent qu'au message envoyé : lues à l'ouverture, pas sur chaque page (≈ 4 s).
+ const tachesDuJour = () => {
+ const jour = formatLocalDate(new Date());
+ return { queryKey: ['/api/tasks', jour], queryFn: () => fetchJson(`/api/tasks?date=${jour}`) as Promise<any[]> };
+ };
+ useQuery<any[]>({ ...tachesDuJour(), enabled: open, throwOnError: false });
  const [suiviPropositions, setSuiviPropositions] = useState<Record<number, SuiviProposition | undefined>>({});
  const invaliderDonnees = () => queryClient.invalidateQueries({ predicate: (q) => doitInvalider(q.queryKey) });
 
- const { data: history } = useQuery<any[]>({
+ // Relu à chaque montage (staleTime 0) : le cache ne connaît pas les messages échangés depuis.
+ const { data: history, isFetching: historiqueEnLecture } = useQuery<any[]>({
  queryKey: ["/api/companion/history"],
- enabled: open && messages.length === 0,
+ enabled: open && !historiquePose.current,
+ staleTime: 0,
+ throwOnError: false,
  });
 
- const { data: pendingData } = useQuery<{ messages: Array<{ id: number; message: string; lien?: string | null }>; unreadCount: number }>({
+ const { data: pendingData } = useQuery<{ messages: MessageEnAttente[]; unreadCount: number }>({
  queryKey: ['/api/companion/pending'],
  queryFn: () => fetchJson('/api/companion/pending'),
  refetchInterval: 60 * 1000,
+ throwOnError: false,
  });
 
+ // L'historique arrive une à deux secondes APRÈS l'ouverture : on l'attend, une seule fois.
  useEffect(() => {
- if (!open || pendingLoaded) return;
- setPendingLoaded(true);
+ if (!open || historiquePose.current || !Array.isArray(history) || historiqueEnLecture) return;
+ historiquePose.current = true;
+ const anciens = history.map((m: any): Message => messageDepuisHistorique(m));
+ setMessages((prev) => avecHistorique(prev, anciens));
+ }, [open, history, historiqueEnLecture]);
 
- const pending = pendingData?.messages ?? [];
- const historyMsgs = history
- ? history.map((m: any): Message => messageDepuisHistorique(m))
- : [];
-
- if (pending.length > 0 || historyMsgs.length > 0) {
- const pendingMsgs: Message[] = pending.map((pm) => ({
- role: 'assistant' as const,
- content: pm.message,
- lien: pm.lien ?? null,
- }));
- setMessages([...pendingMsgs, ...historyMsgs]);
-
- pending.forEach((pm) => {
- fetch(`/api/companion/pending/${pm.id}/read`, {
- method: 'POST',
- credentials: 'include',
- }).catch(() => {});
+ // Les messages laissés par Naya : montrés dès qu'ils sont là et que le panneau est ouvert.
+ useEffect(() => {
+ if (!open || !pendingData) return;
+ const attente = pendingData.messages ?? [];
+ const { nouveaux } = avecMessagesEnAttente<Message>([], attente, attenteMontree.current);
+ if (nouveaux.length === 0) return;
+ const deja = new Set(attenteMontree.current);
+ nouveaux.forEach((id) => attenteMontree.current.add(id));
+ setMessages((prev) => avecMessagesEnAttente(prev, attente, deja).messages);
+ // Lus : la pastille s'éteint tout de suite, sans attendre le relevé suivant.
+ queryClient.setQueryData(['/api/companion/pending'], { messages: [], unreadCount: 0 });
+ nouveaux.forEach((id) => {
+ fetch(`/api/companion/pending/${id}/read`, { method: 'POST', credentials: 'include' }).catch(() => {});
  });
- }
- }, [open, history, pendingData, pendingLoaded]);
+ }, [open, pendingData, queryClient]);
 
  useEffect(() => {
  const handler = async (e: Event) => {
@@ -99,13 +108,9 @@ function useCompanionChat() {
    // champ de saisie de l'utilisatrice, a la place de son propre texte. Les paroles de Naya
    // passent desormais par les messages en attente, cote serveur — comme toutes les autres.
    //
-   // `reloadPending` demande de relire ces messages. L'ORDRE est essentiel : on relit AVANT
-   // de rouvrir le verrou `pendingLoaded`. Dans l'autre sens, l'effet d'ouverture
-   // s'executerait sur les donnees en cache, refermerait le verrou, et le message tout juste
-   // depose serait perdu jusqu'au prochain rechargement complet.
+   // `reloadPending` demande de relire ces messages ; l'effet ci-dessus ajoute les nouveaux.
    if (detail?.reloadPending) {
      await queryClient.refetchQueries({ queryKey: ['/api/companion/pending'] }).catch(() => {});
-     setPendingLoaded(false);
    }
  };
  window.addEventListener('naya:open-companion', handler);
@@ -124,19 +129,21 @@ function useCompanionChat() {
  const chatMutation = useMutation({
  mutationFn: async ({ message, auto }: { message: string; auto?: boolean }): Promise<ReponseAgent> => {
  const now = new Date();
+ // Envoyé avant que les tâches du jour soient là : on attend la lecture déjà lancée.
+ const todayTasks = await queryClient.fetchQuery({ ...tachesDuJour(), staleTime: Infinity }).catch(() => [] as any[]);
  const res = await apiRequest(
  "POST",
  "/api/companion/chat",
  {
  message,
  context: {
- currentDate: now.toISOString().slice(0, 10),
+ currentDate: formatLocalDate(now),
  currentTime: now.toTimeString().slice(0, 5),
  platform: "web",
  ...(auto ? { seanceAuto: true } : {}),
  activeProject: activeProject ? { id: activeProject.id, name: activeProject.name } : null,
  availableProjects: projects.slice(0, 10).map((p: any) => ({ id: p.id, name: p.name })),
- todayTasks: (todayTasks as any[]).slice(0, 10).map((t: any) => ({ id: t.id, title: t.title, completed: t.completed, scheduledTime: t.scheduledTime })),
+ todayTasks: (todayTasks ?? []).slice(0, 60).map((t: any) => ({ id: t.id, title: t.title, completed: t.completed, scheduledTime: t.scheduledTime })),
  },
  conversationHistory: messages.slice(-10).map(m => ({ role: m.role, content: m.content })),
  }
@@ -589,7 +596,8 @@ export function NayaCompanionBar() {
  className="fixed top-14 right-4 z-50 flex flex-col overflow-hidden"
  style={{
  width: 380,
- maxHeight: 560,
+ maxWidth: 'calc(100vw - 32px)',
+ maxHeight: 'min(560px, calc(100dvh - 72px))',
  background: 'var(--card)',
  border: '1px solid var(--border)',
  borderRadius: 16,
@@ -701,6 +709,16 @@ export default function NayaCompanion() {
  messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
  }, [messages]);
 
+ // Ouvert : on peut écrire tout de suite (pas au téléphone, où le clavier cacherait la conversation),
+ // et Échap ferme, sauf si une fenêtre posée par-dessus vient déjà de s'en servir.
+ useEffect(() => {
+ if (!open) return;
+ if (window.matchMedia('(min-width: 768px)').matches) textareaRef.current?.focus();
+ const surTouche = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) setOpen(false); };
+ window.addEventListener('keydown', surTouche);
+ return () => window.removeEventListener('keydown', surTouche);
+ }, [open, setOpen]);
+
  return (
  <>
  {/* Bouton flottant Naya — sous 768 px, remonté au-dessus de la pilule de navigation du bas */}
@@ -767,10 +785,13 @@ export default function NayaCompanion() {
  {/* Panneau de chat */}
  {open && (
  <div
- className="fixed bottom-6 right-6 z-50 flex flex-col overflow-hidden"
+ role="dialog"
+ aria-label={t('companion.title')}
+ className="fixed bottom-6 right-4 sm:right-6 z-50 flex flex-col overflow-hidden"
  style={{
  width: 380,
- maxHeight: 600,
+ maxWidth: 'calc(100vw - 32px)',
+ maxHeight: 'min(600px, calc(100dvh - 48px))',
  background: 'var(--card)',
  border: '1px solid var(--border)',
  borderRadius: 16,
@@ -815,7 +836,9 @@ export default function NayaCompanion() {
  )}
  </div>
  <button
+ type="button"
  onClick={() => setOpen(false)}
+ aria-label={t('companion.fermer')}
  style={{
  color: 'var(--primary-foreground)',
  opacity: 0.7,
@@ -864,6 +887,7 @@ export default function NayaCompanion() {
  onClick={handleSend}
  disabled={!input.trim() || chatMutation.isPending}
  className="h-9 w-9 rounded-lg flex-shrink-0"
+ aria-label={t('companion.send')}
  >
  {chatMutation.isPending ? (
  <Loader2 className="h-4 w-4 animate-spin" />

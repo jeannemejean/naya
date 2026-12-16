@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  natureErreur, apresEchec, reessaiDu, raisonLisible, MAX_TENTATIVES, DELAIS_MIN, DELAI_BLOQUE_MIN, estBloque,
+  natureErreur, apresEchec, reessaiDu, raisonLisible, MAX_TENTATIVES, DELAIS_MIN, DELAI_BLOQUE_MIN, estBloque, repartApresDeplacement,
 } from "./fiabilite";
 
 const t0 = new Date("2026-11-24T09:00:00Z");
@@ -64,6 +64,28 @@ describe("estBloque", () => {
     expect(estBloque({ postStatus: "posting", updatedAt: new Date(t0.getTime() - (DELAI_BLOQUE_MIN + 1) * 60_000) }, t0)).toBe(true);
     expect(estBloque({ postStatus: "posting", updatedAt: new Date(t0.getTime() - 60_000) }, t0)).toBe(false);
     expect(estBloque({ postStatus: "pending", updatedAt: new Date(0) }, t0)).toBe(false);
+  });
+});
+
+describe("repartApresDeplacement : un post en échec déplacé à une date à venir est reprogrammé", () => {
+  const demain = new Date(t0.getTime() + 86_400_000);
+  const echec = (lastError: string | null, o: Record<string, unknown> = {}) => ({ postStatus: "failed", autoPost: true, lastError, publishedAt: null, ...o });
+  it("échec certain (rien n'est parti) : il repart", () => {
+    for (const e of ["publication_manquee", "compte_expire", "media_manquant", "validation_manquante", "ig_400: Invalid"]) {
+      expect(repartApresDeplacement(echec(e), demain, t0)).toBe(true);
+    }
+  });
+  it("il a pu partir, ou raison inconnue : jamais republié sur un simple déplacement", () => {
+    for (const e of ["publication_a_verifier", "a_verifier|fetch failed", "ig_500: erreur", null, ""]) {
+      expect(repartApresDeplacement(echec(e), demain, t0)).toBe(false);
+    }
+  });
+  it("pas en échec, plus en publication automatique, déjà publié, ou date passée : inchangé", () => {
+    expect(repartApresDeplacement(echec("compte_expire", { postStatus: "pending" }), demain, t0)).toBe(false);
+    expect(repartApresDeplacement(echec("compte_supprime", { autoPost: false }), demain, t0)).toBe(false);
+    expect(repartApresDeplacement(echec("compte_expire", { publishedAt: t0 }), demain, t0)).toBe(false);
+    expect(repartApresDeplacement(echec("compte_expire"), new Date(t0.getTime() - 60_000), t0)).toBe(false);
+    expect(repartApresDeplacement(echec("compte_expire"), null, t0)).toBe(false);
   });
 });
 

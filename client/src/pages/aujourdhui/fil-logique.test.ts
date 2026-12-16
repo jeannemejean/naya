@@ -5,7 +5,7 @@ import type { LienFil } from "@shared/fil";
 import {
   ajouter, ajustementPret, cleErreurFil, codeErreur, corpsAjustement, corpsRefaire, deplacer, etapesDeProposition,
   grouperParObjectif, objectifPeutRecevoirEtapes, renommer, supprimer, texteLien, type EtapeEditable, type PropositionFil,
-  cleErreurAnnulation, texteNonRattachees, texteNonRemises, chargerMatinFil,
+  cleErreurAnnulation, texteNonRattachees, texteNonRemises, chargerMatinFil, sansRedite,
   textePanne, detailIndicateur, joursTravaillesApres, corpsTrancher, cleErreurTrancher,
 } from "./fil-logique";
 import { ligneIndicateurs, type Indicateur } from "@shared/fil";
@@ -39,6 +39,10 @@ describe("texteLien", () => {
   it("sans étape : l'objectif seul (son titre quand il n'a pas de cible)", () => {
     expect(texteLien(lien({ etapeId: null, etapeTitre: null, etapeFaites: 0, etapePrevues: 0 }), t)).toBe("Objectif : 3 nouveaux clients d'ici fin décembre");
     expect(texteLien(lien({ etapeId: null, etapeTitre: null, cible: null }), t)).toBe("Objectif : Signer des clients");
+    // « 3 » ou une simple échéance ne dit pas quel est l'objectif : le titre, oui.
+    for (const cible of ["3", "20 d'ici le 5 janvier", "15 %", "d'ici fin décembre"]) {
+      expect(texteLien(lien({ etapeId: null, etapeTitre: null, cible }), t)).toBe("Objectif : Signer des clients");
+    }
   });
   it("étape sans tâche prévue : jamais « 0 sur 0 »", () => {
     const s = texteLien(lien({ etapeFaites: 0, etapePrevues: 0 }), t);
@@ -420,5 +424,13 @@ describe("réglage du budget de production", () => {
     for (const l of [fr, en] as any[]) {
       for (const k of ["titre", "intro", "aucun", "habituel", "max", "erreur"]) expect(typeof l.campagnesBudget.reglage[k]).toBe("string");
     }
+  });
+});
+
+describe("sansRedite", () => {
+  it("ne redit pas ce que la ligne du dessus vient de dire", () => {
+    expect(sansRedite("Rien n'a avancé sur « Signer 3 clients » depuis 40 jours : 20 minutes suffisent pour le remettre en route.", "Signer 3 clients"))
+      .toBe("20 minutes suffisent pour le remettre en route.");
+    expect(sansRedite("Le client attend ta réponse.", "Signer 3 clients")).toBe("Le client attend ta réponse.");
   });
 });

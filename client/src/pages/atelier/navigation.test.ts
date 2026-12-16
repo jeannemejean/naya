@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { semaineDepuisRecherche, postSuivant, aValider, progression } from "./navigation";
+import { semaineDepuisRecherche, postSuivant, aValider, progression, postDepuisRecherche } from "./navigation";
 
 describe("semaineDepuisRecherche", () => {
   it("lit ?semaine= quand c'est un lundi", () => {
@@ -31,5 +31,13 @@ describe("aValider et progression", () => {
     expect(aValider(posts[1])).toBe(true);
     expect(aValider(posts[0])).toBe(false);
     expect(progression(posts)).toEqual({ faits: 2, total: 4 });
+  });
+});
+
+describe("postDepuisRecherche", () => {
+  it("le post d'un résultat de recherche, sinon rien", () => {
+    expect(postDepuisRecherche("?semaine=2026-12-14&post=7")).toBe(7);
+    expect(postDepuisRecherche("?semaine=2026-12-14")).toBeNull();
+    expect(postDepuisRecherche("?post=abc")).toBeNull();
   });
 });

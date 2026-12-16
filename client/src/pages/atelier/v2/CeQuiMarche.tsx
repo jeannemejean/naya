@@ -7,7 +7,8 @@ import { ChevronDown, ThumbsDown, ThumbsUp } from "lucide-react";
 import type { PropositionVue } from "@shared/agent";
 import CarteRetenir from "@/components/regles/CarteRetenir";
 import { Skeleton } from "@/components/ui/skeleton";
-import { constatsApi, useCeQuiMarche, type Constat } from "@/lib/atelier-v2";
+import { useToast } from "@/hooks/use-toast";
+import { cleErreurConstat, constatsApi, estDejaRetenu, useCeQuiMarche, type Constat } from "@/lib/atelier-v2";
 
 const pct = (x: number, langue: string) => `${(Math.round(x * 1000) / 10).toLocaleString(langue)} %`;
 
@@ -15,7 +16,9 @@ function LigneConstat({ c, projetId }: { c: Constat; projetId: number }) {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const [occupe, setOccupe] = useState(false);
-  const [erreur, setErreur] = useState(false);
+  const { toast } = useToast();
+  const [erreur, setErreur] = useState<ReturnType<typeof cleErreurConstat> | null>(null);
+  const relire = () => qc.invalidateQueries({ queryKey: ["/api/atelier-v2/ce-qui-marche"] });
   // « Oui » : la règle à retenir s'affiche à la place du constat (avant, elle partait en haut de la
   // section et la ligne restait, comme si rien ne s'était passé). Une fois répondu, le constat est rangé.
   const [proposition, setProposition] = useState<PropositionVue | null>(null);
@@ -26,16 +29,22 @@ function LigneConstat({ c, projetId }: { c: Constat; projetId: number }) {
     ? t("atelierV2.ceQuiMarche.contre", { taux: pct(c.comparaison.engagement, i18n.language), libelle: t(`atelierV2.ceQuiMarche.courts.${c.comparaison.libelle}`, { defaultValue: c.comparaison.libelle }) })
     : t("atelierV2.ceQuiMarche.moyenne", { taux: pct(c.moyenne, i18n.language) });
   const agir = async (f: () => Promise<unknown>) => {
-    setOccupe(true); setErreur(false);
-    try { await f(); } catch { setErreur(true); } finally { setOccupe(false); }
+    setOccupe(true); setErreur(null);
+    try { await f(); } catch (e: any) { setErreur(cleErreurConstat(String(e?.message ?? ""))); } finally { setOccupe(false); }
   };
+  // Déjà retenu (aujourd'hui ou avant, même dit autrement) : c'est fait, la ligne part.
+  const retenir = () => agir(async () => {
+    const r = await constatsApi.retenir(projetId, c.cle);
+    if (!estDejaRetenu(r)) return setProposition(r);
+    toast({ title: t("atelierV2.ceQuiMarche.dejaRetenu") });
+    await relire();
+  });
   const Icone = c.sens === "suivre" ? ThumbsUp : ThumbsDown;
   if (proposition) {
     return (
       <li className="border-t border-border/60 py-3 first:border-t-0">
         <CarteRetenir proposition={proposition} onFini={() => {
-          constatsApi.masquer(projetId, c.cle).catch(() => {})
-            .finally(() => qc.invalidateQueries({ queryKey: ["/api/atelier-v2/ce-qui-marche"] }));
+          constatsApi.masquer(projetId, c.cle).catch(() => {}).finally(relire);
         }} />
       </li>
     );
@@ -51,23 +60,23 @@ function LigneConstat({ c, projetId }: { c: Constat; projetId: number }) {
       </p>
       <p className="mt-1 pl-6 text-[12px] text-muted-foreground">{t("atelierV2.ceQuiMarche.retenir")}</p>
       <div className="flex items-center gap-1 pl-4 text-[12px]">
-        <button type="button" disabled={occupe} onClick={() => agir(async () => setProposition(await constatsApi.retenir(projetId, c.cle)))}
+        <button type="button" disabled={occupe} onClick={retenir}
           className="min-h-[44px] rounded-full px-3 font-semibold text-[var(--v2-vert)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)]">
           {t("atelierV2.ceQuiMarche.oui")}
         </button>
-        <button type="button" disabled={occupe} onClick={() => agir(async () => { await constatsApi.masquer(projetId, c.cle); await qc.invalidateQueries({ queryKey: ["/api/atelier-v2/ce-qui-marche"] }); })}
+        <button type="button" disabled={occupe} onClick={() => agir(async () => { await constatsApi.masquer(projetId, c.cle); await relire(); })}
           className="min-h-[44px] rounded-full px-3 text-muted-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)]">
           {t("atelierV2.ceQuiMarche.pasMaintenant")}
         </button>
       </div>
-      {erreur && <p className="pl-6 text-[12px] text-destructive">{t("atelierV2.ceQuiMarche.erreurAction")}</p>}
+      {erreur && <p className="pl-6 text-[12px] text-destructive">{t(`atelierV2.ceQuiMarche.${erreur}`)}</p>}
     </li>
   );
 }
 
 export function CeQuiMarche({ projet }: { projet: number | "tout" }) {
   const { t } = useTranslation();
-  const { data, isLoading, isError } = useCeQuiMarche(projet);
+  const { data, isLoading, isLoadingError: isError } = useCeQuiMarche(projet);
   const [comprendre, setComprendre] = useState(false);
   const blocs = data?.blocs ?? [];
   return (

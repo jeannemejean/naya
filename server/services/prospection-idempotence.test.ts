@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { sendOnce, type ClaimStore, type StepSendKey } from "./prospection-idempotence";
+import { rienNestParti, sendOnce, type ClaimStore, type StepSendKey } from "./prospection-idempotence";
 
 const key: StepSendKey = { leadId: 1, campaignId: 10, stepOrder: 2, userId: "u1", channel: "email" };
 
@@ -67,5 +67,36 @@ describe("sendOnce", () => {
 
     expect(store.release).not.toHaveBeenCalled();
     expect(store.markSent).not.toHaveBeenCalled();
+  });
+
+  // Panne de réseau franche (nom introuvable, connexion refusée) : la requête n'a jamais quitté
+  // le serveur. Garder la réservation faisait passer l'étape pour partie : le prospect ne recevait
+  // jamais son message, et personne ne le voyait.
+  it("connexion jamais établie : rien n'est parti, la réservation est libérée pour un nouvel essai", async () => {
+    const store = fakeStore(true);
+    const panne = Object.assign(new TypeError("fetch failed"), { cause: { code: "ENOTFOUND" } });
+
+    const result = await sendOnce(store, key, vi.fn().mockRejectedValue(panne));
+
+    expect(result).toEqual({ action: "failed" });
+    expect(store.release).toHaveBeenCalledWith(key);
+  });
+});
+
+describe("rienNestParti", () => {
+  const avec = (code: string) => Object.assign(new TypeError("fetch failed"), { cause: { code } });
+  it.each(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "UND_ERR_CONNECT_TIMEOUT"])("%s : la requête n'est jamais partie", (code) => {
+    expect(rienNestParti(avec(code))).toBe(true);
+  });
+  it("plusieurs adresses essayées, toutes refusées : jamais partie ; une seule incertaine : doute", () => {
+    expect(rienNestParti({ cause: { errors: [{ code: "ECONNREFUSED" }, { code: "ECONNREFUSED" }] } })).toBe(true);
+    expect(rienNestParti({ cause: { errors: [{ code: "ECONNREFUSED" }, { code: "ECONNRESET" }] } })).toBe(false);
+  });
+  it.each(["ECONNRESET", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_SOCKET"])("%s : dans le doute, on ne dit pas que rien n'est parti", (code) => {
+    expect(rienNestParti(avec(code))).toBe(false);
+  });
+  it("erreur sans code : doute", () => {
+    expect(rienNestParti(new Error("x"))).toBe(false);
+    expect(rienNestParti(undefined)).toBe(false);
   });
 });

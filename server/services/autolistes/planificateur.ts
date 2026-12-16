@@ -4,6 +4,7 @@
 // sur un redémarrage, et un post publié est vite compté. Chaque modification d'une liste la
 // repose aussi aussitôt (routes). Les erreurs sont journalisées, jamais levées.
 import { materialiserTout } from "./materialiser";
+import { passage } from "../../arret-propre";
 
 let tourEnCours = false;
 
@@ -22,7 +23,7 @@ export async function tourAutolistes(): Promise<void> {
 }
 
 export function scheduleAutolistes(): void {
-  setInterval(() => void tourAutolistes(), 60 * 60_000);
-  setTimeout(() => void tourAutolistes(), 60_000);
+  setInterval(passage("autolistes", tourAutolistes), 60 * 60_000);
+  setTimeout(passage("autolistes", tourAutolistes), 60_000);
   console.log("[autolistes] passage planifié chaque heure (7 jours posés à l'avance)");
 }

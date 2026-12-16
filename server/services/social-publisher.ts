@@ -26,6 +26,7 @@ import { journaliser } from './gestion-posts/historique';
 import { depsAttenteDb, sqlBloqueParValidation, sqlValideDansLaGrace, traiterAttentesValidation } from './validation/garde-publication';
 import { apresEchec, DELAI_BLOQUE_MIN, erreurDuReessai, raisonLisible, reessaiDu } from './publication/fiabilite';
 import { cochee } from './taches/jour-fait';
+import { passage } from "../arret-propre";
 
 /** États où un envoi est peut-être déjà parti : on n'y touche jamais. */
 export const EN_COURS_OU_PUBLIE = ['posting', 'processing', 'uploading', 'posted'];
@@ -182,7 +183,9 @@ async function publishOne(item: any, opts?: { malgreValidation?: boolean }): Pro
     if (Array.isArray(item.mediaIds) && item.mediaIds.length > 0) {
       for (const mid of item.mediaIds as any[]) {
         const m = await storage.getMediaItemById(Number(mid), item.userId);
-        if (m?.url) media.push({ url: m.url, kind: (m.mimeType || '').startsWith('video/') ? 'video' : 'image', durationSec: (m as any).duration ?? undefined });
+        // Supprimé de la médiathèque depuis la validation : jamais un carrousel amputé ou un post sans son image.
+        if (!m?.url) return echouer(item, 'media_manquant');
+        media.push({ url: m.url, kind: (m.mimeType || '').startsWith('video/') ? 'video' : 'image', durationSec: (m as any).duration ?? undefined });
       }
     }
     if (media.length === 0 && item.mediaUrl) media.push({ url: item.mediaUrl, kind: 'image' });
@@ -363,11 +366,9 @@ export function scheduleSocialPublisher(): void {
   console.log('[SocialPublisher] Worker d\'auto-publication démarré (vérif. chaque minute)');
   // Jamais deux passages en même temps : un passage lent (vidéos, alertes) ne se fait pas doubler.
   let enCours = false;
-  setInterval(() => {
+  setInterval(passage("SocialPublisher", async () => {
     if (enCours) return;
     enCours = true;
-    publishDueContent()
-      .catch(err => console.error('[SocialPublisher] erreur cycle:', err?.message || err))
-      .finally(() => { enCours = false; });
-  }, INTERVAL_MS);
+    try { await publishDueContent(); } finally { enCours = false; }
+  }), INTERVAL_MS);
 }

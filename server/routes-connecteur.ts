@@ -428,7 +428,8 @@ export function registerConnecteurRoutes(app: Express, depsInjectees?: DepsConne
       page(res, 200, "Autoriser l'accès à ton Naya ?", `
 <p>Une application qui se présente comme <strong>${echapper(client.nom ?? "inconnue")}</strong> demande à accéder à ton Naya.</p>
 <p>Elle sera renvoyée vers <strong>${echapper(hote)}</strong>. Si ce n'est pas claude.ai, chatgpt.com ou ton ordinateur (localhost), refuse.</p>
-<p>Elle pourra lire tes règles d'écriture et tes Reels, ranger les scripts que tu valides et te proposer des règles. Rien d'autre.</p>
+<p>Elle pourra lire ce que tu as dans Naya et y agir à ta demande : tâches, notes, Reels et règles d'écriture, fichiers, prospection (campagnes, prospects, messages).</p>
+<p>Pour envoyer, valider, mettre en séquence ou supprimer côté prospection, elle doit d'abord te montrer un aperçu et attendre ton oui.</p>
 <p><small>Tu pourras la déconnecter à tout moment dans Réglages.</small></p>
 <form method="post" action="/oauth/authorize">
 ${cache("client_id", dem.clientId)}${cache("redirect_uri", dem.redirectUri)}${cache("code_challenge", dem.codeChallenge)}${cache("state", dem.state)}

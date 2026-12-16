@@ -5,7 +5,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const s = vi.hoisted(() => ({
-  getTask: vi.fn(), getTasksInRange: vi.fn(), deleteTask: vi.fn(),
+  getTask: vi.fn(), getTasksInRange: vi.fn(), deleteTask: vi.fn(), updateTask: vi.fn(),
   getProject: vi.fn(), getProjects: vi.fn(), createProject: vi.fn(), upsertUserPreferences: vi.fn(),
   getMilestone: vi.fn(), getMilestoneTaskStats: vi.fn(), createMilestone: vi.fn(), createMilestoneCondition: vi.fn(),
   createTask: vi.fn(), getMesures: vi.fn(), getMilestones: vi.fn(),
@@ -132,6 +132,15 @@ describe("supprimer_taches", () => {
     expect(s.deleteTask).toHaveBeenCalledTimes(1);
     expect(s.deleteTask).toHaveBeenCalledWith(1);
     expect(b).toEqual({ reussis: ["« Tâche 1 » supprimée"], echecs: ["Tâche n° 2 : introuvable"] });
+  });
+
+  // Comme la corbeille de l'app : effacé, la synchro des appels d'offres recréerait le jalon.
+  it("un jalon d'appel d'offres est archivé, pas effacé (sinon il revient)", async () => {
+    s.getTask.mockImplementation(async (id: number) => tache(id, { source: "appel_offres" }));
+    const b = await aValider("supprimer_taches").executer(ctx, { tacheIds: [1] });
+    expect(s.deleteTask).not.toHaveBeenCalled();
+    expect(s.updateTask).toHaveBeenCalledWith(1, { archivedAt: ctx.maintenant });
+    expect(b.reussis).toEqual(["« Tâche 1 » supprimée"]);
   });
 });
 

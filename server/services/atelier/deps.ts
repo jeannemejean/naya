@@ -1,6 +1,6 @@
 // Les vraies dépendances de l'atelier de contenu (base, IA, comptes sociaux).
 import { reglesContenuActivesPour } from "../fil/interrupteur";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "../../db";
 import { content, tasks } from "@shared/schema";
 import { storage } from "../../storage";
@@ -53,11 +53,19 @@ export async function compteDuPost(userId: string, post: any, deps?: DepsComptes
   return "compte" in choix ? (choix.compte as any) : null;
 }
 
+/** Bien plus qu'une rédaction : au-delà, le passage qui tenait le verrou n'existe plus. */
+const VERROU_PERIME_MS = 10 * 60_000;
+
 export const depsRedaction: DepsRedaction = {
   lirePost: (id, userId) => storage.getContentById(id, userId) as any,
   async reserverRedaction(id, userId, consigne) {
-    const r = await db.update(content).set({ consigne, updatedAt: new Date() })
-      .where(and(eq(content.id, id), eq(content.userId, userId), isNull(content.consigne)))
+    const maintenant = new Date();
+    const r = await db.update(content).set({ consigne, updatedAt: maintenant })
+      .where(and(eq(content.id, id), eq(content.userId, userId), or(
+        isNull(content.consigne),
+        // Verrou d'une rédaction coupée par un redémarrage (jamais écrite) : repris après 10 min.
+        and(sql`coalesce(${content.contentStatus}, '') not in ('draft', 'ready')`, lt(content.updatedAt, new Date(maintenant.getTime() - VERROU_PERIME_MS))),
+      )))
       .returning({ id: content.id });
     return r.length > 0;
   },
@@ -114,6 +122,12 @@ export const depsValidation: DepsValidation = {
     return p;
   },
   mediasDuPost: genresDuPost,
+  async visuelsRestants(userId, post) {
+    const voulus = Array.isArray(post?.mediaIds) ? post.mediaIds.length : 0;
+    if (voulus === 0) return null;
+    const presents = (await mediasDuPost(userId, post)).map((m) => m.id);
+    return presents.length < voulus ? presents : null;
+  },
   fichiersDuPost,
   compteDuPost,
   tachesDuPost: (userId, contentId) => storage.getTasksForContents(userId, [contentId]),

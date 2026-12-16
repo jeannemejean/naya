@@ -14,7 +14,7 @@ import { formatLocalDate } from "@/lib/dateUtils";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
 import { annulationOuverte, resumeMatin, validationIncomplete } from "./logique";
-import { CLE_FIL_MATIN, chargerMatinFil, cleErreurAnnulation, type EtatMatinFil, cleErreurFil, codeErreur, texteNonRattachees, texteNonRemises, trancheesDuJour } from "./fil-logique";
+import { CLE_FIL_MATIN, chargerMatinFil, cleErreurAnnulation, type EtatMatinFil, cleErreurFil, codeErreur, texteNonRattachees, texteNonRemises, trancheesDuJour, sansRedite } from "./fil-logique";
 import { TachesCles } from "./TachesCles";
 import {
   AValider, ChantiersBloques, Cloture, CreationAlertes, Indicateurs, Pannes, Reconciliation, boutonPrincipal, boutonSecondaire,
@@ -161,7 +161,7 @@ function LigneOubli({ objectif, userId }: { objectif: ObjectifOublie; userId: st
         {t("filConducteur.matin.oublis.ligne", { objectif: objectif.titre, jours: objectif.joursSansTache })}
       </p>
       <p className="mt-1 break-words text-[14px] leading-[1.5] text-foreground">{t("filConducteur.matin.oublis.reprise", { titre: objectif.reprise.titre })}</p>
-      <p className="mt-0.5 break-words text-[14px] leading-[1.5] text-muted-foreground">{objectif.reprise.pourquoi}</p>
+      <p className="mt-0.5 break-words text-[14px] leading-[1.5] text-muted-foreground">{sansRedite(objectif.reprise.pourquoi, objectif.titre)}</p>
       {erreur && <p role="alert" className="mt-2 text-[14px] leading-[1.5] text-foreground">{t(erreur)}</p>}
       <div className="mt-2">
         {repris ? (

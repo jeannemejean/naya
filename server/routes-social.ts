@@ -1,6 +1,7 @@
 // server/routes-social.ts — connexion des comptes sociaux (OAuth), listes, état et
 // déconnexion. Mode agence : `?projectId=N` (projet CLIENT de l'utilisatrice) range ou lit les
 // comptes du client ; sans paramètre, ce sont ceux de l'utilisatrice, comme avant.
+import { randomBytes } from "node:crypto";
 import type { Express } from "express";
 import { isAuthenticated } from "./auth";
 import { storage } from "./storage";
@@ -113,7 +114,7 @@ export function registerSocialRoutes(app: Express) {
     try {
       const p = await perimetreReseaux(req.userId, req.query.projectId);
       if (!p.ok) return res.status(p.status).json({ message: p.message });
-      const state = `${req.userId}:${Date.now()}`;
+      const state = `${req.userId}:${randomBytes(24).toString("base64url")}`;
       (req.session as any).socialOAuthState = state;
       (req.session as any).socialOAuthUserId = req.userId;
       (req.session as any).socialOAuthProjectId = p.p.portee;
@@ -124,7 +125,7 @@ export function registerSocialRoutes(app: Express) {
       else if (platform === "tiktok") url = getTikTokAuthUrl(state);
       else {
         // twitter — génère un code_verifier simple
-        const codeVerifier = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+        const codeVerifier = randomBytes(32).toString("base64url");
         (req.session as any).twitterCodeVerifier = codeVerifier;
         url = getTwitterAuthUrl(state, codeVerifier);
       }

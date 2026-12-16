@@ -47,6 +47,18 @@ function resolveUserId(req: any): string | undefined {
   return undefined;
 }
 
+// L'accès OUVERT est gardé une minute : il était relu en base (deux requêtes) à chaque appel de
+// l'app. Un refus n'est jamais gardé (payer ouvre Naya tout de suite) ; une résiliation se voit
+// au plus une minute plus tard.
+export const DUREE_ACCES_MS = 60_000;
+const accesOuverts = new Map<string, number>();
+
+/** Oublie les accès gardés (une utilisatrice, ou toutes). */
+export function oublierAcces(userId?: string): void {
+  if (userId) accesOuverts.delete(userId);
+  else accesOuverts.clear();
+}
+
 /**
  * Gate global monté sur toutes les requêtes (après le middleware de session).
  * - Routes hors /api ou dans l'allowlist → laisser passer.
@@ -62,12 +74,19 @@ export async function gateNayaAccess(req: any, res: any, next: any) {
     }
     const userId = resolveUserId(req);
     if (!userId) return next(); // l'auth de la route gérera le 401
-    const user = await storage.getUser(userId);
+    const jusqua = accesOuverts.get(userId);
+    if (jusqua !== undefined && Date.now() < jusqua) {
+      req.compteVerifie = userId; // vu en base il y a moins d'une minute : isAuthenticated ne le relit pas
+      return next();
+    }
+    const [user, sub] = await Promise.all([storage.getUser(userId), storage.getSubscription(userId)]);
     if (!user) return next();
-    const sub = await storage.getSubscription(userId);
+    req.compteLu = user; // repris par isAuthenticated, sans second aller-retour
     if (!hasNayaAccess(user, sub ?? null)) {
+      accesOuverts.delete(userId);
       return res.status(402).json({ message: "subscription_required" });
     }
+    accesOuverts.set(userId, Date.now() + DUREE_ACCES_MS);
     next();
   } catch {
     next(); // en cas d'erreur du gate, ne pas bloquer l'app (la route reste protégée par isAuthenticated)

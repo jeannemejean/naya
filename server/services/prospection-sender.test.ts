@@ -27,6 +27,7 @@ vi.mock("../storage", () => ({
     markStepSendSent: vi.fn(),
     releaseStepSend: vi.fn(),
     getReservedStepOrders: vi.fn(),
+    getStepSendsForLead: vi.fn(),
     setLeadUnreachable: vi.fn(),
     setLeadSequenceGuard: vi.fn(),
     getProject: vi.fn(),
@@ -370,6 +371,7 @@ describe("runProspectionSender — worker loop (intégration)", () => {
     (storage.releaseStepSend as any).mockResolvedValue(undefined);
     (storage.getLeadSequenceState as any).mockResolvedValue({ leadId: 1, status: "active" });
     (storage.getReservedStepOrders as any).mockResolvedValue([]);
+    (storage.getStepSendsForLead as any).mockResolvedValue([]);
     (storage.setLeadUnreachable as any).mockResolvedValue(undefined);
     (storage.setLeadSequenceGuard as any).mockResolvedValue(undefined);
     (storage.memePersonneARepondu as any).mockResolvedValue(false);
@@ -1125,6 +1127,22 @@ describe("runProspectionSender — worker loop (intégration)", () => {
       expect(storage.updateLeadSequenceState).toHaveBeenCalledWith(1, { status: "paused", nextRunAt: null });
     });
 
+    it("désinscrite via une autre fiche, étape LinkedIn : rien ne part, séquence arrêtée", async () => {
+      (linkedinConfigured as any).mockReturnValue(true);
+      (storage.getDueEnrollments as any).mockResolvedValue([baseState()]);
+      (storage.getUserPreferences as any).mockResolvedValue(openPrefs({ linkedinUnipileAccountId: "acc1" }));
+      (storage.getSequenceSteps as any).mockResolvedValue([baseStep({ channel: "linkedin" })]);
+      (storage.getLeads as any).mockResolvedValue([baseLead({ linkedinUrl: "https://linkedin.com/in/x" })]);
+      (generateStepMessage as any).mockResolvedValue({ subject: null, body: "Corps" });
+      (storage.isLeadUnsubscribed as any).mockResolvedValue(true);
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      await runProspectionSender();
+      (storage.isLeadUnsubscribed as any).mockResolvedValue(false);
+      expect(sendLinkedInStep).not.toHaveBeenCalled();
+      expect(storage.claimStepSend).not.toHaveBeenCalled();
+      expect(storage.updateLeadSequenceState).toHaveBeenCalledWith(1, { status: "unsubscribed", nextRunAt: null });
+    });
+
     it("M3 : lecture des doublons en échec → rien ne part, aucun changement d'état (réessai)", async () => {
       (storage.getDueEnrollments as any).mockResolvedValue([baseState()]);
       (storage.memePersonneARepondu as any).mockRejectedValue(new Error("db"));
@@ -1766,6 +1784,20 @@ describe("runProspectionSender — worker loop (intégration)", () => {
       expect(storage.updateLeadSequenceState).not.toHaveBeenCalled();
     });
 
+    it("exception LinkedIn : la tentative compte quand même dans le budget du compte", async () => {
+      (linkedinConfigured as any).mockReturnValue(true);
+      (storage.getDueEnrollments as any).mockResolvedValue([baseState()]);
+      (storage.getUserPreferences as any).mockResolvedValue(openPrefs({ linkedinUnipileAccountId: "acc1" }));
+      (storage.getSequenceSteps as any).mockResolvedValue([baseStep({ channel: "linkedin" })]);
+      (storage.getLeads as any).mockResolvedValue([baseLead({ linkedinUrl: "https://linkedin.com/in/x" })]);
+      (sendLinkedInStep as any).mockRejectedValue(new Error("ECONNRESET"));
+
+      await runProspectionSender();
+
+      expect(storage.recordLinkedInSendAttempt).toHaveBeenCalledWith("u1", 1, false, "issue_inconnue", null);
+      expect(storage.releaseStepSend).not.toHaveBeenCalled();
+    });
+
     it("rattrapage : les rangs déjà réservés (relance de campagne) sont dépassés sans envoi ni génération IA", async () => {
       // Séquence de 3 étapes, rangs 1 et 2 déjà réservés (campagne relancée,
       // currentStep remis à 0). delayDays:0 sur toutes les étapes pour que la
@@ -1805,6 +1837,50 @@ describe("runProspectionSender — worker loop (intégration)", () => {
       expect(storage.getReservedStepOrders).toHaveBeenCalledTimes(1);
       const advance = (storage.updateLeadSequenceState as any).mock.calls.at(-1);
       expect(advance[1]).toMatchObject({ currentStep: 3 });
+    });
+
+    // 10 déc. 2026, « Connection terminated » : si la base tombe entre l'envoi et l'avancement de
+    // la séquence, l'étape est rattrapée sans nouvel envoi, mais le délai de la suivante courait
+    // depuis l'entrée en séquence : la relance partait dans la minute.
+    it("rattrapage d'une étape partie juste avant une panne de base : la suivante attend son délai depuis CET envoi", async () => {
+      const partiLe = new Date(LINKEDIN_TEST_NOW.getTime() - 60_000);
+      (storage.getDueEnrollments as any).mockResolvedValue([
+        baseState({ enrolledAt: new Date(LINKEDIN_TEST_NOW.getTime() - 10 * 86400000) }),
+      ]);
+      (storage.getSequenceSteps as any).mockResolvedValue([
+        baseStep({ stepOrder: 1, delayDays: 0 }),
+        baseStep({ id: 101, stepOrder: 2, delayDays: 4 }),
+      ]);
+      (storage.getReservedStepOrders as any).mockResolvedValue([1]);
+      (storage.getStepSendsForLead as any).mockResolvedValue([
+        { leadId: 1, campaignId: 99, stepOrder: 1, status: "sent", claimedAt: LINKEDIN_TEST_NOW, sentAt: LINKEDIN_TEST_NOW },
+        { leadId: 1, campaignId: 10, stepOrder: 1, status: "claimed", claimedAt: partiLe, sentAt: null },
+      ]);
+
+      await runProspectionSender();
+
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(storage.updateLeadSequenceState).toHaveBeenCalledWith(1, { currentStep: 1, lastStepSentAt: partiLe, delayAnchorAt: partiLe });
+      expect(storage.updateLeadSequenceState).toHaveBeenLastCalledWith(1, { nextRunAt: new Date(partiLe.getTime() + 4 * 86400000) });
+    });
+
+    it("relance de campagne : le délai court depuis la reprise, pas depuis un envoi plus ancien", async () => {
+      const reprise = new Date(LINKEDIN_TEST_NOW.getTime() - 1000);
+      (storage.getDueEnrollments as any).mockResolvedValue([baseState({ delayAnchorAt: reprise })]);
+      (storage.getSequenceSteps as any).mockResolvedValue([
+        baseStep({ stepOrder: 1, delayDays: 0 }),
+        baseStep({ id: 101, stepOrder: 2, delayDays: 4 }),
+      ]);
+      (storage.getReservedStepOrders as any).mockResolvedValue([1]);
+      const ancien = new Date(LINKEDIN_TEST_NOW.getTime() - 30 * 86400000);
+      (storage.getStepSendsForLead as any).mockResolvedValue([
+        { leadId: 1, campaignId: 10, stepOrder: 1, status: "sent", claimedAt: ancien, sentAt: ancien },
+      ]);
+
+      await runProspectionSender();
+
+      expect(storage.updateLeadSequenceState).toHaveBeenCalledWith(1, { currentStep: 1 });
+      expect(storage.updateLeadSequenceState).toHaveBeenLastCalledWith(1, { nextRunAt: new Date(reprise.getTime() + 4 * 86400000) });
     });
 
     it("rattrapage total : tous les rangs déjà réservés → séquence terminée sans envoi ni génération IA", async () => {
@@ -2043,6 +2119,53 @@ describe("runProspectionSender — worker loop (intégration)", () => {
         expect(storage.markRelationVerifiee).not.toHaveBeenCalled();
       });
 
+      // Sans recul, le prospect dont la vérification échoue restait premier de la file et reprenait
+      // chaque créneau LinkedIn : les autres n'avançaient plus.
+      it("erreur passagère répétée : le prospect recule dans la file, le suivant prend le prochain créneau", async () => {
+        preparer();
+        (storage.getDueEnrollments as any).mockResolvedValue([baseState({ linkedinConsecutiveFailures: 2 })]);
+        (checkConnection as any).mockResolvedValue({ ok: false, connected: false, error: "resolve_503" });
+        await runProspectionSender();
+        const attendu = nextLinkedInFailureState(2, LINKEDIN_TEST_NOW);
+        expect(storage.updateLeadSequenceState).toHaveBeenCalledWith(1, { linkedinConsecutiveFailures: 3, nextRunAt: attendu.nextRunAt });
+      });
+
+      it("erreur passagère qui dure : jamais abandonné ni exclu, nouvel essai le lendemain", async () => {
+        preparer();
+        (storage.getDueEnrollments as any).mockResolvedValue([baseState({ linkedinConsecutiveFailures: LINKEDIN_MAX_CONSECUTIVE_FAILURES - 1 })]);
+        (checkConnection as any).mockResolvedValue({ ok: false, connected: false, error: "check_503" });
+        await runProspectionSender();
+        expect(storage.updateLeadSequenceState).toHaveBeenCalledTimes(1);
+        expect(storage.updateLeadSequenceState).toHaveBeenCalledWith(1, {
+          linkedinConsecutiveFailures: LINKEDIN_MAX_CONSECUTIVE_FAILURES - 1,
+          nextRunAt: new Date(LINKEDIN_TEST_NOW.getTime() + 24 * 3600_000),
+        });
+        expect(storage.excludeLeadFromCampaign).not.toHaveBeenCalled();
+      });
+
+      it("vérification réussie après des échecs : le compteur repart de zéro (l'envoi garde ses propres essais)", async () => {
+        preparer();
+        (storage.getDueEnrollments as any).mockResolvedValue([baseState({ linkedinConsecutiveFailures: 4 })]);
+        (checkConnection as any).mockResolvedValue({ ok: true, connected: false, error: null });
+        await runProspectionSender();
+        expect(storage.updateLeadSequenceState).toHaveBeenCalledWith(1, { linkedinConsecutiveFailures: 0 });
+      });
+
+      it("refus de la garde répété à chaque passage : une seule ligne de journal tant que la raison ne change pas", async () => {
+        preparer();
+        (storage.getDueEnrollments as any).mockResolvedValue([baseState({ id: 1, leadId: 1 }), baseState({ id: 2, leadId: 2 })]);
+        (storage.getLeads as any).mockResolvedValue([
+          linkedinLead({ id: 1, relationVerifieeAt: null }),
+          linkedinLead({ id: 2, relationVerifieeAt: null, linkedinUrl: "https://linkedin.com/in/y" }),
+        ]);
+        (storage.getUserPreferences as any).mockResolvedValue(linkedinPrefs());
+        (storage.getLinkedInAttemptTimestampsSince as any).mockResolvedValue([new Date(Date.now() - 1000)]);
+        await runProspectionSender();
+        await runProspectionSender();
+        const lignes = (console.log as any).mock.calls.filter((c: any[]) => /min_delay_not_elapsed/.test(String(c[0])));
+        expect(lignes.length).toBeLessThanOrEqual(1);
+      });
+
       it("pas à l'étape 0 : pas de vérification", async () => {
         preparer();
         (storage.getDueEnrollments as any).mockResolvedValue([baseState({ currentStep: 1 })]);
@@ -2179,11 +2302,30 @@ describe("runProspectionSender — worker loop (intégration)", () => {
     });
 
     it("rythme : une étape email à 8 h 30 → non tentée (fenêtre de travail inchangée pour l'email)", async () => {
-      vi.setSystemTime(new Date("2026-06-09T08:30:00.000Z")); // mardi 08:30 UTC
-      armer(horairesBureau("UTC"), [baseStep({ channel: "email" })]);
+      vi.setSystemTime(new Date("2026-06-09T06:30:00.000Z")); // mardi 08:30 à Paris
+      armer(horairesBureau("Europe/Paris"), [baseStep({ channel: "email" })]);
       await runProspectionSender();
       expect(fetchMock).not.toHaveBeenCalled();
       expect(storage.claimStepSend).not.toHaveBeenCalled();
+    });
+
+    // « UTC » est la valeur par défaut de la colonne, pas un choix : la journée était comptée en UTC
+    // et des messages partaient jusqu'à 19 h à Paris (20 h l'été).
+    it("fuseau jamais réglé (UTC par défaut) : 17 h 30 UTC l'hiver, soit 18 h 30 à Paris → rien ne part", async () => {
+      vi.setSystemTime(new Date("2026-12-15T17:30:00.000Z"));
+      for (const canal of ["email", "linkedin"]) {
+        armer(horairesBureau("UTC"), [baseStep({ channel: canal })]);
+        await runProspectionSender();
+      }
+      expect(sendLinkedInStep).not.toHaveBeenCalled();
+      expect(storage.claimStepSend).not.toHaveBeenCalled();
+    });
+
+    it("fuseau jamais réglé : 8 h 10 UTC l'hiver, soit 9 h 10 à Paris → la journée a commencé", async () => {
+      vi.setSystemTime(new Date("2026-12-15T08:10:00.000Z"));
+      armer(horairesBureau("UTC"), [baseStep({ channel: "email" })]);
+      await runProspectionSender();
+      expect(storage.claimStepSend).toHaveBeenCalled();
     });
 
     it("rythme : les sessions de prospection ne bloquent plus LinkedIn", async () => {
@@ -2729,6 +2871,16 @@ describe("runProspectionSender — worker loop (intégration)", () => {
       (storage.claimStepSend as any).mockResolvedValue(false);
       await runProspectionSender();
       expect(sendEmailUnipile).not.toHaveBeenCalled();
+    });
+
+    // La coupure arrive après que Gmail a pu recevoir la demande : réessayer enverrait deux fois le
+    // même email au prospect.
+    it("coupure de réseau pendant l'envoi Gmail : jamais renvoyé (réservation gardée)", async () => {
+      (sendEmailUnipile as any).mockResolvedValue({ ok: false, error: "network fetch failed", incertain: true });
+      await runProspectionSender();
+      expect(sendEmailUnipile).toHaveBeenCalledTimes(1);
+      expect(storage.releaseStepSend).not.toHaveBeenCalled();
+      expect(storage.createOutreachMessage).not.toHaveBeenCalled();
     });
 
     it("échec Unipile : réservation libérée, pas de journal, étape non avancée", async () => {

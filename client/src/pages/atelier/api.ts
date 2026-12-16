@@ -70,7 +70,11 @@ export interface DonneesAtelier {
   essaisParJour?: Record<string, number>;
 }
 
+export interface PostSansDate { id: number; titre: string; platform: string; postFormat: string | null; projectId: number | null; projet: string | null }
+export const CLE_SANS_DATE = ["/api/atelier/sans-date"];
 export const cleAtelier = (semaine: string) => [`/api/atelier/${semaine}`];
+/** Toutes les semaines en cache : la semaine fait partie de l'adresse, « /api/atelier » seul n'en vise aucune. */
+export const estCleAtelier = (cle: readonly unknown[]) => String(cle[0]).startsWith("/api/atelier/");
 
 export type ResultatValider =
   | { statut: "programme" | "a_publier_soi_meme" }

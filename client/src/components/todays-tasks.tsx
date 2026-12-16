@@ -390,9 +390,7 @@ export default function TodaysTasks() {
  setOpenPopover(null);
  return { annuler: await cocherDansLeCache(queryClient, taskId) };
  },
- onSuccess: () => {
- triggerAutoRebalance();
- },
+ // Cocher ne déplace rien d'autre : le planning ne bouge pas sous les yeux (arbitrage du 17 sept. 2026).
  onSettled: () => {
  if (!derniereCocheEnVol(queryClient)) return;
  queryClient.invalidateQueries({ queryKey: ['/api/tasks/range'] });

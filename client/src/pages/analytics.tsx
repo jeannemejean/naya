@@ -5,6 +5,7 @@ import { Link } from "wouter";
 import { throwIfResNotOk, is401 } from "@/lib/queryClient";
 import Sidebar from "@/components/sidebar";
 import OngletsEspace from "@/components/navigation/OngletsEspace";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
  CheckCircle2, FileText, Rocket, Layers, Compass, BarChart3
@@ -59,13 +60,6 @@ const PIPELINE_COLORS: Record<string, string> = {
  published: "bg-naya-mauve",
 };
 
-const PIPELINE_LABELS: Record<string, string> = {
- idea: "Idea",
- draft: "Draft",
- ready: "Ready",
- published: "Published",
-};
-
 const INSIGHT_COLORS = ["bg-naya-salvia", "bg-naya-mauve", "bg-[rgba(125,143,168,0.55)]", "bg-naya-olive"];
 
 function SkeletonCard({ className = "" }: { className?: string }) {
@@ -82,7 +76,7 @@ function SkeletonCard({ className = "" }: { className?: string }) {
 
 export default function Analytics({ onSearchClick }: AnalyticsProps) {
  const { t } = useTranslation();
- const { data: projects = [] } = useQuery<Project[]>({ queryKey: ["/api/projects?limit=200"] });
+ const { data: projects = [], isLoading: projetsEnCours } = useQuery<Project[]>({ queryKey: ["/api/projects?limit=200"] });
  const [selectedProjectId, setSelectedProjectId] = useState<number | null>(null);
 
  useEffect(() => {
@@ -118,6 +112,12 @@ export default function Analytics({ onSearchClick }: AnalyticsProps) {
  }
  }, [error]);
 
+ // Le serveur nomme les semaines « This week », « W-1 », « W-2 »… : l'écran les dit dans sa langue.
+ const semaineAffichee = (s: string) => {
+ const n = /^W-(\d+)$/.exec(s)?.[1];
+ return n ? t('analytics.semaineMoins', { n }) : t('analytics.cetteSemaine');
+ };
+
  const isAllZero = data &&
  data.tasks?.total === 0 &&
  data.content?.total === 0 &&
@@ -126,7 +126,7 @@ export default function Analytics({ onSearchClick }: AnalyticsProps) {
  data.campaigns?.draft === 0;
 
  const taskTypeData = data?.tasks?.byType
- ? Object.entries(data.tasks.byType).map(([name, value]) => ({ name, value }))
+ ? Object.entries(data.tasks.byType).map(([name, value]) => ({ name: t(`analytics.types.${name}`, { defaultValue: name }), value }))
  : [];
 
  return (
@@ -176,7 +176,7 @@ export default function Analytics({ onSearchClick }: AnalyticsProps) {
  </header>
 
  <main className="flex-1 overflow-y-auto p-6 space-y-6">
- {isLoading ? (
+ {isLoading || projetsEnCours || (projects.length > 0 && !selectedProjectId) ? (
  <>
  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
  {[1, 2, 3, 4].map((i) => <SkeletonCard key={i} />)}
@@ -186,6 +186,12 @@ export default function Analytics({ onSearchClick }: AnalyticsProps) {
  <SkeletonCard className="lg:col-span-2" />
  </div>
  </>
+ ) : projects.length === 0 ? (
+ <div className="flex flex-col items-center justify-center py-20 text-center">
+ <BarChart3 className="h-12 w-12 text-naya-olive-18 mb-4" />
+ <p className="text-sm text-naya-olive-55 max-w-md mb-4">{t('analytics.sansProjet')}</p>
+ <Button asChild><Link href="/projects">{t('analytics.creerProjet')}</Link></Button>
+ </div>
  ) : isAllZero ? (
  <div className="flex flex-col items-center justify-center py-20 text-center">
  <BarChart3 className="h-12 w-12 text-naya-olive-18 mb-4" />
@@ -211,7 +217,7 @@ export default function Analytics({ onSearchClick }: AnalyticsProps) {
  <CheckCircle2 className="h-5 w-5 text-[#2D4683] " />
  </div>
  </div>
- <p className="text-xs text-naya-olive-35 mt-2">{data.tasks.completed} of {data.tasks.total}</p>
+ <p className="text-xs text-naya-olive-35 mt-2">{t('analytics.surTotal', { faites: data.tasks.completed, total: data.tasks.total })}</p>
  </CardContent>
  </Card>
 
@@ -269,9 +275,10 @@ export default function Analytics({ onSearchClick }: AnalyticsProps) {
  <ResponsiveContainer width="100%" height="100%">
  <AreaChart data={data.weeklyCompletion}>
  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
- <XAxis dataKey="week" tick={{ fontSize: 12 }} axisLine={false} tickLine={false} />
+ <XAxis dataKey="week" tickFormatter={semaineAffichee} tick={{ fontSize: 12 }} axisLine={false} tickLine={false} />
  <YAxis tick={{ fontSize: 12 }} axisLine={false} tickLine={false} width={30} />
  <Tooltip
+ labelFormatter={semaineAffichee}
  contentStyle={{
  backgroundColor: "var(--tooltip-bg, #fff)",
  border: "1px solid #e2e8f0",
@@ -279,8 +286,8 @@ export default function Analytics({ onSearchClick }: AnalyticsProps) {
  fontSize: "12px",
  }}
  />
- <Area type="monotone" dataKey="total" stroke="#94a3b8" strokeDasharray="5 5" fill="#f1f5f9" fillOpacity={0.3} name="Total" />
- <Area type="monotone" dataKey="completed" stroke="#6366f1" fill="#6366f1" fillOpacity={0.15} name="Completed" />
+ <Area type="monotone" dataKey="total" stroke="#94a3b8" strokeDasharray="5 5" fill="#f1f5f9" fillOpacity={0.3} name={t('analytics.total')} />
+ <Area type="monotone" dataKey="completed" stroke="#3957A3" fill="#3957A3" fillOpacity={0.15} name={t("affichage.faites")} />
  </AreaChart>
  </ResponsiveContainer>
  </div>
@@ -305,7 +312,7 @@ export default function Analytics({ onSearchClick }: AnalyticsProps) {
  const pct = Math.round((count / max) * 100);
  return (
  <div key={status} className="flex items-center gap-3">
- <span className="text-xs text-naya-olive-70 w-16">{PIPELINE_LABELS[status]}</span>
+ <span className="text-xs text-naya-olive-70 w-16">{t(`contentCalendar.${status}`)}</span>
  <div className="flex-1 h-5 bg-naya-olive-10 rounded-full overflow-hidden">
  <div
  className={`h-full rounded-full transition-all ${PIPELINE_COLORS[status]}`}
@@ -343,7 +350,7 @@ export default function Analytics({ onSearchClick }: AnalyticsProps) {
  fontSize: "12px",
  }}
  />
- <Bar dataKey="value" fill="#6366f1" radius={[4, 4, 0, 0]} name="Tasks" />
+ <Bar dataKey="value" fill="#3957A3" radius={[4, 4, 0, 0]} name={t("affichage.tachesTitre")} />
  </BarChart>
  </ResponsiveContainer>
  </div>
@@ -380,7 +387,7 @@ export default function Analytics({ onSearchClick }: AnalyticsProps) {
  <span className="text-sm text-foreground">{data.campaigns.draft}</span>
  </div>
  <p className="text-xs text-naya-olive-35 pt-2 border-t border-naya-olive-10 ">
- Total tasks generated by campaigns: {data.campaigns.totalTasksGenerated}
+ {t('analytics.tachesDesCampagnes', { n: data.campaigns.totalTasksGenerated })}
  </p>
  </div>
  )}
@@ -390,7 +397,7 @@ export default function Analytics({ onSearchClick }: AnalyticsProps) {
 
  {/* Section 4 — Strategy this week */}
  {data.strategy ? (
- <Card className=" border-l-4 border-l-indigo-400 ">
+ <Card className=" border-l-4 border-l-primary ">
  <CardContent className="p-5">
  <p className="text-[10px] text-naya-olive-35 mb-2">
  {t('analytics.strategicFocus')}
@@ -416,7 +423,7 @@ export default function Analytics({ onSearchClick }: AnalyticsProps) {
  <div className="flex items-start gap-2">
  <FileText className="h-4 w-4 text-naya-olive-35 mt-0.5 flex-shrink-0" />
  <div>
- <span className="text-xs text-naya-olive-70">Content</span>
+ <span className="text-xs text-naya-olive-70">{t('analytics.volets.contenu')}</span>
  <p className="text-xs text-naya-olive-70 mt-0.5">{data.strategy.weeklyPlan.contentStrategy}</p>
  </div>
  </div>
@@ -425,7 +432,7 @@ export default function Analytics({ onSearchClick }: AnalyticsProps) {
  <div className="flex items-start gap-2">
  <Compass className="h-4 w-4 text-naya-olive-35 mt-0.5 flex-shrink-0" />
  <div>
- <span className="text-xs text-naya-olive-70">Outreach</span>
+ <span className="text-xs text-naya-olive-70">{t('analytics.volets.prospection')}</span>
  <p className="text-xs text-naya-olive-70 mt-0.5">{data.strategy.weeklyPlan.outreachStrategy}</p>
  </div>
  </div>
@@ -434,7 +441,7 @@ export default function Analytics({ onSearchClick }: AnalyticsProps) {
  <div className="flex items-start gap-2">
  <BarChart3 className="h-4 w-4 text-naya-olive-35 mt-0.5 flex-shrink-0" />
  <div>
- <span className="text-xs text-naya-olive-70">Watch</span>
+ <span className="text-xs text-naya-olive-70">{t('analytics.volets.aSuivre')}</span>
  <p className="text-xs text-naya-olive-70 mt-0.5">{data.strategy.weeklyPlan.metrics}</p>
  </div>
  </div>

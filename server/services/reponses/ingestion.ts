@@ -28,6 +28,7 @@ import { rattacherLead, normaliserEmail } from "./rattachement";
 import { avecRelances, estEtatAvant } from "./relance-etat";
 import { vueRelances } from "./relance";
 import { rattacheurDuPassage, type BrouillonTache, type Rattachement } from "../fil/rattachement";
+import { fuseauUtilisatrice } from "../../utils/timezone";
 
 export interface EvenementNormalise {
   kind: "message" | "mail" | "relation" | "suivi" | "compte";
@@ -595,7 +596,7 @@ export function depsDepuisStorage(s: IStorage): DepsIngestion {
     marquerSuivi: (u, l, step, champ, at) => s.marquerSuiviEmail(u, l, step, champ, at),
     deconnecterCompte: (c, at) => s.deconnecterCompteUnipile(c.userId, c.projectId, c.canal, at),
     reconnecterCompte: (c) => s.reconnecterCompteUnipile(c.userId, c.projectId, c.canal),
-    fuseau: async (u) => (await s.getUserPreferences(u))?.timezone || "UTC",
+    fuseau: async (u) => fuseauUtilisatrice((await s.getUserPreferences(u))?.timezone),
     adressesPropres: (c, accountId) => adressesPropresDepuis(s, c, accountId),
     cocherRelancePrete: async (conv, u, at) => {
       const vue = await vueRelances(conv, await s.getInboxMessages(conv.id), await s.getUserPreferences(u),

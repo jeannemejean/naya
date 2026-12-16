@@ -20,10 +20,11 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import { choisirRemplacement, cleAtelier, devalider, valider, type DonneesAtelier, type PostAtelier } from "../api";
-import { aujourdhuiParis, postSuivant, semaineDepuisRecherche } from "../navigation";
+import { aujourdhuiParis, postSuivant, semaineDepuisRecherche, postDepuisRecherche } from "../navigation";
 import { useRedactionAuto } from "../useRedactionAuto";
 import EditeurPost from "../EditeurPost";
 import { Board } from "./Board";
+import { SansDate } from "./SansDate";
 import { CeQuiMarche } from "./CeQuiMarche";
 import { TesEnvies } from "./TesEnvies";
 import { Tuiles, type Tuile } from "./Tuiles";
@@ -37,6 +38,8 @@ const versBoard = (p: PostAtelier, enRedaction: Set<number>): PostBoard => ({
   externe: p.externe === true, ...(p.aConfirmer ? { aConfirmer: p.aConfirmer } : {}),
 });
 
+const adresseDe = (s: string, projet: number | "tout") => `/atelier?semaine=${s}${projet === "tout" ? "" : `&projet=${projet}`}`;
+
 export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => void }) {
   const { t, i18n } = useTranslation();
   const { toast } = useToast();
@@ -46,7 +49,7 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
   const semaine = semaineDepuisRecherche(recherche, aujourdhuiParis());
   const projetUrl = new URLSearchParams(recherche).get("projet");
   const filtre: number | "tout" = projetUrl && /^\d+$/.test(projetUrl) ? Number(projetUrl) : "tout";
-  const { data, isLoading, isError } = useQuery<DonneesAtelier>({ queryKey: cleAtelier(semaine) });
+  const { data, isLoading, isLoadingError: isError } = useQuery<DonneesAtelier>({ queryKey: cleAtelier(semaine) });
   const posts = data?.posts ?? [];
   const rafraichir = () => qc.invalidateQueries({ queryKey: cleAtelier(semaine) });
   const enRedaction = useRedactionAuto(posts, rafraichir);
@@ -76,6 +79,11 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
   const pretsATout = posts.filter((p) => (filtre === "tout" || p.projectId === filtre) && p.etat === "brouillon" && p.manques.length === 0 && !enRedaction.has(p.id) && !p.externe);
 
   useEffect(() => { setActif(null); setConfirmeTout(false); setDeplaces(new Map()); }, [semaine]);
+  // ?post= (la recherche) : ce post s'ouvre une fois la semaine chargée ; refermé, l'adresse l'oublie.
+  const postDemande = postDepuisRecherche(recherche);
+  const postTrouve = postDemande != null && posts.some((p) => p.id === postDemande);
+  useEffect(() => { if (postTrouve) setActif(postDemande); }, [postDemande, postTrouve]);
+  const fermerPost = () => { setActif(null); if (postDemande != null) navigate(adresseDe(semaine, filtre), { replace: true }); };
   // #ce-qui-marche / #envies (accueil, ligne « bilan de ton essai ») : on y descend une fois chargé.
   useEffect(() => {
     if (isLoading) return;
@@ -98,7 +106,7 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
     return () => window.removeEventListener("keydown", touche);
   }, [ordre, actif]);
 
-  const aller = (s: string, projet: number | "tout" = filtre) => navigate(`/atelier?semaine=${s}${projet === "tout" ? "" : `&projet=${projet}`}`);
+  const aller = (s: string, projet: number | "tout" = filtre) => navigate(adresseDe(s, projet));
   // Une seule bascule à la fois ; décidée sur l'état frais : le bouton coche, il ne décoche jamais.
   const enCoche = useRef(false);
   const [cocheEnCours, setCocheEnCours] = useState<number | null>(null);
@@ -238,6 +246,7 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
                     <p className="hidden text-[12px] text-muted-foreground sm:block">{t("atelierV2.board.glisser")}</p>
                     <Board key={`${semaine}-${filtre}`} board={board} avecProjet={filtre === "tout"} actif={actif} occupe={cocheEnCours} onOuvrir={setActif} onCocherVideo={cocherVideo}
                       essaisParJour={data?.essaisParJour} choixEnCours={choixEnCours} onChoisirRemplacement={choisir} onDeposer={deposer} />
+                    <SansDate filtre={filtre} ouvertDabord={new URLSearchParams(recherche).has("sansDate")} onPose={(lundi) => { if (lundi !== semaine) aller(lundi); }} />
                   </section>
                   <aside className="min-w-0 space-y-4">
                     <CeQuiMarche projet={filtre} />
@@ -250,7 +259,7 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
           </div>
         </main>
       </div>
-      <Sheet open={postActif != null} onOpenChange={(o) => { if (!o) setActif(null); }}>
+      <Sheet open={postActif != null} onOpenChange={(o) => { if (!o) fermerPost(); }}>
         <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-2xl">
           <SheetHeader><SheetTitle className="sr-only">{postActif?.title ?? ""}</SheetTitle></SheetHeader>
           {postActif && (

@@ -11,6 +11,7 @@ import {
   AlertDialogCancel, AlertDialogAction,
 } from "@/components/ui/alert-dialog";
 import { apiRequest } from "@/lib/queryClient";
+import { raisonRefusTache } from "@/lib/refus-tache";
 import { useToast } from "@/hooks/use-toast";
 import { useProject } from "@/lib/project-context";
 import { ChevronLeft, ChevronRight, Clock, Loader2, Brain } from "lucide-react";
@@ -26,7 +27,6 @@ import ProjectSetupBanner from "@/components/accueil-retire/ProjectSetupBanner";
 import OverdueTasks from "@/components/accueil-retire/OverdueTasks";
 import type { Project } from "@shared/schema";
 import { formatLocalDate } from "@/lib/dateUtils";
-import { useAutoRebalance } from "@/hooks/use-auto-rebalance";
 
 interface Task {
   id: number;
@@ -139,7 +139,6 @@ export default function Planning({ onSearchClick }: Props) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { activeProjectId } = useProject();
-  const { triggerAutoRebalance } = useAutoRebalance();
   const [location, setLocation] = useLocation();
 
   // Parse URL params ?date=YYYY-MM-DD&taskId=<id>
@@ -279,12 +278,10 @@ export default function Planning({ onSearchClick }: Props) {
     },
     // Cochage instantané : la tâche se barre au clic (lib/cochage-optimiste.ts), le serveur suit.
     onMutate: async (taskId: number) => (taskId < 0 ? undefined : { annuler: await cocherDansLeCache(queryClient, taskId) }),
-    onSuccess: () => {
-      triggerAutoRebalance();
-    },
-    onError: (_e, _id, ctx) => {
+    // Cocher ne déplace rien d'autre : le planning ne bouge pas sous les yeux (arbitrage du 17 sept. 2026).
+    onError: (e, _id, ctx) => {
       ctx?.annuler();
-      toast({ title: t('common.error'), description: t('planning.failedToUpdate'), variant: "destructive" });
+      toast({ title: t('common.error'), description: raisonRefusTache(t, e), variant: "destructive" });
     },
     onSettled: () => {
       if (!derniereCocheEnVol(queryClient)) return;
@@ -512,8 +509,8 @@ export default function Planning({ onSearchClick }: Props) {
         <div className="flex-1 flex flex-col min-h-0 bg-card">
 
           {/* Header */}
-          <div className="flex items-center justify-between px-5 py-3.5 border-b border-naya-olive-10 flex-shrink-0">
-            <div className="flex items-center gap-5">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 py-3.5 border-b border-naya-olive-10 flex-shrink-0">
+            <div className="flex items-center gap-5 max-md:w-full max-md:justify-between">
               <div>
                 <h1 className="font-display text-[11px] text-foreground">{t('planning.title')}</h1>
                 <p className="text-xs text-naya-olive-55 mt-0.5">{headerLabel}</p>
@@ -556,7 +553,7 @@ export default function Planning({ onSearchClick }: Props) {
             </div>
 
             {/* Planning status controls */}
-            <div className="flex items-center gap-2 ml-3">
+            <div className="flex items-center gap-2 md:ml-3">
               {preferences?.planningStatus === 'paused' ? (
                 <button
                   onClick={() => resumeMutation.mutate()}
@@ -702,7 +699,7 @@ export default function Planning({ onSearchClick }: Props) {
                         onClick={() => setStrategyExpanded(!strategyExpanded)}
                         className="font-display text-[9px] text-naya-olive-35 hover:text-naya-olive flex-shrink-0 whitespace-nowrap cursor-pointer"
                       >
-                        {strategyExpanded ? t('planning.less') : 'Pourquoi ?'}
+                        {strategyExpanded ? t('planning.less') : t('planning.whyTheseTasks')}
                       </button>
                     )}
                   </div>
@@ -710,10 +707,10 @@ export default function Planning({ onSearchClick }: Props) {
                     <div className="mt-1.5 space-y-1.5 border-t border-naya-olive-10 pt-1.5">
                       <p className="text-[11px] text-naya-olive-55 leading-relaxed">{lastStrategySignal.reasoning}</p>
                       {lastStrategySignal.bottleneck && (
-                        <p className="text-[10px] text-naya-olive-70"><span className="font-medium">Blocage :</span> {lastStrategySignal.bottleneck}</p>
+                        <p className="text-[10px] text-naya-olive-70"><span className="font-medium">{t('planning.bottleneck')} :</span> {lastStrategySignal.bottleneck}</p>
                       )}
                       {lastStrategySignal.suggestedNextMove && (
-                        <p className="text-[10px] text-naya-olive"><span className="font-medium">→ Prochain move :</span> {lastStrategySignal.suggestedNextMove}</p>
+                        <p className="text-[10px] text-naya-olive"><span className="font-medium">→ {t('planning.nextMove')} :</span> {lastStrategySignal.suggestedNextMove}</p>
                       )}
                     </div>
                   )}
@@ -740,8 +737,9 @@ export default function Planning({ onSearchClick }: Props) {
             </div>
           ) : (
             // ─── DAY TIME-GRID VIEW ──────────────────────────────────
-            <div className="flex-1 flex min-h-0 overflow-hidden">
-              <div className="flex-1 min-w-0 overflow-hidden flex flex-col">
+            // Au téléphone, la grille prend toute la largeur et le panneau passe dessous.
+            <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-y-auto md:overflow-hidden">
+              <div className="max-md:h-[62vh] max-md:flex-none md:flex-1 min-w-0 overflow-hidden flex flex-col">
                 {lastStrategySignal && (
                   <div className="mx-1 mb-2 bg-[rgba(125,143,168,0.10)] border border-[rgba(125,143,168,0.28)] rounded-lg px-3 py-1.5 flex-shrink-0">
                     <div className="flex items-center gap-2">
@@ -752,7 +750,7 @@ export default function Planning({ onSearchClick }: Props) {
                           onClick={() => setStrategyExpanded(!strategyExpanded)}
                           className="text-[10px] text-naya-salvia hover:text-[#2D4683] flex-shrink-0 whitespace-nowrap"
                         >
-                          {strategyExpanded ? t('planning.less') : 'Why these tasks?'}
+                          {strategyExpanded ? t('planning.less') : t('planning.whyTheseTasks')}
                         </button>
                       )}
                     </div>
@@ -760,10 +758,10 @@ export default function Planning({ onSearchClick }: Props) {
                       <div className="mt-1.5 space-y-1.5 border-t border-[rgba(125,143,168,0.20)] pt-1.5">
                         <p className="text-[11px] text-[#2D4683] leading-relaxed">{lastStrategySignal.reasoning}</p>
                         {lastStrategySignal.bottleneck && (
-                          <p className="text-[10px] text-[#2E4652]"><span className="font-medium">! Bottleneck:</span> {lastStrategySignal.bottleneck}</p>
+                          <p className="text-[10px] text-[#2E4652]"><span className="font-medium">{t('planning.bottleneck')} :</span> {lastStrategySignal.bottleneck}</p>
                         )}
                         {lastStrategySignal.suggestedNextMove && (
-                          <p className="text-[10px] text-naya-olive"><span className="font-medium">→ Next move:</span> {lastStrategySignal.suggestedNextMove}</p>
+                          <p className="text-[10px] text-naya-olive"><span className="font-medium">→ {t('planning.nextMove')} :</span> {lastStrategySignal.suggestedNextMove}</p>
                         )}
                       </div>
                     )}
@@ -790,7 +788,7 @@ export default function Planning({ onSearchClick }: Props) {
               </div>
 
               {/* Right panel — strategy + feedback (day view only) */}
-              <div className="w-72 flex-shrink-0 border-l border-naya-olive-10 overflow-y-auto p-4 flex flex-col gap-4">
+              <div className="w-full md:w-72 flex-shrink-0 border-t md:border-t-0 md:border-l border-naya-olive-10 md:overflow-y-auto p-4 flex flex-col gap-4">
                 {/* Daily feedback */}
                 {startDate === today && (tasksByDate[startDate] || []).length > 0 && !todayFeedbackStored && !dailyFeedbackGiven && (
                   <div className="p-3.5 border border-naya-olive-18 rounded-lg bg-naya-olive-06">

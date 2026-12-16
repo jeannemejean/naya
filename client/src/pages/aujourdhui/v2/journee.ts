@@ -67,8 +67,9 @@ export function resumeJournee(elements: ElementJournee[], date: string, etat: "c
   const titre = jour.charAt(0).toUpperCase() + jour.slice(1);
   // Tant que la journée n'est pas lue, on ne dit pas « rien de prévu » (faux le temps du chargement).
   if (etat !== "pret") return titre;
-  const aFaire = elements.filter((e) => (e.genre === "tache" || e.genre === "ligne") && !e.fait);
-  if (aFaire.length === 0) return `${titre} : rien de prévu.`;
+  const siennes = elements.filter((e) => e.genre === "tache" || e.genre === "ligne");
+  const aFaire = siennes.filter((e) => !e.fait);
+  if (aFaire.length === 0) return siennes.length > 0 ? `${titre} : tout est fait.` : `${titre} : rien de prévu.`;
   const minutes = aFaire.reduce((s, e) => s + (e.duree ?? 0), 0);
   const urgents = aFaire.filter((e) => e.urgent).length;
   const base = `${titre} : ${aFaire.length} tâche${aFaire.length > 1 ? "s" : ""}${minutes ? `, ${dureeLisible(minutes)}` : ""}.`;

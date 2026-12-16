@@ -10,6 +10,7 @@ import { ObjectUploader } from "@/components/ObjectUploader";
 import TextesEnregistres from "@/components/content/TextesEnregistres";
 import { MeilleursCreneaux } from "@/components/content/MeilleuresHeures";
 import { useToast } from "@/hooks/use-toast";
+import { fetchJson } from "@/lib/fetchJson";
 import { Upload, X, AlertCircle, Image as ImageIcon, Video } from "lucide-react";
 import {
   formatsFor, validatePost, capabilitiesFor,
@@ -138,14 +139,15 @@ export function SocialComposer({ open, onClose, projectId, groupe = null }: {
           const meta = await probeVideo(url).catch(() => null);
           if (meta) { durationSec = meta.duration; width = meta.width; height = meta.height; }
         }
-        const saved = await fetch("/api/media-library", {
+        // Refusé : on s'arrête là. Avant, le visuel s'affichait sans numéro et la publication partait sans lui.
+        const saved = await fetchJson<{ id: number }>("/api/media-library", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             filename: f.name || "media", originalName: f.name || "media",
             mimeType: f.type || "application/octet-stream", size: f.size || 0, url,
             duration: durationSec ? Math.round(durationSec) : undefined, width, height,
           }),
-        }).then((r) => r.json());
+        });
         setMedia((prev) => [...prev, { id: saved.id, url, kind, durationSec, name: f.name || "média" }]);
       }
     } catch {
@@ -180,7 +182,7 @@ export function SocialComposer({ open, onClose, projectId, groupe = null }: {
           },
         }),
       });
-      if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e?.texte || e?.message || "cross_post_failed"); }
+      if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e?.texte || t("common.gesteRate")); }
       return res.json();
     },
     onSuccess: (data: any) => {
@@ -191,7 +193,7 @@ export function SocialComposer({ open, onClose, projectId, groupe = null }: {
       setTexteAlternatif(""); setCollaborateurs(""); setReelDansLeFil("defaut"); setNomAudio(""); setLinkedinDocument(false);
       onClose();
     },
-    onError: (e: any) => toast({ title: "Échec", description: String(e?.message || e), variant: "destructive" }),
+    onError: (e: any) => toast({ title: "Échec", description: e instanceof TypeError ? t("common.gesteRate") : e.message, variant: "destructive" }),
   });
 
   return (

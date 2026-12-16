@@ -31,6 +31,22 @@ describe("depsMaterialiser", () => {
     expect(q).toContain('"content"."updated_at" <= "content"."created_at" + interval');
   });
 
+  it("supprimerFuturs : les tâches « Publier — » des posts retirés partent avec eux, au même instant (la liste en repose d'autres)", async () => {
+    h.resultats = [[{ id: 31 }, { id: 32 }], []];
+    expect(await depsMaterialiser.supprimerFuturs("u1", 4, new Date())).toEqual([31, 32]);
+    const [post, tache] = h.appels;
+    expect(tache.set).toEqual({ archivedAt: post.set.supprimeLe });
+    const r = new PgDialect().sqlToQuery(tache.where);
+    expect(r.sql).toContain('"tasks"."archived_at" is null');
+    expect(r.params).toEqual(expect.arrayContaining(["u1", 31, 32, false]));
+    // Restauré de la corbeille, le post est à valider de nouveau (il n'est plus programmé).
+    expect(sqlDe(post.set.contentStatus)).toContain("then 'draft'");
+  });
+  it("supprimerFuturs sans rien à retirer : aucune tâche touchée", async () => {
+    expect(await depsMaterialiser.supprimerFuturs("u1", 4, new Date())).toEqual([]);
+    expect(h.appels).toHaveLength(1);
+  });
+
   it("validationActive lit validation_projet (actif) de la marque", async () => {
     h.resultats = [[{ actif: true }]];
     expect(await depsMaterialiser.validationActive(7)).toBe(true);

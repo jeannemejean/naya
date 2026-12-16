@@ -1,25 +1,44 @@
 import bcrypt from "bcryptjs";
 import session from "express-session";
 import connectPg from "connect-pg-simple";
-import type { Express, RequestHandler } from "express";
+import type { Express, Request, RequestHandler } from "express";
+import { createHmac, randomBytes } from "node:crypto";
 import { nanoid } from "nanoid";
 import jwt from "jsonwebtoken";
+import { pool } from "./db";
+import { espacerProlongations } from "./magasin-session";
 import { storage } from "./storage";
 import type { User } from "@shared/schema";
+
+/**
+ * Secret qui signe les sessions. Sans SESSION_SECRET en production, on ne signe jamais avec la
+ * valeur de développement (elle est dans le code) : secret dérivé de JWT_SECRET, donc stable d'un
+ * déploiement à l'autre, et une alerte au démarrage.
+ */
+export function secretDeSession(env: NodeJS.ProcessEnv = process.env): string {
+  if (env.SESSION_SECRET) return env.SESSION_SECRET;
+  if (env.NODE_ENV !== "production") return "naya-default-secret-change-in-production";
+  console.error("[auth] SESSION_SECRET absent en production : définis-le. En attendant, les sessions sont signées avec un secret dérivé.");
+  return env.JWT_SECRET
+    ? createHmac("sha256", env.JWT_SECRET).update("naya-session").digest("hex")
+    : randomBytes(32).toString("hex");
+}
 
 // Session configuration
 export function getSession() {
   const sessionTtl = 7 * 24 * 60 * 60 * 1000; // 1 week in ms
   const pgStore = connectPg(session);
-  const sessionStore = new pgStore({
-    conString: process.env.DATABASE_URL,
+  // Le pool de l'app, jamais un pool à part : le sien fermait ses connexions au bout de 10 s
+  // d'inactivité, et chaque retour sur Naya repayait l'ouverture d'une connexion (plus d'une seconde).
+  const sessionStore = espacerProlongations(new pgStore({
+    pool,
     createTableIfMissing: false,
     ttl: sessionTtl / 1000, // connect-pg-simple expects seconds
     tableName: "sessions",
-  });
+  }));
 
   return session({
-    secret: process.env.SESSION_SECRET || "naya-default-secret-change-in-production",
+    secret: secretDeSession(),
     store: sessionStore,
     resave: false,
     saveUninitialized: false,
@@ -28,8 +47,25 @@ export function getSession() {
     cookie: {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
+      // Un autre site ne peut pas envoyer un formulaire au nom de l'utilisatrice connectée. Les
+      // retours de connexion (Google, réseaux, Stripe) sont des navigations : le cookie y est bien envoyé.
+      sameSite: "lax",
       maxAge: sessionTtl,
     },
+  });
+}
+
+/**
+ * Ouvre la session d'un compte sous un NOUVEL identifiant : une session posée avant la connexion,
+ * ou celle d'un autre compte dans le même navigateur, n'est jamais reprise.
+ */
+export function ouvrirSession(req: Request, userId: string): Promise<void> {
+  return new Promise((ok, ko) => {
+    req.session.regenerate((e) => {
+      if (e) return ko(e);
+      req.session.userId = userId;
+      ok();
+    });
   });
 }
 
@@ -86,20 +122,21 @@ export const isAuthenticated: RequestHandler = async (req, res, next) => {
   // Web : session cookie
   if (req.session?.userId) {
     (req as any).userId = req.session.userId;
-    // Use cached user from session to avoid a DB round-trip on every request
-    if ((req.session as any).cachedUser) {
-      (req as any).user = (req.session as any).cachedUser;
-      return next();
-    }
+    // La fiche du compte n'est plus gardée dans la session (elle y restait périmée, mot de passe
+    // chiffré compris) : on nettoie celles d'avant, et on relit le compte.
+    delete (req.session as any).cachedUser;
+    if ((req as any).compteVerifie === req.session.userId) return next();
     try {
-      const user = await storage.getUser(req.session.userId);
+      // Déjà lu pour cette requête par le contrôle d'accès (gateNayaAccess) : pas de second aller-retour.
+      const lu = (req as any).compteLu;
+      const user = lu?.id === req.session.userId ? lu : await storage.getUser(req.session.userId);
       if (!user) return res.status(401).json({ message: "Unauthorized" });
       (req as any).user = user;
-      (req.session as any).cachedUser = user;
-      return next();
-    } catch {
-      return res.status(401).json({ message: "Unauthorized" });
+    } catch (e: any) {
+      // Base momentanément en panne : la session prouve déjà l'identité, on ne déconnecte pas.
+      console.error("[auth] compte illisible :", e?.message ?? e);
     }
+    return next();
   }
 
   // Mobile : Bearer JWT

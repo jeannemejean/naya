@@ -1,4 +1,6 @@
 import { Component, createElement as h, type ReactNode, type CSSProperties } from "react";
+import type { QueryClient } from "@tanstack/react-query";
+import i18next from "i18next";
 import { oublierMarqueStockee } from "@/lib/marque-active-stockee";
 import { estErreurDeChargement, rechargerUneFois } from "@/lib/rechargement";
 
@@ -11,23 +13,49 @@ const wrap: CSSProperties = {
   background: "var(--background, #F8F3EE)", fontFamily: "\"Questrial\", system-ui, sans-serif",
 };
 
+// Cet écran doit s'afficher même si le dictionnaire n'est pas là : le français sert de secours.
+const texte = (cle: string, secours: string) => (i18next.isInitialized ? i18next.t(cle) : secours);
+
+// Le titre dit que c'est une ERREUR. « Naya cherche la meilleure réponse… » se lisait comme un
+// chargement : on attendait devant un écran qui ne pouvait pas changer.
 export function ErrorScreen({ onRetry }: { onRetry?: () => void }) {
   return h("div", { role: "alert", style: wrap },
     h("img", { src: "/naya-mark-elephant.png", alt: "", width: 56, height: 56, style: { objectFit: "contain", opacity: 0.9 } }),
     h("h2", { style: { fontSize: "1.25rem", fontWeight: 600, color: "#1F2B4D", margin: 0 } },
-      "Naya cherche la meilleure réponse…"),
+      texte("erreurPage.titre", "Cette page n'a pas pu se charger")),
     h("p", { style: { fontSize: "0.9rem", color: "rgba(43,45,28,0.55)", maxWidth: 360, margin: 0 } },
-      "Un petit accroc de notre côté. Réessaie dans un instant — tes données sont en sécurité."),
+      texte("erreurPage.texte", "Le serveur n'a pas répondu comme prévu. Ce que tu as enregistré est en sécurité. Réessaie ; si ça recommence, attends une minute ou reviens à l'accueil.")),
     h("button", {
       onClick: onRetry ?? (() => window.location.reload()),
       style: { marginTop: 8, padding: "8px 20px", borderRadius: 10, border: "none", background: "#1F2B4D", color: "#F8F3EE", fontSize: "0.875rem", fontWeight: 600, cursor: "pointer" },
-    }, "Réessayer"),
+    }, texte("erreurPage.reessayer", "Réessayer")),
+    // Un vrai chargement de page (pas une navigation interne) : il marche aussi quand c'est
+    // l'accueil lui-même, ou toute l'application, qui est tombé.
+    h("a", { href: "/", style: { fontSize: "0.875rem", color: "#1F2B4D", textDecoration: "underline" } },
+      texte("erreurPage.accueil", "Revenir à l'accueil")),
   );
 }
 
+/**
+ * Oublie les lectures en échec qui n'ont jamais rien rapporté : la page suivante (ou le retour sur
+ * celle-ci) les redemande au lieu de retomber tout de suite sur la même erreur.
+ */
+export function oublierLecturesRatees(client: QueryClient): void {
+  client.removeQueries({ type: "inactive", predicate: (q) => q.state.status === "error" && q.state.data === undefined });
+}
+
+interface Props {
+  children: ReactNode;
+  /** Adresse de la page : en changer sort de l'écran d'erreur (menu, retour du navigateur). */
+  cle?: string;
+  /** Appelé juste avant d'en sortir par un changement d'adresse. */
+  surChangement?: () => void;
+  /** À la place de l'écran d'erreur, pour un élément flottant (`null` : il disparaît, la page reste). */
+  repli?: ReactNode;
+}
 interface State { hasError: boolean }
 
-export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
+export class ErrorBoundary extends Component<Props, State> {
   state: State = { hasError: false };
 
   static getDerivedStateFromError(): State {
@@ -38,6 +66,12 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
     console.error("[ErrorBoundary] Uncaught error:", error, info);
     // Page de l'ancienne version introuvable après une mise en ligne : on recharge, une fois.
     if (estErreurDeChargement(error)) rechargerUneFois(window.sessionStorage, Date.now(), () => window.location.reload());
+  }
+
+  componentDidUpdate(avant: Props) {
+    if (!this.state.hasError || avant.cle === this.props.cle) return;
+    this.props.surChangement?.();
+    this.setState({ hasError: false });
   }
 
   handleRetry = () => {
@@ -61,6 +95,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
 
   render() {
     if (this.state.hasError) {
+      if (this.props.repli !== undefined) return this.props.repli;
       return h(ErrorScreen, { onRetry: this.handleRetry });
     }
     return this.props.children;

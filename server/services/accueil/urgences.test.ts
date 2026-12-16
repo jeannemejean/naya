@@ -17,6 +17,7 @@ function fabrique(posts: PostUrgence[], urgences: TacheUrgence[] = [], actif = t
     postsEntre: vi.fn(async () => posts),
     postsParIds: vi.fn(async (_u, ids: number[]) => posts.filter((p) => ids.includes(p.id))),
     tachesUrgences: vi.fn(async () => urgences),
+    jourTravaille: async (_u, jour) => ({ "2026-12-12": "2026-12-14", "2026-12-13": "2026-12-14" } as Record<string, string>)[jour] ?? jour,
     creerTache: vi.fn(async (_u, t) => { crees.push(t); return true; }),
     archiverTache: vi.fn(async (_u, id: number) => { archivees.push(id); }),
   };
@@ -52,6 +53,23 @@ describe("passerUrgences", () => {
     expect(d.crees[0]).toMatchObject({ title: "Republier ou corriger « Le reel de Noël »", urgent: true, contentId: 30, actionData: { lien: "/atelier?semaine=2026-11-30&post=30" } });
     const vieux = fabrique([post({ scheduledFor: new Date("2026-11-25T17:00:00Z"), postStatus: "failed" })]);
     expect((await passerUrgences("u", maintenant, vieux)).echecs).toBe(0);
+  });
+  it("13 déc. 2026 : un dimanche, l'urgence attend le lundi au lieu d'être refusée et perdue", async () => {
+    const dimanche = new Date("2026-12-13T06:00:00Z");
+    const d = fabrique([post({ id: 30, scheduledFor: new Date("2026-12-12T17:00:00Z"), postStatus: "failed", contentStatus: "ready", autoPost: true })]);
+    expect(await passerUrgences("u", dimanche, d)).toEqual({ aValider: 0, echecs: 1 });
+    expect(d.crees[0]).toMatchObject({ urgent: true, scheduledDate: "2026-12-14" });
+  });
+  it("le vendredi : les posts du week-end et du lundi matin, à valider le jour même", async () => {
+    const vendredi = new Date("2026-12-11T06:00:00Z");
+    const d = fabrique([
+      post({ id: 1, scheduledFor: new Date("2026-12-12T17:00:00Z") }),
+      post({ id: 2, scheduledFor: new Date("2026-12-14T08:00:00Z") }),
+      post({ id: 3, scheduledFor: new Date("2026-12-14T17:00:00Z") }),
+    ]);
+    expect((await passerUrgences("u", vendredi, d)).aValider).toBe(2);
+    expect(d.crees.map((t: any) => [t.contentId, t.scheduledDate])).toEqual([[1, "2026-12-11"], [2, "2026-12-11"]]);
+    expect((d.postsEntre as any).mock.calls[0][2].toISOString()).toBe("2026-12-14T23:59:59.000Z");
   });
   it("un post à la corbeille : rien", async () => {
     expect((await passerUrgences("u", maintenant, fabrique([post({ supprimeLe: new Date() })]))).aValider).toBe(0);

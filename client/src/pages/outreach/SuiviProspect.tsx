@@ -15,7 +15,7 @@ import {
 import { channelMeta } from './channels';
 import { urlReponses } from './reponses-logique';
 import { BriefPanel, MessageCarte } from './MessagesProspect';
-import { grouperFil, libelleElement, messagesManquants, type CodeEtatSuivi, type ElementFil } from './suivi-affichage';
+import { gesteEnAttenteDeRelecture, grouperFil, libelleElement, messagesManquants, type CodeEtatSuivi, type ElementFil } from './suivi-affichage';
 
 // Un essai automatique par prospect et par chargement de page : rouvrir la fiche ne relance pas
 // l'écriture (coût IA) d'un message qui n'a pas pu être écrit ; le bouton reste là pour réessayer.
@@ -23,7 +23,8 @@ const DEJA_TENTES = new Set<number>();
 
 export default function SuiviProspect({ lead }: { lead: Lead }) {
   const { t } = useTranslation();
-  const { data: suivi, isLoading, isError } = useSuivi(lead.id);
+  const { toast } = useToast();
+  const { data: suivi, isLoading, isError, isFetching, refetch } = useSuivi(lead.id);
   // Tout doit être écrit avant de valider : les messages qui manquent sont écrits une fois à
   // l'ouverture de la fiche (aucun envoi), puis à la demande.
   const preparer = usePreparerMessages();
@@ -38,11 +39,20 @@ export default function SuiviProspect({ lead }: { lead: Lead }) {
   if (isLoading) {
     return <p className="text-xs text-muted-foreground flex items-center gap-1.5"><Loader2 className="w-3 h-3 animate-spin" />{t('outreach.suivi.chargement')}</p>;
   }
-  if (isError || !suivi) return <p className="text-xs text-destructive">{t('outreach.suivi.erreurChargement')}</p>;
+  // Relecture ratée : on garde la fiche (et ce qu'elle est en train d'y écrire), on le dit, on peut réessayer.
+  const panne = isError && (
+    <p role="alert" className="text-xs text-destructive flex items-center gap-2 flex-wrap">
+      {t(suivi ? 'outreach.suivi.erreurRelecture' : 'outreach.suivi.erreurChargement')}
+      <button type="button" className="underline" disabled={isFetching} onClick={() => refetch()}>{t('outreach.suivi.reessayer')}</button>
+    </p>
+  );
+  if (!suivi) return panne || null;
+  const lecture: Lecture = { isFetching, isError };
 
   const premierAVenir = suivi.fil.find((e) => e.type === 'a_venir');
   return (
     <div className="space-y-4">
+      {panne}
       <div className="rounded-lg bg-naya-mauve/10 px-3 py-2.5">
         <p className="text-sm font-medium text-foreground">{suivi.etat.phrase}</p>
       </div>
@@ -58,26 +68,26 @@ export default function SuiviProspect({ lead }: { lead: Lead }) {
                 : t('outreach.suivi.preparation.manquants', { count: manquants })}
           </p>
           {!preparer.isPending && (
-            <Button size="sm" variant="outline" className="h-7 text-xs flex-shrink-0" onClick={() => preparer.mutate(lead.id)}>
+            <Button size="sm" variant="outline" className="h-7 text-xs flex-shrink-0" onClick={() => preparer.mutate(lead.id, { onError: () => toast({ title: t('common.gesteRate'), variant: 'destructive' }) })}>
               {t('outreach.suivi.preparation.ecrire')}
             </Button>
           )}
         </div>
       )}
 
-      <ValidationMessages lead={lead} code={suivi.etat.code} ecritureEnCours={preparer.isPending} />
+      <ValidationMessages lead={lead} code={suivi.etat.code} ecritureEnCours={preparer.isPending} lecture={lecture} />
 
       {suivi.fil.length === 0 ? (
         <p className="text-xs text-muted-foreground">{t('outreach.suivi.vide')}</p>
       ) : (
         <>
-          <ListeFil lead={lead} elements={grouperFil(suivi.fil).principal} prochain={premierAVenir} />
+          <ListeFil lead={lead} elements={grouperFil(suivi.fil).principal} prochain={premierAVenir} lecture={lecture} />
           {grouperFil(suivi.fil).nonAcceptee.length > 0 && (
             <details>
               <summary className="text-xs text-muted-foreground cursor-pointer select-none">
                 {t('outreach.suivi.brancheNonAcceptee', { count: grouperFil(suivi.fil).nonAcceptee.length })}
               </summary>
-              <div className="mt-3"><ListeFil lead={lead} elements={grouperFil(suivi.fil).nonAcceptee} prochain={undefined} /></div>
+              <div className="mt-3"><ListeFil lead={lead} elements={grouperFil(suivi.fil).nonAcceptee} prochain={undefined} lecture={lecture} /></div>
             </details>
           )}
         </>
@@ -93,14 +103,28 @@ export default function SuiviProspect({ lead }: { lead: Lead }) {
   );
 }
 
+/** Où en est la lecture de la fiche : voir gesteEnAttenteDeRelecture. */
+type Lecture = { isFetching: boolean; isError: boolean };
+
+/** À la place des boutons, entre le geste enregistré et la fiche relue. */
+function GesteNote({ lecture }: { lecture: Lecture }) {
+  const { t } = useTranslation();
+  return (
+    <p role="status" className="mt-2 text-xs text-muted-foreground flex items-center gap-1.5">
+      {lecture.isFetching ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
+      {t(lecture.isFetching ? 'outreach.suivi.actions.miseAJour' : 'outreach.suivi.actions.ok')}
+    </p>
+  );
+}
+
 // La condition d'une branche ne s'affiche qu'une fois, sur son premier élément.
-function ListeFil({ lead, elements, prochain }: { lead: Lead; elements: ElementFil[]; prochain: ElementFil | undefined }) {
+function ListeFil({ lead, elements, prochain, lecture }: { lead: Lead; elements: ElementFil[]; prochain: ElementFil | undefined; lecture: Lecture }) {
   return (
     <ol className="border-l-2 border-border ml-1.5 space-y-3">
       {elements.map((e, i) => (
         <ElementDuFil
           key={`${e.type}-${e.stepId ?? 'x'}-${e.date ?? i}`}
-          lead={lead} e={e} prochain={e === prochain}
+          lead={lead} e={e} prochain={e === prochain} lecture={lecture}
           montrerCondition={!!e.conditionAVenir && elements[i - 1]?.conditionAVenir !== e.conditionAVenir}
         />
       ))}
@@ -108,7 +132,7 @@ function ListeFil({ lead, elements, prochain }: { lead: Lead; elements: ElementF
   );
 }
 
-function ElementDuFil({ lead, e, prochain, montrerCondition }: { lead: Lead; e: ElementFil; prochain: boolean; montrerCondition: boolean }) {
+function ElementDuFil({ lead, e, prochain, montrerCondition, lecture }: { lead: Lead; e: ElementFil; prochain: boolean; montrerCondition: boolean; lecture: Lecture }) {
   const { t } = useTranslation();
   const meta = channelMeta(e.canal);
   const Icon = meta.Icon;
@@ -147,13 +171,13 @@ function ElementDuFil({ lead, e, prochain, montrerCondition }: { lead: Lead; e: 
             <p className="text-sm text-foreground/80 leading-relaxed whitespace-pre-wrap">{e.texte}</p>
           </>
         )}
-        <ActionsElement lead={lead} e={e} />
+        <ActionsElement lead={lead} e={e} lecture={lecture} />
       </div>
     </li>
   );
 }
 
-function ActionsElement({ lead, e }: { lead: Lead; e: ElementFil }) {
+function ActionsElement({ lead, e, lecture }: { lead: Lead; e: ElementFil; lecture: Lecture }) {
   const { t } = useTranslation();
   const { toast } = useToast();
   const [, naviguer] = useLocation();
@@ -164,6 +188,7 @@ function ActionsElement({ lead, e }: { lead: Lead; e: ElementFil }) {
   const erreur = () => toast({ title: t('outreach.suivi.actions.erreur'), variant: 'destructive' });
   const a = e.action;
   if (!a || a.type === 'valider') return null;
+  if (gesteEnAttenteDeRelecture(linkedin.isSuccess || invitation.isSuccess, lecture)) return <GesteNote lecture={lecture} />;
 
   if (a.type === 'linkedin_a_envoyer') {
     return (
@@ -209,13 +234,16 @@ function ActionsElement({ lead, e }: { lead: Lead; e: ElementFil }) {
 // L'accord explicite avant tout contact (prospection-validation.ts). Visible à l'étape
 // « Messages prêts », et quand le robot retient une séquence faute de validation.
 // Suit l'état calculé par le serveur (même source que la phrase du haut).
-function ValidationMessages({ lead, code, ecritureEnCours }: { lead: Lead; code: CodeEtatSuivi; ecritureEnCours: boolean }) {
+function ValidationMessages({ lead, code, ecritureEnCours, lecture }: { lead: Lead; code: CodeEtatSuivi; ecritureEnCours: boolean; lecture: Lecture }) {
   const { t } = useTranslation();
   const { toast } = useToast();
   const validate = useValidateLeads();
   const unvalidate = useUnvalidateLead();
   const updateLead = useUpdateLead();
   const [aRevoir, setARevoir] = useState(false);
+  // « À revoir » n'est pas une validation : « Valider quand même » reste cliquable tout de suite.
+  const fait = (validate.data?.valides ?? 0) > 0 || updateLead.isSuccess || unvalidate.isSuccess;
+  if (gesteEnAttenteDeRelecture(fait, lecture)) return <GesteNote lecture={lecture} />;
 
   if (code === 'a_valider' || code === 'retenu') {
     return (
@@ -223,7 +251,7 @@ function ValidationMessages({ lead, code, ecritureEnCours }: { lead: Lead; code:
         <p className="text-xs text-foreground">{t('outreach.validation.detailAValider')}</p>
         <div className="flex items-center gap-2 justify-end flex-wrap">
           {code === 'a_valider' && (
-            <Button size="sm" variant="ghost" className="h-8 text-xs gap-1 text-muted-foreground" disabled={updateLead.isPending}
+            <Button size="sm" variant="ghost" className="h-8 text-xs gap-1 text-muted-foreground" disabled={updateLead.isPending || validate.isPending}
               onClick={() => updateLead.mutate({ id: lead.id, updates: { stage: 'no_follow' } as any }, {
                 onSuccess: () => toast({ title: t('outreach.validation.ecarte'), description: t('outreach.validation.ecarteTexte', { name: lead.name }) }),
                 onError: () => toast({ title: t('outreach.validation.erreur'), description: t('outreach.validation.erreurEcarter'), variant: 'destructive' }),
@@ -234,7 +262,7 @@ function ValidationMessages({ lead, code, ecritureEnCours }: { lead: Lead; code:
           <Button
             size="sm"
             className="h-8 text-xs bg-primary text-primary-foreground hover:opacity-90"
-            disabled={validate.isPending || ecritureEnCours}
+            disabled={validate.isPending || updateLead.isPending || ecritureEnCours}
             onClick={() => validate.mutate(aRevoir ? { ids: [lead.id], forcer: true } : [lead.id], {
               onSuccess: (r) => {
                 if (r.aRevoir.length > 0) {
@@ -270,6 +298,7 @@ function ValidationMessages({ lead, code, ecritureEnCours }: { lead: Lead; code:
             onError: () => toast({ title: t('outreach.validation.erreur'), description: t('outreach.validation.erreurRetirer'), variant: 'destructive' }),
           })}
         >
+          {unvalidate.isPending && <Loader2 className="w-3 h-3 animate-spin mr-1" />}
           {t('outreach.validation.retirer')}
         </Button>
       </div>

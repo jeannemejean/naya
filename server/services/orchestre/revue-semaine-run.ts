@@ -1,10 +1,12 @@
 // Étape 5 du chef d'orchestre : la revue du dimanche soir et le bilan calculé à la demande.
 // Branché sur la base ; la logique pure est dans revue-semaine.ts.
 import { storage } from "../../storage";
-import { parisTodayString } from "../../utils/timezone";
+import { parisTodayString, wallClockToInstant } from "../../utils/timezone";
+import { passageUnique } from "../passage-unique";
 import { DAY_ABBRS, parseWorkDays } from "../campagne/placement";
 import { filActifPour } from "../fil/interrupteur";
-import { bilanSemaine, estMomentDeLaRevue, semaineARevoir, type BilanSemaine } from "./revue-semaine";
+import { passage } from "../../arret-propre";
+import { bilanSemaine, estMomentDeLaRevue, HEURE_REVUE, semaineARevoir, type BilanSemaine } from "./revue-semaine";
 
 const plus = (jour: string, n: number) => {
   const d = new Date(`${jour}T12:00:00Z`);
@@ -48,22 +50,19 @@ export async function revueDeLaSemaine(userId: string, maintenant = new Date()):
   return bilan;
 }
 
-const faites = new Set<string>(); // `${userId}:${lundi}` : une revue par semaine et par processus
-
-/** Toutes les 15 min : le dimanche à partir de 20 h (Paris), une revue par utilisatrice du fil. */
+/** Toutes les 15 min : le dimanche à partir de 20 h (Paris), une revue par utilisatrice du fil et par
+ *  semaine, tous serveurs confondus ; une revue en échec est retentée au tour suivant. */
 export function scheduleRevueSemaine(): void {
-  const tour = async () => {
+  const tour = passage("orchestre", async () => {
     const maintenant = new Date();
     if (!estMomentDeLaRevue(maintenant)) return;
-    const lundi = semaineARevoir(parisTodayString(maintenant));
+    const moment = wallClockToInstant("Europe/Paris", parisTodayString(maintenant), `${HEURE_REVUE}:00`);
     const ids = await storage.getActiveUserIds().catch(() => [] as string[]);
     for (const userId of ids) {
-      const cle = `${userId}:${lundi}`;
-      if (!filActifPour(userId) || faites.has(cle)) continue;
-      faites.add(cle);
-      await revueDeLaSemaine(userId, maintenant).catch((e: any) => console.error(`[orchestre] revue de la semaine user=${userId} :`, e?.message));
+      if (!filActifPour(userId)) continue;
+      await passageUnique(`revue_semaine:${userId}`, moment, () => revueDeLaSemaine(userId, maintenant)).catch((e: any) => console.error(`[orchestre] revue de la semaine user=${userId} :`, e?.message));
     }
-  };
-  setInterval(() => { tour().catch(() => {}); }, 15 * 60_000);
-  tour().catch(() => {});
+  });
+  setInterval(tour, 15 * 60_000);
+  void tour();
 }

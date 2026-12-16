@@ -39,6 +39,12 @@ describe("normaliserDecisions", () => {
     expect(r[0]).toMatchObject({ action: "reformuler", titre: "Nouveau titre", absorbe: [] });
   });
 
+  it("une tâche fusionnée tient dans la plus longue demi-journée : sinon aucun jour ne l'accueille", () => {
+    const sortie = { taches: [d(1, { action: "fusionner", titre: "Tout en une", fusionAvec: [2], duree: 420 })] };
+    expect(normaliserDecisions([T(1), T(2)], sortie, AUJ, 240)[0].duree).toBe(240);
+    expect(normaliserDecisions([T(1), T(2)], sortie, AUJ)[0].duree).toBe(420);
+  });
+
   it("reformuler sans rien changer, c'est garder", () => {
     expect(normaliserDecisions([T(1)], { taches: [d(1, { action: "reformuler" })] }, AUJ)[0].action).toBe("garder");
   });

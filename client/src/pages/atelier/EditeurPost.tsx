@@ -26,6 +26,7 @@ import { MeilleursCreneaux } from "@/components/content/MeilleuresHeures";
 import DerouleReel from "@/components/connexions/DerouleReel";
 import ValidationPost, { confirmerMalgreValidation, useEtatValidation } from "@/components/validation/ValidationPost";
 import type { MotifNote, OptionsPostPatch, PostAtelier } from "./api";
+import { nomReseau } from "./v2/CarteBoard";
 import { devalider, enregistrer, joindreVisuel, noterPost, refaire, retirerVisuel, supprimerPost, valider } from "./api";
 
 const FORMATS = ["feed_image", "text", "carousel", "reel", "story"] as const;
@@ -277,10 +278,10 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
     <article className="rounded-xl border border-border bg-card p-4 sm:p-6 space-y-5" aria-labelledby={`post-${post.id}`}>
       <header className="space-y-1">
         <div className="flex items-start gap-2">
-          <p className="text-xs text-muted-foreground capitalize pt-1.5 min-w-0">
+          <p className="text-xs text-muted-foreground first-letter:uppercase pt-1.5 min-w-0">
             {post.projet
-              ? t("atelier.enTeteProjet", { quand: quandPublie, reseau: post.platform, projet: post.projet })
-              : t("atelier.enTete", { quand: quandPublie, reseau: post.platform })}
+              ? t("atelier.enTeteProjet", { quand: quandPublie, reseau: nomReseau(post.platform), projet: post.projet })
+              : t("atelier.enTete", { quand: quandPublie, reseau: nomReseau(post.platform) })}
           </p>
           {post.etat !== "publie" && (
             <div role="toolbar" aria-label={t("atelier.actions.barre")} className="ml-auto flex flex-shrink-0 items-center gap-0.5 -mr-2 -mt-0.5">
@@ -595,7 +596,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
               {manques.map((m) => <li key={m}>{t(`atelier.manques.${m}`)}</li>)}
             </ul>
           )}
-          {!post.compteConnecte && !post.finirSurTelephone && <p className="text-[11px] text-muted-foreground">{t("atelier.sansCompte", { reseau: post.platform })}</p>}
+          {!post.compteConnecte && !post.finirSurTelephone && <p className="text-[11px] text-muted-foreground">{t("atelier.sansCompte", { reseau: nomReseau(post.platform) })}</p>}
           <div className="flex items-center gap-3">
             <Button onClick={() => { void lancerValidation(); }} disabled={occupe !== null || enRedaction || manques.length > 0}>
               {occupe === "valider" ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <CheckCircle2 className="w-4 h-4 mr-1.5" />}

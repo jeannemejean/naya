@@ -85,10 +85,15 @@ export async function serpSearchStrict(query: string, userId?: string, opts: Ser
   await new Promise((r) => setTimeout(r, SERP_RELANCE_MS));
   const second = await tentativeSerp(query, userId, opts);
   if (Array.isArray(second)) return second;
-  throw new Error(`Bright Data SERP : Google a bloqué la recherche (${second.bloque})`);
+  throw new RechercheBloquee(second.bloque);
 }
 
 const SERP_RELANCE_MS = 16_000;
+
+/** Google a bloqué la recherche (captcha…) : passager, la même requête peut passer plus tard. */
+export class RechercheBloquee extends Error {
+  constructor(cause: string) { super(`Bright Data SERP : Google a bloqué la recherche (${cause})`); }
+}
 
 /** Une requête : les résultats, ou `{ bloque }` quand Bright Data signale un blocage passager. */
 async function tentativeSerp(query: string, userId: string | undefined, opts: SerpOptions): Promise<SerpResult[] | { bloque: string }> {

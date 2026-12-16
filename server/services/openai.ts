@@ -1,4 +1,6 @@
 import { tendancesPourLeContenu } from "./profils-veille/tri";
+import { classerSansIA } from "./capture/lire-capture";
+import { isolerJson as stripMarkdownJSON, objetsDe } from "./ai/json-modele";
 import { callClaude, callClaudeDetailed, callClaudeWithContext, assertNotTruncated, CLAUDE_MODELS } from "./claude";
 import { storage } from "../storage";
 import { NAYA_SYSTEM_VOICE } from "../naya-voice";
@@ -15,49 +17,6 @@ import { consignesGenerateur, exemplesTitres } from "./consignes-generateur";
 import { languageDirective, type Language } from "@shared/language";
 import { normaliserPiece, type PiecePlan } from "./campagne/budget/pieces";
 import { languesPermises, sectionProspection, sectionThemeLie, type CampagneProspectionContenu } from "./cerveau/prospection-contenu";
-
-function stripMarkdownJSON(raw: string | null | undefined): string {
-  if (!raw) return '{}';
-  let cleaned = raw.trim();
-
-  // Remove markdown code fences - try multiple patterns
-  if (cleaned.startsWith('```')) {
-    // Pattern 1: ```json\n{...}\n```
-    cleaned = cleaned.replace(/^```(?:json)?\s*\n/i, '').replace(/\n```\s*$/i, '');
-    // Pattern 2: Any remaining backticks at start/end
-    cleaned = cleaned.replace(/^```\s*/g, '').replace(/\s*```$/g, '');
-  }
-
-  // Remove any remaining leading/trailing backticks
-  cleaned = cleaned.replace(/^`+|`+$/g, '');
-  cleaned = cleaned.trim();
-
-  // Extract just the JSON object/array — discard any trailing prose after closing brace
-  const startBrace = cleaned.indexOf('{');
-  const startBracket = cleaned.indexOf('[');
-  const startIdx = startBrace === -1 ? startBracket
-    : startBracket === -1 ? startBrace
-    : Math.min(startBrace, startBracket);
-
-  if (startIdx !== -1) {
-    const openChar = cleaned[startIdx];
-    const closeChar = openChar === '{' ? '}' : ']';
-    let depth = 0;
-    let endIdx = -1;
-    for (let i = startIdx; i < cleaned.length; i++) {
-      if (cleaned[i] === openChar) depth++;
-      else if (cleaned[i] === closeChar) {
-        depth--;
-        if (depth === 0) { endIdx = i; break; }
-      }
-    }
-    if (endIdx !== -1) {
-      cleaned = cleaned.substring(startIdx, endIdx + 1);
-    }
-  }
-
-  return cleaned.trim();
-}
 
 export async function getMemoryContext(userId: string): Promise<string> {
   try {
@@ -681,7 +640,16 @@ ${profileFramingRules}
 ${urgencyInstruction}`,
     });
 
-    const parsed = JSON.parse(stripMarkdownJSON(raw));
+    let parsed: any;
+    try {
+      parsed = JSON.parse(stripMarkdownJSON(raw));
+    } catch (e) {
+      // Coupée par la limite de longueur : les tâches complètes valent mieux qu'une journée vide.
+      const tasks = objetsDe(raw, "tasks");
+      if (tasks.length === 0) throw e;
+      console.warn(`[generateDailyTasks] réponse coupée : ${tasks.length} tâche(s) complète(s) gardée(s)`);
+      parsed = { focus: "", reasoning: "", tasks };
+    }
     // Garde de sortie : le prompt est en anglais et le modèle rapide l'imite parfois.
     await imposerLangueDuCompte(parsed?.tasks, request.userId);
     // Règle des jalons verrouillés : marque, retiré par filtrerTachesGenerees (positions gardées).
@@ -839,21 +807,7 @@ export async function classifyCapture(text: string, langue?: Language): Promise<
       linkedContext: result.linkedContext || undefined,
     };
   } catch {
-    // Rule-based fallback with emotional signal detection
-    const lower = text.toLowerCase();
-    const emotionalPhrases = ['i feel', "i'm feeling", "i feel like", "i don't feel like", "i can't bring myself", "i keep avoiding", "i always procrastinate", "i struggle with", 'exhausted', 'overwhelmed', 'anxious', 'uncomfortable', "don't want to", 'dreading'];
-    const behaviorPhrases = ['i always', 'i never', 'i tend to', 'i work best', 'i find it hard', 'i notice i', 'i realize i', 'i keep'];
-    if (emotionalPhrases.some(p => lower.includes(p))) {
-      return { type: 'emotional_signal', summary: text.substring(0, 80), isActionable: false };
-    }
-    if (behaviorPhrases.some(p => lower.includes(p))) {
-      return { type: 'behavioral_insight', summary: text.substring(0, 80), isActionable: false };
-    }
-    const actionVerbs = ['write', 'call', 'send', 'review', 'create', 'finish', 'follow up', 'draft', 'schedule', 'prepare', 'edit', 'post', 'reach out', 'reply', 'update', 'fix', 'build', 'buy', 'get', 'pick up'];
-    const isAction = actionVerbs.some(v => lower.startsWith(v));
-    const isIdea = lower.includes('idea') || lower.includes('what if');
-    const isReminder = /\btomorrow\b|\bnext week\b|\bat \d/.test(lower);
-    return { type: isAction ? 'task' : isIdea ? 'idea' : isReminder ? 'reminder' : 'note', summary: text.substring(0, 80), isActionable: isAction };
+    return classerSansIA(text);
   }
 }
 

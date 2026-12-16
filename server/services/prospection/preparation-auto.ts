@@ -5,7 +5,7 @@
 //
 // Garde-fous : la limite LinkedIn de la semaine (LINKEDIN_WEEKLY_LIMIT) n'est jamais dépassée,
 // ceux qui dépassent attendent la semaine suivante ; un prospect dont la préparation a échoué
-// n'est réessayé qu'après 24 h ; jamais deux préparations en même temps sur une campagne ;
+// n'est réessayé qu'après 24 h, une rédaction ratée après une heure ; jamais deux préparations en même temps sur une campagne ;
 // accès actif et budget IA du mois vérifiés (mêmes règles que les actions à la main).
 import { storage } from "../../storage";
 import { enrichProspects } from "../prospection-pipeline";
@@ -15,20 +15,30 @@ import {
 import { LINKEDIN_WEEKLY_LIMIT } from "../prospection-config";
 import { gardeDepense } from "../routines/garde";
 import { ecrireSequence } from "./ecrire-sequence";
+import { briefActionnable, lireBrief } from "./brief";
+import { etapeApresEnrichissement } from "../prospection-validation";
+import { synchroniserValidationsProspection } from "../prospection-verification";
 import { estLeadTest } from "@shared/mode-test";
 import type { EtatEnrichissement } from "../routines/sourcing-resume";
+import { arretDemande, passage } from "../../arret-propre";
 
 const DELAI_REESSAI_MS = 24 * 3600_000;
+/** Rédaction ratée (IA indisponible) : nouvel essai après une heure, sans nouvelle collecte. */
+const DELAI_REPRISE_MS = 3600_000;
+/** Au-delà, un prospect enrichi sans message n'est plus un incident : on ne dépense pas pour lui. */
+const FENETRE_REPRISE_MS = 7 * 24 * 3600_000;
 export const INTERVALLE_PREPARATION_MS = 5 * 60_000;
 
 /** Dernier essai de préparation par prospect (mémoire du processus). */
 const essais = new Map<number, number>();
 /** Prospects à valider dont la séquence a déjà été complétée depuis le démarrage. */
 const completes = new Set<number>();
+/** Dernière écriture de séquence essayée par prospect. */
+const ecritures = new Map<number, number>();
 const enCours = new Set<number>();
 
 export function _reinitialiser() {
-  essais.clear(); completes.clear(); enCours.clear();
+  essais.clear(); completes.clear(); ecritures.clear(); enCours.clear();
 }
 
 type LeadMin = {
@@ -54,6 +64,17 @@ export function choisirAPreparer(
     ids.push(l.id);
   }
   return { ids, enAttenteLimite };
+}
+
+/**
+ * Préparé sans aucun message parce que l'IA a échoué (rédaction, ou brief jamais écrit). Un brief
+ * sans déclencheur n'en fait pas partie : c'est à l'utilisatrice de le compléter. PUR.
+ */
+export function redactionARefaire(l: any, maintenant: Date): boolean {
+  if ((l.stage && l.stage !== "identified") || !l.enriched || l.linkedinMessage || l.emailMessage) return false;
+  if (!l.enrichedAt || maintenant.getTime() - new Date(l.enrichedAt).getTime() > FENETRE_REPRISE_MS) return false;
+  const brief = lireBrief(l.prospectBrief);
+  return !brief || briefActionnable(brief);
 }
 
 export interface BilanPreparationCampagne { prepares: number; etat: EtatEnrichissement; enAttenteLimite: number }
@@ -86,14 +107,32 @@ export async function preparerCampagne(userId: string, campaign: any, maintenant
     }
 
     // Tous les messages écrits avant de valider : l'enrichissement n'écrit que les premières touches.
+    // Une rédaction ratée est reprise ici : sans cela, le prospect restait « préparé » sans message.
+    let repris = 0;
     for (const l of leads) {
-      if (l.stage !== "messages_ready" || l.validatedAt || l.archivedAt || estLeadTest(l) || completes.has(l.id)) continue;
-      completes.add(l.id);
+      const aRefaire = redactionARefaire(l, maintenant);
+      if ((l.stage !== "messages_ready" && !aRefaire) || l.validatedAt || l.archivedAt || estLeadTest(l) || completes.has(l.id)) continue;
+      if (maintenant.getTime() - (ecritures.get(l.id) ?? -Infinity) < DELAI_REPRISE_MS) continue;
+      ecritures.set(l.id, maintenant.getTime());
       try {
-        await ecrireSequence(userId, campaign, l, false);
+        const { steps, etapes } = await ecrireSequence(userId, campaign, l, false);
+        if (!etapes.some((e) => e.erreur)) completes.add(l.id);
+        if (!aRefaire) continue;
+        const premier = (canal: string) => etapes[steps.findIndex((s) => s.channel === canal)]?.body ?? null;
+        const linkedinMessage = premier("linkedin"), emailMessage = premier("email");
+        if (!linkedinMessage && !emailMessage) continue;
+        await storage.updateLead(l.id, userId, {
+          linkedinMessage, emailMessage, stage: etapeApresEnrichissement(l.stage, true), validatedAt: null,
+          ...(linkedinMessage ? { message1: linkedinMessage } : {}), ...(emailMessage ? { message2: emailMessage } : {}),
+        } as any);
+        repris++;
       } catch (e: any) {
         console.error(`[prospection/preparation] séquence du prospect ${l.id} :`, e?.message);
       }
+    }
+    if (repris > 0) {
+      await synchroniserValidationsProspection(userId, undefined, { campaignId: campaign.id }).catch((e: any) =>
+        console.error("[prospection/preparation] synchro tâche de validation :", e?.message));
     }
     return { prepares, etat, enAttenteLimite };
   } finally {
@@ -106,6 +145,7 @@ export async function passagePreparation(maintenant = new Date()): Promise<void>
   const campagnes: any[] = await storage.getAllProspectionCampaignsEnCours();
   const refus = new Map<string, boolean>();
   for (const c of campagnes) {
+    if (arretDemande()) return; // le prochain passage reprend les campagnes restantes
     if (!refus.has(c.userId)) refus.set(c.userId, !!(await gardeDepense(c.userId)));
     if (refus.get(c.userId)) continue;
     try {
@@ -119,11 +159,9 @@ export async function passagePreparation(maintenant = new Date()): Promise<void>
 let passageEnCours = false;
 export function schedulePreparationProspects(): void {
   console.log("[prospection/preparation] Worker démarré (toutes les 5 min) : prépare les prospects dès leur arrivée");
-  setInterval(() => {
+  setInterval(passage("prospection/preparation", async () => {
     if (passageEnCours) return;
     passageEnCours = true;
-    passagePreparation()
-      .catch((e) => console.error("[prospection/preparation]", e?.message || e))
-      .finally(() => { passageEnCours = false; });
-  }, INTERVALLE_PREPARATION_MS);
+    try { await passagePreparation(); } finally { passageEnCours = false; }
+  }), INTERVALLE_PREPARATION_MS);
 }

@@ -8,6 +8,7 @@
 import { lancerVeilleAO, passageAbouti, type BilanVeilleAO, type DepsVeilleAO } from "./pipeline";
 import { utilisatricesVeilleAO } from "./etat";
 import { suivrePassage } from "../fil/etat-taches-fond";
+import { passage } from "../../arret-propre";
 
 export { utilisatricesVeilleAO };
 
@@ -89,7 +90,7 @@ export function scheduleVeilleAO(): void {
     console.log("[veille-ao] désactivée (VEILLE_AO_USERS vide)");
     return;
   }
-  const tick = async () => {
+  const tick = passage("veille-ao", async () => {
     try {
       const { depsVeilleAO } = await import("./deps");
       const maintenant = new Date();
@@ -118,7 +119,7 @@ export function scheduleVeilleAO(): void {
     } catch (e: any) {
       console.error("[veille-ao] tour :", e?.message ?? e);
     }
-  };
+  });
   setInterval(tick, 5 * 60_000);
   setTimeout(tick, 30_000);
   console.log(`[veille-ao] planifiée chaque jour à 06:49 (Paris) pour ${users.length} utilisatrice(s)`);

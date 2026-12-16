@@ -1,7 +1,11 @@
+import { ilYA } from "@/lib/date-affichee";
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { apiRequest } from "@/lib/queryClient";
+import { fetchJson } from "@/lib/fetchJson";
+import { raisonRefusTache } from "@/lib/refus-tache";
+import { suiteGeste } from "@/lib/suite-geste";
 import { useToast } from "@/hooks/use-toast";
 import { ChevronDown, ChevronRight, Clock, Trash2, CalendarClock, ExternalLink, ThumbsDown, Pencil, Check, Undo2 } from "lucide-react";
 import TaskEditDialog from "@/components/task-edit-dialog";
@@ -30,23 +34,8 @@ interface TaskWorkspaceProps {
  onBasculer?: (task: Task) => void;
 }
 
-function formatRelative(date: string | Date) {
- const d = new Date(date);
- const now = new Date();
- const diff = now.getTime() - d.getTime();
- const mins = Math.floor(diff / 60000);
- const hours = Math.floor(diff / 3600000);
- const days = Math.floor(diff / 86400000);
- if (mins < 1) return "just now";
- if (mins < 60) return `${mins}m ago`;
- if (hours < 24) return `${hours}h ago`;
- if (days === 1) return "yesterday";
- return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
-
-
 export default function TaskWorkspace({ task, project, open, onClose, onDeleted, focusLivrables = false, onFaitHorsNaya, onBasculer }: TaskWorkspaceProps) {
- const { t } = useTranslation();
+ const { t, i18n } = useTranslation();
  const queryClient = useQueryClient();
  const { toast } = useToast();
 
@@ -91,15 +80,16 @@ export default function TaskWorkspace({ task, project, open, onClose, onDeleted,
  if (!res.ok) throw new Error("Failed to reschedule task");
  return res.json();
  },
- onSuccess: () => {
+ onSuccess: (recu) => {
  queryClient.invalidateQueries({ queryKey: ['/api/tasks'] });
  queryClient.invalidateQueries({ queryKey: ['/api/tasks/range'] });
- toast({ title: "Tâche reprogrammée" });
+ const suite = suiteGeste(t, i18n.language, { jour: rescheduleDate, heure: rescheduleTime || null }, recu);
+ toast({ title: "Tâche reprogrammée", ...(suite ? { description: suite } : {}) });
  setShowReschedule(false);
  onClose();
  },
- onError: () => {
- toast({ title: "Erreur", description: "Impossible de reprogrammer la tâche.", variant: "destructive" });
+ onError: (e) => {
+ toast({ title: t('common.error'), description: raisonRefusTache(t, e), variant: "destructive" });
  },
  });
 
@@ -129,12 +119,9 @@ export default function TaskWorkspace({ task, project, open, onClose, onDeleted,
 
  const { data: entries = [] } = useQuery<TaskWorkspaceEntry[]>({
  queryKey: ['/api/tasks', task?.id, 'workspace'],
- queryFn: async () => {
- if (!task) return [];
- const res = await fetch(`/api/tasks/${task.id}/workspace`, { credentials: 'include' });
- return res.json();
- },
+ queryFn: () => fetchJson<TaskWorkspaceEntry[]>(`/api/tasks/${task!.id}/workspace`),
  enabled: !!task && open,
+ throwOnError: false, // d'anciennes notes illisibles ne doivent pas fermer la tâche
  });
 
  // Quand on arrive pour déposer un livrable, on amène la section à l'écran.
@@ -256,7 +243,10 @@ export default function TaskWorkspace({ task, project, open, onClose, onDeleted,
  )}
  </SheetHeader>
 
- <div className="flex-1 flex flex-col overflow-hidden">
+ <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+ {/* Tout le contenu défile d'un bloc : une longue consigne poussait le dépôt et « Tâche réalisée »
+     hors de l'écran, sans rien pour les atteindre. */}
+ <div className="flex-1 min-h-0 overflow-y-auto">
  {task && estTacheAtelier(task as any) && <TacheAtelier task={task as any} onClose={onClose} />}
  {!estTacheAtelier(task as any) && lienInterneDeTache(task as any) && (
  <div className="px-5 pt-3">
@@ -281,7 +271,7 @@ export default function TaskWorkspace({ task, project, open, onClose, onDeleted,
  className="text-[10px] px-2 py-0.5 rounded-full bg-naya-olive-10 text-[#2D4683] flex items-center gap-1 hover:bg-naya-olive-18 transition-colors cursor-pointer"
  >
  <ExternalLink className="h-2.5 w-2.5" />
- Voir le post dans le content calendar
+ {t('taskWorkspace.voirLePost')}
  </Link>
  )}
  </div>
@@ -300,16 +290,17 @@ export default function TaskWorkspace({ task, project, open, onClose, onDeleted,
  )}
  {/* Séance de tournage : les scripts des prochains Reels à tourner. */}
  {task && estTacheDeTournage(task as any) && (
- <div className="px-5 pt-3 min-h-0 shrink overflow-y-auto max-h-[70vh]"><ReelsATourner tacheId={task.id} /></div>
+ <div className="px-5 pt-3"><ReelsATourner tacheId={task.id} /></div>
  )}
  {/* Tâche « Publier — … » à finir sur le téléphone (lot 10) : légende, hashtags, médias. */}
  {task && <FinirSurTelephone actionData={(task as any).actionData} />}
  {task && <ValiderVideo task={task as any} />}
  {task && !estTacheAtelier(task as any) && (
- <div id="livrables-section" className="flex-1 min-h-0 overflow-y-auto px-5 py-3">
+ <div id="livrables-section" className="px-5 py-3">
  <LivrablesSection taskId={task.id} focus={focusLivrables} onFaitHorsNaya={onFaitHorsNaya} />
  </div>
  )}
+ </div>
 
  {entries.length > 0 && (
  <div className="flex-shrink-0 border-t border-naya-olive-18 max-h-60 overflow-y-auto">
@@ -335,7 +326,7 @@ export default function TaskWorkspace({ task, project, open, onClose, onDeleted,
  </span>
  <span className="text-[10px] text-naya-olive-35 flex items-center gap-0.5 flex-shrink-0">
  <Clock className="h-2.5 w-2.5" />
- {formatRelative(entry.createdAt)}
+ {ilYA(entry.createdAt, i18n.language)}
  </span>
  {isExpanded
  ? <ChevronDown className="h-3 w-3 text-naya-olive-35" />

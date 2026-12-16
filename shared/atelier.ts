@@ -141,6 +141,17 @@ export function doitRedigerAutomatiquement(p: { campaignId?: number | null; tend
 
 export type EtatPost = "publie" | "valide" | "brouillon" | "a_rediger";
 
+/**
+ * Une rédaction de Naya coupée en route (serveur redémarré pendant l'appel) : la consigne est déjà
+ * mise de côté, mais le texte est encore cette consigne. Sans ça, le post passe pour un brouillon :
+ * jamais rédigé, et validable tel quel.
+ */
+function redactionInterrompue(p: { contentStatus?: string | null; consigne?: string | null; body?: string | null; campaignId?: number | null; tendanceProjetId?: number | null; essaiId?: number | null }): boolean {
+  if (!p.consigne || p.contentStatus === "draft" || typeof p.body !== "string" || !doitRedigerAutomatiquement(p)) return false;
+  const texte = p.body.trim();
+  return texte === "" || texte === p.consigne.trim();
+}
+
 export function etatPost(p: {
   publishedAt?: unknown; postStatus?: string | null; contentStatus?: string | null;
   autoPost?: boolean | null; consigne?: string | null; campaignId?: number | null; body?: string | null; tendanceProjetId?: number | null;
@@ -148,6 +159,7 @@ export function etatPost(p: {
 }): EtatPost {
   if ((p.publishedAt !== null && p.publishedAt !== undefined) || p.postStatus === "posted") return "publie";
   if (p.contentStatus === "ready" || p.autoPost === true) return "valide";
+  if (redactionInterrompue(p)) return "a_rediger";
   if (p.consigne || p.contentStatus === "draft") return "brouillon";
   // Un post manuel : son texte est celui de l'utilisatrice, pas une consigne à rédiger. Un post
   // créé depuis une tendance (« En faire un post ») porte, lui, une consigne : il est à rédiger.
