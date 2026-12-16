@@ -301,3 +301,29 @@ describe("sendLinkedInStep — coupures de réseau", () => {
     await expect(envoyer(vi.fn().mockResolvedValueOnce(profil).mockResolvedValueOnce(delai), "")).rejects.toThrow("invite_504");
   });
 });
+
+// Un message retouché à la main peut dépasser 300 caractères : si LinkedIn impose l'invitation, la
+// note était coupée au 300e caractère, au milieu d'un mot ou d'un emoji.
+describe("noteInvitation", () => {
+  const charger = async () => (await import("./linkedin")).noteInvitation;
+  it("300 caractères ou moins : le texte exact", async () => {
+    const noteInvitation = await charger();
+    expect(noteInvitation("a".repeat(300))).toBe("a".repeat(300));
+  });
+  it("trop long : coupé à la fin d'une phrase entière", async () => {
+    const noteInvitation = await charger();
+    const phrase = "Votre dernière collection mérite un vrai lancement. ";
+    const note = noteInvitation(phrase.repeat(8));
+    expect(note.length).toBeLessThanOrEqual(300);
+    expect(note.endsWith("lancement.")).toBe(true);
+  });
+  it("aucune fin de phrase : coupé entre deux mots, jamais au milieu d'un emoji", async () => {
+    const noteInvitation = await charger();
+    const note = noteInvitation("mot ".repeat(74) + "fin \u{1F600}\u{1F600}\u{1F600}\u{1F600}");
+    expect(note.length).toBeLessThanOrEqual(300);
+    expect(note).toMatch(/mot…$|fin…$/);
+    const colles = noteInvitation("x" + "\u{1F600}".repeat(200));
+    expect(colles.length).toBeLessThanOrEqual(300);
+    expect(colles).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+  });
+});

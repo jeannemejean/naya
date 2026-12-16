@@ -202,6 +202,23 @@ export async function isConnected(accountId: string, linkedinUrl: string): Promi
   return (await checkConnection(accountId, linkedinUrl)).connected;
 }
 
+/** Limite LinkedIn d'une note d'invitation (caractères). */
+const NOTE_MAX = 300;
+
+/**
+ * Le texte d'une note d'invitation. Au-delà de la limite LinkedIn, on s'arrête à la dernière phrase
+ * entière, sinon entre deux mots : jamais au milieu d'un mot ni d'un emoji. Pure.
+ */
+export function noteInvitation(texte: string): string {
+  if (texte.length <= NOTE_MAX) return texte;
+  const phrase = /^[\s\S]*[.!?…](?=\s)/.exec(texte.slice(0, NOTE_MAX + 1))?.[0];
+  if (phrase && phrase.length >= NOTE_MAX / 3) return phrase;
+  const debut = texte.slice(0, NOTE_MAX - 1);
+  const mots = debut.slice(0, debut.search(/\s\S*$/)).trimEnd();
+  const coupe = /\s/.test(debut) && mots ? mots : debut.replace(/[\uD800-\uDBFF]$/, "");
+  return `${coupe}…`;
+}
+
 export interface LinkedInSendResult {
   ok: boolean;
   action: "message" | "invitation" | "none";
@@ -215,7 +232,7 @@ export interface LinkedInSendResult {
  *
  * Stratégie : on tente d'abord un message (si déjà en relation). Si LinkedIn refuse parce que
  * les deux comptes ne sont pas connectés, on envoie une invitation (demande de connexion) avec
- * le texte en note (tronqué à 300 caractères, limite LinkedIn).
+ * le texte en note (`noteInvitation` : 300 caractères au plus, limite LinkedIn).
  *
  * ⚠️ COÛT RÉEL EN REQUÊTES : jusqu'à TROIS appels côté LinkedIn par action autorisée par
  * la garde (`resolveProviderId` + `/chats` + `/invite` si le message échoue faute de
@@ -279,7 +296,7 @@ export async function sendLinkedInStep(opts: {
   if (issueInconnue(chatRes.status)) throw new Error(`chat_${chatRes.status}`);
 
   // 2) Pas en relation → invitation avec note.
-  const note = opts.text.slice(0, 300);
+  const note = noteInvitation(opts.text);
   const inviteRes = await fetch(`${DSN}/api/v1/users/invite`, {
     method: "POST",
     headers: headers({ "content-type": "application/json" }),
