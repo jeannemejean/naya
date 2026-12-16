@@ -4,7 +4,8 @@
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm";
 import { db } from "../../db";
 import { storage } from "../../storage";
-import { autolistePosts, autolistes, content, mediaLibrary, modelesPost, validationProjet, type Autoliste, type AutolistePost, type Content } from "@shared/schema";
+import { autolistePosts, autolistes, content, mediaLibrary, modelesPost, tasks, validationProjet, type Autoliste, type AutolistePost, type Content } from "@shared/schema";
+import { statutALaCorbeille } from "../campagne/gardes-sql";
 import { journaliser } from "../gestion-posts/historique";
 import type { DepsMaterialiser, ListeAutoliste, PostAutoliste } from "./materialiser";
 
@@ -71,8 +72,9 @@ export const depsMaterialiser: DepsMaterialiser = {
   async supprimerFuturs(userId, autolisteId, apres, postId) {
     // Jamais un post publié, ni en train de partir : seulement « pending » ou « failed », à venir.
     // Le créneau est libéré (null) pour que la liste puisse le reposer.
+    const maintenant = new Date();
     const r = await db.update(content)
-      .set({ supprimeLe: new Date(), autolisteCreneau: null, autoPost: false, updatedAt: new Date() })
+      .set({ supprimeLe: maintenant, autolisteCreneau: null, autoPost: false, contentStatus: statutALaCorbeille(), updatedAt: maintenant } as any)
       .where(and(
         eq(content.userId, userId), eq(content.autolisteId, autolisteId),
         postId != null ? eq(content.autolistePostId, postId) : sql`true`,
@@ -85,7 +87,14 @@ export const depsMaterialiser: DepsMaterialiser = {
         sql`${content.updatedAt} <= ${content.createdAt} + interval '2 seconds'`,
       ))
       .returning({ id: content.id });
-    return r.map((x) => x.id);
+    const ids = r.map((x) => x.id);
+    // Leurs tâches « Publier — » partent avec eux, au même instant (comme `storage.mettreALaCorbeille`) :
+    // la liste repose d'autres posts, avec les leurs.
+    if (ids.length) {
+      await db.update(tasks).set({ archivedAt: maintenant })
+        .where(and(eq(tasks.userId, userId), inArray(tasks.contentId, ids), eq(tasks.completed, false), isNull(tasks.archivedAt)));
+    }
+    return ids;
   },
 };
 
