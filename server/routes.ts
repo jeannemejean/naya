@@ -14,7 +14,9 @@ import { eq, and, inArray, or, gte, desc, sql, count, isNull } from "drizzle-orm
 import { remplacerReferencesNumerotees } from "./services/references-taches";
 import { runReadingRoom } from "./services/reading/runner";
 import { statutApresReponse } from "./services/reading/statut";
-import { setupAuth, isAuthenticated, hashPassword, verifyPassword, generateUserId, generateJWT } from "./auth";
+import { setupAuth, isAuthenticated, hashPassword, verifyPassword, generateUserId, generateJWT, ouvrirSession } from "./auth";
+import { creerLimiteur } from "@shared/validation-client";
+import { signatureSendgridValide } from "./services/sendgrid-signature";
 import { registerLivrablesRoutes } from "./routes-livrables";
 import { registerProgrammationRoutes } from "./routes-programmation";
 import { registerAtelierRoutes } from "./routes-atelier";
@@ -91,6 +93,8 @@ import { refuserTache } from "./services/refus/service";
 import { refusDeps } from "./services/refus/deps";
 import { estRaisonRefus, ligneContexteRefus } from "./services/refus/pur";
 import { archiverTache, creerTache, modifierTache } from "./services/taches/ecrire-tache";
+import { referencesAMoi } from "./middleware/references-a-moi";
+import { idPositif, jalonDe, objectifDe, sansChampsProteges, tacheDe } from "./services/appartenance";
 import { confirmerJalon, creerChaineJalons, creerProjet } from "./services/projets/ecrire-projet";
 import { refuserPost } from "./services/refus-post/service";
 import { refusPostDeps } from "./services/refus-post/deps";
@@ -107,6 +111,7 @@ import { evaluateProjectOvercommit } from "./services/overcommit";
 import { stripe, getOrCreateCustomer, createCheckoutSession, createPortalSession, fetchSubscription } from "./services/stripe";
 import { syncSubscriptionFromStripe, redeemAccessCode } from "./services/billing";
 import { estProprietaire, hasNayaAccess } from "./services/access";
+import { echapperHtml } from "./services/liens/page-smartlink";
 import { ajouterDependance } from "./services/dependances";
 import { aujourdhuiParis } from "./services/repack-from";
 import {
@@ -669,7 +674,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get('/admin/waitlist', async (req, res) => {
     const secret = process.env.ADMIN_SECRET;
     const provided = req.headers['x-admin-secret'] || req.query.secret;
-    if (!secret || provided !== secret) {
+    const recu = Buffer.from(typeof provided === 'string' ? provided : '');
+    const attendu = Buffer.from(secret ?? '');
+    if (!secret || recu.length !== attendu.length || !crypto.timingSafeEqual(recu, attendu)) {
       return res.status(401).json({ error: 'unauthorized' });
     }
     try {
@@ -681,7 +688,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 </head><body>
 <h1>Waitlist — ${total} inscrit${total > 1 ? 's' : ''}</h1>
 <table><thead><tr><th>#</th><th>Email</th><th>Langue</th><th>Source</th><th>Date</th></tr></thead><tbody>
-${entries.map((e, i) => `<tr><td>${i + 1}</td><td>${e.email}</td><td>${e.language || 'fr'}</td><td>${e.source || 'landing'}</td><td>${e.createdAt ? new Date(e.createdAt).toLocaleString('fr-FR') : '—'}</td></tr>`).join('')}
+${entries.map((e, i) => `<tr><td>${i + 1}</td><td>${echapperHtml(e.email)}</td><td>${echapperHtml(e.language || 'fr')}</td><td>${echapperHtml(e.source || 'landing')}</td><td>${e.createdAt ? new Date(e.createdAt).toLocaleString('fr-FR') : '—'}</td></tr>`).join('')}
 </tbody></table></body></html>`;
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.send(html);
@@ -885,8 +892,10 @@ ${entries.map((e, i) => `<tr><td>${i + 1}</td><td>${e.email}</td><td>${e.languag
       if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
         return res.status(503).json({ message: 'Google Calendar not configured on this server' });
       }
+      const state = crypto.randomBytes(24).toString('base64url');
       (req.session as any).calendarOAuthUserId = req.userId;
-      const url = getAuthUrl();
+      (req.session as any).calendarOAuthState = state;
+      const url = getAuthUrl(state);
       res.json({ url });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
@@ -896,13 +905,18 @@ ${entries.map((e, i) => `<tr><td>${i + 1}</td><td>${e.email}</td><td>${e.languag
   // GET /api/calendar/oauth/callback — Google redirects here after consent
   app.get('/api/calendar/oauth/callback', async (req: any, res) => {
     const code = req.query.code as string;
-    const userId = (req.session as any)?.calendarOAuthUserId || req.session?.userId;
-    if (!code || !userId) {
-      return res.redirect('/?calendar=error');
+    const session = (req.session as any) ?? {};
+    const userId = session.calendarOAuthUserId;
+    const attendu = session.calendarOAuthState;
+    delete session.calendarOAuthUserId;
+    delete session.calendarOAuthState;
+    // Le retour doit être celui de la connexion demandée par CETTE session : un lien piégé
+    // rattacherait sinon l'agenda de quelqu'un d'autre au compte de l'utilisatrice.
+    if (!code || !userId || !attendu || req.query.state !== attendu) {
+      return res.redirect('/settings?calendar=error');
     }
     try {
       await exchangeCodeForTokens(userId, code);
-      delete (req.session as any).calendarOAuthUserId;
       res.redirect('/settings?calendar=connected');
     } catch (err: any) {
       console.error('[GCal] OAuth callback error:', err.message);
@@ -937,13 +951,23 @@ ${entries.map((e, i) => `<tr><td>${i + 1}</td><td>${e.email}</td><td>${e.languag
   registerSocialRoutes(app);
 
   // Auth routes
+  // Essais de mot de passe et créations de compte : bornés. La vraie barrière est par email visé ;
+  // les plafonds par adresse IP restent larges (bureau, réseau mobile ou proxy partagés).
+  const QUART_D_HEURE = 15 * 60_000;
+  const essaisParCompte = creerLimiteur(10, QUART_D_HEURE);
+  const essaisParIp = creerLimiteur(300, QUART_D_HEURE);
+  const inscriptionsParIp = creerLimiteur(60, 60 * 60_000);
+  const tropDEssais = (res: any) => res.status(429).json({ error: "too_many_attempts", message: "Too many attempts. Please try again later." });
+
   app.post('/api/auth/register', async (req, res) => {
     try {
       const { email, password, firstName, lastName } = req.body;
 
-      if (!email || !password) {
+      if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
         return res.status(400).json({ error: "missing_credentials", message: "Email and password are required" });
       }
+
+      if (!inscriptionsParIp(req.ip ?? '', Date.now())) return tropDEssais(res);
 
       // Check if user already exists
       const existingUser = await storage.getUserByEmail(email);
@@ -966,7 +990,7 @@ ${entries.map((e, i) => `<tr><td>${i + 1}</td><td>${e.email}</td><td>${e.languag
       });
 
       // Create session (web)
-      req.session.userId = userId;
+      await ouvrirSession(req, userId);
 
       const user = await storage.getUser(userId);
       const { hashedPassword: _, ...userWithoutPassword } = user!;
@@ -984,9 +1008,11 @@ ${entries.map((e, i) => `<tr><td>${i + 1}</td><td>${e.email}</td><td>${e.languag
     try {
       const { email, password } = req.body;
 
-      if (!email || !password) {
+      if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
         return res.status(400).json({ error: "missing_credentials", message: "Email and password are required" });
       }
+      const ip = req.ip ?? '';
+      if (!essaisParIp(ip, Date.now()) || !essaisParCompte(`${ip}|${email.trim().toLowerCase()}`, Date.now())) return tropDEssais(res);
 
       // Find user by email
       const user = await storage.getUserByEmail(email);
@@ -1001,7 +1027,7 @@ ${entries.map((e, i) => `<tr><td>${i + 1}</td><td>${e.email}</td><td>${e.languag
       }
 
       // Create session (web)
-      req.session.userId = user.id;
+      await ouvrirSession(req, user.id);
 
       // JWT pour mobile
       const token = generateJWT(user.id);
@@ -1447,7 +1473,7 @@ ${entries.map((e, i) => `<tr><td>${i + 1}</td><td>${e.email}</td><td>${e.languag
       const userId = req.userId;
       const existing = await storage.getBrandDna(userId);
       if (!existing) return res.status(404).json({ message: "Brand DNA not found" });
-      const updated = await storage.upsertBrandDna({ ...existing, ...req.body, userId });
+      const updated = await storage.upsertBrandDna({ ...existing, ...sansChampsProteges(req.body, 'projectId'), userId });
       res.json(updated);
     } catch (error) {
       console.error("Error updating brand DNA:", error);
@@ -1475,7 +1501,8 @@ ${entries.map((e, i) => `<tr><td>${i + 1}</td><td>${e.email}</td><td>${e.languag
       const userId = req.userId;
       const projectId = parseInt(req.params.id);
       if (isNaN(projectId)) return res.status(400).json({ message: "Invalid project id" });
-      const updated = await storage.upsertBrandDnaForProject(userId, projectId, req.body);
+      if (!(await storage.getProject(projectId, userId))) return res.status(404).json({ message: "Project not found" });
+      const updated = await storage.upsertBrandDnaForProject(userId, projectId, sansChampsProteges(req.body, 'projectId'));
       res.json(updated);
     } catch (error) {
       console.error("Error updating project brand DNA:", error);
@@ -1579,7 +1606,7 @@ Write in clear, direct language. Be specific — reference actual offers, audien
         v !== null && v !== undefined && v !== '' && !(Array.isArray(v) && v.length === 0)
       );
       if (hasProfile) {
-        await storage.upsertUserOperatingProfile(userId, operatingProfile);
+        await storage.upsertUserOperatingProfile(userId, sansChampsProteges(operatingProfile));
       }
 
       // 2. Save brand DNA from primary project data
@@ -1830,7 +1857,7 @@ Write in clear, direct language. Be specific — reference actual offers, audien
     }
   });
 
-  app.post('/api/clients', isAuthenticated, async (req: any, res) => {
+  app.post('/api/clients', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const data = insertClientSchema.parse({ ...req.body, userId });
@@ -1842,14 +1869,14 @@ Write in clear, direct language. Be specific — reference actual offers, audien
     }
   });
 
-  app.patch('/api/clients/:id', isAuthenticated, async (req: any, res) => {
+  app.patch('/api/clients/:id', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const id = parseInt(req.params.id);
       const client = await storage.getClient(id);
       if (!client || client.userId !== req.userId) {
         return res.status(404).json({ message: "Client not found" });
       }
-      const updated = await storage.updateClient(id, req.body);
+      const updated = await storage.updateClient(id, sansChampsProteges(req.body));
       res.json(updated);
     } catch (error) {
       console.error("Error updating client:", error);
@@ -2103,10 +2130,12 @@ Write in clear, direct language. Be specific — reference actual offers, audien
       const userId = req.userId;
       const project = await storage.getProject(parseInt(req.params.id), userId);
       if (!project) return res.status(404).json({ message: "Project not found" });
+      const actuel = await objectifDe(userId, req.params.goalId);
+      if (!actuel || actuel.projectId !== project.id) return res.status(404).json({ message: "Goal not found" });
       const cleaned = Object.fromEntries(
-        Object.entries(req.body).map(([k, v]) => [k, v === '' ? undefined : v])
+        Object.entries(sansChampsProteges(req.body, 'projectId')).map(([k, v]) => [k, v === '' ? undefined : v])
       );
-      const goal = await storage.updateProjectGoal(parseInt(req.params.goalId), cleaned);
+      const goal = await storage.updateProjectGoal(actuel.id, cleaned);
       if (!goal) return res.status(404).json({ message: "Goal not found" });
       res.json(goal);
     } catch (error) {
@@ -2120,7 +2149,9 @@ Write in clear, direct language. Be specific — reference actual offers, audien
       const userId = req.userId;
       const project = await storage.getProject(parseInt(req.params.id), userId);
       if (!project) return res.status(404).json({ message: "Project not found" });
-      const deleted = await storage.deleteProjectGoal(parseInt(req.params.goalId));
+      const actuel = await objectifDe(userId, req.params.goalId);
+      if (!actuel || actuel.projectId !== project.id) return res.status(404).json({ message: "Goal not found" });
+      const deleted = await storage.deleteProjectGoal(actuel.id);
       if (!deleted) return res.status(404).json({ message: "Goal not found" });
       res.json({ success: true });
     } catch (error) {
@@ -2140,6 +2171,7 @@ Write in clear, direct language. Be specific — reference actual offers, audien
       if (!content?.trim()) {
         return res.status(400).json({ message: 'content requis' });
       }
+      if (!(await storage.getProject(projectId, userId))) return res.status(404).json({ message: 'Projet introuvable' });
 
       const note = await storage.createCaptureEntry({
         userId,
@@ -2162,9 +2194,9 @@ Write in clear, direct language. Be specific — reference actual offers, audien
   app.post('/api/goals/:goalId/generate-tasks', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.userId;
-      const goalId = parseInt(req.params.goalId);
-      const goal = await storage.getProjectGoal(goalId);
+      const goal = await objectifDe(userId, req.params.goalId);
       if (!goal) return res.status(404).json({ message: "Goal not found" });
+      const goalId = goal.id;
 
       const generatedTasks = await generateGoalTasks(userId, goalId);
       // Fil conducteur : l'étape en cours de l'objectif (`{}` hors interrupteur).
@@ -2204,7 +2236,7 @@ Write in clear, direct language. Be specific — reference actual offers, audien
     try {
       const goalId = parseInt(req.params.id);
       if (isNaN(goalId)) return res.status(400).json({ message: 'Invalid goalId' });
-      const goal = await storage.getProjectGoal(goalId);
+      const goal = await objectifDe(req.userId, goalId);
       if (!goal) return res.status(404).json({ message: 'Goal not found' });
       const progress = await storage.getGoalProgress(goalId);
       const percent = progress.total > 0
@@ -2351,13 +2383,19 @@ Write in clear, direct language. Be specific — reference actual offers, audien
 
   // ─── User Preferences Routes ─────────────────────────────────────────────────
 
+  // La clé SendGrid de l'utilisatrice, même chiffrée, ne part jamais vers le navigateur.
+  const sansCleEnvoi = (p: any) => {
+    const { prospectionSendgridApiKey: _cle, ...reste } = p ?? {};
+    return reste;
+  };
+
   app.get('/api/preferences', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.userId;
       const prefs = await storage.getUserPreferences(userId);
       // Lot d : l'accueil ne pose la question du profil de journée qu'aux comptes où le rangement tourne.
       const placementActif = planReboursActifPour(userId);
-      res.json(prefs ? { ...prefs, placementActif } : {
+      res.json(prefs ? { ...sansCleEnvoi(prefs), placementActif } : {
         placementActif, profilJournee: null,
         userId,
         activeProjectId: null,
@@ -2379,8 +2417,14 @@ Write in clear, direct language. Be specific — reference actual offers, audien
   app.patch('/api/preferences', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.userId;
-      const prefs = await storage.upsertUserPreferences(userId, assainirPatchPreferences(req.body));
-      res.json(prefs);
+      const patch = assainirPatchPreferences(req.body);
+      if (patch.activeProjectId != null) {
+        const id = idPositif(patch.activeProjectId);
+        if (!id || !(await storage.getProject(id, userId))) return res.status(404).json({ message: "Project not found" });
+        patch.activeProjectId = id;
+      }
+      const prefs = await storage.upsertUserPreferences(userId, patch);
+      res.json(sansCleEnvoi(prefs));
     } catch (error) {
       console.error("Error updating preferences:", error);
       res.status(500).json({ message: "Failed to update preferences" });
@@ -2870,7 +2914,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const userId = req.userId;
       const { date } = req.params;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ message: 'Invalid date format' });
-      const row = await storage.upsertDayAvailability(userId, date, req.body);
+      const row = await storage.upsertDayAvailability(userId, date, sansChampsProteges(req.body, 'date'));
       res.json(row);
     } catch (error) {
       console.error("Error upserting availability:", error);
@@ -2894,7 +2938,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
   app.patch('/api/me/operating-profile', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.userId;
-      const profile = await storage.upsertUserOperatingProfile(userId, req.body);
+      const profile = await storage.upsertUserOperatingProfile(userId, sansChampsProteges(req.body));
       res.json(profile);
     } catch (error) {
       console.error("Error updating operating profile:", error);
@@ -3083,7 +3127,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
     }
   });
 
-  app.post('/api/milestone-triggers', isAuthenticated, async (req: any, res) => {
+  app.post('/api/milestone-triggers', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const { rawCondition, projectId, conditionType, conditionSummary, conditionKeywords, tasksToUnlock, schedulingMode } = req.body;
@@ -3168,6 +3212,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const projectId = parseInt(req.params.id);
       const { title, description, milestoneType, order, targetDate } = req.body;
       if (!title) return res.status(400).json({ message: "title requis" });
+      if (!(await storage.getProject(projectId, userId))) return res.status(404).json({ message: "Projet introuvable" });
       const milestone = await storage.createMilestone({
         projectId,
         userId,
@@ -3316,7 +3361,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
   });
 
   // PATCH /api/milestones/:id
-  app.patch('/api/milestones/:id', isAuthenticated, async (req: any, res) => {
+  app.patch('/api/milestones/:id', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const id = parseInt(req.params.id);
@@ -3324,7 +3369,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       if (!milestone || milestone.userId !== userId) {
         return res.status(404).json({ message: "Jalon introuvable" });
       }
-      const updated = await storage.updateMilestone(id, req.body);
+      const updated = await storage.updateMilestone(id, sansChampsProteges(req.body));
       // Si le statut change → vérifier les déverrouillages en cascade
       if (req.body.status === 'completed') {
         await checkAndUnlockMilestones(milestone.projectId, userId);
@@ -3367,14 +3412,14 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
   app.post('/api/milestone-conditions/:id/fulfill', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.userId;
-      const id = parseInt(req.params.id);
-      const condition = await storage.fulfillCondition(id);
-      if (!condition) return res.status(404).json({ message: "Condition introuvable" });
+      // Une condition n'a pas de compte : c'est celui de son jalon qui fait foi, AVANT d'écrire.
+      const id = idPositif(req.params.id);
+      const visee = id ? await storage.getMilestoneCondition(id) : undefined;
+      const milestone = visee ? await jalonDe(userId, visee.milestoneId) : null;
+      const condition = visee && milestone ? await storage.fulfillCondition(visee.id) : null;
+      if (!condition || !milestone) return res.status(404).json({ message: "Condition introuvable" });
       // Vérifier si le jalon parent peut se déverrouiller
-      const milestone = await storage.getMilestone(condition.milestoneId);
-      if (milestone) {
-        await checkAndUnlockMilestones(milestone.projectId, userId);
-      }
+      await checkAndUnlockMilestones(milestone.projectId, userId);
       res.json(condition);
     } catch (error) {
       console.error("Error fulfilling condition:", error);
@@ -3483,7 +3528,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
   });
 
   // Task lists (créées par le Companion)
-  app.post('/api/task-lists', isAuthenticated, async (req: any, res) => {
+  app.post('/api/task-lists', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const { title, projectId, linkedTaskId, linkedDate, listType, items = [] } = req.body;
@@ -3500,8 +3545,16 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
 
   app.patch('/api/task-list-items/:id', isAuthenticated, async (req: any, res) => {
     try {
-      const id = parseInt(req.params.id);
-      const updated = await storage.updateTaskListItem(id, req.body);
+      const id = idPositif(req.params.id);
+      const { completed, title, order } = req.body ?? {};
+      const champs = {
+        ...(typeof completed === 'boolean' ? { completed } : {}),
+        ...(typeof title === 'string' && title.trim() ? { title: title.trim() } : {}),
+        ...(Number.isInteger(order) ? { order } : {}),
+      };
+      if (Object.keys(champs).length === 0) return res.status(400).json({ message: "nothing_to_update" });
+      const updated = id ? await storage.updateTaskListItem(id, req.userId, champs) : null;
+      if (!updated) return res.status(404).json({ message: "not_found" });
       res.json(updated);
     } catch (error) {
       res.status(500).json({ message: "Erreur mise à jour item" });
@@ -3523,7 +3576,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
     }
   });
 
-  app.post('/api/capture', isAuthenticated, async (req: any, res) => {
+  app.post('/api/capture', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const captureData = insertQuickCaptureSchema.parse({ ...req.body, userId });
@@ -3692,10 +3745,10 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
     }
   });
 
-  app.patch('/api/capture/:id', isAuthenticated, async (req: any, res) => {
+  app.patch('/api/capture/:id', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
-      const entry = await storage.updateCaptureEntry(parseInt(req.params.id), userId, req.body);
+      const entry = await storage.updateCaptureEntry(parseInt(req.params.id), userId, sansChampsProteges(req.body));
       if (!entry) return res.status(404).json({ message: "Entry not found" });
       res.json(entry);
     } catch (error) {
@@ -3722,6 +3775,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
     try {
       const userId = req.userId;
       const eventData = insertTaskScheduleEventSchema.parse({ ...req.body, userId });
+      if (!(await tacheDe(userId, eventData.taskId))) return res.status(404).json({ message: "Task not found" });
       const event = await storage.createScheduleEvent(eventData);
       res.json(event);
     } catch (error) {
@@ -3732,7 +3786,9 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
 
   app.get('/api/task-schedule-events/:taskId', isAuthenticated, async (req: any, res) => {
     try {
-      const events = await storage.getScheduleEvents(parseInt(req.params.taskId));
+      const tache = await tacheDe(req.userId, req.params.taskId);
+      if (!tache) return res.status(404).json({ message: "Task not found" });
+      const events = await storage.getScheduleEvents(tache.id);
       res.json(events);
     } catch (error) {
       console.error("Error fetching schedule events:", error);
@@ -3792,7 +3848,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
     }
   });
 
-  app.post('/api/persona/analyze-target', isAuthenticated, async (req: any, res) => {
+  app.post('/api/persona/analyze-target', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const { targetAudience, corePainPoint, audienceAspiration, projectId, description } = req.body;
@@ -3858,7 +3914,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
     }
   });
 
-  app.post('/api/persona/match-strategy', isAuthenticated, async (req: any, res) => {
+  app.post('/api/persona/match-strategy', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const { userPersonaName, targetPersonaName, projectId, goalId } = req.body;
@@ -4161,7 +4217,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
 
   // ===== END SCHEDULING VALIDATION HELPERS =====
 
-  app.post('/api/tasks', isAuthenticated, async (req: any, res) => {
+  app.post('/api/tasks', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       // Logique partagée avec l'agent : voir services/taches/ecrire-tache.ts.
       const r = await creerTache(req.userId, req.body);
@@ -4201,7 +4257,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
     }
   });
 
-  app.post('/api/tasks/:id/workspace', isAuthenticated, async (req: any, res) => {
+  app.post('/api/tasks/:id/workspace', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const taskId = parseInt(req.params.id);
@@ -4330,15 +4386,16 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
 
   app.post('/api/tasks/:id/complete', isAuthenticated, async (req: any, res) => {
     try {
-      const { id } = req.params;
+      const tache = await tacheDe(req.userId, req.params.id);
+      if (!tache) return res.status(404).json({ message: 'Task not found' });
 
       // VERROU DE SEQUENCE : on ne coche pas une etape dont la precedente ne l'est pas.
-      const verrou = await verrouPourTache(parseInt(id));
+      const verrou = await verrouPourTache(tache.id);
       if (verrou.verrouillee) {
         return res.status(409).json({ message: 'task_locked', bloqueePar: verrou.bloqueePar });
       }
 
-      const task = await storage.completeTask(parseInt(id));
+      const task = await storage.completeTask(tache.id);
       res.json(task);
     } catch (error) {
       console.error("Error completing task:", error);
@@ -4446,7 +4503,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
   });
 
   // ─── Monthly Plan Generation ─────────────────────────────────────────────────
-  app.post('/api/tasks/generate-monthly', isAuthenticated, async (req: any, res) => {
+  app.post('/api/tasks/generate-monthly', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const { projectId: projectIdFromBody, month, year } = req.body;
@@ -4591,7 +4648,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
   });
 
   // ─── Weekly Refinement ────────────────────────────────────────────────────────
-  app.post('/api/tasks/generate-weekly', isAuthenticated, async (req: any, res) => {
+  app.post('/api/tasks/generate-weekly', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const { projectId: projectIdFromBody, weekStart: weekStartParam } = req.body;
@@ -4670,6 +4727,8 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const rescheduled: any[] = [];
       for (const r of aiResult.reschedules || []) {
         try {
+          // L'id vient de l'IA : seules les tâches de la semaine lui ont été données.
+          if (!taskMap.has(r.taskId)) continue;
           const safeDate = clampToFloor(r.newDate, floor);
           const updated = await storage.updateTask(r.taskId, { scheduledDate: safeDate, dueDate: new Date(safeDate) } as any);
           rescheduled.push({ taskId: r.taskId, newDate: safeDate });
@@ -4875,7 +4934,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
   });
 
   // AI-powered daily tasks generation
-  app.post('/api/tasks/generate-daily', isAuthenticated, async (req: any, res) => {
+  app.post('/api/tasks/generate-daily', isAuthenticated, referencesAMoi, async (req: any, res) => {
 
     // Helper: run AI generation with full fallback chain for one project
     async function generateForProject(
@@ -5809,7 +5868,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
   // Stub: update feedback impact signals (impactScore, milestoneUnlocked — reserved for future UI)
   app.patch('/api/tasks/feedback/:id', isAuthenticated, async (req: any, res) => {
     try {
-      const feedbackId = parseInt(req.params.id);
+      const feedbackId = idPositif(req.params.id);
       const { impactScore, milestoneUnlocked } = req.body;
       if (impactScore !== undefined && (typeof impactScore !== 'number' || impactScore < 1 || impactScore > 5)) {
         return res.status(400).json({ message: "impactScore must be 1–5" });
@@ -5817,7 +5876,9 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const update: Record<string, any> = {};
       if (impactScore !== undefined) update.impactScore = impactScore;
       if (milestoneUnlocked !== undefined) update.milestoneUnlocked = milestoneUnlocked;
-      const fb = await storage.updateTaskFeedback(feedbackId, update as any);
+      if (Object.keys(update).length === 0) return res.status(400).json({ message: "nothing_to_update" });
+      const fb = feedbackId ? await storage.updateTaskFeedback(feedbackId, req.userId, update as any) : undefined;
+      if (!fb) return res.status(404).json({ message: "not_found" });
       res.json(fb);
     } catch (error) {
       console.error("Error updating task feedback:", error);
@@ -5828,10 +5889,10 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
   app.post('/api/tasks/:id/feedback', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.userId;
-      const taskId = parseInt(req.params.id);
       const { feedbackType = 'dismissed', reason, freeText } = req.body;
-      const task = await storage.getTask(taskId);
+      const task = await tacheDe(userId, req.params.id);
       if (!task) return res.status(404).json({ message: "Task not found" });
+      const taskId = task.id;
       const fb = await storage.createTaskFeedback({
         taskId,
         taskTitle: task.title,
@@ -5901,8 +5962,10 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
 
   app.delete('/api/tasks/dependencies/:depId', isAuthenticated, async (req: any, res) => {
     try {
-      const depId = parseInt(req.params.depId);
-      await storage.deleteTaskDependency(depId);
+      const depId = idPositif(req.params.depId);
+      if (!depId || !(await storage.deleteTaskDependency(depId, req.userId))) {
+        return res.status(404).json({ message: "not_found" });
+      }
       res.json({ deleted: true });
     } catch (error) {
       console.error("Error deleting dependency:", error);
@@ -5912,8 +5975,9 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
 
   app.get('/api/tasks/:id/dependencies', isAuthenticated, async (req: any, res) => {
     try {
-      const taskId = parseInt(req.params.id);
-      const deps = await storage.getTaskDependencies(taskId);
+      const tache = await tacheDe(req.userId, req.params.id);
+      if (!tache) return res.status(404).json({ message: "Task not found" });
+      const deps = await storage.getTaskDependencies(tache.id);
       res.json(deps);
     } catch (error) {
       console.error("Error fetching dependencies:", error);
@@ -6527,7 +6591,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
   });
 
   // ─── Intelligent Replan ───────────────────────────────────────────────────────
-  app.post('/api/tasks/replan', isAuthenticated, async (req: any, res) => {
+  app.post('/api/tasks/replan', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const { projectId, scope = 'today' } = req.body;
@@ -6629,7 +6693,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
     }
   });
 
-  app.post('/api/tasks/replan/apply', isAuthenticated, async (req: any, res) => {
+  app.post('/api/tasks/replan/apply', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const { tasks: suggestedTasks, projectId, scheduledDate } = req.body;
@@ -6723,7 +6787,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
     }
   });
 
-  app.post('/api/content', isAuthenticated, async (req: any, res) => {
+  app.post('/api/content', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const requestBody = { ...req.body, userId };
@@ -6897,7 +6961,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
     }
   });
 
-  app.patch('/api/content/:id', isAuthenticated, async (req: any, res) => {
+  app.patch('/api/content/:id', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const { id } = req.params;
@@ -6911,7 +6975,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       // La corbeille a ses propres routes : jamais un `supprimeLe` posé par un PATCH.
       // Ni la validation client (lot 8) : elle a ses routes, et le portail du client.
       // Le repartage d'un relais (chantier B) est posé par Naya seule : jamais par un PATCH.
-      const { supprimeLe: _corbeille, validationStatut: _vs, validationDemandeeAt: _vd, reshareParent: _rp, ...updates } = req.body ?? {};
+      const { supprimeLe: _corbeille, validationStatut: _vs, validationDemandeeAt: _vd, reshareParent: _rp, ...updates } = sansChampsProteges(req.body);
       // Un post publié, ou en train de partir, ne se déplace plus (glisser-déposer du calendrier) :
       // changer sa date ne le dépublierait pas, et l'écran mentirait.
       const verrouille = !!existing.publishedAt || ['posted', 'posting', 'processing', 'uploading'].includes((existing as any).postStatus ?? '');
@@ -7927,7 +7991,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
     }
   });
 
-  app.post('/api/social-accounts', isAuthenticated, async (req: any, res) => {
+  app.post('/api/social-accounts', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const accountData = insertSocialAccountSchema.parse({ ...req.body, userId });
@@ -7942,7 +8006,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
     }
   });
 
-  app.patch('/api/social-accounts/:id', isAuthenticated, async (req: any, res) => {
+  app.patch('/api/social-accounts/:id', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const { id } = req.params;
       const userId = req.userId;
@@ -8026,7 +8090,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
     }
   });
 
-  app.post('/api/media-library', isAuthenticated, async (req: any, res) => {
+  app.post('/api/media-library', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const mediaData = insertMediaLibrarySchema.parse({ ...req.body, userId });
@@ -8038,7 +8102,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
     }
   });
 
-  app.patch('/api/media-library/:id', isAuthenticated, async (req: any, res) => {
+  app.patch('/api/media-library/:id', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const { id } = req.params;
       const userId = req.userId;
@@ -8127,7 +8191,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
     }
   });
 
-  app.post('/api/leads', isAuthenticated, async (req: any, res) => {
+  app.post('/api/leads', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const leadData = insertLeadSchema.parse({ ...req.body, userId });
@@ -8235,7 +8299,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
     }
   });
 
-  app.patch('/api/leads/:id', isAuthenticated, async (req: any, res) => {
+  app.patch('/api/leads/:id', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const { id } = req.params;
       const userId = req.userId;
@@ -8356,7 +8420,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       const prospectsPerDay = Number.isFinite(ppd) && ppd > 0
         ? Math.round(ppd)
         : await prospectsParJourDerive(userId, req.body?.projectId ?? null);
-      const campaign = await storage.createProspectionCampaign({ ...req.body, prospectsPerDay, userId });
+      const campaign = await storage.createProspectionCampaign({ ...sansChampsProteges(req.body), prospectsPerDay, userId });
       // Sourcing régulier : la campagne reçoit sa routine quotidienne dès sa création.
       await storage.ensureRoutine(routineSourcingPour(campaign as any, new Date()) as any)
         .catch((e: any) => console.error('[routines] création à la campagne :', e?.message));
@@ -8398,7 +8462,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       // Cerveau : marché (ISO 2 lettres) et langue (fr | en) normalisés ; une valeur illisible vide le champ.
       if (req.body && 'marche' in req.body) req.body.marche = normaliserMarche(req.body.marche);
       if (req.body && 'langue' in req.body) req.body.langue = normaliserLangue(req.body.langue);
-      const updated = await storage.updateProspectionCampaign(campaignId, userId, req.body);
+      const updated = await storage.updateProspectionCampaign(campaignId, userId, sansChampsProteges(req.body));
       if (!updated) return res.status(404).json({ message: "Campaign not found" });
       // Consignes par campagne modifiées → cache périmé pour cette campagne : purge ciblée.
       if (instructionsChanged || projetChange) await storage.purgeLeadStepMessagesForCampaign(campaignId);
@@ -9127,7 +9191,14 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
 
   // ─── Webhook SendGrid (tracking : ouvertures / clics / bounces / désinscriptions) ──
   // Pas d'auth (appelé par SendGrid). Corrélation via custom_args.leadId.
+  // Signature exigée dès que SENDGRID_WEBHOOK_PUBLIC_KEY est définie ; sans elle, traité comme
+  // avant (une désinscription ne se perd jamais), avec un avertissement au journal.
   app.post('/api/sendgrid/webhook', async (req, res) => {
+    const cleSendgrid = process.env.SENDGRID_WEBHOOK_PUBLIC_KEY;
+    if (!cleSendgrid) console.warn('[SendGrid webhook] événement non vérifié : SENDGRID_WEBHOOK_PUBLIC_KEY absente');
+    else if (!signatureSendgridValide(cleSendgrid, (req as any).corpsBrut, req.get('x-twilio-email-event-webhook-signature'), req.get('x-twilio-email-event-webhook-timestamp'))) {
+      return res.status(401).json({ error: 'signature_invalide' });
+    }
     try {
       const events = Array.isArray(req.body) ? req.body : [];
       for (const ev of events) {
@@ -9207,7 +9278,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
     }
   });
 
-  app.post('/api/outreach', isAuthenticated, async (req: any, res) => {
+  app.post('/api/outreach', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const messageData = insertOutreachMessageSchema.parse({ ...req.body, userId });
@@ -9226,7 +9297,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       // Seul le propriétaire du message peut le modifier, et jamais le réattribuer.
       const existing = await storage.getOutreachMessageById(parseInt(req.params.id));
       if (!existing || existing.userId !== req.userId) return res.status(404).json({ message: "not_found" });
-      const { id: _id, userId: _userId, leadId: _leadId, ...updates } = req.body ?? {};
+      const updates = sansChampsProteges(req.body, 'leadId', 'projectId');
       const message = await storage.updateOutreachMessage(existing.id, updates);
       res.json(message);
     } catch (error) {
@@ -10148,13 +10219,25 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
   // Diagnostic crash mobile (sans auth) — l'app poste l'erreur JS fatale ici.
   const mobileCrashes: any[] = [];
   app.post("/api/mobile-crash", async (req: any, res) => {
-    const entry = { ...(req.body || {}), at: new Date().toISOString() };
+    // Déposé par n'importe qui et gardé en mémoire : chaque champ est borné (2 000 caractères, 20 champs).
+    const recu = Object.entries(req.body && typeof req.body === 'object' ? req.body : {}).slice(0, 20)
+      .map(([k, v]) => [k.slice(0, 60), (typeof v === 'string' ? v : JSON.stringify(v) ?? '').slice(0, 2000)]);
+    const entry = { ...Object.fromEntries(recu), at: new Date().toISOString() };
     mobileCrashes.unshift(entry);
     if (mobileCrashes.length > 20) mobileCrashes.pop();
     console.error("[MobileCrash]", JSON.stringify(entry).slice(0, 800));
     res.json({ ok: true });
   });
-  app.get("/api/mobile-crash", (_req, res) => res.json(mobileCrashes));
+  // Lecture : la propriétaire seulement (une trace peut contenir des données d'une utilisatrice).
+  app.get("/api/mobile-crash", isAuthenticated, async (req: any, res) => {
+    try {
+      if (!estProprietaire((await storage.getUser(req.userId)) as any)) return res.status(403).json({ message: "forbidden" });
+      res.json(mobileCrashes);
+    } catch (e: any) {
+      console.error("[MobileCrash] lecture :", e?.message ?? e);
+      res.status(500).json({ message: "server_error" });
+    }
+  });
 
   // Upload de médias (image/vidéo) sur Cloudflare R2 — URL présignée pour upload direct.
   app.post("/api/media/upload-url", isAuthenticated, async (req: any, res) => {
@@ -10196,7 +10279,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
   });
 
   // Endpoint for updating media library after file upload
-  app.put("/api/media-library", isAuthenticated, async (req: any, res) => {
+  app.put("/api/media-library", isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const { fileUrl, fileName, fileType, fileSize } = req.body;
       
@@ -10285,7 +10368,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
         const project = await storage.getProject(pid, userId);
         if (!project) return res.status(404).json({ message: "Project not found" });
       }
-      const campaign = await storage.createCampaign({ ...req.body, userId });
+      const campaign = await storage.createCampaign({ ...sansChampsProteges(req.body), userId });
       res.json(campaign);
     } catch (error) {
       console.error("Error creating campaign:", error);
@@ -10293,13 +10376,13 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
     }
   });
 
-  app.patch('/api/campaigns/:id', isAuthenticated, async (req: any, res) => {
+  app.patch('/api/campaigns/:id', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const id = parseInt(req.params.id);
       const existing = await storage.getCampaign(id, userId);
       if (!existing) return res.status(404).json({ message: "Campaign not found" });
-      const updated = await storage.updateCampaign(id, userId, req.body);
+      const updated = await storage.updateCampaign(id, userId, sansChampsProteges(req.body));
       res.json(updated);
     } catch (error) {
       console.error("Error updating campaign:", error);
@@ -11155,7 +11238,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
     try {
       const id = parseInt(req.params.id, 10);
       if (isNaN(id)) return res.status(400).json({ message: 'ID invalide' });
-      await storage.markPendingMessageRead(id);
+      if (!(await storage.markPendingMessageRead(id, req.userId))) return res.status(404).json({ message: 'not_found' });
       res.json({ ok: true });
     } catch (err: any) {
       console.error('POST /api/companion/pending/:id/read error:', err);

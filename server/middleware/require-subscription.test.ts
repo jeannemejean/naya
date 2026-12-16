@@ -29,6 +29,17 @@ describe("gateNayaAccess", () => {
     expect(st.getSubscription).toHaveBeenCalledTimes(2);
   });
 
+  it("dit à isAuthenticated ce qui est déjà vérifié : le compte n'est pas relu une seconde fois", async () => {
+    const suivre = async () => {
+      const req: any = { path: "/api/tasks", session: { userId: "u1" }, headers: {} };
+      await gateNayaAccess(req, {}, vi.fn());
+      return req;
+    };
+    expect((await suivre()).compteLu).toMatchObject({ id: "u1" }); // première fois : la fiche lue est transmise
+    expect((await suivre()).compteVerifie).toBe("u1");             // ensuite : vu il y a moins d'une minute
+    expect(st.getUser).toHaveBeenCalledTimes(1);
+  });
+
   it("un abonnement résilié ferme l'accès à la relecture suivante", async () => {
     await passer();
     st.getSubscription.mockResolvedValue({ status: "canceled", currentPeriodEnd: null });

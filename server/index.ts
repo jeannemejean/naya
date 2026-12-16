@@ -1,6 +1,7 @@
-import express, { type Request, Response, NextFunction } from "express";
+import express from "express";
 import { cheminJournal, corpsJournalisable, estPagePrivee } from "./journal-requetes";
 import { registerRoutes } from "./routes";
+import { erreurFinale, rattraperErreursAsync } from "./erreurs-http";
 import { setupVite, serveStatic, dossierDuBuild, log } from "./vite";
 import { servirFichiersDuBuild } from "./statiques";
 import { entetesSecurite, apiIntrouvable, ROBOTS_PRIVE } from "./securite-http";
@@ -38,6 +39,7 @@ process.on('uncaughtException', (err) => {
 });
 
 const app = express();
+rattraperErreursAsync(app); // avant toute route : une route async qui échoue répond 500 au lieu de rester muette
 app.use(entetesSecurite(process.env.NODE_ENV === "production"));
 // Stripe exige le corps BRUT pour vérifier la signature du webhook — monté avant express.json().
 app.use("/api/stripe/webhook", express.raw({ type: "application/json" }));
@@ -47,6 +49,8 @@ app.use("/api/unipile/webhook", express.json({ type: () => true, limit: "2mb" })
 app.use(/^\/api\/appels-offres\/\d+\/premier-jet$/, express.json({ limit: "512kb" }));
 // Connecteur MCP : un script de Reel et son déroulé peuvent dépasser 100 ko une fois échappés.
 app.use("/mcp", express.json({ limit: "512kb" }));
+// SendGrid signe le corps brut de ses événements : gardé à côté du JSON (lots de plusieurs centaines de Ko).
+app.use("/api/sendgrid/webhook", express.json({ limit: "2mb", verify: (req: any, _res, brut) => { req.corpsBrut = brut; } }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
@@ -213,12 +217,7 @@ function scheduleReadingRoom() {
   // Après toutes les routes : une adresse d'API inconnue répond 404 (et non la page de l'app).
   app.use("/api", apiIntrouvable);
 
-  app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
-    const status = err.status || err.statusCode || 500;
-    const message = err.message || "Internal Server Error";
-    console.error(`[error] ${status} — ${err.message || err}`);
-    res.status(status).json({ message });
-  });
+  app.use(erreurFinale);
 
   // importantly only setup vite in development and after
   // setting up all the other routes so the catch-all route

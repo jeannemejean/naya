@@ -2587,6 +2587,7 @@ const en = {
  missing_credentials: "Enter your email and password.",
  email_already_registered: "An account already exists with this email.",
  invalid_credentials: "Incorrect email or password.",
+ too_many_attempts: "Too many attempts. Wait fifteen minutes, then try again.",
  register_failed: "Account creation failed. Please try again.",
  login_failed: "Sign-in failed. Please try again.",
  language_save_failed: "Saving your language failed. Please try again.",

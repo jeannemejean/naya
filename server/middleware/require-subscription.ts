@@ -75,9 +75,13 @@ export async function gateNayaAccess(req: any, res: any, next: any) {
     const userId = resolveUserId(req);
     if (!userId) return next(); // l'auth de la route gérera le 401
     const jusqua = accesOuverts.get(userId);
-    if (jusqua !== undefined && Date.now() < jusqua) return next();
+    if (jusqua !== undefined && Date.now() < jusqua) {
+      req.compteVerifie = userId; // vu en base il y a moins d'une minute : isAuthenticated ne le relit pas
+      return next();
+    }
     const [user, sub] = await Promise.all([storage.getUser(userId), storage.getSubscription(userId)]);
     if (!user) return next();
+    req.compteLu = user; // repris par isAuthenticated, sans second aller-retour
     if (!hasNayaAccess(user, sub ?? null)) {
       accesOuverts.delete(userId);
       return res.status(402).json({ message: "subscription_required" });

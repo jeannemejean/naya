@@ -2591,6 +2591,7 @@ const fr = {
  missing_credentials: "Renseigne ton email et ton mot de passe.",
  email_already_registered: "Un compte existe déjà avec cet email.",
  invalid_credentials: "Email ou mot de passe incorrect.",
+ too_many_attempts: "Trop d'essais. Attends un quart d'heure, puis réessaie.",
  register_failed: "La création du compte a échoué. Réessaie.",
  login_failed: "La connexion a échoué. Réessaie.",
  language_save_failed: "L'enregistrement de la langue a échoué. Réessaie.",
