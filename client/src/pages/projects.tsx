@@ -535,13 +535,13 @@ function ProjectCard({ project, overcommitted = false }: { project: Project; ove
  <div className="mt-3 rounded-lg bg-naya-olive-06 px-3 py-2">
  <div className="flex items-center gap-2">
  <Target className="h-3 w-3 text-naya-olive-55 flex-shrink-0" />
- <p className="text-xs text-foreground line-clamp-1 flex-1">{topGoal.title}</p>
+ <p className="text-xs text-foreground line-clamp-1 min-w-0 flex-1">{topGoal.title}</p>
  {topGoal.successMode && (
- <Badge className={`text-[9px] border ${SUCCESS_MODE_COLORS[topGoal.successMode] || "bg-naya-olive-06 text-naya-olive-55"}`}>
+ <Badge className={`shrink-0 text-[9px] border ${SUCCESS_MODE_COLORS[topGoal.successMode] || "bg-naya-olive-06 text-naya-olive-55"}`}>
  {SUCCESS_MODE_KEYS[topGoal.successMode] ? t(SUCCESS_MODE_KEYS[topGoal.successMode]) : topGoal.successMode}
  </Badge>
  )}
- {daysLeft !== null && daysLeft >= 0 && <span className="text-[10px] text-naya-olive-55">{daysLeft} j</span>}
+ {daysLeft !== null && daysLeft >= 0 && <span className="shrink-0 whitespace-nowrap text-[10px] text-naya-olive-55">{daysLeft} j</span>}
  </div>
  {progressPct !== null && <Progress value={progressPct} className="h-[2px] mt-2" />}
  </div>
@@ -777,12 +777,12 @@ export default function Projects({ onSearchClick }: ProjectsProps) {
  <OngletsEspace />
  <header className="bg-card border-b border-border px-6 py-4 relative overflow-hidden flex-shrink-0">
  <div className="absolute top-0 left-0 right-0 h-[3px]" style={{ background: 'linear-gradient(90deg, #6C5CE7, #a78bfa, #fd79a8, #fdcb6e)' }} />
- <div className="flex items-center justify-between">
- <div>
+ <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+ <div className="min-w-0">
  <h1 className="text-2xl font-bold tracking-tight text-foreground">{t('projects.title')}</h1>
  <p className="text-sm text-muted-foreground mt-1">{t('projects.subtitle')}</p>
  </div>
- <div className="flex items-center gap-2">
+ <div className="flex flex-wrap items-center gap-2">
  <GestionGroupesMarques projets={projects.map(p => ({ id: p.id, name: p.name, color: p.color }))} />
  <Dialog open={createOpen} onOpenChange={setCreateOpen}>
  <DialogTrigger asChild>

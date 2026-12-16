@@ -5,6 +5,7 @@ import { Link } from "wouter";
 import { throwIfResNotOk, is401 } from "@/lib/queryClient";
 import Sidebar from "@/components/sidebar";
 import OngletsEspace from "@/components/navigation/OngletsEspace";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
  CheckCircle2, FileText, Rocket, Layers, Compass, BarChart3
@@ -75,7 +76,7 @@ function SkeletonCard({ className = "" }: { className?: string }) {
 
 export default function Analytics({ onSearchClick }: AnalyticsProps) {
  const { t } = useTranslation();
- const { data: projects = [] } = useQuery<Project[]>({ queryKey: ["/api/projects?limit=200"] });
+ const { data: projects = [], isLoading: projetsEnCours } = useQuery<Project[]>({ queryKey: ["/api/projects?limit=200"] });
  const [selectedProjectId, setSelectedProjectId] = useState<number | null>(null);
 
  useEffect(() => {
@@ -175,7 +176,7 @@ export default function Analytics({ onSearchClick }: AnalyticsProps) {
  </header>
 
  <main className="flex-1 overflow-y-auto p-6 space-y-6">
- {isLoading ? (
+ {isLoading || projetsEnCours || (projects.length > 0 && !selectedProjectId) ? (
  <>
  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
  {[1, 2, 3, 4].map((i) => <SkeletonCard key={i} />)}
@@ -185,6 +186,12 @@ export default function Analytics({ onSearchClick }: AnalyticsProps) {
  <SkeletonCard className="lg:col-span-2" />
  </div>
  </>
+ ) : projects.length === 0 ? (
+ <div className="flex flex-col items-center justify-center py-20 text-center">
+ <BarChart3 className="h-12 w-12 text-naya-olive-18 mb-4" />
+ <p className="text-sm text-naya-olive-55 max-w-md mb-4">{t('analytics.sansProjet')}</p>
+ <Button asChild><Link href="/projects">{t('analytics.creerProjet')}</Link></Button>
+ </div>
  ) : isAllZero ? (
  <div className="flex flex-col items-center justify-center py-20 text-center">
  <BarChart3 className="h-12 w-12 text-naya-olive-18 mb-4" />

@@ -5,7 +5,7 @@ import type { LienFil } from "@shared/fil";
 import {
   ajouter, ajustementPret, cleErreurFil, codeErreur, corpsAjustement, corpsRefaire, deplacer, etapesDeProposition,
   grouperParObjectif, objectifPeutRecevoirEtapes, renommer, supprimer, texteLien, type EtapeEditable, type PropositionFil,
-  cleErreurAnnulation, texteNonRattachees, texteNonRemises, chargerMatinFil,
+  cleErreurAnnulation, texteNonRattachees, texteNonRemises, chargerMatinFil, sansRedite,
   textePanne, detailIndicateur, joursTravaillesApres, corpsTrancher, cleErreurTrancher,
 } from "./fil-logique";
 import { ligneIndicateurs, type Indicateur } from "@shared/fil";
@@ -424,5 +424,13 @@ describe("réglage du budget de production", () => {
     for (const l of [fr, en] as any[]) {
       for (const k of ["titre", "intro", "aucun", "habituel", "max", "erreur"]) expect(typeof l.campagnesBudget.reglage[k]).toBe("string");
     }
+  });
+});
+
+describe("sansRedite", () => {
+  it("ne redit pas ce que la ligne du dessus vient de dire", () => {
+    expect(sansRedite("Rien n'a avancé sur « Signer 3 clients » depuis 40 jours : 20 minutes suffisent pour le remettre en route.", "Signer 3 clients"))
+      .toBe("20 minutes suffisent pour le remettre en route.");
+    expect(sansRedite("Le client attend ta réponse.", "Signer 3 clients")).toBe("Le client attend ta réponse.");
   });
 });

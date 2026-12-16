@@ -1622,7 +1622,7 @@ const fr = {
  subtitle: "Suis ta progression et tes performances à travers les projets",
  tasksCompleted: "Tâches terminées",
  completionRate: "Taux de complétion",
- contentPieces: "Contenus",
+ contentPieces: "Contenus publiés",
  activeCampaigns: "Campagnes actives",
  weeklyCompletion: "Complétion hebdomadaire",
  contentPipeline: "Pipeline de contenu",
@@ -1631,6 +1631,8 @@ const fr = {
  strategicFocus: "Focus stratégique de la semaine",
  noData: "Aucune donnée disponible",
  selectProject: "Sélectionne un projet pour voir les analytiques",
+ sansProjet: "Crée ton premier projet : ses chiffres s'afficheront ici.",
+ creerProjet: "Créer un projet",
  surTotal: "{{faites}} sur {{total}}",
  total: "Total",
  cetteSemaine: "Cette semaine",
@@ -1781,8 +1783,9 @@ const fr = {
  },
 
  notFound: {
- title: "404 Page non trouvée",
- description: "As-tu oublié d'ajouter la page au routeur ?",
+ title: "Cette page n'existe pas",
+ description: "Le lien est peut-être ancien, ou l'adresse a une faute de frappe.",
+ retour: "Revenir à ma journée",
  },
 
  todaysTasks: {

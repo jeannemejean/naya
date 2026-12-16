@@ -4,11 +4,12 @@
 import { useEffect } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useTranslation } from "react-i18next";
-import { LayoutGrid, LineChart, LogOut, Languages, PenLine, Search, Settings, Sun, Telescope, type LucideIcon } from "lucide-react";
+import { ClipboardList, LayoutGrid, LineChart, LogOut, Languages, PenLine, Search, Settings, Sun, Telescope, type LucideIcon } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useLanguageToggle } from "@/hooks/useLanguageToggle";
 import { useProject } from "@/lib/project-context";
+import { useAccueilV2Actif } from "@/lib/accueil";
 import { ESPACES, espaceDuChemin, hrefEspace, type EspaceId } from "@/lib/espaces";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
@@ -44,6 +45,7 @@ export default function PiluleNavigation({ onSearchClick }: { onSearchClick?: ()
   const { activeProjectId, setActiveProjectId } = useProject();
   const { current: langue, toggle: basculerLangue } = useLanguageToggle();
   const telephone = useIsMobile();
+  const v2 = useAccueilV2Actif();
   const recherche = useSearch();
   // La requête compte : /projects/4?onglet=veille appartient à l'espace Veille.
   const actif = espaceDuChemin(recherche ? `${location}?${recherche}` : location)?.espace ?? null;
@@ -133,6 +135,12 @@ export default function PiluleNavigation({ onSearchClick }: { onSearchClick?: ()
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
             </>
+          )}
+          {v2 && (
+            <DropdownMenuItem onClick={() => navigate("/bilan")}>
+              <ClipboardList className="mr-2 h-4 w-4" strokeWidth={1.75} />
+              {t("navigation.bilan")}
+            </DropdownMenuItem>
           )}
           <DropdownMenuItem onClick={() => navigate("/settings")}>
             <Settings className="mr-2 h-4 w-4" strokeWidth={1.75} />

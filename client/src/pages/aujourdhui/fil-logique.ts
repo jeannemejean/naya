@@ -236,3 +236,11 @@ export function paramsCarteBascule(b: Bascule, langue: string): { n: number; dat
     .format(new Date(b.jusquau + "T12:00:00Z"));
   return { n: b.n, date };
 }
+
+/** Le « pourquoi » de la reprise redit « Rien n'a avancé sur … depuis … : » ; l'écran vient de le dire. */
+export function sansRedite(pourquoi: string, objectif: string): string {
+  const redite = `Rien n'a avancé sur « ${objectif} » depuis `;
+  const fin = pourquoi.startsWith(redite) ? pourquoi.indexOf(" : ", redite.length) : -1;
+  const reste = fin < 0 ? "" : pourquoi.slice(fin + 3).trim();
+  return reste ? reste.charAt(0).toUpperCase() + reste.slice(1) : pourquoi;
+}

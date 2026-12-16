@@ -1196,8 +1196,8 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  <OngletsEspace />
  <header className="bg-card border-b border-border px-4 md:px-6 py-4 relative overflow-hidden flex-shrink-0">
  <div className="absolute top-0 left-0 right-0 h-[3px]" style={{ background: 'linear-gradient(90deg, #6C5CE7, #a78bfa, #fd79a8, #fdcb6e)' }} />
- <div className="flex items-center justify-between">
- <div>
+ <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+ <div className="min-w-0">
  <h1 className="text-xl md:text-2xl font-bold tracking-tight text-foreground">
  {t('campaigns.title')}{selectedProject ? ` — ${selectedProject.name}` : ""}
  </h1>
@@ -1205,7 +1205,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  {t('campaigns.defineGoal')}
  </p>
  </div>
- <Button onClick={handleStartNew} size="sm">
+ <Button onClick={handleStartNew} size="sm" className="shrink-0">
  <Plus className="h-4 w-4 mr-1" />
  {t('campaigns.createCampaign')}
  </Button>
