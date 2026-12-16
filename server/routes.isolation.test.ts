@@ -34,6 +34,7 @@ const storageMock: Record<string, any> = {
   completeTask: vi.fn(), getTaskDependencies: vi.fn(), deleteTaskDependency: vi.fn(),
   updateTaskFeedback: vi.fn(), createTaskFeedback: vi.fn(),
   markPendingMessageRead: vi.fn(),
+  getUserPreferences: vi.fn(), upsertUserPreferences: vi.fn(),
 };
 vi.mock("./storage", () => ({ storage: storageMock }));
 
@@ -184,6 +185,28 @@ describe("isolation entre comptes", () => {
       expect(storageMock.deleteTaskDependency).toHaveBeenCalledWith(7, "moi");
       storageMock.deleteTaskDependency.mockResolvedValue(true);
       expect((await appel("DELETE", "/api/tasks/dependencies/8")).status).toBe(200);
+    });
+  });
+
+  describe("préférences", () => {
+    it("projet actif d'une autre personne → 404, rien n'est écrit ; le mien et « tous » passent", async () => {
+      expect((await appel("PATCH", "/api/preferences", { activeProjectId: 2 })).status).toBe(404);
+      expect(storageMock.upsertUserPreferences).not.toHaveBeenCalled();
+      storageMock.upsertUserPreferences.mockImplementation(async (_u: string, d: any) => d);
+      expect((await appel("PATCH", "/api/preferences", { activeProjectId: 1 })).status).toBe(200);
+      expect((await appel("PATCH", "/api/preferences", { activeProjectId: null })).status).toBe(200);
+      expect(storageMock.upsertUserPreferences).toHaveBeenLastCalledWith("moi", { activeProjectId: null });
+    });
+    it("la clé SendGrid (même chiffrée) ne part jamais vers le navigateur", async () => {
+      const prefs = { userId: "moi", language: "fr", prospectionSendgridApiKey: "chiffre:xyz" };
+      storageMock.getUserPreferences.mockResolvedValue(prefs);
+      storageMock.upsertUserPreferences.mockResolvedValue(prefs);
+      const lu = await (await appel("GET", "/api/preferences")).json();
+      const ecrit = await (await appel("PATCH", "/api/preferences", { language: "fr" })).json();
+      for (const r of [lu, ecrit]) {
+        expect(r.language).toBe("fr");
+        expect(r).not.toHaveProperty("prospectionSendgridApiKey");
+      }
     });
   });
 });

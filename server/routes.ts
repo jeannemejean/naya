@@ -2380,13 +2380,19 @@ Write in clear, direct language. Be specific — reference actual offers, audien
 
   // ─── User Preferences Routes ─────────────────────────────────────────────────
 
+  // La clé SendGrid de l'utilisatrice, même chiffrée, ne part jamais vers le navigateur.
+  const sansCleEnvoi = (p: any) => {
+    const { prospectionSendgridApiKey: _cle, ...reste } = p ?? {};
+    return reste;
+  };
+
   app.get('/api/preferences', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.userId;
       const prefs = await storage.getUserPreferences(userId);
       // Lot d : l'accueil ne pose la question du profil de journée qu'aux comptes où le rangement tourne.
       const placementActif = planReboursActifPour(userId);
-      res.json(prefs ? { ...prefs, placementActif } : {
+      res.json(prefs ? { ...sansCleEnvoi(prefs), placementActif } : {
         placementActif, profilJournee: null,
         userId,
         activeProjectId: null,
@@ -2408,8 +2414,14 @@ Write in clear, direct language. Be specific — reference actual offers, audien
   app.patch('/api/preferences', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.userId;
-      const prefs = await storage.upsertUserPreferences(userId, assainirPatchPreferences(req.body));
-      res.json(prefs);
+      const patch = assainirPatchPreferences(req.body);
+      if (patch.activeProjectId != null) {
+        const id = idPositif(patch.activeProjectId);
+        if (!id || !(await storage.getProject(id, userId))) return res.status(404).json({ message: "Project not found" });
+        patch.activeProjectId = id;
+      }
+      const prefs = await storage.upsertUserPreferences(userId, patch);
+      res.json(sansCleEnvoi(prefs));
     } catch (error) {
       console.error("Error updating preferences:", error);
       res.status(500).json({ message: "Failed to update preferences" });
