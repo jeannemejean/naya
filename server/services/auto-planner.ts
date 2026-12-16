@@ -48,18 +48,14 @@ import { releverUneFois } from "./fil/indicateurs";
 import { depsReleve } from "./fil/indicateurs-deps";
 import { proposerRattachements } from "./fil/etapes";
 import { rattachementTacheGeneree } from "./fil/rattachement";
-import { suivrePassage } from "./fil/etat-taches-fond";
+import { lireEtatsTachesFond, suivrePassage } from "./fil/etat-taches-fond";
 import { poserTacheDeCloture } from "./fil/cloture";
+import { BAIL_MS, dernierMoment, ouvrirPassage, passageUnique } from "./passage-unique";
 
 // Guard: prevents concurrent auto-planner runs from exhausting the DB pool
 let isAutoplannerRunning = false;
 
 // ─── Helpers ─────────────────────────────────────────────────────
-
-function todayString(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
 
 function currentParisTimeMin(): number {
   const parts = new Intl.DateTimeFormat('en', {
@@ -200,11 +196,18 @@ export async function rolloverStaleTasks(
   const aujourdhui = options.aujourdhui ?? todayStringParis();
   const tard = targetDate === aujourdhui && currentParisTimeMin() >= hhmmToMin(workDayEnd) - 60;
   const cible = tard || !workDays.has(dayOfWeekName(targetDate)) ? nextWorkDay(targetDate, workDays) : targetDate;
-  const bilan = await reprendreTaches(await depsReprise(), {
+  const deps = await depsReprise();
+  // Une seule reprise à la fois par utilisatrice (matin, soir, « Repartir »), tous serveurs
+  // confondus : deux en parallèle prennent deux décisions IA sur les mêmes tâches.
+  const r = await passageUnique(`reprise:${userId}`, null, () => reprendreTaches(deps, {
     userId, aujourdhui, cible, inclureAujourdhui: tard,
     reinitialiserReports: options.deferralMode === 'reset',
-  });
-  return { moved: bilan.replacees + bilan.modifiees };
+  }));
+  if (r.etat !== "fait") {
+    console.log(`[Reprise] déjà en cours ailleurs user=${userId}`);
+    return { moved: 0 };
+  }
+  return { moved: r.valeur.replacees + r.valeur.modifiees };
 }
 
 // ─── Core: generate tasks for one user on a given date ───────────
@@ -628,23 +631,41 @@ function nextWorkingDates(startDate: string, count: number, workDays: Set<string
   return dates;
 }
 
-export async function runDailyAutoPlanner(dateStr?: string): Promise<{ processed: number; skipped: number; errors: number }> {
+/**
+ * `moment` : l'instant prévu de ce passage (6 h UTC). Donné par le planificateur, il garantit un seul
+ * passage par utilisatrice et par matin, tous serveurs confondus ; absent (lancement à la main), le
+ * passage a toujours lieu. `enCours` : utilisatrices dont le passage tourne sur un autre serveur.
+ */
+export async function runDailyAutoPlanner(dateStr?: string, moment?: Date): Promise<{ processed: number; skipped: number; errors: number; enCours?: number }> {
   if (isAutoplannerRunning) {
     console.log('[AutoPlanner] Already running, skipping concurrent invocation');
-    return { processed: 0, skipped: 0, errors: 0 };
+    return { processed: 0, skipped: 0, errors: 0, enCours: 1 };
   }
   isAutoplannerRunning = true;
 
-  const startDate = dateStr || todayString();
+  const startDate = dateStr || todayStringParis();
   let processed = 0;
   let skipped = 0;
   let errors = 0;
+  let enCours = 0;
 
   try {
     const userIds = await storage.getActiveUserIds();
     console.log(`[AutoPlanner] Starting run from ${startDate} — ${userIds.length} users`);
 
     for (const userId of userIds) {
+      const passage = moment ? await ouvrirPassage(`matin:${userId}`, moment, { bailMs: 2 * BAIL_MS }).catch((e: any) => {
+        console.error(`[AutoPlanner] passage non réservé pour ${userId}:`, e?.message);
+        errors++;
+        return undefined;
+      }) : null;
+      if (passage === undefined) continue;
+      if (passage?.refus) {
+        console.log(`[AutoPlanner] ${userId} — passage du matin ${passage.refus === "deja_fait" ? "déjà fait" : "en cours sur un autre serveur"}`);
+        if (passage.refus === "en_cours") enCours++;
+        skipped++;
+        continue;
+      }
       try {
         const prefs = await storage.getUserPreferences(userId);
 
@@ -861,9 +882,11 @@ export async function runDailyAutoPlanner(dateStr?: string): Promise<{ processed
           .catch((e: any) => console.error(`[AutoPlanner] Pré-rédaction failed for ${userId}:`, e?.message));
 
         processed++;
+        await passage?.reussir();
       } catch (err: any) {
         console.error(`[AutoPlanner] Failed for user ${userId}:`, err.message);
         errors++;
+        await passage?.echouer(err);
       }
     }
 
@@ -873,7 +896,7 @@ export async function runDailyAutoPlanner(dateStr?: string): Promise<{ processed
     isAutoplannerRunning = false;
   }
 
-  return { processed, skipped, errors };
+  return { processed, skipped, errors, enCours };
 }
 
 /**
@@ -881,10 +904,23 @@ export async function runDailyAutoPlanner(dateStr?: string): Promise<{ processed
  * Call once on server startup.
  */
 export function scheduleAutoPlanner(): void {
+  const HEURE_MATIN_UTC = 6;
+
+  const passageDuMatin = async (moment: Date, essai = 0): Promise<void> => {
+    let aReprendre = true;
+    try {
+      const r = await suivrePassage("planificateur", () => runDailyAutoPlanner(undefined, moment));
+      aReprendre = r.errors > 0 || !!r.enCours;
+    } catch (err) {
+      console.error('[AutoPlanner] Error during daily run:', err);
+    }
+    if (aReprendre) revenirPlusTard(essai, (n) => passageDuMatin(moment, n));
+  };
+
   const scheduleNextRun = () => {
     const now = new Date();
     const next6am = new Date(now);
-    next6am.setUTCHours(6, 0, 0, 0);
+    next6am.setUTCHours(HEURE_MATIN_UTC, 0, 0, 0);
 
     // If 6am UTC already passed today, schedule for tomorrow
     if (next6am <= now) {
@@ -895,16 +931,39 @@ export function scheduleAutoPlanner(): void {
     console.log(`[AutoPlanner] Next morning run at ${next6am.toISOString()} (in ${Math.round(msUntil6am / 60000)}min)`);
 
     setTimeout(async () => {
-      try {
-        await suivrePassage("planificateur", () => runDailyAutoPlanner());
-      } catch (err) {
-        console.error('[AutoPlanner] Error during daily run:', err);
-      }
+      await passageDuMatin(next6am);
       scheduleNextRun();
     }, msUntil6am);
   };
 
+  // Rattrapage : serveur redémarré à 6 h, ou tué pendant le passage (plusieurs minutes). Seulement
+  // dans la matinée : plus tard, on ne remanie pas une journée commencée.
+  const moment = dernierMoment(HEURE_MATIN_UTC, new Date());
+  if (Date.now() - moment.getTime() < RATTRAPAGE_MATIN_MS) {
+    matinDejaPasse(moment)
+      .then((passe) => { if (!passe) return passageDuMatin(moment); })
+      .catch((err) => console.error('[AutoPlanner] Catch-up error:', err));
+  }
+
   scheduleNextRun();
+}
+
+const RATTRAPAGE_MATIN_MS = 4 * 3600_000;
+const REPRISES_MAX = 2;
+
+/** Un passage en échec, ou tenu par un autre serveur (peut-être tué depuis) : on y revient, bail écoulé. */
+function revenirPlusTard(essai: number, passage: (essai: number) => Promise<unknown>): void {
+  if (essai >= REPRISES_MAX) return;
+  setTimeout(() => { void passage(essai + 1); }, BAIL_MS + 60_000);
+}
+
+/** Avant les réservations par utilisatrice (premier démarrage de cette version), seule la ligne
+ *  globale dit que le passage du jour a eu lieu. */
+async function matinDejaPasse(moment: Date): Promise<boolean> {
+  const etats = await lireEtatsTachesFond();
+  if (etats.some((e) => e.nom.startsWith("matin:"))) return false; // la réservation tranche, par utilisatrice
+  const succes = etats.find((e) => e.nom === "planificateur")?.dernierSucces;
+  return !!succes && new Date(succes) >= moment;
 }
 
 /**
@@ -957,11 +1016,19 @@ Réponds UNIQUEMENT avec ce JSON valide, sans texte autour :
  * Fin de journée (17:00 UTC, 18 h ou 19 h à Paris) : ce qui n'a pas été fait aujourd'hui est
  * repris par Naya (services/reprise) et replacé à partir du prochain jour ouvré.
  */
-async function runEndOfDayRollover(): Promise<void> {
-  const today = todayStringParis();
-  const userIds = await storage.getActiveUserIds().catch(() => [] as string[]);
+const HEURE_SOIR_UTC = 17;
+
+/**
+ * `moment` : l'instant prévu du passage. Le jour repris est CE jour-là : rattrapé après minuit
+ * (redémarrage entre 23 h et 24 h UTC l'hiver), le passage ne juge pas « en retard » la journée qui
+ * commence. Rend le nombre d'utilisatrices à revoir (échec, ou passage tenu par un autre serveur).
+ */
+export async function runEndOfDayRollover(moment: Date = dernierMoment(HEURE_SOIR_UTC, new Date())): Promise<number> {
+  const today = parisTodayString(moment);
+  const userIds = await storage.getActiveUserIds(); // base coupée : l'erreur remonte, on y revient
   console.log(`[Reprise] Fin de journée pour ${userIds.length} utilisatrice(s)`);
   const deps = await depsReprise();
+  let aReprendre = 0;
 
   for (const userId of userIds) {
     try {
@@ -969,20 +1036,34 @@ async function runEndOfDayRollover(): Promise<void> {
       if (prefs?.planningStatus === 'paused') continue;
       if (prefs?.planningStartDate && prefs.planningStartDate > today) continue;
       const cible = nextWorkDay(today, parseWorkDays(prefs?.workDays));
-      await reprendreTaches(deps, { userId, aujourdhui: today, cible, inclureAujourdhui: true });
+      const r = await passageUnique(`reprise_soir:${userId}`, moment, async () => {
+        const reprise = await passageUnique(`reprise:${userId}`, null, () =>
+          reprendreTaches(deps, { userId, aujourdhui: today, cible, inclureAujourdhui: true }));
+        if (reprise.etat !== "fait") throw new Error("une autre reprise est en cours");
+      });
+      if (r.etat !== "fait") console.log(`[Reprise] Fin de journée ${r.etat === "deja_fait" ? "déjà faite" : "en cours sur un autre serveur"} user=${userId}`);
+      if (r.etat === "en_cours") aReprendre++;
     } catch (err: any) {
       console.error(`[Reprise] Fin de journée user=${userId} :`, err?.message ?? err);
+      aReprendre++;
     }
   }
+  return aReprendre;
 }
 
 export function scheduleEndOfDayRollover(): void {
-  const ROLLOVER_HOUR_UTC = 17;
+  const passageDuSoir = async (moment: Date, essai = 0): Promise<void> => {
+    const aReprendre = await runEndOfDayRollover(moment).catch((err) => {
+      console.error('[Rollover] Error during end-of-day run:', err);
+      return 1;
+    });
+    if (aReprendre > 0) revenirPlusTard(essai, (n) => passageDuSoir(moment, n));
+  };
 
   const scheduleNextRun = () => {
     const now = new Date();
     const next17utc = new Date(now);
-    next17utc.setUTCHours(ROLLOVER_HOUR_UTC, 0, 0, 0);
+    next17utc.setUTCHours(HEURE_SOIR_UTC, 0, 0, 0);
 
     if (next17utc <= now) {
       next17utc.setDate(next17utc.getDate() + 1);
@@ -992,29 +1073,21 @@ export function scheduleEndOfDayRollover(): void {
     console.log(`[Rollover] Next end-of-day run at ${next17utc.toISOString()} (in ${Math.round(msUntil / 60000)}min)`);
 
     setTimeout(async () => {
-      try {
-        await runEndOfDayRollover();
-      } catch (err) {
-        console.error('[Rollover] Error during end-of-day run:', err);
-      }
+      await passageDuSoir(next17utc);
       scheduleNextRun();
     }, msUntil);
   };
 
   // Catch-up: if server (re)started after 17:00 UTC today, run immediately
   // This handles Railway restarts / deployments that happen after the scheduled time
+  // (déjà fait ce soir : la réservation le dit, rien n'est refait).
   const now = new Date();
   const todayRolloverTime = new Date(now);
-  todayRolloverTime.setUTCHours(ROLLOVER_HOUR_UTC, 0, 0, 0);
+  todayRolloverTime.setUTCHours(HEURE_SOIR_UTC, 0, 0, 0);
 
-  const alreadyRanKey = todayString(); // YYYY-MM-DD of today (UTC)
-  const isAfterRolloverTime = now >= todayRolloverTime;
-
-  if (isAfterRolloverTime) {
+  if (now >= todayRolloverTime) {
     console.log(`[Rollover] Server started after 17:00 UTC — running catch-up rollover now`);
-    runEndOfDayRollover().catch(err =>
-      console.error('[Rollover] Catch-up error:', err)
-    );
+    void passageDuSoir(todayRolloverTime);
   }
 
   scheduleNextRun();
