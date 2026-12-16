@@ -4367,6 +4367,9 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
   app.post('/api/tasks/:id/complete', isAuthenticated, async (req: any, res) => {
     try {
       const { id } = req.params;
+      // Même contrôle que /toggle : jamais la tâche d'un autre compte.
+      const cible = /^\d+$/.test(String(id)) ? await storage.getTask(parseInt(id)) : undefined;
+      if (!cible || (cible as any).userId !== req.userId) return res.status(404).json({ message: 'task_not_found' });
 
       // VERROU DE SEQUENCE : on ne coche pas une etape dont la precedente ne l'est pas.
       const verrou = await verrouPourTache(parseInt(id));
@@ -5881,7 +5884,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const taskId = parseInt(req.params.id);
       const { feedbackType = 'dismissed', reason, freeText } = req.body;
       const task = await storage.getTask(taskId);
-      if (!task) return res.status(404).json({ message: "Task not found" });
+      if (!task || (task as any).userId !== userId) return res.status(404).json({ message: "Task not found" });
       const fb = await storage.createTaskFeedback({
         taskId,
         taskTitle: task.title,
@@ -5963,6 +5966,8 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
   app.get('/api/tasks/:id/dependencies', isAuthenticated, async (req: any, res) => {
     try {
       const taskId = parseInt(req.params.id);
+      const tache = Number.isFinite(taskId) ? await storage.getTask(taskId) : undefined;
+      if (!tache || (tache as any).userId !== req.userId) return res.status(404).json({ message: 'task_not_found' });
       const deps = await storage.getTaskDependencies(taskId);
       res.json(deps);
     } catch (error) {

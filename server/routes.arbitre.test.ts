@@ -21,6 +21,8 @@ const storage = {
   fixOverlappingTasks: vi.fn(async () => 0),
   getTask: vi.fn(async (id: number) => ({ id, userId: "user-1", title: "AO : déposer", source: id === 7 ? "appel_offres" : "manual" })),
   deleteTask: vi.fn(async () => {}),
+  getTaskDependencies: vi.fn(async () => []),
+  completeTask: vi.fn(async (id: number) => ({ id, completed: true })),
   getRitualTaskForDate: vi.fn(async () => ({ id: 77 })),
 };
 vi.mock("./storage", () => ({ storage }));
@@ -77,6 +79,15 @@ describe("un seul arbitre", () => {
     expect(await r.json()).toEqual({ updated: 1 });
     expect(storage.updateTask).toHaveBeenLastCalledWith(4, expect.objectContaining({ scheduledDate: "2026-11-23" }));
     expect(storage.fixOverlappingTasks).toHaveBeenCalled();
+  });
+
+  it("cocher ou lire les liens d'une tâche d'un autre compte : 404, rien n'est coché", async () => {
+    for (let i = 0; i < 2; i++) storage.getTask.mockResolvedValueOnce({ id: 3, userId: "quelqu-un-d-autre" } as any);
+    const url = `http://127.0.0.1:${port}/api/tasks/3`;
+    expect((await fetch(`${url}/complete`, { method: "POST" })).status).toBe(404);
+    expect((await fetch(`${url}/dependencies`)).status).toBe(404);
+    expect(storage.completeTask).not.toHaveBeenCalled();
+    expect((await fetch(`${url}/complete`, { method: "POST" })).status).toBe(200);
   });
 
   it("« aujourd'hui » pour un créneau régulier qui a déjà le sien : refus clair, rien n'est écrit", async () => {
