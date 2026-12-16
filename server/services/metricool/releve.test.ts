@@ -116,3 +116,33 @@ describe("statsDuProjet (atelier v2, ce qui marche)", () => {
     expect(Array.isArray(r) && r.map((x) => [x.url, x.type])).toEqual([["https://i/1", "post"], ["https://i/2", "reel"]]);
   });
 });
+
+describe("cache : une panne passagère de Metricool ne reste pas à l'écran", () => {
+  const cx = { jeton: "j", mcUserId: 1, marques: [{ blogId: 7, nom: "JMD", projectId: 15 }] } as any;
+  const t = new Date("2026-12-20T10:00:00Z");
+  const apres = (min: number) => new Date(t.getTime() + min * 60_000);
+  const panne = { ok: false as const, raison: "erreur" as const };
+  const deps = (o: Partial<DepsReleve> = {}): DepsReleve => ({
+    connexion: vi.fn(async () => cx), posts: vi.fn(async () => ({ ok: true as const, posts: [] })), stats: vi.fn(async () => ({ ok: true as const, posts: [] })), ...o,
+  });
+  it("les chiffres illisibles se relisent au bout de 2 minutes (pas 20), les bons restent 20 minutes", async () => {
+    expect(await statsDuProjet("cache-a", 15, t, deps({ stats: vi.fn(async () => panne) }))).toBe("illisible");
+    const bon = deps();
+    expect(await statsDuProjet("cache-a", 15, apres(1), bon)).toBe("illisible"); // pas de martèlement
+    expect(bon.stats).not.toHaveBeenCalled();
+    expect(await statsDuProjet("cache-a", 15, apres(3), bon)).toEqual([]);
+    const relu = deps();
+    await statsDuProjet("cache-a", 15, apres(20), relu);
+    expect(relu.stats).not.toHaveBeenCalled();
+  });
+  it("un relevé aux posts illisibles, ou fait avant de relier la marque, ne reste pas 6 heures", async () => {
+    const r = await releveDuProjet("cache-b", 15, t, deps({ posts: vi.fn(async () => panne) }));
+    expect(r?.publiesParSemaine).toBeNull();
+    expect((await releveDuProjet("cache-b", 15, apres(3), deps()))?.publiesParSemaine).toBe(0);
+    expect(await releveDuProjet("cache-c", 15, t, deps({ connexion: vi.fn(async () => null) }))).toBeNull();
+    expect(await releveDuProjet("cache-c", 15, apres(3), deps())).not.toBeNull();
+    const relu = deps();
+    await releveDuProjet("cache-b", 15, apres(300), relu);
+    expect(relu.posts).not.toHaveBeenCalled();
+  });
+});

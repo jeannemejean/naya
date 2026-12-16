@@ -85,7 +85,11 @@ export const depsReleve: DepsReleve = {
 
 // Six heures de cache : la présence du matin, le chat et la séance relisent le même relevé.
 const CACHE_MS = 6 * 3_600_000;
-const cache = new Map<string, { a: number; r: Releve | null; posts: PostMc[] }>();
+/** Une lecture en échec (ou sans marque reliée) : juste de quoi ne pas marteler Metricool. */
+const CACHE_ECHEC_MS = 2 * 60_000;
+const cache = new Map<string, { a: number; duree: number; r: Releve | null; posts: PostMc[] }>();
+// « statistiques_refusees » n'en est pas une : Metricool refuse un réseau que la marque n'a pas.
+const LIMITES_PASSAGERES = ["posts_refuses", "posts_indisponibles", "statistiques_indisponibles"];
 
 async function lire(userId: string, projectId: number, maintenant: Date, deps: DepsReleve): Promise<{ r: Releve | null; posts: PostMc[] }> {
   const cx = await deps.connexion(userId);
@@ -118,9 +122,10 @@ async function lire(userId: string, projectId: number, maintenant: Date, deps: D
 async function lireEnCache(userId: string, projectId: number, maintenant: Date, deps: DepsReleve, o: { cache?: boolean }) {
   const cle = `${userId}:${projectId}`;
   const c = cache.get(cle);
-  if (o.cache !== false && c && maintenant.getTime() - c.a < CACHE_MS) return c;
+  if (o.cache !== false && c && maintenant.getTime() - c.a < c.duree) return c;
   const l = await lire(userId, projectId, maintenant, deps);
-  const entree = { a: maintenant.getTime(), ...l };
+  const echec = !l.r || l.r.limites.some((x) => LIMITES_PASSAGERES.includes(x));
+  const entree = { a: maintenant.getTime(), duree: echec ? CACHE_ECHEC_MS : CACHE_MS, ...l };
   if (o.cache !== false) cache.set(cle, entree);
   return entree;
 }
@@ -144,7 +149,7 @@ export async function reelsDuProjet(userId: string, projectId: number, maintenan
   return reels;
 }
 
-// Atelier v2, « Ce qui marche » : stats par post des 30 derniers jours, 20 min de cache.
+// Atelier v2, « Ce qui marche » : stats par post des 30 derniers jours, 20 min de cache (2 pour un échec).
 const CACHE_STATS_MS = 20 * 60_000;
 const cacheStats = new Map<string, { a: number; r: (StatPostMc & { type: "reel" | "post" })[] | "illisible" | "non_connecte" }>();
 
@@ -159,7 +164,7 @@ export async function statsDuProjet(
 ): Promise<(StatPostMc & { type: "reel" | "post" })[] | "illisible" | "non_connecte"> {
   const cle = `${userId}:${projectId}`;
   const c = cacheStats.get(cle);
-  if (o.cache !== false && c && maintenant.getTime() - c.a < CACHE_STATS_MS) return c.r;
+  if (o.cache !== false && c && maintenant.getTime() - c.a < (Array.isArray(c.r) ? CACHE_STATS_MS : CACHE_ECHEC_MS)) return c.r;
   const r = await lireStats(userId, projectId, maintenant, deps);
   if (o.cache !== false) cacheStats.set(cle, { a: maintenant.getTime(), r });
   return r;
