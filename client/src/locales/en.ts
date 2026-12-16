@@ -917,6 +917,7 @@ const en = {
  },
 
  planning: {
+ refus: { jourNonTravaille: "That's not one of your work days: pick another one.", etapePrecedente: "First: {{titres}}." },
  waitsFor: "waits for:",
  title: "Planning",
  day: "Day",

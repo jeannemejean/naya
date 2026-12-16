@@ -12,6 +12,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAutoRebalance } from "@/hooks/use-auto-rebalance";
 import { useCocherAvecLivrable } from "@/hooks/useCocherAvecLivrable";
 import { apiRequest } from "@/lib/queryClient";
+import { raisonRefusTache } from "@/lib/refus-tache";
 import { lienInterneDeTache } from "@/lib/lien-tache";
 import { CLE_MUTATION_COCHAGE, cocherDansLeCache, derniereCocheEnVol } from "@/lib/cochage-optimiste";
 import { basculerEvenementAgenda, estEvenementAgenda } from "@/lib/agenda-api";
@@ -60,9 +61,9 @@ export function useActionsTaches() {
       // Le matin du fil (tâches clés, avancement) ; hors interrupteur, aucune requête.
       qc.invalidateQueries({ queryKey: CLE_FIL_MATIN });
     },
-    onError: (_e, _id, ctx) => {
+    onError: (e, _id, ctx) => {
       ctx?.annuler();
-      toast({ title: t("common.error"), description: t("todaysTasks.failedUpdateTask"), variant: "destructive" });
+      toast({ title: t("common.error"), description: raisonRefusTache(t, e), variant: "destructive" });
     },
   });
   const agenda = useMutation({

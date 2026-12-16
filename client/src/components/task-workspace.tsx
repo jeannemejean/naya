@@ -4,6 +4,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { apiRequest } from "@/lib/queryClient";
 import { fetchJson } from "@/lib/fetchJson";
 import { tempsRelatif } from "@/lib/dateUtils";
+import { raisonRefusTache } from "@/lib/refus-tache";
 import { useToast } from "@/hooks/use-toast";
 import { ChevronDown, ChevronRight, Clock, Trash2, CalendarClock, ExternalLink, ThumbsDown, Pencil, Check, Undo2 } from "lucide-react";
 import TaskEditDialog from "@/components/task-edit-dialog";
@@ -85,8 +86,8 @@ export default function TaskWorkspace({ task, project, open, onClose, onDeleted,
  setShowReschedule(false);
  onClose();
  },
- onError: () => {
- toast({ title: "Erreur", description: "Impossible de reprogrammer la tâche.", variant: "destructive" });
+ onError: (e) => {
+ toast({ title: t('common.error'), description: raisonRefusTache(t, e), variant: "destructive" });
  },
  });
 

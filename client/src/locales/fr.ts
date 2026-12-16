@@ -921,6 +921,7 @@ const fr = {
  },
 
  planning: {
+ refus: { jourNonTravaille: "Ce jour n'est pas un de tes jours travaillés : choisis-en un autre.", etapePrecedente: "D'abord : {{titres}}." },
  waitsFor: "attend :",
  title: "Planification",
  day: "Jour",

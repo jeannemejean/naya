@@ -20,6 +20,7 @@ import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
+import { raisonRefusTache } from "@/lib/refus-tache";
 import { fetchJson } from "@/lib/fetchJson";
 import { useProject } from "@/lib/project-context";
 import { Plus, Target, TrendingUp, Star, Settings, CheckCircle2, Circle, Archive, Loader2, Clock, Sparkles, Dna } from "lucide-react";
@@ -367,7 +368,10 @@ function ProjectTasksPanel({ project }: { project: Project }) {
  },
  // Cochage instantané : la tâche se barre au clic (lib/cochage-optimiste.ts), le serveur suit.
  onMutate: async (taskId: number) => ({ annuler: await cocherDansLeCache(queryClient, taskId) }),
- onError: (_e, _id, ctx) => { ctx?.annuler(); },
+ onError: (e, _id, ctx) => {
+ ctx?.annuler();
+ toast({ title: t('common.error'), description: raisonRefusTache(t, e), variant: "destructive" });
+ },
  onSettled: () => {
  if (!derniereCocheEnVol(queryClient)) return;
  queryClient.invalidateQueries({ queryKey: ['/api/tasks'] });

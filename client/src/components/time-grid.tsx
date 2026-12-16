@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { estTachePerso } from "@shared/vie-perso";
 import { laneGeometry } from "./time-grid-geometry";
 import { taskPaletteFor } from "@/lib/task-palette";
+import { raisonRefusTache } from "@/lib/refus-tache";
 import { useQueryClient, useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -405,6 +406,7 @@ export default function TimeGrid({
   rangeQueryKey,
 }: TimeGridProps) {
   const { toast } = useToast();
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { triggerAutoRebalance } = useAutoRebalance();
 
@@ -458,8 +460,7 @@ export default function TimeGrid({
     onError: (error: any, _payload, context: any) => {
       // Rollback : on remet l'état précédent si le serveur refuse.
       if (context?.previous) queryClient.setQueryData(rangeQueryKey, context.previous);
-      const msg = error?.message || "Erreur lors de la mise à jour.";
-      toast({ title: "Erreur", description: msg, variant: "destructive" });
+      toast({ title: t("common.error"), description: raisonRefusTache(t, error), variant: "destructive" });
     },
     onSettled: () => {
       // Réconciliation avec le serveur (silencieuse — l'optimiste correspond déjà).
