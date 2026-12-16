@@ -4570,6 +4570,7 @@ const fr = {
    reste: { ecrire: "l'écrire", relire: "le relire", tourner: "le tourner", monter: "le monter" },
    phrases: {
     reponse: "{{nom}} t'a répondu.",
+    signe_a_accueillir: "{{nom}} a signé. La suite est prête : il te reste à la valider.",
     reaction_like: "{{nom}}, déjà dans tes prospects, vient d'aimer un de tes posts. C'est le bon moment pour lui écrire.",
     reaction_like_idee: "{{nom}}, déjà dans tes prospects, vient d'aimer ton post sur « {{idee}} ». C'est le bon moment pour lui écrire.",
     reaction_commentaire: "{{nom}}, déjà dans tes prospects, vient de commenter un de tes posts. C'est le bon moment pour lui écrire.",
@@ -4582,12 +4583,12 @@ const fr = {
     campagne_finit: "« {{campagne}} » se termine {{jour}}, et rien ne prend la suite.",
     messages_sans_post: "Des messages partent la semaine du {{semaine}}, mais aucun post ne sort. Ceux qui iront voir ton profil n'y trouveront rien de neuf.",
     semaine_sans_sujet: "Aucun sujet n'est prévu pour la semaine du {{semaine}} dans « {{campagne}} ».",
-    sans_reponse_one: "{{count}} prospect de « {{campagne}} » n'a pas répondu après tous les messages prévus.", sans_reponse_other: "{{count}} prospects de « {{campagne}} » n'ont pas répondu après tous les messages prévus.",
+    sans_reponse_one: "{{count}} prospect de « {{campagne}} » n'a pas répondu. Sa suite t'attend.", sans_reponse_other: "{{count}} prospects de « {{campagne}} » n'ont pas répondu. Leur suite t'attend.",
     echeance: "« {{titre}} » est placée {{jour}}, après son échéance ({{echeance}}).",
     surcharge: "{{jour}} déborde de {{trop}}.",
    },
    actions: {
-    reponse: "Lui répondre", reaction: "Ouvrir sa fiche", post_passe: "Choisir une autre date", post_a_finir: "Ouvrir le post",
+    reponse: "Lui répondre", signe_a_accueillir: "Voir la suite", reaction: "Ouvrir sa fiche", post_passe: "Choisir une autre date", post_a_finir: "Ouvrir le post",
     messages_a_valider: "Les relire", valides_sans_envoi: "Ouvrir l'envoi", campagne_finie: "Préparer la suite", campagne_finit: "Préparer la suite",
     messages_sans_post: "Voir cette semaine", semaine_sans_sujet: "Voir le plan", sans_reponse: "Décider de la suite", echeance: "La déplacer", surcharge: "Alléger ce jour",
    },

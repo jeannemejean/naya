@@ -99,9 +99,9 @@ describe("videsDeLaSemaine", () => {
 });
 
 describe("alertes", () => {
-  const base: EntreeAlertes = { aujourdhui: AUJ, points: [], campagnes: [], sujets: [], prospection: [], reactions: [], reponses: [], risques: [], projetsAvecBudget: new Set([7]) };
+  const base: EntreeAlertes = { aujourdhui: AUJ, points: [], campagnes: [], sujets: [], prospection: [], reactions: [], reponses: [], risques: [], projetsAvecBudget: new Set([7]), signes: [], aDecider: new Map() };
   const codes = (x: Partial<EntreeAlertes>) => alertes({ ...base, ...x }).map((a) => a.code);
-  const pros = { campagneId: 9, nom: "Angleterre", projectId: 7, active: true, aValider: 0, prets: 0, enCours: 0, ontRepondu: 0, termines: 0, envoiOuvert: false };
+  const pros = { campagneId: 9, nom: "Angleterre", projectId: 7, active: true, aValider: 0, prets: 0, enCours: 0, ontRepondu: 0, envoiOuvert: false };
   it("la personne avant la production : réponse, réaction, post à finir, messages à valider", () => {
     expect(codes({
       prospection: [{ ...pros, aValider: 29 }],
@@ -137,10 +137,20 @@ describe("alertes", () => {
     expect(a.map((x) => [x.code, x.params.semaine])).toEqual([["semaine_sans_sujet", "2026-12-28"]]);
     expect(codes({ campagnes: [camp({ fin: "2026-12-20" }), camp({ id: 5, statut: "draft", fin: "2027-04-01" })] })).toEqual([]);
   });
-  it("sans réponse : à partir de cinq, quand plus rien ne tourne", () => {
-    expect(codes({ prospection: [{ ...pros, termines: 4 }] })).toEqual([]);
-    expect(codes({ prospection: [{ ...pros, termines: 6, enCours: 1 }] })).toEqual([]);
-    expect(codes({ prospection: [{ ...pros, termines: 6 }] })).toEqual(["sans_reponse"]);
+  it("sans réponse : dès un prospect à décider, même en pause ou si d'autres sont en cours ; plus rien quand tout est décidé", () => {
+    const sans = (n: number, x = {}) => alertes({ ...base, prospection: [{ ...pros, ...x }], aDecider: new Map([[9, n]]) });
+    expect(sans(1, { enCours: 3 })).toEqual([expect.objectContaining({ cle: "sans_reponse|9|2026-12-14", code: "sans_reponse", params: { n: 1, campagne: "Angleterre" }, lien: "/outreach/campaigns/9?onglet=prospects&filtre=termines" })]);
+    expect(sans(12, { active: false }).map((a) => [a.code, a.params.n])).toEqual([["sans_reponse", 12]]);
+    expect(sans(0)).toEqual([]);
+  });
+  it("un prospect signé à accueillir : juste après les réponses, vers sa fiche", () => {
+    const a = alertes({
+      ...base, signes: [{ leadId: 12, nom: "Claire Martin", projectId: 7, campagneId: 9 }],
+      reactions: [{ leadId: 4, nom: "Ana", reaction: "like", idee: null, le: "2026-12-15T09:00:00Z", projectId: 7, campagneId: 9, aRepondu: false }],
+      reponses: [{ conversationId: 2, nom: "Léo", projectId: 7, campagneId: 9 }],
+    });
+    expect(a.map((x) => x.code)).toEqual(["reponse", "signe_a_accueillir", "reaction"]);
+    expect(a[1]).toEqual({ cle: "signe|12", code: "signe_a_accueillir", params: { nom: "Claire Martin" }, lien: "/outreach?lead=12", projectId: 7, campagneId: 9 });
   });
 });
 

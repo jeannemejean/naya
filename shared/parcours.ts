@@ -218,7 +218,7 @@ export function videsDeLaSemaine(
 
 /** Du plus urgent au moins urgent : c'est l'ordre d'affichage. */
 export const CODES_ALERTES = [
-  "reponse", "reaction", "post_passe", "post_a_finir", "echeance", "messages_a_valider", "valides_sans_envoi",
+  "reponse", "signe_a_accueillir", "reaction", "post_passe", "post_a_finir", "echeance", "messages_a_valider", "valides_sans_envoi",
   "campagne_finie", "messages_sans_post", "campagne_finit", "semaine_sans_sujet", "surcharge", "sans_reponse",
 ] as const;
 export type CodeAlerte = (typeof CODES_ALERTES)[number];
@@ -235,10 +235,12 @@ export interface Alerte {
 
 export interface ProspectionVue {
   campagneId: number; nom: string; projectId: number | null; active: boolean;
-  aValider: number; prets: number; enCours: number; ontRepondu: number; termines: number; envoiOuvert: boolean;
+  aValider: number; prets: number; enCours: number; ontRepondu: number; envoiOuvert: boolean;
 }
 export interface ReactionVue { leadId: number; nom: string; reaction: string; idee: string | null; le: string; projectId: number | null; campagneId: number | null; aRepondu: boolean }
 export interface ReponseVue { conversationId: number; nom: string; projectId: number | null; campagneId: number | null }
+/** Un prospect signé dont Naya a préparé la suite, pas encore validée. */
+export interface SigneVu { leadId: number; nom: string; projectId: number | null; campagneId: number | null }
 export type RisqueVu =
   | { genre: "echeance"; tacheId: number; titre: string; echeance: string; jour: string }
   | { genre: "surcharge"; jour: string; occupeMin: number; capaciteMin: number };
@@ -251,6 +253,9 @@ export interface EntreeAlertes {
   prospection: ProspectionVue[];
   reactions: ReactionVue[];
   reponses: ReponseVue[];
+  signes: SigneVu[];
+  /** Par prospection : combien de séquences finies sans réponse attendent une décision. */
+  aDecider: ReadonlyMap<number, number>;
   risques: RisqueVu[];
   /** Projets dont les posts s'écrivent semaine après semaine : seuls ceux-là ont une « semaine sans sujet ». */
   projetsAvecBudget: Set<number>;
@@ -261,8 +266,6 @@ const REACTION_JOURS = 7;
 const POST_BIENTOT_JOURS = 3;
 const FIN_PROCHE_JOURS = 14;
 const SEMAINES_DEVANT = 3;
-/** Une poignée de séquences sans réponse ne dit rien. */
-const SANS_REPONSE_MIN = 5;
 
 export function alertes(e: EntreeAlertes): Alerte[] {
   const a: Alerte[] = [];
@@ -271,6 +274,9 @@ export function alertes(e: EntreeAlertes): Alerte[] {
 
   for (const r of e.reponses) {
     a.push({ cle: `reponse|${r.conversationId}`, code: "reponse", params: { nom: r.nom }, lien: `/outreach?onglet=reponses&conversation=${r.conversationId}`, projectId: r.projectId, campagneId: r.campagneId });
+  }
+  for (const s of e.signes) {
+    a.push({ cle: `signe|${s.leadId}`, code: "signe_a_accueillir", params: { nom: s.nom }, lien: `/outreach?lead=${s.leadId}`, projectId: s.projectId, campagneId: s.campagneId });
   }
   // La même personne le même jour sur deux réseaux : un seul signal, son commentaire s'il y en a un.
   const vues = new Set<string>();
@@ -298,12 +304,14 @@ export function alertes(e: EntreeAlertes): Alerte[] {
       : { cle: `surcharge|${r.jour}`, code: "surcharge", params: { jour: r.jour, trop: r.occupeMin - r.capaciteMin }, lien: `/planning?date=${r.jour}`, projectId: null, campagneId: null });
   }
   for (const c of e.prospection) {
-    if (!c.active) continue; // en pause ou terminée : rien ne part, rien ne presse
     const base = { projectId: c.projectId, campagneId: c.campagneId };
     const lien = `/outreach/campaigns/${c.campagneId}?onglet=prospects`;
+    // Une séquence finie reste à décider même quand la campagne est en pause. Masquée, l'alerte revient la semaine suivante.
+    const aDecider = e.aDecider.get(c.campagneId) ?? 0;
+    if (aDecider > 0) a.push({ ...base, cle: `sans_reponse|${c.campagneId}|${lundiDe(aujourdhui)}`, code: "sans_reponse", params: { n: aDecider, campagne: c.nom }, lien: `${lien}&filtre=termines` });
+    if (!c.active) continue; // en pause ou terminée : rien ne part, rien ne presse
     if (c.aValider > 0) a.push({ ...base, cle: `a_valider|${c.campagneId}`, code: "messages_a_valider", params: { n: c.aValider, campagne: c.nom }, lien: `${lien}&filtre=a_valider` });
     if (c.prets > 0 && !c.envoiOuvert) a.push({ ...base, cle: `prets|${c.campagneId}`, code: "valides_sans_envoi", params: { n: c.prets, campagne: c.nom }, lien: `${lien}&filtre=prets` });
-    if (c.termines >= SANS_REPONSE_MIN && c.enCours === 0) a.push({ ...base, cle: `sans_reponse|${c.campagneId}`, code: "sans_reponse", params: { n: c.termines, campagne: c.nom }, lien: `${lien}&filtre=termines` });
   }
 
   // Des messages partent alors qu'aucun post ne sort la même semaine : un prospect contacté va voir le profil.

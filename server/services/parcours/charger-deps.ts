@@ -13,6 +13,10 @@ import { deriveMilestoneDate } from "../milestone-dates";
 import { estValide } from "../prospection-validation";
 import { construireAFaire } from "../prospection/a-faire";
 import { depsRelais } from "../relais/matin";
+import { accueilsEnAttente } from "../suites/accueil-client";
+import { depsAccueil } from "../suites/accueil-client-deps";
+import { suitesAVenir } from "../suites/sequences";
+import { depsSequences } from "../suites/sequences-deps";
 import { tachesVideoParPost } from "../atelier/chiffres";
 import type { DepsParcours, EtapeLue, ProspectionLue } from "./charger";
 
@@ -85,7 +89,7 @@ async function lireProspection(userId: string, du: string, au: string, maintenan
       const n = comptes[c.id];
       return {
         campagneId: c.id, nom: c.name, projectId: c.projectId ?? null, active: c.status === "active",
-        aValider: n?.a_valider ?? 0, prets: n?.prets ?? 0, enCours: n?.en_cours ?? 0, ontRepondu: n?.ont_repondu ?? 0, termines: n?.termines ?? 0,
+        aValider: n?.a_valider ?? 0, prets: n?.prets ?? 0, enCours: n?.en_cours ?? 0, ontRepondu: n?.ont_repondu ?? 0,
         envoiOuvert: etats.some((e) => e.campaignId === c.id && e.status === "active" && e.salveId != null),
       };
     }),
@@ -169,6 +173,18 @@ export const depsParcours: DepsParcours = {
   async reponses(userId) {
     return (await storage.listerConversationsInbox(userId, { statut: "a_traiter" }))
       .map((c) => ({ conversationId: c.id, nom: c.leadName, projectId: c.projectId, campagneId: c.campaignId }));
+  },
+
+  async signes(userId) {
+    const enAttente = await accueilsEnAttente(userId, new Date(), depsAccueil);
+    const fiches = await Promise.all(enAttente.map((a) => storage.getLead(a.leadId, userId)));
+    return enAttente.map((a, i) => ({ leadId: a.leadId, nom: a.nom, projectId: fiches[i]?.projectId ?? null, campagneId: fiches[i]?.prospectionCampaignId ?? null }));
+  },
+
+  async suites(userId) {
+    const n = new Map<number, number>();
+    for (const s of await suitesAVenir(userId, {}, depsSequences)) if (s.campagneId != null) n.set(s.campagneId, (n.get(s.campagneId) ?? 0) + 1);
+    return n;
   },
 
   async risques(userId, lundi, maintenant) {

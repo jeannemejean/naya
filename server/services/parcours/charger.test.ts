@@ -17,11 +17,12 @@ const deps = (x: Partial<DepsParcours> = {}): DepsParcours => ({
   posts: async () => [post(1, "2026-12-14T10:00:00Z", { publishedAt: "2026-12-14T10:00:00Z" }), post(2, "2026-12-22T10:00:00Z")],
   postsDeCampagne: async () => [post(1, "2026-12-14T10:00:00Z", { publishedAt: "2026-12-14T10:00:00Z" }), post(2, "2026-12-22T10:00:00Z"), post(4, "2026-12-29T10:00:00Z", { contentStatus: "draft" })],
   prospection: async () => ({
-    campagnes: [{ campagneId: 9, nom: "Angleterre", projectId: 7, active: true, aValider: 2, prets: 0, enCours: 3, ontRepondu: 1, termines: 0, envoiOuvert: true }],
+    campagnes: [{ campagneId: 9, nom: "Angleterre", projectId: 7, active: true, aValider: 2, prets: 0, enCours: 3, ontRepondu: 1, envoiOuvert: true }],
     messages: [{ le: "2026-12-15T09:00:00Z", canal: "linkedin", envoye: true, campagneId: 9, projectId: 7 }, { le: "2026-12-18T09:00:00Z", canal: "linkedin", envoye: false, campagneId: 9, projectId: 7 }],
   }),
   etapes: async () => [{ id: 1, titre: "Offre prête", statut: "locked", jour: "2026-12-18", projectId: 7 }, { id: 2, titre: "Sautée", statut: "skipped", jour: "2026-12-18", projectId: 7 }],
   reactions: async () => [], reponses: async () => [], risques: async () => [],
+  signes: async () => [], suites: async () => new Map(),
   personnes: async () => ({ suivi: true, personnes: 12, prospects: 2 }),
   budgetActif: () => true, ...x,
 });
@@ -82,5 +83,18 @@ describe("chargerParcours", () => {
     expect(r.points.filter((p) => p.genre === "post")).toHaveLength(1);
     await expect(chargerParcours("u", SEMAINE, AUJ, MAINTENANT, deps({ posts: panne }))).rejects.toThrow("panne");
     silence.mockRestore();
+  });
+
+  it("les suites à décider et les clients à accueillir arrivent dans « Naya voit venir »", async () => {
+    const signe = { leadId: 12, nom: "Claire Martin", projectId: 7, campagneId: 9 };
+    const r = await chargerParcours("u", SEMAINE, AUJ, MAINTENANT, deps({ signes: async () => [signe], suites: async () => new Map([[9, 4]]) }));
+    expect(r.alertes.map((a) => [a.code, a.params.n])).toEqual(expect.arrayContaining([["signe_a_accueillir", undefined], ["sans_reponse", 4]]));
+  });
+  it("leur lecture en panne retire ces alertes, pas l'écran", async () => {
+    const bruit = vi.spyOn(console, "error").mockImplementation(() => {});
+    const panne = async () => { throw new Error("base"); };
+    const r = await chargerParcours("u", SEMAINE, AUJ, MAINTENANT, deps({ signes: panne, suites: panne }));
+    expect(r.alertes.map((a) => a.code)).toContain("messages_a_valider");
+    bruit.mockRestore();
   });
 });

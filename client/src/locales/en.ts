@@ -4566,6 +4566,7 @@ const en = {
    reste: { ecrire: "write it", relire: "review it", tourner: "film it", monter: "edit it" },
    phrases: {
     reponse: "{{nom}} replied to you.",
+    signe_a_accueillir: "{{nom}} signed. What comes next is ready for you to approve.",
     reaction_like: "{{nom}}, already one of your prospects, just liked one of your posts. Now is a good time to write.",
     reaction_like_idee: "{{nom}}, already one of your prospects, just liked your post about “{{idee}}”. Now is a good time to write.",
     reaction_commentaire: "{{nom}}, already one of your prospects, just commented on one of your posts. Now is a good time to write.",
@@ -4578,12 +4579,12 @@ const en = {
     campagne_finit: "“{{campagne}}” ends on {{jour}} and nothing takes over.",
     messages_sans_post: "Messages go out the week of {{semaine}}, but no post does. People who check your profile will find nothing new.",
     semaine_sans_sujet: "No topic is planned for the week of {{semaine}} in “{{campagne}}”.",
-    sans_reponse_one: "{{count}} prospect in “{{campagne}}” did not reply after every planned message.", sans_reponse_other: "{{count}} prospects in “{{campagne}}” did not reply after every planned message.",
+    sans_reponse_one: "{{count}} prospect in “{{campagne}}” did not reply. Their next step is waiting for you.", sans_reponse_other: "{{count}} prospects in “{{campagne}}” did not reply. Their next steps are waiting for you.",
     echeance: "“{{titre}}” is scheduled on {{jour}}, after its deadline ({{echeance}}).",
     surcharge: "{{jour}} is overbooked by {{trop}}.",
    },
    actions: {
-    reponse: "Reply", reaction: "Open their profile", post_passe: "Choose another date", post_a_finir: "Open the post",
+    reponse: "Reply", signe_a_accueillir: "See what's next", reaction: "Open their profile", post_passe: "Choose another date", post_a_finir: "Open the post",
     messages_a_valider: "Review them", valides_sans_envoi: "Open sending", campagne_finie: "Prepare what's next", campagne_finit: "Prepare what's next",
     messages_sans_post: "See that week", semaine_sans_sujet: "See the plan", sans_reponse: "Decide what's next", echeance: "Move it", surcharge: "Lighten that day",
    },

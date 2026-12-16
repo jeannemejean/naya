@@ -4,7 +4,7 @@ import { plusJours, lundiDe } from "@shared/atelier";
 import {
   alertes, joursDe, ordreDesPoints, pointDePost, pointsDeMessages, postsEnsuite, videsDeLaSemaine,
   type CampagneVue, type MessageSource, type PointParcours, type PostSource, type ProjetVue, type ProspectionVue,
-  type ReactionVue, type ReponseParcours, type ReponseVue, type RisqueVu, type SujetPrevu, type TempsParcours,
+  type ReactionVue, type ReponseParcours, type ReponseVue, type RisqueVu, type SigneVu, type SujetPrevu, type TempsParcours,
 } from "@shared/parcours";
 import { lundiDeLaPiece, sujetsNonEcrits, type PiecePlan } from "../campagne/budget/pieces";
 
@@ -29,6 +29,10 @@ export interface DepsParcours {
   etapes(userId: string, projectId: number): Promise<EtapeLue[]>;
   reactions(userId: string, depuis: string): Promise<ReactionVue[]>;
   reponses(userId: string): Promise<ReponseVue[]>;
+  /** Les prospects signés dont la suite attend un accord. */
+  signes(userId: string): Promise<SigneVu[]>;
+  /** Par prospection : les séquences finies sans réponse dont la suite reste à décider. */
+  suites(userId: string): Promise<ReadonlyMap<number, number>>;
   risques(userId: string, lundi: string, maintenant: Date): Promise<RisqueVu[]>;
   personnes(userId: string, projectId: number | null, depuis: string | null): Promise<PersonnesLues>;
   budgetActif(userId: string): boolean;
@@ -87,7 +91,7 @@ export async function chargerParcours(userId: string, d: DemandeParcours, aujour
   const fin = max(d.au, plusJours(aujourdhui, DEVANT_JOURS));
 
   // Les projets et les posts sont le cœur de l'écran : sans eux il n'y a rien à montrer, l'erreur remonte.
-  const [projets, posts, campagnes, prospection, etapes, reactions, reponses, risquesA, risquesB] = await Promise.all([
+  const [projets, posts, campagnes, prospection, etapes, reactions, reponses, signes, aDecider, risquesA, risquesB] = await Promise.all([
     deps.projets(userId),
     deps.posts(userId, debut, fin),
     deps.campagnes(userId),
@@ -95,6 +99,8 @@ export async function chargerParcours(userId: string, d: DemandeParcours, aujour
     d.projectId != null ? sauf("étapes", deps.etapes(userId, d.projectId), []) : [],
     sauf("réactions", deps.reactions(userId, plusJours(aujourdhui, -DERRIERE_JOURS)), []),
     sauf("réponses", deps.reponses(userId), []),
+    sauf("clients à accueillir", deps.signes(userId), []),
+    sauf("suites à décider", deps.suites(userId), new Map<number, number>()),
     sauf("risques", deps.risques(userId, lundiCourant, maintenant), []),
     sauf("risques", deps.risques(userId, plusJours(lundiCourant, 7), maintenant), []),
   ]);
@@ -120,7 +126,7 @@ export async function chargerParcours(userId: string, d: DemandeParcours, aujour
   const publient = projets.filter((p) => (d.projectId == null || p.id === d.projectId)
     && (p.budget || actives.has(p.id) || tous.some((x) => x.genre === "post" && x.projectId === p.id) || p.id === d.projectId));
   const toutesAlertes = alertes({
-    aujourdhui, points: tous, campagnes, sujets, prospection: prospection.campagnes, reactions, reponses,
+    aujourdhui, points: tous, campagnes, sujets, prospection: prospection.campagnes, reactions, reponses, signes, aDecider,
     risques: [...risquesA, ...risquesB],
     projetsAvecBudget: new Set(projets.filter((p) => p.budget).map((p) => p.id)),
   });
