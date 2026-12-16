@@ -19,9 +19,10 @@ vi.mock("./services/place-today-runner", async (o) => ({ ...(await o<any>()), ru
 const storage = {
   fixOverlappingTasks: vi.fn(async () => 0),
   upsertUserPreferences: vi.fn(async (_u: string, x: any) => x),
-  deleteIncompleteFutureTasks: vi.fn(async () => 0),
 };
 vi.mock("./storage", () => ({ storage }));
+const ranger = vi.hoisted(() => ({ rangerAVenir: vi.fn(async () => 0) }));
+vi.mock("./services/rangement/deps", () => ranger);
 
 const { registerRoutes } = await import("./routes");
 let server: http.Server;
@@ -51,9 +52,9 @@ describe("à minuit et demi, aujourd'hui n'est plus hier", () => {
     expect(p.placer).toHaveBeenCalledWith("user-1", "2026-12-15", 30);
   });
 
-  it("repartir de zéro : rien de la veille n'est effacé", async () => {
+  it("repartir de zéro : rien de la veille n'est mis de côté", async () => {
     await poster("/api/planning/restart");
-    expect(storage.deleteIncompleteFutureTasks).toHaveBeenCalledWith("user-1", "2026-12-15");
+    expect(ranger.rangerAVenir).toHaveBeenCalledWith("user-1", "2026-12-15");
     await poster("/api/planning/resume");
     expect(storage.upsertUserPreferences).toHaveBeenLastCalledWith("user-1", expect.objectContaining({ planningStartDate: "2026-12-15" }));
   });

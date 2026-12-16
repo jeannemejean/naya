@@ -63,10 +63,10 @@ export function statutRepensable(statut: string | null | undefined): boolean {
 /**
  * Où vont les nouveaux posts et tâches selon le statut :
  * - `lancement` (brouillon) : rien n'est placé, `/launch` placera ;
- * - `reprise` (en pause) : rien n'est placé — exactement l'état que laisse `/pause`
- *   (tâches non faites et posts à venir retirés) ; `/resume` placera les tâches du nouveau
- *   plan (`generatedTasks`), une seule fois. Comme après tout `/pause`, `/resume` ne recrée
- *   pas de posts : « Régénérer le contenu » les place depuis le nouveau `contentPlan` ;
+ * - `reprise` (en pause) : rien n'est placé ; `/resume` placera les tâches du nouveau plan
+ *   (`generatedTasks`), une seule fois. Ce que la pause avait mis de côté vient de l'ancien plan :
+ *   il reste dans la corbeille, `/resume` ne le ramène plus (`oublierPause`). « Régénérer le
+ *   contenu » place les posts depuis le nouveau `contentPlan` ;
  * - `maintenant` (active) : placement sur la fenêtre restante.
  */
 export type PlacementRepenser = "lancement" | "reprise" | "maintenant";
@@ -147,6 +147,8 @@ export interface OperationsTransaction {
   mettreAJourCampagne(userId: string, campaignId: number, champs: ChampsRepenses): Promise<boolean>;
   supprimerContenus(userId: string, campaignId: number, ids: number[]): Promise<number>;
   supprimerTaches(userId: string, campaignId: number, ids: number[]): Promise<number>;
+  /** En pause : ce que la pause avait rangé appartient à l'ancien plan, la reprise ne le ramène plus. */
+  oublierPause(userId: string, campaignId: number): Promise<void>;
 }
 
 export interface RepenserDeps {
@@ -405,6 +407,7 @@ async function travailler(
       ? await ops.supprimerTaches(userId, campaignId, tri.tachesPartantes) : 0;
     const postsSupprimes = tri.contenusPartants.length
       ? await ops.supprimerContenus(userId, campaignId, tri.contenusPartants) : 0;
+    if (fraiche.status === "paused") await ops.oublierPause(userId, campaignId);
     return { postsSupprimes, tachesSupprimees, fraiche: { ...fraiche, ...dates } };
   });
 

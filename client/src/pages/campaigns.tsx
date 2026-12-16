@@ -1048,18 +1048,23 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  );
  };
 
+ const { data: deCote } = useQuery<{ posts: number; taches: number } | null>({
+ queryKey: [`/api/campaigns/${selectedCampaignId}/de-cote`],
+ enabled: !!selectedCampaignId && selectedCampaign?.status === "paused",
+ });
+
+ // Pause et reprise touchent la planification, le calendrier des posts et les parcours : tout est
+ // relu. Pas de rééquilibrage derrière : le reste ne bouge pas, une reprise retombe à sa place.
  const pauseMutation = useMutation({
  mutationFn: async ({ id, note }: { id: number; note: string }) => {
  const res = await apiRequest("POST", `/api/campaigns/${id}/pause`, { pauseNote: note });
  return res.json();
  },
- onSuccess: (data: { campaign: Campaign; tasksRemoved: number }) => {
- queryClient.invalidateQueries({ queryKey: ["/api/campaigns", selectedProjectId] });
- queryClient.invalidateQueries({ queryKey: ["/api/tasks"] });
+ onSuccess: (data: { campaign: Campaign; tasksRemoved: number; contentRemoved: number }) => {
+ queryClient.invalidateQueries();
  setShowPauseDialog(false);
  setPauseNoteInput("");
- toast({ title: t('campaigns.campaignPausedToast'), description: t('campaigns.campaignPausedDescription', { count: data.tasksRemoved }) });
- triggerAutoRebalance();
+ toast({ title: t('campaigns.campaignPausedToast'), description: t('campaigns.campaignPausedDescription', { posts: t('campaigns.nPosts', { count: data.contentRemoved }), taches: t('affichage.taches', { count: data.tasksRemoved }) }) });
  },
  onError: () => toast({ title: t('campaigns.failedToPause'), variant: "destructive" }),
  });
@@ -1072,12 +1077,14 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  const resumeRes = await apiRequest("POST", `/api/campaigns/${id}/resume`, {});
  return resumeRes.json();
  },
- onSuccess: (data: { campaign: Campaign; tasksCreated: number }) => {
- queryClient.invalidateQueries({ queryKey: ["/api/campaigns", selectedProjectId] });
- queryClient.invalidateQueries({ queryKey: ["/api/tasks"] });
+ onSuccess: (data: { campaign: Campaign; tasksCreated: number; postsRevenus: number; aRevalider: number; semaines: number }) => {
+ queryClient.invalidateQueries();
  setResumeNoteInput("");
- toast({ title: t('campaigns.campaignResumed'), description: t('campaigns.campaignResumedDescription', { count: data.tasksCreated }) });
- triggerAutoRebalance();
+ toast({ title: t('campaigns.campaignResumed'), description: [
+ t('campaigns.campaignResumedDescription', { posts: t('campaigns.nPosts', { count: data.postsRevenus }), taches: t('affichage.taches', { count: data.tasksCreated }) }),
+ data.semaines > 0 ? t('campaigns.repriseDecalee', { count: data.semaines }) : "",
+ data.aRevalider > 0 ? t('campaigns.repriseAValider', { count: data.aRevalider }) : "",
+ ].filter(Boolean).join(" ") });
  },
  onError: () => toast({ title: t('campaigns.failedToResume'), variant: "destructive" }),
  });
@@ -1725,10 +1732,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  </div>
  )}
  </div>
- {selectedCampaign.projectId != null && selectedCampaign.status !== "draft" && (
- <TempsCampagne key={selectedCampaign.id} projectId={selectedCampaign.projectId} campagneId={selectedCampaign.id} />
- )}
- <div className="flex flex-col gap-2">
+ {/* Au-dessus du parcours : la question suit le geste, sans avoir à descendre. */}
  {selectedCampaign.status === "active" && showPauseDialog && (
  <div className="rounded-lg border border-[rgba(212,201,122,0.35)] bg-[rgba(212,201,122,0.12)] p-3 space-y-2">
  <p className="text-xs text-[#2E4652] ">{t('campaigns.pauseThisCampaign')}</p>
@@ -1755,6 +1759,9 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  {selectedCampaign.status === "paused" && (
  <div className="rounded-lg border border-naya-olive-18 bg-naya-olive-06 p-3 space-y-2">
  <p className="text-xs text-[#2D4683] ">{t('campaigns.campaignPausedLabel')}</p>
+ {deCote && deCote.posts + deCote.taches > 0 && (
+ <p className="text-xs text-naya-olive-55">{t('campaigns.campaignPausedDescription', { posts: t('campaigns.nPosts', { count: deCote.posts }), taches: t('affichage.taches', { count: deCote.taches }) })}</p>
+ )}
  {selectedCampaign.pauseNote && (
  <div className="rounded bg-naya-olive-10 px-2 py-1.5">
  <p className="text-[10px] text-naya-salvia mb-0.5">{t('campaigns.savedNote')}</p>
@@ -1777,6 +1784,10 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  </Button>
  </div>
  )}
+ {selectedCampaign.projectId != null && selectedCampaign.status !== "draft" && (
+ <TempsCampagne key={selectedCampaign.id} projectId={selectedCampaign.projectId} campagneId={selectedCampaign.id} enPause={selectedCampaign.status === "paused"} />
+ )}
+ <div className="flex flex-col gap-2">
  {selectedCampaign.status === "completed" && !selectedCampaign.reviewedAt && selectedCampaign.endDate && selectedCampaign.endDate < formatLocalDate(new Date()) && reviewSubmitted !== selectedCampaign.id && (
  <div className="rounded-lg border border-naya-olive-18 bg-naya-olive-06 p-3 space-y-3">
  <p className="text-xs text-naya-olive ">{t('campaigns.howDidItGo')}</p>

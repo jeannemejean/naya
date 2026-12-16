@@ -37,7 +37,7 @@ function Temps({ n, titre, vif, lien, action, dernier, children }: {
   );
 }
 
-export function TempsCampagneVue({ parcours }: { parcours: ReponseParcours }) {
+export function TempsCampagneVue({ parcours, enPause = false }: { parcours: ReponseParcours; enPause?: boolean }) {
   const { t, i18n } = useTranslation();
   const temps = parcours.temps;
   if (!temps) return null;
@@ -55,7 +55,7 @@ export function TempsCampagneVue({ parcours }: { parcours: ReponseParcours }) {
       <h3 id="titre-temps-campagne" className="font-intertitre text-[19px] text-foreground">{t("parcours.temps.titre")}</h3>
       <ol className="mt-3">
         <Temps n={1} titre={t("parcours.temps.decouvre.titre")} vif={decouvre.sortis > 0} lien={decouvre.prochain?.lien ?? null} action={t("parcours.temps.decouvre.action")}>
-          <p>{posts || t("parcours.temps.decouvre.rien")}</p>
+          <p>{posts || t(enPause ? "parcours.temps.decouvre.enPause" : "parcours.temps.decouvre.rien")}</p>
           {decouvre.prochain && <p>{t("parcours.temps.decouvre.prochain", { jour: jour(decouvre.prochain.jour), titre: decouvre.prochain.titre })}</p>}
           {decouvre.sujets > 0 && <p>{t("parcours.temps.decouvre.sujets", { count: decouvre.sujets })}</p>}
         </Temps>
@@ -98,8 +98,8 @@ export function TempsCampagneVue({ parcours }: { parcours: ReponseParcours }) {
   );
 }
 
-export default function TempsCampagne({ projectId, campagneId }: { projectId: number; campagneId: number }) {
+export default function TempsCampagne({ projectId, campagneId, enPause }: { projectId: number; campagneId: number; enPause?: boolean }) {
   const lundi = lundiDe(formatLocalDate(new Date()));
   const { parcours } = useParcours({ du: lundi, au: plusJours(lundi, 7 * SEMAINES_DEVANT - 1), projet: projectId, campagne: campagneId });
-  return parcours ? <TempsCampagneVue parcours={parcours} /> : null;
+  return parcours ? <TempsCampagneVue parcours={parcours} enPause={enPause} /> : null;
 }

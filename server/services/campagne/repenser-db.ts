@@ -5,6 +5,7 @@ import { contenuSupprimable, tacheSupprimable } from "./gardes-sql";
 import { campaigns, content, tasks } from "@shared/schema";
 import { db, type DbExecutor } from "../../db";
 import { storage } from "../../storage";
+import { oublierPause } from "../rangement/deps";
 import type { ChampsRepenses, ContenuLu, OperationsTransaction, TacheLue } from "./repenser";
 
 export { STATUTS_POST_GARDES, contenuSupprimable, tacheSupprimable } from "./gardes-sql";
@@ -90,6 +91,7 @@ function operations(x: DbExecutor): OperationsTransaction {
         .returning({ id: tasks.id });
       return lignes.length;
     },
+    oublierPause: (userId, campaignId) => oublierPause(x, userId, campaignId),
   };
 }
 

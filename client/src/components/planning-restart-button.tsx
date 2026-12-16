@@ -48,28 +48,28 @@ export function PlanningRestartButton({ className, children, title }: PlanningRe
         }).then((r) => r.json());
         return { ...restarted, regenerated: true };
       } catch {
-        // Les tâches sont supprimées : on ne fait PAS échouer le redémarrage,
+        // Le plan est déjà mis de côté : on ne fait PAS échouer le redémarrage,
         // on signale juste que la régénération n'a pas abouti.
         return { ...restarted, regenerated: false };
       }
     },
     onSuccess: (data: any) => {
-      // Le redémarrage supprime toutes les tâches futures et en recrée : à peu
-      // près tout l'écran devient obsolète, on invalide donc largement.
+      // Le redémarrage range le plan à venir et en crée un autre : à peu près tout
+      // l'écran devient obsolète, on invalide donc largement.
       queryClient.invalidateQueries();
       toast(
         data.regenerated
           ? {
               title: t("planning.restartedTitle"),
               description: t("planning.restartedDesc", {
-                count: data.tasksDeleted,
+                count: data.tachesRangees,
                 rescheduled: data.tasksRescheduled ?? 0,
               }),
             }
           : {
               title: t("planning.restartedTitle"),
               description: t("planning.restartedNoPlanDesc", {
-                count: data.tasksDeleted,
+                count: data.tachesRangees,
                 rescheduled: data.tasksRescheduled ?? 0,
               }),
               variant: "destructive" as const,

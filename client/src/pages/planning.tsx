@@ -23,6 +23,7 @@ import Sidebar from "@/components/sidebar";
 import OngletsEspace from "@/components/navigation/OngletsEspace";
 import TimeGrid from "@/components/time-grid";
 import PlanningStartBanner from "@/components/PlanningStartBanner";
+import TachesRangees from "@/components/TachesRangees";
 import ProjectSetupBanner from "@/components/accueil-retire/ProjectSetupBanner";
 import OverdueTasks from "@/components/accueil-retire/OverdueTasks";
 import type { Project } from "@shared/schema";
@@ -600,6 +601,7 @@ export default function Planning({ onSearchClick }: Props) {
           <div className="px-5 flex-shrink-0 max-h-[35vh] overflow-y-auto empty:hidden [&:has(>*)]:pt-4">
             <PlanningStartBanner />
             <ProjectSetupBanner />
+            <TachesRangees />
             <OverdueTasks />
           </div>
 

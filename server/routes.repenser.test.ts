@@ -23,8 +23,12 @@ const h = vi.hoisted(() => ({
     mettreAJourCampagne: vi.fn(),
     supprimerContenus: vi.fn(),
     supprimerTaches: vi.fn(),
+    oublierPause: vi.fn(),
   },
+  mettreCampagneEnPause: vi.fn(),
 }));
+
+vi.mock("./services/rangement/deps", () => ({ mettreCampagneEnPause: h.mettreCampagneEnPause }));
 
 vi.mock("./db", () => ({
   db: { select: vi.fn(() => ({ from: () => ({ where: () => Promise.resolve([]) }) })), transaction: vi.fn() },
@@ -81,8 +85,6 @@ const storageMock = {
   checkSlotAvailability: vi.fn(),
   createTask: vi.fn(),
   createContent: vi.fn(),
-  deleteCampaignFutureTasks: vi.fn(),
-  deleteCampaignFutureContent: vi.fn(),
   deleteAllIncompleteCampaignTasks: vi.fn(),
   deleteCampaignContentItems: vi.fn(),
   getContent: vi.fn(),
@@ -357,16 +359,14 @@ describe("routes de placement pendant un « repenser » en cours → 409 deja_en
     const autrui = await fetch(url(999, "pause"), { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     expect(autrui.status).toBe(404);
     for (const f of [
-      storageMock.deleteCampaignFutureTasks, storageMock.deleteCampaignFutureContent,
+      h.mettreCampagneEnPause,
       storageMock.deleteAllIncompleteCampaignTasks, storageMock.deleteCampaignContentItems,
       storageMock.updateCampaign, storageMock.createTask, storageMock.createContent,
     ]) expect(f).not.toHaveBeenCalled();
     relacher();
     await vi.waitFor(async () => expect((await etat()).body.etat).toBe("termine"));
     // Après : /pause n'est plus bloquée (campagne active).
-    storageMock.deleteCampaignFutureTasks.mockResolvedValue(0);
-    storageMock.deleteCampaignFutureContent.mockResolvedValue(0);
-    storageMock.updateCampaign.mockResolvedValue(campagne({ status: "paused" }));
+    h.mettreCampagneEnPause.mockResolvedValue({ campaign: campagne({ status: "paused" }), posts: 0, taches: 0 });
     const pause = await fetch(url(5, "pause"), { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     expect(pause.status).toBe(200);
   });

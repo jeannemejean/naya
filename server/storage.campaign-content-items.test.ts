@@ -129,36 +129,6 @@ describe("suppression de posts : tâches de production reliées", () => {
     expect(h.appels.map((a) => `${a.op}:${a.table}`)).toEqual(["tx:select:tasks", "tx:update:tasks", "tx:delete:content"]);
   });
 
-  it("deleteCampaignFutureContent (/pause) : libère les tâches des posts à venir avant de les supprimer", async () => {
-    h.resultats = [
-      [{ id: 3 }, { id: 4 }], // posts à venir
-      [],                     // tâches non faites reliées
-      [],                     // détache
-      [{ id: 3 }, { id: 4 }], // delete returning
-    ];
-    const n = await storage.deleteCampaignFutureContent(9, "2026-10-08");
-    expect(n).toBe(2);
-    expect(h.appels.map((a) => `${a.op}:${a.table}`)).toEqual([
-      "tx:select:content", "tx:select:tasks", "tx:update:tasks", "tx:delete:content",
-    ]);
-    expect(q(h.appels[1].where).params).toEqual(expect.arrayContaining([3, 4]));
-  });
-
-  it("deleteCampaignFutureContent (/pause) : jamais un post publié ce matin, en train de partir, ou déjà à la corbeille", async () => {
-    h.resultats = [[]];
-    await storage.deleteCampaignFutureContent(9, "2026-10-08");
-    const r = q(h.appels[0].where);
-    expect(r.sql).toContain('"published_at" is null');
-    expect(r.sql).toContain('"supprime_le" is null');
-    expect(r.params).toEqual(expect.arrayContaining([9, "posted", "uploading", "processing", "posting"]));
-  });
-
-  it("deleteCampaignFutureContent sans post à venir : rien d'autre", async () => {
-    h.resultats = [[]];
-    expect(await storage.deleteCampaignFutureContent(9, "2026-10-08")).toBe(0);
-    expect(h.appels.map((a) => a.op)).toEqual(["tx:select"]);
-  });
-
   it("getTasksForContents : tâches de l'utilisatrice reliées à ces posts ; liste vide → aucune requête", async () => {
     expect(await storage.getTasksForContents("u1", [])).toEqual([]);
     expect(h.appels).toEqual([]);

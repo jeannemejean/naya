@@ -368,7 +368,6 @@ export interface IStorage {
   }): Promise<void>;
   getRecentRhythmFeedback(userId: string, days: number): Promise<DailyRhythmFeedback[]>;
   deleteTask(taskId: number): Promise<void>;
-  deleteIncompleteFutureTasks(userId: string, fromDate: string): Promise<number>;
   archiveIncompleteFutureTasks(userId: string, fromDate: string): Promise<number>;
 
   // Task Prompts — trace des notifications de fin de tâche (voir shared/schema.ts pour le
@@ -486,7 +485,6 @@ export interface IStorage {
   getReprise(id: number, userId: string): Promise<RepriseTache | undefined>;
   marquerReprisesVues(userId: string): Promise<void>;
   marquerRepriseAnnulee(id: number, userId: string): Promise<void>;
-  deleteCampaignFutureContent(campaignId: number, fromDate: string): Promise<number>;
   deleteAllCampaignContent(campaignId: number): Promise<number>;
   deleteCampaignContentItems(campaignId: number, ids: number[], userId?: string): Promise<number>;
   getContentByStatus(userId: string, status: string, projectId?: number | number[]): Promise<Content[]>;
@@ -938,7 +936,6 @@ export interface IStorage {
   deleteCampaign(id: number, userId: string): Promise<void>;
   remplacerCampagnesDuProjet(userId: string, projectId: number, nouvelleId: number): Promise<{ remplacees: Array<{ id: number; name: string }>; posts: number }>;
   compterPostsAVenir(userId: string, campaignId: number): Promise<number>;
-  deleteCampaignFutureTasks(campaignId: number, fromDate: string): Promise<number>;
   deleteAllIncompleteCampaignTasks(campaignId: number): Promise<number>;
 
   // Business Memory operations
@@ -1974,15 +1971,6 @@ export class DatabaseStorage implements IStorage {
         opts?.malgreValidation ? undefined : sql`not ${sqlBloqueParValidation}`))
       .returning({ id: content.id });
     return claimed.length > 0;
-  }
-
-  async deleteCampaignFutureContent(campaignId: number, fromDate: string): Promise<number> {
-    return this.supprimerContenusEtLeursTaches(and(
-      eq(content.campaignId, campaignId),
-      // Le post publié ce matin, celui qui part à l'instant et ceux de la corbeille restent.
-      contenuSupprimable(), isNull(content.supprimeLe),
-      gte(content.scheduledFor, new Date(fromDate + 'T00:00:00')),
-    )!);
   }
 
   async deleteAllCampaignContent(campaignId: number): Promise<number> {
@@ -5180,22 +5168,6 @@ export class DatabaseStorage implements IStorage {
     return positions.size;
   }
 
-  async deleteIncompleteFutureTasks(userId: string, fromDate: string): Promise<number> {
-    const toDelete = await db.select({ id: tasks.id })
-      .from(tasks)
-      .where(and(
-        eq(tasks.userId, userId),
-        eq(tasks.completed, false),
-        gte(tasks.scheduledDate, fromDate),
-        // La vie perso a sa propre logique : ni « repartir » ni « réinitialiser » le planning n'y touche.
-        or(isNull(tasks.source), ne(tasks.source, SOURCE_VIE_PERSO)),
-      ));
-    // Atomique : avant, la boucle supprimait tâche par tâche hors transaction — au
-    // premier blocage FK (ex. un message du Companion lié), les tâches déjà traitées
-    // étaient perdues alors que l'utilisateur voyait « échec ».
-    return await this.deleteTasksByIds(toDelete.map((t) => t.id));
-  }
-
   async archiveIncompleteFutureTasks(userId: string, fromDate: string): Promise<number> {
     const toArchive = await db.select({ id: tasks.id })
       .from(tasks)
@@ -5494,17 +5466,6 @@ export class DatabaseStorage implements IStorage {
       const posts = await this.corbeilleDesCampagnes(tx, userId, ids, maintenant);
       return { remplacees: anciennes, posts };
     });
-  }
-
-  async deleteCampaignFutureTasks(campaignId: number, fromDate: string): Promise<number> {
-    const toDelete = await db.select({ id: tasks.id }).from(tasks).where(
-      and(
-        eq(tasks.campaignId, campaignId),
-        eq(tasks.completed, false),
-        gte(tasks.scheduledDate, fromDate)
-      )
-    );
-    return await this.deleteTasksByIds(toDelete.map((t) => t.id));
   }
 
   async deleteAllIncompleteCampaignTasks(campaignId: number): Promise<number> {

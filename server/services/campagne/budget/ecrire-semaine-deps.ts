@@ -1,5 +1,5 @@
 // Branchement réel de l'écriture hebdomadaire (spec 2026-12-04). La logique est dans ecrire-semaine.ts.
-import { and, eq, gte, inArray, isNotNull, isNull, lt } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull, lt, notInArray, or } from "drizzle-orm";
 import { campaigns, content, essais, plansObjectif, projectGoals, projects } from "@shared/schema";
 import { db } from "../../../db";
 import { storage } from "../../../storage";
@@ -31,7 +31,12 @@ export const depsSemaine: DepsSemaine = {
   },
   postsDeLaSemaine: async (userId, projectId, lundi, avecCorbeille = false) => db.select({ scheduledFor: content.scheduledFor, sourceId: content.sourceId, platform: content.platform })
     .from(content)
-    .where(and(eq(content.userId, userId), eq(content.projectId, projectId), avecCorbeille ? undefined : isNull(content.supprimeLe),
+    .where(and(eq(content.userId, userId), eq(content.projectId, projectId),
+      // Les posts qu'une campagne en pause a mis de côté n'ont pas servi la semaine.
+      avecCorbeille
+        ? or(isNull(content.supprimeLe), isNull(content.campaignId), notInArray(content.campaignId,
+            db.select({ id: campaigns.id }).from(campaigns).where(and(eq(campaigns.userId, userId), eq(campaigns.status, "paused")))))
+        : isNull(content.supprimeLe),
       gte(content.scheduledFor, instant(lundi, -1)), lt(content.scheduledFor, instant(lundi, 8)))),
   objectifPrioritaire: async (userId, projectId) => {
     const [plan] = await db.select({ id: plansObjectif.id }).from(plansObjectif)

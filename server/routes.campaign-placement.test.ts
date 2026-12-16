@@ -60,6 +60,8 @@ const budgetMock = vi.hoisted(() => ({
   ecrireDansLeBudget: vi.fn(async () => null as any), dematerialiserPlan: vi.fn(async () => {}),
 }));
 vi.mock("./services/campagne/budget/ecrire-semaine-deps", () => budgetMock);
+const rangement = vi.hoisted(() => ({ rendrePause: vi.fn(async () => null as any) }));
+vi.mock("./services/rangement/deps", () => rangement);
 const { registerRoutes } = await import("./routes");
 const { lundiDe } = await import("@shared/atelier");
 
@@ -304,6 +306,18 @@ describe("placement de campagne : caractérisation des routes", () => {
     expect(avecDebut.contentPlan.map((p: any) => p.week)).toEqual(["Week 1", "Week 2"]);
   });
 
+  it("resume : ce que la pause avait rangé revient ; si les posts glissent, les sujets pas encore écrits glissent d'autant", async () => {
+    storageMock.getCampaign.mockResolvedValue(campagne({ status: "paused", startDate: "2026-09-28", contentPlan: [piece("Week 2", "x1"), piece("Week 4", "x2")] }));
+    rangement.rendrePause.mockResolvedValueOnce({ posts: 4, taches: 6, aRevalider: 2, semaines: 1 });
+    const json: any = await (await call("resume")).json();
+    expect(rangement.rendrePause).toHaveBeenCalledWith("user-1", 3, { planReecrit: false, auMoins: 0 });
+    const avecDebut = storageMock.updateCampaign.mock.calls.map((c: any[]) => c[2]).find((d: any) => d.startDate);
+    // La Week 2 (5 oct.) et la Week 4 (19 oct.) passent aux semaines du 12 et du 26 oct.
+    expect(avecDebut.contentPlan.map((p: any) => [p.week, p.angle])).toEqual([["Week 1", "x1"], ["Week 3", "x2"]]);
+    expect(json).toMatchObject({ postsRevenus: 4, aRevalider: 2, semaines: 1 });
+    expect(json.tasksCreated).toBeGreaterThanOrEqual(6);
+  });
+
   it("redeploy : la date de début remise à aujourd'hui, les semaines du plan suivent (plan repensé en Week 3…)", async () => {
     // Campagne démarrée le 28 sept. : la semaine du 12 oct. est sa Week 3.
     storageMock.getCampaign.mockResolvedValue(campagne({ status: "active", startDate: "2026-09-28", contentPlan: [piece("Week 3", "x1"), piece("Week 4", "x2"), piece("Week 1", "passee")] }));
@@ -383,11 +397,27 @@ describe("placement de campagne : caractérisation des routes", () => {
     await call("resume");
     const ecrit = storageMock.updateCampaign.mock.calls.map((c: any[]) => c[2]).find((d: any) => d.generatedTasks);
     expect(ecrit.generatedTasks.map((t: any) => t.title)).toEqual(["Wrap up"]);
+    // Le plan a changé : les anciennes tâches du plan ne reviennent pas en plus des nouvelles.
+    expect(rangement.rendrePause).toHaveBeenCalledWith("user-1", 3, { planReecrit: true, auMoins: 0 });
+  });
+
+  it("resume avec « Décaler de 2 semaines » : appliqué aux posts et au plan, sans appel à l'IA", async () => {
+    storageMock.getCampaign.mockResolvedValue(campagne({ status: "paused", startDate: "2026-10-05", pauseNote: "Décaler de 2 semaines", contentPlan: [piece("Week 2", "x1")] }));
+    const json: any = await (await call("resume")).json();
+    expect(claudeMock.callClaudeWithContext).not.toHaveBeenCalled();
+    expect(rangement.rendrePause).toHaveBeenCalledWith("user-1", 3, { planReecrit: false, auMoins: 2 });
+    // La Week 2 (12 oct.) passe à la semaine du 26, et aucune tâche du plan n'est posée avant.
+    const avecDebut = storageMock.updateCampaign.mock.calls.map((c: any[]) => c[2]).find((d: any) => d.startDate);
+    expect(avecDebut.contentPlan.map((p: any) => p.week)).toEqual(["Week 3"]);
+    const jours = storageMock.createTask.mock.calls.map(([t]: any[]) => t).filter((t: any) => t.contentId == null && t.campaignId === 3).map((t: any) => t.scheduledDate);
+    expect(jours.length).toBeGreaterThan(0);
+    expect(jours.every((j: string) => j >= "2026-10-26")).toBe(true);
+    expect(json.semaines).toBe(2);
   });
 
   it("resume avec une note : une tâche réécrite qui ferait avancer un jalon verrouillé n'est pas gardée", async () => {
     const { marquer } = await import("./services/marques-jalons");
-    storageMock.getCampaign.mockResolvedValue(campagne({ status: "paused", pauseNote: "Décale tout d'une semaine" }));
+    storageMock.getCampaign.mockResolvedValue(campagne({ status: "paused", pauseNote: "Prépare aussi les inscriptions" }));
     claudeMock.callClaudeWithContext.mockResolvedValue(JSON.stringify([task("Plan review", 1), task("Ouvrir les inscriptions", 1)]));
     gardeJalons.marquerTachesDesJalonsVerrouilles.mockImplementationOnce(async (ts: any[]) => { marquer(ts[1]); return 1; });
     await call("resume");

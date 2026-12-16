@@ -2522,8 +2522,9 @@ Write in clear, direct language. Be specific — reference actual offers, audien
         dailyBriefDismissed: false,
       });
 
-      // 2. Repartir de zéro sur le futur.
-      const deleted = await storage.deleteIncompleteFutureTasks(userId, todayStr);
+      // 2. Repartir de zéro sur le futur : le plan en place est mis de côté, jamais supprimé.
+      const { rangerAVenir } = await import("./services/rangement/deps");
+      const tachesRangees = await rangerAVenir(userId, todayStr);
 
       // Le rituel survit au redémarrage : on le re-matérialise immédiatement.
       await materializeRituals(userId, todayStr).catch((e: any) =>
@@ -2542,10 +2543,51 @@ Write in clear, direct language. Be specific — reference actual offers, audien
         deferralMode: 'reset', // repartir de zéro efface aussi l'ardoise des reports
       });
 
-      res.json({ planningStatus: prefs.planningStatus, tasksDeleted: deleted, tasksRescheduled: moved });
+      res.json({ planningStatus: prefs.planningStatus, tachesRangees, tasksRescheduled: moved });
     } catch (error) {
       console.error("Error restarting planning:", error);
       res.status(500).json({ message: "Failed to restart planning" });
+    }
+  });
+
+  // Ce que les derniers « Redémarrer » ont mis de côté : tout, ou une tâche, peut revenir.
+  app.get('/api/planning/rangements', isAuthenticated, async (req: any, res) => {
+    try {
+      const { rangementsOuverts } = await import("./services/rangement/deps");
+      res.json(await rangementsOuverts(req.userId));
+    } catch (error) {
+      console.error("Error reading set-aside tasks:", error);
+      res.status(500).json({ message: "Failed to read set-aside tasks" });
+    }
+  });
+
+  app.post('/api/planning/rangements/:id/remettre', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.userId;
+      const ids = req.body?.ids;
+      if (ids !== undefined && !(Array.isArray(ids) && ids.length > 0 && ids.every(Number.isInteger))) {
+        return res.status(400).json({ message: "ids invalides" });
+      }
+      const { remettreRangees } = await import("./services/rangement/deps");
+      const remises = await remettreRangees(userId, parseInt(req.params.id), ids ?? null);
+      if (remises === null) return res.status(404).json({ message: "Not found" });
+      await storage.fixOverlappingTasks(userId, parisTodayString(new Date())).catch((e: any) =>
+        console.error('[planning/rangements] fixOverlappingTasks:', e?.message));
+      res.json({ remises });
+    } catch (error) {
+      console.error("Error restoring set-aside tasks:", error);
+      res.status(500).json({ message: "Failed to restore tasks" });
+    }
+  });
+
+  app.post('/api/planning/rangements/:id/fermer', isAuthenticated, async (req: any, res) => {
+    try {
+      const { fermerRangement } = await import("./services/rangement/deps");
+      if (!await fermerRangement(req.userId, parseInt(req.params.id))) return res.status(404).json({ message: "Not found" });
+      res.json({ ok: true });
+    } catch (error) {
+      console.error("Error closing set-aside tasks:", error);
+      res.status(500).json({ message: "Failed to close" });
     }
   });
 
@@ -11054,17 +11096,25 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       if (!campaign) return res.status(404).json({ message: "Campaign not found" });
       if (repenserEnCours(userId, id)) return res.status(409).json({ message: "deja_en_cours" });
       if (campaign.status !== 'active') return res.status(400).json({ message: "Campaign is not active" });
-      const today = new Date().toISOString().slice(0, 10);
-      const deleted = await storage.deleteCampaignFutureTasks(id, today);
-      const contentDeleted = await storage.deleteCampaignFutureContent(id, today);
-      const updated = await storage.updateCampaign(id, userId, {
-        status: 'paused',
-        pauseNote: pauseNote?.trim() || null,
-      });
-      res.json({ campaign: updated, tasksRemoved: deleted, contentRemoved: contentDeleted });
+      // Rien n'est supprimé : posts et tâches à venir sont mis de côté, la reprise les rend.
+      const { mettreCampagneEnPause } = await import("./services/rangement/deps");
+      const fait = await mettreCampagneEnPause(userId, id, pauseNote?.trim() || null);
+      if (!fait) return res.status(400).json({ message: "Campaign is not active" });
+      res.json({ campaign: fait.campaign, tasksRemoved: fait.taches, contentRemoved: fait.posts });
     } catch (error) {
       console.error("Error pausing campaign:", error);
       res.status(500).json({ message: "Failed to pause campaign" });
+    }
+  });
+
+  // Ce que la pause a mis de côté et que la reprise rendra.
+  app.get('/api/campaigns/:id/de-cote', isAuthenticated, async (req: any, res) => {
+    try {
+      const { deCotePendantPause } = await import("./services/rangement/deps");
+      res.json(await deCotePendantPause(req.userId, parseInt(req.params.id)));
+    } catch (error) {
+      console.error("Error reading paused campaign:", error);
+      res.status(500).json({ message: "Failed to read paused campaign" });
     }
   });
 
@@ -11077,7 +11127,11 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       if (repenserEnCours(userId, id)) return res.status(409).json({ message: "deja_en_cours" });
       if (campaign.status !== 'paused') return res.status(400).json({ message: "Campaign is not paused" });
 
-      if (campaign.pauseNote) {
+      // « Décaler de 2 semaines » se fait sans l'IA ; toute autre note réécrit les tâches du plan.
+      const { semainesDemandees } = await import("./services/rangement/pur");
+      const semainesVoulues = semainesDemandees(campaign.pauseNote);
+      let planReecrit = false;
+      if (campaign.pauseNote && semainesVoulues === 0) {
         const existingTasks = (campaign.generatedTasks || []) as Array<any>;
         const prompt = `L'utilisateur a mis en pause une campagne marketing avec la note suivante :\n\n"${campaign.pauseNote}"\n\nTâches actuelles (JSON array):\n${JSON.stringify(existingTasks, null, 2)}\n\nRetourne un JSON array modifié reflétant les changements demandés. Conserve la même structure (title, description, type, category, priority, estimatedDuration, taskEnergyType, phase). Retourne UNIQUEMENT du JSON valide — soit un array, soit un objet avec une clé "tasks".`;
         const raw = await callClaudeWithContext({
@@ -11096,7 +11150,13 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
           updatedTasks = reecrites.filter((t) => !estPourJalonVerrouille(t));
         }
         await storage.updateCampaign(id, userId, { generatedTasks: updatedTasks });
+        planReecrit = !!reecrites;
       }
+
+      // Ce que la pause avait mis de côté revient d'abord : le reste du plan se range autour.
+      const { rendrePause } = await import("./services/rangement/deps");
+      const retour = await rendrePause(userId, id, { planReecrit, auMoins: semainesVoulues });
+      const decalage = retour?.semaines ?? semainesVoulues;
 
       const resumeStartDate = new Date().toISOString().slice(0, 10);
 
@@ -11107,11 +11167,14 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       const rDays = rDurMap[campaign.duration || '3_months'] || 90;
       const computedEndDate = campaignAddDays(new Date(resumeStartDate + 'T00:00:00'), rDays);
 
-      // Le plan se lit en semaines depuis le début : il suit la date de reprise.
+      // Le plan se lit en semaines depuis le début : il suit la date de reprise. Si les posts ont
+      // glissé de N semaines, les sujets pas encore écrits glissent d'autant.
       const { realignerPlan } = await import("./services/campagne/budget/pieces");
       const planAvantReprise = Array.isArray(campaign.contentPlan) ? campaign.contentPlan as any[] : null;
       const planRepris = planAvantReprise && campaign.startDate
-        ? realignerPlan(planAvantReprise, String(campaign.startDate).slice(0, 10), resumeStartDate) : planAvantReprise;
+        ? realignerPlan(planAvantReprise, campaignDateToStr(campaignAddDays(
+            new Date(String(campaign.startDate).slice(0, 10) + 'T00:00:00'), 7 * decalage)), resumeStartDate)
+        : planAvantReprise;
       await storage.updateCampaign(id, userId, {
         status: 'active',
         pauseNote: null,
@@ -11122,10 +11185,8 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       const refreshedCampaign = await storage.getCampaign(id, userId);
       if (!refreshedCampaign) return res.status(500).json({ message: "Campaign lost after resume" });
 
-      // Les posts restants (ceux que /pause n'a pas retirés, ou recréés depuis) retrouvent
-      // leurs tâches de production manquantes ; puis les autres tâches du plan sont placées
-      // sur la nouvelle fenêtre. Comme après tout /pause, aucun post n'est recréé ici :
-      // « Régénérer le contenu » s'en charge (avec leurs tâches).
+      // Les posts retrouvent leurs tâches de production manquantes ; puis les autres tâches du
+      // plan sont placées sur la nouvelle fenêtre. Aucun post n'est créé ici.
       const rStartDate = new Date(resumeStartDate + 'T00:00:00');
       const { creees: rProduction } = await placerTachesProductionPourCampagne(storage, { userId, campaignId: id });
       // Une tâche déjà faite avant la pause (ou restée dans l'agenda) n'est pas recréée.
@@ -11133,13 +11194,16 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       const rExistantes = await storage.getTasks(userId, undefined, undefined, id);
       const { creees: rAutres } = await placerTachesCampagne(storage, {
         userId, campaign: { ...refreshedCampaign, generatedTasks: resteAPlacer(refreshedCampaign.generatedTasks, rExistantes) },
-        debut: rStartDate, fin: computedEndDate,
+        debut: campaignAddDays(rStartDate, 7 * semainesVoulues), fin: computedEndDate,
       });
       const rTasksCreated = rProduction + rAutres;
       await storage.fixOverlappingTasks(userId, resumeStartDate).catch(() => {});
 
       const updated = await storage.getCampaign(id, userId);
-      res.json({ campaign: updated, tasksCreated: rTasksCreated });
+      res.json({
+        campaign: updated, tasksCreated: rTasksCreated + (retour?.taches ?? 0),
+        postsRevenus: retour?.posts ?? 0, aRevalider: retour?.aRevalider ?? 0, semaines: decalage,
+      });
     } catch (error) {
       console.error("Error resuming campaign:", error);
       res.status(500).json({ message: "Failed to resume campaign" });

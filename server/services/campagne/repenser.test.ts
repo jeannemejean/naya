@@ -64,6 +64,7 @@ function fabrique(over: Partial<RepenserDeps> & { campaign?: any; fraiche?: any 
     mettreAJourCampagne: vi.fn(async () => { journal.push("maj"); return true; }),
     supprimerContenus: vi.fn(async (_u, _c, ids) => { journal.push(`del-contenus:${ids.join(",")}`); return ids.length; }),
     supprimerTaches: vi.fn(async (_u, _c, ids) => { journal.push(`del-taches:${ids.join(",")}`); return ids.length; }),
+    oublierPause: vi.fn(async () => { journal.push("oublierPause"); }),
   };
   const placement = {
     getUserPreferences: vi.fn(async () => ({ workDays: "mon,tue,wed,thu,fri" })),
@@ -365,6 +366,14 @@ describe("repenserCampagne — écritures", () => {
     expect(placement.createContent).not.toHaveBeenCalled();
     expect(deps.fixOverlappingTasks).not.toHaveBeenCalled();
     expect((ops.mettreAJourCampagne as any).mock.calls[0][2]).not.toHaveProperty("status");
+    // Les posts que la pause avait rangés viennent de l'ancien plan : la reprise ne les ramènera pas.
+    expect(ops.oublierPause).toHaveBeenCalledWith("u1", 7);
+  });
+
+  it("hors pause : rien à oublier", async () => {
+    const { deps, ops } = fabrique();
+    await repenserCampagne(deps, "u1", 7);
+    expect(ops.oublierPause).not.toHaveBeenCalled();
   });
 
   it("paused puis reprise → un seul jeu de tâches, celui du nouveau plan (pas de doublon)", async () => {
