@@ -126,3 +126,24 @@ export function uneFoisALaFois<A extends unknown[]>(fn: (...a: A) => Promise<voi
     }
   };
 }
+
+/** Message laissé par Naya entre deux visites (GET /api/companion/pending). */
+export interface MessageEnAttente { id: number; message: string; lien?: string | null }
+
+/** L'historique passe AVANT ce qui est déjà à l'écran : il arrive après l'ouverture du panneau. */
+export function avecHistorique<M>(actuels: M[], historique: M[]): M[] {
+  return historique.length > 0 ? [...historique, ...actuels] : actuels;
+}
+
+/**
+ * Les messages en attente se lisent en bas de la conversation, chacun une seule fois (`dejaMontres`),
+ * même si le relevé suivant les rend encore. `nouveaux` : les ids à marquer comme lus.
+ */
+export function avecMessagesEnAttente<M extends { role: string; content: string }>(
+  actuels: M[], attente: MessageEnAttente[], dejaMontres: ReadonlySet<number>,
+): { messages: M[]; nouveaux: number[] } {
+  const neufs = attente.filter((p) => !dejaMontres.has(p.id));
+  if (neufs.length === 0) return { messages: actuels, nouveaux: [] };
+  const ajout = neufs.map((p) => ({ role: "assistant", content: p.message, lien: p.lien ?? null }) as unknown as M);
+  return { messages: [...actuels, ...ajout], nouveaux: neufs.map((p) => p.id) };
+}

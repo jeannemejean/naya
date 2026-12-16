@@ -2548,6 +2548,7 @@ const fr = {
  mesureProjetInconnu: "Chiffres non enregistrés : dis-moi pour quel projet et quel mois.",
  mesureEnregistree: "Mesure de {{mois}} enregistrée",
  ouvrir: "Ouvrir →",
+ fermer: "Fermer Naya",
  title: "Naya",
  placeholder: "Envoie un message à Naya…",
  thinking: "Naya réfléchit…",

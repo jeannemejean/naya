@@ -2544,6 +2544,7 @@ const en = {
  mesureProjetInconnu: "Figures not saved: tell me which project and which month.",
  mesureEnregistree: "{{mois}} figures saved",
  ouvrir: "Open →",
+ fermer: "Close Naya",
  title: "Naya",
  placeholder: "Send a message to Naya…",
  thinking: "Naya is thinking…",
