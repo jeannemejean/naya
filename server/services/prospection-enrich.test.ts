@@ -72,6 +72,7 @@ import { storage } from "../storage";
 import * as claude from "./claude";
 import * as verification from "./prospection-verification";
 import * as access from "./prospection-access";
+import * as bd from "./brightdata-enrich";
 import { ProspectionAccessError } from "./prospection-access";
 import { enrichProspects, prospectionErrorResponse } from "./prospection-pipeline";
 
@@ -145,6 +146,34 @@ describe("enrichProspects — prospect écarté par la qualification", () => {
     const ecrit = (storage.updateLead as any).mock.calls.at(-1)[2];
     expect(ecrit).toMatchObject({ prospectionCampaignId: null, stage: "identified" });
     expect(ecrit.linkedinMessage).toBeUndefined();
+  });
+});
+
+describe("enrichProspects — collecte en panne", () => {
+  const ecarter = () => {
+    const ia = (claude.callClaudeWithContext as any).getMockImplementation();
+    (claude.callClaudeWithContext as any).mockImplementation(async (a: any) => {
+      if (a.userMessage.includes("audit factuel") || a.userMessage.includes("BRIEF d'une prise de contact") || a.userMessage.includes("DOCTRINE DE PROSPECTION")) return ia(a);
+      return JSON.stringify({ verdict: "ecarte", raison: "Aucune donnée sur ce prospect.", confiance: "haute" });
+    });
+  };
+  it("rien n'a été collecté : le prospect reste dans sa campagne, signalé", async () => {
+    (bd.scrapeLinkedInProfile as any).mockResolvedValueOnce(null);
+    ecarter();
+    await enrichProspects("u1", campaign, [10]);
+    const ecrit = (storage.updateLead as any).mock.calls.at(-1)[2];
+    expect(ecrit).not.toHaveProperty("prospectionCampaignId");
+    expect(ecrit).toMatchObject({ qualificationVerdict: "ecarte", qualificationConfiance: "moyenne" });
+  });
+
+  it("nouvelle collecte en panne : ce qu'on savait déjà du prospect n'est pas effacé", async () => {
+    (storage.getLead as any).mockResolvedValue({
+      id: 10, userId: "u1", name: "Marie Dupont", company: "Maison X", linkedinUrl: "https://linkedin.com/in/marie",
+      enrichedProfile: { linkedin: { headline: "Directrice", raw: { country_code: "FR" } } },
+    });
+    (bd.scrapeLinkedInProfile as any).mockResolvedValueOnce(null);
+    await enrichProspects("u1", campaign, [10]);
+    expect((storage.updateLead as any).mock.calls.at(-1)[2].enrichedProfile).toEqual({ linkedin: { headline: "Directrice", raw: { country_code: "FR" } } });
   });
 });
 

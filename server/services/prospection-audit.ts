@@ -55,6 +55,15 @@ export function auditSectionsForProjectType(t: ProjectAuditType): AuditSectionSp
   return SECTIONS[t] ?? SECTIONS.default;
 }
 
+/** L'audit en texte, « Libellé : contenu » par section remplie ; vide si aucune ne l'est. PURE. */
+export function auditEnTexte(audit: Record<string, unknown>): string {
+  const libelles = new Map(Object.values(SECTIONS).flat().map((s) => [s.key, s.label]));
+  return Object.entries(audit ?? {})
+    .filter((e): e is [string, string] => typeof e[1] === "string" && e[1].trim() !== "")
+    .map(([cle, texte]) => `${libelles.get(cle) ?? cle} : ${texte.trim()}`)
+    .join("\n");
+}
+
 const CREATIVE_RE = /(agence|studio|cr[ée]ativ|communication|design|branding|marketing|publicit|social media|contenu)/i;
 const SAAS_RE = /(saas|logiciel|software|plateforme|application|\bapp\b|tech|api|data|cloud|d[ée]veloppement)/i;
 const PERSONAL_RE = /(personal brand|marque personnelle|coach|consultant|cr[ée]ateur|freelance|solopreneur|ind[ée]pendant)/i;

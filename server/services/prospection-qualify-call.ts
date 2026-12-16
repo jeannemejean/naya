@@ -1,4 +1,5 @@
 import { callClaudeWithContext, CLAUDE_MODELS } from "./claude";
+import { auditEnTexte } from "./prospection-audit";
 import { lireQualification, type Qualification } from "./prospection-qualification";
 
 /**
@@ -44,18 +45,16 @@ export async function qualifierProspect(input: {
   contexteProspect: string;
 }): Promise<Qualification | null> {
   try {
+    // Audit illisible ou vide : rien à juger. « Pas qualifié », jamais « écarté ».
+    const audit = auditEnTexte(input.audit);
+    if (!audit) return null;
     const prompt = `Un audit vient d'être réalisé sur ce prospect. Décide s'il a sa place dans la campagne de prospection.
 
 CE QU'ON SAIT DU PROSPECT
 ${input.contexteProspect.slice(0, 1500)}
 
 L'AUDIT
-Contexte : ${input.audit.contexteMarque ?? ""}
-Audience : ${input.audit.audience ?? ""}
-Contenu : ${input.audit.contenu ?? ""}
-Positionnement : ${input.audit.positionnement ?? ""}
-Enjeux : ${input.audit.enjeux ?? ""}
-Angle : ${input.audit.angle ?? ""}
+${audit}
 
 Juge à partir du Brand DNA que tu connais — l'offre réelle, l'audience visée, le
 positionnement. Ne juge PAS sur la notoriété ou la taille de la marque : une grande maison
@@ -78,11 +77,15 @@ Trois verdicts possibles :
 Sois avare de "haute" sur un "ecarte" : c'est le seul cas qui retire le prospect de la
 campagne sans relecture humaine. Dans le doute, dis "moyenne".
 
+Le manque d'information n'est jamais une raison d'écarter : un profil illisible ou un audit plein
+de « à vérifier » ne disent rien du prospect. Mets "manque_information" à true quand ton verdict
+repose sur ce qu'on ne sait pas, à false quand il repose sur des faits.
+
 "raison" : une phrase, concrète, tirée de l'audit. Elle sera lue par l'utilisatrice pour
 contester ou confirmer ton verdict. Pas de généralité.
 
 Réponds en JSON strict, sans texte autour, sans balises markdown :
-{"verdict":"retenu|ecarte|attention_particuliere","raison":"...","confiance":"haute|moyenne|basse"}`;
+{"verdict":"retenu|ecarte|attention_particuliere","raison":"...","confiance":"haute|moyenne|basse","manque_information":true|false}`;
 
     const brut = await avecDelai(
       callClaudeWithContext({

@@ -8,7 +8,7 @@
 import { identitePourCampagne, signatureCampagne, SignatureClientManquanteError } from "./connexions/resolution";
 import { callClaudeWithContext } from "./claude";
 import { qualifierProspect } from "./prospection-qualify-call";
-import { decisionCampagne, champsMiseAJourQualification } from "./prospection-qualification";
+import { decisionCampagne, champsMiseAJourQualification, prudenceSansCollecte } from "./prospection-qualification";
 import { genererBrief, briefActionnable, lireBrief, appliquerEditionBrief } from "./prospection/brief";
 import { redigerTouche, roleDeTouche, combineInstructions } from "./sequence-message";
 import { sansLeadsTest } from "./prospection-mode-test";
@@ -429,7 +429,11 @@ export async function enrichProspects(
         if (web) data.web = web;
       }
 
-      const text = enrichmentText(lead, data);
+      // Une collecte en panne n'efface pas ce qu'on savait déjà (pays, profil) : on complète.
+      const { nayaSequence: _garde, ...dejaConnu } = ((lead as any).enrichedProfile ?? {}) as Record<string, any>;
+      const profil = { ...dejaConnu, ...data };
+
+      const text = enrichmentText(lead, profil);
       const priority = detectPriority(text, campaign.buyingSignals);
 
       // PHASE 4 — audit (Sonnet)
@@ -442,12 +446,12 @@ export async function enrichProspects(
       // Enveloppe : un verdict indisponible vaut « pas qualifie », jamais « ecarte ». Perdre
       // un prospect parce qu'un appel reseau a rate serait le defaut que ce dispositif
       // existe pour eviter.
-      const qualification = await qualifierProspect({
+      const qualification = prudenceSansCollecte(await qualifierProspect({
         userId,
         projectId: (project as any)?.id ?? null,
         audit,
         contexteProspect: text,
-      }).catch(() => null);
+      }).catch(() => null), !!(profil.linkedin || profil.instagram || profil.web));
 
       const decision = decisionCampagne(qualification);
 
@@ -500,7 +504,7 @@ export async function enrichProspects(
           }
           try {
             const t = await redigerTouche(userId, {
-              lead: { ...lead, prospectBrief: brief, auditNotes: JSON.stringify(audit), enrichedProfile: data },
+              lead: { ...lead, prospectBrief: brief, auditNotes: JSON.stringify(audit), enrichedProfile: profil },
               campaign: { ...campaign, projectName }, role, canal, brief, rang: 0,
               intention: iStep >= 0 ? (steps[iStep] as any).intention || "" : "",
               previousTexts: [], instructions, founderName,
@@ -532,7 +536,7 @@ export async function enrichProspects(
         auditNotes: auditJson,
         linkedinMessage: msg.linkedinMessage,
         emailMessage: msg.emailMessage,
-        enrichedProfile: data,
+        enrichedProfile: profil,
         prospectBrief: brief,
         stage: etapeApresEnrichissement((lead as any).stage, hasMessage),
         // Des messages neufs n'ont été lus par personne : une validation donnée aux
