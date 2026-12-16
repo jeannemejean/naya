@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const callClaude = vi.fn();
 vi.mock("../claude", () => ({ callClaude: (...a: any[]) => callClaude(...a), CLAUDE_MODELS: { fast: "rapide", smart: "malin" } }));
-vi.mock("./embed", () => ({ embedText: async () => [0.1, 0.2], toVectorLiteral: () => "[0.1,0.2]" }));
+const embedding = vi.fn(async (): Promise<number[] | null> => [0.1, 0.2]);
+vi.mock("./embed", () => ({ embedText: () => embedding(), toVectorLiteral: () => "[0.1,0.2]" }));
 const inserees: any[] = [];
 vi.mock("../../db", () => ({
   db: {
@@ -85,5 +86,25 @@ describe("extractToMemory : un fait qui nomme lui-même sa marque n'est pas perd
     await extraire(1);
     await extraire(null);
     expect(inserees.map((x) => x.projectId)).toEqual([1]);
+  });
+});
+
+// Le bouton « réindexer » (indexer-manquants.ts) sait rattraper un souvenir sans vecteur, mais il
+// n'y avait rien à rattraper : pendant une panne d'embeddings, tout ce qu'elle disait était jeté.
+describe("extractToMemory pendant une panne d'embeddings", () => {
+  it("le fait est gardé sans vecteur, pour être rattrapé ensuite", async () => {
+    inserees.length = 0;
+    embedding.mockResolvedValueOnce(null);
+    callClaude.mockResolvedValueOnce('[{"fil":"founder","entryType":"fait","content":"Elle ne prend plus de rendez-vous le lundi","importance":8}]');
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await extractToMemory({ userId: "u1", sourceText: "plus de rendez-vous le lundi", sourceType: "companion" });
+    expect(inserees).toHaveLength(1);
+    expect(inserees[0]).toMatchObject({ content: "Elle ne prend plus de rendez-vous le lundi", embedding: null, fil: "founder", projectId: null });
+  });
+  it("une panne de l'extraction laisse une trace (avant : silence complet)", async () => {
+    const erreur = vi.spyOn(console, "error").mockImplementation(() => {});
+    callClaude.mockRejectedValueOnce(new Error("529 overloaded_error"));
+    await extractToMemory({ userId: "u1", sourceText: "x", sourceType: "companion" });
+    expect(erreur).toHaveBeenCalledWith(expect.stringContaining("[memoire]"), expect.stringContaining("529"));
   });
 });

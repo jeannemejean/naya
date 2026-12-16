@@ -70,7 +70,7 @@ const SIM_ADD = 0.85; // en dessous → clairement nouveau → ADD
 export interface MemoryRepo {
   findNearest(userId: string, projectId: number | null, fil: Fil, embedding: number[]):
     Promise<{ id: number; content: string; similarity: number } | null>;
-  insert(c: MemoryCandidate): Promise<number>;
+  insert(c: Omit<MemoryCandidate, "embedding"> & { embedding: number[] | null }): Promise<number>;
   supersede(id: number): Promise<void>;
 }
 
@@ -208,21 +208,24 @@ export async function extractToMemory(input: {
         console.info(`[brand-routing] SKIP ${e.fil} (aucune marque-sujet) src=${input.sourceType} active=${input.projectId ?? "null"} content="${e.content.slice(0, 60)}"`);
         continue;
       }
-      const embedding = await embedText(e.content); // best-effort
-      if (!embedding) continue; // pas d'embedding → on saute (dégradation silencieuse)
-      await runUpdateEngine({
+      const embedding = await embedText(e.content);
+      const fait = {
         userId: input.userId,
         projectId,
         fil: e.fil,
         entryType: e.entryType,
         content: e.content,
         salience: Math.max(0, Math.min(1, (e.importance ?? 5) / 10)), // Décision 3 : importance/10
-        embedding,
         sourceCaptureId: input.sourceCaptureId ?? null,
-      }).catch(() => {});
+      };
+      // Service d'embeddings en panne : gardé sans vecteur, le rattrapage (indexer-manquants.ts) le
+      // vectorisera. Sans comparaison possible, un doublon peut passer : mieux qu'un fait perdu.
+      const ecriture = embedding ? runUpdateEngine({ ...fait, embedding }) : dbRepo.insert({ ...fait, embedding: null });
+      await ecriture.catch((err: any) => console.error("[memoire] fait non enregistré :", err?.message ?? err));
     }
-  } catch {
-    /* best-effort : ne JAMAIS bloquer une action utilisateur ni un appel IA */
+  } catch (e: any) {
+    // Best-effort : ne JAMAIS bloquer une action utilisateur ni un appel IA. Mais le dire.
+    console.error("[memoire] extraction échouée, rien de retenu de ce message :", e?.message ?? e);
   }
 }
 
