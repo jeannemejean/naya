@@ -709,7 +709,7 @@ export interface IStorage {
    * Critique : sans limite, un compte avec des centaines de leads en attente ferait
    * consulter LinkedIn sans aucune borne, à chaque passage du poller).
    */
-  getLeadsAwaitingInvite(limit: number): Promise<{ id: number; userId: string; linkedinUrl: string | null; campaignId: number | null }[]>;
+  getLeadsAwaitingInvite(limit: number, consulteAvant: Date): Promise<{ id: number; userId: string; linkedinUrl: string | null; campaignId: number | null }[]>;
   /**
    * Trace une raison de non-joignabilité STRUCTURELLE (pays inconnu, aucun créneau
    * commun) — jamais une raison temporelle (pas un jour ouvré, hors fenêtre du jour),
@@ -3041,7 +3041,11 @@ export class DatabaseStorage implements IStorage {
 
   // Leads enrôlés (séquence active) dont l'invitation LinkedIn n'a pas encore été confirmée
   // acceptée — candidats au poller Unipile.
-  async getLeadsAwaitingInvite(limit: number): Promise<{ id: number; userId: string; linkedinUrl: string | null; campaignId: number | null }[]> {
+  // `consulteAvant` : ceux qu'on a consultés ou contactés depuis cet instant ne reviennent pas, et le
+  // plus anciennement consulté passe en premier. Sans cela, c'était toujours le même prospect qui
+  // sortait en tête : relu tous les quarts d'heure, il mangeait le budget LinkedIn du jour.
+  async getLeadsAwaitingInvite(limit: number, consulteAvant: Date): Promise<{ id: number; userId: string; linkedinUrl: string | null; campaignId: number | null }[]> {
+    const derniereConsultation = sql`coalesce((select max(${linkedinSendAttempts.attemptedAt}) from ${linkedinSendAttempts} where ${linkedinSendAttempts.userId} = ${leads.userId} and ${linkedinSendAttempts.leadId} = ${leads.id}), ${leadSequenceState.lastStepSentAt})`;
     // `campaignId` : la campagne de la séquence, qui décide du compte LinkedIn (mode agence).
     return await db.select({ id: leads.id, userId: leads.userId, linkedinUrl: leads.linkedinUrl, campaignId: leadSequenceState.campaignId })
       .from(leads)
@@ -3053,7 +3057,9 @@ export class DatabaseStorage implements IStorage {
         isNotNull(leadSequenceState.lastStepSentAt),
         isNull(leads.linkedinConnectedAt),
         isNull(leads.archivedAt),
+        sql`${derniereConsultation} < ${sql.param(consulteAvant, linkedinSendAttempts.attemptedAt)}`,
       ))
+      .orderBy(derniereConsultation)
       .limit(limit);
   }
 

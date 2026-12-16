@@ -20,13 +20,18 @@
  * DÉCISION (justifiée en détail dans le rapport de tâche) : le poller tire dans le MÊME
  * budget que les envois — même table `linkedin_send_attempts`, même fonction pure
  * `decideLinkedInAction` (ramp-up, plafond hebdomadaire glissant, fenêtre ouvrée, délai
- * minimum, restriction), mêmes constantes de délai minimum
- * (`LINKEDIN_SYNC_MIN_DELAY_BASE_MS`/`LINKEDIN_SYNC_MIN_DELAY_JITTER_MS`, `prospection-sender.ts`).
+ * minimum, restriction).
  * Une seule surface de risque de restriction par compte LinkedIn ; un seul budget, pas deux
  * comptabilités indépendantes qui pourraient dériver l'une de l'autre — exactement le
  * défaut déjà corrigé côté envoi (compter les succès au lieu des tentatives). `LINKEDIN_SYNC_BATCH_LIMIT`
  * borne uniquement la taille du lot lu en base par passage (coût DB/boucle) : c'est la garde
  * partagée, pas cette limite, qui borne le nombre RÉEL de requêtes LinkedIn.
+ *
+ * PRIORITÉ AUX ENVOIS (16 déc. 2026) : avec son propre délai de 3 à 7 minutes, le poller
+ * prenait chaque créneau avant l'envoi (15 à 25 min) et relisait toujours le même prospect —
+ * 12 des 15 actions du jour. La lecture ne prend donc que ce que l'envoi laisse : le rythme de
+ * l'envoi PLUS un passage resté libre, un tiers du plafond du jour au plus, et un même profil une
+ * fois par jour. L'acceptation arrive d'abord par le webhook `new_relation` ; ceci la rattrape.
  *
  * Le poller respecte aussi le kill-switch global (`PROSPECTION_SENDING_ENABLED`, via
  * `masterSendingEnabled()`) : désactiver globalement la prospection arrête aussi la lecture,
@@ -42,16 +47,19 @@ import { linkedinConfigured, checkConnection } from "./linkedin";
 import {
   decideLinkedInAction,
   isLinkedInRestrictionSignal,
+  linkedInRampCapForDay,
   LINKEDIN_WEEKLY_WINDOW_MS,
 } from "./prospection-linkedin-guard";
-import {
-  hhmmToMin,
-  masterSendingEnabled,
-  LINKEDIN_SYNC_MIN_DELAY_BASE_MS,
-  LINKEDIN_SYNC_MIN_DELAY_JITTER_MS,
-} from "./prospection-sender";
+import { linkedinGapMs } from "./linkedin-rythme";
+import { hhmmToMin, masterSendingEnabled } from "./prospection-sender";
 
 const SYNC_INTERVAL_MS = 15 * 60_000; // toutes les 15 minutes
+const JOUR_MS = 24 * 60 * 60_000;
+
+/** Un même profil n'est relu qu'une fois par jour. */
+export const RELECTURE_MIN_MS = JOUR_MS;
+/** Part du plafond du jour ouverte à la lecture : au-delà, tout le reste est gardé pour les envois. */
+const PART_LECTURE = 3;
 
 // Borne la taille du LOT lu en base par passage (coût DB/boucle, pas le budget LinkedIn —
 // voir la doc de tête). 200 est généreux : la garde partagée refusera bien avant ce volume
@@ -73,7 +81,12 @@ export async function syncLinkedInConnections(): Promise<number> {
     return 0;
   }
 
-  const waiting = await storage.getLeadsAwaitingInvite(LINKEDIN_SYNC_BATCH_LIMIT).catch(() => []);
+  const waiting = await storage
+    .getLeadsAwaitingInvite(LINKEDIN_SYNC_BATCH_LIMIT, new Date(Date.now() - RELECTURE_MIN_MS))
+    .catch((e: any) => {
+      console.error("[LinkedInSync] prospects en attente illisibles :", e?.message || e);
+      return [];
+    });
   let updated = 0;
 
   const prefsCache = new Map<string, any>();
@@ -87,6 +100,9 @@ export async function syncLinkedInConnections(): Promise<number> {
   // `prefsCache` fige le même objet pour tout le passage, donc persister une restriction
   // détectée par CE poller ne serait pas visible des leads suivants du même user sans ce Set.
   const restrictedThisPass = new Set<string>();
+  // Un refus (délai, plafond, fenêtre) vaut pour le compte, pas pour un prospect : inutile de
+  // reposer la question, ni de la journaliser, pour chacun des suivants.
+  const refusesThisPass = new Set<string>();
   // Mode agence : le compte LinkedIn est celui du périmètre de la campagne du lead
   // (l'utilisatrice, ou le client d'un projet client) — résolu une fois par campagne.
   const identites = new Map<string, ReturnType<typeof identiteCampagne>>();
@@ -109,7 +125,7 @@ export async function syncLinkedInConnections(): Promise<number> {
       // Compte déconnecté (webhook de statut) : pas de requête LinkedIn tant qu'il n'est pas reconnecté.
       if (!accountId || identite.linkedin?.deconnecte) continue;
       const cleCompte = `${lead.userId}|${portee ?? "utilisatrice"}`;
-      if (restrictedThisPass.has(cleCompte)) continue;
+      if (restrictedThisPass.has(cleCompte) || refusesThisPass.has(cleCompte)) continue;
 
       const now = new Date();
       if (!historyCache.has(cleCompte)) {
@@ -125,16 +141,27 @@ export async function syncLinkedInConnections(): Promise<number> {
         ((prefs as any)?.workDays || "mon,tue,wed,thu,fri").split(",").map((d: string) => d.trim().toLowerCase()),
       );
 
+      const historique = historyCache.get(cleCompte)!;
+      if (historique && accountConnectedAt) {
+        const plafondDuJour = linkedInRampCapForDay(Math.floor((now.getTime() - new Date(accountConnectedAt).getTime()) / JOUR_MS));
+        const sur24h = historique.filter((d) => now.getTime() - new Date(d).getTime() < JOUR_MS).length;
+        if (sur24h >= Math.floor(plafondDuJour / PART_LECTURE)) { refusesThisPass.add(cleCompte); continue; }
+      }
+      const derniereAction = historique?.length ? new Date(Math.max(...historique.map((d) => new Date(d).getTime()))) : null;
+
       const guardDecision = decideLinkedInAction({
         now,
         timezone: (prefs as any)?.timezone || "UTC",
         workDayStartMin, workDayEndMin, workDays,
         accountConnectedAt,
-        recentSendTimestamps: historyCache.get(cleCompte)!,
+        recentSendTimestamps: historique,
         restriction,
-        minDelayMs: LINKEDIN_SYNC_MIN_DELAY_BASE_MS + Math.random() * LINKEDIN_SYNC_MIN_DELAY_JITTER_MS,
+        // Le rythme de l'envoi, plus un passage du poller : si l'envoi avait quelque chose à
+        // faire partir, il a déjà pris le créneau.
+        minDelayMs: derniereAction ? linkedinGapMs(derniereAction, cleCompte) + SYNC_INTERVAL_MS : 0,
       });
       if (!guardDecision.allowed) {
+        refusesThisPass.add(cleCompte);
         console.log(
           `[LinkedInSync] lead ${lead.id} refusé par la garde de risque (${guardDecision.reason}) : ${guardDecision.detail}`,
         );

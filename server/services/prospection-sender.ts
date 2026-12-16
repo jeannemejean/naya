@@ -142,12 +142,6 @@ export function emailGapElapsed(lastSentAt: Date | null, now: Date): boolean {
   return now.getTime() - lastSentAt.getTime() >= emailGapMs(lastSentAt);
 }
 
-// Délai minimum ALÉATOIRE entre deux consultations de statut du poller LinkedIn
-// (`linkedin-sync.ts`). Les ENVOIS suivent désormais le rythme de `linkedin-rythme.ts`
-// (≈ 20 min, pauses) ; ces constantes ne servent plus qu'au poller (3 à 7 min).
-export const LINKEDIN_SYNC_MIN_DELAY_BASE_MS = 3 * 60_000;
-export const LINKEDIN_SYNC_MIN_DELAY_JITTER_MS = 4 * 60_000;
-
 // Recul + abandon sur échec LinkedIn franc, PAR LEAD (pas par compte — le compte est
 // protégé séparément par la garde de risque, qui peut décider indépendamment de mettre
 // TOUT le compte en pause). Sans ceci, un lead dont le profil ne se résout jamais (ex.
