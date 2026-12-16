@@ -26,6 +26,7 @@ export function CarteSuiteReponse({ conversationId, suite, nom, dateAilleurs }: 
   const lisible = (d: string | null | undefined) => jourLisible(d, i18n.language);
 
   if (suite.faite) {
+    if (sens === 'pas_maintenant') return null; // la relance datée, juste dessous, le dit
     return (
       <p role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <Check className="h-3.5 w-3.5 flex-shrink-0" aria-hidden />{t(sens === 'non' ? 'suites.reponse.non.fait' : 'suites.reponse.oui.fait')}

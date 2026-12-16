@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { cacheNeuf, rendre } from "@/test/rendu";
 import type { LigneAccueil, SuiteAVenir, SuitesDuProspect, VueSuiteReponse } from "@shared/suites";
-import { brouillonAPreparer, compterSuites, texteAvecBrouillon } from "./suites-logique";
+import { attendreAccueil, brouillonAPreparer, compterSuites, texteAvecBrouillon } from "./suites-logique";
 import { SuitesProspect } from "./SuitesProspect";
 import { CarteAccueil } from "./CarteAccueil";
 import { BandeauSuites } from "./BandeauSuites";
@@ -59,7 +59,11 @@ describe("une séquence finie sans réponse", () => {
     const html = fiche({ suite: { type: "reposer", canal: "email", date: "2027-03-16" } });
     expect(html).toContain("mardi 16 mars");
     expect(html).toContain("Changer la date");
-    const clore = fiche({ suite: { type: "clore" } });
+    const clore = fiche({ suite: { type: "clore", raison: "injoignable" } });
+    expect(clore).toContain("coordonnées ne fonctionnent pas");
+    const muet = fiche({ suite: { type: "clore", raison: "sans_reponse" } });
+    expect(muet).toContain("Toujours pas de réponse");
+    expect(muet).not.toContain("coordonnées");
     expect(clore).toContain("Sans suite");
     expect(clore).not.toContain("Changer la date");
   });
@@ -88,7 +92,7 @@ describe("toute une campagne d'un coup", () => {
   const s = (leadId: number, suite: SuiteAVenir["suite"]): SuiteAVenir => ({ leadId, nom: `Prospect ${leadId}`, entreprise: null, campagneId: 3, suite });
   const suites = [
     s(1, { type: "autre_canal", canal: "linkedin", date: "2027-01-14" }), s(2, { type: "autre_canal", canal: "linkedin", date: "2027-01-14" }),
-    s(3, { type: "reposer", canal: "email", date: "2027-03-16" }), s(4, { type: "clore" }),
+    s(3, { type: "reposer", canal: "email", date: "2027-03-16" }), s(4, { type: "clore", raison: "sans_reponse" }),
   ];
   const bandeau = (l: SuiteAVenir[] | null) => {
     const cache = cacheNeuf();
@@ -138,6 +142,7 @@ describe("la suite d'une réponse", () => {
     expect(carte({ faite: true })).toContain("dans ton planning");
     expect(carte({ faite: true })).not.toContain("<button");
     expect(carte({ sens: "non", faite: true })).toContain("Sans suite");
+    expect(carte({ sens: "pas_maintenant", faite: true })).toBe(""); // la relance datée, juste dessous, le dit déjà
   });
   it("dans la conversation : sous le message concerné, et seulement si le serveur en propose une", () => {
     const rendu = (suite: VueSuiteReponse | null) => {
@@ -154,13 +159,21 @@ describe("la suite d'une réponse", () => {
 });
 
 describe("le brouillon d'une réponse", () => {
-  const base = { statut: "a_traiter", suite: { messageId: 5, sens: "oui", choisi: false, faite: false, dateRetour: null } as VueSuiteReponse, relancePrete: false };
+  const base = { statut: "a_traiter", suite: { messageId: 5, sens: "oui", choisi: false, faite: false, dateRetour: null } as VueSuiteReponse, relancePrete: false, repondu: false };
   it("se prépare seul quand le sens est clair et que rien d'autre n'attend", () => {
     expect(brouillonAPreparer(base)).toBe("oui");
     expect(brouillonAPreparer({ ...base, suite: { ...base.suite, sens: "incertain" } })).toBeNull();
     expect(brouillonAPreparer({ ...base, statut: "traitee" })).toBeNull();
     expect(brouillonAPreparer({ ...base, relancePrete: true })).toBeNull();
     expect(brouillonAPreparer({ ...base, suite: null })).toBeNull();
+    expect(brouillonAPreparer({ ...base, repondu: true })).toBeNull();
+  });
+  it("suite validée, réponse pas encore envoyée : le message l'attend quand elle revient", () => {
+    const faite = { ...base.suite, faite: true };
+    expect(brouillonAPreparer({ ...base, suite: faite })).toBe("oui");
+    // Valider un « non » range la conversation : le merci reste à portée.
+    expect(brouillonAPreparer({ ...base, statut: "traitee", suite: { ...faite, sens: "non" } })).toBe("non");
+    expect(brouillonAPreparer({ ...base, statut: "traitee", suite: faite })).toBeNull();
   });
   it("n'écrase jamais un texte commencé ; remplace le brouillon précédent s'il est intact", () => {
     expect(texteAvecBrouillon("", null, "Merci")).toBe("Merci");
@@ -168,5 +181,14 @@ describe("le brouillon d'une réponse", () => {
     expect(texteAvecBrouillon("J'écris", null, "Merci")).toBe("J'écris");
     expect(texteAvecBrouillon("Avec plaisir", "Avec plaisir", "Merci")).toBe("Merci");
     expect(texteAvecBrouillon("Avec plaisir !", "Avec plaisir", "Merci")).toBe("Avec plaisir !");
+  });
+});
+
+describe("la proposition d'un client qui vient de signer", () => {
+  it("se guette toutes les trois secondes, douze lectures au plus, pannes comprises", () => {
+    expect(attendreAccueil({ signe: true, arrivee: false, lectures: 1 })).toBe(3000);
+    expect(attendreAccueil({ signe: true, arrivee: false, lectures: 12 })).toBe(false);
+    expect(attendreAccueil({ signe: true, arrivee: true, lectures: 1 })).toBe(false);
+    expect(attendreAccueil({ signe: false, arrivee: false, lectures: 1 })).toBe(false);
   });
 });

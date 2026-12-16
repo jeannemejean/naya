@@ -243,6 +243,7 @@ import {
   supprimerLeadDansTransaction, conditionBlocage, estContrainteLead, purgerSuppressionsExpirees,
   bloquerDesinscritsAvantSuppression, desinscrireProspect, type RaisonRefus, type IssueDesinscription,
 } from "./services/prospection-suppression";
+import { archiverTachesDuProspect } from "./services/suites/taches";
 
 /**
  * « Aujourd'hui » (YYYY-MM-DD) et « maintenant » (minutes depuis minuit) en heure de Paris —
@@ -880,6 +881,8 @@ export interface IStorage {
   refuserRelanceInbox(conversationId: number, messageId: number, now: Date): Promise<boolean>;
   /** La suite de la dernière réponse (etat_avant_reponse.suite) : remplace la précédente. */
   ecrireSuiteInbox(conversationId: number, suite: SuiteReponse): Promise<void>;
+  /** À la réception : ne remplace ni une suite déjà décidée, ni celle d'une réponse plus récente. */
+  noterTonaliteSuiteInbox(conversationId: number, suite: SuiteReponse): Promise<void>;
   /** Pose la suite conclue ; false si celle de CETTE réponse (`le`) l'était déjà (double clic). */
   conclureSuiteInbox(conversationId: number, suite: SuiteReponse): Promise<boolean>;
   /** Range le brouillon dans la suite de CETTE réponse (`le`), sans toucher au reste. Sans suite : rien. */
@@ -2852,7 +2855,13 @@ export class DatabaseStorage implements IStorage {
   }
 
   async desinscrireProspect(leadId: number | null, opts: { userId?: string | null; email?: string | null } = {}): Promise<IssueDesinscription> {
-    return db.transaction((tx) => desinscrireProspect(tx, leadId, opts));
+    const issue = await db.transaction((tx) => desinscrireProspect(tx, leadId, opts));
+    // Après coup, et jamais bloquant : le planning ne doit pas pouvoir annuler une désinscription.
+    if (issue === "lead" && leadId) {
+      await archiverTachesDuProspect(leadId)
+        .catch((e: any) => console.error(`[Desinscription] tâches du prospect ${leadId} : ${String(e?.message ?? e).split(/\bparams:/)[0]}`));
+    }
+    return issue;
   }
 
   async estProspectBloque(userId: string, fiche: { email?: string | null; linkedinProviderId?: string | null; linkedinUrl?: string | null }): Promise<boolean> {
@@ -4046,6 +4055,12 @@ export class DatabaseStorage implements IStorage {
 
   async ecrireSuiteInbox(conversationId: number, suite: SuiteReponse): Promise<void> {
     await this.poserSuiteInbox(conversationId, suite);
+  }
+
+  async noterTonaliteSuiteInbox(conversationId: number, suite: SuiteReponse): Promise<void> {
+    const col = inboxConversations.etatAvantReponse;
+    await this.poserSuiteInbox(conversationId, suite, sql`(${col}->'suite'->>'le' is null or ${col}->'suite'->>'le' < ${suite.le}
+      or (${col}->'suite'->>'le' = ${suite.le} and ${col}->'suite'->>'choix' is null and ${col}->'suite'->>'statut' is null))`);
   }
 
   async conclureSuiteInbox(conversationId: number, suite: SuiteReponse): Promise<boolean> {

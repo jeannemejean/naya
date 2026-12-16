@@ -18,6 +18,7 @@ describe("classer", () => {
     // Liées à un prospect : jamais archivées, fusionnées ni découpées par la reprise.
     expect(classer({ id: 1, source: "relance_prospect" })).toEqual({ genre: "ignorer" });
     expect(classer({ id: 1, source: "reponse_prospect" })).toEqual({ genre: "ignorer" });
+    expect(classer({ id: 1, source: "proposition_prospect" })).toEqual({ genre: "ignorer" });
     // Jalons d'appel d'offres : la synchro des jalons les tient (chef d'orchestre, étape 2).
     expect(classer({ id: 1, source: "appel_offres", taskType: "ao_jalon" })).toEqual({ genre: "ignorer" });
     expect(classer({ id: 1, type: "milestone" })).toEqual({ genre: "ignorer" });

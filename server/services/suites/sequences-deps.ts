@@ -1,7 +1,7 @@
 // Branchement réel des suites de séquence (sequences.ts). Une requête par table, toujours bornée à
 // l'utilisatrice.
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
-import { inboxConversations, inboxMessages, leadSequenceState, outreachMessages, outreachStepSends } from "@shared/schema";
+import { inboxConversations, inboxMessages, leads, leadSequenceState, outreachMessages, outreachStepSends } from "@shared/schema";
 import { db } from "../../db";
 import { storage } from "../../storage";
 import { filActifPour } from "../fil/interrupteur";
@@ -25,12 +25,12 @@ export const depsSequences: DepsSequences = {
 
   async prospects(userId, filtre) {
     const [fiches, etats, bloques] = await Promise.all([
-      storage.getLeads(userId),
+      db.select().from(leads).where(eq(leads.userId, userId)), // archivées comprises : voir lecture.ts
       db.select({ leadId: leadSequenceState.leadId, status: leadSequenceState.status }).from(leadSequenceState).where(eq(leadSequenceState.userId, userId)),
       storage.getProspectsBloques(userId),
     ]);
     const voulus = filtre.leadIds ? new Set(filtre.leadIds) : null;
-    const choisies = fiches.filter((f) => (!voulus || voulus.has(f.id)) && (filtre.campagneId === undefined || f.prospectionCampaignId === filtre.campagneId)).map((f) => f.id);
+    const choisies = fiches.filter((f) => !f.archivedAt && (!voulus || voulus.has(f.id)) && (filtre.campagneId === undefined || f.prospectionCampaignId === filtre.campagneId)).map((f) => f.id);
     if (!choisies.length) return [];
     const [messages, envois, repondus, taches] = await Promise.all([
       db.select({ leadId: outreachMessages.leadId, canal: outreachMessages.platform, le: outreachMessages.sentAt }).from(outreachMessages)

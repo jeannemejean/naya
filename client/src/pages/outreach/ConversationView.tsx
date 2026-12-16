@@ -19,7 +19,7 @@ import { aUneCitation, texteAffiche } from '@shared/citation';
 import type { SensChoisi } from '@shared/suites';
 import EtiquetteCampagne from './EtiquetteCampagne';
 import { CarteSuiteReponse } from './suites/CarteSuiteReponse';
-import { brouillonAPreparer, texteAvecBrouillon } from './suites/suites-logique';
+import { brouillonAPreparer, sensClair, texteAvecBrouillon } from './suites/suites-logique';
 
 /** Une bulle : le texte nouveau seulement, l'original complet à un clic (rien n'est perdu). */
 function Bulle({ m, type, auteur, date }: {
@@ -314,7 +314,9 @@ export default function ConversationView({ id, onRetour, onFermee }: { id: numbe
   }, [prete]);
   // Le sens de la réponse est clair : le brouillon qui va avec s'écrit seul (et suit un sens corrigé).
   const suite = data?.suite ?? null;
-  const aPreparer = data ? brouillonAPreparer({ statut: data.conversation.statut, suite, relancePrete: !!prete }) : null;
+  const rangReponse = suite ? data!.messages.findIndex((m) => idMessageBoite(m.id) === suite.messageId) : -1;
+  const repondu = !!data?.messages.slice(rangReponse + 1).some((m) => m.sens === 'sortant');
+  const aPreparer = data ? brouillonAPreparer({ statut: data.conversation.statut, suite, relancePrete: !!prete, repondu }) : null;
   const dernierBrouillon = useRef<string | null>(null);
   const preparer = (demande: { sens?: SensChoisi; nouvelle?: boolean }) => {
     setErreur(null);
@@ -343,7 +345,8 @@ export default function ConversationView({ id, onRetour, onFermee }: { id: numbe
   const { conversation, lead, campagne, messages } = data;
   const CanalIcone = conversation.channel === 'linkedin' ? Linkedin : Mail;
 
-  const demanderProposition = () => preparer(aPreparer ? { sens: aPreparer, nouvelle: true } : {});
+  const sens = sensClair(suite);
+  const demanderProposition = () => preparer(sens ? { sens, nouvelle: !!texte.trim() } : {});
   const autreVersion = () => {
     if (!prete) return;
     setErreur(null);
@@ -428,7 +431,7 @@ export default function ConversationView({ id, onRetour, onFermee }: { id: numbe
             {t('outreach.reponses.relance.prete', { prenom: prenom(lead.name) })}
           </p>
         )}
-        <Textarea id="reponse-texte" rows={3} className="max-h-[30vh]" value={texte} onChange={(e) => setTexte(e.target.value)} placeholder={t('outreach.reponses.placeholder')} />
+        <Textarea id="reponse-texte" rows={aPreparer || prete ? 6 : 3} className="max-h-[30vh]" value={texte} onChange={(e) => setTexte(e.target.value)} placeholder={t('outreach.reponses.placeholder')} />
         {erreur && <p role="alert" className="text-sm text-destructive">{erreur}</p>}
         <div className="flex items-center gap-2 flex-wrap">
           {prete ? (
@@ -439,7 +442,7 @@ export default function ConversationView({ id, onRetour, onFermee }: { id: numbe
           ) : (
             <Button variant="outline" size="sm" onClick={demanderProposition} disabled={proposer.isPending}>
               {proposer.isPending ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Sparkles className="h-4 w-4 mr-1" />}
-              {proposer.isPending ? t('outreach.reponses.proposerEnCours') : t(aPreparer && texte ? 'outreach.reponses.relance.autreVersion' : 'outreach.reponses.proposer')}
+              {proposer.isPending ? t('outreach.reponses.proposerEnCours') : t(sens && texte.trim() ? 'outreach.reponses.relance.autreVersion' : 'outreach.reponses.proposer')}
             </Button>
           )}
           <Button size="sm" onClick={envoyerTexte} disabled={envoyer.isPending || !texte.trim()}>

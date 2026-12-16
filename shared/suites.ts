@@ -7,7 +7,8 @@ export type CanalSuite = "email" | "linkedin" | "instagram";
 export type SuiteSequence =
   | { type: "autre_canal"; canal: CanalSuite; date: string }
   | { type: "reposer"; canal: CanalSuite; date: string }
-  | { type: "clore" };
+  /** « injoignable » : plus aucune coordonnée ne marche. « sans_reponse » : rien, même après un repos. */
+  | { type: "clore"; raison: "injoignable" | "sans_reponse" };
 
 /** Sens d'une réponse de prospect. « incertain » : l'utilisatrice choisit entre les trois autres. */
 export type SensReponse = "oui" | "pas_maintenant" | "non" | "incertain";
@@ -66,7 +67,7 @@ export interface VueSuiteReponse {
   sens: SensReponse;
   /** Le sens vient de l'utilisatrice, pas de la lecture de Naya. */
   choisi: boolean;
-  /** Suite validée : la tâche est créée (oui) ou le prospect est clos (non). */
+  /** Suite validée : la tâche est créée (oui), la date prise (pas maintenant) ou le prospect clos (non). */
   faite: boolean;
   /** Le jour de retour proposé si ce n'est pas le moment. Null : aucun jour travaillé. */
   dateRetour: string | null;

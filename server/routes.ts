@@ -70,7 +70,7 @@ import { registerParcoursRoutes } from "./routes-parcours";
 import { registerSuitesRoutes } from "./routes-suites";
 import { arreterSansSuite } from "./services/suites/clore";
 import { ETAPES_SANS_SUITE } from "./services/suites/regles";
-import { archiverSuitesOuvertes } from "./services/suites/taches";
+import { archiverSuitesOuvertes, archiverTachesDuProspect } from "./services/suites/taches";
 import { registerRapportsRoutes } from "./routes-rapports";
 import { compteDePublication, porteeReseauxDuProjet } from "./services/connexions/comptes";
 import { comptesDuPerimetre } from "./services/connexions/portee";
@@ -8323,9 +8323,9 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       // « Sans suite » : plus rien ne part. Le robot le revérifie aussi avant chaque envoi.
       if ((updates as any).stage === 'no_follow') await arreterSansSuite(parseInt(id));
 
-      // L'échange a repris, ou s'est arrêté : la suite prévue pour ce prospect n'a plus d'objet.
+      // L'échange a repris : la suite prévue n'a plus d'objet. « Sans suite » : plus rien ne l'a.
       if (ETAPES_SANS_SUITE.has((updates as any).stage)) {
-        await archiverSuitesOuvertes(userId, parseInt(id))
+        await ((updates as any).stage === 'no_follow' ? archiverTachesDuProspect(parseInt(id), userId) : archiverSuitesOuvertes(userId, parseInt(id)))
           .catch((e: any) => console.error('[lead patch] suites prévues:', String(e?.message ?? e).split(/\bparams:/)[0]));
       }
 

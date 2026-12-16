@@ -130,7 +130,7 @@ export async function validerSuites(userId: string, demandes: DemandeValidation[
 /** La suite validée d'un prospect, telle que la fiche la montre. */
 export async function tacheDuProspect(userId: string, leadId: number, deps: DepsSequences): Promise<VueTacheSuite | null> {
   const [t] = (await deps.tachesOuvertes(userId, leadId)).sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""));
-  if (!t) return null;
+  if (!t || await deps.desinscrit(userId, leadId).catch(() => true)) return null;
   const { aujourdhui } = await deps.jours(userId, deps.maintenant());
   return { id: t.id, type: t.suite.type, canal: t.suite.canal, date: t.date, prete: !t.date || t.date <= aujourdhui, brouillon: t.suite.brouillon ?? null };
 }
@@ -144,6 +144,8 @@ export async function brouillonDeSuite(userId: string, taskId: number, deps: Dep
   const t = await deps.tache(userId, taskId);
   if (!t) return { ok: false, raison: "introuvable" };
   if (!t.ouverte) return { ok: false, raison: "deja_faite" };
+  // Le prospect a pu se désinscrire depuis que le message est écrit.
+  if (await deps.desinscrit(userId, t.leadId).catch(() => true)) return { ok: false, raison: "desinscrit" };
   if (t.suite.brouillon) return { ok: true, brouillon: t.suite.brouillon };
   const { aujourdhui } = await deps.jours(userId, deps.maintenant());
   if (t.date && t.date > aujourdhui) return { ok: false, raison: "trop_tot" };

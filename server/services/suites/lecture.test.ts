@@ -16,6 +16,9 @@ describe("assemblerProspects", () => {
       { leadId: 1, canal: "email", le: new Date("2026-12-05") }, { leadId: 1, canal: "linkedin", le: new Date("2026-12-01") }, { leadId: 2, canal: "instagram", le: new Date("2026-12-01") },
     ] });
     expect(f.canauxUtilises).toEqual(["linkedin", "email"]);
+    expect(f.dernierEnvoi).toBe("2026-12-05");
+    expect(un({ envoyes: [{ leadId: 1, canal: "email", le: new Date("2026-12-05T23:30:00Z") }] }).dernierEnvoi).toBe("2026-12-06"); // minuit passé à Paris
+    expect(un({}).dernierEnvoi).toBeNull();
   });
   it("désinscrit : sur « ne plus contacter », ou par une autre fiche de la même personne", () => {
     expect(un({}).desinscrit).toBe(false);

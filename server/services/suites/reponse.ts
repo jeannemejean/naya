@@ -50,18 +50,18 @@ export function vueSuiteReponse(
   // Déjà traitée avant que les suites existent : on n'y revient pas.
   if ((!suite && conv.statut !== "a_traiter") || suite?.statut === "refusee") return null;
   const faite = suite?.statut === "faite";
-  if (o.stage === "no_follow" && !faite) return null;
 
   const aujourdhui = jourDans(o.maintenant, fuseauDe(o.prefs));
   const demandee = relanceDuMessage(m, o.prefs)?.date;
   const retour = demandee && demandee > aujourdhui ? demandee : null;
   const sens: SensReponse = suite?.choix ?? sensDeReponse(suite?.tonalite ?? null, retour !== null);
+  if (o.stage === "no_follow" && !(faite && sens === "non")) return null;
   if (sens === "oui" && o.stage === "proposal_sent") return null; // la proposition est déjà partie
-  if (sens === "pas_maintenant") {
-    const r = relancesDe(conv.etatAvantReponse)[String(m.id)];
-    if (r?.statut === "validee" || r?.statut === "refusee" || enCoursActive(r, o.maintenant)) return null; // la date est décidée
+  const r = sens === "pas_maintenant" ? relancesDe(conv.etatAvantReponse)[String(m.id)] : undefined;
+  if (r) {
+    if (r.statut === "refusee" || enCoursActive(r, o.maintenant)) return null; // décidée, ou en train de l'être
   }
-  return { messageId: m.id, sens, choisi: !!suite?.choix, faite, dateRetour: retour ?? dateDeRepos(aujourdhui, joursTravailDe(o.prefs)) };
+  return { messageId: m.id, sens, choisi: !!suite?.choix, faite: faite || r?.statut === "validee", dateRetour: retour ?? dateDeRepos(aujourdhui, joursTravailDe(o.prefs)) };
 }
 
 export interface DepsSuiteReponse {

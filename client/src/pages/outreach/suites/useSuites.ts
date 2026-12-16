@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { BilanSuites, Brouillon, DemandeValidation, SuiteAVenir, SuitesDuProspect } from "@shared/suites";
 import { lotsDe } from "../dialogs/suppression-messages";
+import { attendreAccueil } from "./suites-logique";
 
 /** Les cartes écrivent l'erreur sous le geste : pas de toast en plus (voir queryClient.ts). */
 const ERREUR_GEREE = { erreurGeree: true };
@@ -27,7 +28,9 @@ export function useSuitesProspect(leadId: number, signe: boolean): SuitesDuProsp
   const url = `/api/suites/leads/${leadId}`;
   return useQuery<SuitesDuProspect | null>({
     queryKey: [url], queryFn: () => lire(url), ...OPTIONS,
-    refetchInterval: (q) => (signe && q.state.data && !q.state.data.accueil && q.state.dataUpdateCount < 12 ? 3_000 : false),
+    refetchInterval: ({ state }) => attendreAccueil({
+      signe: signe && !!state.data, arrivee: !!state.data?.accueil, lectures: state.dataUpdateCount + state.errorUpdateCount,
+    }),
   }).data ?? null;
 }
 

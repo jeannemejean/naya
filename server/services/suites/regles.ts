@@ -3,7 +3,7 @@ import { plusJours } from "@shared/atelier";
 import type { CanalSuite, SensReponse, SuiteSequence } from "@shared/suites";
 import { premierJourTravaille } from "../reponses/relance-date";
 
-/** Une suite laissée sans réponse pendant ce délai en appelle une autre. */
+/** Le temps laissé au prospect pour répondre à un message avant de proposer autre chose. */
 export const JOURS_AVANT_SUITE_SUIVANTE = 7;
 const MOIS_DE_REPOS = 3;
 
@@ -19,6 +19,8 @@ export interface ProspectFini {
   aRepondu: boolean;
   /** Canaux des messages déjà partis, du plus ancien au plus récent. */
   canauxUtilises: CanalSuite[];
+  /** Jour du dernier message parti (YYYY-MM-DD), null si inconnu. */
+  dernierEnvoi: string | null;
   suites: SuitePassee[];
 }
 
@@ -79,10 +81,14 @@ export function choisirSuite(p: ProspectFini, o: { aujourdhui: string; joursTrav
   if (!p.sequence || !FINIES.has(p.sequence) || ETAPES_SANS_SUITE.has(p.stage ?? "")) return null;
   if (p.archive || p.test || p.desinscrit || p.aRepondu) return null;
   if (p.suites.some((s) => s.ouverte)) return null;
-  if (p.suites.some((s) => s.faiteLe && plusJours(s.faiteLe, JOURS_AVANT_SUITE_SUIVANTE) > o.aujourdhui)) return null;
+  const tropTot = (jour: string | null) => !!jour && plusJours(jour, JOURS_AVANT_SUITE_SUIVANTE) > o.aujourdhui;
+  if (p.suites.some((s) => tropTot(s.faiteLe))) return null;
+  // Une séquence est « finie » dès son dernier envoi. Adresse rejetée ou profil injoignable : rien à attendre.
+  if (p.sequence === "completed" && tropTot(p.dernierEnvoi)) return null;
 
   const repos = canalDeRepos(p);
-  if (!repos || p.suites.some((s) => s.type === "reposer")) return { type: "clore" };
+  if (!repos) return { type: "clore", raison: "injoignable" };
+  if (p.suites.some((s) => s.type === "reposer")) return { type: "clore", raison: "sans_reponse" };
 
   const deja = utilises(p);
   const nouveau = canauxJoignables(p).find((c) => !deja.includes(c));

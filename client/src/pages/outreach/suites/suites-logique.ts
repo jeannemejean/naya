@@ -7,11 +7,24 @@ export function compterSuites(suites: SuiteAVenir[]): Record<SuiteSequence["type
   return n;
 }
 
-/** Le sens pour lequel écrire une réponse sans qu'on la demande, ou null si ce n'est pas le moment. */
-export function brouillonAPreparer(o: { statut: string; suite: VueSuiteReponse | null | undefined; relancePrete: boolean }): SensChoisi | null {
-  if (o.statut !== "a_traiter" || o.relancePrete || !o.suite || o.suite.faite || o.suite.sens === "incertain") return null;
-  return o.suite.sens;
+/** Le sens d'une réponse quand il est clair (lu par Naya, ou choisi). */
+export const sensClair = (suite: VueSuiteReponse | null | undefined): SensChoisi | null =>
+  (suite && suite.sens !== "incertain" ? suite.sens : null);
+
+/**
+ * Le sens pour lequel écrire une réponse sans qu'on la demande, ou null si ce n'est pas le moment.
+ * Valider la suite n'envoie pas la réponse : tant que rien n'est parti, le message l'attend, même
+ * après un « non », qui range la conversation.
+ */
+export function brouillonAPreparer(o: { statut: string; suite: VueSuiteReponse | null | undefined; relancePrete: boolean; repondu: boolean }): SensChoisi | null {
+  if (o.relancePrete || o.repondu) return null;
+  if (o.statut !== "a_traiter" && !(o.suite?.faite && o.suite.sens === "non")) return null;
+  return sensClair(o.suite);
 }
+
+/** La proposition d'un client qui vient de signer s'écrit en quelques secondes : on la guette, pas sans fin. */
+export const attendreAccueil = (o: { signe: boolean; arrivee: boolean; lectures: number }): number | false =>
+  (o.signe && !o.arrivee && o.lectures < 12 ? 3_000 : false);
 
 /** Le texte de la zone de réponse quand un brouillon arrive : un texte commencé n'est jamais écrasé. */
 export const texteAvecBrouillon = (avant: string, dernierBrouillon: string | null, nouveau: string) =>

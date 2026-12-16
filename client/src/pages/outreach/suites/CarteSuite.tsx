@@ -32,11 +32,11 @@ export function CarteSuite({ lead, suite }: { lead: Lead; suite: SuiteSequence }
   const bouton = (type: 'reposer' | 'clore') => (
     <Button size="sm" variant="ghost" disabled={valider.isPending} onClick={() => choisir(type)}>{t(`suites.sequence.choix.${type}`)}</Button>
   );
-  const date = suite.type === 'clore' ? null : suite.date;
   return (
     <CadreSuite titre={t('suites.sequence.titre', { prenom: prenom(lead.name) })} erreur={erreur}>
       <p className="text-sm text-foreground">
-        {t(`suites.sequence.${suite.type}`, { date: jourLisible(date, i18n.language), canal: suite.type === 'clore' ? '' : t(`suites.canal.${suite.canal}`) })}
+        {suite.type === 'clore' ? t(`suites.sequence.clore.${suite.raison}`)
+          : t(`suites.sequence.${suite.type}`, { date: jourLisible(suite.date, i18n.language), canal: t(`suites.canal.${suite.canal}`) })}
       </p>
       {suite.type === 'clore' ? (
         <Button size="sm" disabled={valider.isPending} onClick={() => choisir('clore')}>{t('suites.sequence.choix.clore')}</Button>

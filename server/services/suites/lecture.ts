@@ -15,7 +15,7 @@ export type FicheLue = Pick<Lead, "id" | "name" | "company" | "email" | "linkedi
   | "stage" | "archivedAt" | "prospectionCampaignId" | "projectId" | "tags">;
 
 export interface DonneesSuites {
-  /** TOUTES les fiches de l'utilisatrice : la même personne peut en avoir plusieurs. */
+  /** TOUTES les fiches de l'utilisatrice, archivées comprises : la même personne peut en avoir plusieurs. */
   fiches: FicheLue[];
   /** Les fiches à rendre ; absent : toutes. */
   seulement?: Set<number>;
@@ -51,6 +51,9 @@ export function assemblerProspects(d: DonneesSuites): ProspectLu[] {
   const envoyes = grouper(d.envoyes);
   const taches = grouper(d.taches);
 
+  const fuseau = d.fuseau ?? "Europe/Paris";
+  const dernier = (id: number) => Math.max(...(envoyes.get(id) ?? []).map((m) => m.le.getTime()));
+
   return d.fiches.filter((f) => !d.seulement || d.seulement.has(f.id)).map((f) => ({
     leadId: f.id, nom: f.name, entreprise: f.company?.trim() || null, campagneId: f.prospectionCampaignId ?? null, projectId: f.projectId ?? null,
     fini: {
@@ -60,9 +63,10 @@ export function assemblerProspects(d: DonneesSuites): ProspectLu[] {
       canauxUtilises: [...new Set(
         [...(envoyes.get(f.id) ?? [])].sort((a, b) => b.le.getTime() - a.le.getTime()).map((m) => m.canal).filter((c) => CANAUX.includes(c)),
       )].reverse() as CanalSuite[], // une fois chacun, à la place de son dernier message
+      dernierEnvoi: envoyes.has(f.id) ? jourDans(new Date(dernier(f.id)), fuseau) : null,
       suites: (taches.get(f.id) ?? []).map((t) => ({
         type: t.suite.type, canal: t.suite.canal, ouverte: !t.completed && !t.archivedAt,
-        faiteLe: t.completed && t.completedAt ? jourDans(t.completedAt, d.fuseau ?? "Europe/Paris") : null,
+        faiteLe: t.completed && t.completedAt ? jourDans(t.completedAt, fuseau) : null,
       })),
     },
   }));

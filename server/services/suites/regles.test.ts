@@ -7,7 +7,7 @@ const O = { aujourdhui: "2026-12-16", joursTravail: SEMAINE }; // un mercredi
 const p = (x: Partial<ProspectFini> = {}): ProspectFini => ({
   email: "claire@maison.test", linkedinUrl: "https://linkedin.com/in/claire", instagramUrl: null,
   stage: "messages_ready", sequence: "completed", archive: false, test: false, desinscrit: false, aRepondu: false,
-  canauxUtilises: ["linkedin"], suites: [], ...x,
+  canauxUtilises: ["linkedin"], dernierEnvoi: "2026-12-01", suites: [], ...x,
 });
 
 describe("jours travaillés", () => {
@@ -35,6 +35,16 @@ describe("choisirSuite", () => {
   it("une coordonnée jamais utilisée : autre canal, dès le prochain jour travaillé", () => {
     expect(choisirSuite(p(), O)).toEqual({ type: "autre_canal", canal: "email", date: "2026-12-17" });
   });
+  it("le dernier message vient de partir : sept jours pour répondre avant de dire « sans réponse »", () => {
+    expect(choisirSuite(p({ dernierEnvoi: "2026-12-16" }), O)).toBeNull();
+    expect(choisirSuite(p({ dernierEnvoi: "2026-12-10" }), O)).toBeNull();
+    expect(choisirSuite(p({ dernierEnvoi: "2026-12-09" }), O)).toMatchObject({ type: "autre_canal" });
+    expect(choisirSuite(p({ dernierEnvoi: null }), O)).toMatchObject({ type: "autre_canal" }); // vieille séquence sans date
+  });
+  it("adresse rejetée ou profil injoignable : rien à attendre, la suite vient tout de suite", () => {
+    expect(choisirSuite(p({ sequence: "bounced", canauxUtilises: ["email"], dernierEnvoi: "2026-12-16" }), O)).toMatchObject({ canal: "linkedin" });
+    expect(choisirSuite(p({ sequence: "failed", dernierEnvoi: "2026-12-16" }), O)).toMatchObject({ canal: "email" });
+  });
   it("l'e-mail avant LinkedIn, LinkedIn avant Instagram", () => {
     expect(choisirSuite(p({ canauxUtilises: ["email"], instagramUrl: "https://instagram.com/c" }), O)).toMatchObject({ canal: "linkedin" });
     expect(choisirSuite(p({ canauxUtilises: ["email", "linkedin"], instagramUrl: "https://instagram.com/c" }), O)).toMatchObject({ canal: "instagram" });
@@ -45,10 +55,10 @@ describe("choisirSuite", () => {
     expect(choisirSuite(p({ canauxUtilises: ["email", "linkedin"] }), { ...O, aujourdhui: "2026-12-20" })).toMatchObject({ date: "2027-03-22" });
   });
   it("trois mois après le 30 novembre : le dernier jour de février, jamais le 2 mars", () => {
-    expect(choisirSuite(p({ canauxUtilises: ["email", "linkedin"] }), { ...O, aujourdhui: "2026-11-30" })).toMatchObject({ date: "2027-03-01" }); // 28 fév. = dimanche
+    expect(choisirSuite(p({ canauxUtilises: ["email", "linkedin"], dernierEnvoi: "2026-11-10" }), { ...O, aujourdhui: "2026-11-30" })).toMatchObject({ date: "2027-03-01" }); // 28 fév. = dimanche
   });
   it("adresse rejetée et aucun autre canal : clore", () => {
-    expect(choisirSuite(p({ sequence: "bounced", linkedinUrl: null, canauxUtilises: ["email"] }), O)).toEqual({ type: "clore" });
+    expect(choisirSuite(p({ sequence: "bounced", linkedinUrl: null, canauxUtilises: ["email"] }), O)).toEqual({ type: "clore", raison: "injoignable" });
   });
   it("adresse rejetée, LinkedIn jamais utilisé : autre canal", () => {
     expect(choisirSuite(p({ sequence: "bounced", canauxUtilises: ["email"] }), O)).toMatchObject({ type: "autre_canal", canal: "linkedin" });
@@ -69,7 +79,7 @@ describe("choisirSuite", () => {
     expect(choisirSuite(p({ suites: [{ type: "autre_canal", canal: "email", ouverte: false, faiteLe: "2026-12-08" }] }), O)).toMatchObject({ type: "reposer", canal: "email" });
   });
   it("le repos déjà passé, sans réponse : clore", () => {
-    expect(choisirSuite(p({ canauxUtilises: ["email", "linkedin"], suites: [{ type: "reposer", canal: "email", ouverte: false, faiteLe: "2026-12-01" }] }), O)).toEqual({ type: "clore" });
+    expect(choisirSuite(p({ canauxUtilises: ["email", "linkedin"], suites: [{ type: "reposer", canal: "email", ouverte: false, faiteLe: "2026-12-01" }] }), O)).toEqual({ type: "clore", raison: "sans_reponse" });
   });
   it.each<[string, Partial<ProspectFini>]>([
     ["désinscrit", { desinscrit: true }], ["archivé", { archive: true }], ["test", { test: true }], ["a répondu", { aRepondu: true }],

@@ -5336,7 +5336,10 @@ const en = {
    titre: "{{prenom}} hasn't replied",
    autre_canal: "Shall we try {{canal}}? On {{date}}, I'll write the message and you send it.",
    reposer: "Let's give it time. On {{date}}, I'll bring this name back to you with a message ready.",
-   clore: "These contact details don't work. I suggest marking this prospect as \"No follow-up\". You can reopen it by changing its stage.",
+   clore: {
+    injoignable: "These contact details don't work. I suggest marking this prospect as \"No follow-up\". You can reopen it by changing its stage.",
+    sans_reponse: "Still no reply, even after a pause. I suggest marking this prospect as \"No follow-up\". You can reopen it by changing its stage.",
+   },
    choix: { reposer: "Give it time", clore: "Mark as no follow-up" },
    notee: "It's in your schedule on {{date}}.",
    close: "Marked as \"No follow-up\".",
@@ -5367,7 +5370,10 @@ const en = {
    ligne: {
     autre_canal: "Write {{canal}} on {{date}}",
     reposer: "Leave until {{date}}",
-    clore: "Mark as no follow-up: the contact details don't work",
+    clore: {
+     injoignable: "Mark as no follow-up: the contact details don't work",
+     sans_reponse: "Mark as no follow-up: still no reply after a pause",
+    },
    },
    fait_one: "{{count}} follow-up confirmed.",
    fait_other: "{{count}} follow-ups confirmed.",

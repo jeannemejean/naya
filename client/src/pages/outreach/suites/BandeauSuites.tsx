@@ -35,9 +35,8 @@ export function BandeauSuites({ campagneId, onOuvrir }: { campagneId: number; on
       onError: () => setErreur(cleErreurSuite('echec')),
     });
   };
-  const quoi = ({ suite }: SuiteAVenir) => t(`suites.bandeau.ligne.${suite.type}`, suite.type === 'clore' ? {} : {
-    date: jourLisible(suite.date, i18n.language), canal: t(`suites.canal.${suite.canal}`),
-  });
+  const quoi = ({ suite }: SuiteAVenir) => (suite.type === 'clore' ? t(`suites.bandeau.ligne.clore.${suite.raison}`)
+    : t(`suites.bandeau.ligne.${suite.type}`, { date: jourLisible(suite.date, i18n.language), canal: t(`suites.canal.${suite.canal}`) }));
   return (
     <CadreSuite titre={t('suites.bandeau.titre', { count: suites.length })} erreur={erreur}>
       <p className="text-sm text-foreground">

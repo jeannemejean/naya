@@ -117,3 +117,11 @@ Le sens vient de la tonalité déjà lue à la réception :
 Logique pure et services testés avec dépendances injectées, sans base. `npx tsc --noEmit` à zéro,
 `npx vitest run` avec une fausse `DATABASE_URL`, `npm run build`, puis captures sur données inventées.
 Rien n'est mis en ligne sans l'accord explicite de Jeanne.
+
+## Précisions apportées à la relecture (16 déc. 2026)
+
+- **Sept jours avant « sans réponse ».** Une séquence est « finie » dès son dernier envoi : la suite n'est proposée que sept jours après. Adresse rejetée ou profil injoignable : tout de suite.
+- **« Sans suite » vide le planning du prospect** : suites, relance qu'il avait demandée et proposition à préparer sont archivées. « Répondre à X » reste, pour le merci.
+- **Désinscription** : même effet, et un message déjà écrit n'est plus montré. L'archivage vient après l'enregistrement de la désinscription et ne peut pas l'annuler.
+- **« Clore » dit sa vraie raison** : coordonnées qui ne marchent plus, ou toujours rien après une pause.
+- **Le brouillon d'une réponse reste à portée** tant que rien n'est parti, même une fois la suite validée.

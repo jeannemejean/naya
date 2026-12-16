@@ -5,7 +5,7 @@ import { brouillonDeSuite, suiteEnvoyee, suitesAVenir, tacheDuProspect, validerS
 const prospect = (leadId: number, x: any = {}, f: any = {}): ProspectLu => ({
   leadId, nom: "Claire Martin", entreprise: "Maison Martin", campagneId: 5, projectId: 3, ...x,
   fini: { email: "c@ex.test", linkedinUrl: "https://linkedin.com/in/c", instagramUrl: null, stage: "messages_ready", sequence: "completed",
-    archive: false, test: false, desinscrit: false, aRepondu: false, canauxUtilises: ["linkedin"], suites: [], ...f },
+    archive: false, test: false, desinscrit: false, aRepondu: false, canauxUtilises: ["linkedin"], dernierEnvoi: "2026-12-01", suites: [], ...f },
 });
 const repos = (id: number) => prospect(id, {}, { canauxUtilises: ["linkedin", "email"] });
 const mort = (id: number) => prospect(id, {}, { sequence: "bounced", linkedinUrl: null, canauxUtilises: ["email"] });
@@ -35,7 +35,7 @@ describe("les suites à venir", () => {
     expect(await suitesAVenir("u", { campagneId: 5 }, d)).toEqual([
       { leadId: 1, nom: "Claire Martin", entreprise: "Maison Martin", campagneId: 5, suite: { type: "autre_canal", canal: "email", date: "2026-12-17" } },
       expect.objectContaining({ leadId: 2, suite: { type: "reposer", canal: "email", date: "2027-03-16" } }),
-      expect.objectContaining({ leadId: 3, suite: { type: "clore" } }),
+      expect.objectContaining({ leadId: 3, suite: { type: "clore", raison: "injoignable" } }),
     ]);
   });
   it("hors du fil : rien, aucune lecture", async () => {
@@ -121,6 +121,14 @@ describe("le jour venu", () => {
     d.tachesOuvertes = vi.fn(async () => [tache({ date: "2026-12-10" })]);
     expect(await tacheDuProspect("u", 1, d)).toMatchObject({ prete: true });
   });
+  it.each<[string, () => Promise<boolean>]>([["désinscrit", async () => true], ["désinscription illisible", async () => { throw new Error("base"); }]])(
+    "%s depuis : plus de carte, et le message déjà écrit n'est plus rendu", async (_n, desinscrit) => {
+      const t = tache({ suite: { type: "autre_canal", canal: "email", brouillon: { sujet: null, texte: "Gardé" } } });
+      const { d } = deps([], { desinscrit, tachesOuvertes: vi.fn(async () => [t]), tache: vi.fn(async () => t) });
+      expect(await tacheDuProspect("u", 1, d)).toBeNull();
+      expect(await brouillonDeSuite("u", 50, d)).toEqual({ ok: false, raison: "desinscrit" });
+      expect(d.rediger).not.toHaveBeenCalled();
+    });
   it("le message s'écrit une fois, puis il est gardé", async () => {
     const { d } = deps([]);
     expect(await brouillonDeSuite("u", 50, d)).toEqual({ ok: true, brouillon: { sujet: "Vos réseaux", texte: "Bonjour Claire" } });

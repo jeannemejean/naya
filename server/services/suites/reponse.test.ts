@@ -45,12 +45,16 @@ describe("vueSuiteReponse", () => {
   it("aucune réponse dans la conversation : rien", () => { expect(vue(conv(suite()), [])).toBeNull(); });
   it("pas maintenant : une relance déjà décidée pour ce message clôt la question", () => {
     const c = (statut: string) => conv(suite({ choix: "pas_maintenant" }), { etatAvantReponse: { suite: suite({ choix: "pas_maintenant" }), relances: { "5": { statut, le: MAINTENANT.toISOString(), taskId: 9 } } } });
-    for (const s of ["validee", "en_cours", "refusee"]) expect(vue(c(s)), s).toBeNull();
+    for (const s of ["en_cours", "refusee"]) expect(vue(c(s)), s).toBeNull();
+    // Validée : la date est prise, mais la réponse courte reste à envoyer.
+    expect(vue(c("validee"))).toMatchObject({ sens: "pas_maintenant", faite: true });
     expect(vue(c("annulee"))).toMatchObject({ sens: "pas_maintenant" });
   });
   it("validée : la carte le dit, même si le prospect est clos", () => {
     expect(vue(conv(suite({ statut: "faite", taskId: 9 })))).toMatchObject({ sens: "oui", faite: true });
     expect(vue(conv(suite({ tonalite: "negative", statut: "faite" })), [msg(5)], { stage: "no_follow" })).toMatchObject({ sens: "non", faite: true });
+    // Un « oui » dont la fiche est passée « Sans suite » : sa tâche est partie, la carte ne dit plus le contraire.
+    expect(vue(conv(suite({ statut: "faite", taskId: 9 })), [msg(5)], { stage: "no_follow" })).toBeNull();
   });
 });
 

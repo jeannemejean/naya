@@ -4,7 +4,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { tasks, type Task } from "@shared/schema";
 import type { Brouillon } from "@shared/suites";
 import { db } from "../../db";
-import { SOURCE_TACHE_RELANCE } from "../reponses/relance-etat";
+import { SOURCE_TACHE_PROPOSITION, SOURCE_TACHE_RELANCE } from "../reponses/relance-etat";
 import type { SuiteDeTache } from "./lecture";
 
 /** La suite portée par une tâche, ou null (une relance demandée par le prospect n'en est pas une). */
@@ -39,4 +39,16 @@ export async function archiverSuitesOuvertes(userId: string, leadId: number): Pr
   if (!ouvertes.length) return;
   await db.update(tasks).set({ archivedAt: new Date() })
     .where(and(eq(tasks.userId, userId), inArray(tasks.id, ouvertes.map((t) => t.id)), isNull(tasks.archivedAt), eq(tasks.completed, false)));
+}
+
+/**
+ * « Sans suite » ou désinscrit : plus rien n'est prévu pour ce prospect, ni suite, ni relance qu'il
+ * avait demandée, ni proposition à préparer. « Répondre à X » reste : un merci peut encore partir.
+ * `userId` absent : la désinscription vient du prospect, personne n'est connecté.
+ */
+export async function archiverTachesDuProspect(leadId: number, userId?: string): Promise<void> {
+  await db.update(tasks).set({ archivedAt: new Date() }).where(and(
+    eq(tasks.leadId, leadId), userId ? eq(tasks.userId, userId) : undefined,
+    inArray(tasks.source, [SOURCE_TACHE_RELANCE, SOURCE_TACHE_PROPOSITION]), eq(tasks.completed, false), isNull(tasks.archivedAt),
+  ));
 }

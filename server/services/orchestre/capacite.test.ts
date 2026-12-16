@@ -34,6 +34,7 @@ describe("fluxDe (à quelle entité appartient une tâche)", () => {
     [{ source: "prospection", taskType: "prospection_validation", campaignId: 2 }, "prospection"],
     [{ source: "relance_prospect" }, "relances"],
     [{ source: "reponse_prospect" }, "relances"],
+    [{ source: "proposition_prospect" }, "relances"],
     [{ source: "campaign", campaignId: 2 }, "campagne"],
     [{ source: "generated", goalId: 1 }, "objectifs"],
     [{ source: "replan", milestoneId: 4 }, "objectifs"],

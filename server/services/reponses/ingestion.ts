@@ -648,7 +648,7 @@ export function depsDepuisStorage(s: IStorage): DepsIngestion {
     markFeedbackReplied: (u, l) => s.markFeedbackReplied(u, l),
     classerTonalite: (a) => classerTonalite(a),
     suitesActives: (u) => filActifPour(u),
-    ecrireSuite: (cid, suite) => s.ecrireSuiteInbox(cid, suite),
+    ecrireSuite: (cid, suite) => s.noterTonaliteSuiteInbox(cid, suite),
     archiverSuites: (u, l) => archiverSuitesOuvertes(u, l),
     setLeadLinkedinConnected: (l, at) => s.setLeadLinkedinConnected(l, at),
     marquerSuivi: (u, l, step, champ, at) => s.marquerSuiviEmail(u, l, step, champ, at),

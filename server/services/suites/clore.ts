@@ -3,7 +3,7 @@
 import { storage } from "../../storage";
 import { RAISON_SANS_SUITE } from "../prospection-validation";
 import { synchroniserValidationsProspection } from "../prospection-verification";
-import { archiverSuitesOuvertes } from "./taches";
+import { archiverTachesDuProspect } from "./taches";
 
 /** La séquence d'un prospect « Sans suite » s'arrête. Le robot le revérifie aussi avant chaque envoi. */
 export async function arreterSansSuite(leadId: number): Promise<void> {
@@ -15,7 +15,7 @@ export async function cloreProspect(userId: string, leadId: number): Promise<boo
   const lead = await storage.updateLead(leadId, userId, { stage: "no_follow" } as any);
   if (!lead) return false;
   await arreterSansSuite(leadId);
-  await archiverSuitesOuvertes(userId, leadId);
+  await archiverTachesDuProspect(leadId, userId);
   if (lead.prospectionCampaignId) {
     synchroniserValidationsProspection(userId, undefined, { campaignId: lead.prospectionCampaignId })
       .catch((e: any) => console.error("[suites] synchro tâche de validation :", e?.message ?? e));

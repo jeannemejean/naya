@@ -57,7 +57,7 @@ export function fluxDe(t: TacheClassable): Flux {
   if (t.taskType === "atelier_contenu" || t.taskType === "atelier_validation") return "atelier";
   if (t.source === "appel_offres" || t.taskType === "ao_jalon") return "appels_offres";
   if (t.source === "prospection" || t.taskType === "prospection_validation") return "prospection";
-  if (t.source === "relance_prospect" || t.source === "reponse_prospect") return "relances";
+  if (t.source === "relance_prospect" || t.source === "reponse_prospect" || t.source === "proposition_prospect") return "relances";
   if (t.campaignId != null || t.source === "campaign") return "campagne";
   if (t.goalId != null || t.milestoneId != null || ["generated", "auto", "goal", "milestone"].includes(t.source ?? "")) return "objectifs";
   return "autre";

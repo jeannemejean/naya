@@ -5340,7 +5340,10 @@ const fr = {
    titre: "{{prenom}} n'a pas répondu",
    autre_canal: "On essaie {{canal}} ? Le {{date}}, je t'écris le message et tu l'envoies.",
    reposer: "On laisse reposer. Le {{date}}, je te remets son nom sous les yeux, avec un message prêt.",
-   clore: "Ses coordonnées ne fonctionnent pas. Je te propose de classer sa fiche en « Sans suite ». Tu pourras la rouvrir en changeant son étape.",
+   clore: {
+    injoignable: "Ses coordonnées ne fonctionnent pas. Je te propose de classer sa fiche en « Sans suite ». Tu pourras la rouvrir en changeant son étape.",
+    sans_reponse: "Toujours pas de réponse, même après une pause. Je te propose de classer sa fiche en « Sans suite ». Tu pourras la rouvrir en changeant son étape.",
+   },
    choix: { reposer: "Laisser reposer", clore: "Classer sans suite" },
    notee: "C'est dans ton planning le {{date}}.",
    close: "Fiche classée en « Sans suite ».",
@@ -5371,7 +5374,10 @@ const fr = {
    ligne: {
     autre_canal: "Écrire {{canal}} le {{date}}",
     reposer: "Laisser reposer jusqu'au {{date}}",
-    clore: "Classer sans suite : ses coordonnées ne fonctionnent pas",
+    clore: {
+     injoignable: "Classer sans suite : ses coordonnées ne fonctionnent pas",
+     sans_reponse: "Classer sans suite : toujours pas de réponse après une pause",
+    },
    },
    fait_one: "{{count}} suite validée.",
    fait_other: "{{count}} suites validées.",

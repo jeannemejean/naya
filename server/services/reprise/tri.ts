@@ -36,9 +36,9 @@ export const estTacheAtelier = (t: { taskType?: string | null }) =>
 export function classer(t: TacheTriable): Classe {
   if (t.type === "milestone" || t.source === "milestone" || t.source === "gcal") return { genre: "ignorer" };
   if (t.taskType === "prospection_validation") return { genre: "ignorer" };
-  // « Répondre à X » et « Relancer X » : liées à un prospect et à une date qu'il a choisie,
-  // le brouillon de relance est daté. Jamais archivées, fusionnées ni découpées par la reprise.
-  if (t.source === "reponse_prospect" || t.source === "relance_prospect") return { genre: "ignorer" };
+  // « Répondre à X », « Relancer X », « Préparer la proposition pour X » : liées à un prospect et
+  // validées par elle, le brouillon de relance est daté. Jamais archivées, fusionnées ni découpées.
+  if (t.source === "reponse_prospect" || t.source === "relance_prospect" || t.source === "proposition_prospect") return { genre: "ignorer" };
   // Jalons d'appel d'offres : échéances dures tenues par la synchro des jalons (orchestre/jalons-ao.ts),
   // qui les ramène aussi quand ils sont en retard. Jamais archivés, fusionnés ni découpés ici.
   if (t.source === "appel_offres") return { genre: "ignorer" };
