@@ -1,9 +1,15 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { NayaModelProvider, GenerateInput, GenerateResult, TaskKind } from "../types";
+import { fetchCorpsSain } from "../texte-sain";
 
 // Client Anthropic partagé (clé lue depuis l'env uniquement).
 export const anthropic = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
+  fetch: fetchCorpsSain(),
+  // 2 tentatives par défaut ne couvrent pas une surcharge de quelques secondes (429, 529) : le
+  // travail était alors perdu. 4 reprises, attente croissante gérée par le SDK (≈ 8 s au plus,
+  // ou le délai demandé par l'API).
+  maxRetries: 4,
 });
 
 export class AnthropicProvider implements NayaModelProvider {
