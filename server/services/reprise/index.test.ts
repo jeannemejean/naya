@@ -354,6 +354,44 @@ describe("reprendreTaches", () => {
       expect([1, 2, 3].map((id) => b.t.get(id)!.scheduledDate)).toEqual([DEMAIN, AUJ, DEMAIN]);
       expect(b.journal.map((l) => l.taskId).sort()).toEqual([1, 3]);
     });
+
+    it("cochée ou déplacée par Jeanne pendant que Naya réfléchit : on n'y touche plus", async () => {
+      const b = base([1, 2, 3].map((id) => ({ id, title: `T${id}`, scheduledDate: AUJ, scheduledTime: "10:00", estimatedDuration: 30 })));
+      b.deps.decider = async () => {
+        b.t.set(1, { ...b.t.get(1), completed: true });
+        b.t.set(2, { ...b.t.get(2), scheduledDate: "2026-11-05" });
+        return { taches: [{ id: 1, action: "abandonner", raison: "x" }] } as any;
+      };
+      await reprendreTaches(b.deps, opts);
+      expect(b.t.get(1)).toMatchObject({ completed: true, archivedAt: null, scheduledDate: AUJ });
+      expect(b.t.get(2)!.scheduledDate).toBe("2026-11-05");
+      expect(b.t.get(3)!.scheduledDate).toBe(DEMAIN);
+      expect(b.journal.map((l) => l.taskId)).toEqual([3]);
+    });
+
+    it("14 déc. 2026 : un post reprogrammé pendant que Naya réfléchit garde sa nouvelle date", async () => {
+      const posts: any[] = [{ id: 216, title: "Reel", platform: "instagram", scheduledFor: new Date("2026-10-23T09:00:00Z"), contentStatus: "ready" }];
+      const b = base([{ id: 60, title: "Tourner — Reel", contentId: 216, scheduledDate: DEMAIN }], { posts });
+      b.deps.deciderPosts = async () => {
+        posts[0] = { ...posts[0], scheduledFor: new Date("2026-10-30T10:00:00Z") };
+        return { posts: [{ id: 216, action: "retirer", jour: null, raison: "Son moment est passé." }] };
+      };
+      const bilan = await reprendreTaches(b.deps, opts);
+      expect(posts[0].scheduledFor).toEqual(new Date("2026-10-30T10:00:00Z"));
+      expect(b.t.get(60)!.archivedAt).toBeNull();
+      expect(bilan.postsRetires).toBe(0);
+    });
+
+    it("passage interrompu : ce qui a déjà été fait est au journal, donc visible et annulable", async () => {
+      const b = base([{ id: 1, title: "T1", scheduledDate: AUJ, scheduledTime: "10:00", estimatedDuration: 30 }]);
+      b.deps.fixOverlappingTasks = async () => { throw new Error("base coupée"); };
+      await expect(reprendreTaches(b.deps, opts)).rejects.toThrow("base coupée");
+      expect(b.journal.map((l) => l.taskId)).toEqual([1]);
+      const c = base([tournage(1, AUJ), { id: 2, title: "T2", scheduledDate: AUJ, estimatedDuration: 30 }]);
+      c.deps.checkSlotAvailability = async () => { throw new Error("base coupée"); };
+      await expect(reprendreTaches(c.deps, opts)).rejects.toThrow("base coupée");
+      expect(c.journal.map((l) => [l.taskId, l.action])).toEqual([[1, "perimee"]]);
+    });
   });
 
   it("planification en pause : rien ne bouge", async () => {

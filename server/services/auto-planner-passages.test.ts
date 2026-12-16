@@ -37,6 +37,9 @@ vi.mock("./passage-unique", async (original) => {
 const BILAN = { replacees: 0, modifiees: 0, archivees: 0, creees: 0, postsReprogrammes: 0, postsRetires: 0 };
 const serveur = async () => { vi.resetModules(); return import("./auto-planner"); };
 
+// Chaque « serveur » recharge le planificateur entier : plusieurs secondes sur une machine chargée.
+vi.setConfig({ testTimeout: 60_000 });
+
 beforeEach(() => {
   h.lignes.clear(); h.etats = [];
   h.reprendre.mockReset().mockResolvedValue(BILAN);

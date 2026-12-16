@@ -103,6 +103,24 @@ const jourLong = (j: string) => new Intl.DateTimeFormat("fr-FR", { weekday: "lon
 const titreRituel = (t?: string | null) => (t ?? "").split(" — ")[0].trim();
 
 export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Promise<BilanReprise> {
+  const journal: InsertRepriseTache[] = [];
+  // Écrit au fil du passage, pas seulement à la fin : un passage interrompu (déploiement, erreur)
+  // laissait des tâches archivées ou déplacées sans rien à l'écran ni moyen d'annuler.
+  const viderJournal = async () => {
+    const lignes = [...journal];
+    if (!lignes.length) return;
+    await deps.ajouterReprises(lignes);
+    journal.splice(0, lignes.length);
+  };
+  try {
+    return await passage(deps, o, journal, viderJournal);
+  } catch (e) {
+    await viderJournal().catch((x: any) => console.error(`[Reprise] journal non écrit user=${o.userId} :`, x?.message ?? x));
+    throw e;
+  }
+}
+
+async function passage(deps: DepsReprise, o: OptionsReprise, journal: InsertRepriseTache[], viderJournal: () => Promise<void>): Promise<BilanReprise> {
   const bilan: BilanReprise = { replacees: 0, modifiees: 0, archivees: 0, creees: 0, postsReprogrammes: 0, postsRetires: 0 };
   const { userId, aujourdhui, cible } = o;
   const prefs = await deps.getUserPreferences(userId);
@@ -147,7 +165,17 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
     try { await deps.updateTask(id, patch); return true; }
     catch (e: any) { console.error(`[Reprise] tâche ${id} laissée à sa place user=${userId} :`, e?.message ?? e); return false; }
   };
-  const journal: InsertRepriseTache[] = [];
+  /** Relit les tâches : celles qui ont été cochées, déplacées ou retirées depuis le début du passage
+   *  (l'avis de Naya prend une minute ou deux) ne sont plus à reprendre. */
+  const changeesDepuis = async (): Promise<(t: Tache) => boolean> => {
+    const debut = plusJours(aujourdhui, -RECUL_JOURS);
+    const fraiches = new Map(((await deps.getTasksInRange(userId, debut, fin)) as Tache[]).map((t) => [t.id, t]));
+    return (t) => {
+      const f = fraiches.get(t.id);
+      if (!f) return !!t.scheduledDate && t.scheduledDate >= debut && t.scheduledDate <= fin; // hors de la plage relue : on ne sait pas
+      return !!f.completed || !!f.archivedAt || f.scheduledDate !== t.scheduledDate || (f.scheduledTime ?? null) !== (t.scheduledTime ?? null);
+    };
+  };
   const noter = (t: Tache, action: string, raison: string, apres: Record<string, unknown>) =>
     journal.push({ userId, lot, taskId: t.id, action, raison, avant: etat(t), apres });
   const archiver = async (t: Tache, raison: string, action = "perimee") => {
@@ -181,6 +209,10 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
       const reprogrammes: any[] = [];
       for (const d of decisions) {
         const p = manques.find((x) => x.id === d.id)!;
+        // Reprogrammé, publié ou retiré pendant que Naya réfléchissait : sa nouvelle date fait foi.
+        const frais = await deps.getContentById(p.id, userId).catch(() => null);
+        if (!frais?.scheduledFor || new Date(frais.scheduledFor).getTime() !== new Date(p.scheduledFor).getTime()
+          || !estPostManque(frais, jourParis(frais.scheduledFor), finRetard)) continue;
         const avant = { title: p.title, scheduledFor: new Date(p.scheduledFor).toISOString(), scheduledDate: jourParis(p.scheduledFor) };
         if (d.action === "retirer") {
           await deps.updateContent(p.id, { scheduledFor: null });
@@ -199,6 +231,7 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
         bilan.postsReprogrammes++;
       }
       if (reprogrammes.length > 0) await deps.placerAteliers?.(userId, reprogrammes, aujourdhui).catch((e: any) => console.error(`[Reprise] atelier des posts reprogrammés user=${userId} :`, e?.message ?? e));
+      await viderJournal();
     }
   }
 
@@ -431,6 +464,7 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
 
   // ── 3. Naya décide du reste ──
   if (libres.length > 0) {
+    await viderJournal();
     // Les plus reportées d'abord dans la fenêtre de l'IA : ce sont elles qui posent question.
     const parUrgence = [...libres].sort((a, b) => (b.learnedAdjustmentCount ?? 0) - (a.learnedAdjustmentCount ?? 0) || String(a.scheduledDate).localeCompare(String(b.scheduledDate)));
     const pourIa = parUrgence.slice(0, MAX_TACHES_IA);
@@ -455,8 +489,11 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
       ...parUrgence.slice(MAX_TACHES_IA).map((t) => decisionParDefaut(t as TacheAReprendre)),
     ];
     const parId = new Map(libres.map((t) => [t.id, t]));
+    const changee = await changeesDepuis();
     for (const d of decisions) {
       const t = parId.get(d.id)!;
+      if (changee(t)) continue;
+      d.absorbe = d.absorbe.filter((id) => !changee(parId.get(id)!));
       for (const id of d.absorbe) await archiver(parId.get(id)!, `Fusionnée dans « ${d.titre ?? t.title} ».`, "fusionnee");
       if (d.action === "abandonner") { await archiver(t, d.raison || "Elle ne sert plus tes objectifs.", "abandonner"); continue; }
       if (d.action === "decouper") {
@@ -493,11 +530,12 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
   });
 
   // ── 5. Les écritures ──
+  const changee = elements.length ? await changeesDepuis() : () => false;
   const creeesParParent = new Map<number, { parent: Tache; decision: Decision; ids: number[]; titres: string[]; premier?: { jour: string; heure: string | null } }>();
   for (const e of elements) {
     const p = places.get(e.cle);
     const w = aEcrire.get(e.cle);
-    if (!p || !w) continue;
+    if (!p || !w || changee(w.tache ?? w.nouvelle!.parent)) continue;
     const creneau = { scheduledDate: p.jour, scheduledTime: p.heure, scheduledEndTime: p.heure ? minToHHMM(hhmmToMin(p.heure) + e.duree) : null };
 
     if (w.nouvelle) {
@@ -546,7 +584,7 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
     bilan.modifiees++;
   }
 
-  if (journal.length) await deps.ajouterReprises(journal);
+  await viderJournal();
   await deps.fixOverlappingTasks(userId, cible);
   let reordonnees = false;
   // Dans une journée, l'atelier se fait dans l'ordre de ses parties et la validation en
