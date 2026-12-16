@@ -64,6 +64,7 @@ export async function gateNayaAccess(req: any, res: any, next: any) {
     if (!userId) return next(); // l'auth de la route gérera le 401
     const user = await storage.getUser(userId);
     if (!user) return next();
+    req.compteLu = user; // relu par isAuthenticated, sans second aller-retour
     const sub = await storage.getSubscription(userId);
     if (!hasNayaAccess(user, sub ?? null)) {
       return res.status(402).json({ message: "subscription_required" });

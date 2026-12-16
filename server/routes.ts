@@ -14,7 +14,8 @@ import { eq, and, inArray, or, gte, desc, sql, count, isNull } from "drizzle-orm
 import { remplacerReferencesNumerotees } from "./services/references-taches";
 import { runReadingRoom } from "./services/reading/runner";
 import { statutApresReponse } from "./services/reading/statut";
-import { setupAuth, isAuthenticated, hashPassword, verifyPassword, generateUserId, generateJWT } from "./auth";
+import { setupAuth, isAuthenticated, hashPassword, verifyPassword, generateUserId, generateJWT, ouvrirSession } from "./auth";
+import { creerLimiteur } from "@shared/validation-client";
 import { registerLivrablesRoutes } from "./routes-livrables";
 import { registerProgrammationRoutes } from "./routes-programmation";
 import { registerAtelierRoutes } from "./routes-atelier";
@@ -966,13 +967,23 @@ ${entries.map((e, i) => `<tr><td>${i + 1}</td><td>${echapperHtml(e.email)}</td><
   registerSocialRoutes(app);
 
   // Auth routes
+  // Essais de mot de passe et créations de compte : bornés. La vraie barrière est par email visé ;
+  // les plafonds par adresse IP restent larges (bureau, réseau mobile ou proxy partagés).
+  const QUART_D_HEURE = 15 * 60_000;
+  const essaisParCompte = creerLimiteur(10, QUART_D_HEURE);
+  const essaisParIp = creerLimiteur(300, QUART_D_HEURE);
+  const inscriptionsParIp = creerLimiteur(60, 60 * 60_000);
+  const tropDEssais = (res: any) => res.status(429).json({ error: "too_many_attempts", message: "Too many attempts. Please try again later." });
+
   app.post('/api/auth/register', async (req, res) => {
     try {
       const { email, password, firstName, lastName } = req.body;
 
-      if (!email || !password) {
+      if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
         return res.status(400).json({ error: "missing_credentials", message: "Email and password are required" });
       }
+
+      if (!inscriptionsParIp(req.ip ?? '', Date.now())) return tropDEssais(res);
 
       // Check if user already exists
       const existingUser = await storage.getUserByEmail(email);
@@ -995,7 +1006,7 @@ ${entries.map((e, i) => `<tr><td>${i + 1}</td><td>${echapperHtml(e.email)}</td><
       });
 
       // Create session (web)
-      req.session.userId = userId;
+      await ouvrirSession(req, userId);
 
       const user = await storage.getUser(userId);
       const { hashedPassword: _, ...userWithoutPassword } = user!;
@@ -1013,9 +1024,11 @@ ${entries.map((e, i) => `<tr><td>${i + 1}</td><td>${echapperHtml(e.email)}</td><
     try {
       const { email, password } = req.body;
 
-      if (!email || !password) {
+      if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
         return res.status(400).json({ error: "missing_credentials", message: "Email and password are required" });
       }
+      const ip = req.ip ?? '';
+      if (!essaisParIp(ip, Date.now()) || !essaisParCompte(`${ip}|${email.trim().toLowerCase()}`, Date.now())) return tropDEssais(res);
 
       // Find user by email
       const user = await storage.getUserByEmail(email);
@@ -1030,7 +1043,7 @@ ${entries.map((e, i) => `<tr><td>${i + 1}</td><td>${echapperHtml(e.email)}</td><
       }
 
       // Create session (web)
-      req.session.userId = user.id;
+      await ouvrirSession(req, user.id);
 
       // JWT pour mobile
       const token = generateJWT(user.id);
