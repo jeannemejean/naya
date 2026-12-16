@@ -198,6 +198,7 @@ import {
 import { leadScrapingService } from "./services/lead-scraping";
 import { emailMarketingService } from "./services/email-marketing";
 import { parseMilestoneTrigger, checkMilestoneTriggers } from "./services/milestone-intelligence";
+import { estRegleConditionnelle } from "./services/capture/lire-capture";
 import { formatDate as sharedFormatDate, addDays as sharedAddDays } from "./utils/dateUtils";
 import { contenuEstPublie } from "./services/campaign-reject/rejeter";
 import {
@@ -3578,8 +3579,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
         });
       })().catch(() => {});
 
-      const conditionalPattern = /\b(quand|when|si|if|dès que|once|après|after)\b/i;
-      if (conditionalPattern.test(entry.content.trim())) {
+      if (estRegleConditionnelle(entry.content)) {
         (async () => {
           try {
             const prefs = await storage.getUserPreferences(userId);
