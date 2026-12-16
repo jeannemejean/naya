@@ -43,7 +43,7 @@ export default function LivrablesSection({
     setBrouillons((bs) => bs.filter((x) => x.id !== b.id));
   };
 
-  const { data: livrables = [], isError } = useQuery<LivrableClient[]>({ queryKey: cleLivrablesTache(taskId), throwOnError: false });
+  const { data: livrables = [], isLoadingError: isError } = useQuery<LivrableClient[]>({ queryKey: cleLivrablesTache(taskId), throwOnError: false });
   const { data: config } = useQuery<{ fichiers: boolean; medias: boolean }>({ queryKey: ["/api/livrables/config"], throwOnError: false });
   // Tâche de production d'un post : ce qu'on dépose nourrit le post (voir server/services/livrables/post.ts).
   const { data: post } = useQuery<PostDeTache | null>({ queryKey: clePostTache(taskId), throwOnError: false });

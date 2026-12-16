@@ -36,7 +36,7 @@ export default function RapportsClientPanel({ projectId }: { projectId: number }
   const { toast } = useToast();
   const qc = useQueryClient();
   const cle = `/api/rapports/${projectId}`;
-  const { data, isLoading, isError } = useQuery<Donnees>({ queryKey: [cle] });
+  const { data, isLoading, isLoadingError: isError } = useQuery<Donnees>({ queryKey: [cle] });
   // Confirmation en deux clics pour ce qui écrase ou coupe : refaire un rapport, en supprimer un.
   const [aConfirmer, setAConfirmer] = useState<string | null>(null);
   const confirme = (cleAction: string, faire: () => void) => {

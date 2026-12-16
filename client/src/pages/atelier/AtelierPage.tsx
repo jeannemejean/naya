@@ -31,7 +31,7 @@ function AtelierActuel({ onSearchClick }: { onSearchClick?: () => void }) {
   const qc = useQueryClient();
   const [, navigate] = useLocation();
   const semaine = semaineDepuisRecherche(useSearch(), aujourdhuiParis());
-  const { data, isLoading, isError } = useQuery<DonneesAtelier>({ queryKey: cleAtelier(semaine) });
+  const { data, isLoading, isLoadingError: isError } = useQuery<DonneesAtelier>({ queryKey: cleAtelier(semaine) });
   const posts = data?.posts ?? [];
   const [actif, setActif] = useState<number | null>(null);
   // Naya t'écoute : la règle proposée après une note, affichée en haut de l'atelier (l'éditeur du post peut se fermer).

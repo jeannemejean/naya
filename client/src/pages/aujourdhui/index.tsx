@@ -61,7 +61,7 @@ export default function Aujourdhui({ onSearchClick }: { onSearchClick?: () => vo
   const tasksUrl = activeProjectId
     ? `/api/tasks/range?start=${today}&end=${today}&projectId=${activeProjectId}`
     : `/api/tasks/range?start=${today}&end=${today}`;
-  const { data: tasks, isLoading, isError } = useQuery<TacheJour[]>({
+  const { data: tasks, isLoading, isLoadingError: isError } = useQuery<TacheJour[]>({
     queryKey: tasksQueryKey,
     queryFn: async () => {
       const res = await fetch(tasksUrl, { credentials: "include" });

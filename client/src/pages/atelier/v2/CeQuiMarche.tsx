@@ -67,7 +67,7 @@ function LigneConstat({ c, projetId }: { c: Constat; projetId: number }) {
 
 export function CeQuiMarche({ projet }: { projet: number | "tout" }) {
   const { t } = useTranslation();
-  const { data, isLoading, isError } = useCeQuiMarche(projet);
+  const { data, isLoading, isLoadingError: isError } = useCeQuiMarche(projet);
   const [comprendre, setComprendre] = useState(false);
   const blocs = data?.blocs ?? [];
   return (

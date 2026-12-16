@@ -16,7 +16,7 @@ export default function ReelsATourner({ tacheId }: { tacheId: number }) {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const cle = ["/api/tournage/reels", tacheId];
-  const { data, isLoading, isError } = useQuery<{ reels: ReelVu[] }>({
+  const { data, isLoading, isLoadingError: isError } = useQuery<{ reels: ReelVu[] }>({
     queryKey: cle,
     queryFn: async () => (await apiRequest("GET", `/api/tournage/reels?tache=${tacheId}`)).json(),
     staleTime: 0,
