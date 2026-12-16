@@ -908,6 +908,14 @@ const fr = {
 
  planning: {
  refus: { jourNonTravaille: "Ce jour n'est pas un de tes jours travaillés : choisis-en un autre.", rituelDejaCeJour: "Ce créneau régulier existe déjà ce jour-là : choisis un autre jour.", etapePrecedente: "D'abord : {{titres}}." },
+ suite: {
+  autreHeure: "Ce créneau n'est pas libre : « {{titre}} » est à {{heure}}.",
+  autreJour: "Plus de place ce jour-là : « {{titre}} » passe au {{jour}}.",
+  aCaser: "« {{titre}} » ne tient pas d'un seul tenant dans la journée : elle reste à planifier, en haut du jour.",
+  reporteeUne: "Pour faire de la place, « {{titre}} » passe au {{jour}}.",
+  reporteesPlusieurs: "Pour faire de la place, {{n}} tâches changent de jour : {{titres}}",
+  citation: "« {{titre}} »",
+ },
  waitsFor: "attend :",
  title: "Planification",
  day: "Jour",

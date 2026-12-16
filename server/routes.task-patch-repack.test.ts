@@ -68,7 +68,7 @@ describe("PATCH /api/tasks/:id relance le filet depuis min(ancienne, nouvelle) d
     (storageMock as any).checkSlotAvailability = vi.fn().mockResolvedValue({ available: true });
     const res = await patch(mardi, jeudi);
     expect(res.status).toBe(200);
-    expect(storageMock.fixOverlappingTasks).toHaveBeenCalledWith("user-1", mardi);
+    expect(storageMock.fixOverlappingTasks).toHaveBeenCalledWith("user-1", mardi, expect.anything());
   });
 
   it("jeudi → mardi : repart aussi de MARDI", async () => {
@@ -76,7 +76,7 @@ describe("PATCH /api/tasks/:id relance le filet depuis min(ancienne, nouvelle) d
     const jeudi = jourOuvre(3);
     (storageMock as any).checkSlotAvailability = vi.fn().mockResolvedValue({ available: true });
     await patch(jeudi, mardi);
-    expect(storageMock.fixOverlappingTasks).toHaveBeenCalledWith("user-1", mardi);
+    expect(storageMock.fixOverlappingTasks).toHaveBeenCalledWith("user-1", mardi, expect.anything());
   });
 });
 

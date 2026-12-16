@@ -4385,7 +4385,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       // Logique partagée avec l'agent : voir services/taches/ecrire-tache.ts.
       const r = await modifierTache(req.userId, parseInt(id), req.body);
       if (!r.ok) return res.status(r.status).json({ message: r.message });
-      res.json(r.tache);
+      res.json(r.reportees ? { ...r.tache, reportees: r.reportees } : r.tache);
     } catch (error) {
       console.error("Error updating task:", error);
       res.status(500).json({ message: "Failed to update task" });

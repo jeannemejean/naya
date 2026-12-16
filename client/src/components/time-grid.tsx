@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef, useCallback, useMemo } from "react";
 import { voiesPlanning } from "@/lib/voies-planning";
 import { useTranslation } from "react-i18next";
+import { suiteGeste } from "@/lib/suite-geste";
 import { estTachePerso } from "@shared/vie-perso";
 import { laneGeometry, minuteDOuverture, suivreRedimension } from "./time-grid-geometry";
 import { taskPaletteFor } from "@/lib/task-palette";
@@ -397,7 +398,7 @@ export default function TimeGrid({
   onMilestoneConfirm,
   rangeQueryKey,
 }: TimeGridProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { triggerAutoRebalance } = useAutoRebalance();
@@ -448,6 +449,12 @@ export default function TimeGrid({
         ));
       }
       return { previous };
+    },
+    onSuccess: (recu, payload, context: any) => {
+      // Ce que Naya a dû bouger en plus du geste : toujours dit, jamais en silence.
+      const avant = (context?.previous as Task[] | undefined)?.find((x) => x.id === payload.taskId);
+      const suite = suiteGeste(t, i18n.language, { jour: payload.scheduledDate ?? avant?.scheduledDate, heure: payload.scheduledTime ?? avant?.scheduledTime }, recu);
+      if (suite) toast({ description: suite });
     },
     onError: (error: any, _payload, context: any) => {
       // Rollback : on remet l'état précédent si le serveur refuse.

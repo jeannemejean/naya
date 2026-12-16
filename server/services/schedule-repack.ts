@@ -63,6 +63,11 @@ export interface RepackTask {
    * ferait déborder l'étape suivante au-delà de son échéance.
    */
   auPlusTot?: boolean;
+  /**
+   * Posée ou étirée à la main à l'instant : elle garde l'heure choisie et les autres s'écartent.
+   * Le 16 déc. 2026, étirer une tâche de 60 à 90 min l'envoyait, elle, au lendemain.
+   */
+  posee?: boolean;
 }
 
 export interface RepackOptions {
@@ -92,6 +97,10 @@ export interface RepackOptions {
    */
   blockedRanges?: { start: number; end: number }[];
 }
+
+/** Ce qu'un geste à la main a changé : la tâche touchée (null : un jour choisi, sans heure) et ce qui a bougé. */
+export interface ChangementGeste { id: number; titre: string; jourAvant: string | null; jour: string | null; heure: string | null; fin: string | null }
+export interface GesteRetassage { posee: number | null; changes: Map<number, ChangementGeste> }
 
 /**
  * Une tâche d'aujourd'hui dont l'heure est passée, même non cochée : elle garde son créneau (en cours
@@ -205,7 +214,26 @@ export function repackDay(tasks: RepackTask[], opts: RepackOptions): RepackResul
   // déjeuner, exactement comme avant pour ce qui concerne la pause déjeuner seule.
   // Les tâches déjà horodatées gardent la main sur l'ordre de la journée ;
   // celles sans créneau viennent se glisser derrière, dans l'ordre reçu.
-  const flexible = tasks.filter((t) => !t.anchored);
+  // Le geste à la main : son heure, sinon le premier créneau après, sinon le dernier qui tient
+  // avant la fin de la journée. Les autres tâches se placent avant ou après lui.
+  let posee = tasks.find((t) => t.posee && !t.anchored && !t.unplaced);
+  const glisser = (start: number, duration: number): number => {
+    for (let guard = 0; guard < 2 * reservedBlocks.length + 4; guard++) {
+      const next = Math.max(skipLunch(start, duration), skipAnchors(start, duration));
+      if (next === start) break;
+      start = next;
+    }
+    return start;
+  };
+  const debutPosee = (t: RepackTask): number => {
+    const apres = glisser(Math.max(t.startMin, floor), t.durationMin);
+    if (apres + t.durationMin <= opts.dayEndMin) return apres;
+    for (let s = opts.dayEndMin - t.durationMin; s >= floor; s -= 5) if (glisser(s, t.durationMin) === s) return s;
+    return apres;
+  };
+  const heurePosee = posee ? debutPosee(posee) : 0;
+
+  const flexible = tasks.filter((t) => !t.anchored && t !== posee);
   const sorted = [...flexible].sort((a, b) => {
     if (!!a.prioritaire !== !!b.prioritaire) return a.prioritaire ? -1 : 1;
     if (!!a.unplaced !== !!b.unplaced) return a.unplaced ? 1 : -1;
@@ -219,17 +247,28 @@ export function repackDay(tasks: RepackTask[], opts: RepackOptions): RepackResul
 
   // Ordre de passage : celui du tri, sauf qu'une tâche attend que les tâches qu'elle doit
   // suivre (`apres`) soient placées ou reportées. Sans contrainte, c'est exactement le tri.
-  const presents = new Set(sorted.map((t) => t.id));
+  const presents = new Set(tasks.filter((t) => !t.anchored).map((t) => t.id));
   const traites = new Set<number>();
   const reportes = new Set<number>();
   const restants = [...sorted];
+  const peutPasser = (t: RepackTask) => (t.apres ?? []).every((id) => !presents.has(id) || traites.has(id));
   const prochaine = (): RepackTask => {
-    const i = restants.findIndex((t) => (t.apres ?? []).every((id) => !presents.has(id) || traites.has(id)));
+    const i = restants.findIndex(peutPasser);
+    if (posee && (restants.length === 0 || (i < 0 && peutPasser(posee)))) return posee;
     return restants.splice(i >= 0 ? i : 0, 1)[0]; // i < 0 : cycle impossible ici, on garde le tri
   };
+  const debutDe = (t: RepackTask): number => {
+    if (t === posee) return Math.max(heurePosee, cursor);
+    return t.unplaced || t.prioritaire || t.auPlusTot ? cursor : Math.max(t.startMin, cursor);
+  };
 
-  while (restants.length > 0) {
-    const task = prochaine();
+  while (restants.length > 0 || posee) {
+    let task = prochaine();
+    if (posee && task !== posee && peutPasser(posee)
+      && glisser(debutDe(task), task.durationMin) + task.durationMin + (opts.bufferMin ?? 0) > heurePosee) {
+      restants.unshift(task); // elle mordrait sur le geste : il passe d'abord
+      task = posee;
+    }
     traites.add(task.id);
     // L'étape précédente du même post part au jour suivant : celle-ci la suit.
     if ((task.depend ?? []).some((id) => reportes.has(id))) {
@@ -239,7 +278,8 @@ export function repackDay(tasks: RepackTask[], opts: RepackOptions): RepackResul
     }
     // Une tâche sans créneau démarre au curseur : son startMin ne veut rien dire.
     // Une tâche prioritaire passe devant : elle prend le curseur, pas son ancienne heure.
-    let start = task.unplaced || task.prioritaire || task.auPlusTot ? cursor : Math.max(task.startMin, cursor);
+    let start = debutDe(task);
+    if (task === posee) posee = undefined;
 
     // On alterne pause déjeuner / blocs ancrés jusqu'à stabilisation : sauter l'un
     // peut faire retomber sur l'autre (ex. juste après l'ancre = dans la pause).
@@ -471,7 +511,7 @@ export function repackEnCascade(e: {
       positions.set(t.id, { jour: suivant, debut: null, fin: null });
       if (!parJour.has(suivant)) { parJour.set(suivant, []); file.push(suivant); file.sort(); }
       // Sans heure, elle se range derrière les tâches déjà horodatées ; et plus rien à ancrer.
-      const { anchored: _ancre, ...reste } = t;
+      const { anchored: _ancre, posee: _geste, ...reste } = t;
       parJour.get(suivant)!.push({ ...reste, startMin: 0, unplaced: true });
     }
   }

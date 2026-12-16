@@ -208,7 +208,7 @@ import { memesChiffres } from "./services/mesure/calculs";
 import { eq, and, or, desc, gt, gte, lt, lte, isNull, isNotNull, inArray, notInArray, ne, sql, type SQL } from "drizzle-orm";
 import { sqlBloqueParValidation, sqlValideDansLaGrace } from "./services/validation/garde-publication";
 import { encryptToken, encryptNullable, decryptToken } from "./services/token-crypto";
-import { gardeSonHeurePassee, plusLonguePlage, repackEnCascade } from "./services/schedule-repack";
+import { gardeSonHeurePassee, plusLonguePlage, repackEnCascade, type GesteRetassage } from "./services/schedule-repack";
 import { aRamener, contrainteDe, comparerRang, jourDeRamenee } from "./services/orchestre/contrainte";
 import { TYPE_ATELIER, TYPE_VALIDATION, echeanceAtelier } from "@shared/atelier";
 import { estTachePerso, SOURCE_VIE_PERSO } from "@shared/vie-perso";
@@ -438,7 +438,7 @@ export interface IStorage {
   // Task operations
   getTask(taskId: number): Promise<Task | undefined>;
   getTasks(userId: string, dueDate?: Date, projectId?: number, campaignId?: number): Promise<Task[]>;
-  checkSlotAvailability(userId: string, date: string, startTime: string, durationMinutes: number, excludeTaskId?: number): Promise<{ available: boolean; nextAvailableTime?: string }>;
+  checkSlotAvailability(userId: string, date: string, startTime: string, durationMinutes: number, excludeTaskId?: number, fixesSeulement?: boolean): Promise<{ available: boolean; nextAvailableTime?: string }>;
   findFirstFreeSlot(userId: string, fromDate: string, durationMinutes: number): Promise<{ date: string; time: string }>;
   createTask(task: InsertTask): Promise<Task>;
   updateTask(id: number, updates: Partial<Task>): Promise<Task>;
@@ -4483,7 +4483,9 @@ export class DatabaseStorage implements IStorage {
     date: string,
     startTime: string,
     durationMinutes: number,
-    excludeTaskId?: number
+    excludeTaskId?: number,
+    /** Un geste à la main : seul ce que le re-tassage ne déplace pas occupe la place. */
+    fixesSeulement = false,
   ): Promise<{ available: boolean; nextAvailableTime?: string }> {
     // Le garde de collision doit voir ce que la grille affiche : les tâches TERMINÉES
     // occupent toujours leur créneau à l'écran, donc elles bloquent (avant, cocher une
@@ -4508,8 +4510,12 @@ export class DatabaseStorage implements IStorage {
     const newStart = parseMin(startTime);
     const newEnd = newStart + durationMinutes;
 
+    const deplacable = (t: typeof dayTasks[number]) => !t.completed && t.schedulingMode !== 'fixed' && !estTachePerso(t)
+      && !(t.contentId != null && estTachePublier(t.title)) && !gardeSonHeurePassee(t, maintenantParis());
+
     // Build occupied intervals from tasks that have a scheduled time…
     const occupied = dayTasks
+      .filter(t => !fixesSeulement || !deplacable(t))
       .filter(t => t.scheduledTime && /^\d{2}:\d{2}$/.test(t.scheduledTime))
       .map(t => ({
         start: parseMin(t.scheduledTime!),
@@ -4611,7 +4617,7 @@ export class DatabaseStorage implements IStorage {
    * celui d'avant (un seul re-tassage). Renvoie le nombre de tâches touchées
    * (re-tassées + déplacées par la règle).
    */
-  async fixOverlappingTasks(userId: string, fromDate: string): Promise<number> {
+  async fixOverlappingTasks(userId: string, fromDate: string, geste?: GesteRetassage): Promise<number> {
     // Étapes de production : remises dans l'ordre de leur post et avant sa publication AVANT
     // le re-tassage, qui respecte ensuite cet ordre dans chaque journée. Ne fait jamais
     // échouer l'appelant.
@@ -4627,6 +4633,7 @@ export class DatabaseStorage implements IStorage {
 
     // Durées des tâches du dernier calcul, pour recalculer l'heure de fin à l'application.
     let durees = new Map<number, number>();
+    const connues = new Map<number, { titre: string; jour: string | null }>();
     // Optimisation : une fois qu'un calcul a constaté qu'aucune tâche chargée n'a de dépendance,
     // les calculs suivants (vérifications après re-tassage) n'interrogent plus la base —
     // le re-tassage ne crée ni tâche ni dépendance, la situation ne peut pas changer.
@@ -4657,6 +4664,7 @@ export class DatabaseStorage implements IStorage {
         if (dependances.length === 0) { sansDependance = true; return []; }
 
         durees = new Map(visibles.map((t) => [t.id, t.estimatedDuration || 30]));
+        for (const t of visibles) connues.set(t.id, { titre: t.title, jour: t.scheduledDate });
         const proposes = respecterPrecedences({
           taches: visibles.map((t) => ({
             id: t.id,
@@ -4688,9 +4696,14 @@ export class DatabaseStorage implements IStorage {
               scheduledEndTime: `${String(Math.floor(fin / 60)).padStart(2, '0')}:${String(fin % 60).padStart(2, '0')}`,
             })
             .where(and(eq(tasks.id, mv.id), eq(tasks.userId, userId)));
+          geste?.changes.set(mv.id, {
+            id: mv.id, titre: connues.get(mv.id)?.titre ?? "",
+            jourAvant: geste.changes.get(mv.id)?.jourAvant ?? connues.get(mv.id)?.jour ?? null,
+            jour: mv.scheduledDate, heure: mv.scheduledTime, fin: `${String(Math.floor(fin / 60)).padStart(2, '0')}:${String(fin % 60).padStart(2, '0')}`,
+          });
         }
       },
-      retasser: () => this.retasserJours(userId, depart),
+      retasser: () => this.retasserJours(userId, depart, geste),
     });
 
     if (deplaces > 0) {
@@ -4774,7 +4787,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   /** Re-tassage jour par jour (corps historique de fixOverlappingTasks, inchangé). */
-  private async retasserJours(userId: string, fromDate: string): Promise<number> {
+  private async retasserJours(userId: string, fromDate: string, geste?: GesteRetassage): Promise<number> {
     // Le re-tassage doit voir EXACTEMENT ce que la grille affiche, sinon il réattribue
     // des créneaux qui semblent occupés à l'utilisateur :
     //  - les tâches ARCHIVÉES sont exclues (la grille ne les montre pas — cf. getTasksInRange) ;
@@ -4884,7 +4897,7 @@ export class DatabaseStorage implements IStorage {
       .filter((t) => !estPublierFixe(t) && gardeSonHeurePassee(t, { aujourdhui: parisToday, maintenantMin: parisNowMin }))
       .map((t) => t.id));
 
-    const byDate = new Map<string, Array<{ id: number; startMin: number; durationMin: number; unplaced?: boolean; anchored?: boolean; echeance?: string | null; apres?: number[]; depend?: number[]; auPlusTot?: boolean; rang?: number; epinglee?: boolean }>>();
+    const byDate = new Map<string, Array<{ id: number; startMin: number; durationMin: number; unplaced?: boolean; anchored?: boolean; echeance?: string | null; apres?: number[]; depend?: number[]; auPlusTot?: boolean; rang?: number; epinglee?: boolean; posee?: boolean }>>();
     for (const t of toFix) {
       if (!t.scheduledDate) continue;
       if (estPublierFixe(t)) continue;
@@ -4896,6 +4909,7 @@ export class DatabaseStorage implements IStorage {
         startMin: hasTime ? parseTime(t.scheduledTime!) : 0,
         durationMin: t.estimatedDuration || 30,
         ...(hasTime ? {} : { unplaced: true as const }),
+        ...(hasTime && geste?.posee === t.id ? { posee: true as const } : {}),
         ...(hasTime && t.schedulingMode === 'fixed' ? { anchored: true as const } : {}),
         ...(hasTime && t.schedulingMode === 'fixed' && t.ritualId != null ? { rituel: true as const } : {}),
         // Une occurrence par rituel et par jour (tasks_ritual_date_uq) : jamais reportée au lendemain.
@@ -4931,7 +4945,13 @@ export class DatabaseStorage implements IStorage {
     // publié le plus tôt d'abord), puis dans l'ordre de leur post. Une étape DÉPEND de la
     // précédente du même post : si celle-ci déborde au jour suivant, elle la suit.
     const parId = new Map(toFix.map((t) => [t.id, t] as const));
-    const ordonnerJour = (jour: Array<{ id: number; echeance?: string | null; apres?: number[]; depend?: number[]; auPlusTot?: boolean }>) => {
+    // Une étape dont elle a choisi l'heure (`heureChoisie`, taches/ecrire-tache.ts) y reste : elle ne
+    // repart pas « au plus tôt », et les étapes des AUTRES posts ne l'attendent pas.
+    const heureChoisie = (x: { id: number; unplaced?: boolean }) => {
+      const t = parId.get(x.id)!;
+      return !x.unplaced && (t.actionData as { heureChoisie?: unknown } | null)?.heureChoisie === t.scheduledDate;
+    };
+    const ordonnerJour = (jour: Array<{ id: number; unplaced?: boolean; echeance?: string | null; apres?: number[]; depend?: number[]; auPlusTot?: boolean }>) => {
       for (const x of jour) { delete x.apres; delete x.depend; delete x.auPlusTot; }
       const prod = jour
         .filter((x) => parId.get(x.id)?.contentId != null)
@@ -4942,10 +4962,14 @@ export class DatabaseStorage implements IStorage {
         })
         .sort((a, b) => (a.x.echeance ?? '9999').localeCompare(b.x.echeance ?? '9999')
           || a.jourPost.localeCompare(b.jourPost) || a.cid - b.cid || a.rang - b.rang || a.x.id - b.x.id);
-      for (const p of prod) p.x.auPlusTot = true;
+      const choisies = new Set(prod.filter((p) => heureChoisie(p.x)));
+      for (const p of prod) if (!choisies.has(p)) p.x.auPlusTot = true;
       for (let i = 1; i < prod.length; i++) {
-        prod[i].x.apres = [prod[i - 1].x.id];
-        const memePost = prod.slice(0, i).filter((p) => p.cid === prod[i].cid).pop();
+        const avant = prod.slice(0, i);
+        const memePost = avant.filter((p) => p.cid === prod[i].cid).pop();
+        const precedente = choisies.has(prod[i]) ? undefined : avant.filter((p) => !choisies.has(p)).pop();
+        const apres = [precedente, memePost].filter((p) => !!p).map((p) => p!.x.id);
+        if (apres.length > 0) prod[i].x.apres = Array.from(new Set(apres));
         if (memePost) prod[i].x.depend = [memePost.x.id];
       }
     };
@@ -5036,7 +5060,7 @@ export class DatabaseStorage implements IStorage {
               contrainte: contrainteDe(t, { aujourdhui: parisToday, jourPost: t.contentId != null ? jourParPost.get(t.contentId) : null }) };
           })
           .sort(comparerRang);
-        rangs.forEach((r, i) => { const x = dayTasks.find((d) => d.id === r.id); if (x) x.rang = i; });
+        rangs.forEach((r, i) => { const x = dayTasks.find((d) => d.id === r.id); if (x) x.rang = x.posee ? -1 : i; });
       },
     });
     for (const f of forcees) {
@@ -5054,6 +5078,11 @@ export class DatabaseStorage implements IStorage {
           scheduledEndTime: pos.fin == null ? null : formatTime(pos.fin),
         })
         .where(eq(tasks.id, id));
+      geste?.changes.set(id, {
+        id, titre: parId.get(id)!.title,
+        jourAvant: geste.changes.get(id)?.jourAvant ?? parId.get(id)!.scheduledDate,
+        jour: pos.jour, heure: pos.debut == null ? null : formatTime(pos.debut), fin: pos.fin == null ? null : formatTime(pos.fin),
+      });
     }
     return positions.size;
   }

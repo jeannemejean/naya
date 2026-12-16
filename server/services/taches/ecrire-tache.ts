@@ -14,11 +14,14 @@ import { DAY_ABBRS, parseWorkDays } from "../campagne/placement";
 import { filtrerEditionTache } from "./edition";
 import { resolveScheduledEndTime } from "../task-schedule-fields";
 import { dateDeRetassage } from "../repack-from";
-import { gardeSonHeurePassee } from "../schedule-repack";
+import { gardeSonHeurePassee, type GesteRetassage } from "../schedule-repack";
 import { parisMaintenant } from "./jour-fait";
 import { estTachePerso } from "@shared/vie-perso";
 
 export type Refus = { ok: false; status: number; message: string };
+
+/** Une autre tâche que le geste a fait changer de jour : l'écran le dit, rien ne part en silence. */
+export interface TacheReportee { id: number; titre: string; jour: string | null; heure: string | null }
 
 const NOMS_JOURS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 
@@ -92,7 +95,7 @@ export async function modifierTache(
   userId: string,
   taskId: number,
   patch: Record<string, unknown>,
-): Promise<{ ok: true; tache: Task; avant: Task } | Refus> {
+): Promise<{ ok: true; tache: Task; avant: Task; reportees?: TacheReportee[] } | Refus> {
   // Propriété AVANT toute écriture : un identifiant fictif (événement d'agenda, jalon
   // virtuel) ou la tâche d'un autre compte → 404, rien n'est modifié.
   if (!Number.isInteger(taskId) || taskId <= 0) return { ok: false, status: 404, message: 'task_not_found' };
@@ -115,6 +118,7 @@ export async function modifierTache(
   // If updating schedule-related fields, apply slot-safe logic
   const touchesSchedule = !!(updates.scheduledDate || updates.scheduledTime || updates.estimatedDuration);
   let ancienneDate: string | null = null;
+  let geste: GesteRetassage | undefined;
   if (touchesSchedule) {
     ancienneDate = currentTask.scheduledDate ?? null;
 
@@ -149,10 +153,16 @@ export async function modifierTache(
       if (deja && deja.id !== taskId) return { ok: false, status: 409, message: 'ritual_already_that_day' };
     }
 
+    // Posée à une heure, ou étirée : c'est elle qui garde sa place, le re-tassage écarte les autres.
+    // Seul ce qui ne bouge pas (rendez-vous, tâche faite, créneau fixe) la décale encore.
+    const dureeChangee = typeof updates.estimatedDuration === 'number' && updates.estimatedDuration !== currentTask.estimatedDuration;
+    const aLaMain = (heureDonnee || dureeChangee) && !!merged.scheduledDate && merged.scheduledDate >= aujourdhui;
+    geste = { posee: aLaMain ? taskId : null, changes: new Map() };
+
     // Slot conflict — auto-shift
     if (merged.scheduledDate && merged.scheduledTime && merged.estimatedDuration) {
       const check = await storage.checkSlotAvailability(
-        userId, merged.scheduledDate, merged.scheduledTime, merged.estimatedDuration, taskId
+        userId, merged.scheduledDate, merged.scheduledTime, merged.estimatedDuration, taskId, aLaMain
       );
       if (!check.available && check.nextAvailableTime) {
         updates.scheduledTime = check.nextAvailableTime;
@@ -193,19 +203,25 @@ export async function modifierTache(
     safeUpdates.completedAt = new Date(safeUpdates.completedAt);
   }
 
-  const tache = await storage.updateTask(taskId, safeUpdates);
+  let tache = await storage.updateTask(taskId, safeUpdates);
 
   // Règle du projet : tout chemin de (re)planification se termine par le filet
   // idempotent. On repart du MIN(ancienne, nouvelle date) : un prérequis déplacé de
   // mardi à jeudi doit recharger le mercredi, sinon son dépendant reste devant lui.
   const depuis = touchesSchedule ? dateDeRetassage(ancienneDate, tache?.scheduledDate) : null;
   if (depuis) {
-    await storage.fixOverlappingTasks(userId, depuis).catch((e: any) =>
+    await storage.fixOverlappingTasks(userId, depuis, geste).catch((e: any) =>
       console.error('[tasks:patch] fixOverlappingTasks:', e?.message),
     );
   }
 
-  return { ok: true, tache, avant: currentTask };
+  // Ce que le re-tassage en a fait : la vraie place de la tâche, et celles qui ont changé de jour.
+  const sienne = geste?.changes.get(taskId);
+  if (sienne) tache = { ...tache, scheduledDate: sienne.jour, scheduledTime: sienne.heure, scheduledEndTime: sienne.fin };
+  const reportees = Array.from(geste?.changes.values() ?? [])
+    .filter((c) => c.id !== taskId && c.jour !== c.jourAvant)
+    .map((c) => ({ id: c.id, titre: c.titre, jour: c.jour, heure: c.heure }));
+  return { ok: true, tache, avant: currentTask, ...(reportees.length > 0 ? { reportees } : {}) };
 }
 
 /**

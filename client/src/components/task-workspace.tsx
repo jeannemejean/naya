@@ -5,6 +5,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { apiRequest } from "@/lib/queryClient";
 import { fetchJson } from "@/lib/fetchJson";
 import { raisonRefusTache } from "@/lib/refus-tache";
+import { suiteGeste } from "@/lib/suite-geste";
 import { useToast } from "@/hooks/use-toast";
 import { ChevronDown, ChevronRight, Clock, Trash2, CalendarClock, ExternalLink, ThumbsDown, Pencil, Check, Undo2 } from "lucide-react";
 import TaskEditDialog from "@/components/task-edit-dialog";
@@ -79,10 +80,11 @@ export default function TaskWorkspace({ task, project, open, onClose, onDeleted,
  if (!res.ok) throw new Error("Failed to reschedule task");
  return res.json();
  },
- onSuccess: () => {
+ onSuccess: (recu) => {
  queryClient.invalidateQueries({ queryKey: ['/api/tasks'] });
  queryClient.invalidateQueries({ queryKey: ['/api/tasks/range'] });
- toast({ title: "Tâche reprogrammée" });
+ const suite = suiteGeste(t, i18n.language, { jour: rescheduleDate, heure: rescheduleTime || null }, recu);
+ toast({ title: "Tâche reprogrammée", ...(suite ? { description: suite } : {}) });
  setShowReschedule(false);
  onClose();
  },

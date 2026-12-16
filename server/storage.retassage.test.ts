@@ -149,3 +149,25 @@ describe("fixOverlappingTasks : en pleine journée, ce dont l'heure est passée 
     expect(await storage.findFirstFreeSlot("u1", "2026-12-15", 30)).toEqual({ date: "2026-12-16", time: "10:00" });
   });
 });
+
+// 16 déc. 2026 : étirer une tâche de 60 à 90 min l'envoyait au lendemain, sans un mot.
+describe("fixOverlappingTasks : un geste à la main", () => {
+  const a = (h1: string, duree: number, x: any = {}) => ({ scheduledTime: h1, estimatedDuration: duree, ...x });
+  it("la tâche étirée garde sa place ; celle qui part est rapportée", async () => {
+    vi.setSystemTime(new Date("2026-12-15T12:16:00Z")); // 13 h 16 à Paris
+    h.taches = [tache(2, a("14:00", 30)), tache(3, a("14:40", 70)), tache(4, a("16:00", 90)), tache(5, a("17:10", 30))];
+    const changes = new Map();
+    await storage.fixOverlappingTasks("u1", "2026-12-15", { posee: 4, changes });
+    expect(h.taches.find((t) => t.id === 4)).toMatchObject({ scheduledDate: "2026-12-15", scheduledTime: "16:00" });
+    expect(Array.from(changes.values())).toEqual([{ id: 5, titre: "T5", jourAvant: "2026-12-15", jour: "2026-12-16", heure: "10:00", fin: "10:30" }]);
+  });
+
+  it("une étape de post posée à une heure choisie y reste au re-tassage suivant", async () => {
+    h.taches = [tache(1, a("16:00", 30, { contentId: 7, title: "Écrire la légende", actionData: { heureChoisie: "2026-12-15" } }))];
+    await storage.fixOverlappingTasks("u1", "2026-12-15");
+    expect(h.taches[0].scheduledTime).toBe("16:00");
+    h.taches[0].actionData = null; // sans choix : au plus tôt, comme avant
+    await storage.fixOverlappingTasks("u1", "2026-12-15");
+    expect(h.taches[0].scheduledTime).toBe("10:00");
+  });
+});

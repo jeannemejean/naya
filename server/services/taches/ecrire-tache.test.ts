@@ -250,3 +250,38 @@ describe("modifierTache : créneau régulier", () => {
     expect((await modifierTache("user-1", 42, { scheduledTime: "15:00" })).ok).toBe(true);
   });
 });
+
+describe("modifierTache : un geste à la main", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-15T11:27:00Z") });
+    storageMock.getTask.mockResolvedValue({ ...TACHE, scheduledDate: "2026-12-16", scheduledTime: "16:00", estimatedDuration: 60 });
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("étirée ou posée à une heure : seul ce qui est fixe la décale, et le re-tassage la garde", async () => {
+    await modifierTache("user-1", 42, { estimatedDuration: 90 });
+    expect(storageMock.checkSlotAvailability).toHaveBeenLastCalledWith("user-1", "2026-12-16", "16:00", 90, 42, true);
+    expect(storageMock.fixOverlappingTasks).toHaveBeenLastCalledWith("user-1", expect.any(String), expect.objectContaining({ posee: 42 }));
+    await modifierTache("user-1", 42, { scheduledTime: "14:00" });
+    expect(storageMock.checkSlotAvailability).toHaveBeenLastCalledWith("user-1", "2026-12-16", "14:00", 60, 42, true);
+  });
+
+  it("un jour seul, ou un jour passé : elle se glisse où il y a de la place, comme avant", async () => {
+    await modifierTache("user-1", 42, { scheduledDate: "2026-12-17" });
+    expect(storageMock.checkSlotAvailability).toHaveBeenLastCalledWith("user-1", "2026-12-17", "16:00", 60, 42, false);
+    expect(storageMock.fixOverlappingTasks).toHaveBeenLastCalledWith("user-1", expect.any(String), expect.objectContaining({ posee: null }));
+    storageMock.getTask.mockResolvedValue({ ...TACHE, scheduledDate: "2026-12-14", scheduledTime: "16:00", estimatedDuration: 60 });
+    await modifierTache("user-1", 42, { estimatedDuration: 90 });
+    expect(storageMock.checkSlotAvailability).toHaveBeenLastCalledWith("user-1", "2026-12-14", "16:00", 90, 42, false);
+  });
+
+  it("rend sa vraie place, et les autres tâches qui ont changé de jour", async () => {
+    storageMock.fixOverlappingTasks.mockImplementation(async (_u: string, _d: string, g: any) => {
+      g.changes.set(42, { id: 42, titre: "Moi", jourAvant: "2026-12-16", jour: "2026-12-16", heure: "15:40", fin: "17:10" });
+      g.changes.set(7, { id: 7, titre: "Relancer", jourAvant: "2026-12-16", jour: "2026-12-17", heure: "09:00", fin: "09:30" });
+      g.changes.set(8, { id: 8, titre: "Décalée", jourAvant: "2026-12-16", jour: "2026-12-16", heure: "17:20", fin: "17:50" });
+    });
+    const r = await modifierTache("user-1", 42, { estimatedDuration: 90 });
+    expect(r).toMatchObject({ ok: true, tache: { scheduledTime: "15:40", scheduledEndTime: "17:10" }, reportees: [{ id: 7, titre: "Relancer", jour: "2026-12-17", heure: "09:00" }] });
+  });
+});

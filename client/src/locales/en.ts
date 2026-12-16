@@ -904,6 +904,14 @@ const en = {
 
  planning: {
  refus: { jourNonTravaille: "That's not one of your work days: pick another one.", rituelDejaCeJour: "This recurring slot already exists that day: pick another day.", etapePrecedente: "First: {{titres}}." },
+ suite: {
+  autreHeure: "That slot isn't free: \"{{titre}}\" is at {{heure}}.",
+  autreJour: "No room left that day: \"{{titre}}\" moves to {{jour}}.",
+  aCaser: "\"{{titre}}\" doesn't fit in one block that day: it stays to be scheduled, at the top of the day.",
+  reporteeUne: "To make room, \"{{titre}}\" moves to {{jour}}.",
+  reporteesPlusieurs: "To make room, {{n}} tasks change day: {{titres}}",
+  citation: "\"{{titre}}\"",
+ },
  waitsFor: "waits for:",
  title: "Planning",
  day: "Day",
