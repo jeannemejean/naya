@@ -45,3 +45,23 @@ export function champsJourFait(now: Date): { scheduledDate: SQL; scheduledTime: 
 export function cochee(now: Date = new Date()) {
   return { completed: true, completedAt: now, ...champsJourFait(now) };
 }
+
+type Placee = { scheduledDate: string | null; scheduledTime?: string | null; scheduledEndTime?: string | null; estimatedDuration: number | null; ritualId?: number | null; actionData?: unknown };
+const objet = (v: unknown): Record<string, any> => (v && typeof v === "object" && !Array.isArray(v) ? { ...(v as Record<string, any>) } : {});
+
+/** Cocher en avance retient la place prévue (`actionData.avantCoche`), pour qu'une coche par erreur s'annule. */
+export function memoireDeCoche(t: Placee, now: Date = new Date()): { actionData?: Record<string, unknown> } {
+  const fait = placeDuFait(t, now);
+  if (!fait) return {};
+  return { actionData: { ...objet(t.actionData), avantCoche: { jour: t.scheduledDate, heure: t.scheduledTime ?? null, fin: t.scheduledEndTime ?? null, faite: fait.scheduledDate } } };
+}
+
+/** Décocher : la tâche retourne où elle était prévue, sauf si elle a été déplacée depuis ou si ce jour est passé. */
+export function decochee(t: Placee, now: Date = new Date()) {
+  const base = { completed: false, completedAt: null };
+  const { avantCoche, ...reste } = objet(t.actionData);
+  if (!avantCoche) return base;
+  const actionData = Object.keys(reste).length > 0 ? reste : null;
+  const revient = avantCoche.faite === t.scheduledDate && typeof avantCoche.jour === "string" && avantCoche.jour >= parisMaintenant(now).jour;
+  return { ...base, actionData, ...(revient ? { scheduledDate: avantCoche.jour as string, scheduledTime: avantCoche.heure as string | null, scheduledEndTime: avantCoche.fin as string | null } : {}) };
+}

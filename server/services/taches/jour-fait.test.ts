@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
-import { placeDuFait, champsJourFait, cochee } from "./jour-fait";
+import { placeDuFait, champsJourFait, cochee, decochee, memoireDeCoche } from "./jour-fait";
 
 // Lundi 14 déc. 2026, 9 h 30 à Paris.
 const MAINTENANT = new Date("2026-12-14T08:30:00Z");
@@ -42,5 +42,24 @@ describe("champsJourFait", () => {
     expect(c.completed).toBe(true);
     expect(c.completedAt).toBe(MAINTENANT);
     expect(c).toHaveProperty("scheduledDate");
+  });
+});
+
+describe("cocher en avance puis décocher", () => {
+  const jeudi = { scheduledDate: "2026-12-17", scheduledTime: "09:00", scheduledEndTime: "09:20", estimatedDuration: 20, actionData: { jourChoisi: "2026-12-17" } as any };
+  const apresCoche = { ...jeudi, ...placeDuFait(jeudi, MAINTENANT)!, ...memoireDeCoche(jeudi, MAINTENANT) };
+
+  it("une coche par erreur s'annule : la tâche retourne à son jour et à son heure", () => {
+    expect(apresCoche.scheduledDate).toBe("2026-12-14");
+    expect(decochee(apresCoche, MAINTENANT)).toEqual({ completed: false, completedAt: null, scheduledDate: "2026-12-17", scheduledTime: "09:00", scheduledEndTime: "09:20", actionData: { jourChoisi: "2026-12-17" } });
+  });
+  it("déplacée depuis, ou jour prévu passé : elle reste où elle est", () => {
+    expect(decochee({ ...apresCoche, scheduledDate: "2026-12-15" }, MAINTENANT)).not.toHaveProperty("scheduledDate");
+    expect(decochee(apresCoche, new Date("2026-12-20T08:00:00Z"))).not.toHaveProperty("scheduledDate");
+  });
+  it("cochée à son jour : rien à retenir, rien à rendre", () => {
+    const duJour = { ...jeudi, scheduledDate: "2026-12-14" };
+    expect(memoireDeCoche(duJour, MAINTENANT)).toEqual({});
+    expect(decochee(duJour, MAINTENANT)).toEqual({ completed: false, completedAt: null });
   });
 });

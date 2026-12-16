@@ -217,7 +217,7 @@ import { clesRetirees } from "./services/fondations/sections";
 import { agregerAvancement } from "./services/fil/avancement";
 import { chevauchements, heurePublicationLibre, peutDeplacerPublication } from "./services/publication-libre";
 import { respecterPrecedences } from "./services/precedence";
-import { champsJourFait, cochee } from "./services/taches/jour-fait";
+import { champsJourFait, cochee, decochee, memoireDeCoche } from "./services/taches/jour-fait";
 import { stabiliserPlanning, calendrierDepuisPreferences, deplacementsAdmissibles } from "./services/stabiliser-planning";
 import { BUFFER_MIN_CEILING } from "./services/rhythm-buffer";
 import { blockedRangesByDate } from "./services/task-schedule-fields";
@@ -1537,7 +1537,7 @@ export class DatabaseStorage implements IStorage {
     if (!current) throw new Error("Task not found");
     const [updated] = await db
       .update(tasks)
-      .set(!current.completed ? cochee() as any : { completed: false, completedAt: null })
+      .set((!current.completed ? { ...cochee(), ...memoireDeCoche(current) } : decochee(current)) as any)
       .where(eq(tasks.id, id))
       .returning();
     return updated;
