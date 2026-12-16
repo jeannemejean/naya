@@ -8,12 +8,15 @@ import { isAuthenticated } from "./auth";
 import { storage } from "./storage";
 import { compteDePublication } from "./services/connexions/comptes";
 import { journaliser, journaliserChangement } from "./services/gestion-posts/historique";
+import { raisonLisible } from "./services/publication/fiabilite";
 import { champsRelanceValidation, journaliserRelanceSiEdite } from "./services/validation/relance";
 import {
   formatDePublication, plateformeDe, problemesProgrammation, type GenreMedia,
 } from "@shared/programmation";
 
 const EN_COURS = ["posting", "uploading", "processing"];
+/** Les échecs que l'écran sait dire dans la langue du compte ; les autres partent en clair d'ici. */
+const ERREURS_DE_L_ECRAN = new Set(["plateforme_non_supportee", "compte_absent", "compte_expire", "media_required"]);
 
 async function etatProgrammation(userId: string, post: any) {
   const ids = Array.isArray(post.mediaIds) ? (post.mediaIds as unknown[]).map(Number) : [];
@@ -33,7 +36,7 @@ async function etatProgrammation(userId: string, post: any) {
   return {
     programme: post.autoPost === true && post.postStatus !== "posted",
     etat: post.postStatus ?? "pending",
-    derniereErreur: post.lastError ?? null,
+    derniereErreur: !post.lastError ? null : ERREURS_DE_L_ECRAN.has(post.lastError) ? post.lastError : raisonLisible(post.lastError),
     publieLe: post.publishedAt ?? null,
     scheduledFor: post.scheduledFor ?? null,
     plateforme: plateformeDe(post.platform),

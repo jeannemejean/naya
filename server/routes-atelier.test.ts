@@ -93,6 +93,15 @@ describe("routes de l'atelier", () => {
     expect(json.posts[0]).toMatchObject({ id: 3, campaignId: null, tendanceProjetId: 12 });
   });
 
+  it("un échec de publication se dit en clair (« vérifie avant de republier »), jamais en code interne", async () => {
+    h.storage.getPostsEntre.mockResolvedValueOnce([
+      { id: 5, userId: "user-1", projectId: null, title: "A", body: "B", platform: "linkedin", scheduledFor: new Date("2026-10-20T08:00:00Z"), contentStatus: "ready", autoPost: true, postStatus: "failed", lastError: "a_verifier|fetch failed" },
+    ]);
+    const { posts } = await (await req("GET", "/api/atelier/2026-10-19")).json() as any;
+    expect(posts[0].erreurPublication).toContain("Vérifie sur le réseau avant de le republier");
+    expect(posts[0].erreurPublication).not.toContain("a_verifier|");
+  });
+
   it("le post d'un autre compte est introuvable partout", async () => {
     h.storage.getContentById.mockResolvedValue(undefined);
     expect((await req("PATCH", "/api/atelier/posts/9", { body: "x" })).status).toBe(404);
