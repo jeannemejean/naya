@@ -340,16 +340,34 @@ export function repackDayParRang(
   const parti = parRang.filter((t) => !gardees.has(t.id));
   const forceesT = parti.filter(bloquee);
   const overflow = [...final.overflow, ...parti.filter((t) => !bloquee(t)).map((t) => t.id)];
-  // Une tâche forcée garde son créneau ; sans créneau (arrivée en débordement), elle en reçoit un
-  // en fin de journée, au-delà de l'horaire si besoin : jamais de tâche sans heure.
+  // Une tâche forcée garde son créneau s'il est libre. Sans créneau (arrivée en débordement), ou
+  // si les tâches gardées ont été coulées dessus (14 déc. 2026 : « Valider la semaine » sous trois
+  // autres), elle prend le premier trou, sinon la fin de journée, au-delà de l'horaire si besoin :
+  // jamais de tâche sans heure, jamais deux tâches au même moment.
   const moves = [...final.moves];
-  let fin = Math.max(opts.floorMin ?? opts.dayStartMin, ...tasks.filter((t) => !t.unplaced && (t.anchored || gardees.has(t.id)))
-    .map((t) => (moves.find((m) => m.id === t.id)?.newEndMin ?? t.startMin + t.durationMin)),
-    ...moves.map((m) => m.newEndMin));
-  for (const t of forceesT.filter((x) => x.unplaced)) {
-    const debut = Math.min(fin, 24 * 60 - t.durationMin);
+  const occupees = [
+    ...(opts.blockedRanges ?? []).filter((b) => b.end > b.start),
+    ...tasks.filter((t) => (t.anchored || gardees.has(t.id)) && !overflow.includes(t.id)).map((t) => {
+      const mv = moves.find((m) => m.id === t.id);
+      return mv ? { start: mv.newStartMin, end: mv.newEndMin } : { start: t.startMin, end: t.startMin + t.durationMin };
+    }),
+  ];
+  const conflit = (debut: number, duree: number) => occupees.find((o) => debut < o.end && debut + duree > o.start);
+  for (const t of forceesT) {
+    if (!t.unplaced && !conflit(t.startMin, t.durationMin)) {
+      occupees.push({ start: t.startMin, end: t.startMin + t.durationMin });
+      continue;
+    }
+    let debut = Math.max(opts.dayStartMin, opts.floorMin ?? opts.dayStartMin);
+    for (let garde = 0; garde < 2 * occupees.length + 4; garde++) {
+      const pause = opts.lunchEnabled && debut < opts.lunchEndMin && debut + t.durationMin > opts.lunchStartMin;
+      const prochain = pause ? opts.lunchEndMin : conflit(debut, t.durationMin)?.end ?? debut;
+      if (prochain === debut) break;
+      debut = prochain;
+    }
+    debut = Math.min(debut, 24 * 60 - t.durationMin);
     moves.push({ id: t.id, newStartMin: debut, newEndMin: debut + t.durationMin });
-    fin = debut + t.durationMin;
+    occupees.push({ start: debut, end: debut + t.durationMin });
   }
   return { moves, overflow, forcees: forceesT.map((t) => t.id) };
 }
