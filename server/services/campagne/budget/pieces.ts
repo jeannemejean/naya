@@ -17,7 +17,15 @@ export type PiecePlan = {
   langue?: "fr" | "en";
   /** Forme de contenu venue de la méthode (ex. « regard », « coulisses »). */
   forme?: string;
+  /** Parcours (spec 2026-12-16) : le moment où la cible en est quand elle voit la pièce. */
+  temps?: TempsPiece;
+  /** Ce que Naya fait ensuite avec les personnes touchées, une phrase. */
+  suite?: string;
 };
+
+/** Les quatre temps du parcours : elle te découvre, elle réagit, tu lui écris, elle répond. */
+export const TEMPS_PIECE = ["decouvre", "reagit", "ecris", "repond"] as const;
+export type TempsPiece = (typeof TEMPS_PIECE)[number];
 
 export const RAISON_MAX = 160;
 
@@ -53,7 +61,17 @@ export function normaliserPiece(p: unknown, opts: { langues: Set<string>; formes
   if ((langue === "fr" || langue === "en") && opts.langues.has(langue)) piece.langue = langue;
   const forme = texte(o.forme).toLowerCase();
   if (forme && opts.formes.includes(forme)) piece.forme = forme;
+  const temps = TEMPS_PIECE.find((x) => x === texte(o.temps).toLowerCase());
+  if (temps) piece.temps = temps;
+  const suite = raisonCourte(o.suite);
+  if (suite) piece.suite = suite;
   return piece;
+}
+
+/** La raison portée par le post : pourquoi lui, puis ce qui vient après. Lue à l'atelier et par la rédaction. */
+export function raisonDuPost(p: Pick<PiecePlan, "raison" | "suite">): string | null {
+  const phrase = (x: string | undefined) => (!x ? "" : /[.!?…]$/.test(x) ? x : `${x}.`);
+  return p.suite ? [phrase(p.raison), phrase(p.suite)].filter(Boolean).join(" ") : p.raison || null;
 }
 
 export interface PieceCandidate extends Demande { campaignId: number; index: number; piece: PiecePlan }
@@ -184,6 +202,8 @@ export function declinaisons(source: PiecePlan, canaux: string[], maxParSource =
       ...(source.raison ? { raison: source.raison } : {}),
       ...(source.langue ? { langue: source.langue } : {}),
       ...(source.forme ? { forme: source.forme } : {}),
+      ...(source.temps ? { temps: source.temps } : {}),
+      ...(source.suite ? { suite: source.suite } : {}),
     }));
 }
 

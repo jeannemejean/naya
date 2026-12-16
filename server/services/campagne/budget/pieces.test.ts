@@ -128,6 +128,10 @@ describe("normaliserPiece (cerveau, lot 1)", () => {
   it("retire une forme inconnue", () => expect(normaliserPiece({ ...base, forme: "pub" }, { langues: new Set(), formes: ["regard", "coulisses"] })?.forme).toBeUndefined());
   it("garde une forme connue", () => expect(normaliserPiece({ ...base, forme: "regard" }, { langues: new Set(), formes: ["regard", "coulisses"] })?.forme).toBe("regard"));
   it("accepte une ancienne pièce sans les nouveaux champs", () => expect(normaliserPiece(base, rien)).toEqual(base));
+  it("garde le temps du parcours et la suite ; un temps inconnu est retiré", () => {
+    expect(normaliserPiece({ ...base, temps: "Reagit", suite: " Naya propose  d'écrire " }, rien)).toEqual({ ...base, temps: "reagit", suite: "Naya propose d'écrire" });
+    expect(normaliserPiece({ ...base, temps: "achat", suite: "" }, rien)).toEqual(base);
+  });
   it("refuse une pièce sans angle", () => expect(normaliserPiece({ ...base, angle: "" }, rien)).toBeNull());
   it("refuse ce qui n'est pas un objet", () => expect(normaliserPiece("x", rien)).toBeNull());
   it("une déclinaison garde raison, langue et forme", () => {

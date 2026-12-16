@@ -757,6 +757,16 @@ export async function runDailyAutoPlanner(dateStr?: string, moment?: Date): Prom
             .catch((e: any) => console.error(`[AutoPlanner] Clôture du vendredi (fil) failed for ${userId}:`, e?.message));
         }
 
+        // 1 sexies bis. « Quand X, alors Y » (spec 2026-12-16) : les règles écrites par l'utilisatrice,
+        //              face à ce qui s'est passé depuis deux jours. Avant la génération, qui tient
+        //              compte des tâches posées. Une règle déclenchée ne l'est qu'une fois.
+        if (filActifPour(userId)) {
+          await import("./quand-alors/declencher-deps")
+            .then(({ verifierRegles }) => verifierRegles(userId, "48h", debutUtilisateur))
+            .then((r) => { if (r.regles) console.log(`[quand-alors] ${r.regles} règle(s) déclenchée(s), ${r.taches} tâche(s) user=${userId}`); })
+            .catch((e: any) => console.error(`[AutoPlanner] Règles quand-alors failed for ${userId}:`, e?.message));
+        }
+
         // 1 septies. Chef d'orchestre, étape 2 : les appels d'offres en rédaction posent leurs
         //           jalons (rétro-planifiés depuis la date limite), un « premier jet prêt » pose sa
         //           décision. Avant la génération : elle tient compte de ce temps. Un échec est

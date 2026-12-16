@@ -89,6 +89,8 @@ interface ContentPiece {
  pillar: string;
  goal: string;
  copyDirections: string;
+ temps?: string;
+ suite?: string;
 }
 
 interface MessagingFramework {
@@ -448,6 +450,13 @@ function CampaignArchitectureSections({ campaign }: { campaign: Campaign }) {
  </div>
  <p className="text-xs text-naya-olive-70 ">{cp.angle}</p>
  {cp.copyDirections && <p className="text-[10px] text-naya-olive-55 mt-1 italic">{cp.copyDirections}</p>}
+ {(cp.temps || cp.suite) && (
+ <p className="mt-1.5 text-[13px] leading-snug text-foreground">
+ {cp.temps && <span className="font-semibold">{t(`parcours.temps.${cp.temps}.titre`)}</span>}
+ {cp.temps && cp.suite && " · "}
+ {cp.suite && t("parcours.temps.apres", { suite: cp.suite })}
+ </p>
+ )}
  </div>
  ))}
  </div>

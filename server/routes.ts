@@ -204,7 +204,8 @@ import {
 } from "./services/social-oauth";
 import { leadScrapingService } from "./services/lead-scraping";
 import { emailMarketingService } from "./services/email-marketing";
-import { parseMilestoneTrigger, checkMilestoneTriggers } from "./services/milestone-intelligence";
+import { parseMilestoneTrigger } from "./services/milestone-intelligence";
+import { verifierRegles } from "./services/quand-alors/declencher-deps";
 import { echeanceDepuisTexte, estRegleConditionnelle } from "./services/capture/lire-capture";
 import { isolerJson, listeComplete } from "./services/ai/json-modele";
 import { formatDate as sharedFormatDate, addDays as sharedAddDays } from "./utils/dateUtils";
@@ -3636,6 +3637,12 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
         return;
       }
 
+      // « Le client a signé ! » déposé en note : une règle l'attendait peut-être.
+      if (filActifPour(userId)) {
+        void suivreTravail("règles quand-alors", verifierRegles(userId, [{ texte: entry.content, projectId: entry.projectId ?? null, tacheId: null }], parisTodayString(new Date())))
+          .catch((e: any) => console.error("[capture] règles quand-alors :", e?.message ?? e));
+      }
+
       // Classement par l'IA après la réponse (un arrêt du serveur l'attend : l'idée serait perdue).
       void suivreTravail("classement d'une idée", (async () => {
         try {
@@ -4503,6 +4510,13 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
             timesRescheduled,
           } as any);
         } catch { /* don't fail toggle if signal capture fails */ }
+
+        // « Quand X, alors Y » : cette tâche remplit peut-être une de ses règles. Après la réponse,
+        // la coche n'attend jamais ; ce qui échoue ici repasse demain matin.
+        if (filActifPour(userId)) {
+          void suivreTravail("règles quand-alors", verifierRegles(userId, [{ texte: task.title, projectId: task.projectId ?? null, tacheId: task.id }], parisTodayString(new Date())))
+            .catch((e: any) => console.error("[toggle] règles quand-alors :", e?.message ?? e));
+        }
       }
 
       res.json(task);
@@ -5398,70 +5412,12 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       // au lieu d'être rempli par le premier. L'ordre interne de chaque projet est gardé.
       allPendingTasks.push(...entrelacerParProjet(projResults.flatMap((r) => r.pending), (p) => p.projectBatchKey));
 
-      // ── Milestone trigger check — inject unlocked tasks into pending ──────
-      let milestoneNotes: string[] = [];
-      try {
-        const recentCaptures = await storage.getCaptureEntries(userId, true);
-        const triggeredMilestones = await checkMilestoneTriggers(userId, resolvedProjectId, {
-          recentlyCompletedTasks: completedTasksToday
-            .filter((t: { completed: boolean }) => t.completed)
-            .map((t: { id: number; title: string }) => ({ id: t.id, title: t.title })),
-          recentCaptures: recentCaptures.map((c) => ({ content: c.content })),
-          recentWorkspaceNotes: Object.values(workspaceByProject).flat().join('\n'),
-        });
-
-        for (const triggered of triggeredMilestones) {
-          type UnlockedTask = { title: string; description: string; type?: string; category?: string; priority?: number; estimatedDuration?: number; taskEnergyType?: string };
-          const tasksToUnlock = (triggered.trigger.tasksToUnlock as UnlockedTask[]) || [];
-
-          const matchedTaskId = triggered.matchSource === 'completed_task'
-            ? completedTasksToday
-                .filter((ct: { completed: boolean }) => ct.completed)
-                .find((ct: { id: number; title: string }) =>
-                  triggered.matchedKeywords.some(kw => ct.title.toLowerCase().includes(kw.toLowerCase()))
-                )?.id ?? null
-            : null;
-
-          await storage.updateMilestoneTrigger(triggered.trigger.id, {
-            status: 'triggered',
-            triggeredAt: new Date(),
-            triggeredByTaskId: matchedTaskId,
-          });
-          milestoneNotes.push(`Milestone triggered: "${triggered.trigger.conditionSummary}" (${triggered.confidence}% confidence, matched: ${triggered.matchedKeywords.join(', ')})`);
-
-          const debloquees: PendingTask[] = [];
-          for (let i = 0; i < tasksToUnlock.length; i++) {
-            const t = tasksToUnlock[i];
-            const taskData = normaliseTaskData({
-              title: t.title,
-              description: t.description,
-              type: t.type || 'admin',
-              category: t.category || 'planning',
-              priority: t.priority || 3,
-              estimatedDuration: t.estimatedDuration || 30,
-              taskEnergyType: t.taskEnergyType || 'execution',
-              setupCost: 'low',
-              canBeFragmented: true,
-              recommendedTimeOfDay: 'flexible',
-            });
-            debloquees.push({
-              taskData: { ...taskData, source: 'milestone_trigger', milestoneTriggerId: triggered.trigger.id },
-              scheduledDate: todayStr,
-              projId: triggered.trigger.projectId,
-              aiResponseAny: {},
-              taskIndex: allPendingTasks.length + i,
-              projectBatchKey: triggered.trigger.projectId?.toString() || 'general',
-            });
-          }
-          await marquerTachesDesJalonsVerrouilles(debloquees.map((p) => p.taskData), userId, triggered.trigger.projectId ?? null);
-          const debloqueesGardees = filtrerTachesGenerees(debloquees, `jalon déclenché ${triggered.trigger.id}`, (p: PendingTask) => p.taskData);
-          // Tâches enregistrées au moment où la règle a été écrite, parfois en anglais.
-          await imposerLangueDuCompte(debloqueesGardees.map((p) => p.taskData), userId);
-          allPendingTasks.push(...debloqueesGardees);
-        }
-      } catch (milestoneErr) {
-        console.error("Milestone trigger check failed (non-fatal):", milestoneErr);
-      }
+      // « Quand X, alors Y » : même vérification qu'au cochage et le matin. Les tâches débloquées sont
+      // posées avant le calcul des créneaux, qui les voit donc comme du temps pris.
+      const reglesDeclenchees = await verifierRegles(userId, "48h", todayStr).catch((e: any) => {
+        console.error("[generate-daily] règles quand-alors :", e?.message ?? e);
+        return null;
+      });
 
       // ── Energy-aware global task filtering (low/depleted = max 3, bias admin/creative) ──
       if (energyLevel === 'low' || energyLevel === 'depleted') {
@@ -5862,7 +5818,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
         tasks: allCreatedTasks,
         realismReport: accumulatedRealismReport,
         skippedProjects: skippedProjects.length > 0 ? skippedProjects : undefined,
-        milestoneNotes: milestoneNotes.length > 0 ? milestoneNotes : undefined,
+        milestoneNotes: reglesDeclenchees?.regles ? [`${reglesDeclenchees.regles} règle(s), ${reglesDeclenchees.taches} tâche(s)`] : undefined,
       });
     } catch (error) {
       console.error("Error generating daily tasks:", error);

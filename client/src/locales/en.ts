@@ -4491,6 +4491,7 @@ const en = {
   temps: {
    titre: "Your audience's journey",
    ensuite: "What they will see, in order",
+   apres: "Then: {{suite}}",
    decouvre: {
     titre: "They discover you", action: "See the next post",
     rien: "No post is planned in this campaign yet.",

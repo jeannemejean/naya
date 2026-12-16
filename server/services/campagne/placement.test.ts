@@ -128,6 +128,13 @@ describe("placerPostsCampagne", () => {
     expect(c).toMatchObject({ raison: "Vague UK", langue: "en", forme: "coulisses" });
   });
 
+  it("la suite prévue s'ajoute à la raison du post", async () => {
+    const deps = fabrique();
+    const plan = [{ phase: 1, week: "Week 1", platform: "instagram", format: "Carousel", angle: "R", pillar: "", goal: "", copyDirections: "x", raison: "Vague UK", suite: "Le message de jeudi reprend cet exemple." }];
+    await placerPostsCampagne(deps, { userId: "u", campaign: { ...campaign, contentPlan: plan }, debut: d("2026-12-07") });
+    expect((deps.createContent.mock.calls as any[])[0][0].raison).toBe("Vague UK. Le message de jeudi reprend cet exemple.");
+  });
+
   it("une pièce sans ces champs donne un post sans ces champs", async () => {
     const deps = fabrique();
     const plan = [{ phase: 1, week: "Week 1", platform: "instagram", format: "Carousel", angle: "R", pillar: "", goal: "", copyDirections: "x" }];

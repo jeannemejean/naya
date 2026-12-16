@@ -14,6 +14,7 @@ import {
 import { placerAteliers } from "../atelier/placement";
 import { rattacheurDuPassage } from "../fil/rattachement";
 import { computePhaseRanges } from "./phases";
+import { raisonDuPost } from "./budget/pieces";
 
 export const DAY_ABBRS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 export const DEFAULT_WORK_DAYS = new Set(['mon', 'tue', 'wed', 'thu', 'fri']);
@@ -440,8 +441,8 @@ export async function placerPostsCampagne(
     declineDe?: number;
     /** Atelier v2 : le post d'un essai (« Tes envies »), hors campagne. */
     essaiId?: number;
-    /** Cerveau (spec 2026-12-08) : raison, langue et forme de la pièce, recopiées sur le post. */
-    raison?: string; langue?: string; forme?: string;
+    /** Cerveau (spec 2026-12-08) : raison (avec la suite prévue), langue et forme, recopiées sur le post. */
+    raison?: string; suite?: string; langue?: string; forme?: string;
   }>;
   // Id créé de chaque pièce, par index du plan (déclinaisons → sourceId).
   const idParIndex = new Map<number, number>();
@@ -547,7 +548,7 @@ export async function placerPostsCampagne(
         // étaient prêts à partir seuls sur Instagram et LinkedIn (défaut de la colonne).
         autoPost: false,
         ...(piece.declineDe != null && idParIndex.has(piece.declineDe) ? { sourceId: idParIndex.get(piece.declineDe)! } : {}),
-        ...(piece.raison ? { raison: piece.raison } : {}),
+        ...(raisonDuPost(piece) ? { raison: raisonDuPost(piece) } : {}),
         ...(piece.langue ? { langue: piece.langue } : {}),
         ...(piece.forme ? { forme: piece.forme } : {}),
       };

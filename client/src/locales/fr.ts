@@ -4495,6 +4495,7 @@ const fr = {
   temps: {
    titre: "Le parcours de ta cible",
    ensuite: "Ce qu'elle va voir, dans l'ordre",
+   apres: "Ensuite : {{suite}}",
    decouvre: {
     titre: "Elle te découvre", action: "Voir le prochain post",
     rien: "Aucun post n'est encore prévu dans cette campagne.",

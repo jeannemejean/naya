@@ -1402,10 +1402,15 @@ ${rythme ? '- Follow the PUBLISHING RHYTHM above exactly: one entry per original
 - Pieces demonstrate the brand's OWN expertise/positioning — never "brand critique" or competitor commentary.
 - Keep "copyDirections" to ONE concise sentence.
 
+THE TARGET'S JOURNEY (the pieces form one path, not a list):
+- The same person goes through four moments: "decouvre" (first encounters the brand), "reagit" (likes, comments, saves), "ecris" (the brand writes to them privately), "repond" (they answer and hesitate). Set "temps" to the moment each piece serves.
+- Order them so each piece prepares the next: first weeks mostly "decouvre", then "reagit" pieces that ask for one easy reaction, then "ecris" pieces that make a private message feel expected, then "repond" pieces that lift the hesitations the replies reveal. Earlier moments never stop completely: new people keep arriving.
+- "suite": one sentence, in the language of the account, on what happens next with the people this piece reached (what the next piece or the message picks up from it). Never promise an automatic message: the user approves every message.
+
 Return ONLY this JSON object:
 {
   "contentPlan": [
-    { "phase": 1, "week": "Week 1", "platform": "linkedin", "format": "carousel", "angle": "Specific hook/angle", "pillar": "Content pillar name", "goal": "visibility|trust|conversion|engagement", "copyDirections": "One sentence on what the copy should say and feel like", "raison": "One sentence: how this piece serves the goal"${cerveau.campagnes.some((c) => c.langue === "en") ? ', "langue": "en (only if allowed, else omit)"' : ''}${cerveau.formes.length ? `, "forme": "${cerveau.formes.join("|")}"` : ''} }
+    { "phase": 1, "week": "Week 1", "platform": "linkedin", "format": "carousel", "angle": "Specific hook/angle", "pillar": "Content pillar name", "goal": "visibility|trust|conversion|engagement", "copyDirections": "One sentence on what the copy should say and feel like", "raison": "One sentence: how this piece serves the goal", "temps": "decouvre|reagit|ecris|repond", "suite": "One sentence: what comes next for the people it reached"${cerveau.campagnes.some((c) => c.langue === "en") ? ', "langue": "en (only if allowed, else omit)"' : ''}${cerveau.formes.length ? `, "forme": "${cerveau.formes.join("|")}"` : ''} }
   ]
 }`;
 
@@ -1414,7 +1419,7 @@ Return ONLY this JSON object:
     model: CLAUDE_MODELS.smart,
     system: CAMPAIGN_SYSTEM,
     messages: [{ role: 'user', content: prompt + buildCampaignBrandContext(request.brandDna) + (tendances ? `\n\n${tendances}` : "") }],
-    max_tokens: rythme ? 9000 : 4500, // plan semaine par semaine (jusqu'à ~30 pièces) / plan représentatif (~10-16)
+    max_tokens: rythme ? 11500 : 5800, // plan semaine par semaine (jusqu'à ~30 pièces) / plan représentatif (~10-16) ; le parcours ajoute une phrase par pièce
     projectId: request.projectId ?? null,
   });
   assertNotTruncated(stopReason, "plan de contenu");

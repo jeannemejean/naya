@@ -1,11 +1,9 @@
 import { callClaude, CLAUDE_MODELS } from "./claude";
-import { storage } from "../storage";
 import { imposerLangueDuCompte, langueDuCompte } from "./garde-langue";
 import { consignesGenerateur } from "./consignes-generateur";
 import { filtrerTachesGenerees } from "./filtre-taches-generees";
 import { isolerJson } from "./ai/json-modele";
 import { DEFAULT_LANGUAGE, type Language } from "@shared/language";
-import type { MilestoneTrigger } from "@shared/schema";
 
 export interface ParsedMilestoneTrigger {
   conditionType: string;
@@ -141,68 +139,4 @@ ${consignesGenerateur(langue)}`;
       reasoning: "Fallback parsing — AI unavailable",
     };
   }
-}
-
-export interface TriggeredMilestone {
-  trigger: MilestoneTrigger;
-  matchedKeywords: string[];
-  confidence: number;
-  matchSource: string;
-}
-
-export async function checkMilestoneTriggers(
-  userId: string,
-  projectId: number | null,
-  context: {
-    recentlyCompletedTasks?: Array<{ id: number; title: string }>;
-    recentCaptures?: Array<{ content: string }>;
-    recentWorkspaceNotes?: string;
-  }
-): Promise<TriggeredMilestone[]> {
-  const allWatchingTriggers = await storage.getMilestoneTriggers(userId, "watching");
-  if (allWatchingTriggers.length === 0) return [];
-
-  const watchingTriggers = projectId
-    ? allWatchingTriggers.filter(t => t.projectId === projectId || t.projectId === null)
-    : allWatchingTriggers;
-
-  if (watchingTriggers.length === 0) return [];
-
-  const completedTitles = (context.recentlyCompletedTasks || []).map(t => t.title.toLowerCase());
-  // Une capture qui a CRÉÉ une règle contient ses mots-clés : elle ne peut pas la déclencher.
-  const sesRegles = new Set(allWatchingTriggers.map(t => t.rawCondition.trim().toLowerCase()));
-  const captureTexts = (context.recentCaptures || []).map(c => c.content.trim().toLowerCase()).filter(c => !sesRegles.has(c));
-  const notesText = (context.recentWorkspaceNotes || '').toLowerCase();
-  const allText = [...completedTitles, ...captureTexts, notesText].join(' ');
-
-  const triggered: TriggeredMilestone[] = [];
-
-  for (const trigger of watchingTriggers) {
-    const keywords = (trigger.conditionKeywords as string[]) || [];
-    if (keywords.length === 0) continue;
-
-    const matchedKeywords: string[] = [];
-    for (const kw of keywords) {
-      const kwLower = kw.toLowerCase();
-      if (allText.includes(kwLower)) {
-        matchedKeywords.push(kw);
-      }
-    }
-
-    const confidence = keywords.length > 0
-      ? Math.round((matchedKeywords.length / keywords.length) * 100)
-      : 0;
-
-    if (confidence >= 60) {
-      let matchSource = 'unknown';
-      const firstMatch = matchedKeywords[0]?.toLowerCase() || '';
-      if (completedTitles.some(t => t.includes(firstMatch))) matchSource = 'completed_task';
-      else if (captureTexts.some(c => c.includes(firstMatch))) matchSource = 'capture';
-      else if (notesText.includes(firstMatch)) matchSource = 'workspace_note';
-
-      triggered.push({ trigger, matchedKeywords, confidence, matchSource });
-    }
-  }
-
-  return triggered;
 }
