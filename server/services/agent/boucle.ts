@@ -16,6 +16,22 @@ export const MAX_APPELS_OUTILS = 8;
 export const MAX_TOURS = MAX_APPELS_OUTILS + 2;
 const HISTORIQUE_MAX = 10;
 const REPONSE_VIDE = "Je n'ai pas réussi à formuler de réponse. Tu peux reformuler ?";
+// Place laissée à chaque réponse : déposer le plus long texte accepté par `ecrire_dans_tache`
+// (20 000 caractères, soit environ 6 500 tokens) doit tenir dans UN appel d'outil.
+const REPONSE_MAX_TOKENS = 8192;
+const SUITE_COUPEE = "(Ma réponse était trop longue et s'arrête ici. Dis-moi « continue » et je reprends.)";
+
+// Le modèle peut finir sur un texte vide après avoir agi : on dit alors ce qui s'est passé, au
+// lieu de « je n'ai pas réussi » sous une carte qui montre le contraire.
+export function messageSansTexte(faites: ActionFaite[], propositions: PropositionVue[]): string {
+  if (faites.length === 0 && propositions.length === 0) return REPONSE_VIDE;
+  const fait = faites.length ? `C'est fait : ${faites.map((f) => f.resume).join(" ; ")}.` : "";
+  if (propositions.length === 0) return fait;
+  const quoi = propositions.map((p) => p.resume).filter(Boolean).join(" ; ") || "les changements ci-dessous";
+  return fait
+    ? `${fait}\n\nJe te propose aussi : ${quoi}. Ça, ce n'est pas encore appliqué : valide la carte, ou réponds « oui ».`
+    : `Je te propose : ${quoi}. Rien n'est encore appliqué : valide la carte, ou réponds « oui ».`;
+}
 
 // Repli quand Claude lâche APRÈS un premier tour d'outils (surcharge, délai, réseau) : ce qui
 // est déjà fait ou proposé doit quand même arriver à l'écran, avec Annuler / Valider.
@@ -131,6 +147,7 @@ export async function executerAgent(opts: OptionsAgent, deps: DepsAgent = {}): P
         system,
         messages: [...messages], // instantané : la boucle continue d'ajouter à `messages`
         tools,
+        max_tokens: REPONSE_MAX_TOKENS,
         ...(sansOutils ? { tool_choice: { type: "none" as const } } : {}),
       });
     } catch (e: any) {
@@ -146,9 +163,27 @@ export async function executerAgent(opts: OptionsAgent, deps: DepsAgent = {}): P
     messages.push({ role: "assistant", content: reponse.content });
 
     const demandes = reponse.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
-    if (reponse.stop_reason !== "tool_use" || demandes.length === 0 || sansOutils) {
-      const texte = corrigerAffirmation(texteDe(reponse) || REPONSE_VIDE, faites, propositions);
+    const coupee = reponse.stop_reason === "max_tokens";
+    if ((reponse.stop_reason !== "tool_use" && !coupee) || demandes.length === 0 || sansOutils) {
+      const brut = texteDe(reponse);
+      const texte = brut
+        ? corrigerAffirmation(coupee ? `${brut}\n\n${SUITE_COUPEE}` : brut, faites, propositions)
+        : messageSansTexte(faites, propositions);
       return { message: texte, faites, propositions, recherches, actions: [], prospectLu: collecte.prospectLu };
+    }
+
+    // Appel d'outil coupé par la limite de longueur : ses arguments sont incomplets. On ne
+    // l'exécute pas et on le dit au modèle, qui recommence en plus court (borné par MAX_TOURS).
+    if (coupee) {
+      messages.push({
+        role: "user",
+        content: demandes.map((d) => ({
+          type: "tool_result" as const, tool_use_id: d.id, is_error: true,
+          content: envelopper(d.name, { erreur: "demande_coupee", detail: "Trop long : la demande a été coupée et RIEN n'a été fait. Recommence en plus court, ou en plusieurs fois." }),
+        })),
+      });
+      if (tour + 1 >= MAX_TOURS) sansOutils = true;
+      continue;
     }
 
     // Tous les résultats d'une réponse repartent dans UN SEUL message (outils en parallèle).

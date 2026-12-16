@@ -21,8 +21,12 @@ vi.mock("./services/fil/matin", async (importOriginal) => ({
   construireMatin: h.construireMatin,
 }));
 
-const storageMock = { getBrandDna: vi.fn(), getUserPreferences: vi.fn() };
-vi.mock("./storage", () => ({ storage: storageMock }));
+const claude = vi.hoisted(() => ({ callClaudeWithContext: vi.fn() }));
+vi.mock("./services/claude", async (orig) => ({ ...(await orig<any>()), callClaudeWithContext: claude.callClaudeWithContext }));
+
+const storageMock: Record<string, any> = { getBrandDna: vi.fn(), getUserPreferences: vi.fn(), upsertUserPreferences: vi.fn(async () => ({})) };
+// Le reste du stockage, inutile ici : listes vides.
+vi.mock("./storage", () => ({ storage: new Proxy(storageMock, { get: (t, k: string) => t[k] ?? (async () => []) }) }));
 
 const { registerRoutes } = await import("./routes");
 
@@ -57,5 +61,28 @@ describe("POST /api/tasks/daily-brief — chemin cache", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ date: todayStr, content: "Bonjour", dismissed: false });
     expect(h.construireMatin).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/tasks/daily-brief : le mot généré", () => {
+  const demander = async () => (await fetch(`http://127.0.0.1:${port}/api/tasks/daily-brief`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: "{}",
+  })).json();
+  beforeEach(() => {
+    storageMock.getBrandDna.mockResolvedValue({ id: 1 });
+    storageMock.getUserPreferences.mockResolvedValue({});
+    h.construireMatin.mockResolvedValue(null);
+  });
+
+  it("un JSON entouré de balises de code est lu (avant : phrase générique toute la journée)", async () => {
+    claude.callClaudeWithContext.mockResolvedValue("```json\n{\"greeting\": \"Trois devis, et la journée est à toi.\"}\n```");
+    expect((await demander()).content.greeting).toBe("Trois devis, et la journée est à toi.");
+    expect(storageMock.upsertUserPreferences).toHaveBeenCalledTimes(1);
+  });
+
+  it("IA en panne : une phrase de secours pour cette fois, rien de gardé pour la journée", async () => {
+    claude.callClaudeWithContext.mockRejectedValue(new Error("529 overloaded_error"));
+    expect((await demander()).content.greeting).toBeTruthy();
+    expect(storageMock.upsertUserPreferences).not.toHaveBeenCalled();
   });
 });

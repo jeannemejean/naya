@@ -3,7 +3,8 @@ import { sql } from "drizzle-orm";
 import { memoryEntries } from "@shared/schema";
 import { callClaude, CLAUDE_MODELS } from "../claude";
 import { embedText, toVectorLiteral } from "./embed";
-import { resolveEntryProjectId } from "./brand-resolve";
+import { resolveEntryProjectId, resolveSubjectBrand, type ProjectRef } from "./brand-resolve";
+import { objetsDe } from "../ai/json-modele";
 import type { Fil } from "./retrieve";
 
 // ════════════════════════════════════════════════════════════════════════════════
@@ -69,7 +70,7 @@ const SIM_ADD = 0.85; // en dessous → clairement nouveau → ADD
 export interface MemoryRepo {
   findNearest(userId: string, projectId: number | null, fil: Fil, embedding: number[]):
     Promise<{ id: number; content: string; similarity: number } | null>;
-  insert(c: MemoryCandidate): Promise<number>;
+  insert(c: Omit<MemoryCandidate, "embedding"> & { embedding: number[] | null }): Promise<number>;
   supersede(id: number): Promise<void>;
 }
 
@@ -172,6 +173,7 @@ export async function extractToMemory(input: {
   userId: string;
   projectId?: number | null;        // projet ACTIF (UI) — pour audit uniquement, jamais pour taguer
   subjectProjectId?: number | null; // marque-SUJET résolue (named brand) — sert à taguer cap/reception
+  projets?: ProjectRef[];           // ses marques : un fait qui en nomme UNE seule va à celle-là
   sourceText: string;
   sourceType: "capture" | "companion" | "feedback" | "reading";
   sourceCaptureId?: number | null;
@@ -184,7 +186,7 @@ export async function extractToMemory(input: {
       model: CLAUDE_MODELS.fast,
       taskKind: "extraction",
       system: EXTRACTION_PROMPT,
-      max_tokens: 1024,
+      max_tokens: 2048,
       userId: input.userId,
       projectId: input.projectId ?? null,
       messages: [{ role: "user", content: input.sourceText }],
@@ -198,48 +200,44 @@ export async function extractToMemory(input: {
       // Routage de marque (BRIEF-FIX-ROUTAGE-MARQUE) :
       //  - founder → transverse (null) ;
       //  - cap/reception → marque-SUJET résolue ; sans elle, on SAUTE (jamais le projet actif).
-      const { projectId, skip } = resolveEntryProjectId(e.fil, input.subjectProjectId);
+      //    (un fait qui nomme lui-même une seule marque va à celle-là, quelle que soit la conversation).
+      const marqueDuFait = input.projets ? resolveSubjectBrand(e.content, input.projets).projectId : null;
+      const { projectId, skip } = resolveEntryProjectId(e.fil, marqueDuFait ?? input.subjectProjectId);
       if (skip) {
         // Audit best-effort : aucun fait d'ADN sous une marque non confirmée.
         console.info(`[brand-routing] SKIP ${e.fil} (aucune marque-sujet) src=${input.sourceType} active=${input.projectId ?? "null"} content="${e.content.slice(0, 60)}"`);
         continue;
       }
-      const embedding = await embedText(e.content); // best-effort
-      if (!embedding) continue; // pas d'embedding → on saute (dégradation silencieuse)
-      await runUpdateEngine({
+      const embedding = await embedText(e.content);
+      const fait = {
         userId: input.userId,
         projectId,
         fil: e.fil,
         entryType: e.entryType,
         content: e.content,
         salience: Math.max(0, Math.min(1, (e.importance ?? 5) / 10)), // Décision 3 : importance/10
-        embedding,
         sourceCaptureId: input.sourceCaptureId ?? null,
-      }).catch(() => {});
+      };
+      // Service d'embeddings en panne : gardé sans vecteur, le rattrapage (indexer-manquants.ts) le
+      // vectorisera. Sans comparaison possible, un doublon peut passer : mieux qu'un fait perdu.
+      const ecriture = embedding ? runUpdateEngine({ ...fait, embedding }) : dbRepo.insert({ ...fait, embedding: null });
+      await ecriture.catch((err: any) => console.error("[memoire] fait non enregistré :", err?.message ?? err));
     }
-  } catch {
-    /* best-effort : ne JAMAIS bloquer une action utilisateur ni un appel IA */
+  } catch (e: any) {
+    // Best-effort : ne JAMAIS bloquer une action utilisateur ni un appel IA. Mais le dire.
+    console.error("[memoire] extraction échouée, rien de retenu de ce message :", e?.message ?? e);
   }
 }
 
-// Parse robuste de la sortie JSON de l'extracteur.
+// Parse robuste de la sortie JSON de l'extracteur. Une réponse coupée garde ses faits complets.
 export function parseEntries(raw: string): ExtractedEntry[] {
-  try {
-    const start = raw.indexOf("[");
-    const end = raw.lastIndexOf("]");
-    if (start < 0 || end < start) return [];
-    const arr = JSON.parse(raw.slice(start, end + 1));
-    if (!Array.isArray(arr)) return [];
-    const VALID_FILS = new Set(["cap", "founder", "reception"]);
-    return arr
-      .filter((e: any) => e && VALID_FILS.has(e.fil) && typeof e.content === "string" && e.content.trim())
-      .map((e: any) => ({
-        fil: e.fil as Fil,
-        entryType: typeof e.entryType === "string" ? e.entryType : "fait",
-        content: String(e.content).trim(),
-        importance: Number.isFinite(e.importance) ? Number(e.importance) : 5,
-      }));
-  } catch {
-    return [];
-  }
+  const VALID_FILS = new Set(["cap", "founder", "reception"]);
+  return objetsDe(raw.slice(Math.max(0, raw.indexOf("["))))
+    .filter((e: any) => VALID_FILS.has(e.fil) && typeof e.content === "string" && e.content.trim())
+    .map((e: any) => ({
+      fil: e.fil as Fil,
+      entryType: typeof e.entryType === "string" ? e.entryType : "fait",
+      content: String(e.content).trim(),
+      importance: Number.isFinite(e.importance) ? Number(e.importance) : 5,
+    }));
 }

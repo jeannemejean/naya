@@ -85,6 +85,11 @@ describe("logique pure", () => {
     expect(extraireMots("a b de")).toEqual([]);
   });
 
+  it("extraireMots : les petits mots ne comptent pas (« les » est dans presque tout)", () => {
+    expect(extraireMots("les retours de Garance sur le devis pour la formation")).toEqual(["retours", "garance", "devis", "formation"]);
+    expect(extraireMots("avec les")).toEqual(["avec", "les"]); // rien d'autre : on cherche quand même
+  });
+
   it("normaliser retire accents et casse en gardant la longueur", () => {
     const t = "Redéfinition ÉTÉ";
     expect(normaliser(t)).toBe("redefinition ete");
@@ -139,6 +144,18 @@ describe("chercherParMots", () => {
     expect(q.sql).toMatch(/unaccent\(.*"task_workspace_entries"\."content".*\) ilike any\(array\[unaccent\(\$\d+\), unaccent\(\$\d+\)\]\)/);
     expect(q.params).toEqual(expect.arrayContaining(["u1", "%redefinition%", "%offre%"]));
     expect(hoisted.limites[0]).toBe(30);
+  });
+
+  // Au plus 30 lignes par source : triées par date seule, 30 devis récents cachaient le devis
+  // Garance d'il y a trois mois, et Naya répondait « je ne trouve pas ».
+  it("les lignes qui ont le plus de mots passent devant, puis les plus récentes", async () => {
+    await chercherParMots("u1", "devis Garance", {});
+    expect(hoisted.ordres).toHaveLength(SOURCES.length);
+    for (const o of hoisted.ordres) {
+      const q = rendre(o);
+      expect(q.sql).toMatch(/^\(\(unaccent\(.+\) ilike unaccent\(\$1\)\)::int \+ \(unaccent\(.+\) ilike unaccent\(\$2\)\)::int\) desc, .+ desc/);
+      expect(q.params).toEqual(["%devis%", "%garance%"]);
+    }
   });
 
   it("requête vide de mots : aucun appel en base", async () => {

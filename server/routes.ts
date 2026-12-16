@@ -198,6 +198,8 @@ import {
 import { leadScrapingService } from "./services/lead-scraping";
 import { emailMarketingService } from "./services/email-marketing";
 import { parseMilestoneTrigger, checkMilestoneTriggers } from "./services/milestone-intelligence";
+import { echeanceDepuisTexte, estRegleConditionnelle } from "./services/capture/lire-capture";
+import { isolerJson, listeComplete } from "./services/ai/json-modele";
 import { formatDate as sharedFormatDate, addDays as sharedAddDays } from "./utils/dateUtils";
 import { contenuEstPublie } from "./services/campaign-reject/rejeter";
 import {
@@ -270,7 +272,7 @@ import { annulerReprise, vueReprises } from "./services/reprise";
 import { depsAnnulation } from "./services/reprise/deps";
 import { preferencesDeFinOnboarding } from "./services/planning-start";
 import { appliquerEtatFait, idEvenementValide, lireFaits, marquerFait, retirerFait } from "./services/agenda/faits";
-import { filtrerTachesGenerees } from "./services/filtre-taches-generees";
+import { filtrerTachesGenerees, limiterEnergieBasse } from "./services/filtre-taches-generees";
 import { marquerTachesDesJalonsVerrouilles } from "./services/jalons-verrouilles";
 import { estPourJalonVerrouille } from "./services/marques-jalons";
 import { entrelacerParProjet } from "./services/repartition-projets";
@@ -422,34 +424,6 @@ function buildPositiveEffectivenessContext(completedSignals: any[]): string {
 }
 
 // Helper: smart due date from text content
-function parseDueDateFromText(text: string): Date {
-  const lower = text.toLowerCase();
-  const now = new Date();
-  if (/\btoday\b|\bnow\b|\basap\b|\bright now\b|\bthis morning\b|\bthis afternoon\b|\btonight\b/.test(lower)) {
-    const today = new Date();
-    today.setHours(9, 0, 0, 0);
-    return today;
-  }
-  if (/\btomorrow\b/.test(lower)) {
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    tomorrow.setHours(9, 0, 0, 0);
-    return tomorrow;
-  }
-  if (/\bthis week\b|\bend of week\b|\bby friday\b/.test(lower)) {
-    const friday = new Date();
-    const day = friday.getDay();
-    const daysUntilFriday = day <= 5 ? 5 - day : 6;
-    friday.setDate(friday.getDate() + daysUntilFriday);
-    friday.setHours(9, 0, 0, 0);
-    return friday;
-  }
-  // Default: today (immediate-intent items)
-  const today = new Date();
-  today.setHours(9, 0, 0, 0);
-  return today;
-}
-
 function clampToFloor(date: string, floor: string): string {
   return date >= floor ? date : floor;
 }
@@ -2820,7 +2794,7 @@ RÈGLES ÉNERGIE :
 
 Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
         });
-        const rawBrief = JSON.parse(briefRaw || "{}");
+        const rawBrief = JSON.parse(isolerJson(briefRaw));
         const briefContent = {
           greeting: typeof rawBrief.greeting === 'string' ? rawBrief.greeting : '',
           topTasks: Array.isArray(rawBrief.topTasks) ? rawBrief.topTasks.slice(0, 3) : [],
@@ -2837,23 +2811,20 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
 
         res.json(avecFil({ date: todayStr, content: briefContent, dismissed: false }));
       } catch (aiError: any) {
+        // Phrase de secours pour cette fois seulement : rien n'est gardé, la prochaine ouverture
+        // redemande le mot (une panne d'une minute ne doit pas coûter celui de toute la journée).
+        console.error("[mot du matin] secours :", aiError?.message ?? aiError);
         const fallbackBrief = {
           greeting: phraseDeSecours(energyLevel, saisonBrief),
           topTasks: filMatin ? filMatin.tachesCles.map((c) => c.titre) : briefCandidates.slice(0, 3).map((t: any) => t.title),
           carryovers: carryoverTasks.slice(0, 1).map((t: any) => t.title),
-          strategicReminder: "Every small step compounds. Stay focused on what moves the needle.",
+          strategicReminder: "Chaque petit pas compte. Reste sur ce qui fait vraiment avancer.",
           energyAdvice: energyLevel === 'depleted'
-            ? "Consider doing just one admin task today, or resting entirely."
+            ? "Une seule petite tâche aujourd'hui, ou du repos."
             : energyLevel === 'low'
-            ? "Pick your single most important task and protect your energy for it."
-            : "You've got a solid runway today. Tackle the deep work first.",
+            ? "Choisis ta tâche la plus importante et garde ton énergie pour elle."
+            : "Commence par le travail de fond.",
         };
-
-        await storage.upsertUserPreferences(userId, {
-          dailyBriefDate: todayStr,
-          dailyBriefContent: fallbackBrief,
-          dailyBriefDismissed: false,
-        });
 
         res.json(avecFil({ date: todayStr, content: fallbackBrief, dismissed: false }));
       }
@@ -3565,19 +3536,20 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       // sinon les faits cap/reception sont sautés (jamais devinés).
       (async () => {
         const capProjects = await storage.getProjects(userId).catch(() => []);
-        const capSubject = resolveSubjectBrand(entry.content, (capProjects as any[]).map((p) => ({ id: p.id, name: p.name })));
+        const capRefs = (capProjects as any[]).map((p) => ({ id: p.id, name: p.name }));
+        const capSubject = resolveSubjectBrand(entry.content, capRefs);
         await extractToMemory({
           userId,
           projectId: entry.projectId ?? null,        // audit only
           subjectProjectId: capSubject.projectId,
+          projets: capRefs,
           sourceText: entry.content,
           sourceType: "capture",
           sourceCaptureId: entry.id,
         });
       })().catch(() => {});
 
-      const conditionalPattern = /\b(quand|when|si|if|dès que|once|après|after)\b/i;
-      if (conditionalPattern.test(entry.content.trim())) {
+      if (estRegleConditionnelle(entry.content)) {
         (async () => {
           try {
             const prefs = await storage.getUserPreferences(userId);
@@ -3626,7 +3598,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
           if (result.type === 'task' && result.isActionable) {
             const prefs = await storage.getUserPreferences(userId);
             const profile = await storage.getUserOperatingProfile(userId);
-            const dueDate = parseDueDateFromText(entry.content);
+            const dueDate = wallClockToInstant('Europe/Paris', echeanceDepuisTexte(entry.content, aujourdhuiParis()), '09:00');
             // Generate activation prompt if user has operating profile
             let activationPrompt: string | null = null;
             if (profile) {
@@ -5415,15 +5387,9 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       }
 
       // ── Energy-aware global task filtering (low/depleted = max 3, bias admin/creative) ──
-      if ((energyLevel === 'low' || energyLevel === 'depleted') && allPendingTasks.length > 3) {
-        const energyPriority: Record<string, number> = { admin: 0, creative: 1, logistics: 2, execution: 3, social: 4, deep_work: 5 };
-        allPendingTasks.sort((a, b) => {
-          const ea = energyPriority[a.taskData.taskEnergyType] ?? 3;
-          const eb = energyPriority[b.taskData.taskEnergyType] ?? 3;
-          if (ea !== eb) return ea - eb;
-          return (a.taskData.priority || 5) - (b.taskData.priority || 5);
-        });
-        allPendingTasks.splice(3);
+      if (energyLevel === 'low' || energyLevel === 'depleted') {
+        const gardees = limiterEnergieBasse(allPendingTasks, (p: PendingTask) => p.taskData);
+        allPendingTasks.splice(0, allPendingTasks.length, ...gardees);
       }
 
       // ── Slot-collision guard — range-based, seeds from existing task end times ──
@@ -11061,9 +11027,8 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
           model: CLAUDE_MODELS.fast,
           max_tokens: 4000,
         });
-        let parsed: any;
-        try { parsed = JSON.parse(raw); } catch { parsed = {}; }
-        const reecrites: any[] | null = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.tasks) ? parsed.tasks : null);
+        const reecrites: any[] | null = listeComplete(raw, "tasks");
+        if (!reecrites) console.warn(`[campagne ${id}] reprise : note de pause non appliquée, réponse illisible ou coupée`);
         let updatedTasks: any[] = reecrites ?? existingTasks;
         if (reecrites) {
           // Tâches réécrites par l'IA : la règle des jalons verrouillés s'applique aussi.

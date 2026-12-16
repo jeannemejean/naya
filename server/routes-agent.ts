@@ -17,7 +17,7 @@ import { repondreAuConsentement } from "./services/agent/consentement";
 import { blocSession, dateDansFuseau, evenementsPropres, fuseauUtilisatrice, tachesDuJourPropres } from "./services/agent/consignes";
 import { buildSuggestions } from "./services/companion";
 import { extractToMemory } from "./services/memory/extract";
-import { resolveSubjectBrand } from "./services/memory/brand-resolve";
+import { resoudreMarqueSujet } from "./services/memory/brand-resolve";
 import { etapesActives } from "./services/fil/carte";
 
 type Tour = { role: "user" | "assistant"; content: string };
@@ -111,8 +111,14 @@ async function traiterChat(req: any, res: any) {
     const historiqueClient = historiquePropre(conversationHistory);
     // L'historique du modèle vient des messages SAUVEGARDÉS (le client n'envoie rien après un
     // rechargement), annotés des actions que l'utilisatrice a annulées depuis. Texte du client en secours.
+    let sauvegardes: { content: string; createdAt?: Date | null }[] | null = null;
     const historique = await storage.getCompanionHistory(userId, 20)
-      .then((rows) => historiqueSauvegarde(userId, rows as any[], (u, ids) => depot.actionsAnnulees(u, ids)))
+      .then((rows) => {
+        sauvegardes = rows as any[];
+        return historiqueSauvegarde(userId, rows as any[], (u, ids) => depot.actionsAnnulees(u, ids), {
+          etats: (u, ids) => depot.etatsPropositions(u, ids), maintenant: new Date(),
+        });
+      })
       .catch(() => historiqueClient);
     const plateforme = clientContext.platform === "mobile" ? "mobile" : "web";
     // Listes du client : seulement des objets bien formés (un élément nul = jamais une 500).
@@ -157,7 +163,6 @@ async function traiterChat(req: any, res: any) {
       .slice(0, 8);
     const upcomingTasks = (upcomingRawTasks as any[])
       .filter((t) => !t.completed && String(t.scheduledDate).slice(0, 10) > aujourdHui)
-      .slice(0, 10)
       .map((t) => ({ title: t.title, date: String(t.scheduledDate).slice(0, 10), time: t.scheduledTime || undefined, taskId: t.id }));
 
     // Projet actif : celui envoyé par le client, SEULEMENT s'il appartient à l'utilisatrice
@@ -254,17 +259,18 @@ async function traiterChat(req: any, res: any) {
     res.json({ ...reponse, suggestions, actions: [] });
 
     // Mémoire (best-effort) : extraire de ce tour de conversation. La marque-sujet est la
-    // marque NOMMÉE dans la conversation (message + historique), pas le projet actif.
+    // marque NOMMÉE dans le message, sinon la dernière nommée dans la conversation, pas le projet actif.
     // Si un outil a rendu une réponse de prospect, la réponse de Naya peut la citer : on ne
     // donne alors que le message de l'utilisatrice (des mots de tiers ne deviennent jamais
     // des souvenirs, ni des embeddings, ni du contexte hors <donnees>).
-    const convoText = [...historique.map((m) => m.content), message].join("\n");
-    const subject = resolveSubjectBrand(convoText, (userProjects as any[]).map((p) => ({ id: p.id, name: p.name })));
+    const projets = (userProjects as any[]).map((p) => ({ id: p.id, name: p.name }));
+    const subject = resoudreMarqueSujet(message, sauvegardes ?? historique, projets, maintenant);
     console.info(`[brand-routing] companion active=${activeProjectId ?? "null"} subject=${subject.projectId ?? "null"} matched=[${subject.matched.join(", ")}] ambiguous=${subject.ambiguous}`);
     extractToMemory({
       userId,
       projectId: activeProjectId ?? null,
       subjectProjectId: subject.projectId,
+      projets,
       sourceText: prospectLu ? `Utilisateur : ${message}` : `Utilisateur : ${message}\nNaya : ${reponse.message}`,
       sourceType: "companion",
     }).catch(() => {});

@@ -152,6 +152,16 @@ describe("connecteur — routes", () => {
     });
   });
 
+  // La page promettait « rien d'autre » que les Reels, alors que l'application reçoit aussi les
+  // tâches, les fichiers et toute la prospection, envoi de réponses compris.
+  it("la page d'accord dit tout ce que l'application pourra faire", async () => {
+    await avecServeur(monter("u1").a, async (url) => {
+      const { html } = await parcours(url);
+      expect(html).not.toContain("Rien d'autre");
+      for (const mot of ["tâches", "notes", "fichiers", "prospection", "envoyer"]) expect(html).toContain(mot);
+    });
+  });
+
   it("sans session : invite à se connecter ; hors interrupteur : fermé", async () => {
     await avecServeur(monter(null).a, async (url) => expect((await parcours(url)).html).toContain("Connecte-toi d"));
     await avecServeur(monter("u2").a, async (url) => expect((await parcours(url)).html).toContain("Connecteur fermé"));

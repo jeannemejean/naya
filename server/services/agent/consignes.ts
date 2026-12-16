@@ -75,6 +75,14 @@ export function evenementsPropres(brut: unknown): Session["evenementsAVenir"] {
   }));
 }
 
+// Une liste coupée le dit : sinon « il me reste quoi aujourd'hui ? » recevait une réponse
+// incomplète, donnée comme complète.
+function coupee<T>(liste: T[], max: number, ligne: (x: T) => string): string {
+  const reste = liste.length - max;
+  return liste.slice(0, max).map(ligne).join("\n") +
+    (reste > 0 ? `\n(et ${reste} autre${reste > 1 ? "s" : ""}, non listée${reste > 1 ? "s" : ""} ici : consulter_planning les donne)` : "");
+}
+
 // PURE : le bloc de session, mis à la fin des consignes système.
 export function blocSession(s: Session): string {
   // Défense en profondeur : même si l'appelant n'a pas filtré, un élément nul ne fait pas planter.
@@ -105,8 +113,8 @@ export function blocSession(s: Session): string {
     lignes.push(`Jalon actif : « ${s.jalonActif.title} » (id: ${s.jalonActif.id}, statut : ${s.jalonActif.status})`);
   }
   if (s.tachesDuJour?.length) {
-    lignes.push(`Tâches aujourd'hui :\n${s.tachesDuJour.slice(0, 5)
-      .map((t) => `- [${t.completed ? "faite" : "à faire"}] ${t.title}${t.scheduledTime ? ` à ${t.scheduledTime}` : ""}`).join("\n")}`);
+    lignes.push(`Tâches aujourd'hui :\n${coupee(s.tachesDuJour, 30,
+      (t) => `- [${t.completed ? "faite" : "à faire"}] ${t.title}${t.scheduledTime ? ` à ${t.scheduledTime}` : ""}`)}`);
   }
   if (s.tachesAbandonnees?.length) {
     lignes.push(`Tâches abandonnées (reportées 3 fois ou plus, jamais faites) :\n${s.tachesAbandonnees
@@ -118,8 +126,8 @@ export function blocSession(s: Session): string {
       .map((e) => `- ${e.title} le ${e.date}${e.time ? ` à ${e.time}` : ""}`).join("\n")}`);
   }
   if (s.tachesAVenir?.length) {
-    lignes.push(`Tâches à venir (7 jours) :\n${s.tachesAVenir.slice(0, 10)
-      .map((t) => `- [id:${t.taskId}] ${t.title} le ${t.date}${t.time ? ` à ${t.time}` : ""}`).join("\n")}`);
+    lignes.push(`Tâches à venir (7 jours) :\n${coupee(s.tachesAVenir, 10,
+      (t) => `- [id:${t.taskId}] ${t.title} le ${t.date}${t.time ? ` à ${t.time}` : ""}`)}`);
   }
   if (s.gestesAnnules?.length) {
     lignes.push(`Gestes annulés récemment (24 h) :\n${s.gestesAnnules.slice(0, 10)

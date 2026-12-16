@@ -330,3 +330,71 @@ describe("envelopper", () => {
     expect(e.match(/<donnees/gi)).toHaveLength(1);
   });
 });
+
+// Deux façons de répondre « à côté » de ce qui s'est passé : une réponse finale vide après une
+// action faite (« Je n'ai pas réussi à formuler de réponse » alors que la tâche est créée), et un
+// appel d'outil coupé par la limite de longueur (la demande disparaissait, Naya disait « Je dépose… »).
+describe("executerAgent : réponse vide ou coupée", () => {
+  const ajouter = {
+    nom: "ajouter", classe: "direct" as const, description: "x",
+    schema: { type: "object" as const, properties: { texte: { type: "string" } } },
+    executer: vi.fn(async () => ({ pourModele: { ok: true }, faite: { actionId: 1, resume: "Tâche « Devis » ajoutée", annulableJusqua: "2026-12-17T10:00:00Z" } })),
+  };
+  const proposer = {
+    nom: "proposer", classe: "a_valider" as const, description: "x",
+    schema: { type: "object" as const, properties: {} },
+    executer: vi.fn(async () => ({ pourModele: { ok: true }, proposition: { id: 7, resume: "Décaler 3 tâches", changements: [], expireA: "2026-12-16T11:00:00Z" } })),
+  };
+  const registre: any = [ajouter, proposer];
+
+  it("final vide après une action faite et une proposition : on dit ce qui s'est passé", async () => {
+    h.appeler
+      .mockResolvedValueOnce(reponse([appelOutil("ajouter", {}), appelOutil("proposer", {})], "tool_use"))
+      .mockResolvedValueOnce(reponse([], "end_turn"));
+    const r = await executerAgent(base, { registre });
+    expect(r.message).toBe("C'est fait : Tâche « Devis » ajoutée.\n\nJe te propose aussi : Décaler 3 tâches. Ça, ce n'est pas encore appliqué : valide la carte, ou réponds « oui ».");
+  });
+
+  it("final vide après une action faite seule, puis après une proposition seule", async () => {
+    h.appeler
+      .mockResolvedValueOnce(reponse([appelOutil("ajouter", {})], "tool_use"))
+      .mockResolvedValueOnce(reponse([texte("  ")], "end_turn"));
+    expect((await executerAgent(base, { registre })).message).toBe("C'est fait : Tâche « Devis » ajoutée.");
+    h.appeler
+      .mockResolvedValueOnce(reponse([appelOutil("proposer", {})], "tool_use"))
+      .mockResolvedValueOnce(reponse([], "end_turn"));
+    expect((await executerAgent(base, { registre })).message)
+      .toBe("Je te propose : Décaler 3 tâches. Rien n'est encore appliqué : valide la carte, ou réponds « oui ».");
+  });
+
+  it("final vide sans rien de fait : la phrase de repli reste", async () => {
+    h.appeler.mockResolvedValueOnce(reponse([], "end_turn"));
+    expect((await executerAgent(base, { registre })).message).toMatch(/pas réussi à formuler/);
+  });
+
+  it("appel d'outil coupé (max_tokens) : jamais exécuté à moitié, le modèle est prévenu et recommence", async () => {
+    const coupe = appelOutil("ajouter", {});
+    h.appeler
+      .mockResolvedValueOnce(reponse([texte("Je dépose le script."), coupe], "max_tokens"))
+      .mockResolvedValueOnce(reponse([appelOutil("ajouter", { texte: "court" })], "tool_use"))
+      .mockResolvedValueOnce(reponse([texte("C'est déposé.")], "end_turn"));
+    const r = await executerAgent(base, { registre });
+    expect(ajouter.executer).toHaveBeenCalledTimes(1);
+    const rendu = resultatPour(1, coupe.id);
+    expect(rendu.is_error).toBe(true);
+    expect(rendu.content).toContain("demande_coupee");
+    expect(r.message).toBe("C'est déposé.");
+  });
+
+  it("réponse de texte coupée (max_tokens) : on le dit au lieu de la donner pour complète", async () => {
+    h.appeler.mockResolvedValueOnce(reponse([texte("Voici les dix points : un, deux,")], "max_tokens"));
+    const r = await executerAgent(base, { registre });
+    expect(r.message).toBe("Voici les dix points : un, deux,\n\n(Ma réponse était trop longue et s'arrête ici. Dis-moi « continue » et je reprends.)");
+  });
+
+  it("la place laissée à la réponse suffit à déposer le plus long texte accepté (20 000 caractères)", async () => {
+    h.appeler.mockResolvedValueOnce(reponse([texte("ok")], "end_turn"));
+    await executerAgent(base, { registre });
+    expect(h.appeler.mock.calls[0][0].max_tokens).toBeGreaterThanOrEqual(8000);
+  });
+});

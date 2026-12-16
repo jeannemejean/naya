@@ -117,6 +117,21 @@ describe("POST /api/companion/chat", () => {
     expect((h.extractToMemory.mock.calls[0] as any)[0]).toMatchObject({ userId: "user-1", sourceType: "companion", subjectProjectId: 3 });
   });
 
+  it("plusieurs marques dans l'historique : la marque-sujet est la dernière nommée, pas « ambigu »", async () => {
+    const recent = new Date();
+    storageMock.getCompanionHistory.mockResolvedValueOnce([
+      { role: "user", content: "on avance sur Agence JMD", createdAt: recent },
+      { role: "assistant", content: "D'accord.", createdAt: recent },
+      { role: "user", content: "passons à Garance", createdAt: recent },
+      { role: "assistant", content: "Je t'écoute.", createdAt: recent },
+    ] as any);
+    await poster({ message: "L'offre passe à 2000 €" });
+    await vi.waitFor(() => expect(h.extractToMemory).toHaveBeenCalled());
+    expect((h.extractToMemory.mock.calls[0] as any)[0]).toMatchObject({
+      subjectProjectId: 3, projets: [{ id: 3, name: "Garance" }, { id: 4, name: "Agence JMD" }],
+    });
+  });
+
   it("l'énergie réglée aujourd'hui figure dans la session", async () => {
     const auj = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
     storageMock.getUserPreferences.mockResolvedValueOnce({ currentEnergyLevel: "low", energyUpdatedDate: auj, timezone: "Europe/Paris" });

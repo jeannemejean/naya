@@ -2572,7 +2572,7 @@ const en = {
  erreur: "The undo didn't go through. Try again.",
  },
  proposition: {
- expiree: "Proposal expired: ask me again if you still want it.",
+ expiree: "No longer valid: the hour has passed or something changed in the meantime. Ask me again if you still want it.",
  deja_traitee: "This proposal has already been handled.",
  introuvable: "I can't find this proposal.",
  erreur: "That didn't go through. Try again.",

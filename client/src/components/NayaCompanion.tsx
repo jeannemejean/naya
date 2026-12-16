@@ -136,7 +136,7 @@ function useCompanionChat() {
  ...(auto ? { seanceAuto: true } : {}),
  activeProject: activeProject ? { id: activeProject.id, name: activeProject.name } : null,
  availableProjects: projects.slice(0, 10).map((p: any) => ({ id: p.id, name: p.name })),
- todayTasks: (todayTasks as any[]).slice(0, 10).map((t: any) => ({ id: t.id, title: t.title, completed: t.completed, scheduledTime: t.scheduledTime })),
+ todayTasks: (todayTasks as any[]).slice(0, 60).map((t: any) => ({ id: t.id, title: t.title, completed: t.completed, scheduledTime: t.scheduledTime })),
  },
  conversationHistory: messages.slice(-10).map(m => ({ role: m.role, content: m.content })),
  }
