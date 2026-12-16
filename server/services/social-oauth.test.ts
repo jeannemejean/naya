@@ -9,7 +9,7 @@ const storage = vi.hoisted(() => ({
   updateSocialAccount: vi.fn(async () => ({})),
 }));
 vi.mock("../storage", () => ({ storage }));
-const { getInstagramAuthUrl, exchangeLinkedInCode, exchangeInstagramCode } = await import("./social-oauth");
+const { getInstagramAuthUrl, exchangeLinkedInCode, exchangeInstagramCode, exchangeTikTokCode } = await import("./social-oauth");
 
 const portees = () => decodeURIComponent(new URL(getInstagramAuthUrl("s")).searchParams.get("scope") ?? "");
 
@@ -142,5 +142,25 @@ describe("exchangeInstagramCode — échéance du jeton", () => {
     const r = heures();
     expect(r.jeton).toBe("long");
     expect(Math.round(r.h / 24)).toBe(60);
+  });
+});
+
+describe("exchangeTikTokCode — reconnexion", () => {
+  const brancher = () => vi.stubGlobal("fetch", vi.fn(async (url: string) => ({
+    ok: true, status: 200,
+    json: async () => (String(url).includes("/oauth/token/")
+      ? { access_token: "neuf", refresh_token: "ref", open_id: "tt1", expires_in: 86400 } : { data: { user: { display_name: "Marque" } } }),
+  })));
+  it("compte déjà connecté : mis à jour, jamais un second compte à côté du mort", async () => {
+    brancher();
+    storage.getSocialAccountByPlatform.mockResolvedValueOnce({ id: 12, platform: "tiktok", projectId: null });
+    await exchangeTikTokCode("u1", "code");
+    expect(storage.createSocialAccount).not.toHaveBeenCalled();
+    expect(storage.updateSocialAccount).toHaveBeenCalledWith(12, "u1", expect.objectContaining({ accessToken: "neuf", refreshToken: "ref", accountId: "tt1", isActive: true }));
+  });
+  it("première connexion : le compte est créé", async () => {
+    brancher();
+    await exchangeTikTokCode("u1", "code", 7);
+    expect(storage.createSocialAccount).toHaveBeenCalledWith(expect.objectContaining({ platform: "tiktok", projectId: 7, accessToken: "neuf" }));
   });
 });

@@ -407,6 +407,14 @@ export async function exchangeTikTokCode(userId: string, code: string, projectId
 
   const expiresAt = tok.expires_in ? new Date(Date.now() + tok.expires_in * 1000) : undefined;
   await garderIdentite(userId, 'tiktok', String(tok.open_id), projectId);
+  const existing = await storage.getSocialAccountByPlatform(userId, 'tiktok', projectId);
+  if (existing) {
+    await storage.updateSocialAccount(existing.id, userId, {
+      accessToken: tok.access_token, refreshToken: tok.refresh_token || undefined, accountId: String(tok.open_id),
+      accountName, expiresAt: expiresAt ?? null, isActive: true, lastSyncAt: new Date(),
+    });
+    return;
+  }
   await storage.createSocialAccount({
     userId,
     projectId,
