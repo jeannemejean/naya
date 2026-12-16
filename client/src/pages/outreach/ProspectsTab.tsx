@@ -10,6 +10,7 @@
 // (GET .../enrollments) + barre d'actions groupées pour ajouter/retirer de la séquence. L'ancien
 // « Lancer pour tous » est devenu « Lancer en salve » : il ouvre le formulaire de salve prérempli.
 import SourcingAutoCard from './SourcingAutoCard';
+import { BandeauSuites } from './suites/BandeauSuites';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -240,6 +241,8 @@ export default function ProspectsTab({ campaignId, filtre, ids, onFiltre, ouvrir
           Définis d'abord une séquence dans l'onglet Séquence pour pouvoir enrôler des prospects.
         </p>
       )}
+
+      <BandeauSuites campagneId={campaignId} onOuvrir={(id) => setSelectedLead(prospects.find((p) => p.id === id) ?? null)} />
 
       {/* Filtres par état — mêmes comptes que le bandeau « À toi de jouer » */}
       <div className="flex items-center gap-1.5 flex-wrap">

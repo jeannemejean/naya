@@ -15,6 +15,7 @@ import {
 import { channelMeta } from './channels';
 import { urlReponses } from './reponses-logique';
 import { BriefPanel, MessageCarte } from './MessagesProspect';
+import { SuitesProspect } from './suites/SuitesProspect';
 import { gesteEnAttenteDeRelecture, grouperFil, libelleElement, messagesManquants, type CodeEtatSuivi, type ElementFil } from './suivi-affichage';
 
 // Un essai automatique par prospect et par chargement de page : rouvrir la fiche ne relance pas
@@ -56,6 +57,8 @@ export default function SuiviProspect({ lead }: { lead: Lead }) {
       <div className="rounded-lg bg-naya-mauve/10 px-3 py-2.5">
         <p className="text-sm font-medium text-foreground">{suivi.etat.phrase}</p>
       </div>
+
+      <SuitesProspect lead={lead} />
 
       {(preparer.isPending || manquants > 0) && (
         <div className="rounded-lg border border-border bg-white px-3 py-2 flex items-center justify-between gap-2">

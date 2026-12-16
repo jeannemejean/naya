@@ -21,7 +21,7 @@ import { estCleReponses } from "./useReponses";
 // on les relit après chaque mutation terminée — seules celles affichées repartent.
 const estLectureDeSuivi = (cle: unknown) => {
   const url = String(cle);
-  return /^\/api\/leads\/\d+\/suivi$/.test(url) || url.startsWith("/api/prospection/a-faire");
+  return /^\/api\/leads\/\d+\/suivi$/.test(url) || url.startsWith("/api/prospection/a-faire") || url.startsWith("/api/suites");
 };
 export const invaliderLecturesDeSuivi = () =>
   queryClient.invalidateQueries({ predicate: (q) => estLectureDeSuivi(q.queryKey[0]) });

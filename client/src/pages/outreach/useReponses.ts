@@ -2,6 +2,7 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Lead } from "@shared/schema";
+import type { SensChoisi, VueSuiteReponse } from "@shared/suites";
 import type { MessageFil } from "./reponses-logique";
 
 export interface ConversationListe {
@@ -17,6 +18,8 @@ export interface ConversationDetail {
   messages: MessageFil[];
   /** Relance validée dont le jour est arrivé : son brouillon, à reprendre dans « Ta réponse ». */
   relancePrete?: { taskId: number; messageId: number; date: string; texte: string } | null;
+  /** Ce que la dernière réponse appelle (absent hors du fil). */
+  suite?: VueSuiteReponse | null;
 }
 export type ResultatEnvoiClient = { ok: true } | { ok: false; raison: string };
 
@@ -41,10 +44,25 @@ export const useReponsesListe = (statut: "a_traiter" | "traitee", projectId?: nu
 export const useConversation = (id: number | null) =>
   useQuery<ConversationDetail>({ queryKey: [`/api/reponses/${id}`], enabled: id != null });
 
+/** `sens` : la réponse suit ce que le prospect a dit. `nouvelle` : réécrire celle déjà prête. */
 export const useProposerReponse = (id: number) =>
-  useMutation<{ texte: string }, Error>({
+  useMutation<{ texte: string }, Error, { sens?: SensChoisi; nouvelle?: boolean }>({
     meta: ERREUR_GEREE,
-    mutationFn: async () => (await apiRequest("POST", `/api/reponses/${id}/proposition`)).json(),
+    mutationFn: async (demande) => (await apiRequest("POST", `/api/reponses/${id}/proposition`, demande)).json(),
+  });
+
+/** La suite de la dernière réponse : corriger son sens, la valider ou la refuser. Rien n'est envoyé. */
+export const useSuiteReponse = (id: number) =>
+  useMutation<{ ok: true; date?: string } | { ok: false; raison: string }, Error, { sens: SensChoisi } | { action: "valider" | "refuser" }>({
+    meta: ERREUR_GEREE,
+    mutationFn: async (demande) => {
+      const { json } = await postJson(`/api/reponses/${id}/suite`, demande);
+      return json && typeof json.ok === "boolean" ? json : { ok: false, raison: "echec" };
+    },
+    onSettled: () => {
+      invalider();
+      for (const url of ["/api/tasks", "/api/leads"]) queryClient.invalidateQueries({ queryKey: [url] });
+    },
   });
 
 /** Un refus (4xx/5xx avec { ok:false, raison }) est rendu comme résultat, pas comme exception. */

@@ -52,6 +52,13 @@ export function jourLisible(date: string | null | undefined, locale: string, now
   return d.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long", ...(annee ? { year: "numeric" } : {}), timeZone: "UTC" });
 }
 
+/** AAAA-MM-JJ de demain (heure locale) : la date de relance la plus proche possible. */
+export function demain(): string {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 /** Prénom (premier mot du nom). */
 export const prenom = (nom: string | null | undefined) => (nom ?? "").trim().split(/\s+/)[0] || "";
 

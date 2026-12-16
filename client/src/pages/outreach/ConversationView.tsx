@@ -12,11 +12,14 @@ import {
   type ConversationDetail,
 } from './useReponses';
 import {
-  cleErreurEnvoi, cleErreurPasUneReponse, cleErreurRelance, dateHeure, dateRelative, idMessageBoite, jourLisible,
+  cleErreurEnvoi, cleErreurPasUneReponse, cleErreurRelance, dateHeure, dateRelative, demain, idMessageBoite, jourLisible,
   ordonnerFil, peutEnregistrerBrouillon, prenom, typeBulle,
 } from './reponses-logique';
 import { aUneCitation, texteAffiche } from '@shared/citation';
+import type { SensChoisi } from '@shared/suites';
 import EtiquetteCampagne from './EtiquetteCampagne';
+import { CarteSuiteReponse } from './suites/CarteSuiteReponse';
+import { brouillonAPreparer, texteAvecBrouillon } from './suites/suites-logique';
 
 /** Une bulle : le texte nouveau seulement, l'original complet à un clic (rien n'est perdu). */
 function Bulle({ m, type, auteur, date }: {
@@ -83,13 +86,6 @@ export function Fil({ messages, nomProspect, apres }: {
       })}
     </div>
   );
-}
-
-/** AAAA-MM-JJ de demain (heure locale) : la date de relance la plus proche possible. */
-function demain(): string {
-  const d = new Date();
-  d.setDate(d.getDate() + 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 /**
@@ -316,6 +312,24 @@ export default function ConversationView({ id, onRetour, onFermee }: { id: numbe
     prerempli.current = prete.taskId;
     setTexte((avant) => (avant.trim() ? avant : prete.texte));
   }, [prete]);
+  // Le sens de la réponse est clair : le brouillon qui va avec s'écrit seul (et suit un sens corrigé).
+  const suite = data?.suite ?? null;
+  const aPreparer = data ? brouillonAPreparer({ statut: data.conversation.statut, suite, relancePrete: !!prete }) : null;
+  const dernierBrouillon = useRef<string | null>(null);
+  const preparer = (demande: { sens?: SensChoisi; nouvelle?: boolean }) => {
+    setErreur(null);
+    proposer.mutate(demande, {
+      onSuccess: (r) => {
+        // Demandée d'un clic, la version remplace le texte ; préparée seule, elle n'écrase rien.
+        setTexte((avant) => (demande.sens && !demande.nouvelle ? texteAvecBrouillon(avant, dernierBrouillon.current, r.texte) : r.texte));
+        dernierBrouillon.current = r.texte;
+      },
+      onError: (e) => setErreur(/^409/.test(e.message) ? t('outreach.reponses.proposerSignature') : t('outreach.reponses.proposerErreur')),
+    });
+  };
+  useEffect(() => {
+    if (aPreparer) preparer({ sens: aPreparer });
+  }, [aPreparer, suite?.messageId]);
 
   if (isLoading) return <div className="p-6"><Loader2 className="h-4 w-4 animate-spin text-muted-foreground" /></div>;
   if (isError || !data) {
@@ -329,13 +343,7 @@ export default function ConversationView({ id, onRetour, onFermee }: { id: numbe
   const { conversation, lead, campagne, messages } = data;
   const CanalIcone = conversation.channel === 'linkedin' ? Linkedin : Mail;
 
-  const demanderProposition = () => {
-    setErreur(null);
-    proposer.mutate(undefined, {
-      onSuccess: (r) => setTexte(r.texte),
-      onError: (e) => setErreur(/^409/.test(e.message) ? t('outreach.reponses.proposerSignature') : t('outreach.reponses.proposerErreur')),
-    });
-  };
+  const demanderProposition = () => preparer(aPreparer ? { sens: aPreparer, nouvelle: true } : {});
   const autreVersion = () => {
     if (!prete) return;
     setErreur(null);
@@ -396,7 +404,20 @@ export default function ConversationView({ id, onRetour, onFermee }: { id: numbe
 
       <div ref={zoneFil} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-4 sm:px-5 py-4 bg-muted/20">
         <Fil messages={messages} nomProspect={lead.name}
-          apres={(m) => (m.relance ? <CarteRelance conversationId={conversation.id} m={m} nomProspect={lead.name} /> : null)} />
+          apres={(m) => {
+            const sienne = suite && idMessageBoite(m.id) === suite.messageId ? suite : null;
+            if (!sienne && !m.relance) return null;
+            return (
+              <>
+                {sienne && (
+                  <div className="max-w-[85%] sm:max-w-[75%]">
+                    <CarteSuiteReponse key={`${sienne.messageId}-${sienne.sens}`} conversationId={conversation.id} suite={sienne} nom={lead.name} dateAilleurs={!!m.relance} />
+                  </div>
+                )}
+                {m.relance && <CarteRelance conversationId={conversation.id} m={m} nomProspect={lead.name} />}
+              </>
+            );
+          }} />
       </div>
 
       <footer className="border-t border-border bg-white px-4 sm:px-5 py-3 space-y-2 flex-shrink-0">
@@ -418,7 +439,7 @@ export default function ConversationView({ id, onRetour, onFermee }: { id: numbe
           ) : (
             <Button variant="outline" size="sm" onClick={demanderProposition} disabled={proposer.isPending}>
               {proposer.isPending ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Sparkles className="h-4 w-4 mr-1" />}
-              {proposer.isPending ? t('outreach.reponses.proposerEnCours') : t('outreach.reponses.proposer')}
+              {proposer.isPending ? t('outreach.reponses.proposerEnCours') : t(aPreparer && texte ? 'outreach.reponses.relance.autreVersion' : 'outreach.reponses.proposer')}
             </Button>
           )}
           <Button size="sm" onClick={envoyerTexte} disabled={envoyer.isPending || !texte.trim()}>
