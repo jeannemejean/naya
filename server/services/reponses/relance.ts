@@ -32,7 +32,7 @@ export function joursTravailDe(prefs: PrefsRelance | null | undefined): Set<stri
   if (csv == null) return new Set(JOURS_DEFAUT.split(","));
   return new Set(csv.split(",").map((d) => d.trim().toLowerCase()).filter((d) => JOURS.includes(d)));
 }
-const fuseauDe = (prefs: PrefsRelance | null | undefined) => fuseauUtilisatrice(prefs?.timezone);
+export const fuseauDe = (prefs: PrefsRelance | null | undefined) => fuseauUtilisatrice(prefs?.timezone);
 
 /** Un message entrant « vraie réponse » ? Seuls ceux-là peuvent porter une relance. */
 export const estReponseEntrante = (m: Pick<InboxMessage, "sens" | "nature">) => m.sens === "entrant" && m.nature === "reponse";

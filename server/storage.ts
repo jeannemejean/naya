@@ -233,7 +233,7 @@ import { estLeadTest, TAG_LEAD_TEST } from "./services/prospection-mode-test";
 import { sansDeconnexion } from "./services/connexions/unipile";
 import type { PlanEntrant } from "./services/reponses/ingestion";
 import type { TracesSequence } from "./services/reponses/message-manuel";
-import { RESERVATION_RELANCE_MS, type DecisionRelance } from "./services/reponses/relance-etat";
+import { RESERVATION_RELANCE_MS, type DecisionRelance, type SuiteReponse } from "./services/reponses/relance-etat";
 import { ETAPE_EN_ATTENTE_DE_VALIDATION, ETAPE_PREMIER_CONTACT } from "./services/prospection-validation";
 import { memeEntreprise } from "./services/prospection-entreprises";
 import { assembleConversionsWithCredits } from "./services/attribution/credits-view";
@@ -878,7 +878,13 @@ export interface IStorage {
   ecrireRelanceInbox(conversationId: number, messageId: number, decision: DecisionRelance | null, siEnCoursLe?: string): Promise<void>;
   /** « Non merci » : false si la relance est déjà validée ou en cours de validation. */
   refuserRelanceInbox(conversationId: number, messageId: number, now: Date): Promise<boolean>;
-  /** État d'avant consommé : ne garde du jsonb que les décisions de relance (null s'il n'y en a pas). */
+  /** La suite de la dernière réponse (etat_avant_reponse.suite) : remplace la précédente. */
+  ecrireSuiteInbox(conversationId: number, suite: SuiteReponse): Promise<void>;
+  /** Pose la suite conclue ; false si celle de CETTE réponse (`le`) l'était déjà (double clic). */
+  conclureSuiteInbox(conversationId: number, suite: SuiteReponse): Promise<boolean>;
+  /** Range le brouillon dans la suite de CETTE réponse (`le`), sans toucher au reste. Sans suite : rien. */
+  garderBrouillonSuiteInbox(conversationId: number, le: string, brouillon: NonNullable<SuiteReponse["brouillon"]>): Promise<void>;
+  /** État d'avant consommé : ne garde du jsonb que les décisions de relance (null s'il n'y en a pas). La suite s'efface. */
   effacerEtatAvantReponse(conversationId: number): Promise<void>;
   deleteLinkedInDraftsForLead(leadId: number, userId: string): Promise<number>;
   marquerSuiviEmail(userId: string, leadId: number, step: number, champ: "openedAt" | "clickedAt", at: Date): Promise<void>;
@@ -4036,6 +4042,33 @@ export class DatabaseStorage implements IStorage {
       ))
       .returning({ id: inboxConversations.id });
     return res.length > 0;
+  }
+
+  async ecrireSuiteInbox(conversationId: number, suite: SuiteReponse): Promise<void> {
+    await this.poserSuiteInbox(conversationId, suite);
+  }
+
+  async conclureSuiteInbox(conversationId: number, suite: SuiteReponse): Promise<boolean> {
+    const col = inboxConversations.etatAvantReponse;
+    return this.poserSuiteInbox(conversationId, suite,
+      sql`not coalesce(${col}->'suite'->>'le' = ${suite.le} and ${col}->'suite'->>'statut' is not null, false)`);
+  }
+
+  /** Remplace la clé `suite` du jsonb, sans toucher à l'état d'avant ni aux relances. */
+  private async poserSuiteInbox(conversationId: number, suite: SuiteReponse, condition?: SQL): Promise<boolean> {
+    const col = inboxConversations.etatAvantReponse;
+    const res = await db.update(inboxConversations)
+      .set({ etatAvantReponse: sql`coalesce(${col}, '{}'::jsonb) || jsonb_build_object('suite', ${JSON.stringify(suite)}::jsonb)` as any })
+      .where(and(eq(inboxConversations.id, conversationId), condition))
+      .returning({ id: inboxConversations.id });
+    return res.length > 0;
+  }
+
+  async garderBrouillonSuiteInbox(conversationId: number, le: string, brouillon: NonNullable<SuiteReponse["brouillon"]>): Promise<void> {
+    const col = inboxConversations.etatAvantReponse;
+    await db.update(inboxConversations)
+      .set({ etatAvantReponse: sql`jsonb_set(${col}, '{suite,brouillon}', ${JSON.stringify(brouillon)}::jsonb)` as any })
+      .where(and(eq(inboxConversations.id, conversationId), sql`${col}->'suite'->>'le' = ${le}`));
   }
 
   async effacerEtatAvantReponse(conversationId: number): Promise<void> {

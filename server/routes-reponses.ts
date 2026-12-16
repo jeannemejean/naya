@@ -18,6 +18,10 @@ import {
   validerRelance, refuserRelance, reformulerRelance, modifierRelance, deplacerRelance, relancesAuRequalifier, vueRelances, type DepsRelance,
 } from "./services/reponses/relance";
 import { estEtatAvant } from "./services/reponses/relance-etat";
+import { filActifPour } from "./services/fil/interrupteur";
+import { cloreProspect } from "./services/suites/clore";
+import { brouillonDeReponse, deciderSuiteReponse, vueSuiteReponse, type DemandeSuiteReponse, type DepsSuiteReponse } from "./services/suites/reponse";
+import { SENS_CHOISIS, type SensChoisi } from "@shared/suites";
 
 function memeSecret(recu: string | undefined, attendu: string): boolean {
   if (!recu) return false;
@@ -72,6 +76,31 @@ const depsRelance: DepsRelance = {
   majTache: (id, patch) => storage.updateTask(id, patch),
   deplacerTache: (userId, taskId, patch) => modifierTache(userId, taskId, patch),
 };
+
+/** La conversation ne demande plus rien ; sa tâche « Répondre à X » est cochée. */
+async function marquerTraitee(conv: InboxConversation): Promise<void> {
+  await storage.updateInboxConversation(conv.id, { statut: "traitee", nonLu: false });
+  if (!conv.taskId) return;
+  const t = await storage.getTask(conv.taskId);
+  if (t && !t.completed) await storage.completeTask(t.id);
+}
+
+/** Accès réels de la suite d'une réponse (le service est testé sans base). Rien n'y envoie de message. */
+const depsSuite: DepsSuiteReponse = {
+  maintenant: () => new Date(),
+  conversation: (id, userId) => storage.getInboxConversationParId(id, userId),
+  messages: (cid) => storage.getInboxMessages(cid),
+  lead: (id, userId) => storage.getLead(id, userId),
+  prefs: (userId) => storage.getUserPreferences(userId) as any,
+  desinscrit: (leadId, userId) => storage.isLeadUnsubscribed(leadId, userId),
+  ecrire: (cid, suite) => storage.ecrireSuiteInbox(cid, suite),
+  conclure: (cid, suite) => storage.conclureSuiteInbox(cid, suite),
+  creerTache: (userId, donnees) => creerTache(userId, donnees),
+  clore: (userId, leadId) => cloreProspect(userId, leadId),
+  marquerTraitee,
+};
+
+const sensDemande = (v: unknown): SensChoisi | null => (SENS_CHOISIS as readonly unknown[]).includes(v) ? v as SensChoisi : null;
 
 /** Délai de traitement d'un webhook avant de répondre 500 (Unipile coupe à 30 s). Modifiable en test. */
 export const reglagesWebhook = { delaiMs: 20_000 };
@@ -173,7 +202,8 @@ export function registerReponsesRoutes(app: Express) {
       // Relances : au mieux (une erreur ici ne doit jamais cacher le fil).
       // Prospect désinscrit / « ne plus contacter » (ou lecture impossible) : aucune relance proposée.
       const bloque = await storage.isLeadUnsubscribed(lead.id, req.userId).catch(() => true);
-      const relances = await vueRelances(conv, recus, await storage.getUserPreferences(req.userId), depsRelance, { bloque })
+      const prefs = await storage.getUserPreferences(req.userId);
+      const relances = await vueRelances(conv, recus, prefs, depsRelance, { bloque })
         .catch((e: any) => { console.error(`[Reponses] relances : ${erreurSure(e)}`); return { parMessage: {} as Record<number, never>, prete: null }; });
       const messages = [
         ...envoyes.filter((m) => m.sentAt).map((m) => ({
@@ -195,6 +225,7 @@ export function registerReponsesRoutes(app: Express) {
           : null,
         messages,
         relancePrete: relances.prete,
+        suite: filActifPour(req.userId) ? vueSuiteReponse(conv, recus, { maintenant: new Date(), prefs: prefs as any, stage: lead.stage, bloque }) : null,
       });
     } catch (e: any) {
       console.error(`[Reponses] détail : ${erreurSure(e)}`);
@@ -202,12 +233,22 @@ export function registerReponsesRoutes(app: Express) {
     }
   });
 
-  // Rédige seulement : rien ne part sans « Envoyer ».
+  // Rédige seulement : rien ne part sans « Envoyer ». Avec `sens`, la réponse suit ce que le
+  // prospect a dit ; déjà écrite pour ce sens, elle est relue (sauf `nouvelle`).
   app.post("/api/reponses/:id/proposition", isAuthenticated, async (req: any, res) => {
     try {
       const conv = await conversationDe(req, res);
       if (!conv) return;
-      res.json({ texte: await proposerReponse(req.userId, conv.id) });
+      const sens = filActifPour(req.userId) ? sensDemande(req.body?.sens) : null;
+      if (!sens) return res.json({ texte: await proposerReponse(req.userId, conv.id) });
+      const { le, texte: pret } = brouillonDeReponse(conv, await storage.getInboxMessages(conv.id), sens);
+      if (pret && req.body?.nouvelle !== true) return res.json({ texte: pret });
+      const texte = await proposerReponse(req.userId, conv.id, undefined, null, sens);
+      if (le) {
+        await storage.garderBrouillonSuiteInbox(conv.id, le, { sens, texte })
+          .catch((e: any) => console.error(`[Reponses] brouillon non gardé (conversation ${conv.id}) : ${erreurSure(e)}`));
+      }
+      res.json({ texte });
     } catch (e: any) {
       if (e instanceof ConversationIntrouvableError) return res.status(404).json({ message: "Conversation introuvable" });
       if (e instanceof SignatureClientManquanteError) {
@@ -215,6 +256,23 @@ export function registerReponsesRoutes(app: Express) {
       }
       console.error(`[Reponses] proposition : ${erreurSure(e)}`);
       res.status(500).json({ message: "Naya n'a pas pu proposer de réponse" });
+    }
+  });
+
+  // La suite d'une réponse : corriger le sens ({ sens }), la valider ou la refuser ({ action }).
+  app.post("/api/reponses/:id/suite", isAuthenticated, async (req: any, res) => {
+    try {
+      if (!filActifPour(req.userId)) return res.status(404).json({ ok: false, raison: "introuvable" });
+      const conv = await conversationDe(req, res);
+      if (!conv) return;
+      const sens = sensDemande(req.body?.sens), action = req.body?.action;
+      const demande: DemandeSuiteReponse | null = sens ? { sens } : action === "valider" || action === "refuser" ? { action } : null;
+      if (!demande) return res.status(400).json({ ok: false, raison: "demande_invalide" });
+      const r = await deciderSuiteReponse(req.userId, conv.id, demande, depsSuite);
+      res.status(r.ok ? 200 : r.raison === "introuvable" ? 404 : 409).json(r);
+    } catch (e: any) {
+      console.error(`[Reponses] suite : ${erreurSure(e)}`);
+      res.status(500).json({ ok: false, raison: "echec" });
     }
   });
 
@@ -337,11 +395,7 @@ export function registerReponsesRoutes(app: Express) {
     try {
       const conv = await conversationDe(req, res);
       if (!conv) return;
-      await storage.updateInboxConversation(conv.id, { statut: "traitee", nonLu: false });
-      if (conv.taskId) {
-        const t = await storage.getTask(conv.taskId);
-        if (t && !t.completed) await storage.completeTask(t.id);
-      }
+      await marquerTraitee(conv);
       res.json({ ok: true });
     } catch (e: any) {
       console.error(`[Reponses] traitée : ${erreurSure(e)}`);

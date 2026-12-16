@@ -59,3 +59,15 @@ export interface BilanSuites {
   faites: { leadId: number; type: SuiteSequence["type"]; date?: string }[];
   refus: { leadId: number; raison: RaisonRefusSuite }[];
 }
+
+/** Ce que Naya propose après une réponse : le bon brouillon et la bonne suite selon son sens. */
+export interface VueSuiteReponse {
+  messageId: number;
+  sens: SensReponse;
+  /** Le sens vient de l'utilisatrice, pas de la lecture de Naya. */
+  choisi: boolean;
+  /** Suite validée : la tâche est créée (oui) ou le prospect est clos (non). */
+  faite: boolean;
+  /** Le jour de retour proposé si ce n'est pas le moment. Null : aucun jour travaillé. */
+  dateRetour: string | null;
+}

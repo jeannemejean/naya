@@ -89,6 +89,39 @@ describe("helpers purs", () => {
   });
 });
 
+describe("proposerReponse — selon le sens de la réponse", () => {
+  const systeme = async (sens: "oui" | "pas_maintenant" | "non" | null, channel = "linkedin") => {
+    const d = deps();
+    d.getConversation = vi.fn(async () => ({ id: 11, leadId: 7, channel, projectId: null }) as any);
+    await proposerReponse("u1", 11, d as any, null, sens);
+    expect(d.contexte).toHaveBeenCalled();
+    return (d.appelIA.mock.calls[0][0] as any).system as string;
+  };
+  it("oui : propose un échange, sans disponibilité inventée", async () => {
+    const s = await systeme("oui");
+    expect(s).toContain("propose un échange");
+    expect(s).toContain("N'invente aucun fait, chiffre, référence client ni disponibilité");
+    expect(s).not.toContain("refus → remercie");
+  });
+  it("non : un merci en une phrase, rien d'autre, même par email", async () => {
+    for (const canal of ["linkedin", "email"]) {
+      const s = await systeme("non", canal);
+      expect(s).toContain("une seule phrase de remerciement");
+      expect(s).not.toContain("3 à 6 phrases");
+      expect(s).not.toContain("2 à 4 phrases");
+    }
+    expect(await systeme("non", "email")).toContain("termine par la signature « Jeanne »");
+  });
+  it("pas maintenant : court, sans insister", async () => {
+    const s = await systeme("pas_maintenant", "email");
+    expect(s).toContain("deux phrases au plus");
+    expect(s).not.toContain("3 à 6 phrases");
+  });
+  it("sans sens : la demande d'aujourd'hui, inchangée", async () => {
+    expect(await systeme(null, "email")).toContain("3 à 6 phrases");
+  });
+});
+
 describe("proposerReponse — mode relance", () => {
   it("rédige la relance convenue : phrase en donnée, forme email de prospection, signée, rien d'envoyé", async () => {
     const d = deps();

@@ -15,7 +15,7 @@
  *  - jamais coupée par PROSPECTION_SENDING_ENABLED (c'est de la lecture) ;
  *  - on ne journalise jamais le sujet ni le corps d'un message.
  */
-import { accueilV2ActifPour } from "../fil/interrupteur";
+import { accueilV2ActifPour, filActifPour } from "../fil/interrupteur";
 import { classerTonalite, type Tonalite } from "../prospection/ce-qui-marche";
 import { estLeadTest } from "../prospection-mode-test";
 import { suspendreCollegues } from "../prospection-enrolement";
@@ -27,7 +27,8 @@ import type { IStorage } from "../../storage";
 import { listUnipileAccounts, publicIdFromUrl } from "../linkedin";
 import { classerMessage, type Classement } from "./tri";
 import { rattacherLead, normaliserEmail, type ViaRattachement } from "./rattachement";
-import { avecRelances, estEtatAvant } from "./relance-etat";
+import { avecRelances, estEtatAvant, type SuiteReponse } from "./relance-etat";
+import { archiverSuitesOuvertes } from "../suites/taches";
 import { vueRelances } from "./relance";
 import { RAISON_ECRIT_TOI_MEME, sequencesAMettreEnPause, type TracesSequence } from "./message-manuel";
 import { rattacheurDuPassage, type BrouillonTache, type Rattachement } from "../fil/rattachement";
@@ -114,6 +115,12 @@ export interface DepsIngestion {
   markFeedbackReplied: (userId: string, leadId: number) => Promise<void>;
   /** Tonalité d'une réponse de prospect (ce qui marche), null si indisponible. */
   classerTonalite: (a: { userId: string; projectId: number | null; texte: string }) => Promise<Tonalite | null>;
+  /** Suites de la prospection : ouvertes à cette utilisatrice ? Absent = non. */
+  suitesActives?: (userId: string) => boolean;
+  /** Note sur la conversation la tonalité de sa dernière réponse : elle remplace la suite précédente. */
+  ecrireSuite?: (conversationId: number, suite: SuiteReponse) => Promise<unknown>;
+  /** Archive les suites prévues pour ce prospect après une séquence sans réponse. */
+  archiverSuites?: (userId: string, leadId: number) => Promise<unknown>;
   /** Point d'entrée UNIQUE de l'acceptation (garde la date la plus ancienne, réveille la séquence). */
   setLeadLinkedinConnected: (leadId: number, at: Date) => Promise<void>;
   marquerSuivi: (userId: string, leadId: number, step: number, champ: "openedAt" | "clickedAt", at: Date) => Promise<unknown>;
@@ -200,17 +207,24 @@ export async function marquerDernierMessageRepondu(
  * Ce qui marche : la tonalité de la PREMIÈRE réponse, notée sur le message qui l'a obtenue.
  * Une demande de désinscription est négative sans appel à l'IA ; un classement impossible
  * n'écrit rien (jamais deviné).
+ * Avec `suite`, la tonalité de CETTE réponse, première ou non, est aussi notée sur la conversation :
+ * c'est elle qui dit quelle suite proposer. Un prospect test n'a que la suite, jamais la statistique.
  */
 export async function noterTonalite(
-  deps: Pick<DepsIngestion, "dernierMessageEnvoye" | "updateOutreachMessage" | "classerTonalite">,
-  a: { userId: string; projectId: number | null; leadId: number; texte: string; desinscription: boolean },
+  deps: Pick<DepsIngestion, "dernierMessageEnvoye" | "updateOutreachMessage" | "classerTonalite" | "ecrireSuite">,
+  a: {
+    userId: string; projectId: number | null; leadId: number; texte: string; desinscription: boolean;
+    test?: boolean; suite?: { conversationId: number; le: Date };
+  },
 ): Promise<void> {
-  const dernier: any = await deps.dernierMessageEnvoye(a.leadId);
-  if (!dernier || dernier.reponseTonalite) return;
+  const dernier: any = a.test ? null : await deps.dernierMessageEnvoye(a.leadId);
+  const premiere = !!dernier && !dernier.reponseTonalite;
+  if (!premiere && !a.suite) return;
   const tonalite = a.desinscription
     ? "negative"
     : await deps.classerTonalite({ userId: a.userId, projectId: a.projectId, texte: a.texte });
-  if (tonalite) await deps.updateOutreachMessage(dernier.id, { reponseTonalite: tonalite } as any);
+  if (a.suite) await deps.ecrireSuite?.(a.suite.conversationId, { le: a.suite.le.toISOString(), tonalite });
+  if (premiere && tonalite) await deps.updateOutreachMessage(dernier.id, { reponseTonalite: tonalite } as any);
 }
 
 /** Fenêtre de déduplication de l'écho d'un message envoyé depuis Naya. */
@@ -549,12 +563,17 @@ export async function traiterEvenement(evt: EvenementNormalise, deps: DepsIngest
     // Deux réponses simultanées : la seconde perd le compare-and-set et retire sa tâche.
     if (!(await deps.attacherTache(conv.id, ancien, tache.id))) await deps.supprimerTache(tache.id);
   });
+  // La suite prévue après une séquence sans réponse (« Relancer X ») n'a plus d'objet.
+  await auMieux("retrait de la suite prévue", async () => deps.archiverSuites?.(userId, lead.id));
   // Un prospect test (mode test) n'alimente jamais l'apprentissage.
-  if (!estLeadTest(lead)) {
-    await auMieux("apprentissage (feedback)", () => deps.markFeedbackReplied(userId, lead.id));
+  const test = estLeadTest(lead);
+  const suites = deps.suitesActives?.(userId) ?? false;
+  if (!test) await auMieux("apprentissage (feedback)", () => deps.markFeedbackReplied(userId, lead.id));
+  if (!test || suites) {
     await auMieux("tonalité de la réponse", () => noterTonalite(deps, {
       userId, projectId: lead.projectId ?? compte.projectId ?? null, leadId: lead.id,
-      texte: evt.body ?? "", desinscription: tri.desinscription,
+      texte: evt.body ?? "", desinscription: tri.desinscription, test,
+      ...(suites ? { suite: { conversationId: conv.id, le: evt.sentAt } } : {}),
     }));
   }
 }
@@ -628,6 +647,9 @@ export function depsDepuisStorage(s: IStorage): DepsIngestion {
     completeTask: (id) => s.completeTask(id),
     markFeedbackReplied: (u, l) => s.markFeedbackReplied(u, l),
     classerTonalite: (a) => classerTonalite(a),
+    suitesActives: (u) => filActifPour(u),
+    ecrireSuite: (cid, suite) => s.ecrireSuiteInbox(cid, suite),
+    archiverSuites: (u, l) => archiverSuitesOuvertes(u, l),
     setLeadLinkedinConnected: (l, at) => s.setLeadLinkedinConnected(l, at),
     marquerSuivi: (u, l, step, champ, at) => s.marquerSuiviEmail(u, l, step, champ, at),
     deconnecterCompte: (c, at) => s.deconnecterCompteUnipile(c.userId, c.projectId, c.canal, at),

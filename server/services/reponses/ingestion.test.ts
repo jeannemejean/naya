@@ -118,6 +118,23 @@ describe("traiterEvenement — vraie réponse", () => {
     expect(conv.taskId).toBe(db.tasks[0].id);
   });
 
+  it("suites : le sens de chaque réponse est noté, la relance prévue retirée ; rien hors du fil", async () => {
+    const { db, deps } = fausseBase();
+    deps.ecrireSuite = vi.fn(async () => {});
+    deps.archiverSuites = vi.fn(async () => {});
+    deps.suitesActives = () => true;
+    await traiterEvenement(reponseLinkedIn(), deps);
+    expect(deps.archiverSuites).toHaveBeenCalledWith("u1", 7);
+    expect(deps.ecrireSuite).toHaveBeenLastCalledWith(db.conversations[0].id, { le: "2026-11-02T09:30:00.000Z", tonalite: "positive" });
+    (deps.classerTonalite as any).mockResolvedValueOnce("negative");
+    await traiterEvenement(reponseLinkedIn({ providerMessageId: "msg-2", sentAt: new Date("2026-11-03T09:30:00Z") }), deps);
+    expect(deps.ecrireSuite).toHaveBeenLastCalledWith(db.conversations[0].id, { le: "2026-11-03T09:30:00.000Z", tonalite: "negative" });
+    expect(db.outreach[0].reponseTonalite).toBe("positive"); // les statistiques restent sur la première
+    deps.suitesActives = () => false;
+    await traiterEvenement(reponseLinkedIn({ providerMessageId: "msg-3", sentAt: new Date("2026-11-04T09:30:00Z") }), deps);
+    expect(deps.ecrireSuite).toHaveBeenCalledTimes(2);
+  });
+
   it("R13 : l'état d'avant garde le stade d'avant (s'il est déplacé) et l'instant de la réponse", async () => {
     const { db, deps } = fausseBase();
     await traiterEvenement(reponseLinkedIn(), deps);
@@ -663,6 +680,39 @@ describe("noterTonalite", () => {
     const illisible = base({ id: 4, reponseTonalite: null }, null);
     await noterTonalite(illisible, { userId: "u", projectId: 7, leadId: 3, texte: "…", desinscription: false });
     expect(illisible.updateOutreachMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe("le sens de chaque réponse, pour la suite (suites 2026-12-16)", () => {
+  const base = (dernier: any, tonalite: any = "negative") => ({
+    dernierMessageEnvoye: vi.fn(async () => dernier), updateOutreachMessage: vi.fn(async () => undefined),
+    classerTonalite: vi.fn(async () => tonalite), ecrireSuite: vi.fn(async () => {}),
+  });
+  const a = { userId: "u", projectId: 7, leadId: 3, texte: "Finalement non", desinscription: false, suite: { conversationId: 1, le: new Date("2026-12-16T08:00:00Z") } };
+  it("une réponse suivante est lue elle aussi, sans toucher aux statistiques de la première", async () => {
+    const deps = base({ id: 4, reponseTonalite: "positive" });
+    await noterTonalite(deps, a);
+    expect(deps.ecrireSuite).toHaveBeenCalledWith(1, { le: "2026-12-16T08:00:00.000Z", tonalite: "negative" });
+    expect(deps.updateOutreachMessage).not.toHaveBeenCalled();
+  });
+  it("la première : lue une seule fois, pour les deux", async () => {
+    const deps = base({ id: 4, reponseTonalite: null });
+    await noterTonalite(deps, a);
+    expect(deps.classerTonalite).toHaveBeenCalledTimes(1);
+    expect(deps.updateOutreachMessage).toHaveBeenCalledWith(4, { reponseTonalite: "negative" });
+    expect(deps.ecrireSuite).toHaveBeenCalledTimes(1);
+  });
+  it("lecture impossible : la suite est notée « à choisir »", async () => {
+    const deps = base({ id: 4, reponseTonalite: null }, null);
+    await noterTonalite(deps, a);
+    expect(deps.ecrireSuite).toHaveBeenCalledWith(1, { le: "2026-12-16T08:00:00.000Z", tonalite: null });
+    expect(deps.updateOutreachMessage).not.toHaveBeenCalled();
+  });
+  it("un prospect test a une suite, mais n'entre jamais dans les statistiques", async () => {
+    const deps = base({ id: 4, reponseTonalite: null });
+    await noterTonalite(deps, { ...a, test: true });
+    expect(deps.ecrireSuite).toHaveBeenCalledTimes(1);
+    expect(deps.updateOutreachMessage).not.toHaveBeenCalled();
   });
 });
 

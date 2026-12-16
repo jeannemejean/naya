@@ -34,6 +34,9 @@ const storageMock = {
   refuserRelanceInbox: vi.fn(async () => true),
   isLeadUnsubscribed: vi.fn(async () => false),
   updateTask: vi.fn(async () => ({})),
+  ecrireSuiteInbox: vi.fn(async () => {}),
+  conclureSuiteInbox: vi.fn(async () => true),
+  garderBrouillonSuiteInbox: vi.fn(async () => {}),
 };
 vi.mock("./storage", () => ({ storage: storageMock }));
 const ingestion = vi.hoisted(() => ({
@@ -52,6 +55,10 @@ const proposition = vi.hoisted(() => ({
 vi.mock("./services/reponses/proposition", () => proposition);
 const taches = vi.hoisted(() => ({ creerTache: vi.fn(), modifierTache: vi.fn() }));
 vi.mock("./services/taches/ecrire-tache", () => taches);
+const clore = vi.hoisted(() => ({ cloreProspect: vi.fn(async () => true) }));
+vi.mock("./services/suites/clore", () => clore);
+const fil = vi.hoisted(() => ({ filActifPour: vi.fn(() => true) }));
+vi.mock("./services/fil/interrupteur", () => fil);
 vi.mock("./auth", () => ({ isAuthenticated: (q: any, _r: any, next: any) => { q.userId = "u1"; next(); } }));
 
 const { registerReponsesRoutes, STADES_ENGAGES, reglagesWebhook } = await import("./routes-reponses");
@@ -228,6 +235,7 @@ describe("boîte « Réponses »", () => {
       ["POST", "/api/reponses/11/relances/5/proposition"],
       ["POST", "/api/reponses/11/relances/5/texte", { texte: "Bonjour" }],
       ["POST", "/api/reponses/11/relances/5/date", { date: "2027-01-12" }],
+      ["POST", "/api/reponses/11/suite", { action: "valider" }],
     ];
     for (const [m, p, b] of routes) expect([p, (await appel(m, p, b)).status]).toEqual([p, 404]);
     expect(storageMock.getInboxConversationParId).toHaveBeenCalledWith(11, "u1");
@@ -241,6 +249,8 @@ describe("boîte « Réponses »", () => {
     expect(storageMock.refuserRelanceInbox).not.toHaveBeenCalled();
     expect(storageMock.updateTask).not.toHaveBeenCalled();
     expect(taches.modifierTache).not.toHaveBeenCalled();
+    expect(clore.cloreProspect).not.toHaveBeenCalled();
+    expect(storageMock.conclureSuiteInbox).not.toHaveBeenCalled();
   });
 
   it("pas-une-reponse : remet l'état sauvegardé (nextRunAt = max(ancien, now)), traitée, tâche supprimée, entrant requalifié « accuse »", async () => {
@@ -565,6 +575,75 @@ describe("boîte « Réponses »", () => {
     const r = await appel("POST", "/api/reponses/11/proposition");
     expect(await r.json()).toEqual({ texte: "Merci !" });
     expect(proposition.proposerReponse).toHaveBeenCalledWith("u1", 11);
+  });
+});
+
+describe("suite d'une réponse (suites 2026-12-16)", () => {
+  const LE = "2026-11-01T09:00:00.000Z";
+  const suite = (x: any = {}) => ({ le: LE, tonalite: "positive", ...x });
+  const pose = (s: any, x: any = {}) => {
+    storageMock.getInboxConversationParId.mockResolvedValue({ id: 11, userId: "u1", projectId: 3, leadId: 7, channel: "linkedin", statut: "a_traiter", nonLu: false, taskId: 99, etatAvantReponse: { status: "active", suite: s }, ...x });
+    storageMock.getLead.mockResolvedValue({ id: 7, userId: "u1", projectId: 3, name: "Marc Dupont", company: "Acme", stage: "in_discussion" });
+    storageMock.getInboxMessages.mockResolvedValue([{ id: 5, conversationId: 11, sens: "entrant", nature: "reponse", subject: null, body: "Merci.", sentAt: new Date(LE) }]);
+    taches.creerTache.mockResolvedValue({ ok: true, tache: { id: 500, scheduledDate: "2026-12-17" } });
+  };
+  const suiteDe = async () => (await (await appel("GET", "/api/reponses/11")).json()).suite;
+
+  it("détail : ce que Naya propose, et rien hors du fil", async () => {
+    pose(suite());
+    expect(await suiteDe()).toMatchObject({ messageId: 5, sens: "oui", choisi: false, faite: false });
+    fil.filActifPour.mockReturnValueOnce(false);
+    expect(await suiteDe()).toBeNull();
+  });
+  it("valider un oui : la tâche, dans le planning de l'utilisatrice", async () => {
+    pose(suite());
+    const r = await appel("POST", "/api/reponses/11/suite", { action: "valider" });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ ok: true, taskId: 500, date: "2026-12-17" });
+    expect(taches.creerTache).toHaveBeenCalledWith("u1", expect.objectContaining({ title: "Préparer la proposition pour Marc (Acme)", leadId: 7 }));
+    expect(envoi.envoyerReponse).not.toHaveBeenCalled();
+  });
+  it("valider un non : le prospect est clos, la conversation traitée, sa tâche cochée", async () => {
+    pose(suite({ tonalite: "negative" }));
+    storageMock.getTask.mockResolvedValueOnce({ id: 99, completed: false });
+    expect((await appel("POST", "/api/reponses/11/suite", { action: "valider" })).status).toBe(200);
+    expect(clore.cloreProspect).toHaveBeenCalledWith("u1", 7);
+    expect(storageMock.updateInboxConversation).toHaveBeenCalledWith(11, { statut: "traitee", nonLu: false });
+    expect(storageMock.completeTask).toHaveBeenCalledWith(99);
+  });
+  it("corriger le sens", async () => {
+    pose(suite({ tonalite: "negative" }));
+    expect((await appel("POST", "/api/reponses/11/suite", { sens: "oui" })).status).toBe(200);
+    expect(storageMock.ecrireSuiteInbox).toHaveBeenCalledWith(11, { le: LE, tonalite: "negative", choix: "oui" });
+  });
+  it("demande illisible : 400 ; plus rien à décider : 409 ; hors du fil : 404", async () => {
+    pose(suite());
+    for (const corps of [{}, { sens: "incertain" }, { action: "envoyer" }]) expect((await appel("POST", "/api/reponses/11/suite", corps)).status).toBe(400);
+    pose(suite({ statut: "faite" }));
+    const r = await appel("POST", "/api/reponses/11/suite", { action: "valider" });
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({ ok: false, raison: "deja_decidee" });
+    fil.filActifPour.mockReturnValueOnce(false);
+    expect((await appel("POST", "/api/reponses/11/suite", { action: "valider" })).status).toBe(404);
+  });
+  it("le brouillon suit le sens, et il est gardé", async () => {
+    pose(suite());
+    const r = await appel("POST", "/api/reponses/11/proposition", { sens: "oui" });
+    expect(await r.json()).toEqual({ texte: "Merci !" });
+    expect(proposition.proposerReponse).toHaveBeenCalledWith("u1", 11, undefined, null, "oui");
+    expect(storageMock.garderBrouillonSuiteInbox).toHaveBeenCalledWith(11, LE, { sens: "oui", texte: "Merci !" });
+  });
+  it("déjà écrit pour ce sens : il est relu, sans nouvel appel ; une autre version se redemande", async () => {
+    pose(suite({ brouillon: { sens: "oui", texte: "Déjà prêt" } }));
+    expect(await (await appel("POST", "/api/reponses/11/proposition", { sens: "oui" })).json()).toEqual({ texte: "Déjà prêt" });
+    expect(proposition.proposerReponse).not.toHaveBeenCalled();
+    expect(await (await appel("POST", "/api/reponses/11/proposition", { sens: "oui", nouvelle: true })).json()).toEqual({ texte: "Merci !" });
+    await appel("POST", "/api/reponses/11/proposition", { sens: "non" });
+    expect(proposition.proposerReponse).toHaveBeenCalledTimes(2);
+  });
+  it("le brouillon d'une réponse précédente ne sert jamais à la nouvelle", async () => {
+    pose(suite({ le: "2026-10-20T09:00:00.000Z", brouillon: { sens: "oui", texte: "Ancien" } }));
+    expect(await (await appel("POST", "/api/reponses/11/proposition", { sens: "oui" })).json()).toEqual({ texte: "Merci !" });
   });
 });
 
