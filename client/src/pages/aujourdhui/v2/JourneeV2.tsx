@@ -46,8 +46,8 @@ export function JourneeV2({ elements, etat = "pret", enAttente, onCocher, onOuvr
                   {e.fait && <Check className="h-3 w-3" aria-hidden="true" />}
                 </span>
               </button>
-            ) : <span className="h-5 w-5 shrink-0" aria-hidden="true" />}
-            <span className="w-11 shrink-0 text-[13px] tabular-nums text-muted-foreground">{e.heure ?? ""}</span>
+            ) : /* ni case ni heure : au téléphone, la colonne vide écrasait le texte */ <span className="hidden h-5 w-5 shrink-0 sm:block" aria-hidden="true" />}
+            <span className={cn("w-11 shrink-0 text-[13px] tabular-nums text-muted-foreground", !e.heure && e.genre !== "tache" && "hidden sm:block")}>{e.heure ?? ""}</span>
             <div className="min-w-0 flex-1">
               {e.urgent && !e.fait && <span className="mr-2 text-[10px] font-bold uppercase tracking-wide text-[#833945]">{t("accueilV2.urgent")}</span>}
               {e.tache && e.genre === "tache" && estOuvrable(e.tache) ? (

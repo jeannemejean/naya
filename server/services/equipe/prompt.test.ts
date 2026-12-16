@@ -50,7 +50,9 @@ describe("signaux partagés", () => {
     expect(refusRecents([{ feedbackType: "completed", taskTitle: "Faite" }, { feedbackType: "refused", taskTitle: "Refaire le site" }])).toMatch(/^[^\n]*Refaire le site[^\n]*$/);
     const faite = { taskType: "admin", completionDelayDays: 0 };
     expect(reussitesRegulieres([faite, faite])).toBe("");
-    expect(reussitesRegulieres([faite, faite, faite])).toContain("admin");
+    expect(reussitesRegulieres([faite, faite, faite])).toBe("Elle termine régulièrement ses tâches administratives, à l'heure ou en avance.");
+    const relance = { taskType: "outreach", completionDelayDays: 0 };
+    expect(reussitesRegulieres([relance, relance, relance])).toBe("");
   });
 });
 

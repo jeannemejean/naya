@@ -70,7 +70,7 @@ export async function callClaudeWithContext(options: {
    *  gabarit y noie le sujet et ramène n'importe quoi). */
   focus?: string;
   /** Plan du jour : un modèle qui réfléchit, et le modèle d'avant si sa réponse ne convient pas. */
-  pilotage?: { effort: "low" | "medium" | "high"; max_tokens: number; valide?: (texte: string) => boolean };
+  pilotage?: Pilotage;
 }): Promise<string> {
   const {
     userId,
@@ -109,9 +109,12 @@ export async function callClaudeWithContext(options: {
   });
 }
 
+/** `enDirect` : quelqu'un attend devant l'écran. On passe plus vite au modèle rapide si celui-ci tarde. */
+interface Pilotage { effort: "low" | "medium" | "high"; max_tokens: number; valide?: (texte: string) => boolean; enDirect?: boolean }
+
 /** Le modèle de pilotage, ou null (panne, refus, réponse coupée ou illisible) : l'appelant reprend le modèle d'avant. */
 async function piloter(
-  p: { effort: "low" | "medium" | "high"; max_tokens: number; valide?: (texte: string) => boolean },
+  p: Pilotage,
   e: { system: string; userMessage: string; userId: string; projectId?: number | null },
 ): Promise<string | null> {
   try {
@@ -119,7 +122,7 @@ async function piloter(
       model: route("pilotage").model, taskKind: "pilotage", effort: p.effort, max_tokens: p.max_tokens,
       system: e.system, messages: [{ role: "user", content: e.userMessage }], userId: e.userId, projectId: e.projectId,
       // Un repli existe : mieux vaut y passer que faire attendre quatre reprises.
-      delaiMs: 180_000, reprises: 1,
+      delaiMs: p.enDirect ? 80_000 : 180_000, reprises: p.enDirect ? 0 : 1,
     });
     if (stopReason !== "refusal" && stopReason !== "max_tokens" && text.trim() && (p.valide?.(text) ?? true)) return text;
     console.warn(`[ia] pilotage inutilisable (${stopReason ?? "?"}), modèle d'avant`);

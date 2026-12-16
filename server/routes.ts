@@ -5057,6 +5057,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
 
       try {
         return await generateDailyTasks({
+          enDirect: true,
           userId,
           projectContext,
           personaContext,
@@ -6662,6 +6663,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const { projectContext, personaContext } = await fetchAIContext(userId, projectId ?? null);
 
       const aiResult = await generateDailyTasks({
+        enDirect: true,
         userId,
         brandDna: brandDna as any,
         recentContent: [],

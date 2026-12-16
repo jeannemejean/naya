@@ -24,8 +24,9 @@ export default function CarteResultat() {
   const d = file[0];
   if (!d) return null;
   return (
+    // Au-dessus des messages « C'est noté » et du bouton de Naya, qui occupent le coin du bas.
     <section role="region" aria-label={t("equipe.carte")} key={d.tacheId}
-      className="fixed inset-x-4 bottom-[152px] z-40 rounded-2xl border border-border bg-card p-4 shadow-[0_12px_40px_rgba(43,45,28,0.18)] animate-in fade-in slide-in-from-bottom-2 motion-reduce:animate-none md:inset-x-auto md:bottom-6 md:right-24 md:w-[380px]">
+      className="fixed inset-x-4 bottom-[152px] z-40 rounded-2xl border border-border bg-card p-4 shadow-[0_12px_40px_rgba(43,45,28,0.18)] animate-in fade-in slide-in-from-bottom-2 motion-reduce:animate-none md:inset-x-auto md:bottom-[108px] md:right-6 md:w-[380px]">
       <div className="mb-1 flex items-start justify-between gap-3">
         <p className="truncate text-[12px] text-muted-foreground">{t("equipe.fait", { titre: d.titre })}</p>
         <button type="button" onClick={() => retirer(d.tacheId)} aria-label={t("equipe.passer")} className="-m-2 p-2 text-muted-foreground hover:text-foreground">

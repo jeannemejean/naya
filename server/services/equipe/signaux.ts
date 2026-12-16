@@ -8,12 +8,17 @@ export const TYPES_REFUS = ["deleted", "dismissed", "deferred", "refused"];
 export const refusRecents = (retours: any[]): string =>
   retours.filter((f) => TYPES_REFUS.includes(f.feedbackType)).slice(0, 15).map((f) => ligneContexteRefus(f)).join("\n");
 
+/** Le contenu et la prospection se planifient ailleurs : les citer ici pousserait l'IA à en recréer. */
+const AILLEURS = ["content", "outreach"];
+const NOM_TYPE: Record<string, string> = { admin: "administratives", planning: "de réflexion et de décision", execution: "d'exécution" };
+
 /** Ce qu'elle mène régulièrement au bout, par type de tâche. Vide sous trois tâches faites du même type. */
 export function reussitesRegulieres(faites: any[]): string {
   if (!faites || faites.length < 3) return "";
   const parType: Record<string, { n: number; retard: number; ecart: number; nEcart: number }> = {};
   for (const f of faites) {
-    const cle = [f.taskType, f.taskCategory].filter(Boolean).join("/") || "general";
+    if (AILLEURS.includes(f.taskType)) continue;
+    const cle = f.taskType || "general";
     const t = (parType[cle] ??= { n: 0, retard: 0, ecart: 0, nEcart: 0 });
     t.n++;
     if (typeof f.completionDelayDays === "number") t.retard += f.completionDelayDays;
@@ -24,11 +29,11 @@ export function reussitesRegulieres(faites: any[]): string {
     if (t.n < 3) continue;
     const retard = t.retard / t.n;
     const ecart = t.nEcart > 0 ? t.ecart / t.nEcart : 0;
-    let l = `User reliably completes ${type} tasks`;
-    if (retard <= 0) l += " on time or early";
-    else if (retard <= 1) l += " (occasionally 1 day late)";
-    if (t.nEcart > 0 && ecart < -10) l += " — tends to finish faster than estimated";
-    else if (t.nEcart > 0 && ecart > 15) l += " — often takes longer than estimated";
+    let l = `Elle termine régulièrement ses tâches ${NOM_TYPE[type] ?? `de type « ${type} »`}`;
+    if (retard <= 0) l += ", à l'heure ou en avance";
+    else if (retard <= 1) l += ", parfois avec un jour de retard";
+    if (t.nEcart > 0 && ecart < -10) l += " ; elles lui prennent moins de temps que prévu";
+    else if (t.nEcart > 0 && ecart > 15) l += " ; elles lui prennent plus de temps que prévu";
     lignes.push(l);
   }
   return lignes.length ? `${lignes.join(". ")}.` : "";

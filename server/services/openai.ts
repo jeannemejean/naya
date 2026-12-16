@@ -142,6 +142,8 @@ export interface DailyTasksRequest {
   filConducteur?: boolean;
   /** Le jour généré (YYYY-MM-DD) : les tâches sont pour CE jour, pas pour la semaine. */
   date: string;
+  /** Plan demandé depuis l'écran (et non préparé la nuit) : la réponse doit venir vite. */
+  enDirect?: boolean;
   /** Titres déjà planifiés dans la semaine de `date` : à ne pas répéter. */
   dejaPlanifieesSemaine: string[];
 }
@@ -536,9 +538,11 @@ function sujetDuPlan(r: DailyTasksRequest): string {
     .filter(Boolean).join(". ") || "Plan du jour";
 }
 
+const MAX_TACHES_PROJET = 5;
 async function promptEquipe(r: DailyTasksRequest, projectId: number | null, langue: Language): Promise<string> {
   return construirePromptEquipe({
-    date: r.date, maxTasks: r.maxTasks || 5, debut: r.workDayStart || "09:00", fin: r.workDayEnd || "18:00", pauses: r.breaks ?? [],
+    // Au-delà de cinq sur un seul projet, une journée n'est plus tenable : l'équipe choisit.
+    date: r.date, maxTasks: Math.min(r.maxTasks || MAX_TACHES_PROJET, MAX_TACHES_PROJET), debut: r.workDayStart || "09:00", fin: r.workDayEnd || "18:00", pauses: r.breaks ?? [],
     energie: r.energyLevel || "high", emotion: r.emotionalContext ?? null,
     objectifs: (r.activeGoals ?? []).map((g) => ({
       titre: g.title, type: g.goalType, mode: g.successMode, echeance: g.dueDate ? new Date(g.dueDate).toISOString().slice(0, 10) : null, etapes: g.etapes ?? [],
@@ -657,7 +661,7 @@ export async function generateDailyTasks(request: DailyTasksRequest): Promise<{
       max_tokens: equipe ? 6000 : 3500,
       ...(equipe ? { focus: sujetDuPlan(request) } : {}),
       ...(equipe && await pilotageOuvertA(request.userId)
-        ? { pilotage: { effort: "medium" as const, max_tokens: 12000, valide: (t: string) => objetsDe(t, "tasks").length > 0 } } : {}),
+        ? { pilotage: { effort: request.enDirect ? "low" as const : "medium" as const, enDirect: request.enDirect, max_tokens: 12000, valide: (t: string) => objetsDe(t, "tasks").length > 0 } } : {}),
       additionalSystemContext: equipe ? [SYSTEME_EQUIPE, profileSection, profileFramingRules, urgencyInstruction].filter((x) => x.trim()).join("\n") : `You are Naya — the strategic intelligence engine of an AI Operating System for independent founders.
 
 You think like a business strategist who knows this founder's business as well as they do. You never give generic advice. Every task is derived from the specific business intelligence you've been given.
