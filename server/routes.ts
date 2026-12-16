@@ -198,7 +198,7 @@ import {
 import { leadScrapingService } from "./services/lead-scraping";
 import { emailMarketingService } from "./services/email-marketing";
 import { parseMilestoneTrigger, checkMilestoneTriggers } from "./services/milestone-intelligence";
-import { estRegleConditionnelle } from "./services/capture/lire-capture";
+import { echeanceDepuisTexte, estRegleConditionnelle } from "./services/capture/lire-capture";
 import { formatDate as sharedFormatDate, addDays as sharedAddDays } from "./utils/dateUtils";
 import { contenuEstPublie } from "./services/campaign-reject/rejeter";
 import {
@@ -421,34 +421,6 @@ function buildPositiveEffectivenessContext(completedSignals: any[]): string {
 }
 
 // Helper: smart due date from text content
-function parseDueDateFromText(text: string): Date {
-  const lower = text.toLowerCase();
-  const now = new Date();
-  if (/\btoday\b|\bnow\b|\basap\b|\bright now\b|\bthis morning\b|\bthis afternoon\b|\btonight\b/.test(lower)) {
-    const today = new Date();
-    today.setHours(9, 0, 0, 0);
-    return today;
-  }
-  if (/\btomorrow\b/.test(lower)) {
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    tomorrow.setHours(9, 0, 0, 0);
-    return tomorrow;
-  }
-  if (/\bthis week\b|\bend of week\b|\bby friday\b/.test(lower)) {
-    const friday = new Date();
-    const day = friday.getDay();
-    const daysUntilFriday = day <= 5 ? 5 - day : 6;
-    friday.setDate(friday.getDate() + daysUntilFriday);
-    friday.setHours(9, 0, 0, 0);
-    return friday;
-  }
-  // Default: today (immediate-intent items)
-  const today = new Date();
-  today.setHours(9, 0, 0, 0);
-  return today;
-}
-
 function clampToFloor(date: string, floor: string): string {
   return date >= floor ? date : floor;
 }
@@ -3628,7 +3600,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
           if (result.type === 'task' && result.isActionable) {
             const prefs = await storage.getUserPreferences(userId);
             const profile = await storage.getUserOperatingProfile(userId);
-            const dueDate = parseDueDateFromText(entry.content);
+            const dueDate = wallClockToInstant('Europe/Paris', echeanceDepuisTexte(entry.content, aujourdhuiParis()), '09:00');
             // Generate activation prompt if user has operating profile
             let activationPrompt: string | null = null;
             if (profile) {
