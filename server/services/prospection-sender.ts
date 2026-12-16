@@ -206,6 +206,18 @@ export function nextLinkedInFailureState(previousConsecutiveFailures: number, no
   return { abandon: false, consecutiveFailures, nextRunAt: new Date(now.getTime() + backoffMin * 60_000) };
 }
 
+/** Vérification de relation en panne après plusieurs essais : on n'abandonne pas, on revient le lendemain. */
+const VERIFICATION_REPORT_MS = 24 * 60 * 60_000;
+
+// Un refus de la garde vaut pour le compte et revient à chaque minute, pour chaque prospect dû : on
+// journalise le premier, puis seulement quand la raison change (6 500 lignes en huit jours).
+const dernierRefusJournalise = new Map<string, string>();
+function refusAJournaliser(cleCompte: string, raison: string): boolean {
+  if (dernierRefusJournalise.get(cleCompte) === raison) return false;
+  dernierRefusJournalise.set(cleCompte, raison);
+  return true;
+}
+
 /** Vrai si on est dans la fenêtre d'envoi (jour ouvré + heures de travail). Pure & testable. */
 export function withinSendingWindow(
   nowMin: number,
@@ -528,7 +540,7 @@ async function passerProspection(): Promise<void> {
     const derniereTentative = historique && historique.length
       ? new Date(Math.max(...historique.map((d) => new Date(d).getTime())))
       : null;
-    return decideLinkedInAction({
+    const decisionGarde = decideLinkedInAction({
       now: a.now,
       timezone: a.timezone,
       workDayStartMin: LINKEDIN_FENETRE.startMin,
@@ -539,6 +551,8 @@ async function passerProspection(): Promise<void> {
       restriction: a.identite.linkedin?.restriction ?? null,
       minDelayMs: derniereTentative ? linkedinGapMs(derniereTentative, a.cleCompte) : 0,
     });
+    if (decisionGarde.allowed) dernierRefusJournalise.delete(a.cleCompte);
+    return decisionGarde;
   };
   // Signal de restriction : arrêt dur immédiat pour ce compte, pour le reste du tick, puis
   // persistance de la pause (là où vit le compte : chez l'utilisatrice, ou chez le client).
@@ -740,7 +754,7 @@ async function passerProspection(): Promise<void> {
       // LinkedIn existante ; une campagne « relations » ne s'adresse qu'à elles. Même garde
       // de risque que l'envoi (la vérification est une requête LinkedIn comptée). Sans
       // compte relié ni URL, aucune vérification : la séquence continue. Une erreur de
-      // vérification n'exclut JAMAIS (5xx/réseau : réessai ; erreur permanente : non vérifiable, la séquence continue ;
+      // vérification n'exclut JAMAIS (5xx/réseau : réessai avec recul ; erreur permanente : non vérifiable, la séquence continue ;
       // compte restreint : non vérifiable, l'étape suit sa propre garde).
       if (
         state.currentStep === 0 &&
@@ -761,7 +775,7 @@ async function passerProspection(): Promise<void> {
             if (garde.reason === "restricted") {
               verifiable = false;
             } else {
-              console.log(
+              if (refusAJournaliser(cleCompte, garde.reason)) console.log(
                 `[ProspectionSender] vérification de relation lead ${lead.id} refusée par la garde de risque (${garde.reason}) : ${garde.detail}`,
               );
               continue;
@@ -778,7 +792,7 @@ async function passerProspection(): Promise<void> {
         const hist = liHistoryCache.get(cleCompte);
         if (hist) hist.push(new Date());
         if (!verif.ok) {
-          console.error(`[ProspectionSender] vérification de relation lead ${lead.id} en erreur (${verif.error}) — rien envoyé, réessai au prochain passage.`);
+          console.error(`[ProspectionSender] vérification de relation lead ${lead.id} en erreur (${verif.error}) — rien envoyé, réessai plus tard.`);
           if (isLinkedInRestrictionSignal(verif.error)) {
             await traiterRestriction(state.userId, portee, cleCompte, verif.error);
             continue;
@@ -789,9 +803,19 @@ async function passerProspection(): Promise<void> {
             await storage.markRelationVerifiee(lead.id, false, false);
             (lead as any).relationVerifieeAt = now;
           } else {
-            continue; // 5xx / réseau : réessai au prochain passage
+            // 5xx / réseau : réessai plus tard, avec recul. Sans lui, ce prospect restait premier
+            // de la file et reprenait chaque créneau LinkedIn. Jamais abandonné ni exclu.
+            const recul = nextLinkedInFailureState(state.linkedinConsecutiveFailures || 0, now);
+            await storage.updateLeadSequenceState(state.leadId, recul.abandon
+              ? { linkedinConsecutiveFailures: state.linkedinConsecutiveFailures, nextRunAt: new Date(now.getTime() + VERIFICATION_REPORT_MS) }
+              : { linkedinConsecutiveFailures: recul.consecutiveFailures, nextRunAt: recul.nextRunAt });
+            continue;
           }
         } else {
+        if (state.linkedinConsecutiveFailures) {
+          await storage.updateLeadSequenceState(state.leadId, { linkedinConsecutiveFailures: 0 });
+          state.linkedinConsecutiveFailures = 0;
+        }
         const campagnePublic = await storage.getProspectionCampaign(state.campaignId);
         const audience = normaliserPublic((campagnePublic as any)?.audience);
         if (decisionPublic(audience, verif.connected) === "exclure") {
@@ -889,7 +913,7 @@ async function passerProspection(): Promise<void> {
           userId: state.userId, portee, cleCompte, identite, now, timezone: userTz,
         });
         if (!guardDecision.allowed) {
-          console.log(
+          if (refusAJournaliser(cleCompte, guardDecision.reason)) console.log(
             `[ProspectionSender] LinkedIn lead ${lead.id} refusé par la garde de risque (${guardDecision.reason}) : ${guardDecision.detail} — avant tout coût DB/IA.`,
           );
           if (guardDecision.reason === "restricted") {

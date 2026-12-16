@@ -2043,6 +2043,53 @@ describe("runProspectionSender — worker loop (intégration)", () => {
         expect(storage.markRelationVerifiee).not.toHaveBeenCalled();
       });
 
+      // Sans recul, le prospect dont la vérification échoue restait premier de la file et reprenait
+      // chaque créneau LinkedIn : les autres n'avançaient plus.
+      it("erreur passagère répétée : le prospect recule dans la file, le suivant prend le prochain créneau", async () => {
+        preparer();
+        (storage.getDueEnrollments as any).mockResolvedValue([baseState({ linkedinConsecutiveFailures: 2 })]);
+        (checkConnection as any).mockResolvedValue({ ok: false, connected: false, error: "resolve_503" });
+        await runProspectionSender();
+        const attendu = nextLinkedInFailureState(2, LINKEDIN_TEST_NOW);
+        expect(storage.updateLeadSequenceState).toHaveBeenCalledWith(1, { linkedinConsecutiveFailures: 3, nextRunAt: attendu.nextRunAt });
+      });
+
+      it("erreur passagère qui dure : jamais abandonné ni exclu, nouvel essai le lendemain", async () => {
+        preparer();
+        (storage.getDueEnrollments as any).mockResolvedValue([baseState({ linkedinConsecutiveFailures: LINKEDIN_MAX_CONSECUTIVE_FAILURES - 1 })]);
+        (checkConnection as any).mockResolvedValue({ ok: false, connected: false, error: "check_503" });
+        await runProspectionSender();
+        expect(storage.updateLeadSequenceState).toHaveBeenCalledTimes(1);
+        expect(storage.updateLeadSequenceState).toHaveBeenCalledWith(1, {
+          linkedinConsecutiveFailures: LINKEDIN_MAX_CONSECUTIVE_FAILURES - 1,
+          nextRunAt: new Date(LINKEDIN_TEST_NOW.getTime() + 24 * 3600_000),
+        });
+        expect(storage.excludeLeadFromCampaign).not.toHaveBeenCalled();
+      });
+
+      it("vérification réussie après des échecs : le compteur repart de zéro (l'envoi garde ses propres essais)", async () => {
+        preparer();
+        (storage.getDueEnrollments as any).mockResolvedValue([baseState({ linkedinConsecutiveFailures: 4 })]);
+        (checkConnection as any).mockResolvedValue({ ok: true, connected: false, error: null });
+        await runProspectionSender();
+        expect(storage.updateLeadSequenceState).toHaveBeenCalledWith(1, { linkedinConsecutiveFailures: 0 });
+      });
+
+      it("refus de la garde répété à chaque passage : une seule ligne de journal tant que la raison ne change pas", async () => {
+        preparer();
+        (storage.getDueEnrollments as any).mockResolvedValue([baseState({ id: 1, leadId: 1 }), baseState({ id: 2, leadId: 2 })]);
+        (storage.getLeads as any).mockResolvedValue([
+          linkedinLead({ id: 1, relationVerifieeAt: null }),
+          linkedinLead({ id: 2, relationVerifieeAt: null, linkedinUrl: "https://linkedin.com/in/y" }),
+        ]);
+        (storage.getUserPreferences as any).mockResolvedValue(linkedinPrefs());
+        (storage.getLinkedInAttemptTimestampsSince as any).mockResolvedValue([new Date(Date.now() - 1000)]);
+        await runProspectionSender();
+        await runProspectionSender();
+        const lignes = (console.log as any).mock.calls.filter((c: any[]) => /min_delay_not_elapsed/.test(String(c[0])));
+        expect(lignes.length).toBeLessThanOrEqual(1);
+      });
+
       it("pas à l'étape 0 : pas de vérification", async () => {
         preparer();
         (storage.getDueEnrollments as any).mockResolvedValue([baseState({ currentStep: 1 })]);
