@@ -272,10 +272,14 @@ export function alertes(e: EntreeAlertes): Alerte[] {
   for (const r of e.reponses) {
     a.push({ cle: `reponse|${r.conversationId}`, code: "reponse", params: { nom: r.nom }, lien: `/outreach?onglet=reponses&conversation=${r.conversationId}`, projectId: r.projectId, campagneId: r.campagneId });
   }
-  for (const r of e.reactions) {
-    if (r.aRepondu || jourDe(r.le) < plusJours(aujourdhui, -REACTION_JOURS)) continue;
+  // La même personne le même jour sur deux réseaux : un seul signal, son commentaire s'il y en a un.
+  const vues = new Set<string>();
+  for (const r of [...e.reactions].sort((x, y) => Number(y.reaction === "commentaire") - Number(x.reaction === "commentaire"))) {
+    const cle = `reaction|${r.leadId}|${jourDe(r.le)}`;
+    if (r.aRepondu || vues.has(cle) || jourDe(r.le) < plusJours(aujourdhui, -REACTION_JOURS)) continue;
+    vues.add(cle);
     a.push({
-      cle: `reaction|${r.leadId}|${jourDe(r.le)}`, code: "reaction",
+      cle, code: "reaction",
       params: { nom: r.nom, reaction: r.reaction, idee: r.idee ?? "", jour: jourDe(r.le) },
       lien: r.campagneId != null ? `/outreach/campaigns/${r.campagneId}?onglet=prospects&ids=${r.leadId}` : "/outreach", projectId: r.projectId, campagneId: r.campagneId,
     });

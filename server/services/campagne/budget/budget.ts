@@ -46,15 +46,16 @@ export function plafondDeLaSemaine(b: Budget, o: { enLancement: boolean; essaiEn
 }
 
 export type Priorite = "essai" | "prioritaire" | "campagne" | "presence";
-export interface Demande { cle: string; priorite: Priorite; ordre: number }
+/** `enRetard` : un sujet d'une semaine passée ; il n'a que les places que la semaine laisse. */
+export interface Demande { cle: string; priorite: Priorite; ordre: number; enRetard?: boolean }
 
 const RANG: Record<Priorite, number> = { essai: 0, prioritaire: 1, campagne: 2, presence: 3 };
 
-/** Les `places` premières demandes : essai > prioritaire > campagne > présence, puis `ordre`. */
+/** Les `places` premières demandes : la semaine avant le retard, puis essai > prioritaire > campagne > présence, puis `ordre`. */
 export function choisirPieces<D extends Demande>(demandes: D[], places: number): D[] {
   if (places <= 0) return [];
   return [...demandes]
-    .sort((a, b) => RANG[a.priorite] - RANG[b.priorite] || a.ordre - b.ordre)
+    .sort((a, b) => Number(!!a.enRetard) - Number(!!b.enRetard) || RANG[a.priorite] - RANG[b.priorite] || a.ordre - b.ordre)
     .slice(0, places);
 }
 

@@ -20,7 +20,8 @@ export type PieceAPlacer = PiecePlan & { declineDe?: number };
 export interface DepsSemaine {
   projetsAvecBudget(userId: string): Promise<{ id: number; budget: Budget }[]>;
   campagnesActives(userId: string, projectId: number): Promise<CampagneSemaine[]>;
-  postsDeLaSemaine(userId: string, projectId: number, lundi: string): Promise<{ scheduledFor: Date | string | null; sourceId: number | null; platform: string | null }[]>;
+  /** Hors corbeille, sauf demande : « la semaine a-t-elle déjà eu du contenu ? » compte aussi ce qui a été jeté. */
+  postsDeLaSemaine(userId: string, projectId: number, lundi: string, avecCorbeille?: boolean): Promise<{ scheduledFor: Date | string | null; sourceId: number | null; platform: string | null }[]>;
   objectifPrioritaire(userId: string, projectId: number): Promise<{ campaignIds: number[] }>;
   /** Titres des posts programmés de la campagne : leurs pièces ont déjà un post (posts créés avant le budget). */
   titresPrevus(userId: string, campaignId: number): Promise<Set<string>>;
@@ -83,8 +84,11 @@ const enCours = new Map<string, Promise<unknown>>();
 /** Lot 2 (spec 2026-12-09) : relire la réception et retoucher le fil d'une campagne avant d'écrire sa semaine. */
 export type Relire = (c: CampagneSemaine, lundi: string) => Promise<CampagneSemaine>;
 
-/** `siVide` : seulement les projets qui n'ont encore aucun contenu cette semaine (rattrapage). */
-export interface OptionsSemaine { relire?: Relire; siVide?: boolean }
+/**
+ * `siVide` : seulement les projets qui n'ont encore eu aucun contenu cette semaine (rattrapage) ; des posts
+ * jetés à la corbeille comptent, une semaine vidée exprès n'est pas réécrite. `seulement` : ce projet-là.
+ */
+export interface OptionsSemaine { relire?: Relire; siVide?: boolean; seulement?: number }
 
 export async function ecrireSemaine(
   userId: string, lundi: string, aujourdhui: string, deps: DepsSemaine, o: OptionsSemaine = {},
@@ -105,11 +109,12 @@ async function ecrireSemaineSeule(
   const bilan = { sources: 0, declinaisons: 0 };
   const apartirDe = plus(aujourdhui, 1);
   for (const projet of await deps.projetsAvecBudget(userId)) {
+    if (o.seulement != null && projet.id !== o.seulement) continue;
     let campagnes = campagnesDeLaSemaine(await deps.campagnesActives(userId, projet.id), lundi);
     const essais = await deps.essaisDeLaSemaine(userId, projet.id, lundi);
     if (campagnes.length === 0 && essais.length === 0) continue;
     const posts = await deps.postsDeLaSemaine(userId, projet.id, lundi);
-    if (o.siVide && sourcesDeLaSemaine(posts, lundi) > 0) continue;
+    if (o.siVide && sourcesDeLaSemaine(await deps.postsDeLaSemaine(userId, projet.id, lundi, true), lundi) > 0) continue;
     // Un essai en cours porte la semaine à son maximum et prend la première place (priorité « essai »).
     let places = placesRestantes(projet.budget, campagnes, posts, lundi, essais.length > 0);
     for (const e of essais) {

@@ -175,3 +175,9 @@ describe("réseau relais (retour du 11 déc. 2026 : rien n'était décliné vers
   });
 });
 
+
+it("une pièce du plan sans réseau n'arrête ni l'écran ni l'écriture de la semaine", () => {
+  const bancale = { phase: 1, week: "Week 1", format: "Post", angle: "Sans réseau", pillar: "", goal: "", copyDirections: "" } as any;
+  expect(() => sujetsNonEcrits({ contentPlan: [bancale] })).not.toThrow();
+  expect(() => canauxADecliner({ contentPlan: [bancale] } as any, 1)).not.toThrow();
+});

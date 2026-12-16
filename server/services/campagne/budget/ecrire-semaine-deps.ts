@@ -6,7 +6,10 @@ import { storage } from "../../../storage";
 import { placerPostsCampagne } from "../placement";
 import { budgetValide, lundiDe } from "./budget";
 import { parisTodayString } from "../../../utils/timezone";
-import { campagnesPrioritaires, ecrireSemainesCourantes, placesRestantes, type CampagneSemaine, type DepsSemaine } from "./ecrire-semaine";
+import {
+  campagnesPrioritaires, ecrireSemaine, ecrireSemainesCourantes, lundiAEcrire, lundiARattraper, placesRestantes,
+  type CampagneSemaine, type DepsSemaine, type OptionsSemaine,
+} from "./ecrire-semaine";
 import type { PiecePlan } from "./pieces";
 
 const JOUR = 86400000;
@@ -26,9 +29,9 @@ export const depsSemaine: DepsSemaine = {
       channels: c.channels, contentPlan: (Array.isArray(c.contentPlan) ? c.contentPlan : []) as PiecePlan[], phases: c.phases,
     }] : []);
   },
-  postsDeLaSemaine: async (userId, projectId, lundi) => db.select({ scheduledFor: content.scheduledFor, sourceId: content.sourceId, platform: content.platform })
+  postsDeLaSemaine: async (userId, projectId, lundi, avecCorbeille = false) => db.select({ scheduledFor: content.scheduledFor, sourceId: content.sourceId, platform: content.platform })
     .from(content)
-    .where(and(eq(content.userId, userId), eq(content.projectId, projectId), isNull(content.supprimeLe),
+    .where(and(eq(content.userId, userId), eq(content.projectId, projectId), avecCorbeille ? undefined : isNull(content.supprimeLe),
       gte(content.scheduledFor, instant(lundi, -1)), lt(content.scheduledFor, instant(lundi, 8)))),
   objectifPrioritaire: async (userId, projectId) => {
     const [plan] = await db.select({ id: plansObjectif.id }).from(plansObjectif)
@@ -105,6 +108,27 @@ export async function ecrireDansLeBudget(
 ): Promise<{ sources: number; declinaisons: number } | null> {
   if (!(await budgetSiActif(userId, projectId))) return null;
   return ecrireSemainesCourantes(userId, aujourdhui, depsSemaine);
+}
+
+/**
+ * La semaine qu'il est encore temps d'écrire : celle en cours jusqu'au mercredi, la suivante dès le jeudi
+ * (après lecture de la réception, lot 2 de la spec 2026-12-09). `siVide` ne vaut que pour la semaine en
+ * cours : la suivante remplit toujours ses places.
+ */
+export async function ecrireSemaineDuMoment(
+  userId: string, o: Pick<OptionsSemaine, "siVide" | "seulement"> = {}, aujourdhui = parisTodayString(new Date()),
+): Promise<{ sources: number; declinaisons: number } | null> {
+  const enCours = lundiARattraper(aujourdhui);
+  if (enCours) return ecrireSemaine(userId, enCours, aujourdhui, depsSemaine, o);
+  const suivante = lundiAEcrire(aujourdhui);
+  if (!suivante) return null;
+  const { lectureCampagnesActivePour } = await import("../../fil/interrupteur");
+  let relire: OptionsSemaine["relire"];
+  if (lectureCampagnesActivePour(userId)) {
+    const [{ relireSemaine }, { depsRelecture }] = await Promise.all([import("../lecture/relire"), import("../lecture/relire-deps")]);
+    relire = (c, lundi) => relireSemaine(userId, c, lundi, new Date(), depsRelecture);
+  }
+  return ecrireSemaine(userId, suivante, aujourdhui, depsSemaine, { seulement: o.seulement, relire });
 }
 
 /** Sous budget : places de sources restantes cette semaine pour le projet ; null sinon. */

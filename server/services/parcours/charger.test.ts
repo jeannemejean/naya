@@ -37,6 +37,9 @@ describe("chargerParcours", () => {
   it("les sujets du plan : à leur semaine, sans ceux déjà écrits ni ceux d'après la fin", async () => {
     const r = await chargerParcours("u", { ...SEMAINE, au: "2027-01-31" }, AUJ, MAINTENANT, deps());
     expect(r.sujets.map((s) => [s.titre, s.lundi])).toEqual([["Noël", "2026-12-21"]]);
+    // Campagne lancée sans budget : ses posts existent, sans marque dans le plan.
+    const sansBudget = await chargerParcours("u", { ...SEMAINE, au: "2027-01-31" }, AUJ, MAINTENANT, deps({ campagnes: async () => [campagne({ titresPrevus: new Set(["Noël"]) })] }));
+    expect(sansBudget.sujets).toEqual([]);
   });
 
   it("un projet : ses étapes et les bornes de sa campagne ; une étape verrouillée est à venir, jamais à faire", async () => {

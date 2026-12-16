@@ -8,7 +8,11 @@ import {
 } from "@shared/parcours";
 import { lundiDeLaPiece, sujetsNonEcrits, type PiecePlan } from "../campagne/budget/pieces";
 
-export interface CampagneLue extends CampagneVue { contentPlan: PiecePlan[]; channels: unknown; prospectionId: number | null }
+export interface CampagneLue extends CampagneVue {
+  contentPlan: PiecePlan[]; channels: unknown; prospectionId: number | null;
+  /** Titres des posts déjà posés : leurs sujets sont écrits, même quand le plan ne porte pas la marque (campagne sans budget). */
+  titresPrevus?: ReadonlySet<string>;
+}
 export interface EtapeLue { id: number; titre: string; statut: string; jour: string; projectId: number }
 export interface ProspectionLue { campagnes: ProspectionVue[]; messages: MessageSource[] }
 export interface PersonnesLues { suivi: boolean; personnes: number; prospects: number }
@@ -41,6 +45,7 @@ export function sujetsDesCampagnes(campagnes: CampagneLue[]): SujetPrevu[] {
   return campagnes.flatMap((c) => {
     if (c.statut !== "active" || !c.debut || c.projectId == null) return [];
     return sujetsNonEcrits(c).flatMap(({ piece, index }): SujetPrevu[] => {
+      if (c.titresPrevus?.has(piece.angle)) return [];
       const lundi = lundiDeLaPiece(c.debut!, piece);
       if (c.fin && lundi > c.fin) return [];
       return [{ cle: `${c.id}|${index}`, lundi, titre: piece.angle, reseau: piece.platform, format: piece.format, campagneId: c.id, campagne: c.nom, projectId: c.projectId! }];

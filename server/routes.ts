@@ -5418,6 +5418,8 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
         console.error("[generate-daily] règles quand-alors :", e?.message ?? e);
         return null;
       });
+      // Ce temps-là est pris aussi dans le compte de la journée, pas seulement dans les créneaux.
+      if (reglesDeclenchees?.taches) existingWeekTasks = await storage.getTasksInRange(userId, todayStr, weekEndStr);
 
       // ── Energy-aware global task filtering (low/depleted = max 3, bias admin/creative) ──
       if (energyLevel === 'low' || energyLevel === 'depleted') {

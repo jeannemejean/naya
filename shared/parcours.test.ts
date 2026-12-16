@@ -112,6 +112,8 @@ describe("alertes", () => {
   });
   it("une réaction de plus d'une semaine, ou de quelqu'un qui a déjà répondu, ne dit plus rien", () => {
     const r = { leadId: 4, nom: "Ana", reaction: "like", idee: null, projectId: 7, campagneId: 9 };
+    const double = alertes({ ...base, reactions: [{ ...r, le: "2026-12-15T09:00:00Z", aRepondu: false }, { ...r, reaction: "commentaire", le: "2026-12-15T11:00:00Z", aRepondu: false }] });
+    expect(double.map((a) => a.params.reaction)).toEqual(["commentaire"]); // deux réseaux le même jour : un signal
     expect(codes({ reactions: [{ ...r, le: "2026-12-01T09:00:00Z", aRepondu: false }, { ...r, le: "2026-12-15T09:00:00Z", aRepondu: true }] })).toEqual([]);
   });
   it("validés : une alerte seulement si aucun envoi n'est ouvert", () => {

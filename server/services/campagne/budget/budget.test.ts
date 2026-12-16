@@ -55,6 +55,9 @@ describe("budget de production", () => {
     expect(choisirPieces(d, 2).map((x) => x.cle)).toEqual(["b1", "b2"]);
     expect(choisirPieces([...d, { cle: "e", priorite: "essai", ordre: 9 }], 1).map((x) => x.cle)).toEqual(["e"]);
     expect(choisirPieces(d, 0)).toEqual([]);
+    // La campagne prioritaire ne prend pas, avec un sujet en retard, la place du sujet de la semaine d'une autre.
+    const r: Demande[] = [{ cle: "retard", priorite: "prioritaire", ordre: 0, enRetard: true }, { cle: "sienne", priorite: "prioritaire", ordre: 1 }, { cle: "autre", priorite: "campagne", ordre: 0 }];
+    expect(choisirPieces(r, 2).map((x) => x.cle)).toEqual(["sienne", "autre"]);
     expect(choisirPieces(d, -1)).toEqual([]);
   });
 });

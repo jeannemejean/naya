@@ -16,12 +16,12 @@ const drapeau = vi.hoisted(() => ({ actif: true }));
 vi.mock("./services/fil/interrupteur", () => ({ budgetProductionActifPour: () => drapeau.actif }));
 
 const ecrire = vi.hoisted(() => vi.fn(async () => ({ sources: 1, declinaisons: 0 })));
-vi.mock("./services/campagne/budget/ecrire-semaine-deps", () => ({ ecrireDansLeBudget: ecrire }));
+vi.mock("./services/campagne/budget/ecrire-semaine-deps", () => ({ ecrireSemaineDuMoment: ecrire }));
 
 const { registerBudgetProductionRoutes } = await import("./routes-budget-production");
 const app = express();
 app.use(express.json());
-registerBudgetProductionRoutes(app);
+registerBudgetProductionRoutes(app, 60);
 const server = http.createServer(app);
 await new Promise<void>((r) => server.listen(0, r));
 const port = (server.address() as any).port;
@@ -51,10 +51,20 @@ describe("budget de production", () => {
   it("PUT : un budget réglé écrit la semaine ; effacé ou à zéro, rien ; un échec d'écriture ne casse pas le réglage", async () => {
     ecrire.mockRejectedValueOnce(new Error("panne"));
     expect((await appel("PUT", "/api/projects/15/budget-production", { budget: { habituel: 1, max: 2 } })).status).toBe(200);
-    await vi.waitFor(() => expect(ecrire).toHaveBeenCalledWith("user-1", 15));
+    await vi.waitFor(() => expect(ecrire).toHaveBeenCalledWith("user-1", { seulement: 15 }));
     await appel("PUT", "/api/projects/15/budget-production", { budget: null });
     await appel("PUT", "/api/projects/15/budget-production", { budget: { habituel: 0, max: 0 } });
-    await new Promise((r) => setTimeout(r, 20));
+    await new Promise((r) => setTimeout(r, 120));
+    expect(ecrire).toHaveBeenCalledTimes(1);
+  });
+
+  it("PUT : plusieurs clics de suite n'écrivent qu'une fois ; revenir à zéro annule", async () => {
+    for (const n of [2, 3, 4, 1]) await appel("PUT", "/api/projects/15/budget-production", { budget: { habituel: n, max: n } });
+    await new Promise((r) => setTimeout(r, 150));
+    expect(ecrire).toHaveBeenCalledTimes(1);
+    await appel("PUT", "/api/projects/15/budget-production", { budget: { habituel: 1, max: 1 } });
+    await appel("PUT", "/api/projects/15/budget-production", { budget: null });
+    await new Promise((r) => setTimeout(r, 150));
     expect(ecrire).toHaveBeenCalledTimes(1);
   });
 

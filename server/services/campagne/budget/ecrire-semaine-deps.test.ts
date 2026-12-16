@@ -22,5 +22,9 @@ describe("depsSemaine — la corbeille ne compte pas", () => {
   it("postsDeLaSemaine ignore les posts à la corbeille (sinon une semaine jetée bloque toute écriture)", async () => {
     await depsSemaine.postsDeLaSemaine("u1", 15, "2026-12-07");
     expect(sql(h.where[0])).toMatch(/"supprime_le" is null/);
+    // Le rattrapage, lui, demande aussi ce qui a été jeté : une semaine vidée exprès n'est pas réécrite.
+    await depsSemaine.postsDeLaSemaine("u1", 15, "2026-12-07", true);
+    expect(sql(h.where[1])).not.toMatch(/supprime_le/);
+    expect(sql(h.where[1])).toMatch(/"user_id" = /);
   });
 });

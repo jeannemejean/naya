@@ -12,6 +12,7 @@ import { budgetProductionActifPour } from "../fil/interrupteur";
 import { deriveMilestoneDate } from "../milestone-dates";
 import { estValide } from "../prospection-validation";
 import { construireAFaire } from "../prospection/a-faire";
+import { depsRelais } from "../relais/matin";
 import { tachesVideoParPost } from "../atelier/chiffres";
 import type { DepsParcours, EtapeLue, ProspectionLue } from "./charger";
 
@@ -98,18 +99,24 @@ export const depsParcours: DepsParcours = {
   },
 
   async campagnes(userId) {
-    const [cs, pros] = await Promise.all([
+    const [cs, pros, poses] = await Promise.all([
       db.select({
         id: campaigns.id, nom: campaigns.name, projectId: campaigns.projectId, statut: campaigns.status, debut: campaigns.startDate, fin: campaigns.endDate,
         contentPlan: campaigns.contentPlan, channels: campaigns.channels, lie: campaigns.linkedProspectionCampaignId,
       }).from(campaigns).where(eq(campaigns.userId, userId)),
       db.select({ id: prospectionCampaigns.id, lie: prospectionCampaigns.linkedCampaignId }).from(prospectionCampaigns).where(eq(prospectionCampaigns.userId, userId)),
+      // Corbeille comprise, comme l'écriture de la semaine : un post jeté ne redevient pas un sujet à écrire.
+      db.select({ campagneId: content.campaignId, titre: content.title }).from(content)
+        .where(and(eq(content.userId, userId), isNotNull(content.campaignId), isNotNull(content.scheduledFor))),
     ]);
+    const titres = new Map<number, Set<string>>();
+    for (const p of poses) titres.set(p.campagneId!, (titres.get(p.campagneId!) ?? new Set<string>()).add(p.titre ?? ""));
     return cs.map((c) => ({
       id: c.id, nom: c.nom, projectId: c.projectId ?? null, statut: c.statut ?? "draft",
       debut: c.debut ? String(c.debut).slice(0, 10) : null, fin: c.fin ? String(c.fin).slice(0, 10) : null,
       contentPlan: (Array.isArray(c.contentPlan) ? c.contentPlan : []) as PiecePlan[], channels: c.channels,
       prospectionId: c.lie ?? pros.find((p) => p.lie === c.id)?.id ?? null,
+      titresPrevus: titres.get(c.id),
     }));
   },
 
@@ -171,8 +178,16 @@ export const depsParcours: DepsParcours = {
 
   async personnes(userId, projectId, depuis) {
     if (!engagementActifPour(userId) || projectId == null) return { suivi: false, personnes: 0, prospects: 0 };
+    // Le relevé range tout sous l'entreprise, compte personnel compris. Le projet personnel retrouve les
+    // siennes par son compte ; l'entreprise garde tout, ses posts étant relayés sur ce compte.
+    const paires = await depsRelais.paires(userId);
+    const entreprises = paires.filter((p) => p.personnel === projectId).map((p) => p.entreprise);
+    if (entreprises.length === 0 && !paires.some((p) => p.entreprise === projectId)) return { suivi: false, personnes: 0, prospects: 0 };
     const l = await db.select({ leadId: engagementPersonnes.leadId }).from(engagementPersonnes).where(and(
-      eq(engagementPersonnes.userId, userId), eq(engagementPersonnes.projectId, projectId),
+      eq(engagementPersonnes.userId, userId),
+      ...(entreprises.length > 0
+        ? [inArray(engagementPersonnes.projectId, entreprises), eq(engagementPersonnes.compte, "perso")]
+        : [eq(engagementPersonnes.projectId, projectId)]),
       // « ancien » : déjà là au premier relevé, « abonne » compris ; ce n'est pas une réaction à cette campagne.
       inArray(engagementPersonnes.reaction, ["like", "commentaire"]),
       ...(depuis ? [gte(engagementPersonnes.createdAt, avant(depuis))] : []),

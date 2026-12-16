@@ -126,6 +126,17 @@ describe("rattrapage", () => {
     expect(await ecrireSemaine("u", "2026-12-07", "2026-12-08", d, { siVide: true })).toEqual({ sources: 0, declinaisons: 0 });
     expect(d.placer).not.toHaveBeenCalled();
   });
+  it("siVide : des posts jetés à la corbeille comptent, une semaine vidée exprès n'est pas réécrite", async () => {
+    const d = deps({ projetsAvecBudget: vi.fn(async () => [{ id: 15, budget: { habituel: 2, max: 2 } }]),
+      postsDeLaSemaine: vi.fn(async (_u: string, _p: number, _l: string, avecCorbeille?: boolean) => (avecCorbeille ? [{ scheduledFor: new Date("2026-12-07T09:00:00Z"), sourceId: null, platform: "linkedin" }] : [])) });
+    expect(await ecrireSemaine("u", "2026-12-07", "2026-12-08", d, { siVide: true })).toEqual({ sources: 0, declinaisons: 0 });
+    expect(d.placer).not.toHaveBeenCalled();
+  });
+  it("seulement : les autres projets ne sont pas touchés", async () => {
+    const d = deps({ projetsAvecBudget: vi.fn(async () => [{ id: 15, budget: { habituel: 2, max: 2 } }, { id: 16, budget: { habituel: 2, max: 2 } }]) });
+    await ecrireSemaine("u", "2026-12-07", "2026-12-08", d, { seulement: 16 });
+    expect((d.campagnesActives as any).mock.calls.map((c: any[]) => c[1])).toEqual([16]);
+  });
   it("siVide : une semaine vide reçoit d'abord ses sujets, puis celui de la semaine d'avant", async () => {
     const plans = { a: [piece({ week: "Week 9", angle: "Retard" }), piece({ angle: "Semaine" })], b: [] };
     const d = deps({ projetsAvecBudget: vi.fn(async () => [{ id: 15, budget: { habituel: 2, max: 2 } }]), objectifPrioritaire: vi.fn(async () => ({ campaignIds: [] })) }, plans);

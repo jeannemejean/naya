@@ -100,7 +100,7 @@ export function numeroSemainePiece(p: PiecePlan): number {
 
 /**
  * Un sujet qui n'a pas eu de place sa semaine reste candidat deux semaines (spec 2026-12-16) : au-delà,
- * il n'est plus d'actualité. Les sujets de la semaine passent toujours avant les sujets en retard.
+ * il n'est plus d'actualité. Les sujets de la semaine, de toutes les campagnes, passent avant les sujets en retard.
  */
 export const SEMAINES_RATTRAPAGE = 2;
 const PAR_SEMAINE_DE_RETARD = 1000;
@@ -112,7 +112,7 @@ export function candidatesDeLaSemaine(
   return sujetsNonEcrits(c).flatMap(({ piece, index }) => {
     const retard = semaine - numeroSemainePiece(piece);
     return retard >= 0 && retard <= SEMAINES_RATTRAPAGE
-      ? [{ cle: `${c.id}|${index}`, priorite, ordre: retard * PAR_SEMAINE_DE_RETARD + index, campaignId: c.id, index, piece }]
+      ? [{ cle: `${c.id}|${index}`, priorite, ordre: retard * PAR_SEMAINE_DE_RETARD + index, enRetard: retard > 0, campaignId: c.id, index, piece }]
       : [];
   });
 }
@@ -122,7 +122,7 @@ export function sujetsNonEcrits(c: { contentPlan: PiecePlan[]; channels?: unknow
   // Un réseau relais n'a pas de sujet à lui : ses pièces du plan ne sont jamais des sources.
   const relais = new Set(canauxRelais(c).map((x) => x.toLowerCase()));
   return (c.contentPlan ?? []).flatMap((piece, index) =>
-    !piece.materialisee && !estDm(piece.platform) && !relais.has(piece.platform.trim().toLowerCase()) ? [{ piece, index }] : []);
+    !piece.materialisee && !estDm(piece.platform) && !relais.has((piece.platform ?? "").trim().toLowerCase()) ? [{ piece, index }] : []);
 }
 
 /** Le lundi de la semaine d'une pièce du plan. */
@@ -161,7 +161,7 @@ export function canauxDeCampagne(c: { channels?: unknown; contentPlan: PiecePlan
   const declares = Array.isArray(c.channels)
     ? (c.channels as any[]).map((x) => (typeof x?.platform === "string" ? x.platform.trim() : "")).filter(Boolean)
     : [];
-  const bruts = declares.length ? declares : (c.contentPlan ?? []).map((p) => p.platform);
+  const bruts = declares.length ? declares : (c.contentPlan ?? []).map((p) => (p.platform ?? "").trim()).filter(Boolean);
   const vus = new Set<string>();
   return bruts.filter((p) => {
     const k = p.toLowerCase();
@@ -176,7 +176,7 @@ export function canauxDeCampagne(c: { channels?: unknown; contentPlan: PiecePlan
  * le plan de cette semaine couvre déjà (sa pièce LinkedIn EST déjà la reprise du post Instagram).
  */
 export function canauxADecliner(c: { channels?: unknown; contentPlan: PiecePlan[] }, semaine: number): string[] {
-  const couverts = new Set((c.contentPlan ?? []).filter((p) => numeroSemainePiece(p) === semaine).map((p) => p.platform.trim().toLowerCase()));
+  const couverts = new Set((c.contentPlan ?? []).filter((p) => numeroSemainePiece(p) === semaine).map((p) => (p.platform ?? "").trim().toLowerCase()));
   // Un relais reçoit toujours les reprises, même si le plan lui avait donné une pièce cette semaine.
   const relais = new Set(canauxRelais(c).map((x) => x.toLowerCase()));
   return canauxDeCampagne(c).filter((canal) => relais.has(canal.trim().toLowerCase()) || !couverts.has(canal.trim().toLowerCase()));
@@ -190,7 +190,7 @@ const estVideo = (format: string) => ["reel", "short", "feed_video"].includes(ma
  * serait une nouvelle source, spec précision 8).
  */
 export function declinaisons(source: PiecePlan, canaux: string[], maxParSource = 2): PiecePlan[] {
-  const canalSource = source.platform.trim().toLowerCase();
+  const canalSource = (source.platform ?? "").trim().toLowerCase();
   return canaux
     .filter((canal) => canal.trim().toLowerCase() !== canalSource)
     .filter((canal) => canal.trim().toLowerCase() !== "tiktok" || estVideo(source.format))
