@@ -61,7 +61,7 @@ describe("après la validation : dire vrai", () => {
   it("des personnes retenues : rien n'est parti, l'envoi reste à lancer", async () => {
     const tr = await rendre("fr");
     expect(phrasesDuBilan(bilan({ retenus: 3, ecartes: 2 }), tr)).toEqual([
-      "3 personnes retenues, 2 écartées.", "Rien n'est parti : il te reste à lancer l'envoi (la salve) dans leur campagne.",
+      "3 personnes retenues, 2 écartées.", "Rien n'est parti : il te reste à lancer l'envoi (la salve) dans la campagne.",
     ]);
     expect(phrasesDuBilan(bilan({ retenus: 1 }), tr)[0]).toBe("1 personne retenue.");
   });

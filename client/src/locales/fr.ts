@@ -3937,7 +3937,7 @@ const fr = {
   retenues_other: "{{count}} personnes retenues",
   ecartees_one: "{{count}} écartée",
   ecartees_other: "{{count}} écartées",
-  resteALancer: "Rien n'est parti : il te reste à lancer l'envoi (la salve) dans leur campagne.",
+  resteALancer: "Rien n'est parti : il te reste à lancer l'envoi (la salve) dans la campagne.",
   rienAFaire: "C'est noté.",
   ouvrirCampagne: "Ouvrir la campagne « {{nom}} »",
   origine: {

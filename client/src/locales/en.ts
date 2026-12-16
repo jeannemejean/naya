@@ -3933,7 +3933,7 @@ const en = {
   retenues_other: "{{count}} people kept",
   ecartees_one: "{{count}} set aside",
   ecartees_other: "{{count}} set aside",
-  resteALancer: "Nothing has been sent: you still need to start the batch in their campaign.",
+  resteALancer: "Nothing has been sent: you still need to start the batch in the campaign.",
   rienAFaire: "Noted.",
   ouvrirCampagne: "Open the campaign “{{nom}}”",
   origine: {
