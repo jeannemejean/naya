@@ -26,6 +26,8 @@ import { scheduleAutolistes } from "./services/autolistes/planificateur";
 import { scheduleCommunaute } from "./services/communaute/planificateur";
 import { scheduleSuiviMetricool } from "./services/metricool/suivi/planificateur";
 import { suivrePassage } from "./services/fil/etat-taches-fond";
+import { installerArretPropre, passage, suivreTravail } from "./arret-propre";
+import { pool } from "./db";
 
 // Prevent unhandled rejections and exceptions from crashing the server
 process.on('unhandledRejection', (reason, promise) => {
@@ -96,7 +98,7 @@ function scheduleWeeklyIntelligence() {
   const SUNDAY = 0;
   const TARGET_HOUR = 23;
 
-  setInterval(async () => {
+  setInterval(passage("WeeklyIntelligence", async () => {
     const now = new Date();
     if (now.getUTCDay() !== SUNDAY || now.getUTCHours() !== TARGET_HOUR) return;
 
@@ -124,7 +126,7 @@ function scheduleWeeklyIntelligence() {
       console.log(`[WeeklyIntelligence] Updated analytics for user ${userId}`);
     }
     console.log('[WeeklyIntelligence] Done');
-  }, 60 * 60 * 1000); // vérification chaque heure
+  }), 60 * 60 * 1000); // vérification chaque heure
 }
 
 // La revue du matin : 05:00 UTC, soit 07:00 à Paris — avant l'auto-planner de 06:00,
@@ -161,7 +163,7 @@ function scheduleReadingRoom() {
     setTimeout(async () => {
       console.log('[Lecture] Début de la revue du matin');
       // Suivie pour le matin : une revue échouée pour une utilisatrice compte comme passage en échec.
-      await suivrePassage("revue_du_matin", async () => {
+      await suivreTravail("Lecture", suivrePassage("revue_du_matin", async () => {
         // Une lecture ratée lève : la revue est notée en erreur, pas en succès.
         const userIds = await storage.getActiveUserIds();
         let echecs = 0;
@@ -175,7 +177,7 @@ function scheduleReadingRoom() {
           }
         }
         if (echecs > 0) throw new Error(`revue échouée pour ${echecs} utilisatrice(s)`);
-      }).catch((err: any) => {
+      })).catch((err: any) => {
         // Les échecs par utilisatrice sont déjà journalisés ; celui-ci dit la cause du passage en erreur.
         console.error('[Lecture] revue du matin en erreur :', err?.message ?? err);
       });
@@ -232,6 +234,8 @@ function scheduleReadingRoom() {
   server.listen(port, "0.0.0.0", () => {
     log(`serving on port ${port}`);
   });
+  // 100 s : moins que le délai laissé par l'hébergeur (railway.toml, drainingSeconds).
+  installerArretPropre({ serveur: server, pool, delaiMs: 100_000 });
 })();
 
 // Toutes les tâches de fond du serveur (planificateur, publication, prospection, veille…).

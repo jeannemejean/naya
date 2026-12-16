@@ -1,5 +1,6 @@
 import { storage } from "../storage";
 import { etatConnexion, doitEtreRafraichie } from "./social-connection-state";
+import { passage } from "../arret-propre";
 
 /**
  * Renouvellement des jetons d'accès aux réseaux sociaux.
@@ -243,13 +244,10 @@ const INTERVALLE_MS = 6 * 60 * 60 * 1000;
 
 export function scheduleTokenRefresh(): void {
   console.log("[TokenRefresh] Worker démarré (toutes les 6 h)");
-  const passer = () => {
-    rafraichirJetonsSociaux()
-      .then(({ tentes, renouveles }) => {
-        if (tentes > 0) console.log(`[TokenRefresh] ${renouveles}/${tentes} renouvelé(s).`);
-      })
-      .catch((e) => console.error("[TokenRefresh] erreur non rattrapée:", e));
-  };
-  passer();
+  const passer = passage("TokenRefresh", async () => {
+    const { tentes, renouveles } = await rafraichirJetonsSociaux();
+    if (tentes > 0) console.log(`[TokenRefresh] ${renouveles}/${tentes} renouvelé(s).`);
+  });
+  void passer();
   setInterval(passer, INTERVALLE_MS);
 }

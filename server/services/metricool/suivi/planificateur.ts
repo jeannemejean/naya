@@ -11,6 +11,7 @@ import { heureParis, jourParis } from "../../communaute/pur";
 import { lundiDe } from "../../campagne/budget/budget";
 import { parisDayBoundsUTC } from "../../../utils/timezone";
 import { utilisatricesSuiviMetricool } from "./interrupteur";
+import { passage } from "../../../arret-propre";
 
 const MIN = 60_000;
 const JOUR_MS = 86_400_000;
@@ -368,7 +369,7 @@ async function tic(): Promise<void> {
 export function scheduleSuiviMetricool(): void {
   // Tic de 15 min : jamais une heure du tour sautée par la dérive des minuteurs (doitTourner
   // ne laisse passer qu'un tour par heure).
-  setInterval(() => void tic(), 15 * MIN);
-  setTimeout(() => void tic(), 120_000);
+  setInterval(passage("metricool/suivi", tic), 15 * MIN);
+  setTimeout(passage("metricool/suivi", tic), 120_000);
   console.log("[metricool/suivi] suivi des posts Metricool planifié (tic de 15 min, tours à 8 h, 13 h, 19 h Paris ; METRICOOL_SUIVI_USERS)");
 }

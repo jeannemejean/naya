@@ -3,6 +3,7 @@
 // fenêtres des messages privés, tâches. Les erreurs sont journalisées par compte, jamais levées.
 import type { CompteCommunaute } from "./releve";
 import { heureParis } from "./pur";
+import { passage } from "../../arret-propre";
 
 const MIN = 60_000;
 
@@ -97,7 +98,7 @@ async function tourReel(): Promise<void> {
 }
 
 export function scheduleCommunaute(): void {
-  setInterval(() => void tourReel(), 5 * MIN);
-  setTimeout(() => void tourReel(), 90_000);
+  setInterval(passage("communaute", tourReel), 5 * MIN);
+  setTimeout(passage("communaute", tourReel), 90_000);
   console.log("[communaute] passage planifié toutes les 5 min (relevé 15 min le jour, 1 h la nuit)");
 }

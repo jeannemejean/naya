@@ -5527,6 +5527,14 @@ export class DatabaseStorage implements IStorage {
       .orderBy(projectMilestones.order);
   }
 
+  /** Les jalons de plusieurs projets en UNE lecture (le planning en chargeait un projet à la fois). */
+  async getMilestonesDeProjets(projectIds: number[], userId: string): Promise<ProjectMilestone[]> {
+    if (projectIds.length === 0) return [];
+    return db.select().from(projectMilestones)
+      .where(and(inArray(projectMilestones.projectId, projectIds), eq(projectMilestones.userId, userId)))
+      .orderBy(projectMilestones.order);
+  }
+
   async getMilestone(id: number): Promise<ProjectMilestone | undefined> {
     const [m] = await db.select().from(projectMilestones).where(eq(projectMilestones.id, id));
     return m;
@@ -5598,6 +5606,19 @@ export class DatabaseStorage implements IStorage {
   async getMilestoneConditions(milestoneId: number): Promise<MilestoneCondition[]> {
     return db.select().from(milestoneConditions)
       .where(eq(milestoneConditions.milestoneId, milestoneId));
+  }
+
+  /** Les conditions de plusieurs jalons en UNE lecture, rangées par jalon. */
+  async getConditionsDeJalons(milestoneIds: number[]): Promise<Map<number, MilestoneCondition[]>> {
+    const res = new Map<number, MilestoneCondition[]>();
+    if (milestoneIds.length === 0) return res;
+    const lignes = await db.select().from(milestoneConditions)
+      .where(inArray(milestoneConditions.milestoneId, milestoneIds));
+    for (const c of lignes) {
+      const deja = res.get(c.milestoneId);
+      if (deja) deja.push(c); else res.set(c.milestoneId, [c]);
+    }
+    return res;
   }
 
   async createMilestoneCondition(data: InsertMilestoneCondition): Promise<MilestoneCondition> {

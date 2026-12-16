@@ -5,6 +5,7 @@ import { parisTodayString } from "../../utils/timezone";
 import { DAY_ABBRS, parseWorkDays } from "../campagne/placement";
 import { filActifPour } from "../fil/interrupteur";
 import { bilanSemaine, estMomentDeLaRevue, semaineARevoir, type BilanSemaine } from "./revue-semaine";
+import { passage } from "../../arret-propre";
 
 const plus = (jour: string, n: number) => {
   const d = new Date(`${jour}T12:00:00Z`);
@@ -52,7 +53,7 @@ const faites = new Set<string>(); // `${userId}:${lundi}` : une revue par semain
 
 /** Toutes les 15 min : le dimanche à partir de 20 h (Paris), une revue par utilisatrice du fil. */
 export function scheduleRevueSemaine(): void {
-  const tour = async () => {
+  const tour = passage("orchestre", async () => {
     const maintenant = new Date();
     if (!estMomentDeLaRevue(maintenant)) return;
     const lundi = semaineARevoir(parisTodayString(maintenant));
@@ -63,7 +64,7 @@ export function scheduleRevueSemaine(): void {
       faites.add(cle);
       await revueDeLaSemaine(userId, maintenant).catch((e: any) => console.error(`[orchestre] revue de la semaine user=${userId} :`, e?.message));
     }
-  };
-  setInterval(() => { tour().catch(() => {}); }, 15 * 60_000);
-  tour().catch(() => {});
+  });
+  setInterval(tour, 15 * 60_000);
+  void tour();
 }

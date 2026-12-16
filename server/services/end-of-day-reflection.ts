@@ -1,5 +1,6 @@
 import { storage } from "../storage";
 import { callClaude, CLAUDE_MODELS } from "./claude";
+import { passage } from "../arret-propre";
 
 // ════════════════════════════════════════════════════════════════════════════════
 // BILAN DE FIN DE JOURNÉE (Part 4)
@@ -171,7 +172,7 @@ export function scheduleEndOfDayReflection(): void {
     const ms = next.getTime() - now.getTime();
     console.log(`[EoD] Next reflection at ${next.toISOString()} (in ${Math.round(ms / 60000)}min)`);
     setTimeout(async () => {
-      try { await runEndOfDayReflection(); } catch (e) { console.error("[EoD] run error:", e); }
+      await passage("EoD", () => runEndOfDayReflection())();
       scheduleNext();
     }, ms);
   };

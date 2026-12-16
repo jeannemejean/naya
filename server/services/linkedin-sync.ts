@@ -50,6 +50,7 @@ import {
   LINKEDIN_SYNC_MIN_DELAY_BASE_MS,
   LINKEDIN_SYNC_MIN_DELAY_JITTER_MS,
 } from "./prospection-sender";
+import { passage } from "../arret-propre";
 
 const SYNC_INTERVAL_MS = 15 * 60_000; // toutes les 15 minutes
 
@@ -187,7 +188,5 @@ export async function syncLinkedInConnections(): Promise<number> {
 /** Démarre le poller (toutes les 15 minutes). */
 export function scheduleLinkedInSync(): void {
   console.log("[LinkedInSync] Worker démarré (chaque 15 min) — poll acceptation invitations LinkedIn");
-  setInterval(() => {
-    syncLinkedInConnections().catch((e) => console.error("[LinkedInSync]", e?.message || e));
-  }, SYNC_INTERVAL_MS);
+  setInterval(passage("LinkedInSync", () => syncLinkedInConnections()), SYNC_INTERVAL_MS);
 }

@@ -2,7 +2,14 @@
 dockerfilePath = "Dockerfile"
 
 [deploy]
-startCommand = "npm run start"
+# node directement, sans npm : npm recevait le signal d'arrêt et coupait le serveur au milieu d'un
+# travail. NODE_ENV=production vient du Dockerfile.
+startCommand = "node dist/index.js"
+# Temps laissé à l'ancienne version pour finir ses envois et rédactions (server/arret-propre.ts).
+drainingSeconds = 120
+# Naya travaille en continu (envois chaque minute, reprise du soir, planning du matin) : jamais
+# mise en veille par l'hébergeur.
+sleepApplication = false
 healthcheckPath = "/api/health"
 healthcheckTimeout = 100
 restartPolicyType = "on_failure"

@@ -17,6 +17,7 @@ import { gardeDepense } from "../routines/garde";
 import { ecrireSequence } from "./ecrire-sequence";
 import { estLeadTest } from "@shared/mode-test";
 import type { EtatEnrichissement } from "../routines/sourcing-resume";
+import { arretDemande, passage } from "../../arret-propre";
 
 const DELAI_REESSAI_MS = 24 * 3600_000;
 export const INTERVALLE_PREPARATION_MS = 5 * 60_000;
@@ -106,6 +107,7 @@ export async function passagePreparation(maintenant = new Date()): Promise<void>
   const campagnes: any[] = await storage.getAllProspectionCampaignsEnCours();
   const refus = new Map<string, boolean>();
   for (const c of campagnes) {
+    if (arretDemande()) return; // le prochain passage reprend les campagnes restantes
     if (!refus.has(c.userId)) refus.set(c.userId, !!(await gardeDepense(c.userId)));
     if (refus.get(c.userId)) continue;
     try {
@@ -119,11 +121,9 @@ export async function passagePreparation(maintenant = new Date()): Promise<void>
 let passageEnCours = false;
 export function schedulePreparationProspects(): void {
   console.log("[prospection/preparation] Worker démarré (toutes les 5 min) : prépare les prospects dès leur arrivée");
-  setInterval(() => {
+  setInterval(passage("prospection/preparation", async () => {
     if (passageEnCours) return;
     passageEnCours = true;
-    passagePreparation()
-      .catch((e) => console.error("[prospection/preparation]", e?.message || e))
-      .finally(() => { passageEnCours = false; });
-  }, INTERVALLE_PREPARATION_MS);
+    try { await passagePreparation(); } finally { passageEnCours = false; }
+  }), INTERVALLE_PREPARATION_MS);
 }

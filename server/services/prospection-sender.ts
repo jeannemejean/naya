@@ -39,6 +39,7 @@ import {
 } from "./prospection-linkedin-guard";
 import { LINKEDIN_FENETRE, linkedinGapMs } from "./linkedin-rythme";
 import { isTargetReachableAt } from "./prospection-target-hours";
+import { passage } from "../arret-propre";
 // Fonctions PURES déjà exportées par les fichiers validés de ce lot — jamais
 // modifiées ici, seulement consommées (même statut que `isTargetReachableAt`
 // elle-même). Utilisées uniquement pour déterminer le JOUR CIVIL de la cible
@@ -1363,7 +1364,5 @@ export function scheduleProspectionSender(): void {
   console.log(
     `[ProspectionSender] Worker démarré (chaque minute) — envoi global ${masterSendingEnabled() ? "ACTIVÉ" : "DÉSACTIVÉ (dry-run)"} ; chaque user envoie depuis SA propre adresse`,
   );
-  setInterval(() => {
-    runProspectionSender().catch((e) => console.error("[ProspectionSender]", e.message));
-  }, POLL_MS);
+  setInterval(passage("ProspectionSender", () => runProspectionSender()), POLL_MS);
 }

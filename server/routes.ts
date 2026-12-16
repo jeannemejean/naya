@@ -216,6 +216,8 @@ import { serpConfigured } from "./services/serp";
 import { isAiBlocked } from "./services/usage";
 import { linkedinConfigured, listUnipileAccounts } from "./services/linkedin";
 import { deriveMilestoneDate } from "./services/milestone-dates";
+import { chargerJalonsVisibles } from "./services/jalons-planning";
+import { suivreTravail } from "./arret-propre";
 import { r2Configured, createUploadUrl } from "./services/r2-storage";
 import { analyzeStatusNote } from "./services/ritual-analyze";
 import { materializeRituals } from "./services/ritual-materialize";
@@ -2112,7 +2114,7 @@ Write in clear, direct language. Be specific — reference actual offers, audien
       const goal = await storage.createProjectGoal(goalData);
       // Fil conducteur : Naya propose les étapes du nouvel objectif (tâche détachée, à valider).
       if (filActifPour(userId) && goal.status === 'active') {
-        void proposerEtapesPour(userId, goal.id, new Date()).catch((e: any) =>
+        void suivreTravail("étapes d'un objectif", proposerEtapesPour(userId, goal.id, new Date())).catch((e: any) =>
           console.error(`[fil] proposition d'étapes pour l'objectif ${goal.id} :`, e?.message ?? e));
       }
       res.json(goal);
@@ -3179,10 +3181,8 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const projectId = parseInt(req.params.id);
       const milestones = await storage.getMilestones(projectId, userId);
       // Enrichir avec conditions
-      const enriched = await Promise.all(milestones.map(async m => ({
-        ...m,
-        conditions: await storage.getMilestoneConditions(m.id),
-      })));
+      const conditions = await storage.getConditionsDeJalons(milestones.map((m) => m.id));
+      const enriched = milestones.map((m) => ({ ...m, conditions: conditions.get(m.id) ?? [] }));
       res.json(enriched);
     } catch (error) {
       console.error("Error fetching milestones:", error);
@@ -3612,8 +3612,8 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
         return;
       }
 
-      // Async AI classification — fire and forget, do not block response
-      (async () => {
+      // Classement par l'IA après la réponse (un arrêt du serveur l'attend : l'idée serait perdue).
+      void suivreTravail("classement d'une idée", (async () => {
         try {
           const { classifyCapture, generateActivationPrompt } = await import('./services/openai.js');
           const langueCapture = await langueDuCompte(userId);
@@ -3701,7 +3701,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
             await storage.updateCaptureEntry(entry.id, userId, { classifiedType: type, routingStatus: 'inbox', routedTo: type });
           } catch (_) {}
         }
-      })();
+      })());
     } catch (error) {
       console.error("Error creating capture entry:", error);
       res.status(500).json({ message: "Failed to create capture entry" });
@@ -5980,6 +5980,12 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const { start, end, projectId } = req.query;
       if (!start || !end) return res.status(400).json({ message: "start and end are required" });
       const pid = projectId ? parseInt(projectId as string) : undefined;
+      // L'agenda Google (une à deux requêtes lentes) se lit pendant les lectures en base, pas après.
+      // Ne lève jamais : sans agenda, le planning s'affiche quand même.
+      const agenda = getCalendarEvents(userId, start as string, end as string).catch((e: any) => {
+        console.error('[tasks/range] agenda non lu :', e?.message ?? e);
+        return [] as Awaited<ReturnType<typeof getCalendarEvents>>;
+      });
       const tasks = await storage.getTasksInRange(userId, start as string, end as string, pid);
 
       // Injecter les jalons actifs/débloqués comme tâches virtuelles dans la plage
@@ -5995,31 +6001,10 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
         // Tâches réelles SANS les anciennes tâches-jalons (désormais des marqueurs « toute la journée »).
         const baseTasks = (tasks as any[]).filter(t => t.type !== 'milestone');
 
-        // Paralléliser les queries milestones pour tous les projets
         const validProjects = projects.filter((p): p is typeof p & { id: number } => !!p?.id);
-        const allMilestones = await Promise.all(
-          validProjects.map(p => storage.getMilestones(p.id, userId).catch(() => []))
-        );
-
-        // Jalons visibles (verrouillés/ignorés masqués), aplatis avec leur projet.
-        const flat: { project: any; m: any }[] = [];
-        validProjects.forEach((project, i) => {
-          for (const m of ((allMilestones[i] as any[]) || [])) {
-            if (m.status === 'locked' || m.status === 'skipped') continue;
-            flat.push({ project, m });
-          }
-        });
+        const { visibles: flat, conditions: condById, stats } = await chargerJalonsVisibles(validProjects, userId, storage);
 
         if (flat.length > 0) {
-          const msIds = flat.map(f => f.m.id);
-          // Conditions (durée + dépendance) et stats des tâches liées (dates + progression).
-          const condEntries = await Promise.all(
-            flat.map(async f => [f.m.id, await storage.getMilestoneConditions(f.m.id).catch(() => [])] as const)
-          );
-          const condById = new Map<number, any[]>(condEntries);
-          const stats: Record<number, { dates: string[]; done: number; total: number }> =
-            await storage.getMilestoneTaskStats(userId, msIds).catch(() => ({}));
-
           const durationDaysOf = (m: any) => {
             const c = (condById.get(m.id) || []).find((x: any) => x.conditionType === 'duration_elapsed' && x.requiredDays != null);
             return c ? c.requiredDays : null;
@@ -6086,7 +6071,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
 
         // Inject Google Calendar events as virtual (read-only) tasks
         try {
-          const calEvents = await getCalendarEvents(userId, start as string, end as string);
+          const calEvents = await agenda;
           console.log(`[tasks/range] GCal: userId=${userId} start=${start} end=${end} events=${calEvents.length}`);
           let gcalIdCounter = -1000;
           const evenementsAgenda: any[] = [];

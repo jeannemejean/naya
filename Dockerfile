@@ -16,6 +16,10 @@ ARG VITE_WAITLIST_MODE=false
 ENV VITE_WAITLIST_MODE=$VITE_WAITLIST_MODE
 RUN npm run build
 
+# Après le build seulement : avant, npm n'installerait pas les outils de compilation.
+ENV NODE_ENV=production
+
 EXPOSE 8080
 
-CMD ["npm", "run", "start"]
+# node directement : c'est lui qui doit recevoir le signal d'arrêt (server/arret-propre.ts).
+CMD ["node", "dist/index.js"]

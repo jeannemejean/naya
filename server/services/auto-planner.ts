@@ -50,6 +50,7 @@ import { proposerRattachements } from "./fil/etapes";
 import { rattachementTacheGeneree } from "./fil/rattachement";
 import { suivrePassage } from "./fil/etat-taches-fond";
 import { poserTacheDeCloture } from "./fil/cloture";
+import { passage } from "../arret-propre";
 
 // Guard: prevents concurrent auto-planner runs from exhausting the DB pool
 let isAutoplannerRunning = false;
@@ -895,11 +896,7 @@ export function scheduleAutoPlanner(): void {
     console.log(`[AutoPlanner] Next morning run at ${next6am.toISOString()} (in ${Math.round(msUntil6am / 60000)}min)`);
 
     setTimeout(async () => {
-      try {
-        await suivrePassage("planificateur", () => runDailyAutoPlanner());
-      } catch (err) {
-        console.error('[AutoPlanner] Error during daily run:', err);
-      }
+      await passage("AutoPlanner", () => suivrePassage("planificateur", () => runDailyAutoPlanner()))();
       scheduleNextRun();
     }, msUntil6am);
   };
@@ -992,11 +989,7 @@ export function scheduleEndOfDayRollover(): void {
     console.log(`[Rollover] Next end-of-day run at ${next17utc.toISOString()} (in ${Math.round(msUntil / 60000)}min)`);
 
     setTimeout(async () => {
-      try {
-        await runEndOfDayRollover();
-      } catch (err) {
-        console.error('[Rollover] Error during end-of-day run:', err);
-      }
+      await passage("Rollover", () => runEndOfDayRollover())();
       scheduleNextRun();
     }, msUntil);
   };
@@ -1012,9 +1005,7 @@ export function scheduleEndOfDayRollover(): void {
 
   if (isAfterRolloverTime) {
     console.log(`[Rollover] Server started after 17:00 UTC — running catch-up rollover now`);
-    runEndOfDayRollover().catch(err =>
-      console.error('[Rollover] Catch-up error:', err)
-    );
+    void passage("Rollover", () => runEndOfDayRollover())();
   }
 
   scheduleNextRun();

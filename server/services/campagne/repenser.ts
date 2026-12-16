@@ -11,6 +11,7 @@
 //
 // Rien n'est écrit tant que les trois générations n'ont pas réussi. Les posts publiés (ou en
 // cours de publication) et les tâches faites restent rattachés à la campagne.
+import { suivreTravail } from "../../arret-propre";
 import { CampagneIntrouvable, tacheEstFaite } from "../campaign-reject/rejeter";
 import { estPublieOuEnCours } from "../refus-post/pur";
 import { placerTachesCampagne, placerPostsCampagne, type PlacementDeps } from "./placement";
@@ -631,5 +632,5 @@ export async function lancerRepenser(
       verrous.delete(cle);
     }
   })();
-  return { termine };
+  return { termine: suivreTravail("repenser une campagne", termine) };
 }
