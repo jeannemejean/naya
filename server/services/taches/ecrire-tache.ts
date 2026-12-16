@@ -14,6 +14,8 @@ import { DAY_ABBRS, parseWorkDays } from "../campagne/placement";
 import { filtrerEditionTache } from "./edition";
 import { resolveScheduledEndTime } from "../task-schedule-fields";
 import { dateDeRetassage } from "../repack-from";
+import { gardeSonHeurePassee } from "../schedule-repack";
+import { parisMaintenant } from "./jour-fait";
 import { estTachePerso } from "@shared/vie-perso";
 
 export type Refus = { ok: false; status: number; message: string };
@@ -122,6 +124,13 @@ export async function modifierTache(
     if (merged.scheduledDate && !estTachePerso(merged)) {
       const refus = await refusJourNonTravaille(userId, merged.scheduledDate);
       if (refus) return refus;
+    }
+
+    // Ramenée à aujourd'hui sans heure choisie : son ancienne heure, déjà passée, ne vaut plus rien.
+    const { jour: aujourdhui, minutes: maintenantMin } = parisMaintenant(new Date());
+    if (jourDonne && !heureDonnee && merged.scheduledDate !== ancienneDate && merged.schedulingMode !== 'fixed' && !estTachePerso(merged)
+      && gardeSonHeurePassee({ scheduledDate: merged.scheduledDate, scheduledTime: merged.scheduledTime }, { aujourdhui, maintenantMin })) {
+      merged.scheduledTime = null;
     }
 
     // Auto-assign time: date définie mais pas d'heure → trouver le premier créneau libre

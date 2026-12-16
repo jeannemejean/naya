@@ -67,6 +67,9 @@ export interface OptionsReprise {
   inclureAujourdhui: boolean;
   /** Redémarrage : les compteurs de reports repartent de zéro, les tâches ne sont pas en cause. */
   reinitialiserReports?: boolean;
+  /** L'heure qu'il est (minutes, Paris) : replacée aujourd'hui, une tâche va après. Le re-tassage ne
+   *  rattrape plus une heure passée (arbitrage du 17 sept. 2026). */
+  maintenantMin?: number;
   /** false : pas d'appel à Naya, tout est gardé (le placement reste intelligent). */
   ia?: boolean;
 }
@@ -129,6 +132,8 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
     .map((e) => ({ scheduledDate: e.date, scheduledTime: e.startTime, estimatedDuration: Math.max(0, hhmmToMin(e.endTime) - hhmmToMin(e.startTime)) }));
   const grille = grilleCreneaux(prefs, [...aVenir, ...rendezVous]);
   const finJournee = hhmmToMin(prefs?.workDayEnd || "18:00");
+  const plancher = (j: string) => (j === aujourdhui ? o.maintenantMin ?? 0 : 0);
+  if (plancher(cible) > 0) grille.occuper(cible, "00:00", plancher(cible));
   const plafond = plafondDeLaJournee(prefs);
   const dejaPrevues = new Map<string, number>();
   for (const t of aVenir as Tache[]) if (t.scheduledDate && compte(t)) dejaPrevues.set(t.scheduledDate, (dejaPrevues.get(t.scheduledDate) ?? 0) + 1);
@@ -211,7 +216,7 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
    *  un tournage de 1 h 30 posé à 18 h pour une journée qui finit à 18 h). */
   const debutQuiTient = (t: Tache, jour: string, ignorer?: (x: Tache) => boolean): number | null => {
     const duree = t.estimatedDuration || 30;
-    let debut = t.scheduledTime ? hhmmToMin(t.scheduledTime) : hhmmToMin(prefs?.workDayStart || "09:00");
+    let debut = Math.max(plancher(jour), t.scheduledTime ? hhmmToMin(t.scheduledTime) : hhmmToMin(prefs?.workDayStart || "09:00"));
     for (let i = 0; i < 20; i++) {
       const gene = fixesDuJour(jour, ignorer).find(([d, f]) => debut < f && debut + duree > d);
       if (!gene) break;

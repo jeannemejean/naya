@@ -285,7 +285,8 @@ import {
   TARGET_PERSONA_LIBRARY
 } from "./services/persona-intelligence";
 import multer from "multer";
-import { tachesARebalancer } from "./services/schedule-repack";
+import { gardeSonHeurePassee, tachesARebalancer } from "./services/schedule-repack";
+import { parisMaintenant } from "./services/taches/jour-fait";
 import { assainirPatchPreferences } from "./services/apparence";
 import { publicationManuelle } from "./services/atelier/validation";
 import { etapesActives } from "./services/fil/carte";
@@ -2415,9 +2416,7 @@ Write in clear, direct language. Be specific — reference actual offers, audien
   app.post('/api/planning/fix-overlaps', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.userId;
-      const now = new Date();
-      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-      const fixed = await storage.fixOverlappingTasks(userId, todayStr);
+      const fixed = await storage.fixOverlappingTasks(userId, parisTodayString(new Date()));
       res.json({ fixed });
     } catch (error) {
       res.status(500).json({ message: "Failed to fix overlapping tasks" });
@@ -4329,6 +4328,12 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
         const ad = task.actionData && typeof task.actionData === 'object' && !Array.isArray(task.actionData) ? task.actionData : {};
         const patch: Record<string, unknown> = { scheduledDate: toDate, actionData: { ...ad, jourChoisi: toDate } };
         if (echeance && toDate > echeance) patch.dueDate = wallClockToInstant('Europe/Paris', toDate, '23:59');
+        // Ramenée à aujourd'hui : une heure déjà passée ne vaut plus rien, le re-tassage la place après maintenant.
+        const { jour: auj, minutes: maintenantMin } = parisMaintenant(new Date());
+        if (fromDate !== toDate && task.schedulingMode !== 'fixed' && task.source !== 'vie_perso'
+          && gardeSonHeurePassee({ scheduledDate: toDate, scheduledTime: task.scheduledTime }, { aujourdhui: auj, maintenantMin })) {
+          Object.assign(patch, { scheduledTime: null, scheduledEndTime: null });
+        }
         await storage.updateTask(task.id, patch as any);
         updated++;
       }
@@ -6232,7 +6237,9 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       // Réassigner les créneaux horaires en séquence, en sautant la pause
       // Respiration entre tâches : même lecture que le reste de la branche.
       const bufferMin = Math.max(0, (prefs as any)?.bufferMin ?? 10);
-      let slot = hhmmToMin(workDayStart);
+      // Aujourd'hui : à partir de maintenant, le re-tassage ne décale plus ce qui est posé dans le passé.
+      const { jour: auj, minutes: maintenantMin } = parisMaintenant(new Date());
+      let slot = Math.max(hhmmToMin(workDayStart), targetDate === auj ? maintenantMin : 0);
       const dayEnd = hhmmToMin(workDayEnd);
       let count = 0;
 

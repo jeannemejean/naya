@@ -12,6 +12,7 @@
  * ce qui ne tient pas est renvoyé dans `overflow`, à reporter au jour suivant.
  */
 import { echeanceAtelier } from "@shared/atelier";
+import { wallClockToInstant } from "../utils/timezone";
 
 export interface RepackTask {
   id: number;
@@ -90,6 +91,23 @@ export interface RepackOptions {
    * appartiennent pas.
    */
   blockedRanges?: { start: number; end: number }[];
+}
+
+/**
+ * Une tâche d'aujourd'hui dont l'heure est passée, même non cochée : elle garde son créneau (en cours
+ * ou dépassé), le re-tassage la contourne. Arbitrage de Jeanne du 17 sept. 2026 (server/index.ts) :
+ * le report a lieu une fois, à la reprise du soir. Le 16 déc. 2026, ouvrir le planning à 12 h 27
+ * renvoyait encore toute la matinée à l'après-midi.
+ * Créée APRÈS l'heure qu'elle porte, elle n'a jamais été prévue là : elle se place après maintenant.
+ */
+export function gardeSonHeurePassee(
+  t: { scheduledDate?: string | null; scheduledTime?: string | null; createdAt?: Date | string | null },
+  ctx: { aujourdhui: string; maintenantMin: number },
+): boolean {
+  if (t.scheduledDate !== ctx.aujourdhui || !t.scheduledTime || !/^\d{2}:\d{2}$/.test(t.scheduledTime)) return false;
+  const [h, m] = t.scheduledTime.split(":").map(Number);
+  if (h * 60 + m >= ctx.maintenantMin) return false;
+  return !t.createdAt || new Date(t.createdAt) <= wallClockToInstant("Europe/Paris", t.scheduledDate, t.scheduledTime);
 }
 
 export interface RepackMove {

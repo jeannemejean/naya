@@ -208,7 +208,7 @@ import { memesChiffres } from "./services/mesure/calculs";
 import { eq, and, or, desc, gt, gte, lt, lte, isNull, isNotNull, inArray, notInArray, ne, sql, type SQL } from "drizzle-orm";
 import { sqlBloqueParValidation, sqlValideDansLaGrace } from "./services/validation/garde-publication";
 import { encryptToken, encryptNullable, decryptToken } from "./services/token-crypto";
-import { plusLonguePlage, repackEnCascade } from "./services/schedule-repack";
+import { gardeSonHeurePassee, plusLonguePlage, repackEnCascade } from "./services/schedule-repack";
 import { aRamener, contrainteDe, comparerRang, jourDeRamenee } from "./services/orchestre/contrainte";
 import { TYPE_ATELIER, TYPE_VALIDATION, echeanceAtelier } from "@shared/atelier";
 import { estTachePerso, SOURCE_VIE_PERSO } from "@shared/vie-perso";
@@ -4537,6 +4537,7 @@ export class DatabaseStorage implements IStorage {
       return d.toISOString().slice(0, 10);
     };
 
+    const { aujourdhui, maintenantMin } = maintenantParis();
     let currentDate = fromDate;
     for (let guard = 0; guard < 14; guard++) {
       if (!isWorkDay(currentDate)) { currentDate = nextDay(currentDate); continue; }
@@ -4559,7 +4560,8 @@ export class DatabaseStorage implements IStorage {
 
       occupied.sort((a, b) => a.start - b.start);
 
-      let candidate = DAY_START;
+      // Aujourd'hui : jamais une heure déjà passée.
+      let candidate = currentDate === aujourdhui ? Math.max(DAY_START, maintenantMin) : DAY_START;
       while (candidate + durationMinutes <= DAY_END) {
         const candidateEnd = candidate + durationMinutes;
         if (lunchEnabled && candidate < LUNCH_END && candidateEnd > LUNCH_START) { candidate = LUNCH_END; continue; }
@@ -4591,7 +4593,8 @@ export class DatabaseStorage implements IStorage {
     // Une étape remise à un jour plus tôt que `fromDate` y a perdu son heure : le re-tassage
     // doit couvrir ce jour-là aussi (jamais avant aujourd'hui, le passé n'est pas re-tassé).
     const { aujourdhui: jourCourant } = maintenantParis();
-    const depart = plusTot && plusTot < fromDate ? (plusTot > jourCourant ? plusTot : jourCourant) : fromDate;
+    const demande = plusTot && plusTot < fromDate ? plusTot : fromDate;
+    const depart = demande > jourCourant ? demande : jourCourant;
 
     // Durées des tâches du dernier calcul, pour recalculer l'heure de fin à l'application.
     let durees = new Map<number, number>();
@@ -4640,7 +4643,9 @@ export class DatabaseStorage implements IStorage {
         return deplacementsAdmissibles(proposes, {
           aujourdhui,
           maintenantMin,
-          idsFixes: new Set(visibles.filter((t) => t.schedulingMode === 'fixed').map((t) => t.id)),
+          idsFixes: new Set(visibles
+            .filter((t) => t.schedulingMode === 'fixed' || gardeSonHeurePassee(t, { aujourdhui, maintenantMin }))
+            .map((t) => t.id)),
         });
       },
       appliquerDeplacements: async (d) => {
@@ -4845,10 +4850,16 @@ export class DatabaseStorage implements IStorage {
     const estPublierFixe = (t: typeof toFix[number]) =>
       t.contentId != null && estTachePublier(t.title) && !!t.scheduledTime && /^\d{2}:\d{2}$/.test(t.scheduledTime);
 
+    // Aujourd'hui, ce dont l'heure est passée reste à son heure jusqu'à la reprise du soir.
+    const passees = new Set(toFix
+      .filter((t) => !estPublierFixe(t) && gardeSonHeurePassee(t, { aujourdhui: parisToday, maintenantMin: parisNowMin }))
+      .map((t) => t.id));
+
     const byDate = new Map<string, Array<{ id: number; startMin: number; durationMin: number; unplaced?: boolean; anchored?: boolean; echeance?: string | null; apres?: number[]; depend?: number[]; auPlusTot?: boolean; rang?: number; epinglee?: boolean }>>();
     for (const t of toFix) {
       if (!t.scheduledDate) continue;
       if (estPublierFixe(t)) continue;
+      if (passees.has(t.id)) continue;
       const hasTime = t.scheduledTime && /^\d{2}:\d{2}$/.test(t.scheduledTime);
       if (!byDate.has(t.scheduledDate)) byDate.set(t.scheduledDate, []);
       byDate.get(t.scheduledDate)!.push({
@@ -4879,6 +4890,11 @@ export class DatabaseStorage implements IStorage {
       if (!blockedByDate.has(date)) blockedByDate.set(date, []);
       blockedByDate.get(date)!.push({ start, end });
     };
+    for (const t of toFix) {
+      if (!passees.has(t.id)) continue;
+      const debut = parseTime(t.scheduledTime!);
+      addBlocked(t.scheduledDate!, debut, debut + (t.estimatedDuration || 30));
+    }
     // 0) Les publications : leur créneau est celui du post. Elles sont posées APRÈS la
     //    lecture de l'agenda (plus bas), pour vérifier qu'elles ne tombent sur rien.
 

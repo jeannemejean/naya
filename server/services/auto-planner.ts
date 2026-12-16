@@ -200,7 +200,7 @@ export async function rolloverStaleTasks(
   // Une seule reprise à la fois par utilisatrice (matin, soir, « Repartir »), tous serveurs
   // confondus : deux en parallèle prennent deux décisions IA sur les mêmes tâches.
   const r = await passageUnique(`reprise:${userId}`, null, () => reprendreTaches(deps, {
-    userId, aujourdhui, cible, inclureAujourdhui: tard,
+    userId, aujourdhui, cible, inclureAujourdhui: tard, maintenantMin: currentParisTimeMin(),
     reinitialiserReports: options.deferralMode === 'reset',
   }));
   if (r.etat !== "fait") {

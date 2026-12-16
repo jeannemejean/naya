@@ -15,7 +15,7 @@ vi.mock("./auth", () => ({
 }));
 const storage = {
   getTasksInRange: vi.fn(async () => [
-    { id: 1, completed: false, dueDate: new Date("2026-11-20T22:59:00Z") }, { id: 2, completed: true },
+    { id: 1, completed: false, scheduledTime: "10:00", dueDate: new Date("2026-11-20T22:59:00Z") }, { id: 2, completed: true },
   ]),
   updateTask: vi.fn(async () => ({})),
   fixOverlappingTasks: vi.fn(async () => 0),
@@ -60,6 +60,12 @@ describe("un seul arbitre", () => {
   it("le jour choisi est épinglé (lot d : l'équilibre des leviers n'y revient pas)", async () => {
     await reporter();
     expect(storage.updateTask).toHaveBeenCalledWith(1, expect.objectContaining({ actionData: expect.objectContaining({ jourChoisi: "2026-11-23" }) }));
+  });
+
+  it("reporté à aujourd'hui : une heure déjà passée est rendue au re-tassage, qui la place après maintenant", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-23T15:00:00Z") }); // 16 h à Paris
+    try { await reporter(); } finally { vi.useRealTimers(); }
+    expect(storage.updateTask).toHaveBeenLastCalledWith(1, expect.objectContaining({ scheduledDate: "2026-11-23", scheduledTime: null, scheduledEndTime: null }));
   });
 
   it("un re-tassage en échec ne fait pas échouer le report (les dates sont déjà écrites)", async () => {

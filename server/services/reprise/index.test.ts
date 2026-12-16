@@ -299,6 +299,21 @@ describe("reprendreTaches", () => {
     expect(t.get(50)!.dueDate).toBeNull();
   });
 
+  it("reprise en cours de journée (« Repartir », rattrapage du matin) : rien n'est posé à une heure passée", async () => {
+    const { deps, t } = base([
+      { id: 1, title: "Appeler la banque", scheduledDate: "2026-10-23", scheduledTime: "09:00", estimatedDuration: 45 },
+      { id: 1070, title: "Tournage Reels — Jeanne", ritualId: 3, scheduledDate: "2026-10-23", scheduledTime: "14:00", estimatedDuration: 90, schedulingMode: "fixed" },
+    ]);
+    deps.getActiveRituals = async () => [{ id: 3, indispensable: true }];
+
+    await reprendreTaches(deps, { userId: "u", aujourdhui: AUJ, cible: AUJ, inclureAujourdhui: false, maintenantMin: 15 * 60 });
+
+    for (const id of [1, 1070]) {
+      expect(t.get(id)!.scheduledDate).toBe(AUJ);
+      expect(t.get(id)!.scheduledTime >= "15:00").toBe(true);
+    }
+  });
+
   it("planification en pause : rien ne bouge", async () => {
     const { deps, t } = base([{ id: 40, title: "x", scheduledDate: AUJ }]);
     deps.getUserPreferences = async () => ({ planningStatus: "paused" });
