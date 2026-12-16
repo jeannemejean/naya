@@ -32,6 +32,11 @@ describe("champsJourFait", () => {
     expect(q.params).toContain("2026-12-14");
     expect(q.params).toContain("09:30");
   });
+  it("un créneau régulier garde sa date : celui d'aujourd'hui existe déjà, et le matin recréerait le sien", () => {
+    const q = new PgDialect().sqlToQuery(sql`${champsJourFait(MAINTENANT).scheduledDate}`);
+    expect(q.sql).toContain(`and "tasks"."ritual_id" is null`);
+    expect(placeDuFait({ scheduledDate: "2026-12-16", estimatedDuration: 60, ritualId: 5 }, MAINTENANT)).toBeNull();
+  });
   it("cochee() coche et date la complétion", () => {
     const c = cochee(MAINTENANT);
     expect(c.completed).toBe(true);
