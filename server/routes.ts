@@ -6988,6 +6988,12 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       }
       // Reprogrammé : un réessai en attente repart de zéro.
       if (dateChange && String((existing as any).lastError ?? '').startsWith('reessai:')) updates.lastError = null;
+      // En échec sans être parti : le déplacer le reprogramme (sinon il resterait en échec à sa nouvelle date).
+      const { repartApresDeplacement } = await import('./services/publication/fiabilite');
+      if (dateChange && !('autoPost' in updates && updates.autoPost !== true) && repartApresDeplacement(existing as any, updates.scheduledFor, new Date())) {
+        updates.postStatus = 'pending';
+        updates.lastError = null;
+      }
       if (updates.scheduledFor && typeof updates.scheduledFor === 'string') {
         updates.scheduledFor = new Date(updates.scheduledFor);
       }
@@ -7382,6 +7388,8 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       if (estPublieOuEnCours(existing as any)) {
         return res.status(409).json({ message: "already_published" });
       }
+      // Un post écrit hors de Naya (Metricool) ne se réécrit pas ici.
+      if (estExterne(existing)) return res.status(409).json({ message: "post_externe" });
 
       const brandDna = await storage.getBrandDna(userId);
       const bd: any = brandDna || {};
@@ -7455,9 +7463,14 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       const pourLangue: any = { title: replacement.title, description: replacement.body };
       await imposerLangueDuCompte([pourLangue], userId).catch(() => {});
 
+      const texte = { title: String(pourLangue.title).slice(0, 200), body: String(pourLangue.description).slice(0, 5000) };
       const updated = await storage.updateContent(id, {
-        title: String(pourLangue.title).slice(0, 200),
-        body: String(pourLangue.description).slice(0, 5000),
+        ...texte,
+        // Déjà validé par le client : il doit revoir ce nouveau texte.
+        ...champsRelanceValidation(existing, texte),
+        // L'ancienne consigne ferait passer ces nouvelles directions pour un brouillon déjà rédigé.
+        consigne: null,
+        script: null,
         contentStatus: 'idea',
         // Un texte réécrit n'a pas été relu : il ne part jamais seul.
         autoPost: false,
@@ -11149,8 +11162,12 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       // « Régénérer le contenu » s'en charge (avec leurs tâches).
       const rStartDate = new Date(resumeStartDate + 'T00:00:00');
       const { creees: rProduction } = await placerTachesProductionPourCampagne(storage, { userId, campaignId: id });
+      // Une tâche déjà faite avant la pause (ou restée dans l'agenda) n'est pas recréée.
+      const { resteAPlacer } = await import("./services/campagne/reprise");
+      const rExistantes = await storage.getTasks(userId, undefined, undefined, id);
       const { creees: rAutres } = await placerTachesCampagne(storage, {
-        userId, campaign: refreshedCampaign, debut: rStartDate, fin: computedEndDate,
+        userId, campaign: { ...refreshedCampaign, generatedTasks: resteAPlacer(refreshedCampaign.generatedTasks, rExistantes) },
+        debut: rStartDate, fin: computedEndDate,
       });
       const rTasksCreated = rProduction + rAutres;
       await storage.fixOverlappingTasks(userId, resumeStartDate).catch(() => {});
@@ -11203,8 +11220,11 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       const { creees: rdProduction } = await placerTachesProductionPourCampagne(storage, {
         userId, campaignId: id, controleCreneaux: false,
       });
+      // Les tâches déjà faites restent faites : seul ce qui manque est replacé.
+      const { resteAPlacer } = await import("./services/campagne/reprise");
+      const rdExistantes = await storage.getTasks(userId, undefined, undefined, id);
       const { creees: rdAutres } = await placerTachesCampagne(storage, {
-        userId, campaign, debut: rdStartDate, fin: rdEndDate,
+        userId, campaign: { ...campaign, generatedTasks: resteAPlacer(campaign.generatedTasks, rdExistantes) }, debut: rdStartDate, fin: rdEndDate,
         controleCreneaux: false,
       });
       const rdTasksCreated = rdProduction + rdAutres;

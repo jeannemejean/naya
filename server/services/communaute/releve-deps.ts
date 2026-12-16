@@ -67,6 +67,21 @@ export const depsReleve: DepsReleve = {
       inArray(messagesCommunaute.externalId, externalIds),
     ));
   },
+  async marquerTraites(compteId, externalIds) {
+    if (!externalIds.length) return;
+    await db.update(messagesCommunaute).set({ statut: "repondu_toi", updatedAt: new Date() }).where(and(
+      eq(messagesCommunaute.socialAccountId, compteId), inArray(messagesCommunaute.statut, ["a_toi", "a_verifier", "fenetre_fermee"]),
+      inArray(messagesCommunaute.externalId, externalIds),
+    ));
+  },
+  async envoyesDepuisNaya(compteId) {
+    const lignes = await db.select({ id: messagesCommunaute.reponseExternalId, texte: messagesCommunaute.texteEnvoye }).from(messagesCommunaute)
+      .where(and(eq(messagesCommunaute.socialAccountId, compteId), isNotNull(messagesCommunaute.texteEnvoye)));
+    return {
+      ids: new Set(lignes.flatMap((l) => (l.id ? [l.id] : []))),
+      textes: new Set(lignes.flatMap((l) => (l.texte ? [l.texte.trim()] : []))),
+    };
+  },
   restesNouveaux: (compteId) => db.select().from(messagesCommunaute)
     .where(and(eq(messagesCommunaute.socialAccountId, compteId), eq(messagesCommunaute.statut, "nouveau"))),
   async auteurConnu(compteId, auteurId, saufIds) {

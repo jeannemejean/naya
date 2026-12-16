@@ -23,3 +23,11 @@ export function contenuSupprimable(): SQL {
 export function tacheSupprimable(): SQL {
   return sql`${tasks.completed} is not true`;
 }
+
+/**
+ * Le statut d'un post mis à la corbeille. La corbeille le déprogramme : un post programmé y redevient
+ * un brouillon, comme quand on annule sa validation. Sinon, restauré, il resterait « validé » sans
+ * que personne ne le publie jamais (ni Naya, ni une tâche « Publier »).
+ */
+export const statutALaCorbeille = () =>
+  sql<string>`case when ${content.autoPost} = true and ${content.publishedAt} is null and ${content.contentStatus} = 'ready' then 'draft' else ${content.contentStatus} end`;

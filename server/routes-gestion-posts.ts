@@ -2,6 +2,7 @@
 // notes internes, historique, duplication vers d'autres marques, corbeille et actions groupées.
 // Tout passe par req.userId : le post (ou la marque) d'un autre compte est introuvable (404).
 import type { Express } from "express";
+import { repartApresDeplacement } from "./services/publication/fiabilite";
 import { isAuthenticated } from "./auth";
 import { estExterne } from "@shared/posts-externes";
 import { depsGestionPosts, type DepsGestionPosts } from "./services/gestion-posts/deps";
@@ -124,7 +125,9 @@ export function registerGestionPostsRoutes(app: Express, deps: DepsGestionPosts 
             await deps.journaliser(userId, post.id, "supprime", { etaitProgramme: post.autoPost === true });
           } else ignores.push({ id: post.id, raison: "en_cours" });
         } else if (scheduledFor) {
-          if (await deps.deplacer(post.id, userId, scheduledFor)) {
+          if (repartApresDeplacement(post as any, scheduledFor, new Date())
+            ? await deps.deplacer(post.id, userId, scheduledFor, { repart: true })
+            : await deps.deplacer(post.id, userId, scheduledFor)) {
             traites.push(post.id);
             await deps.journaliser(userId, post.id, "date_modifiee", {
               avant: post.scheduledFor ? new Date(post.scheduledFor).toISOString() : null, apres: scheduledFor.toISOString(),

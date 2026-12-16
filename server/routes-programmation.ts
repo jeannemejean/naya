@@ -8,19 +8,25 @@ import { isAuthenticated } from "./auth";
 import { storage } from "./storage";
 import { compteDePublication } from "./services/connexions/comptes";
 import { journaliser, journaliserChangement } from "./services/gestion-posts/historique";
+import { raisonLisible } from "./services/publication/fiabilite";
 import { champsRelanceValidation, journaliserRelanceSiEdite } from "./services/validation/relance";
 import {
   formatDePublication, plateformeDe, problemesProgrammation, type GenreMedia,
 } from "@shared/programmation";
 
 const EN_COURS = ["posting", "uploading", "processing"];
+/** Les échecs que l'écran sait dire dans la langue du compte ; les autres partent en clair d'ici. */
+const ERREURS_DE_L_ECRAN = new Set(["plateforme_non_supportee", "compte_absent", "compte_expire", "media_required"]);
 
 async function etatProgrammation(userId: string, post: any) {
   const ids = Array.isArray(post.mediaIds) ? (post.mediaIds as unknown[]).map(Number) : [];
   const medias: GenreMedia[] = [];
+  const presents: number[] = [];
   for (const id of ids) {
     const m = await storage.getMediaItemById(id, userId);
-    if (m?.url) medias.push((m.mimeType || "").startsWith("video/") ? "video" : "image");
+    if (!m?.url) continue;
+    presents.push(id);
+    medias.push((m.mimeType || "").startsWith("video/") ? "video" : "image");
   }
   if (medias.length === 0 && post.mediaUrl) medias.push("image");
   // Le compte du périmètre du post (projet client → ses comptes seulement, jamais ceux de
@@ -30,7 +36,7 @@ async function etatProgrammation(userId: string, post: any) {
   return {
     programme: post.autoPost === true && post.postStatus !== "posted",
     etat: post.postStatus ?? "pending",
-    derniereErreur: post.lastError ?? null,
+    derniereErreur: !post.lastError ? null : ERREURS_DE_L_ECRAN.has(post.lastError) ? post.lastError : raisonLisible(post.lastError),
     publieLe: post.publishedAt ?? null,
     scheduledFor: post.scheduledFor ?? null,
     plateforme: plateformeDe(post.platform),
@@ -38,6 +44,8 @@ async function etatProgrammation(userId: string, post: any) {
     medias,
     format: formatDePublication(post.postFormat, medias),
     nbVisuels: medias.length,
+    // Des visuels ont quitté la médiathèque : ceux qui restent (programmer garde ce que l'écran montre).
+    ...(presents.length < ids.length ? { visuelsRestants: presents } : {}),
     problemes: problemesProgrammation({ post, medias, compte, maintenant: new Date() }),
   };
 }
@@ -99,6 +107,7 @@ export function registerProgrammationRoutes(app: Express): void {
         socialAccountId: etat.compte!.id,
         platform: etat.plateforme,
         contentStatus: "ready",
+        ...("visuelsRestants" in etat ? { mediaIds: etat.visuelsRestants } : {}),
       } as any);
       await journaliser(req.userId, post.id, "programme", { compte: etat.compte!.id, plateforme: etat.plateforme });
       res.json(await etatProgrammation(req.userId, post));

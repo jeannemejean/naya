@@ -46,6 +46,10 @@ export interface DepsReleve {
   majMessage(id: number, patch: Partial<MessageCommunaute>): Promise<void>;
   /** Réponses encore en attente pour ces messages (id externe) → « répondu par toi » : elle a répondu dans l'app. */
   marquerRepondus(compteId: number, externalIds: string[]): Promise<void>;
+  /** Les messages encore à traiter (« à toi », « à vérifier », fenêtre fermée) auxquels elle a répondu dans l'app. */
+  marquerTraites(compteId: number, externalIds: string[]): Promise<void>;
+  /** Ce qui est parti depuis Naya pour ce compte : une réponse de Naya n'est pas une réponse dans l'app. */
+  envoyesDepuisNaya(compteId: number): Promise<{ ids: Set<string>; textes: Set<string> }>;
   /** Messages restés « nouveau » (relevé interrompu après l'insertion) : triés de nouveau. */
   restesNouveaux(compteId: number): Promise<MessageCommunaute[]>;
   /** Un message de cet auteur existe déjà en base pour ce compte, hors `saufIds`. */
@@ -79,6 +83,22 @@ type Lu = {
   fil: { auteurId: string; texte: string; recuLe: string; id: string }[];
 };
 
+/**
+ * PURE. Les commentaires d'un fil auxquels une réponse du compte répond : ceux des personnes qu'elle
+ * nomme ; sinon tout le fil s'il n'a qu'une interlocutrice ; sinon le commentaire de départ. Dans le
+ * doute, une question reste à traiter.
+ */
+function commentairesVises(reponse: CommentaireIg, fil: CommentaireIg[]): string[] {
+  const texte = reponse.texte.toLowerCase();
+  // Un nom LinkedIn (« Prénom Nom ») se cite tel quel, un identifiant Instagram avec son @.
+  const cite = (h: string) => !!h && texte.includes(/\s/.test(h) ? h.toLowerCase() : `@${h.toLowerCase()}`);
+  const nommes = fil.filter((c) => cite(c.auteurHandle));
+  const vises = nommes.length ? nommes
+    : new Set(fil.map((c) => c.auteurId)).size === 1 ? fil
+    : fil.filter((c) => c.id === reponse.parentId);
+  return vises.map((c) => c.id);
+}
+
 export async function releverCompte(deps: DepsReleve, compte: CompteCommunaute): Promise<{ nouveaux: number; reportes: boolean }> {
   const source = deps.sourcePour ? await deps.sourcePour(compte) : null;
   const ig = source ?? deps.ig;
@@ -103,6 +123,7 @@ export async function releverCompte(deps: DepsReleve, compte: CompteCommunaute):
   // Réponses propres aux commentaires (« parentId@date ») et fils privés lus : pour « déjà répondu ».
   const repondus = new Set<string>();
   const conversations = new Map<string, MessagePriveIg[]>();
+  const filsCommentaires: CommentaireIg[][] = [];
   const surveiller = () => { if (ig.usageRecent() >= USAGE_MAX) throw new Report("usage"); };
   ig.remettreUsage();
   try {
@@ -114,6 +135,7 @@ export async function releverCompte(deps: DepsReleve, compte: CompteCommunaute):
       for (const media of medias) {
         const commentaires = await ig.commentairesDe(media.id, compte.accessToken);
         surveiller();
+        filsCommentaires.push(commentaires);
         const parId = new Map(commentaires.map((c) => [c.id, c]));
         for (const c of commentaires) {
           if (new Date(c.recuLe) < depuis) continue;
@@ -176,6 +198,26 @@ export async function releverCompte(deps: DepsReleve, compte: CompteCommunaute):
     for (const x of fil.slice(0, Math.max(0, dernierPropre))) repondusDansLApp.add(x.id);
   }
   if (repondusDansLApp.size) await deps.marquerRepondus(compte.id, Array.from(repondusDansLApp));
+  //    Et un message « à toi » auquel elle a répondu elle-même n'est plus à traiter (sinon sa tâche
+  //    restait ouverte, et le brouillon prêt à partir une deuxième fois).
+  if (repondusDansLApp.size) {
+    const naya = await deps.envoyesDepuisNaya(compte.id);
+    const deSaMain = (x: { id: string; auteurId: string; auteurHandle: string; texte: string }) =>
+      estPropre(x.auteurId, x.auteurHandle) && !naya.ids.has(x.id) && !naya.textes.has(x.texte.trim());
+    const traites = new Set<string>();
+    for (const commentaires of filsCommentaires) {
+      for (const r of commentaires.filter((c) => c.parentId && deSaMain(c))) {
+        const fil = commentaires.filter((c) => (c.id === r.parentId || c.parentId === r.parentId)
+          && c.recuLe < r.recuLe && !estPropre(c.auteurId, c.auteurHandle));
+        commentairesVises(r, fil).forEach((id) => traites.add(id));
+      }
+    }
+    for (const fil of Array.from(conversations.values())) {
+      const dernier = fil.map(deSaMain).lastIndexOf(true);
+      for (const x of fil.slice(0, Math.max(0, dernier))) traites.add(x.id);
+    }
+    if (traites.size) await deps.marquerTraites(compte.id, Array.from(traites));
+  }
 
   // 3. Insertion (une fois par message) puis tri des nouveaux et de ceux qu'un relevé interrompu a laissés.
   const restes = await deps.restesNouveaux(compte.id);

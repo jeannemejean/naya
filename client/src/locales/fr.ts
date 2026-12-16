@@ -1077,7 +1077,7 @@ const fr = {
  campaignPausedLabel: "Campagne en pause",
  savedNote: "Note sauvegardée",
  pauseThisCampaign: "Mettre cette campagne en pause",
- pauseDescription: "Les tâches futures liées à cette campagne seront retirées de ta planification. Tu peux reprendre à tout moment.",
+ pauseDescription: "Ses tâches à venir sont retirées de ta planification et ses posts à venir, pas encore publiés, sont supprimés. Tu peux reprendre à tout moment : les tâches reviennent, et « Régénérer le calendrier » recrée les posts.",
  pauseAIInstruction: "Instruction IA optionnelle — ex. 'Décaler les tâches de 2 semaines' ou 'Ajouter une phase LinkedIn'",
  confirmPause: "Confirmer la pause",
  resumeAIInstruction: "Instruction IA optionnelle avant de reprendre — ex. 'Décaler de 2 semaines' ou 'Réduire la fréquence LinkedIn'",
@@ -5048,6 +5048,9 @@ const fr = {
    rien: "Aucun projet mesuré pour l'instant.",
    erreur: "Impossible de lire les chiffres pour l'instant.",
    erreurAction: "Ça n'a pas marché. Réessaie dans un instant.",
+   erreurPlafond: "Cette marque a déjà 20 règles : retire-en une dans « Ce que Naya a retenu » pour en ajouter.",
+   erreurPerime: "Les chiffres ont bougé depuis : ce constat n'est plus vrai.",
+   dejaRetenu: "C'est déjà retenu : je l'applique à chaque post.",
    groupes: {
     format: { reel: "Les reels", carrousel: "Les carrousels", image: "Les images", texte: "Les posts texte", story: "Les stories", post: "Les posts" },
     pilier: "Le pilier « {{valeur}} »",

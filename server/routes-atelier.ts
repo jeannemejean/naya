@@ -26,6 +26,7 @@ import { oublierReconciliationDe } from "./services/fil/cloture";
 import { journaliser, journaliserChangement } from "./services/gestion-posts/historique";
 import { champsRelanceValidation, journaliserRelanceSiEdite } from "./services/validation/relance";
 import { estExterne } from "@shared/posts-externes";
+import { raisonLisible } from "./services/publication/fiabilite";
 import { suiviMetricoolActifPour } from "./services/metricool/suivi/interrupteur";
 import type { CandidatAConfirmer } from "./services/metricool/suivi/atelier";
 
@@ -72,7 +73,7 @@ async function vuePost(userId: string, p: any, noms: Map<number, string>, compte
     etat,
     // Naya publiera seule ce post (programmé) ; sinon, validé, il attend une publication à la main.
     programme: p.autoPost === true && etat === "valide" && p.finirSurTelephone !== true,
-    erreurPublication: p.postStatus === "failed" ? (p.lastError ?? null) : null,
+    erreurPublication: p.postStatus === "failed" && p.lastError ? raisonLisible(p.lastError) : null,
     premierCommentaire: p.premierCommentaire ?? null,
     couvertureOffsetMs: p.couvertureOffsetMs ?? null,
     texteAlternatif: p.texteAlternatif ?? null,

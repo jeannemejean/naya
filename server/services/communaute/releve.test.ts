@@ -49,6 +49,12 @@ function monde(o: { commentaires?: any[]; reglage?: Partial<ReglageCommunaute>; 
     marquerRepondus: vi.fn(async (_c, ids: string[]) => {
       for (const b of base) if (ids.includes(b.externalId) && b.statut === "reponse_en_attente") b.statut = "repondu_toi";
     }),
+    envoyesDepuisNaya: vi.fn(async () => ({
+      ids: new Set(base.flatMap((b) => (b.reponseExternalId ? [b.reponseExternalId] : []))), textes: new Set(base.flatMap((b) => (b.texteEnvoye ? [b.texteEnvoye] : []))),
+    })),
+    marquerTraites: vi.fn(async (_c, ids: string[]) => {
+      for (const b of base) if (ids.includes(b.externalId) && ["a_toi", "a_verifier", "fenetre_fermee"].includes(b.statut)) b.statut = "repondu_toi";
+    }),
     restesNouveaux: vi.fn(async () => base.filter((b) => b.statut === "nouveau")),
     auteurConnu: vi.fn(async () => false),
     texteDe: vi.fn(async () => null),
@@ -193,6 +199,57 @@ describe("releverCompte", () => {
     w.commentaires = [com("c1", "merci", 30 * 60_000), com("c2", "merci à toi !", 5 * 60_000, { id: "own", username: "agencejmd" }, "c1")];
     await releverCompte(w.deps, compte);
     expect(w.base.find((m) => m.externalId === "c1")?.statut).toBe("repondu_toi");
+  });
+  describe("un message « à toi » auquel Jeanne a répondu dans l'app", () => {
+    const moi = { id: "own", username: "agencejmd" };
+    const tom = { id: "u5", username: "tom" };
+    const aToi = { tri: () => ({ categorie: "a_toi" as const, motif: "question" as const }), reglage: { premierReleveLe: new Date("2026-12-01T00:00:00Z") } };
+    const statut = (w: ReturnType<typeof monde>, id: string) => w.base.find((m) => m.externalId === id)?.statut;
+
+    it("commentaire : il n'est plus à traiter", async () => {
+      const c1 = com("c1", "tu fais des audits ?", 3 * H);
+      const w = monde({ commentaires: [c1], ...aToi });
+      await releverCompte(w.deps, compte);
+      expect(statut(w, "c1")).toBe("a_toi");
+      w.commentaires = [c1, com("c2", "oui, écris-moi", H, moi, "c1")];
+      await releverCompte(w.deps, compte);
+      expect(statut(w, "c1")).toBe("repondu_toi");
+    });
+
+    it("à plusieurs dans le fil, seule la personne nommée est traitée ; la question de l'autre reste", async () => {
+      const fil = [com("c1", "c'est où ?", 5 * H), com("c2", "et le prix ?", 4 * H, tom, "c1")];
+      const w = monde({ commentaires: fil, ...aToi });
+      await releverCompte(w.deps, compte);
+      w.commentaires = [...fil, com("c3", "@tom 40 euros", H, moi, "c1")];
+      await releverCompte(w.deps, compte);
+      expect([statut(w, "c1"), statut(w, "c2")]).toEqual(["a_toi", "repondu_toi"]);
+      w.commentaires = [...fil, com("c3", "@tom 40 euros", H, moi, "c1"), com("c4", "à Paris", H / 2, moi, "c1")];
+      await releverCompte(w.deps, compte);
+      expect(statut(w, "c1")).toBe("repondu_toi");
+    });
+
+    it("la réponse envoyée par Naya à quelqu'un d'autre du fil ne ferme pas la question", async () => {
+      const fil = [com("c1", "c'est où ?", 5 * H), com("c2", "merci", 4 * H, tom, "c1")];
+      const w = monde({ commentaires: fil, ...aToi });
+      await releverCompte(w.deps, compte);
+      Object.assign(w.base.find((m) => m.externalId === "c2")!, { statut: "repondu_naya", reponseExternalId: "r9", texteEnvoye: "Merci à toi !" });
+      w.commentaires = [...fil, com("r9", "Merci à toi !", H, moi, "c1")];
+      await releverCompte(w.deps, compte);
+      expect(statut(w, "c1")).toBe("a_toi");
+    });
+
+    it("message privé : répondu dans l'app, même après la fenêtre de 24 h", async () => {
+      const x1 = { id: "x1", texte: "tu fais des audits ?", recuLe: iso(30 * H), auteurId: "u9", auteurHandle: "lea", auteurNom: null };
+      const w = monde(aToi);
+      w.deps.sourcePour = vi.fn(async () => ({ ...w.deps.ig, capacites: { commentaires: true, messages: true, masquer: false } }));
+      (w.deps.ig.conversationsDepuis as any).mockResolvedValue([{ id: "conv1", misAJour: iso(0) }]);
+      (w.deps.ig.messagesDe as any).mockResolvedValue([x1]);
+      await releverCompte(w.deps, compte);
+      w.base[0].statut = "fenetre_fermee";
+      (w.deps.ig.messagesDe as any).mockResolvedValue([x1, { id: "x2", texte: "oui !", recuLe: iso(H), auteurId: "ig6", auteurHandle: "agencejmd", auteurNom: null }]);
+      await releverCompte(w.deps, compte);
+      expect(statut(w, "x1")).toBe("repondu_toi");
+    });
   });
   it("messages restés « nouveau » (redémarrage pendant le tri) → triés au relevé suivant", async () => {
     const w = monde({ commentaires: [com("c1", "c'est combien ?", 30 * 60_000)], tri: () => ({ categorie: "a_toi", motif: "prix" }), reglage: { premierReleveLe: new Date("2026-12-01T00:00:00Z") } });

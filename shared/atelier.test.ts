@@ -120,6 +120,18 @@ describe("etatPost", () => {
     expect(etatPost({ contentStatus: "draft" })).toBe("brouillon");
     expect(etatPost({ contentStatus: "idea", autoPost: false })).toBe("a_rediger");
   });
+  it("rédaction interrompue (serveur redémarré) : la consigne est de côté mais le texte est encore elle → à rédiger", () => {
+    const interrompu = { campaignId: 3, contentStatus: "idea", autoPost: false, consigne: "Raconter le retour client", body: " Raconter le retour client\n" };
+    expect(etatPost(interrompu)).toBe("a_rediger");
+    expect(etatPost({ ...interrompu, body: "" })).toBe("a_rediger");
+    // Écrit pour de bon, ou par l'utilisatrice : un brouillon.
+    expect(etatPost({ ...interrompu, contentStatus: "draft" })).toBe("brouillon");
+    expect(etatPost({ ...interrompu, body: "Le vrai texte" })).toBe("brouillon");
+    // Un post que Naya n'écrit pas d'elle-même (proposé pour la présence) reste un brouillon.
+    expect(etatPost({ ...interrompu, campaignId: null, body: "" })).toBe("brouillon");
+    // Texte non lu par l'appelant : on ne conclut rien.
+    expect(etatPost({ campaignId: 3, contentStatus: "idea", consigne: "x" })).toBe("brouillon");
+  });
   it("un post manuel (hors campagne) qui a déjà un texte est un brouillon : c'est le texte de l'utilisatrice", () => {
     expect(etatPost({ campaignId: null, body: "Mon texte", contentStatus: "idea", autoPost: false })).toBe("brouillon");
     expect(etatPost({ campaignId: null, body: "  ", contentStatus: "idea", autoPost: false })).toBe("a_rediger");

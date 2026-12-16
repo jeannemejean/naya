@@ -68,11 +68,26 @@ export function estBloque(p: { postStatus?: string | null; updatedAt?: Date | st
   return maintenant.getTime() - new Date(p.updatedAt).getTime() > DELAI_BLOQUE_MIN * 60_000;
 }
 
+/**
+ * Un post en échec déplacé à une date à venir est reprogrammé : il repart (l'alerte le propose).
+ * Jamais s'il a pu partir (ou si l'on ne sait pas pourquoi il a échoué) : il se vérifie d'abord.
+ */
+export function repartApresDeplacement(
+  p: { postStatus?: string | null; autoPost?: boolean | null; lastError?: string | null; publishedAt?: unknown },
+  nouvelleDate: Date | string | null | undefined, maintenant: Date,
+): boolean {
+  if (p.postStatus !== "failed" || p.autoPost !== true || p.publishedAt || !p.lastError || !nouvelleDate) return false;
+  if (p.lastError.startsWith(PREFIXE_VERIFIER) || p.lastError === "publication_a_verifier" || natureErreur(p.lastError) === "incertain") return false;
+  return new Date(nouvelleDate).getTime() > maintenant.getTime();
+}
+
 const RAISONS: Record<string, string> = {
   compte_expire: "La connexion au compte a expiré : reconnecte-le dans Réglages, puis reprogramme le post.",
   compte_absent: "Aucun compte connecté pour ce réseau.",
   compte_supprime: "Le compte a été déconnecté.",
   media_required: "Ce réseau demande un visuel, le post n'en a pas.",
+  media_manquant: "Un visuel du post a été supprimé de la médiathèque : remets-le, puis valide le post de nouveau.",
+  media_illisible: "Un visuel du post n'a pas pu être lu au moment de publier : rien n'est parti. Reprogramme le post.",
   plateforme_non_supportee: "Naya ne publie pas encore seule sur ce réseau : publie-le toi-même.",
   publication_manquee: "Le post n'a pas pu partir à l'heure (Naya était indisponible). Publie-le toi-même ou reprogramme-le.",
   li_document_image_non_supportee: "Le carrousel PDF LinkedIn n'accepte que des images JPEG ou PNG : remplace les autres visuels, ou publie-le en images.",

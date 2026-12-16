@@ -183,7 +183,9 @@ async function publishOne(item: any, opts?: { malgreValidation?: boolean }): Pro
     if (Array.isArray(item.mediaIds) && item.mediaIds.length > 0) {
       for (const mid of item.mediaIds as any[]) {
         const m = await storage.getMediaItemById(Number(mid), item.userId);
-        if (m?.url) media.push({ url: m.url, kind: (m.mimeType || '').startsWith('video/') ? 'video' : 'image', durationSec: (m as any).duration ?? undefined });
+        // Supprimé de la médiathèque depuis la validation : jamais un carrousel amputé ou un post sans son image.
+        if (!m?.url) return echouer(item, 'media_manquant');
+        media.push({ url: m.url, kind: (m.mimeType || '').startsWith('video/') ? 'video' : 'image', durationSec: (m as any).duration ?? undefined });
       }
     }
     if (media.length === 0 && item.mediaUrl) media.push({ url: item.mediaUrl, kind: 'image' });

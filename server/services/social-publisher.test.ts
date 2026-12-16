@@ -76,6 +76,15 @@ describe("publishDueContent", () => {
     }));
   });
 
+  it("un visuel supprimé de la médiathèque depuis la validation : rien ne part, une alerte le dit", async () => {
+    storage.getDueScheduledContent.mockResolvedValue([post({ mediaIds: [1, 2], mediaUrl: "https://x/ancienne.jpg" })]);
+    storage.getMediaItemById.mockResolvedValueOnce({ url: "https://x/img.jpg", mimeType: "image/jpeg" }).mockResolvedValueOnce(undefined as any);
+    await publishDueContent();
+    expect(publishPost).not.toHaveBeenCalled();
+    expect(storage.updateContent.mock.calls.at(-1)![1]).toMatchObject({ postStatus: "failed", lastError: "media_manquant" });
+    expect(storage.createTask).toHaveBeenCalledWith(expect.objectContaining({ source: "publication_echec", description: expect.stringContaining("supprimé de la médiathèque") }));
+  });
+
   it("réessai pas encore dû : ni réclamé ni publié", async () => {
     const plusTard = new Date(Date.now() + 10 * 60_000).toISOString();
     storage.getDueScheduledContent.mockResolvedValue([post({ lastError: `reessai:1@${plusTard}|fetch failed` })]);

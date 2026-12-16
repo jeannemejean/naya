@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { PDFDocument } from "pdf-lib";
-import { igMediaType, igIsAsync, igContainerParams, igCarouselParams, imagesVersPdf, linkedinAuthorUrn, publishPost } from "./social-publishers";
+import { echapperTexteLinkedIn, igMediaType, igIsAsync, igContainerParams, igCarouselParams, imagesVersPdf, linkedinAuthorUrn, publishPost } from "./social-publishers";
 
 describe("linkedinAuthorUrn", () => {
   it("profil → urn:li:person", () => expect(linkedinAuthorUrn("linkedin", "ABC123")).toBe("urn:li:person:ABC123"));
@@ -233,5 +233,52 @@ describe("LinkedIn : repartage (chantier B)", () => {
     const appels = stub();
     await publishPost({ ...texte, options: { reshareParent: "posted" } });
     expect(JSON.parse(appels[0].init.body).reshareContext).toBeUndefined();
+  });
+});
+
+describe("LinkedIn : le texte publié est celui du post (format « little text » de l'API Posts)", () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+  it("les caractères réservés sont échappés : sans ça LinkedIn coupe le texte à la première parenthèse", async () => {
+    const corps: any[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_u: string, init?: any) => {
+      corps.push(JSON.parse(init.body));
+      return new Response(null, { status: 201, headers: { "x-restli-id": "urn:li:share:1" } });
+    }));
+    await publishPost({
+      platform: "linkedin", format: "text", media: [],
+      caption: "Une marque (la vraie) *tient* [sa] promesse_2 ~ 10 % < 20 @nous \\ fin | {ok} #Branding #été n°#",
+      credentials: { accessToken: "tok", accountId: "P1", accountPlatform: "linkedin" },
+    });
+    expect(corps[0].commentary).toBe(
+      "Une marque \\(la vraie\\) \\*tient\\* \\[sa\\] promesse\\_2 \\~ 10 % \\< 20 \\@nous \\\\ fin \\| \\{ok\\} #Branding #été n°\\#",
+    );
+  });
+  it("un texte sans caractère réservé part tel quel, retours à la ligne compris", () => {
+    expect(echapperTexteLinkedIn("Bonjour, c'est l'été !\n\n→ « Oui » : 3 idées.")).toBe("Bonjour, c'est l'été !\n\n→ « Oui » : 3 idées.");
+  });
+});
+
+describe("un visuel introuvable au stockage ne part jamais à la place de l'image", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const stub = () => {
+    const appels: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      appels.push(url);
+      if (url.startsWith("https://cdn/")) return new Response("<Error>NoSuchKey</Error>", { status: 404 });
+      if (url.includes("/images?")) return new Response(JSON.stringify({ value: { uploadUrl: "https://upload/i", image: "urn:li:image:I" } }), { status: 200 });
+      if (url.includes("/videos?")) return new Response(JSON.stringify({ value: { video: "urn:li:video:V", uploadInstructions: [{ uploadUrl: "https://upload/v", firstByte: 0, lastByte: 5 }] } }), { status: 200 });
+      if (url.includes("/video/init/")) return new Response(JSON.stringify({ error: { code: "ok" }, data: { publish_id: "p", upload_url: "https://upload/t" } }), { status: 200 });
+      return new Response(null, { status: 201, headers: { "x-restli-id": "urn:li:share:1" } });
+    }));
+    return appels;
+  };
+  it.each([["linkedin", "image", "i.png"], ["linkedin", "video", "v.mp4"], ["tiktok", "video", "v.mp4"]] as const)("%s, %s : échec « media_manquant », rien n'est publié", async (platform, kind, nom) => {
+    const appels = stub();
+    const r = await publishPost({
+      platform, format: kind === "video" ? "reel" : "feed_image", caption: "x", media: [{ url: `https://cdn/${nom}`, kind }],
+      credentials: { accessToken: "tok", accountId: "P1", accountPlatform: platform },
+    });
+    expect(r).toEqual({ state: "failed", error: "media_manquant" });
+    expect(appels.some((u) => u.endsWith("/rest/posts") || u.startsWith("https://upload/"))).toBe(false);
   });
 });

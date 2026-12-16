@@ -233,6 +233,15 @@ function liHeaders(token: string, json = true): Record<string, string> {
   };
 }
 
+/**
+ * Le texte d'un post LinkedIn (`commentary`) est au format « little text » : ses caractères réservés
+ * s'échappent, sinon LinkedIn les lit comme du balisage et coupe le texte (à la première parenthèse).
+ * Un « # » collé à un mot reste un hashtag.
+ */
+export function echapperTexteLinkedIn(texte: string): string {
+  return texte.replace(/[\\|{}@[\]()<>*_~]|#(?![\p{L}\p{N}])/gu, "\\$&");
+}
+
 /** URN auteur LinkedIn : organisation (page) ou personne (profil). Pur & testable. */
 export function linkedinAuthorUrn(accountPlatform: string | undefined, accountId: string): string {
   if (accountPlatform && accountPlatform.startsWith("linkedin_page")) return `urn:li:organization:${accountId}`;
@@ -252,18 +261,23 @@ export function estAdresseExterne(url: string): boolean {
   return !/(^|\.)(localhost|local|internal)$/.test(hote);
 }
 
-/** Télécharge le média d'un post. Chaque redirection est revérifiée ; une réponse en erreur lève. */
+/**
+ * Les octets d'un visuel. Chaque redirection est revérifiée. Introuvable ou illisible au stockage :
+ * rien ne part (la page d'erreur du stockage serait envoyée au réseau comme si c'était l'image).
+ */
 async function telechargerMedia(url: string): Promise<Buffer> {
   let adresse = url;
-  for (let saut = 0; saut < 4; saut++) {
-    if (!estAdresseExterne(adresse)) throw new Error("media_adresse_refusee");
-    const r = await fetch(adresse, { redirect: "manual" });
-    const suite = r.status >= 300 && r.status < 400 ? r.headers.get("location") : null;
+  for (let saut = 0; saut < 4 && estAdresseExterne(adresse); saut++) {
+    // Coupure ici : le post n'est pas parti, ce n'est pas une issue « à vérifier ».
+    const r = await fetch(adresse, { redirect: "manual" }).catch(() => null);
+    const suite = r && r.status >= 300 && r.status < 400 ? r.headers.get("location") : null;
     if (suite) { adresse = new URL(suite, adresse).toString(); continue; }
-    if (!r.ok) throw new Error(`media_telechargement_${r.status}`);
-    return Buffer.from(await r.arrayBuffer());
+    if (r?.ok) return Buffer.from(await r.arrayBuffer());
+    console.error(`[publication] visuel illisible (${r?.status ?? "réseau"})`);
+    throw new Error(r && [403, 404, 410].includes(r.status) ? "media_manquant" : "media_illisible");
   }
-  throw new Error("media_trop_de_redirections");
+  console.error("[publication] adresse de visuel refusée ou trop de redirections");
+  throw new Error("media_illisible");
 }
 
 /** Upload réel d'une image vers LinkedIn (Assets API) → renvoie l'URN image. */
@@ -405,7 +419,7 @@ async function publishLinkedIn(input: PubInput): Promise<PubResult> {
 
   const body: any = {
     author,
-    commentary: input.caption || "",
+    commentary: echapperTexteLinkedIn(input.caption || ""),
     visibility: "PUBLIC",
     distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] },
     lifecycleState: "PUBLISHED",

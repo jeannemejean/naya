@@ -2,6 +2,7 @@
 // ne réécrit jamais un post publié, et ne laisse jamais un texte non relu partir seul.
 import express from "express";
 import http from "node:http";
+import { etatPost } from "@shared/atelier";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 vi.mock("./db", () => ({
@@ -65,6 +66,26 @@ describe("POST /api/content/:id/regenerate", () => {
     storageMock.getContentById.mockResolvedValue(post);
     await regen();
     expect(storageMock.updateContent).toHaveBeenCalledWith(7, expect.objectContaining({ autoPost: false, title: "Nouvel angle" }));
+  });
+  it("le nouvel angle remplace l'ancienne consigne et l'ancien script : le post est à rédiger, pas un « brouillon » fait de directions", async () => {
+    storageMock.getContentById.mockResolvedValue({ ...post, campaignId: 3, contentStatus: "draft", consigne: "Ancien angle", script: "Ancien script" });
+    await regen();
+    const ecrit = storageMock.updateContent.mock.calls[0][1];
+    expect(ecrit).toMatchObject({ consigne: null, script: null, contentStatus: "idea" });
+    expect(etatPost({ campaignId: 3, ...ecrit })).toBe("a_rediger");
+  });
+  it("un post déjà validé par le client repasse « à valider » : il n'a pas vu ce texte", async () => {
+    storageMock.getContentById.mockResolvedValue({ ...post, validationStatut: "validee" });
+    await regen();
+    expect(storageMock.updateContent.mock.calls[0][1]).toHaveProperty("validationStatut");
+  });
+  it("refuse un post écrit hors de Naya (Metricool), sans appel IA ni écriture", async () => {
+    storageMock.getContentById.mockResolvedValue({ ...post, origine: "metricool" });
+    const res = await regen();
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ message: "post_externe" });
+    expect(claudeMock.callClaudeWithContext).not.toHaveBeenCalled();
+    expect(storageMock.updateContent).not.toHaveBeenCalled();
   });
   it("refuse un post publié (409), sans appel IA ni écriture", async () => {
     storageMock.getContentById.mockResolvedValue({ ...post, publishedAt: new Date(), postStatus: "posted" });
