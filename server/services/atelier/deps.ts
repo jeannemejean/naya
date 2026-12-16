@@ -122,6 +122,12 @@ export const depsValidation: DepsValidation = {
     return p;
   },
   mediasDuPost: genresDuPost,
+  async visuelsRestants(userId, post) {
+    const voulus = Array.isArray(post?.mediaIds) ? post.mediaIds.length : 0;
+    if (voulus === 0) return null;
+    const presents = (await mediasDuPost(userId, post)).map((m) => m.id);
+    return presents.length < voulus ? presents : null;
+  },
   fichiersDuPost,
   compteDuPost,
   tachesDuPost: (userId, contentId) => storage.getTasksForContents(userId, [contentId]),
