@@ -91,6 +91,7 @@ import { refuserTache } from "./services/refus/service";
 import { refusDeps } from "./services/refus/deps";
 import { estRaisonRefus, ligneContexteRefus } from "./services/refus/pur";
 import { archiverTache, creerTache, modifierTache } from "./services/taches/ecrire-tache";
+import { idPositif, jalonDe, objectifDe, sansChampsProteges, tacheDe } from "./services/appartenance";
 import { confirmerJalon, creerChaineJalons, creerProjet } from "./services/projets/ecrire-projet";
 import { refuserPost } from "./services/refus-post/service";
 import { refusPostDeps } from "./services/refus-post/deps";
@@ -2127,10 +2128,12 @@ Write in clear, direct language. Be specific — reference actual offers, audien
       const userId = req.userId;
       const project = await storage.getProject(parseInt(req.params.id), userId);
       if (!project) return res.status(404).json({ message: "Project not found" });
+      const actuel = await objectifDe(userId, req.params.goalId);
+      if (!actuel || actuel.projectId !== project.id) return res.status(404).json({ message: "Goal not found" });
       const cleaned = Object.fromEntries(
-        Object.entries(req.body).map(([k, v]) => [k, v === '' ? undefined : v])
+        Object.entries(sansChampsProteges(req.body, 'projectId')).map(([k, v]) => [k, v === '' ? undefined : v])
       );
-      const goal = await storage.updateProjectGoal(parseInt(req.params.goalId), cleaned);
+      const goal = await storage.updateProjectGoal(actuel.id, cleaned);
       if (!goal) return res.status(404).json({ message: "Goal not found" });
       res.json(goal);
     } catch (error) {
@@ -2144,7 +2147,9 @@ Write in clear, direct language. Be specific — reference actual offers, audien
       const userId = req.userId;
       const project = await storage.getProject(parseInt(req.params.id), userId);
       if (!project) return res.status(404).json({ message: "Project not found" });
-      const deleted = await storage.deleteProjectGoal(parseInt(req.params.goalId));
+      const actuel = await objectifDe(userId, req.params.goalId);
+      if (!actuel || actuel.projectId !== project.id) return res.status(404).json({ message: "Goal not found" });
+      const deleted = await storage.deleteProjectGoal(actuel.id);
       if (!deleted) return res.status(404).json({ message: "Goal not found" });
       res.json({ success: true });
     } catch (error) {
@@ -2186,9 +2191,9 @@ Write in clear, direct language. Be specific — reference actual offers, audien
   app.post('/api/goals/:goalId/generate-tasks', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.userId;
-      const goalId = parseInt(req.params.goalId);
-      const goal = await storage.getProjectGoal(goalId);
+      const goal = await objectifDe(userId, req.params.goalId);
       if (!goal) return res.status(404).json({ message: "Goal not found" });
+      const goalId = goal.id;
 
       const generatedTasks = await generateGoalTasks(userId, goalId);
       // Fil conducteur : l'étape en cours de l'objectif (`{}` hors interrupteur).
@@ -2228,7 +2233,7 @@ Write in clear, direct language. Be specific — reference actual offers, audien
     try {
       const goalId = parseInt(req.params.id);
       if (isNaN(goalId)) return res.status(400).json({ message: 'Invalid goalId' });
-      const goal = await storage.getProjectGoal(goalId);
+      const goal = await objectifDe(req.userId, goalId);
       if (!goal) return res.status(404).json({ message: 'Goal not found' });
       const progress = await storage.getGoalProgress(goalId);
       const percent = progress.total > 0
@@ -3396,14 +3401,14 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
   app.post('/api/milestone-conditions/:id/fulfill', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.userId;
-      const id = parseInt(req.params.id);
-      const condition = await storage.fulfillCondition(id);
-      if (!condition) return res.status(404).json({ message: "Condition introuvable" });
+      // Une condition n'a pas de compte : c'est celui de son jalon qui fait foi, AVANT d'écrire.
+      const id = idPositif(req.params.id);
+      const visee = id ? await storage.getMilestoneCondition(id) : undefined;
+      const milestone = visee ? await jalonDe(userId, visee.milestoneId) : null;
+      const condition = visee && milestone ? await storage.fulfillCondition(visee.id) : null;
+      if (!condition || !milestone) return res.status(404).json({ message: "Condition introuvable" });
       // Vérifier si le jalon parent peut se déverrouiller
-      const milestone = await storage.getMilestone(condition.milestoneId);
-      if (milestone) {
-        await checkAndUnlockMilestones(milestone.projectId, userId);
-      }
+      await checkAndUnlockMilestones(milestone.projectId, userId);
       res.json(condition);
     } catch (error) {
       console.error("Error fulfilling condition:", error);
@@ -3529,8 +3534,16 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
 
   app.patch('/api/task-list-items/:id', isAuthenticated, async (req: any, res) => {
     try {
-      const id = parseInt(req.params.id);
-      const updated = await storage.updateTaskListItem(id, req.body);
+      const id = idPositif(req.params.id);
+      const { completed, title, order } = req.body ?? {};
+      const champs = {
+        ...(typeof completed === 'boolean' ? { completed } : {}),
+        ...(typeof title === 'string' && title.trim() ? { title: title.trim() } : {}),
+        ...(Number.isInteger(order) ? { order } : {}),
+      };
+      if (Object.keys(champs).length === 0) return res.status(400).json({ message: "nothing_to_update" });
+      const updated = id ? await storage.updateTaskListItem(id, req.userId, champs) : null;
+      if (!updated) return res.status(404).json({ message: "not_found" });
       res.json(updated);
     } catch (error) {
       res.status(500).json({ message: "Erreur mise à jour item" });
@@ -3750,6 +3763,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
     try {
       const userId = req.userId;
       const eventData = insertTaskScheduleEventSchema.parse({ ...req.body, userId });
+      if (!(await tacheDe(userId, eventData.taskId))) return res.status(404).json({ message: "Task not found" });
       const event = await storage.createScheduleEvent(eventData);
       res.json(event);
     } catch (error) {
@@ -3760,7 +3774,9 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
 
   app.get('/api/task-schedule-events/:taskId', isAuthenticated, async (req: any, res) => {
     try {
-      const events = await storage.getScheduleEvents(parseInt(req.params.taskId));
+      const tache = await tacheDe(req.userId, req.params.taskId);
+      if (!tache) return res.status(404).json({ message: "Task not found" });
+      const events = await storage.getScheduleEvents(tache.id);
       res.json(events);
     } catch (error) {
       console.error("Error fetching schedule events:", error);
@@ -4358,15 +4374,16 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
 
   app.post('/api/tasks/:id/complete', isAuthenticated, async (req: any, res) => {
     try {
-      const { id } = req.params;
+      const tache = await tacheDe(req.userId, req.params.id);
+      if (!tache) return res.status(404).json({ message: 'Task not found' });
 
       // VERROU DE SEQUENCE : on ne coche pas une etape dont la precedente ne l'est pas.
-      const verrou = await verrouPourTache(parseInt(id));
+      const verrou = await verrouPourTache(tache.id);
       if (verrou.verrouillee) {
         return res.status(409).json({ message: 'task_locked', bloqueePar: verrou.bloqueePar });
       }
 
-      const task = await storage.completeTask(parseInt(id));
+      const task = await storage.completeTask(tache.id);
       res.json(task);
     } catch (error) {
       console.error("Error completing task:", error);
@@ -5843,7 +5860,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
   // Stub: update feedback impact signals (impactScore, milestoneUnlocked — reserved for future UI)
   app.patch('/api/tasks/feedback/:id', isAuthenticated, async (req: any, res) => {
     try {
-      const feedbackId = parseInt(req.params.id);
+      const feedbackId = idPositif(req.params.id);
       const { impactScore, milestoneUnlocked } = req.body;
       if (impactScore !== undefined && (typeof impactScore !== 'number' || impactScore < 1 || impactScore > 5)) {
         return res.status(400).json({ message: "impactScore must be 1–5" });
@@ -5851,7 +5868,9 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const update: Record<string, any> = {};
       if (impactScore !== undefined) update.impactScore = impactScore;
       if (milestoneUnlocked !== undefined) update.milestoneUnlocked = milestoneUnlocked;
-      const fb = await storage.updateTaskFeedback(feedbackId, update as any);
+      if (Object.keys(update).length === 0) return res.status(400).json({ message: "nothing_to_update" });
+      const fb = feedbackId ? await storage.updateTaskFeedback(feedbackId, req.userId, update as any) : undefined;
+      if (!fb) return res.status(404).json({ message: "not_found" });
       res.json(fb);
     } catch (error) {
       console.error("Error updating task feedback:", error);
@@ -5862,10 +5881,10 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
   app.post('/api/tasks/:id/feedback', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.userId;
-      const taskId = parseInt(req.params.id);
       const { feedbackType = 'dismissed', reason, freeText } = req.body;
-      const task = await storage.getTask(taskId);
+      const task = await tacheDe(userId, req.params.id);
       if (!task) return res.status(404).json({ message: "Task not found" });
+      const taskId = task.id;
       const fb = await storage.createTaskFeedback({
         taskId,
         taskTitle: task.title,
@@ -5935,8 +5954,10 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
 
   app.delete('/api/tasks/dependencies/:depId', isAuthenticated, async (req: any, res) => {
     try {
-      const depId = parseInt(req.params.depId);
-      await storage.deleteTaskDependency(depId);
+      const depId = idPositif(req.params.depId);
+      if (!depId || !(await storage.deleteTaskDependency(depId, req.userId))) {
+        return res.status(404).json({ message: "not_found" });
+      }
       res.json({ deleted: true });
     } catch (error) {
       console.error("Error deleting dependency:", error);
@@ -5946,8 +5967,9 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
 
   app.get('/api/tasks/:id/dependencies', isAuthenticated, async (req: any, res) => {
     try {
-      const taskId = parseInt(req.params.id);
-      const deps = await storage.getTaskDependencies(taskId);
+      const tache = await tacheDe(req.userId, req.params.id);
+      if (!tache) return res.status(404).json({ message: "Task not found" });
+      const deps = await storage.getTaskDependencies(tache.id);
       res.json(deps);
     } catch (error) {
       console.error("Error fetching dependencies:", error);
@@ -11205,7 +11227,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
     try {
       const id = parseInt(req.params.id, 10);
       if (isNaN(id)) return res.status(400).json({ message: 'ID invalide' });
-      await storage.markPendingMessageRead(id);
+      if (!(await storage.markPendingMessageRead(id, req.userId))) return res.status(404).json({ message: 'not_found' });
       res.json({ ok: true });
     } catch (err: any) {
       console.error('POST /api/companion/pending/:id/read error:', err);

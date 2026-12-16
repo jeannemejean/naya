@@ -357,7 +357,7 @@ export interface IStorage {
   // Task Feedback operations
   createTaskFeedback(data: InsertTaskFeedback): Promise<TaskFeedback>;
   getRecentTaskFeedback(userId: string, projectId?: number, limit?: number): Promise<TaskFeedback[]>;
-  updateTaskFeedback(id: number, data: Partial<InsertTaskFeedback>): Promise<TaskFeedback>;
+  updateTaskFeedback(id: number, userId: string, data: Partial<InsertTaskFeedback>): Promise<TaskFeedback | undefined>;
 
   // Daily Rhythm Feedback operations
   recordDailyRhythmFeedback(entry: {
@@ -416,7 +416,7 @@ export interface IStorage {
   // Task Dependency operations
   getTaskDependencies(taskId: number): Promise<TaskDependency[]>;
   createTaskDependency(data: InsertTaskDependency): Promise<TaskDependency>;
-  deleteTaskDependency(id: number): Promise<void>;
+  deleteTaskDependency(id: number, userId: string): Promise<boolean>;
   getTaskDependenciesForUser(userId: string, projectId?: number): Promise<TaskDependency[]>;
 
   // Task range query (for planning views)
@@ -953,7 +953,7 @@ export interface IStorage {
     createdAt: Date | null;
   }>>;
 
-  markPendingMessageRead(id: number): Promise<void>;
+  markPendingMessageRead(id: number, userId: string): Promise<boolean>;
 
   getPendingMessageByTaskAndType(taskId: number, triggerType: string): Promise<{ id: number } | undefined>;
 
@@ -4382,8 +4382,9 @@ export class DatabaseStorage implements IStorage {
       .limit(limit);
   }
 
-  async updateTaskFeedback(id: number, data: Partial<InsertTaskFeedback>): Promise<TaskFeedback> {
-    const [row] = await db.update(taskFeedback).set(data).where(eq(taskFeedback.id, id)).returning();
+  async updateTaskFeedback(id: number, userId: string, data: Partial<InsertTaskFeedback>): Promise<TaskFeedback | undefined> {
+    const [row] = await db.update(taskFeedback).set(data)
+      .where(and(eq(taskFeedback.id, id), eq(taskFeedback.userId, userId))).returning();
     return row;
   }
 
@@ -5130,8 +5131,15 @@ export class DatabaseStorage implements IStorage {
     return row;
   }
 
-  async deleteTaskDependency(id: number): Promise<void> {
-    await db.delete(taskDependencies).where(eq(taskDependencies.id, id));
+  /** Supprime une dépendance si la tâche qui la porte est à userId. false : rien supprimé. */
+  async deleteTaskDependency(id: number, userId: string): Promise<boolean> {
+    const lignes = await db.delete(taskDependencies)
+      .where(and(
+        eq(taskDependencies.id, id),
+        inArray(taskDependencies.taskId, db.select({ id: tasks.id }).from(tasks).where(eq(tasks.userId, userId))),
+      ))
+      .returning({ id: taskDependencies.id });
+    return lignes.length > 0;
   }
 
   async getTaskDependenciesForUser(userId: string, projectId?: number): Promise<TaskDependency[]> {
@@ -5417,8 +5425,13 @@ export class DatabaseStorage implements IStorage {
     });
   }
 
-  async updateTaskListItem(id: number, data: { completed?: boolean }): Promise<TaskListItem | null> {
-    const [row] = await db.update(taskListItems).set(data).where(eq(taskListItems.id, id)).returning();
+  async updateTaskListItem(id: number, userId: string, data: { completed?: boolean; title?: string; order?: number }): Promise<TaskListItem | null> {
+    const [row] = await db.update(taskListItems).set(data)
+      .where(and(
+        eq(taskListItems.id, id),
+        inArray(taskListItems.listId, db.select({ id: taskLists.id }).from(taskLists).where(eq(taskLists.userId, userId))),
+      ))
+      .returning();
     return row || null;
   }
 
@@ -5466,11 +5479,13 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(companionPendingMessages.createdAt));
   }
 
-  async markPendingMessageRead(id: number) {
-    await db
+  async markPendingMessageRead(id: number, userId: string): Promise<boolean> {
+    const lignes = await db
       .update(companionPendingMessages)
       .set({ isRead: true })
-      .where(eq(companionPendingMessages.id, id));
+      .where(and(eq(companionPendingMessages.id, id), eq(companionPendingMessages.userId, userId)))
+      .returning({ id: companionPendingMessages.id });
+    return lignes.length > 0;
   }
 
   async getPendingMessageByTaskAndType(taskId: number, triggerType: string) {
@@ -5602,6 +5617,11 @@ export class DatabaseStorage implements IStorage {
 
   async createMilestoneCondition(data: InsertMilestoneCondition): Promise<MilestoneCondition> {
     const [c] = await db.insert(milestoneConditions).values(data).returning();
+    return c;
+  }
+
+  async getMilestoneCondition(id: number): Promise<MilestoneCondition | undefined> {
+    const [c] = await db.select().from(milestoneConditions).where(eq(milestoneConditions.id, id));
     return c;
   }
 
