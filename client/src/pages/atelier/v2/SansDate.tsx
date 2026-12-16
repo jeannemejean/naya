@@ -1,6 +1,6 @@
 // Atelier v2 : les posts sans date. Aucune semaine ne peut les montrer (brouillon créé depuis un modèle,
 // post que Naya a retiré du calendrier) : ils attendent ici. Leur donner un jour les remet dans l'atelier.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, Trash2 } from "lucide-react";
@@ -17,12 +17,16 @@ import { nomReseau } from "./CarteBoard";
 /** Une heure de départ raisonnable ; elle se change ensuite dans le post. */
 const HEURE = "09:00";
 
-export function SansDate({ filtre, onPose }: { filtre: number | "tout"; onPose: (lundi: string) => void }) {
+export function SansDate({ filtre, onPose, ouvertDabord = false }: { filtre: number | "tout"; onPose: (lundi: string) => void; ouvertDabord?: boolean }) {
   const { t, i18n } = useTranslation();
   const { toast } = useToast();
   const qc = useQueryClient();
   const { data } = useQuery<{ posts: PostSansDate[]; plus: boolean }>({ queryKey: CLE_SANS_DATE });
-  const [ouvert, setOuvert] = useState(false);
+  const [ouvert, setOuvert] = useState(ouvertDabord);
+  // Arrivée par la recherche (?sansDate=1) : ouvert, et à l'écran.
+  const bac = useRef<HTMLElement>(null);
+  const charge = data != null;
+  useEffect(() => { if (ouvertDabord && charge) { setOuvert(true); bac.current?.scrollIntoView({ block: "center" }); } }, [ouvertDabord, charge]);
   const [jours, setJours] = useState<Record<number, string>>({});
   const [occupe, setOccupe] = useState<number | null>(null);
   const posts = (data?.posts ?? []).filter((p) => filtre === "tout" || p.projectId === filtre);
@@ -56,7 +60,7 @@ export function SansDate({ filtre, onPose }: { filtre: number | "tout"; onPose: 
   });
 
   return (
-    <section aria-labelledby="titre-sans-date" className="rounded-2xl border border-border bg-card p-3 sm:p-4">
+    <section ref={bac} aria-labelledby="titre-sans-date" className="rounded-2xl border border-border bg-card p-3 sm:p-4">
       <button type="button" onClick={() => setOuvert((o) => !o)} aria-expanded={ouvert}
         className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)]">
         <span id="titre-sans-date" className="text-[14px] font-medium text-foreground">{t("atelierV2.sansDate.titre", { count: posts.length })}</span>

@@ -111,7 +111,7 @@ export default function RapportsClientPanel({ projectId }: { projectId: number }
         <ul className="space-y-2">
           {data.rapports.map((r) => (
             <li key={r.mois} className="flex flex-wrap items-center gap-2 rounded-md border border-border p-2">
-              <span className="text-sm font-medium capitalize min-w-36">{libelle(r.mois)}</span>
+              <span className="text-sm font-medium inline-block first-letter:uppercase min-w-36">{libelle(r.mois)}</span>
               <Badge variant="outline" className="text-[10px]">
                 {r.statut === "publie" ? (r.partageActif ? t("rapports.statut.partage") : t("rapports.statut.coupe")) : t("rapports.statut.brouillon")}
               </Badge>
@@ -179,7 +179,7 @@ function EditeurRapport({ rapport, titre, url, onSaved }: { rapport: Rapport; ti
   return (
     <>
       <DialogHeader>
-        <DialogTitle className="capitalize">{titre}</DialogTitle>
+        <DialogTitle className="first-letter:uppercase">{titre}</DialogTitle>
       </DialogHeader>
       {publie && <p className="text-xs text-muted-foreground">{t("rapports.publieLectureSeule")}</p>}
       <div className="rounded-md bg-muted/40 p-2 text-xs space-y-0.5">

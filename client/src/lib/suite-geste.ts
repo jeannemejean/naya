@@ -1,14 +1,14 @@
 // Après un geste sur le planning (déposer, étirer, reprogrammer) : ce que Naya a dû faire d'autre,
 // en une phrase. `null` quand tout est là où elle l'a mis : rien à dire.
 import type { TFunction } from "i18next";
+import { jourAffiche } from "./date-affichee";
 
 export interface ReponseGeste {
   title?: string; scheduledDate?: string | null; scheduledTime?: string | null;
   reportees?: Array<{ titre: string; jour: string | null }>;
 }
 
-const jourEnLettres = (jour: string, langue: string) =>
-  new Date(`${jour}T12:00:00`).toLocaleDateString(langue, { weekday: "long", day: "numeric", month: "long" });
+const jourEnLettres = (jour: string, langue: string) => jourAffiche(jour, langue, { weekday: "long", day: "numeric", month: "long" });
 
 export function suiteGeste(
   t: TFunction, langue: string, voulu: { jour?: string | null; heure?: string | null }, recu: ReponseGeste | null,

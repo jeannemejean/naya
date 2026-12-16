@@ -105,9 +105,9 @@ export function MeilleursCreneaux({ projectId, reseau, onChoisir, disabled = fal
         {creneaux.map((c) => {
           const quand = c.instant.toLocaleString(i18n.language, { weekday: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
           return (
-            <Button key={c.instant.toISOString()} type="button" size="sm" variant="outline" className="h-7 text-xs capitalize" disabled={disabled}
+            <Button key={c.instant.toISOString()} type="button" size="sm" variant="outline" className="h-7 text-xs" disabled={disabled}
               aria-label={t("meilleuresHeures.appliquer", { quand })} onClick={() => onChoisir(c.instant)}>
-              {quand}
+              <span className="inline-block first-letter:uppercase">{quand}</span>
             </Button>
           );
         })}
@@ -147,7 +147,7 @@ export function PanneauMeilleuresHeures({ projectId, groupeId = null }: { projec
             <p className="text-xs font-medium text-naya-olive-70">{t("meilleuresHeures.suggestions")}</p>
             <ul className="flex flex-wrap gap-1.5">
               {creneaux.map((c) => (
-                <li key={c.instant.toISOString()} className="rounded-md border border-naya-olive-18 px-2 py-1 text-xs capitalize text-naya-olive-70">
+                <li key={c.instant.toISOString()} className="rounded-md border border-naya-olive-18 px-2 py-1 text-xs first-letter:uppercase text-naya-olive-70">
                   {c.instant.toLocaleString(i18n.language, { weekday: "long", day: "numeric", hour: "2-digit", minute: "2-digit" })}
                 </li>
               ))}

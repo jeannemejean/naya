@@ -22,6 +22,7 @@ import { registerProgrammationRoutes } from "./routes-programmation";
 import { registerAtelierRoutes } from "./routes-atelier";
 import { registerGestionPostsRoutes } from "./routes-gestion-posts";
 import { registerBibliothequeRoutes } from "./routes-bibliotheque";
+import { registerRechercheRoutes } from "./routes-recherche";
 import { registerAutolistesRoutes } from "./routes-autolistes";
 import { registerLiensPublics, registerLiensRoutes } from "./routes-liens";
 import { registerValidationPublique, registerValidationRoutes } from "./routes-validation";
@@ -11615,6 +11616,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
   registerAtelierRoutes(app);
   registerGestionPostsRoutes(app);
   registerBibliothequeRoutes(app);
+  registerRechercheRoutes(app);
   registerAutolistesRoutes(app);
   registerLiensRoutes(app);
   registerValidationRoutes(app);

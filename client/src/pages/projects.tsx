@@ -918,7 +918,7 @@ export default function Projects({ onSearchClick }: ProjectsProps) {
  />
  </div>
 
- <div className="grid grid-cols-3 gap-3">
+ <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
  <FormField
  control={createForm.control}
  name="category"
@@ -954,7 +954,7 @@ export default function Projects({ onSearchClick }: ProjectsProps) {
  control={createForm.control}
  name="priorityLevel"
  render={({ field }) => (
- <FormItem>
+ <FormItem className="col-span-2 sm:col-span-1">
  <FormLabel>{t('projectsPage.priorite')}</FormLabel>
  <Select onValueChange={field.onChange} defaultValue={field.value}>
  <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
@@ -1004,7 +1004,7 @@ export default function Projects({ onSearchClick }: ProjectsProps) {
  {t('common.cancel')}
  </Button>
  <Button type="submit" disabled={createProjectMutation.isPending}>
- {createProjectMutation.isPending ? t('common.loading') : t('projects.createProject')}
+ {createProjectMutation.isPending ? t('common.loading') : t('projects.creerLeProjet')}
  </Button>
  </div>
  </form>

@@ -52,7 +52,7 @@ export default function RapportPublic({ params }: { params: { jeton: string } })
           <div>
             {r.agence && <p className="text-xs text-neutral-500">{r.agence}</p>}
             <h1 className="text-2xl font-semibold mt-1">{t("rapports.public.titre", { client: r.client })}</h1>
-            <p className="text-sm text-neutral-600 capitalize">
+            <p className="text-sm text-neutral-600 first-letter:uppercase">
               {new Date(`${r.mois}-15T12:00:00Z`).toLocaleDateString(langue, { month: "long", year: "numeric" })}
             </p>
           </div>
