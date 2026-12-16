@@ -79,9 +79,12 @@ export function decisionParDefaut(t: TacheAReprendre): Decision {
  * - « fusionner » sans autre tâche valide à absorber → « reformuler » ;
  * - « decouper » sans au moins deux sous-tâches → « garder » ;
  * - « reformuler » sans titre → « garder » ;
- * - durées bornées, date « au plus tard » valide et pas avant aujourd'hui.
+ * - durées bornées ; une durée décidée par le modèle tient dans une demi-journée (`plage`, la plus
+ *   longue plage d'un seul tenant), sinon aucun jour ne pourrait accueillir la tâche ;
+ * - date « au plus tard » valide et pas avant aujourd'hui.
  */
-export function normaliserDecisions(taches: TacheAReprendre[], sortie: SortieReprise | null, aujourdhui: string): Decision[] {
+export function normaliserDecisions(taches: TacheAReprendre[], sortie: SortieReprise | null, aujourdhui: string, plage = 480): Decision[] {
+  const max = Math.min(480, Math.max(30, plage));
   const parId = new Map(taches.map((t) => [t.id, t]));
   const decidees = new Map<number, Decision>();
   const absorbees = new Set<number>();
@@ -96,7 +99,7 @@ export function normaliserDecisions(taches: TacheAReprendre[], sortie: SortieRep
       ...base,
       titre: texte(d.titre, 200) || null,
       description: texte(d.description, 1000) || null,
-      duree: borner(d.duree, 5, 480, base.duree),
+      duree: borner(d.duree, 5, max, base.duree),
       priorite: d.priorite <= 1 ? 1 : d.priorite >= 3 ? 3 : 2,
       auPlusTard,
       raison: texte(d.raison, 300),
@@ -109,7 +112,7 @@ export function normaliserDecisions(taches: TacheAReprendre[], sortie: SortieRep
     }
     if (decision.action === "decouper") {
       decision.sousTaches = d.sousTaches
-        .map((s) => ({ titre: texte(s.titre, 200), description: texte(s.description, 1000) || null, duree: borner(s.duree, 5, 240, 30) }))
+        .map((s) => ({ titre: texte(s.titre, 200), description: texte(s.description, 1000) || null, duree: borner(s.duree, 5, Math.min(240, max), 30) }))
         .filter((s) => s.titre)
         .slice(0, 5);
       if (decision.sousTaches.length < 2) { decision.action = "garder"; decision.sousTaches = []; }

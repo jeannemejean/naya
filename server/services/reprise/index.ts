@@ -4,6 +4,7 @@
 // la règle de son propriétaire (tri.ts), Naya décide du reste au regard des objectifs
 // (decision.ts), tout est replacé là où il y a vraiment la place (placement.ts), et chaque
 // changement est journalisé pour la carte « Ce que j'ai repris » et l'annulation.
+import { plusLonguePlage } from "../schedule-repack";
 import { randomUUID } from "crypto";
 import { lundiDe, plusJours, etatPost } from "@shared/atelier";
 import type { InsertRepriseTache, RepriseTache } from "@shared/schema";
@@ -152,6 +153,11 @@ async function passage(deps: DepsReprise, o: OptionsReprise, journal: InsertRepr
     .map((e) => ({ scheduledDate: e.date, scheduledTime: e.startTime, estimatedDuration: Math.max(0, hhmmToMin(e.endTime) - hhmmToMin(e.startTime)) }));
   const grille = grilleCreneaux(prefs, [...aVenir, ...rendezVous]);
   const finJournee = hhmmToMin(prefs?.workDayEnd || "18:00");
+  const plage = plusLonguePlage({
+    dayStartMin: hhmmToMin(prefs?.workDayStart || "09:00"), dayEndMin: finJournee,
+    lunchStartMin: hhmmToMin(prefs?.lunchBreakStart || "12:00"), lunchEndMin: hhmmToMin(prefs?.lunchBreakEnd || "13:00"),
+    lunchEnabled: prefs?.lunchBreakEnabled !== false,
+  });
   const plancher = (j: string) => (j === aujourdhui ? o.maintenantMin ?? 0 : 0);
   if (plancher(cible) > 0) grille.occuper(cible, "00:00", plancher(cible));
   const plafond = plafondDeLaJournee(prefs);
@@ -485,7 +491,7 @@ async function passage(deps: DepsReprise, o: OptionsReprise, journal: InsertRepr
       }
     }
     const decisions = [
-      ...normaliserDecisions(pourIa as TacheAReprendre[], sortie, aujourdhui),
+      ...normaliserDecisions(pourIa as TacheAReprendre[], sortie, aujourdhui, plage),
       ...parUrgence.slice(MAX_TACHES_IA).map((t) => decisionParDefaut(t as TacheAReprendre)),
     ];
     const parId = new Map(libres.map((t) => [t.id, t]));
