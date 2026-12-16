@@ -239,6 +239,33 @@ export function linkedinAuthorUrn(accountPlatform: string | undefined, accountId
   return `urn:li:person:${accountId}`;
 }
 
+/**
+ * Une adresse que le serveur peut aller chercher lui-même : http(s), un vrai nom de domaine, sans
+ * identifiants. Jamais une adresse IP, la machine elle-même ni le réseau interne de l'hébergeur.
+ */
+export function estAdresseExterne(url: string): boolean {
+  let u: URL;
+  try { u = new URL(url); } catch { return false; }
+  if ((u.protocol !== "https:" && u.protocol !== "http:") || u.username || u.password) return false;
+  const hote = u.hostname.replace(/\.$/, "").toLowerCase();
+  if (hote.startsWith("[") || /^\d+(\.\d+){3}$/.test(hote)) return false; // URL ramène « 2130706433 » à 127.0.0.1
+  return !/(^|\.)(localhost|local|internal)$/.test(hote);
+}
+
+/** Télécharge le média d'un post. Chaque redirection est revérifiée ; une réponse en erreur lève. */
+async function telechargerMedia(url: string): Promise<Buffer> {
+  let adresse = url;
+  for (let saut = 0; saut < 4; saut++) {
+    if (!estAdresseExterne(adresse)) throw new Error("media_adresse_refusee");
+    const r = await fetch(adresse, { redirect: "manual" });
+    const suite = r.status >= 300 && r.status < 400 ? r.headers.get("location") : null;
+    if (suite) { adresse = new URL(suite, adresse).toString(); continue; }
+    if (!r.ok) throw new Error(`media_telechargement_${r.status}`);
+    return Buffer.from(await r.arrayBuffer());
+  }
+  throw new Error("media_trop_de_redirections");
+}
+
 /** Upload réel d'une image vers LinkedIn (Assets API) → renvoie l'URN image. */
 async function liUploadImage(token: string, owner: string, mediaUrl: string): Promise<string> {
   const init = await fetch(`${LI_API}/images?action=initializeUpload`, {
@@ -251,7 +278,7 @@ async function liUploadImage(token: string, owner: string, mediaUrl: string): Pr
   const uploadUrl = ij?.value?.uploadUrl;
   const imageUrn = ij?.value?.image;
   if (!uploadUrl || !imageUrn) throw new Error("li_img_init_no_url");
-  const bytes = Buffer.from(await (await fetch(mediaUrl)).arrayBuffer());
+  const bytes = await telechargerMedia(mediaUrl);
   const up = await fetch(uploadUrl, { method: "PUT", headers: { Authorization: `Bearer ${token}` }, body: bytes });
   if (!up.ok) throw new Error(`li_img_upload_${up.status}`);
   return imageUrn;
@@ -259,7 +286,7 @@ async function liUploadImage(token: string, owner: string, mediaUrl: string): Pr
 
 /** Upload réel d'une vidéo vers LinkedIn (Videos API : init → upload parts → finalize). */
 async function liUploadVideo(token: string, owner: string, mediaUrl: string): Promise<string> {
-  const bytes = Buffer.from(await (await fetch(mediaUrl)).arrayBuffer());
+  const bytes = await telechargerMedia(mediaUrl);
   const init = await fetch(`${LI_API}/videos?action=initializeUpload`, {
     method: "POST",
     headers: liHeaders(token),
@@ -445,7 +472,7 @@ async function publishTikTok(input: PubInput): Promise<PubResult> {
   if (!item) return { state: "failed", error: "tiktok_requires_video" };
 
   // Upload direct du fichier (FILE_UPLOAD) → pas de vérification de domaine requise.
-  const bytes = Buffer.from(await (await fetch(item.url)).arrayBuffer());
+  const bytes = await telechargerMedia(item.url);
   const init = await fetch(`${TIKTOK_API}/post/publish/video/init/`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
