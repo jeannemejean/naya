@@ -752,7 +752,7 @@ export default function Planning({ onSearchClick }: Props) {
                           onClick={() => setStrategyExpanded(!strategyExpanded)}
                           className="text-[10px] text-naya-salvia hover:text-[#2D4683] flex-shrink-0 whitespace-nowrap"
                         >
-                          {strategyExpanded ? t('planning.less') : 'Why these tasks?'}
+                          {strategyExpanded ? t('planning.less') : t('planning.whyTheseTasks')}
                         </button>
                       )}
                     </div>
@@ -760,10 +760,10 @@ export default function Planning({ onSearchClick }: Props) {
                       <div className="mt-1.5 space-y-1.5 border-t border-[rgba(125,143,168,0.20)] pt-1.5">
                         <p className="text-[11px] text-[#2D4683] leading-relaxed">{lastStrategySignal.reasoning}</p>
                         {lastStrategySignal.bottleneck && (
-                          <p className="text-[10px] text-[#2E4652]"><span className="font-medium">! Bottleneck:</span> {lastStrategySignal.bottleneck}</p>
+                          <p className="text-[10px] text-[#2E4652]"><span className="font-medium">{t('planning.bottleneck')} :</span> {lastStrategySignal.bottleneck}</p>
                         )}
                         {lastStrategySignal.suggestedNextMove && (
-                          <p className="text-[10px] text-naya-olive"><span className="font-medium">→ Next move:</span> {lastStrategySignal.suggestedNextMove}</p>
+                          <p className="text-[10px] text-naya-olive"><span className="font-medium">{t('planning.nextMove')} :</span> {lastStrategySignal.suggestedNextMove}</p>
                         )}
                       </div>
                     )}

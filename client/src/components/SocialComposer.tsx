@@ -182,7 +182,7 @@ export function SocialComposer({ open, onClose, projectId, groupe = null }: {
           },
         }),
       });
-      if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e?.texte || e?.message || "cross_post_failed"); }
+      if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e?.texte || t("common.gesteRate")); }
       return res.json();
     },
     onSuccess: (data: any) => {
@@ -193,7 +193,7 @@ export function SocialComposer({ open, onClose, projectId, groupe = null }: {
       setTexteAlternatif(""); setCollaborateurs(""); setReelDansLeFil("defaut"); setNomAudio(""); setLinkedinDocument(false);
       onClose();
     },
-    onError: (e: any) => toast({ title: "Échec", description: String(e?.message || e), variant: "destructive" }),
+    onError: (e: any) => toast({ title: "Échec", description: e instanceof TypeError ? t("common.gesteRate") : e.message, variant: "destructive" }),
   });
 
   return (

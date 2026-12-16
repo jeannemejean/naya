@@ -18,7 +18,7 @@ import {
  BookOpen, Archive
 } from "lucide-react";
 import type { MilestoneTrigger, Project, BrandDna, BusinessMemory } from "@shared/schema";
-import { getISOWeekNumber, formatLocalDate } from "@/lib/dateUtils";
+import { dateCourte, getISOWeekNumber, formatLocalDate } from "@/lib/dateUtils";
 import { strategyWeekKey } from "@shared/strategy-week";
 import { usePageVisible } from "@/hooks/usePageVisible";
 
@@ -85,7 +85,7 @@ const INSIGHT_COLORS = ['bg-naya-salvia', 'bg-naya-mauve', 'bg-[rgba(125,143,168
 export default function Strategy({ onSearchClick }: StrategyProps) {
  const queryClient = useQueryClient();
  const { toast } = useToast();
- const { t } = useTranslation();
+ const { t, i18n } = useTranslation();
  const pageVisible = usePageVisible();
 
  const { data: projects = [] } = useQuery<Project[]>({ queryKey: ['/api/projects?limit=200'] });
@@ -560,7 +560,7 @@ export default function Strategy({ onSearchClick }: StrategyProps) {
  <div className="flex items-center justify-between pt-1">
  {existingReport?.createdAt && (
  <p className="text-[11px] text-naya-olive-35 ">
- Generated {new Date(existingReport.createdAt).toLocaleDateString()}
+ {t('strategy.genereLe', { date: dateCourte(existingReport.createdAt, i18n.language, 'annee') })}
  </p>
  )}
  <button
@@ -792,7 +792,7 @@ const MEMORY_TYPES = [
 function BusinessMemorySection() {
  const queryClient = useQueryClient();
  const { toast } = useToast();
- const { t } = useTranslation();
+ const { t, i18n } = useTranslation();
  const [newContent, setNewContent] = useState('');
  const [newType, setNewType] = useState('observation');
  const [showArchived, setShowArchived] = useState(false);
@@ -1015,7 +1015,7 @@ function BusinessMemorySection() {
  {t(`strategy.memoryTypes.${mem.type}`)}
  </span>
  <span className="text-[10px] text-naya-olive-35 ">
- {new Date(mem.createdAt).toLocaleDateString()}
+ {dateCourte(mem.createdAt, i18n.language, 'annee')}
  </span>
  </div>
  </div>
@@ -1024,7 +1024,7 @@ function BusinessMemorySection() {
  <button
  onClick={() => startEdit(mem)}
  className="text-naya-olive-18 hover:text-primary :text-primary transition-colors"
- title="Edit"
+ title={t('common.edit')}
  >
  <Edit2 className="h-3.5 w-3.5" />
  </button>
@@ -1033,7 +1033,7 @@ function BusinessMemorySection() {
  <button
  onClick={() => restoreMutation.mutate(mem.id)}
  className="text-naya-olive-18 hover:text-primary :text-primary transition-colors"
- title="Restore"
+ title={t('strategy.restaurer')}
  >
  <RefreshCw className="h-3.5 w-3.5" />
  </button>
@@ -1041,7 +1041,7 @@ function BusinessMemorySection() {
  <button
  onClick={() => archiveMutation.mutate(mem.id)}
  className="text-naya-olive-18 hover:text-naya-sulphur :text-naya-sulphur transition-colors"
- title="Archive"
+ title={t('strategy.archiver')}
  >
  <Archive className="h-3.5 w-3.5" />
  </button>
@@ -1084,7 +1084,7 @@ function TriggerCard({
  onDismiss: () => void;
  onDelete: () => void;
 }) {
- const { t } = useTranslation();
+ const { t, i18n } = useTranslation();
  const tasksToUnlock = (trigger.tasksToUnlock as UnlockedTask[]) || [];
  const isTriggered = trigger.status === 'triggered';
  const isDismissed = trigger.status === 'dismissed';
@@ -1133,7 +1133,7 @@ function TriggerCard({
  {isTriggered && trigger.triggeredAt && (
  <span className="text-[11px] text-naya-olive flex items-center gap-1">
  <Clock className="h-3 w-3" />
- {new Date(trigger.triggeredAt).toLocaleDateString()}
+ {dateCourte(trigger.triggeredAt, i18n.language, 'annee')}
  </span>
  )}
  </div>

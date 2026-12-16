@@ -121,32 +121,32 @@ export default function AuthDialog({ open, onOpenChange, defaultTab = "login" }:
  <Dialog open={open} onOpenChange={onOpenChange}>
  <DialogContent className="sm:max-w-[425px]">
  <DialogHeader>
- <DialogTitle>Welcome to Naya</DialogTitle>
+ <DialogTitle>{t('auth.titre')}</DialogTitle>
  <DialogDescription>
- Your AI-powered OS for independent entrepreneurs
+ {t('auth.sousTitre')}
  </DialogDescription>
  </DialogHeader>
 
  <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "login" | "register")}>
  <TabsList className="grid w-full grid-cols-2">
- <TabsTrigger value="login">Login</TabsTrigger>
- <TabsTrigger value="register">Create Account</TabsTrigger>
+ <TabsTrigger value="login">{t('auth.seConnecter')}</TabsTrigger>
+ <TabsTrigger value="register">{t('auth.creerCompte')}</TabsTrigger>
  </TabsList>
 
  <TabsContent value="login">
  <form onSubmit={handleLogin} className="space-y-4">
  <div className="space-y-2">
- <Label htmlFor="login-email">Email</Label>
+ <Label htmlFor="login-email">{t('auth.email')}</Label>
  <Input
  id="login-email"
  name="email"
  type="email"
- placeholder="you@example.com"
+ placeholder={t('auth.exempleEmail')}
  required
  />
  </div>
  <div className="space-y-2">
- <Label htmlFor="login-password">Password</Label>
+ <Label htmlFor="login-password">{t('auth.motDePasse')}</Label>
  <Input
  id="login-password"
  name="password"
@@ -160,7 +160,7 @@ export default function AuthDialog({ open, onOpenChange, defaultTab = "login" }:
  className="w-full"
  disabled={loginMutation.isPending}
  >
- {loginMutation.isPending ? "Logging in..." : "Login"}
+ {loginMutation.isPending ? t('auth.connexionEnCours') : t('auth.seConnecter')}
  </Button>
  </form>
  </TabsContent>
@@ -169,34 +169,32 @@ export default function AuthDialog({ open, onOpenChange, defaultTab = "login" }:
  <form onSubmit={handleRegister} className="space-y-4">
  <div className="grid grid-cols-2 gap-4">
  <div className="space-y-2">
- <Label htmlFor="register-firstName">First Name</Label>
+ <Label htmlFor="register-firstName">{t('auth.prenom')}</Label>
  <Input
  id="register-firstName"
  name="firstName"
- placeholder="Jane"
  />
  </div>
  <div className="space-y-2">
- <Label htmlFor="register-lastName">Last Name</Label>
+ <Label htmlFor="register-lastName">{t('auth.nom')}</Label>
  <Input
  id="register-lastName"
  name="lastName"
- placeholder="Doe"
  />
  </div>
  </div>
  <div className="space-y-2">
- <Label htmlFor="register-email">Email</Label>
+ <Label htmlFor="register-email">{t('auth.email')}</Label>
  <Input
  id="register-email"
  name="email"
  type="email"
- placeholder="you@example.com"
+ placeholder={t('auth.exempleEmail')}
  required
  />
  </div>
  <div className="space-y-2">
- <Label htmlFor="register-password">Password</Label>
+ <Label htmlFor="register-password">{t('auth.motDePasse')}</Label>
  <Input
  id="register-password"
  name="password"
@@ -206,7 +204,7 @@ export default function AuthDialog({ open, onOpenChange, defaultTab = "login" }:
  minLength={8}
  />
  <p className="text-xs text-muted-foreground">
- At least 8 characters
+ {t('auth.huitCaracteres')}
  </p>
  </div>
  <Button
@@ -214,7 +212,7 @@ export default function AuthDialog({ open, onOpenChange, defaultTab = "login" }:
  className="w-full"
  disabled={registerMutation.isPending}
  >
- {registerMutation.isPending ? "Creating account..." : "Create Account"}
+ {registerMutation.isPending ? t('auth.creationEnCours') : t('auth.creerCompte')}
  </Button>
  </form>
  </TabsContent>

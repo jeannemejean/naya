@@ -631,6 +631,9 @@ const fr = {
  },
 
  strategy: {
+ genereLe: "Généré le {{date}}",
+ restaurer: "Restaurer",
+ archiver: "Archiver",
  title: "Stratégie",
  subtitle: "La direction de ta marque, le focus de la semaine et les règles de planification conditionnelle",
  nayasRead: "L'analyse de Naya sur {{name}}",
@@ -707,6 +710,9 @@ const fr = {
  },
 
  contentCalendar: {
+ passerEn: "Passer en « {{etape}} »",
+ apercu: "Aperçu du post",
+ tonCompte: "Ton compte",
  cal: {
  aujourdhui: "Aujourd'hui",
  mois: "Mois",
@@ -837,17 +843,14 @@ const fr = {
  searchPosts: "Rechercher des publications...",
  socialMediaAccounts: "Comptes de réseaux sociaux",
  socialMediaAccountsDescription: "Connecte tes comptes de réseaux sociaux pour activer la publication automatique et la programmation de contenu.",
- demoModeActive: "Mode démo actif",
- demoModeDescription: "Les connexions actuelles utilisent des tokens de démonstration à des fins de test.",
- setupInstructions: "Clique ici pour les instructions de configuration",
  connected: "Connecté",
  notConnected: "Non connecté",
  accountConnectedLabel: "Compte connecté",
  disconnecting: "Déconnexion...",
  disconnect: "Déconnecter",
- connectTo: "Connecte-toi à {{platform}} avec des identifiants de démo pour tester.",
+ connectTo: "Connecte-toi à {{platform}} pour que Naya puisse y publier.",
  connecting: "Connexion...",
- connectDemo: "Connecter {{platform}} (démo)",
+ connecterReseau: "Connecter {{platform}}",
  connectionStatus: "Statut de connexion",
  connectedCount: "Connecté : {{count}}/4 plateformes",
  readyForPosting: "Prêt pour la publication automatique",
@@ -1013,6 +1016,10 @@ const fr = {
  },
 
  campaigns: {
+ nbTaches_one: "{{count}} tâche",
+ nbTaches_other: "{{count}} tâches",
+ dureeCourteAutorite: "Une campagne d'autorité demande en général au moins 3 mois pour des résultats durables.",
+ dureeCourteProspects: "Une campagne de prospects demande en général au moins 2 mois pour remplir durablement ton pipeline.",
  lectures: {
  titre: "Ce que Naya a retenu",
  semaine: "Avant la semaine du {{date}}",
@@ -1625,6 +1632,8 @@ const fr = {
  },
 
  analytics: {
+ tachesDesCampagnes: "Tâches créées par tes campagnes : {{n}}",
+ planSemaine: { contenu: "Contenu", prospection: "Prospection", aSurveiller: "À surveiller" },
  title: "Analytique",
  subtitle: "Suis ta progression et tes performances à travers les projets",
  tasksCompleted: "Tâches terminées",
@@ -1700,6 +1709,7 @@ const fr = {
  },
 
  readingHub: {
+ notesPlaceholder: "Ce que tu en retiens, ou en quoi ça concerne ton activité…",
  title: "Base de connaissances",
  subtitle: "Sauvegarde, organise et analyse des articles et ressources",
  addArticle: "Ajouter un article",
@@ -2444,6 +2454,7 @@ const fr = {
     fait: "« {{titre}} » tourné : il passe au montage.",
   },
  taskWorkspace: {
+ voirLePost: "Voir le post dans le calendrier",
  sentToContentCalendar: "Envoyé au calendrier de contenu, en brouillon",
  save: "Enregistrer",
  unsaved: "Non enregistré",
@@ -2618,6 +2629,18 @@ const fr = {
  },
 
  auth: {
+ titre: "Bienvenue dans Naya",
+ sousTitre: "Ton intelligence stratégique",
+ seConnecter: "Se connecter",
+ creerCompte: "Créer un compte",
+ email: "Email",
+ motDePasse: "Mot de passe",
+ exempleEmail: "toi@exemple.fr",
+ connexionEnCours: "Connexion…",
+ prenom: "Prénom",
+ nom: "Nom",
+ huitCaracteres: "Au moins 8 caractères",
+ creationEnCours: "Création du compte…",
  welcomeBackTitle: "Content de te revoir",
  welcomeBackBody: "Tu es connectée.",
  accountCreatedTitle: "Bienvenue dans Naya",

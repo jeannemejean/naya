@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
+import { dateCourte } from "@/lib/dateUtils";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -382,7 +383,7 @@ export function MilestoneListEditor({
  * Utilisé dans l'onglet ADN de chaque projet — chaque marque a son propre ADN.
  */
 export function BrandDnaEditor({ projectId, projectName }: { projectId: number | null; projectName?: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -833,7 +834,7 @@ export function BrandDnaEditor({ projectId, projectName }: { projectId: number |
               </p>
               {brandDna?.lastStrategyRefreshAt && (
                 <span className="text-[10px] text-naya-olive-35 ">
-                  {t('brandDna.lastUpdated')} {new Date(brandDna.lastStrategyRefreshAt).toLocaleDateString()}
+                  {t('brandDna.lastUpdated')} {dateCourte(brandDna.lastStrategyRefreshAt, i18n.language, 'annee')}
                 </span>
               )}
             </div>

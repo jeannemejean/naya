@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchJson } from '@/lib/fetchJson';
+import { dateCourte } from '@/lib/dateUtils';
 import { useTranslation } from 'react-i18next';
 import { Plus, Search, Filter, BookOpen, ExternalLink, Heart, Eye, Trash2, Tags, Clock } from 'lucide-react';
 import Sidebar from '@/components/sidebar';
@@ -35,17 +36,17 @@ interface AddArticleFormData {
 }
 
 const CATEGORIES = [
- { value: 'all', label: 'All Articles' },
- { value: 'industry-news', label: 'Industry News' },
- { value: 'strategy', label: 'Strategy' },
- { value: 'inspiration', label: 'Inspiration' },
- { value: 'marketing', label: 'Marketing' },
- { value: 'business', label: 'Business' },
- { value: 'technology', label: 'Technology' },
+ { value: 'all', cle: 'readingHub.allArticles' },
+ { value: 'industry-news', cle: 'readingHub.industryNews' },
+ { value: 'strategy', cle: 'readingHub.strategy' },
+ { value: 'inspiration', cle: 'readingHub.inspiration' },
+ { value: 'marketing', cle: 'readingHub.marketing' },
+ { value: 'business', cle: 'readingHub.business' },
+ { value: 'technology', cle: 'readingHub.technology' },
 ];
 
 export default function ReadingHub({ onSearchClick }: ReadingHubProps) {
- const { t } = useTranslation();
+ const { t, i18n } = useTranslation();
  const [view, setView] = useState<'grid' | 'list'>('grid');
  const [selectedCategory, setSelectedCategory] = useState('all');
  const [searchQuery, setSearchQuery] = useState('');
@@ -264,7 +265,7 @@ export default function ReadingHub({ onSearchClick }: ReadingHubProps) {
  <SelectContent>
  {CATEGORIES.slice(1).map((category) => (
  <SelectItem key={category.value} value={category.value}>
- {category.label}
+ {t(category.cle)}
  </SelectItem>
  ))}
  </SelectContent>
@@ -279,7 +280,7 @@ export default function ReadingHub({ onSearchClick }: ReadingHubProps) {
  value={formData.notes}
  onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
  rows={3}
- placeholder="Your thoughts, key takeaways, or how this relates to your business..."
+ placeholder={t('readingHub.notesPlaceholder')}
  />
  </div>
  
@@ -321,7 +322,7 @@ export default function ReadingHub({ onSearchClick }: ReadingHubProps) {
  <SelectContent>
  {CATEGORIES.map((category) => (
  <SelectItem key={category.value} value={category.value}>
- {category.label}
+ {t(category.cle)}
  </SelectItem>
  ))}
  </SelectContent>
@@ -450,7 +451,7 @@ export default function ReadingHub({ onSearchClick }: ReadingHubProps) {
  <div className="flex items-center gap-2">
  {article.category && (
  <Badge variant="secondary" className="text-xs">
- {article.category}
+ {CATEGORIES.some((c) => c.value === article.category) ? t(CATEGORIES.find((c) => c.value === article.category)!.cle) : article.category}
  </Badge>
  )}
  {article.readingTime && (
@@ -488,7 +489,7 @@ export default function ReadingHub({ onSearchClick }: ReadingHubProps) {
  </div>
  
  <div className="text-xs text-naya-cream0">
- {article.createdAt ? new Date(article.createdAt).toLocaleDateString() : 'Unknown date'}
+ {dateCourte(article.createdAt, i18n.language, 'annee')}
  </div>
  </div>
  </div>

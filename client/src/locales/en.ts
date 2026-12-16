@@ -631,6 +631,9 @@ const en = {
  },
 
  strategy: {
+ genereLe: "Generated {{date}}",
+ restaurer: "Restore",
+ archiver: "Archive",
  title: "Strategy",
  subtitle: "Your brand's direction, this week's focus, and conditional planning rules",
  nayasRead: "Naya's read on {{name}}",
@@ -707,6 +710,9 @@ const en = {
  },
 
  contentCalendar: {
+ passerEn: "Move to “{{etape}}”",
+ apercu: "Post preview",
+ tonCompte: "Your account",
  cal: {
  aujourdhui: "Today",
  mois: "Month",
@@ -833,17 +839,14 @@ const en = {
  searchPosts: "Search posts...",
  socialMediaAccounts: "Social Media Accounts",
  socialMediaAccountsDescription: "Connect your social media accounts to enable automated posting and content scheduling.",
- demoModeActive: "Demo Mode Active",
- demoModeDescription: "The current social media connections use demo tokens for testing purposes.",
- setupInstructions: "Click here for setup instructions",
  connected: "Connected",
  notConnected: "Not connected",
  accountConnectedLabel: "Account Connected",
  disconnecting: "Disconnecting...",
  disconnect: "Disconnect",
- connectTo: "Connect to {{platform}} using demo credentials for testing.",
+ connectTo: "Connect {{platform}} so Naya can publish there.",
  connecting: "Connecting...",
- connectDemo: "Connect Demo {{platform}}",
+ connecterReseau: "Connect {{platform}}",
  connectionStatus: "Connection Status",
  connectedCount: "Connected: {{count}}/4 platforms",
  readyForPosting: "Ready for automated posting",
@@ -1009,6 +1012,10 @@ const en = {
  },
 
  campaigns: {
+ nbTaches_one: "{{count}} task",
+ nbTaches_other: "{{count}} tasks",
+ dureeCourteAutorite: "Authority campaigns typically need at least 3 months for lasting results.",
+ dureeCourteProspects: "Lead generation campaigns typically need at least 2 months to build a lasting pipeline.",
  lectures: {
  titre: "What Naya learned",
  semaine: "Before the week of {{date}}",
@@ -1621,6 +1628,8 @@ const en = {
  },
 
  analytics: {
+ tachesDesCampagnes: "Tasks created by your campaigns: {{n}}",
+ planSemaine: { contenu: "Content", prospection: "Outreach", aSurveiller: "Watch" },
  title: "Analytics",
  subtitle: "Track your progress and performance across projects",
  tasksCompleted: "Tasks Completed",
@@ -1696,6 +1705,7 @@ const en = {
  },
 
  readingHub: {
+ notesPlaceholder: "Your takeaways, or how this relates to your business…",
  title: "Knowledge Hub",
  subtitle: "Save, organize, and analyze articles and resources",
  addArticle: "Add Article",
@@ -2440,6 +2450,7 @@ const en = {
     fait: "“{{titre}}” filmed: on to editing.",
   },
  taskWorkspace: {
+ voirLePost: "View the post in the calendar",
  sentToContentCalendar: "Sent to the content calendar, as a draft",
  save: "Save",
  unsaved: "Unsaved",
@@ -2614,6 +2625,18 @@ const en = {
  },
 
  auth: {
+ titre: "Welcome to Naya",
+ sousTitre: "Your strategic intelligence",
+ seConnecter: "Log in",
+ creerCompte: "Create account",
+ email: "Email",
+ motDePasse: "Password",
+ exempleEmail: "you@example.com",
+ connexionEnCours: "Logging in…",
+ prenom: "First name",
+ nom: "Last name",
+ huitCaracteres: "At least 8 characters",
+ creationEnCours: "Creating account…",
  welcomeBackTitle: "Welcome back",
  welcomeBackBody: "You're signed in.",
  accountCreatedTitle: "Welcome to Naya",

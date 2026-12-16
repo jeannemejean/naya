@@ -4,17 +4,15 @@ import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Send } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
+import { dateCourte } from "@/lib/dateUtils";
 import { useToast } from "@/hooks/use-toast";
 import { STATUTS_ENVOI } from "@shared/envois";
 import type { Envoi } from "@shared/schema";
 
-const dateCourte = (iso: string) => {
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: "numeric", month: "short" });
-};
+const jourCourt = (iso: string, langue: string) => dateCourte(`${iso.slice(0, 10)}T12:00:00`, langue);
 
 export default function EnvoisPanel({ projectId }: { projectId: number }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { toast } = useToast();
   const qc = useQueryClient();
   const cle = `/api/envois?projectId=${projectId}`;
@@ -38,7 +36,7 @@ export default function EnvoisPanel({ projectId }: { projectId: number }) {
             <span className="flex-1 min-w-0 truncate">
               <strong className="font-medium text-foreground">{e.marque}</strong>
               {" · "}{e.objet}
-              {" · "}{t("envois.envoyeLe", { date: dateCourte(e.envoyeLe) })}
+              {" · "}{t("envois.envoyeLe", { date: jourCourt(e.envoyeLe, i18n.language) })}
             </span>
             <select
               aria-label={t("envois.titre")}
@@ -52,7 +50,7 @@ export default function EnvoisPanel({ projectId }: { projectId: number }) {
             <input
               type="date"
               aria-label={t("envois.changerRelance")}
-              title={e.prochaineRelance ? t("envois.relanceLe", { date: dateCourte(e.prochaineRelance) }) : t("envois.sansRelance")}
+              title={e.prochaineRelance ? t("envois.relanceLe", { date: jourCourt(e.prochaineRelance, i18n.language) }) : t("envois.sansRelance")}
               value={e.prochaineRelance ?? ""}
               disabled={maj.isPending}
               onChange={(ev) => maj.mutate({ id: e.id, champs: { prochaineRelance: ev.target.value || null } })}

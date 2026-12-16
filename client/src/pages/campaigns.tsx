@@ -56,7 +56,7 @@ import {
  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { Project, Task } from "@shared/schema";
-import { formatLocalDate } from "@/lib/dateUtils";
+import { dateCourte, formatLocalDate } from "@/lib/dateUtils";
 import { useAutoRebalance } from "@/hooks/use-auto-rebalance";
 
 interface CampaignPhase {
@@ -233,13 +233,14 @@ function formaterDateCampagne(iso: string, langue: string): string {
 const UNDER_3_MONTHS = new Set(["1_week", "2_weeks", "3_weeks", "1_month", "2_months"]);
 const UNDER_2_MONTHS = new Set(["1_week", "2_weeks", "3_weeks", "1_month"]);
 
+/** Clé de traduction de l'avertissement, ou null. */
 function getDurationWarning(objective: string, duration: string): string | null {
  const objLower = objective.toLowerCase();
  if (objLower.includes("authority") && UNDER_3_MONTHS.has(duration)) {
- return "Authority building campaigns typically need at least 3 months for sustainable results.";
+ return "campaigns.dureeCourteAutorite";
  }
  if (objLower.includes("lead gen") && UNDER_2_MONTHS.has(duration)) {
- return "Lead generation campaigns typically need at least 2 months for sustainable pipeline building.";
+ return "campaigns.dureeCourteProspects";
  }
  return null;
 }
@@ -1291,7 +1292,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  </div>
  <div className="flex items-center gap-3 mt-2 text-[11px] text-naya-olive-35 ">
  {c.campaignType && <span className="capitalize">{c.campaignType.replace("_", " ")}</span>}
- <span>{(c.generatedTasks as GeneratedTask[] | null)?.length || 0} tasks</span>
+ <span>{t('campaigns.nbTaches', { count: (c.generatedTasks as GeneratedTask[] | null)?.length || 0 })}</span>
  {(c as any).linkedProspectionCampaignId && (
  <span className="flex items-center gap-1 text-naya-salvia ">
  <span>→</span> Prospection liée
@@ -1299,7 +1300,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  )}
  {c.createdAt && (
  <span>
- {new Date(c.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+ {dateCourte(c.createdAt, i18n.language)}
  </span>
  )}
  </div>
@@ -1366,7 +1367,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  {durationWarning && (
  <div className="flex items-start gap-2 mt-2 p-2 rounded-lg bg-[rgba(212,201,122,0.12)] border border-[rgba(212,201,122,0.35)] ">
  <AlertTriangle className="h-3.5 w-3.5 text-naya-sulphur mt-0.5 flex-shrink-0" />
- <p className="text-xs text-[#2E4652] ">{durationWarning}</p>
+ <p className="text-xs text-[#2E4652] ">{t(durationWarning)}</p>
  </div>
  )}
  </div>
@@ -1509,7 +1510,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  {selectedCampaign.objective && selectedCampaign.duration && getDurationWarning(selectedCampaign.objective, selectedCampaign.duration) && (
  <div className="flex items-center gap-2 mt-2 p-2.5 bg-[rgba(212,201,122,0.12)] border border-[rgba(212,201,122,0.35)] rounded-lg">
  <AlertTriangle className="h-4 w-4 text-naya-sulphur flex-shrink-0" />
- <p className="text-xs text-[#2E4652] ">{getDurationWarning(selectedCampaign.objective, selectedCampaign.duration)}</p>
+ <p className="text-xs text-[#2E4652] ">{t(getDurationWarning(selectedCampaign.objective, selectedCampaign.duration)!)}</p>
  </div>
  )}
  </div>
@@ -1683,7 +1684,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  {selectedCampaign.objective && selectedCampaign.duration && getDurationWarning(selectedCampaign.objective, selectedCampaign.duration) && (
  <div className="flex items-center gap-2 p-2.5 bg-[rgba(212,201,122,0.12)] border border-[rgba(212,201,122,0.35)] rounded-lg">
  <AlertTriangle className="h-4 w-4 text-naya-sulphur flex-shrink-0" />
- <p className="text-xs text-[#2E4652] ">{getDurationWarning(selectedCampaign.objective, selectedCampaign.duration)}</p>
+ <p className="text-xs text-[#2E4652] ">{t(getDurationWarning(selectedCampaign.objective, selectedCampaign.duration)!)}</p>
  </div>
  )}
  </div>
