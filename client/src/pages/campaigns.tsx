@@ -51,7 +51,8 @@ import {
 import {
  Rocket, Plus, Loader2, CheckCircle2, Pause, Trash2, Edit2, X,
  Clock, Zap, Brain, Users, Settings, Lightbulb, Target,
- ChevronUp, ChevronDown, AlertTriangle, CalendarDays, RotateCcw, ArrowRight, RefreshCw, MoreHorizontal
+ ChevronUp, ChevronDown, AlertTriangle, CalendarDays, RotateCcw, ArrowRight, RefreshCw, MoreHorizontal,
+ ChevronLeft,
 } from "lucide-react";
 import {
  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -1192,11 +1193,11 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
 
  <div className="flex-1 flex flex-col overflow-hidden">
  <OngletsEspace />
- <header className="bg-card border-b border-border px-6 py-4 relative overflow-hidden flex-shrink-0">
+ <header className="bg-card border-b border-border px-4 md:px-6 py-4 relative overflow-hidden flex-shrink-0">
  <div className="absolute top-0 left-0 right-0 h-[3px]" style={{ background: 'linear-gradient(90deg, #6C5CE7, #a78bfa, #fd79a8, #fdcb6e)' }} />
  <div className="flex items-center justify-between">
  <div>
- <h1 className="text-2xl font-bold tracking-tight text-foreground">
+ <h1 className="text-xl md:text-2xl font-bold tracking-tight text-foreground">
  {t('campaigns.title')}{selectedProject ? ` — ${selectedProject.name}` : ""}
  </h1>
  <p className="text-sm text-muted-foreground mt-1">
@@ -1243,7 +1244,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
 
  <main className="flex-1 overflow-hidden flex">
  {/* Left Panel — Campaign List */}
- <div className="w-[40%] border-r border-naya-olive-18 overflow-y-auto p-4 space-y-2">
+ <div className={`w-full md:w-[40%] md:border-r border-naya-olive-18 overflow-y-auto p-4 space-y-2 ${panelState === "empty" ? "" : "max-md:hidden"}`}>
  {campaignsLoading ? (
  <div className="flex items-center justify-center py-12">
  <Loader2 className="h-6 w-6 animate-spin text-naya-olive-35" />
@@ -1292,7 +1293,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  </div>
  <div className="flex items-center gap-3 mt-2 text-[11px] text-naya-olive-35 ">
  {c.campaignType && <span className="capitalize">{c.campaignType.replace("_", " ")}</span>}
- <span>{(c.generatedTasks as GeneratedTask[] | null)?.length || 0} tasks</span>
+ <span>{t('affichage.taches', { count: (c.generatedTasks as GeneratedTask[] | null)?.length || 0 })}</span>
  {(c as any).linkedProspectionCampaignId && (
  <span className="flex items-center gap-1 text-naya-salvia ">
  <span>→</span> Prospection liée
@@ -1311,7 +1312,12 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  </div>
 
  {/* Right Panel — Detail / Creation */}
- <div className="w-[60%] overflow-y-auto p-6">
+ <div className={`w-full md:w-[60%] overflow-y-auto p-4 md:p-6 ${panelState === "empty" ? "max-md:hidden" : ""}`}>
+ {panelState !== "empty" && (
+ <button type="button" onClick={() => setPanelState("empty")} className="md:hidden flex items-center gap-1.5 min-h-[44px] mb-2 text-sm text-naya-olive-70">
+ <ChevronLeft className="h-4 w-4" />{t('affichage.retourCampagnes')}
+ </button>
+ )}
  {panelState === "empty" && (
  <div className="flex flex-col items-center justify-center h-full text-center">
  <div className="w-16 h-16 rounded-full bg-naya-olive-10 flex items-center justify-center mb-4">

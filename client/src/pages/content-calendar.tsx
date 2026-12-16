@@ -1,3 +1,4 @@
+import { jourAffiche } from "@/lib/date-affichee";
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useLocation } from 'wouter';
 import { fetchJson } from '@/lib/fetchJson';
@@ -121,12 +122,6 @@ const INTENTS = [
 const CONTENT_STATUS_STEPS = ['idea', 'draft', 'ready', 'published'] as const;
 type ContentStatusStep = typeof CONTENT_STATUS_STEPS[number];
 
-const CONTENT_STATUS_LABELS: Record<ContentStatusStep, string> = {
- idea: 'Idea',
- draft: 'Draft',
- ready: 'Ready',
- published: 'Published',
-};
 
 const CONTENT_STATUS_COLORS: Record<ContentStatusStep, string> = {
  idea: 'bg-[rgba(212,201,122,0.20)] text-[#2E4652] border-[rgba(212,201,122,0.35)]',
@@ -913,12 +908,12 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
 
  const handleEventDrop = ({ event, start }: { event: ContentEvent; start: Date; end: Date }) => {
  handleUpdatePost(event.id, { scheduledFor: start });
- toast({ title: t('contentCalendar.eventMoved'), description: t('contentCalendar.rescheduledTo', { date: format(start, 'MMM d, h:mm a') }) });
+ toast({ title: t('contentCalendar.eventMoved'), description: t('contentCalendar.rescheduledTo', { date: jourAffiche(start, i18n.language, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }) });
  };
 
  const handleEventResize = ({ event, start }: { event: ContentEvent; start: Date; end: Date }) => {
  handleUpdatePost(event.id, { scheduledFor: start });
- toast({ title: t('contentCalendar.eventUpdated'), description: t('contentCalendar.rescheduledTo', { date: format(start, 'MMM d, h:mm a') }) });
+ toast({ title: t('contentCalendar.eventUpdated'), description: t('contentCalendar.rescheduledTo', { date: jourAffiche(start, i18n.language, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }) });
  };
 
  const handleSelectSlot = ({ start }: { start: Date }) => {
@@ -1024,7 +1019,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  <span className="text-xs px-1.5 py-0.5 border border-naya-olive-18 rounded text-naya-cream0">{item.pillar}</span>
  )}
  {item.scheduledFor && (
- <span className="text-xs text-naya-olive-35">{format(new Date(item.scheduledFor), 'MMM d')}</span>
+ <span className="text-xs text-naya-olive-35">{jourAffiche(item.scheduledFor, i18n.language, { day: 'numeric', month: 'short' })}</span>
  )}
  <PastillePublication item={item} />
  <BadgeValidation statut={(item as any).validationStatut} />
@@ -1069,7 +1064,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  <button
  className="w-6 h-6 rounded bg-naya-olive-10 hover:bg-naya-olive-18 flex items-center justify-center"
  onClick={() => moveContentStatus(item, 'left')}
- title={`Move to ${CONTENT_STATUS_LABELS[CONTENT_STATUS_STEPS[statusIdx - 1]]}`}
+ title={t('affichage.deplacerVers', { colonne: t(`contentCalendar.${CONTENT_STATUS_STEPS[statusIdx - 1]}`) })}
  >
  <ChevronLeft className="w-3.5 h-3.5 text-naya-olive-55" />
  </button>
@@ -1078,7 +1073,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  <button
  className="w-6 h-6 rounded bg-naya-olive-10 hover:bg-naya-olive-18 flex items-center justify-center"
  onClick={() => moveContentStatus(item, 'right')}
- title={`Move to ${CONTENT_STATUS_LABELS[CONTENT_STATUS_STEPS[statusIdx + 1]]}`}
+ title={t('affichage.deplacerVers', { colonne: t(`contentCalendar.${CONTENT_STATUS_STEPS[statusIdx + 1]}`) })}
  >
  <ChevronRight className="w-3.5 h-3.5 text-naya-olive-55" />
  </button>
@@ -1608,9 +1603,9 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  return (
  <div className="flex h-screen bg-background">
  <Sidebar onSearchClick={onSearchClick} />
- <div className="flex-1 flex flex-col overflow-hidden">
+ <div className="flex-1 min-w-0 flex flex-col overflow-x-hidden overflow-y-auto md:overflow-hidden">
  <OngletsEspace />
- <header className="bg-card border-b border-border px-6 pt-5 pb-4 flex-shrink-0">
+ <header className="bg-card border-b border-border px-4 md:px-6 pt-5 pb-4 flex-shrink-0">
  <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
  <div className="min-w-0">
  <h1 className="font-accueil text-[28px] leading-tight text-foreground whitespace-nowrap">
@@ -1618,7 +1613,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  </h1>
  <p className="text-sm text-muted-foreground mt-1">{t('contentCalendar.subtitle')}</p>
  </div>
- <div className="flex flex-wrap items-center gap-2">
+ <div className="flex flex-wrap items-center gap-2 max-sm:[&>*]:h-10 max-sm:[&>*]:px-3 max-sm:[&>*]:text-xs">
  <Button asChild variant="outline" className="flex items-center gap-2 whitespace-nowrap">
  <Link href="/atelier"><PenLine className="h-4 w-4" />{t('atelier.lienCalendrier')}</Link>
  </Button>
@@ -1881,27 +1876,27 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  )}
  </header>
 
- <div className="flex-1 flex flex-col overflow-hidden">
- <div className="bg-white border-b border-naya-olive-18 px-6 py-3">
+ <div className="max-md:flex-none md:flex-1 md:min-h-0 flex flex-col md:overflow-hidden">
+ <div className="bg-white border-b border-naya-olive-18 px-4 md:px-6 py-3">
  {plafondContenuAtteint && (
  <p className="text-xs text-naya-cream0 mb-2" data-testid="content-limit-warning">
  {t('contentCalendar.limitReachedWarning', { n: LIMITE_CONTENUS_PAGE })}
  </p>
  )}
- <div className="flex items-center justify-between">
- <div className="flex items-center gap-4">
- <div className="flex items-center gap-2">
+ <div className="flex flex-wrap items-center justify-between gap-3">
+ <div className="flex items-center gap-4 max-md:w-full">
+ <div className="flex items-center gap-2 max-md:w-full">
  <Search className="h-4 w-4 text-naya-cream0" />
  <Input
  placeholder={t('contentCalendar.searchPosts')}
  value={searchQuery}
  onChange={(e) => setSearchQuery(e.target.value)}
- className="w-64"
+ className="w-full md:w-64"
  />
  </div>
  </div>
 
- <Tabs value={view} onValueChange={(value) => setView(value as typeof view)}>
+ <Tabs value={view} onValueChange={(value) => setView(value as typeof view)} className="max-md:w-full max-md:overflow-x-auto">
  <TabsList>
  <TabsTrigger value="pipeline" className="flex items-center gap-2">
  <List className="h-4 w-4" />
@@ -1924,7 +1919,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  </div>
  </div>
 
- <main className="flex-1 overflow-hidden flex flex-col">
+ <main className="max-md:h-[75vh] max-md:flex-none md:flex-1 overflow-hidden flex flex-col">
  {campaignFilter && (
  <div className="mx-6 mt-4 flex items-center gap-2 px-3 py-2 bg-naya-olive-06 border border-naya-olive-18 rounded-lg text-sm text-[#2D4683] ">
  <span className="text-xs">→ Filtre campagne actif — uniquement les posts de cette campagne</span>
@@ -1937,7 +1932,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  </div>
  )}
  {view === 'pipeline' ? (
- <div className="flex-1 overflow-hidden p-6">
+ <div className="flex-1 overflow-hidden p-4 md:p-6">
  {isLoading ? (
  <div className="flex items-center justify-center h-full">
  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-900" />
@@ -2203,7 +2198,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  <span>{formatFileSize(media.size)}</span>
  </div>
  <p className="text-xs text-naya-olive-35">
- {media.createdAt ? format(new Date(media.createdAt), 'MMM d, yyyy') : t('contentCalendar.unknownDate')}
+ {media.createdAt ? jourAffiche(media.createdAt, i18n.language, { day: 'numeric', month: 'short', year: 'numeric' }) : t('contentCalendar.unknownDate')}
  </p>
  </div>
  </CardContent>

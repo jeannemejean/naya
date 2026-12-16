@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { laneGeometry, GRID_LANE_INSET_PX, GRID_LANE_GAP_PX } from "./time-grid-geometry";
+import { laneGeometry, minuteDOuverture, GRID_LANE_INSET_PX, GRID_LANE_GAP_PX } from "./time-grid-geometry";
 
 /**
  * Géométrie horizontale d'une tâche dans la grille horaire.
@@ -79,4 +79,16 @@ describe("laneGeometry", () => {
     expect(GRID_LANE_INSET_PX).toBe(3);
     expect(GRID_LANE_GAP_PX).toBe(2);
   });
+});
+
+describe("minuteDOuverture", () => {
+  const base = { aujourdHuiVisible: true, debutTravailMin: 9 * 60, debutGrilleMin: 7 * 60 };
+  it("l'après-midi, la grille s'ouvre sur l'heure en cours, pas sur 7 h", () =>
+    expect(minuteDOuverture({ ...base, maintenantMin: 15 * 60 + 20 })).toBe(14 * 60 + 20));
+  it("tôt le matin, elle s'ouvre sur le début de la journée de travail", () =>
+    expect(minuteDOuverture({ ...base, maintenantMin: 6 * 60 })).toBe(8 * 60 + 30));
+  it("un autre jour, elle s'ouvre sur le début du travail, quelle que soit l'heure", () =>
+    expect(minuteDOuverture({ ...base, aujourdHuiVisible: false, maintenantMin: 20 * 60 })).toBe(8 * 60 + 30));
+  it("jamais au-dessus du début de la grille", () =>
+    expect(minuteDOuverture({ ...base, debutTravailMin: 7 * 60, maintenantMin: 5 * 60 })).toBe(7 * 60));
 });

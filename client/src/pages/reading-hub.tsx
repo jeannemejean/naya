@@ -36,13 +36,13 @@ interface AddArticleFormData {
 }
 
 const CATEGORIES = [
- { value: 'all', label: 'All Articles' },
- { value: 'industry-news', label: 'Industry News' },
- { value: 'strategy', label: 'Strategy' },
- { value: 'inspiration', label: 'Inspiration' },
- { value: 'marketing', label: 'Marketing' },
- { value: 'business', label: 'Business' },
- { value: 'technology', label: 'Technology' },
+ { value: 'all', cle: 'readingHub.allArticles' },
+ { value: 'industry-news', cle: 'readingHub.industryNews' },
+ { value: 'strategy', cle: 'readingHub.strategy' },
+ { value: 'inspiration', cle: 'readingHub.inspiration' },
+ { value: 'marketing', cle: 'readingHub.marketing' },
+ { value: 'business', cle: 'readingHub.business' },
+ { value: 'technology', cle: 'readingHub.technology' },
 ];
 
 export default function ReadingHub({ onSearchClick }: ReadingHubProps) {
@@ -182,7 +182,7 @@ export default function ReadingHub({ onSearchClick }: ReadingHubProps) {
  {/* Header */}
  <header className="bg-white border-b border-border px-6 py-4 relative overflow-hidden flex-shrink-0">
  <div className="absolute top-0 left-0 right-0 h-[3px]" style={{ background: 'linear-gradient(90deg, #6C5CE7, #a78bfa, #fd79a8, #fdcb6e)' }} />
- <div className="flex items-center justify-between">
+ <div className="flex flex-wrap items-center justify-between gap-3">
  <div>
  <h1 className="text-2xl font-bold tracking-tight text-foreground">
  {t('readingHub.title')}
@@ -194,7 +194,7 @@ export default function ReadingHub({ onSearchClick }: ReadingHubProps) {
  
  <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>
  <DialogTrigger asChild>
- <Button data-testid="add-article-button">
+ <Button data-testid="add-article-button" className="whitespace-nowrap">
  <Plus className="h-4 w-4 mr-2" />
  {t('readingHub.addArticle')}
  </Button>
@@ -265,7 +265,7 @@ export default function ReadingHub({ onSearchClick }: ReadingHubProps) {
  <SelectContent>
  {CATEGORIES.slice(1).map((category) => (
  <SelectItem key={category.value} value={category.value}>
- {category.label}
+ {t(category.cle)}
  </SelectItem>
  ))}
  </SelectContent>
@@ -303,8 +303,8 @@ export default function ReadingHub({ onSearchClick }: ReadingHubProps) {
 
  {/* Filters and Search */}
  <div className="mb-6 space-y-4">
- <div className="flex items-center gap-4">
- <div className="relative flex-1 max-w-md">
+ <div className="flex flex-wrap items-center gap-3 md:gap-4">
+ <div className="relative flex-1 min-w-[220px] max-w-md">
  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-naya-olive-35" />
  <Input
  placeholder={t('readingHub.searchArticles')}
@@ -322,15 +322,15 @@ export default function ReadingHub({ onSearchClick }: ReadingHubProps) {
  <SelectContent>
  {CATEGORIES.map((category) => (
  <SelectItem key={category.value} value={category.value}>
- {category.label}
+ {t(category.cle)}
  </SelectItem>
  ))}
  </SelectContent>
  </Select>
  </div>
 
- <div className="flex items-center gap-4">
- <div className="flex items-center gap-2">
+ <div className="flex flex-wrap items-center gap-3 md:gap-4 [&_button]:whitespace-nowrap">
+ <div className="flex flex-wrap items-center gap-2">
  <Button
  variant={showUnreadOnly ? "default" : "outline"}
  size="sm"
@@ -347,7 +347,7 @@ export default function ReadingHub({ onSearchClick }: ReadingHubProps) {
  </Button>
  </div>
  
- <div className="ml-auto flex items-center gap-2">
+ <div className="md:ml-auto flex items-center gap-2">
  <Button
  variant={view === 'grid' ? "default" : "outline"}
  size="sm"

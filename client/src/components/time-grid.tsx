@@ -1,8 +1,8 @@
-import { useState, useRef, useCallback, useMemo } from "react";
+import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { voiesPlanning } from "@/lib/voies-planning";
 import { useTranslation } from "react-i18next";
 import { estTachePerso } from "@shared/vie-perso";
-import { laneGeometry } from "./time-grid-geometry";
+import { laneGeometry, minuteDOuverture } from "./time-grid-geometry";
 import { taskPaletteFor } from "@/lib/task-palette";
 import { useQueryClient, useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -522,6 +522,21 @@ export default function TimeGrid({
 
   const gridRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
+  // À l'ouverture et quand on change de jour, la grille se place sur l'heure utile. Ensuite elle
+  // ne bouge plus toute seule : seul l'affichage d'autres jours la replace.
+  const defilement = useRef<HTMLDivElement | null>(null);
+  const joursAffiches = dates.join(",");
+  useEffect(() => {
+    if (!defilement.current) return;
+    const n = new Date();
+    defilement.current.scrollTop = minutesToGridPx(minuteDOuverture({
+      aujourdHuiVisible: joursAffiches.split(",").includes(today),
+      maintenantMin: n.getHours() * 60 + n.getMinutes(),
+      debutTravailMin: timeToMinutes(defaultWorkStart),
+      debutGrilleMin: GRID_START_HOUR * 60,
+    }));
+  }, [joursAffiches, today, defaultWorkStart]);
+
   function handleResize(taskId: number, newDurationMin: number) {
     updateTaskMutation.mutate({ taskId, estimatedDuration: newDurationMin });
   }
@@ -677,7 +692,7 @@ export default function TimeGrid({
       )}
 
       {/* Grille scrollable */}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden">
+      <div ref={defilement} className="flex-1 overflow-y-auto overflow-x-hidden">
         <div className="flex" style={{ height: totalGridHeight }}>
 
           {/* Labels d'heure */}

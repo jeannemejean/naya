@@ -52,3 +52,16 @@ export function laneGeometry(lane: number, totalLanes: number, fullWidth: boolea
     width: `calc((${utile}) / ${totalLanes} - ${gap}px)`,
   };
 }
+
+/**
+ * Minute de la journée à placer en haut de la grille quand elle s'ouvre. Si aujourd'hui est à
+ * l'écran : une heure avant maintenant (sans jamais cacher le début de la journée de travail tant
+ * qu'elle n'a pas commencé). Sinon : une demi-heure avant le début du travail.
+ */
+export function minuteDOuverture(o: {
+  aujourdHuiVisible: boolean; maintenantMin: number; debutTravailMin: number; debutGrilleMin: number;
+}): number {
+  const avantTravail = o.debutTravailMin - 30;
+  const cible = o.aujourdHuiVisible ? Math.max(avantTravail, o.maintenantMin - 60) : avantTravail;
+  return Math.max(o.debutGrilleMin, cible);
+}

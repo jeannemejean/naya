@@ -56,6 +56,9 @@ const PROJECT_TYPE_ICONS: Record<string, string> = {
  "Lifestyle": "◇",
 };
 
+/** La valeur enregistrée (« Personal Brand ») est un identifiant ; un type écrit à la main s'affiche tel quel. */
+const typeProjetAffiche = (t: (c: string, o?: any) => string, type: string) => t(`typesProjet.${type}`, { defaultValue: type });
+
 const MONETIZATION_LABELS: Record<string, { labelKey: string; color: string }> = {
  "revenue-now": { labelKey: "projectsPage.monetization.revenueNow", color: "bg-[rgba(158,126,135,0.20)] text-[#6E2F3A] " },
  "authority-building": { labelKey: "projectsPage.monetization.authorityBuilding", color: "bg-[rgba(125,143,168,0.20)] text-[#2D4683] " },
@@ -502,7 +505,7 @@ function ProjectCard({ project, overcommitted = false }: { project: Project; ove
  <Badge className="text-[10px] h-5 bg-primary/10 text-primary border-0">{t('projectsPage.primary')}</Badge>
  )}
  <Badge variant="outline" className="text-[10px] h-5">
- {project.type}
+ {typeProjetAffiche(t, project.type)}
  </Badge>
  {overcommitted && (
  <Badge variant="outline" className="text-[10px] h-5 border-[rgba(212,201,122,0.55)] bg-[rgba(212,201,122,0.18)] text-[#2E4652]" title={t("projectsPage.planningChargeTitre")}>
@@ -543,7 +546,7 @@ function ProjectCard({ project, overcommitted = false }: { project: Project; ove
  project.projectStatus === 'paused' ? 'bg-[rgba(212,201,122,0.20)] text-[#2E4652]' :
  'bg-naya-olive-10 text-naya-olive-55'
  }`}>
- {project.projectStatus}
+ {t(`typesProjet.etat.${project.projectStatus || 'active'}`, { defaultValue: project.projectStatus ?? '' })}
  </span>
  </div>
 
@@ -1079,7 +1082,7 @@ export default function Projects({ onSearchClick }: ProjectsProps) {
  <SheetTitle>{selectedProject.name}</SheetTitle>
  </div>
  <div className="flex gap-2 mt-2 flex-wrap">
- <Badge variant="outline">{selectedProject.type}</Badge>
+ <Badge variant="outline">{typeProjetAffiche(t, selectedProject.type)}</Badge>
  <Badge className={`border-0 ${MONETIZATION_LABELS[selectedProject.monetizationIntent || 'exploratory']?.color}`}>
  {t(MONETIZATION_LABELS[selectedProject.monetizationIntent || 'exploratory']?.labelKey ?? 'projectsPage.monetization.exploratory')}
  </Badge>

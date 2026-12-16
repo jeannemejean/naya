@@ -1617,6 +1617,13 @@ const en = {
  strategicFocus: "This Week's Strategic Focus",
  noData: "No data available yet",
  selectProject: "Select a project to view analytics",
+ surTotal: "{{faites}} of {{total}}",
+ total: "Total",
+ cetteSemaine: "This week",
+ semaineMoins: "W-{{n}}",
+ tachesDesCampagnes: "Tasks created by your campaigns: {{n}}",
+ types: { content: "Content", outreach: "Outreach", admin: "Admin", planning: "Planning", strategy: "Strategy", sales: "Sales", milestone: "Milestone" },
+ volets: { contenu: "Content", prospection: "Outreach", aSuivre: "Watch" },
  },
 
  projects: {
@@ -2621,7 +2628,36 @@ const en = {
   milestone_trigger: "Trigger",
  },
 
+ typesProjet: {
+  Business: "Business",
+  "Personal Brand": "Personal brand",
+  "Passion Project": "Passion project",
+  "Client Project": "Client project",
+  Agency: "Agency",
+  Internal: "Internal",
+  Lifestyle: "Lifestyle",
+  Creative: "Creative",
+  Learning: "Learning",
+  etat: { active: "Active", paused: "Paused", incubating: "Incubating", archived: "Archived" },
+ },
+
+ nonPlanifiees: {
+  titre: "To reschedule",
+  aide: "Past tasks that left your schedule: do them today or dismiss them.",
+  reportee: "Moved to today",
+  echecReport: "The task could not be moved",
+  ignoree: "Task dismissed",
+  echec: "The task could not be dismissed",
+  ignorer: "Dismiss this task",
+ },
+
  affichage: {
+  retourCampagnes: "All campaigns",
+  taches_one: "{{count}} task",
+  taches_other: "{{count}} tasks",
+  tachesTitre: "Tasks",
+  faites: "Done",
+  deplacerVers: "Move to “{{colonne}}”",
   genereLe: "Generated {{date}}",
   modifier: "Edit",
   planningAJour: "Schedule updated",

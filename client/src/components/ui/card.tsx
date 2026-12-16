@@ -47,7 +47,13 @@ const CardHeader = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn("flex items-center justify-between p-6 pb-3 sm:p-8 sm:pb-4", className)}
+    // Un titre suivi de son explication (CardDescription ou paragraphe) s'empile ; côte à côte,
+    // l'explication écrasait le titre. Un titre et un bouton restent sur la même ligne.
+    className={cn(
+      "flex items-center justify-between p-6 pb-3 sm:p-8 sm:pb-4",
+      "[&:has(>[data-explication],>p)]:flex-col [&:has(>[data-explication],>p)]:items-stretch [&:has(>[data-explication],>p)]:justify-start [&:has(>[data-explication],>p)]:gap-1",
+      className,
+    )}
     {...props}
   />
 ))
@@ -83,7 +89,8 @@ const CardDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn("text-base text-foreground/80 leading-[1.6]", className)}
+    data-explication=""
+    className={cn("text-sm text-foreground/80 leading-[1.6]", className)}
     {...props}
   />
 ))
