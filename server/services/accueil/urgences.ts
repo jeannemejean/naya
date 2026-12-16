@@ -24,7 +24,9 @@ export interface DepsUrgences {
   postsParIds(userId: string, ids: number[]): Promise<PostUrgence[]>;
   /** Toutes les tâches urgentes de l'utilisatrice des 8 derniers jours, plus celles encore ouvertes. */
   tachesUrgences(userId: string): Promise<TacheUrgence[]>;
-  /** Vrai si la tâche a été créée (refusée un jour non travaillé, par exemple). */
+  /** Ce jour s'il est travaillé, sinon le prochain qui l'est (une tâche un dimanche est refusée). */
+  jourTravaille(userId: string, jour: string): Promise<string>;
+  /** Vrai si la tâche a été créée. */
   creerTache(userId: string, t: NouvelleTacheUrgente): Promise<boolean>;
   archiverTache(userId: string, taskId: number): Promise<void>;
 }
@@ -86,7 +88,7 @@ async function passerUrgencesSeul(userId: string, maintenant: Date, deps: DepsUr
     const quand = jourHeureParis(new Date(p.scheduledFor!));
     const cree = await deps.creerTache(userId, {
       title: genre === "republier" ? `Republier ou corriger « ${titreCourt(p.title)} »` : `Valider le post « ${titreCourt(p.title)} »`,
-      scheduledDate: aujourdhui, estimatedDuration: 5, urgent: true, type: "content", category: "planning",
+      scheduledDate: await deps.jourTravaille(userId, aujourdhui), estimatedDuration: 5, urgent: true, type: "content", category: "planning",
       source: SOURCE_URGENCE, contentId: p.id, projectId: p.projectId ?? null, campaignId: p.campaignId ?? null,
       actionData: { lien: `/atelier?semaine=${lundiDe(quand.jour)}&post=${p.id}`, genre },
     });
