@@ -55,8 +55,8 @@ export async function buildNayaContext(
       globalBrandDna,
       user,
       project,
-      activeGoals,
-      stratProfile,
+      objectifsLus,
+      profilLu,
       targetPersonas,
       userPersona,
       recentMemories,
@@ -78,6 +78,11 @@ export async function buildNayaContext(
       // (au lieu d'un aller-retour séquentiel supplémentaire après).
       projectId ? storage.getBrandDnaForProject(userId, projectId).catch(() => null) : null,
     ]);
+
+    // Objectifs et profil stratégique se lisent par projet, sans compte : si le projet n'est pas
+    // à cette personne, ils n'entrent jamais dans son contexte.
+    const activeGoals = project ? objectifsLus : [];
+    const stratProfile = project ? profilLu : null;
 
     // Load goal progress for all active goals
     const goalProgressMap: Record<number, { completed: number; total: number }> = {};
