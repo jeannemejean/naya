@@ -122,6 +122,7 @@ Rien n'est mis en ligne sans l'accord explicite de Jeanne.
 
 - **Sept jours avant « sans réponse ».** Une séquence est « finie » dès son dernier envoi : la suite n'est proposée que sept jours après. Adresse rejetée ou profil injoignable : tout de suite.
 - **« Sans suite » vide le planning du prospect** : suites, relance qu'il avait demandée et proposition à préparer sont archivées. « Répondre à X » reste, pour le merci.
-- **Désinscription** : même effet, et un message déjà écrit n'est plus montré. L'archivage vient après l'enregistrement de la désinscription et ne peut pas l'annuler.
+- **Désinscription** : même effet, et un message déjà écrit n'est plus montré. L'archivage vient après l'enregistrement de la désinscription et ne peut pas l'annuler. Vrai par le lien comme par une réponse (« STOP »).
+- **Un repos annulé avant sa date n'a pas eu lieu** : un prospect clos puis rouvert se voit proposer un nouveau repos, pas une clôture.
 - **« Clore » dit sa vraie raison** : coordonnées qui ne marchent plus, ou toujours rien après une pause.
 - **Le brouillon d'une réponse reste à portée** tant que rien n'est parti, même une fois la suite validée.

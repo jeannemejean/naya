@@ -135,6 +135,15 @@ describe("traiterEvenement — vraie réponse", () => {
     expect(deps.ecrireSuite).toHaveBeenCalledTimes(2);
   });
 
+  it("le prospect répond de ne plus lui écrire : tout ce qui était prévu pour lui est retiré, proposition comprise", async () => {
+    const { db, deps } = fausseBase();
+    deps.archiverSuites = vi.fn(async () => {});
+    deps.archiverTaches = vi.fn(async () => {});
+    await traiterEvenement(reponseLinkedIn({ body: "STOP, ne m'écrivez plus, désinscrivez-moi." }), deps);
+    expect(db.state.status).toBe("unsubscribed");
+    expect(deps.archiverTaches).toHaveBeenCalledExactlyOnceWith("u1", 7);
+  });
+
   it("R13 : l'état d'avant garde le stade d'avant (s'il est déplacé) et l'instant de la réponse", async () => {
     const { db, deps } = fausseBase();
     await traiterEvenement(reponseLinkedIn(), deps);

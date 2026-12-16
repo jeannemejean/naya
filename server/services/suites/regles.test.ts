@@ -81,6 +81,9 @@ describe("choisirSuite", () => {
   it("le repos déjà passé, sans réponse : clore", () => {
     expect(choisirSuite(p({ canauxUtilises: ["email", "linkedin"], suites: [{ type: "reposer", canal: "email", ouverte: false, faiteLe: "2026-12-01" }] }), O)).toEqual({ type: "clore", raison: "sans_reponse" });
   });
+  it("un repos annulé avant sa date n'a pas eu lieu : le prospect rouvert se repose, il n'est pas reclos", () => {
+    expect(choisirSuite(p({ canauxUtilises: ["email", "linkedin"], suites: [{ type: "reposer", canal: "linkedin", ouverte: false, faiteLe: null }] }), O)).toEqual({ type: "reposer", canal: "linkedin", date: "2027-03-16" });
+  });
   it.each<[string, Partial<ProspectFini>]>([
     ["désinscrit", { desinscrit: true }], ["archivé", { archive: true }], ["test", { test: true }], ["a répondu", { aRepondu: true }],
     ["sans suite", { stage: "no_follow" }], ["en discussion", { stage: "in_discussion" }], ["proposition envoyée", { stage: "proposal_sent" }], ["signé", { stage: "signed" }],

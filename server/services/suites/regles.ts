@@ -88,7 +88,8 @@ export function choisirSuite(p: ProspectFini, o: { aujourdhui: string; joursTrav
 
   const repos = canalDeRepos(p);
   if (!repos) return { type: "clore", raison: "injoignable" };
-  if (p.suites.some((s) => s.type === "reposer")) return { type: "clore", raison: "sans_reponse" };
+  // Un repos annulé avant sa date (fiche close puis rouverte, tâche retirée) n'a pas eu lieu.
+  if (p.suites.some((s) => s.type === "reposer" && s.faiteLe)) return { type: "clore", raison: "sans_reponse" };
 
   const deja = utilises(p);
   const nouveau = canauxJoignables(p).find((c) => !deja.includes(c));

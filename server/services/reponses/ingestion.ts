@@ -28,7 +28,7 @@ import { listUnipileAccounts, publicIdFromUrl } from "../linkedin";
 import { classerMessage, type Classement } from "./tri";
 import { rattacherLead, normaliserEmail, type ViaRattachement } from "./rattachement";
 import { avecRelances, estEtatAvant, type SuiteReponse } from "./relance-etat";
-import { archiverSuitesOuvertes } from "../suites/taches";
+import { archiverSuitesOuvertes, archiverTachesDuProspect } from "../suites/taches";
 import { vueRelances } from "./relance";
 import { RAISON_ECRIT_TOI_MEME, sequencesAMettreEnPause, type TracesSequence } from "./message-manuel";
 import { rattacheurDuPassage, type BrouillonTache, type Rattachement } from "../fil/rattachement";
@@ -121,6 +121,8 @@ export interface DepsIngestion {
   ecrireSuite?: (conversationId: number, suite: SuiteReponse) => Promise<unknown>;
   /** Archive les suites prévues pour ce prospect après une séquence sans réponse. */
   archiverSuites?: (userId: string, leadId: number) => Promise<unknown>;
+  /** Il ne veut plus qu'on lui écrive : archive aussi la relance demandée et la proposition à préparer. */
+  archiverTaches?: (userId: string, leadId: number) => Promise<unknown>;
   /** Point d'entrée UNIQUE de l'acceptation (garde la date la plus ancienne, réveille la séquence). */
   setLeadLinkedinConnected: (leadId: number, at: Date) => Promise<void>;
   marquerSuivi: (userId: string, leadId: number, step: number, champ: "openedAt" | "clickedAt", at: Date) => Promise<unknown>;
@@ -563,8 +565,8 @@ export async function traiterEvenement(evt: EvenementNormalise, deps: DepsIngest
     // Deux réponses simultanées : la seconde perd le compare-and-set et retire sa tâche.
     if (!(await deps.attacherTache(conv.id, ancien, tache.id))) await deps.supprimerTache(tache.id);
   });
-  // La suite prévue après une séquence sans réponse (« Relancer X ») n'a plus d'objet.
-  await auMieux("retrait de la suite prévue", async () => deps.archiverSuites?.(userId, lead.id));
+  // La suite prévue après une séquence sans réponse (« Relancer X ») n'a plus d'objet ; désinscrit, plus rien n'en a.
+  await auMieux("retrait de la suite prévue", async () => (tri.desinscription ? deps.archiverTaches : deps.archiverSuites)?.(userId, lead.id));
   // Un prospect test (mode test) n'alimente jamais l'apprentissage.
   const test = estLeadTest(lead);
   const suites = deps.suitesActives?.(userId) ?? false;
@@ -650,6 +652,7 @@ export function depsDepuisStorage(s: IStorage): DepsIngestion {
     suitesActives: (u) => filActifPour(u),
     ecrireSuite: (cid, suite) => s.noterTonaliteSuiteInbox(cid, suite),
     archiverSuites: (u, l) => archiverSuitesOuvertes(u, l),
+    archiverTaches: (u, l) => archiverTachesDuProspect(l, u),
     setLeadLinkedinConnected: (l, at) => s.setLeadLinkedinConnected(l, at),
     marquerSuivi: (u, l, step, champ, at) => s.marquerSuiviEmail(u, l, step, champ, at),
     deconnecterCompte: (c, at) => s.deconnecterCompteUnipile(c.userId, c.projectId, c.canal, at),
