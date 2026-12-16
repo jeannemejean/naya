@@ -76,10 +76,17 @@ export function normaliser(texte: string): string {
   return out;
 }
 
-// Mots de 3 lettres ou plus, sans accents, dédoublonnés, au plus 8.
+// Mots de liaison : « les » ou « pour » sont dans presque chaque texte, ils noyaient les vrais mots.
+const MOTS_VIDES = new Set(("les des une aux ces ses mes tes nos vos son mon ton leur leurs cette cet pour avec sans dans sur sous " +
+  "par pas que qui quoi dont est sont ete etre ont mais comme quand chez elle elles lui nous vous ils " +
+  "the and for with from that this").split(" "));
+
+// Mots de 3 lettres ou plus, sans accents, dédoublonnés, au plus 8. Les mots de liaison ne
+// servent que s'il n'y a rien d'autre.
 export function extraireMots(requete: string): string[] {
-  const mots = normaliser(requete).split(/[^\p{L}\p{N}]+/u).filter((m) => m.length >= 3);
-  return Array.from(new Set(mots)).slice(0, MOTS_MAX);
+  const mots = Array.from(new Set(normaliser(requete).split(/[^\p{L}\p{N}]+/u).filter((m) => m.length >= 3)));
+  const utiles = mots.filter((m) => !MOTS_VIDES.has(m));
+  return (utiles.length ? utiles : mots).slice(0, MOTS_MAX);
 }
 
 // Motif ILIKE « contient », jokers de l'utilisatrice neutralisés (échappement par défaut : \).
@@ -148,7 +155,8 @@ interface DefinitionSource {
   texte: SQL; // texte cherché (colonnes concaténées)
   titre: (l: LigneTrouvee) => string;
   // Construit la requête avec la condition complète ; la 1re condition est toujours l'utilisatrice.
-  requete: (champs: { id: any; date: any; titre: any; projet: any; texte: any }, ou: SQL) => Promise<LigneTrouvee[]>;
+  // `pertinence` (recherche par mots) : les lignes qui en ont le plus d'abord, puis les plus récentes.
+  requete: (champs: { id: any; date: any; titre: any; projet: any; texte: any }, ou: SQL, pertinence?: SQL) => Promise<LigneTrouvee[]>;
   cloison: (userId: string) => SQL[];
 }
 
@@ -160,6 +168,8 @@ const joindre = (...cols: (PgColumn | SQL)[]): SQL =>
 const DATE_LIVRABLE = sql`coalesce(${livrables.updatedAt}, ${livrables.createdAt})`;
 const DATE_CONTENU = sql`coalesce(${content.updatedAt}, ${content.createdAt})`;
 
+const ordre = (pertinence: SQL | undefined, date: SQL): SQL => (pertinence ? sql`${pertinence} desc, ${date}` : date);
+
 const DEFINITIONS: Record<SourceRecherche, DefinitionSource> = {
   tache_reponse: {
     colDate: taskWorkspaceEntries.updatedAt,
@@ -167,10 +177,10 @@ const DEFINITIONS: Record<SourceRecherche, DefinitionSource> = {
     texte: joindre(taskWorkspaceEntries.content),
     titre: (l) => l.titre ?? "Tâche",
     cloison: (u) => [eq(taskWorkspaceEntries.userId, u)],
-    requete: (c, ou) => db.select({ ...c, titre: tasks.title }).from(taskWorkspaceEntries)
+    requete: (c, ou, p) => db.select({ ...c, titre: tasks.title }).from(taskWorkspaceEntries)
       .innerJoin(tasks, eq(tasks.id, taskWorkspaceEntries.taskId))
       .leftJoin(projects, eq(projects.id, sql`coalesce(${taskWorkspaceEntries.projectId}, ${tasks.projectId})`))
-      .where(ou).orderBy(desc(taskWorkspaceEntries.updatedAt)).limit(LIGNES_PAR_SOURCE),
+      .where(ou).orderBy(ordre(p, desc(taskWorkspaceEntries.updatedAt))).limit(LIGNES_PAR_SOURCE),
   },
   livrable: {
     colDate: DATE_LIVRABLE,
@@ -178,9 +188,9 @@ const DEFINITIONS: Record<SourceRecherche, DefinitionSource> = {
     texte: joindre(livrables.content, livrables.taskTitle, livrables.fileName),
     titre: (l) => l.titre ?? "Livrable",
     cloison: (u) => [eq(livrables.userId, u)],
-    requete: (c, ou) => db.select({ ...c, titre: sql<string | null>`coalesce(${livrables.taskTitle}, ${livrables.fileName})` })
+    requete: (c, ou, p) => db.select({ ...c, titre: sql<string | null>`coalesce(${livrables.taskTitle}, ${livrables.fileName})` })
       .from(livrables).leftJoin(projects, eq(projects.id, livrables.projectId))
-      .where(ou).orderBy(sql`${DATE_LIVRABLE} desc nulls last`).limit(LIGNES_PAR_SOURCE),
+      .where(ou).orderBy(ordre(p, sql`${DATE_LIVRABLE} desc nulls last`)).limit(LIGNES_PAR_SOURCE),
   },
   note: {
     colDate: quickCaptureEntries.createdAt,
@@ -188,9 +198,9 @@ const DEFINITIONS: Record<SourceRecherche, DefinitionSource> = {
     texte: joindre(quickCaptureEntries.content),
     titre: (l) => `Note : ${debutDe(l.texte ?? "", 60)}`,
     cloison: (u) => [eq(quickCaptureEntries.userId, u)],
-    requete: (c, ou) => db.select(c).from(quickCaptureEntries)
+    requete: (c, ou, p) => db.select(c).from(quickCaptureEntries)
       .leftJoin(projects, eq(projects.id, quickCaptureEntries.projectId))
-      .where(ou).orderBy(desc(quickCaptureEntries.createdAt)).limit(LIGNES_PAR_SOURCE),
+      .where(ou).orderBy(ordre(p, desc(quickCaptureEntries.createdAt))).limit(LIGNES_PAR_SOURCE),
   },
   memoire: {
     colDate: memoryEntries.createdAt,
@@ -199,9 +209,9 @@ const DEFINITIONS: Record<SourceRecherche, DefinitionSource> = {
     titre: (l) => `Mémoire (${l.titre ?? "fait"}) : ${debutDe(l.texte ?? "", 60)}`,
     // Une entrée périmée est invalidée, pas supprimée : elle ne doit plus sortir.
     cloison: (u) => [eq(memoryEntries.userId, u), isNull(memoryEntries.supersededAt)],
-    requete: (c, ou) => db.select({ ...c, titre: memoryEntries.entryType }).from(memoryEntries)
+    requete: (c, ou, p) => db.select({ ...c, titre: memoryEntries.entryType }).from(memoryEntries)
       .leftJoin(projects, eq(projects.id, memoryEntries.projectId))
-      .where(ou).orderBy(desc(memoryEntries.createdAt)).limit(LIGNES_PAR_SOURCE),
+      .where(ou).orderBy(ordre(p, desc(memoryEntries.createdAt))).limit(LIGNES_PAR_SOURCE),
   },
   conversation: {
     colDate: companionConversations.createdAt,
@@ -209,9 +219,9 @@ const DEFINITIONS: Record<SourceRecherche, DefinitionSource> = {
     texte: joindre(companionConversations.content),
     titre: (l) => (l.titre === "user" ? "Tu as dit à Naya" : "Naya t'a répondu"),
     cloison: (u) => [eq(companionConversations.userId, u)],
-    requete: (c, ou) => db.select({ ...c, titre: companionConversations.role, projet: sql<null>`null` })
+    requete: (c, ou, p) => db.select({ ...c, titre: companionConversations.role, projet: sql<null>`null` })
       .from(companionConversations)
-      .where(ou).orderBy(desc(companionConversations.createdAt)).limit(LIGNES_PAR_SOURCE),
+      .where(ou).orderBy(ordre(p, desc(companionConversations.createdAt))).limit(LIGNES_PAR_SOURCE),
   },
   contenu: {
     colDate: DATE_CONTENU,
@@ -219,9 +229,9 @@ const DEFINITIONS: Record<SourceRecherche, DefinitionSource> = {
     texte: joindre(content.title, content.body),
     titre: (l) => l.titre ?? "Contenu",
     cloison: (u) => [eq(content.userId, u), isNull(content.supprimeLe)],
-    requete: (c, ou) => db.select({ ...c, titre: content.title }).from(content)
+    requete: (c, ou, p) => db.select({ ...c, titre: content.title }).from(content)
       .leftJoin(projects, eq(projects.id, content.projectId))
-      .where(ou).orderBy(sql`${DATE_CONTENU} desc nulls last`).limit(LIGNES_PAR_SOURCE),
+      .where(ou).orderBy(ordre(p, sql`${DATE_CONTENU} desc nulls last`)).limit(LIGNES_PAR_SOURCE),
   },
   tache: {
     colDate: tasks.createdAt,
@@ -229,9 +239,9 @@ const DEFINITIONS: Record<SourceRecherche, DefinitionSource> = {
     texte: joindre(tasks.title, tasks.description),
     titre: (l) => l.titre ?? "Tâche",
     cloison: (u) => [eq(tasks.userId, u)],
-    requete: (c, ou) => db.select({ ...c, titre: tasks.title }).from(tasks)
+    requete: (c, ou, p) => db.select({ ...c, titre: tasks.title }).from(tasks)
       .leftJoin(projects, eq(projects.id, tasks.projectId))
-      .where(ou).orderBy(desc(tasks.createdAt)).limit(LIGNES_PAR_SOURCE),
+      .where(ou).orderBy(ordre(p, desc(tasks.createdAt))).limit(LIGNES_PAR_SOURCE),
   },
   reponse_prospect: {
     colDate: inboxMessages.sentAt,
@@ -240,11 +250,11 @@ const DEFINITIONS: Record<SourceRecherche, DefinitionSource> = {
     titre: (l) => `Échange avec ${l.titre ?? "un prospect"}`,
     // inbox_messages n'a pas de user_id : le cloisonnement passe par la conversation.
     cloison: (u) => [eq(inboxConversations.userId, u)],
-    requete: (c, ou) => db.select({ ...c, titre: leads.name }).from(inboxMessages)
+    requete: (c, ou, p) => db.select({ ...c, titre: leads.name }).from(inboxMessages)
       .innerJoin(inboxConversations, eq(inboxConversations.id, inboxMessages.conversationId))
       .leftJoin(leads, eq(leads.id, inboxConversations.leadId))
       .leftJoin(projects, eq(projects.id, inboxConversations.projectId))
-      .where(ou).orderBy(desc(inboxMessages.sentAt)).limit(LIGNES_PAR_SOURCE),
+      .where(ou).orderBy(ordre(p, desc(inboxMessages.sentAt))).limit(LIGNES_PAR_SOURCE),
   },
 };
 
@@ -276,6 +286,14 @@ function conditionMots(source: SourceRecherche, mots: string[]): SQL {
   return sql`unaccent(${DEFINITIONS[source].texte}) ilike any(array[${motifs}])`;
 }
 
+// Combien des mots cherchés la ligne contient (un seul mot : toutes se valent, la date suffit).
+// Sans ce tri, la limite par source gardait les 30 lignes les plus récentes à un seul mot.
+function pertinenceDe(source: SourceRecherche, mots: string[]): SQL | undefined {
+  if (mots.length < 2) return undefined;
+  const texte = DEFINITIONS[source].texte;
+  return sql`(${sql.join(mots.map((m) => sql`(unaccent(${texte}) ilike unaccent(${motifIlike(m)}))::int`), sql` + `)})`;
+}
+
 // Sources à interroger : celles demandées (toutes par défaut) ; filtrer par projet exclut
 // les sources qui n'en ont pas.
 function sourcesDe(filtres: FiltresRecherche): SourceRecherche[] {
@@ -298,7 +316,7 @@ export async function chercherParMots(userId: string, requete: string, filtres: 
   if (mots.length === 0) return [];
   const parSource = await Promise.all(sourcesDe(filtres).map(async (source) => {
     const d = DEFINITIONS[source];
-    const lignes = await d.requete(champsDe(source), conditionsDe(userId, source, conditionMots(source, mots), filtres)!);
+    const lignes = await d.requete(champsDe(source), conditionsDe(userId, source, conditionMots(source, mots), filtres)!, pertinenceDe(source, mots));
     return lignes.map((l): Trouvaille => {
       const texte = l.texte ?? "";
       // Postgres a trouvé la ligne : au moins un mot y est, même si la normalisation JS
