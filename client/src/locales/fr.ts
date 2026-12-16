@@ -1077,7 +1077,7 @@ const fr = {
  campaignPausedLabel: "Campagne en pause",
  savedNote: "Note sauvegardée",
  pauseThisCampaign: "Mettre cette campagne en pause",
- pauseDescription: "Les tâches futures liées à cette campagne seront retirées de ta planification. Tu peux reprendre à tout moment.",
+ pauseDescription: "Ses tâches à venir sont retirées de ta planification et ses posts à venir, pas encore publiés, sont supprimés. Tu peux reprendre à tout moment : les tâches reviennent, et « Régénérer le calendrier » recrée les posts.",
  pauseAIInstruction: "Instruction IA optionnelle — ex. 'Décaler les tâches de 2 semaines' ou 'Ajouter une phase LinkedIn'",
  confirmPause: "Confirmer la pause",
  resumeAIInstruction: "Instruction IA optionnelle avant de reprendre — ex. 'Décaler de 2 semaines' ou 'Réduire la fréquence LinkedIn'",

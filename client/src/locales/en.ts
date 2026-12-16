@@ -1073,7 +1073,7 @@ const en = {
  campaignPausedLabel: "Campaign paused",
  savedNote: "Saved note",
  pauseThisCampaign: "Pause this campaign",
- pauseDescription: "Future tasks linked to this campaign will be removed from your planning. You can resume at any time.",
+ pauseDescription: "Its upcoming tasks are removed from your planning and its upcoming posts, not yet published, are deleted. You can resume at any time: the tasks come back, and \"Regenerate calendar\" recreates the posts.",
  pauseAIInstruction: "Optional AI instruction — e.g. 'Shift tasks by 2 weeks' or 'Add a LinkedIn phase'",
  confirmPause: "Confirm pause",
  resumeAIInstruction: "Optional AI instruction before resuming — e.g. 'Shift by 2 weeks' or 'Reduce LinkedIn frequency'",

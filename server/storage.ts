@@ -1954,6 +1954,8 @@ export class DatabaseStorage implements IStorage {
   async deleteCampaignFutureContent(campaignId: number, fromDate: string): Promise<number> {
     return this.supprimerContenusEtLeursTaches(and(
       eq(content.campaignId, campaignId),
+      // Le post publié ce matin, celui qui part à l'instant et ceux de la corbeille restent.
+      contenuSupprimable(), isNull(content.supprimeLe),
       gte(content.scheduledFor, new Date(fromDate + 'T00:00:00')),
     )!);
   }
