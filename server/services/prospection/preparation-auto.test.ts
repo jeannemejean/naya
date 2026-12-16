@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("../../storage", () => ({
   storage: {
-    getLeadsByCampaign: vi.fn(), getLead: vi.fn(),
+    getLeadsByCampaign: vi.fn(), getLead: vi.fn(), updateLead: vi.fn(async () => ({})),
     getAllProspectionCampaignsEnCours: vi.fn(async () => []),
   },
 }));
@@ -13,6 +13,7 @@ vi.mock("../prospection-access", async (io) => ({
   getLinkedInRequestsThisWeek: vi.fn(async () => 3),
 }));
 vi.mock("../routines/garde", () => ({ gardeDepense: vi.fn(async () => null) }));
+vi.mock("../prospection-verification", () => ({ synchroniserValidationsProspection: vi.fn(async () => ({})) }));
 vi.mock("./ecrire-sequence", () => ({ ecrireSequence: vi.fn(async () => ({ steps: [], etapes: [] })) }));
 
 import { storage } from "../../storage";
@@ -20,6 +21,7 @@ import * as pipeline from "../prospection-pipeline";
 import * as access from "../prospection-access";
 import * as garde from "../routines/garde";
 import { ecrireSequence } from "./ecrire-sequence";
+import { synchroniserValidationsProspection } from "../prospection-verification";
 import { choisirAPreparer, preparerCampagne, passagePreparation, _reinitialiser } from "./preparation-auto";
 
 const MAINTENANT = new Date("2026-12-15T10:00:00Z");
@@ -56,6 +58,7 @@ describe("preparerCampagne", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     _reinitialiser();
+    (ecrireSequence as any).mockReset().mockResolvedValue({ steps: [], etapes: [] });
     (access.hasProspectionEnrichment as any).mockResolvedValue(true);
     (access.getLinkedInRequestsThisWeek as any).mockResolvedValue(3);
     (pipeline.enrichProspects as any).mockImplementation(async (_u: string, _c: any, ids: number[]) => ({ enriched: ids.length, failed: 0, linkedin_requests_used: ids.length }));
@@ -106,6 +109,65 @@ describe("preparerCampagne", () => {
     await preparerCampagne("u1", campagne, MAINTENANT);
     expect((ecrireSequence as any).mock.calls.map((c: any[]) => c[2].id)).toEqual([7, 9]);
     err.mockRestore();
+  });
+
+  // 15 déc. 2026, prospect 129 : audit et brief prêts, rédaction refusée par l'IA. Il restait
+  // « enrichi » sans message, et plus rien ne le reprenait.
+  describe("rédaction ratée : reprise", () => {
+    const BRIEF = { declencheur: { fait: "Ouvre une boutique" }, angles: ["la boutique"] };
+    const PLUS_TARD = new Date(MAINTENANT.getTime() + 61 * 60_000);
+    const sansMessage = (o: any = {}) => neuf(9, { enriched: true, enrichedAt: new Date(MAINTENANT.getTime() - 3600_000), prospectBrief: BRIEF, linkedinMessage: null, emailMessage: null, ...o });
+    const ecrit = (o: any = {}) => ({
+      steps: [{ id: 1, channel: "linkedin" }, { id: 2, channel: "email" }],
+      etapes: [{ stepId: 1, body: "Bonjour", erreur: false }, { stepId: 2, body: "Objet et corps", erreur: false }], ...o,
+    });
+
+    it("enrichi sans message : les messages sont écrits sans nouvelle collecte, puis à valider", async () => {
+      (storage.getLeadsByCampaign as any).mockResolvedValue([sansMessage()]);
+      (ecrireSequence as any).mockResolvedValueOnce(ecrit());
+      await preparerCampagne("u1", campagne, MAINTENANT);
+      expect(pipeline.enrichProspects).not.toHaveBeenCalled();
+      expect(storage.updateLead).toHaveBeenCalledWith(9, "u1", expect.objectContaining({
+        stage: "messages_ready", linkedinMessage: "Bonjour", emailMessage: "Objet et corps", validatedAt: null,
+      }));
+      expect(synchroniserValidationsProspection).toHaveBeenCalledWith("u1", undefined, { campaignId: 5 });
+    });
+
+    it("toujours en échec : rien n'est écrit sur la fiche, nouvel essai après une heure, pas avant", async () => {
+      (storage.getLeadsByCampaign as any).mockResolvedValue([sansMessage()]);
+      (ecrireSequence as any).mockResolvedValue(ecrit({ etapes: [{ stepId: 1, body: null, erreur: true }, { stepId: 2, body: null, erreur: true }] }));
+      await preparerCampagne("u1", campagne, MAINTENANT);
+      await preparerCampagne("u1", campagne, new Date(MAINTENANT.getTime() + 5 * 60_000));
+      expect(ecrireSequence).toHaveBeenCalledTimes(1);
+      expect(storage.updateLead).not.toHaveBeenCalled();
+      await preparerCampagne("u1", campagne, PLUS_TARD);
+      expect(ecrireSequence).toHaveBeenCalledTimes(2);
+    });
+
+    it("une étape ratée sur un prospect à valider est reprise elle aussi", async () => {
+      (storage.getLeadsByCampaign as any).mockResolvedValue([neuf(7, { stage: "messages_ready", enriched: true })]);
+      (ecrireSequence as any).mockResolvedValueOnce(ecrit({ etapes: [{ stepId: 1, body: "Bonjour", erreur: false }, { stepId: 2, body: null, erreur: true }] }));
+      await preparerCampagne("u1", campagne, MAINTENANT);
+      await preparerCampagne("u1", campagne, PLUS_TARD);
+      await preparerCampagne("u1", campagne, new Date(PLUS_TARD.getTime() + 2 * 3600_000));
+      expect(ecrireSequence).toHaveBeenCalledTimes(2);
+    });
+
+    it("sans déclencheur (à compléter par l'utilisatrice), archivé, ou enrichi il y a longtemps : pas de reprise", async () => {
+      (storage.getLeadsByCampaign as any).mockResolvedValue([
+        sansMessage({ prospectBrief: { declencheur: null, angles: [] } }), sansMessage({ id: 10, archivedAt: MAINTENANT }),
+        sansMessage({ id: 11, enrichedAt: new Date(MAINTENANT.getTime() - 30 * 86_400_000) }), sansMessage({ id: 12, linkedinMessage: "déjà" }),
+      ]);
+      await preparerCampagne("u1", campagne, MAINTENANT);
+      expect(ecrireSequence).not.toHaveBeenCalled();
+    });
+
+    it("brief jamais écrit (IA en panne) : repris aussi", async () => {
+      (storage.getLeadsByCampaign as any).mockResolvedValue([sansMessage({ prospectBrief: null })]);
+      (ecrireSequence as any).mockResolvedValueOnce(ecrit());
+      await preparerCampagne("u1", campagne, MAINTENANT);
+      expect(storage.updateLead).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("deux passages simultanés sur la même campagne : le second ne fait rien (pas de double dépense)", async () => {
