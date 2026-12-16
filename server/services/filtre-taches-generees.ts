@@ -112,3 +112,23 @@ export function filtrerTachesGenerees<T>(
   }
   return gardees;
 }
+
+const LEGERETE: Record<string, number> = { admin: 0, creative: 1, logistics: 2, execution: 3, social: 4, deep_work: 5 };
+
+/**
+ * Jour d'énergie basse : trois tâches générées au plus, les plus légères d'abord. Celles d'une
+ * règle « quand X, fais Y » qui vient de se déclencher passent devant et ne sont jamais coupées :
+ * la règle est déjà marquée déclenchée, une tâche écartée ici ne reviendrait jamais.
+ */
+export function limiterEnergieBasse<T>(
+  taches: T[],
+  acces: (t: T) => { source?: unknown; taskEnergyType?: unknown; priority?: unknown },
+  max = 3,
+): T[] {
+  if (taches.length <= max) return taches;
+  const deRegle = taches.filter((t) => acces(t).source === "milestone_trigger");
+  const rang = (t: T) => LEGERETE[String(acces(t).taskEnergyType)] ?? 3;
+  const autres = taches.filter((t) => !deRegle.includes(t))
+    .sort((a, b) => rang(a) - rang(b) || (Number(acces(a).priority) || 5) - (Number(acces(b).priority) || 5));
+  return [...deRegle, ...autres.slice(0, Math.max(0, max - deRegle.length))];
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { raisonExclusionGenerateur, filtrerTachesGenerees } from "./filtre-taches-generees";
+import { raisonExclusionGenerateur, filtrerTachesGenerees, limiterEnergieBasse } from "./filtre-taches-generees";
 
 // Décision de Jeanne (9 octobre 2026) : le contenu vient UNIQUEMENT du calendrier éditorial,
 // la prospection UNIQUEMENT du pipeline de prospection. Les générateurs génériques
@@ -99,5 +99,23 @@ describe("filtrerTachesGenerees", () => {
 
   it("supporte une liste absente", () => {
     expect(filtrerTachesGenerees(undefined as any, "test")).toEqual([]);
+  });
+});
+
+describe("limiterEnergieBasse", () => {
+  const t = (title: string, taskEnergyType: string, extra: any = {}) => ({ taskData: { title, taskEnergyType, priority: 3, ...extra } });
+  it("trois tâches, les plus légères d'abord", () => {
+    const r = limiterEnergieBasse([t("fond", "deep_work"), t("social", "social"), t("admin", "admin"), t("création", "creative")], (x) => x.taskData);
+    expect(r.map((x) => x.taskData.title)).toEqual(["admin", "création", "social"]);
+  });
+  // La règle « quand X, fais Y » est déjà marquée déclenchée : coupée ici, sa tâche ne revient jamais.
+  it("les tâches d'une règle « quand X, fais Y » qui vient de se déclencher ne sont jamais coupées", () => {
+    const regle = t("Envoyer la facture", "deep_work", { source: "milestone_trigger" });
+    const r = limiterEnergieBasse([t("a", "admin"), t("b", "admin"), t("c", "admin"), t("d", "admin"), regle], (x) => x.taskData);
+    expect(r.map((x) => x.taskData.title)).toEqual(["Envoyer la facture", "a", "b"]);
+  });
+  it("trois tâches ou moins : rien ne bouge", () => {
+    const l = [t("fond", "deep_work"), t("admin", "admin")];
+    expect(limiterEnergieBasse(l, (x) => x.taskData)).toEqual(l);
   });
 });

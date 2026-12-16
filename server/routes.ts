@@ -270,7 +270,7 @@ import { annulerReprise, vueReprises } from "./services/reprise";
 import { depsAnnulation } from "./services/reprise/deps";
 import { preferencesDeFinOnboarding } from "./services/planning-start";
 import { appliquerEtatFait, idEvenementValide, lireFaits, marquerFait, retirerFait } from "./services/agenda/faits";
-import { filtrerTachesGenerees } from "./services/filtre-taches-generees";
+import { filtrerTachesGenerees, limiterEnergieBasse } from "./services/filtre-taches-generees";
 import { marquerTachesDesJalonsVerrouilles } from "./services/jalons-verrouilles";
 import { estPourJalonVerrouille } from "./services/marques-jalons";
 import { entrelacerParProjet } from "./services/repartition-projets";
@@ -5387,15 +5387,9 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       }
 
       // ── Energy-aware global task filtering (low/depleted = max 3, bias admin/creative) ──
-      if ((energyLevel === 'low' || energyLevel === 'depleted') && allPendingTasks.length > 3) {
-        const energyPriority: Record<string, number> = { admin: 0, creative: 1, logistics: 2, execution: 3, social: 4, deep_work: 5 };
-        allPendingTasks.sort((a, b) => {
-          const ea = energyPriority[a.taskData.taskEnergyType] ?? 3;
-          const eb = energyPriority[b.taskData.taskEnergyType] ?? 3;
-          if (ea !== eb) return ea - eb;
-          return (a.taskData.priority || 5) - (b.taskData.priority || 5);
-        });
-        allPendingTasks.splice(3);
+      if (energyLevel === 'low' || energyLevel === 'depleted') {
+        const gardees = limiterEnergieBasse(allPendingTasks, (p: PendingTask) => p.taskData);
+        allPendingTasks.splice(0, allPendingTasks.length, ...gardees);
       }
 
       // ── Slot-collision guard — range-based, seeds from existing task end times ──
