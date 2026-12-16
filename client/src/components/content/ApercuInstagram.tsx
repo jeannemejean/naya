@@ -24,7 +24,7 @@ export default function ApercuInstagram({ projectId: projetInitial, marques, onO
   const [choix, setChoix] = useState<number | null>(() =>
     marques && marques.length > 0 ? (marques.some((m) => m.id === projetInitial) ? projetInitial : marques[0].id) : projetInitial);
   const projectId = marques ? choix : projetInitial;
-  const { data, isLoading, isError } = useQuery<Apercu>({
+  const { data, isLoading, isLoadingError: isError } = useQuery<Apercu>({
     queryKey: ["/api/content", "apercu-instagram", projectId],
     queryFn: async () => (await apiRequest("GET", `/api/content/apercu-instagram${projectId ? `?projectId=${projectId}` : ""}`)).json(),
   });

@@ -38,7 +38,7 @@ export function RevueDuMatin() {
   // planning et le calendrier éditorial derrière un écran plein écran, pour la
   // fonctionnalité la MOINS critique de l'application. `throwOnError: false` désactive
   // ce comportement localement ; `isError` est replié sur le même rendu qu'un matin vide.
-  const { data, isLoading, isError } = useQuery<{ duJour: ReadingCard[]; gardees: ReadingCard[] }>({
+  const { data, isLoading, isLoadingError: isError } = useQuery<{ duJour: ReadingCard[]; gardees: ReadingCard[] }>({
     queryKey: ['/api/reading/today'],
     queryFn: () => fetchJson('/api/reading/today'),
     throwOnError: false,

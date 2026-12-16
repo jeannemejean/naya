@@ -65,3 +65,29 @@ export function minuteDOuverture(o: {
   const cible = o.aujourdHuiVisible ? Math.max(avantTravail, o.maintenantMin - 60) : avantTravail;
   return Math.max(o.debutGrilleMin, cible);
 }
+
+/**
+ * Étirer une tâche : suit la souris sur toute la page jusqu'au relâchement. `apercu` reçoit chaque
+ * nouvelle durée (au quart d'heure), `fin` une seule fois la durée à enregistrer, ou null si elle
+ * n'a pas changé. Enregistrer pendant le geste envoyait une écriture par pixel de souris.
+ */
+export function suivreRedimension(page: EventTarget, { departY, duree, pxParMinute, apercu, fin }: {
+  departY: number; duree: number; pxParMinute: number;
+  apercu: (minutes: number) => void; fin: (minutes: number | null) => void;
+}): void {
+  let derniere = duree;
+  const bouger = (e: Event) => {
+    const minutes = duree + ((e as MouseEvent).clientY - departY) / pxParMinute;
+    const auQuart = Math.max(15, Math.round(minutes / 15) * 15);
+    if (auQuart === derniere) return;
+    derniere = auQuart;
+    apercu(auQuart);
+  };
+  const lacher = () => {
+    page.removeEventListener("mousemove", bouger);
+    page.removeEventListener("mouseup", lacher);
+    fin(derniere === duree ? null : derniere);
+  };
+  page.addEventListener("mousemove", bouger);
+  page.addEventListener("mouseup", lacher);
+}

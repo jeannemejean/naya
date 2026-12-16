@@ -20,6 +20,7 @@ import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
+import { raisonRefusTache } from "@/lib/refus-tache";
 import { fetchJson } from "@/lib/fetchJson";
 import { useProject } from "@/lib/project-context";
 import { Plus, Target, TrendingUp, Star, Settings, CheckCircle2, Circle, Archive, Loader2, Clock, Sparkles, Dna } from "lucide-react";
@@ -29,7 +30,7 @@ import { BrandDnaEditor } from "@/components/brand-dna-editor";
 import MilestoneRoadmap from "@/pages/project/MilestoneRoadmap";
 import { ProjectStatusNote, StatusNotePopover, SUCCESS_MODE_COLORS } from "@/components/accueil-retire/ActiveProjectBand";
 import { useLocation } from "wouter";
-import { formatLocalDate } from "@/lib/dateUtils";
+import { formatLocalDate, jourLocalDans } from "@/lib/dateUtils";
 import type { Project, ProjectGoal, Client, Task } from "@shared/schema";
 import { GestionGroupesMarques } from "@/components/groupes/GroupesMarques";
 
@@ -339,9 +340,9 @@ function ProjectTasksPanel({ project }: { project: Project }) {
  const { toast } = useToast();
  const [isGenerating, setIsGenerating] = useState(false);
 
- const today = new Date().toISOString().split('T')[0];
- const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
- const upcoming = new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0];
+ const today = jourLocalDans(0);
+ const tomorrow = jourLocalDans(1);
+ const upcoming = jourLocalDans(7);
 
  const { data: todayTasks = [], isLoading: todayLoading } = useQuery<any[]>({
  queryKey: ['/api/tasks', { projectId: project.id, date: today }],
@@ -370,7 +371,10 @@ function ProjectTasksPanel({ project }: { project: Project }) {
  },
  // Cochage instantané : la tâche se barre au clic (lib/cochage-optimiste.ts), le serveur suit.
  onMutate: async (taskId: number) => ({ annuler: await cocherDansLeCache(queryClient, taskId) }),
- onError: (_e, _id, ctx) => { ctx?.annuler(); },
+ onError: (e, _id, ctx) => {
+ ctx?.annuler();
+ toast({ title: t('common.error'), description: raisonRefusTache(t, e), variant: "destructive" });
+ },
  onSettled: () => {
  if (!derniereCocheEnVol(queryClient)) return;
  queryClient.invalidateQueries({ queryKey: ['/api/tasks'] });

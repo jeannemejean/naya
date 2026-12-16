@@ -47,6 +47,7 @@ type Prefs = { placementActif?: boolean; profilJournee?: Profil | null };
 function useEnregistrerProfil() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { erreurGeree: true }, // écrite sous la question
     mutationFn: (profilJournee: Profil) => apiRequest("PATCH", "/api/preferences", { profilJournee }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["/api/preferences"] }),
   });

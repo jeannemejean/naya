@@ -291,7 +291,7 @@ function BrouillonRelance({ conversationId, messageId, texte, date }: {
 export default function ConversationView({ id, onRetour, onFermee }: { id: number; onRetour: () => void; onFermee: () => void }) {
   const { t } = useTranslation();
   const { toast } = useToast();
-  const { data, isLoading, isError } = useConversation(id);
+  const { data, isLoading, isLoadingError: isError } = useConversation(id);
   const proposer = useProposerReponse(id);
   const envoyer = useEnvoyerReponse(id);
   const traitee = useMarquerTraitee(id);

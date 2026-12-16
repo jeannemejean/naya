@@ -11,7 +11,8 @@ import QuickCapture from "@/components/quick-capture";
 import { useAuth } from "@/hooks/useAuth";
 import { useProject } from "@/lib/project-context";
 import { formatLocalDate } from "@/lib/dateUtils";
-import { doitAllerALOnboarding, heureLocale, nonCocheesPassees, prochaineEtape } from "./logique";
+import { cleEnRetard, doitAllerALOnboarding, heureLocale, nombreEnRetard, nonCocheesPassees, prochaineEtape } from "./logique";
+import { fetchJson } from "@/lib/fetchJson";
 import { MotDuMatin } from "./MotDuMatin";
 import { PiluleEtape } from "./PiluleEtape";
 import { Capsules } from "./Capsules";
@@ -61,7 +62,7 @@ export default function Aujourdhui({ onSearchClick }: { onSearchClick?: () => vo
   const tasksUrl = activeProjectId
     ? `/api/tasks/range?start=${today}&end=${today}&projectId=${activeProjectId}`
     : `/api/tasks/range?start=${today}&end=${today}`;
-  const { data: tasks, isLoading, isError } = useQuery<TacheJour[]>({
+  const { data: tasks, isLoading, isLoadingError: isError } = useQuery<TacheJour[]>({
     queryKey: tasksQueryKey,
     queryFn: async () => {
       const res = await fetch(tasksUrl, { credentials: "include" });
@@ -82,7 +83,8 @@ export default function Aujourdhui({ onSearchClick }: { onSearchClick?: () => vo
     : null;
 
   const { data: enRetard } = useQuery<unknown[]>({
-    queryKey: [`/api/tasks/overdue?clientToday=${today}`],
+    queryKey: cleEnRetard(today),
+    queryFn: () => fetchJson(`/api/tasks/overdue?clientToday=${today}`),
     retry: false,
     throwOnError: false,
   });
@@ -106,7 +108,7 @@ export default function Aujourdhui({ onSearchClick }: { onSearchClick?: () => vo
       : { actif: true as const, cartes: [], catalogue: [], favoris: [], choix: null, lignes: [], publications: [], repris: 0 };
     return (
       <AccueilV2 donnees={donnees} taches={taches} etat={etatFil} today={today} prenom={prenom}
-        enAttente={Array.isArray(enRetard) ? enRetard.length : 0} projets={projets}
+        enAttente={nombreEnRetard(enRetard)} projets={projets}
         onCocher={cocher} onOuvrir={ouvrir} estOuvrable={estOuvrable} panneau={panneau} onSearchClick={onSearchClick} />
     );
   }
@@ -148,7 +150,7 @@ export default function Aujourdhui({ onSearchClick }: { onSearchClick?: () => vo
                   etat={etatFil}
                   maintenant={heure}
                   miseEnAvant={miseEnAvant}
-                  enAttente={Array.isArray(enRetard) ? enRetard.length : 0}
+                  enAttente={nombreEnRetard(enRetard)}
                   projets={projets}
                   onCocher={cocher}
                   onOuvrir={ouvrir}

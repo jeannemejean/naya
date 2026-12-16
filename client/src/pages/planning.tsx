@@ -11,6 +11,7 @@ import {
   AlertDialogCancel, AlertDialogAction,
 } from "@/components/ui/alert-dialog";
 import { apiRequest } from "@/lib/queryClient";
+import { raisonRefusTache } from "@/lib/refus-tache";
 import { useToast } from "@/hooks/use-toast";
 import { useProject } from "@/lib/project-context";
 import { ChevronLeft, ChevronRight, Clock, Loader2, Brain } from "lucide-react";
@@ -282,9 +283,9 @@ export default function Planning({ onSearchClick }: Props) {
     onSuccess: () => {
       triggerAutoRebalance();
     },
-    onError: (_e, _id, ctx) => {
+    onError: (e, _id, ctx) => {
       ctx?.annuler();
-      toast({ title: t('common.error'), description: t('planning.failedToUpdate'), variant: "destructive" });
+      toast({ title: t('common.error'), description: raisonRefusTache(t, e), variant: "destructive" });
     },
     onSettled: () => {
       if (!derniereCocheEnVol(queryClient)) return;

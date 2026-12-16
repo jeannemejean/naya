@@ -84,7 +84,13 @@ function LeadDetailBody({ lead }: { lead: Lead }) {
     setLocalLead((prev) => ({ ...prev, ...updates }));
     updateLeadMutation.mutate(
       { id: lead.id, updates },
-      { onError: () => toast({ title: 'Erreur', description: "Mise à jour impossible.", variant: 'destructive' }) },
+      {
+        // Refusé : la fiche remontre ce qui est vraiment enregistré, pas ce qui vient d'être tenté.
+        onError: () => {
+          setLocalLead(lead);
+          toast({ title: 'Erreur', description: "Mise à jour impossible.", variant: 'destructive' });
+        },
+      },
     );
   };
 

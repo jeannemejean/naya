@@ -6,6 +6,7 @@
 // + bouton "Demander un point à Naya" — POST /api/projects/:id/situation via useSituation(id)
 // (Task 5). Appel à la demande uniquement, jamais déclenché automatiquement. Gère le 429
 // (ai_monthly_limit_reached) sans jamais afficher de montant.
+import { formatLocalDate } from "@/lib/dateUtils";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Sparkles, Loader2, Target, Flag, Activity } from "lucide-react";
@@ -46,10 +47,6 @@ function summarizeMilestonesClient(milestones: { status: string }[]) {
   return { done, inProgress, upcoming };
 }
 
-function toDateOnly(d: Date): string {
-  return d.toISOString().slice(0, 10);
-}
-
 // Nb de tâches complétées cette semaine (fenêtre glissante de 7 jours, aujourd'hui inclus) —
 // via GET /api/tasks/range?start&end&projectId (même endpoint que planning.tsx). Exclut les
 // tâches "virtuelles" de jalon injectées par cet endpoint (type/source === 'milestone'). En cas
@@ -58,8 +55,8 @@ function useRecentCompletedCount(projectId: number) {
   const end = new Date();
   const start = new Date();
   start.setDate(start.getDate() - 6);
-  const startStr = toDateOnly(start);
-  const endStr = toDateOnly(end);
+  const startStr = formatLocalDate(start);
+  const endStr = formatLocalDate(end);
   const url = `/api/tasks/range?start=${startStr}&end=${endStr}&projectId=${projectId}`;
 
   return useQuery<number | null>({

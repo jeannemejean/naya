@@ -8,6 +8,7 @@ import CarteRetenir from "@/components/regles/CarteRetenir";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { CLE_ESSAIS, essaisApi, useEssais, type Essai } from "@/lib/atelier-v2";
+import { estCleAtelier } from "../api";
 import { nomReseau } from "./CarteBoard";
 import { semaineDeLEssai, semaineSansPlace } from "@shared/essais";
 
@@ -31,7 +32,7 @@ function CarteProposee({ e, projet, mesurable }: { e: Essai; projet: Projet | un
   const lancer = () => agir(async () => {
     if (consigne.trim() !== e.consigne || reseau !== e.reseau) await essaisApi.modifier(e.id, { consigne: consigne.trim(), reseau });
     await essaisApi.lancer(e.id);
-    await qc.invalidateQueries({ queryKey: ["/api/atelier"] });
+    await qc.invalidateQueries({ predicate: (q) => estCleAtelier(q.queryKey) });
   });
   const b = projet?.budget;
   return (

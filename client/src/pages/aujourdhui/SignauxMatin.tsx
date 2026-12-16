@@ -145,9 +145,18 @@ export function ClotureDuJour() {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const [tranchees, setTranchees] = useState<Record<number, Tranchee>>({});
-  const { data, isLoading } = useQuery<{ taches: NonNullable<MatinFil["cloture"]> }>({ queryKey: ["/api/fil/cloture"], staleTime: 0 });
+  const { data, isLoading, isFetching, refetch } = useQuery<{ taches: NonNullable<MatinFil["cloture"]> }>({ queryKey: ["/api/fil/cloture"], staleTime: 0, throwOnError: false });
   if (isLoading) return <p className="text-[14px] text-muted-foreground">{t("filConducteur.matin.cloture.chargement")}</p>;
-  const taches = data?.taches ?? [];
+  // En panne, « plus rien à trancher » ferait cocher la tâche à tort.
+  if (!data) {
+    return (
+      <p role="alert" className="text-[15px] leading-[1.5] text-foreground">
+        {t("filConducteur.matin.cloture.erreur")}{" "}
+        <button type="button" className="underline underline-offset-4" disabled={isFetching} onClick={() => refetch()}>{t("filConducteur.matin.cloture.reessayer")}</button>
+      </p>
+    );
+  }
+  const taches = data.taches ?? [];
   if (taches.length === 0 && Object.keys(tranchees).length === 0) {
     return <p className="text-[15px] leading-[1.5] text-foreground">{t("filConducteur.matin.cloture.rien")}</p>;
   }

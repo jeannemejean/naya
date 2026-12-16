@@ -74,10 +74,11 @@ export default function ProspectsTab({ campaignId, filtre, ids, onFiltre, ouvrir
   const { t } = useTranslation();
   const { data: campaign } = useCampaign(campaignId);
   const { data: campaigns = [] } = useCampaigns();
-  const { data: leads = [] } = useLeads();
-  const { data: sequenceSteps = [] } = useSequence(campaignId);
+  const { data: leads = [], isLoading: prospectsEnLecture } = useLeads();
+  const { data: sequence } = useSequence(campaignId);
+  const sequenceSteps = sequence ?? [];
   const { data: enrollments = [] } = useEnrollments(campaignId);
-  const { data: aFaire } = useAFaire(campaignId);
+  const { data: aFaire, isError: etatsEnPanne, refetch: relireEtats } = useAFaire(campaignId);
   const validate = useValidateLeads();
   const deplacer = useBulkMoveLeads();
   const archiver = useBulkArchiveLeads();
@@ -141,7 +142,12 @@ export default function ProspectsTab({ campaignId, filtre, ids, onFiltre, ouvrir
   // Parmi la sélection, ceux qu'on peut valider (à valider, ou séquence retenue faute de validation).
   const retenus = (aFaire?.lignes ?? []).filter((l) => l.type === 'retenus_sans_validation' && l.campagneId === campaignId).flatMap((l) => l.prospectIds);
   const selectedAValider = idsAValider(selectedList, etats, retenus);
-  const validerSelection = () => validate.mutate(selectedAValider, {
+  // ~4 s par prospect, l'un après l'autre : le bouton compte, sinon une sélection de 10 semble figée.
+  const [avancement, setAvancement] = useState<{ faits: number; total: number } | null>(null);
+  const validerSelection = () => validate.mutate({
+    ids: selectedAValider, onAvance: (faits) => setAvancement({ faits, total: selectedAValider.length }),
+  }, {
+    onSettled: () => setAvancement(null),
     onSuccess: ({ valides, aRevoir }) => {
       if (valides > 0) toast({ title: t('outreach.validation.valides'), description: t('outreach.validation.resume', { count: valides }) });
       if (aRevoir.length > 0) toast({ title: t('ecriture.validation.aRevoirTitre'), description: t('ecriture.validation.aRevoir', { count: aRevoir.length }), variant: 'destructive' });
@@ -229,7 +235,7 @@ export default function ProspectsTab({ campaignId, filtre, ids, onFiltre, ouvrir
         </div>
       </div>
 
-      {!hasSequence && (
+      {sequence && !hasSequence && (
         <p className="text-xs text-naya-olive-55">
           Définis d'abord une séquence dans l'onglet Séquence pour pouvoir enrôler des prospects.
         </p>
@@ -278,7 +284,7 @@ export default function ProspectsTab({ campaignId, filtre, ids, onFiltre, ouvrir
           {selectedAValider.length > 0 && (
             <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={validerSelection} disabled={validate.isPending}>
               {validate.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-              {t('outreach.filtres.validerSelection')} ({selectedAValider.length})
+              {t('outreach.filtres.validerSelection')} ({validate.isPending && avancement ? `${avancement.faits}/${avancement.total}` : selectedAValider.length})
             </Button>
           )}
           <Select
@@ -372,12 +378,22 @@ export default function ProspectsTab({ campaignId, filtre, ids, onFiltre, ouvrir
       />
 
       {/* Liste */}
-      {prospects.length === 0 ? (
+      {prospectsEnLecture ? (
+        <p className="py-16 text-center text-sm text-muted-foreground flex items-center justify-center gap-2">
+          <Loader2 className="w-4 h-4 animate-spin" />{t('outreach.filtres.chargement')}
+        </p>
+      ) : prospects.length === 0 ? (
         <div className="py-16 text-center">
           <p className="text-sm text-muted-foreground max-w-sm mx-auto">
             Aucun prospect pour l'instant — trouve-en avec l'IA ou ajoute-les à la main.
           </p>
         </div>
+      ) : visibles.length === 0 && !ids && !aFaire ? (
+        // Les états (À valider, Prêts…) viennent d'une lecture lente : tant qu'elle manque, la liste n'est pas « vide ».
+        <p className="py-10 text-center text-sm text-muted-foreground">
+          {t(etatsEnPanne ? 'outreach.filtres.etatsEnPanne' : 'outreach.filtres.chargement')}{' '}
+          {etatsEnPanne && <button type="button" className="underline hover:text-foreground" onClick={() => relireEtats()}>{t('outreach.suivi.reessayer')}</button>}
+        </p>
       ) : visibles.length === 0 ? (
         <p className="py-10 text-center text-sm text-muted-foreground">{t('outreach.filtres.aucun')}</p>
       ) : (

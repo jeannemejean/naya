@@ -1,5 +1,6 @@
 const en = {
  common: {
+ gesteRate: "That didn't work. Try again in a moment.",
  newVersion: "A new version of Naya is available.",
  reloadApp: "Reload",
  search: "Search...",
@@ -619,6 +620,8 @@ const en = {
  },
 
  strategy: {
+ restaurer: "Restore",
+ archiver: "Archive",
  title: "Strategy",
  subtitle: "Your brand's direction, this week's focus, and conditional planning rules",
  nayasRead: "Naya's read on {{name}}",
@@ -695,6 +698,7 @@ const en = {
  },
 
  contentCalendar: {
+ tonCompte: "Your account",
  cal: {
  aujourdhui: "Today",
  mois: "Month",
@@ -821,17 +825,14 @@ const en = {
  searchPosts: "Search posts...",
  socialMediaAccounts: "Social Media Accounts",
  socialMediaAccountsDescription: "Connect your social media accounts to enable automated posting and content scheduling.",
- demoModeActive: "Demo Mode Active",
- demoModeDescription: "The current social media connections use demo tokens for testing purposes.",
- setupInstructions: "Click here for setup instructions",
  connected: "Connected",
  notConnected: "Not connected",
  accountConnectedLabel: "Account Connected",
  disconnecting: "Disconnecting...",
  disconnect: "Disconnect",
- connectTo: "Connect to {{platform}} using demo credentials for testing.",
+ connectTo: "Connect {{platform}} so Naya can publish there.",
  connecting: "Connecting...",
- connectDemo: "Connect Demo {{platform}}",
+ connecterReseau: "Connect {{platform}}",
  connectionStatus: "Connection Status",
  connectedCount: "Connected: {{count}}/4 platforms",
  readyForPosting: "Ready for automated posting",
@@ -902,6 +903,7 @@ const en = {
  },
 
  planning: {
+ refus: { jourNonTravaille: "That's not one of your work days: pick another one.", etapePrecedente: "First: {{titres}}." },
  waitsFor: "waits for:",
  title: "Planning",
  day: "Day",
@@ -997,6 +999,8 @@ const en = {
  },
 
  campaigns: {
+ dureeCourteAutorite: "Authority campaigns typically need at least 3 months for lasting results.",
+ dureeCourteProspects: "Lead generation campaigns typically need at least 2 months to build a lasting pipeline.",
  lectures: {
  titre: "What Naya learned",
  semaine: "Before the week of {{date}}",
@@ -1427,6 +1431,8 @@ const en = {
    depuisBandeau: "List filtered from “Your move”",
    toutAfficher: "Show all",
    validerSelection: "Approve selection",
+   chargement: "Loading prospects…",
+   etatsEnPanne: "Prospect statuses couldn't be read.",
    aucun: "No prospects in this filter.",
   },
   suivi: {
@@ -1435,6 +1441,8 @@ const en = {
    audit: "Audit",
    chargement: "Loading follow-up…",
    erreurChargement: "Could not load this prospect's follow-up.",
+   erreurRelecture: "This record couldn't be refreshed: it may predate your last action.",
+   reessayer: "Try again",
    vide: "No messages yet.",
    pourquoi: "Why this prospect",
    brancheNonAcceptee_one: "If the invitation is not accepted: {{count}} message",
@@ -1468,6 +1476,7 @@ const en = {
     ouvrirConversation: "Open the conversation",
     elleAAccepte: "Invitation accepted",
     ecarter: "Set this prospect aside",
+    miseAJour: "Noted, updating this record…",
     ok: "Done.",
     erreur: "Action failed, try again.",
    },
@@ -1604,6 +1613,7 @@ const en = {
  },
 
  analytics: {
+ tachesDesCampagnes: "Tasks created by your campaigns: {{n}}",
  title: "Analytics",
  subtitle: "Track your progress and performance across projects",
  tasksCompleted: "Tasks Completed",
@@ -1621,7 +1631,6 @@ const en = {
  total: "Total",
  cetteSemaine: "This week",
  semaineMoins: "W-{{n}}",
- tachesDesCampagnes: "Tasks created by your campaigns: {{n}}",
  types: { content: "Content", outreach: "Outreach", admin: "Admin", planning: "Planning", strategy: "Strategy", sales: "Sales", milestone: "Milestone" },
  volets: { contenu: "Content", prospection: "Outreach", aSuivre: "Watch" },
  },
@@ -2430,6 +2439,7 @@ const en = {
     fait: "“{{titre}}” filmed: on to editing.",
   },
  taskWorkspace: {
+ voirLePost: "View the post in the calendar",
  sentToContentCalendar: "Sent to the content calendar, as a draft",
  save: "Save",
  unsaved: "Unsaved",
@@ -2551,6 +2561,7 @@ const en = {
  mesureProjetInconnu: "Figures not saved: tell me which project and which month.",
  mesureEnregistree: "{{mois}} figures saved",
  ouvrir: "Open →",
+ fermer: "Close Naya",
  title: "Naya",
  placeholder: "Send a message to Naya…",
  thinking: "Naya is thinking…",
@@ -2665,9 +2676,7 @@ const en = {
   majTacheEchouee: "The task could not be updated",
   dateInconnue: "Unknown date",
   notesArticle: "Your thoughts, key takeaways, or how this relates to your business…",
-  tonEntreprise: "Your business",
   apercuPost: "Post preview",
-  abonnes: "1,234 followers • 2h",
  },
 
  auth: {
@@ -4911,6 +4920,8 @@ const en = {
     chapo: "Open for more than 7 days. For each one: do it, move it or drop it. I won't decide for you.",
     ouverteDepuis: "Open for {{n}} days",
     rien: "Nothing left to decide: you can tick this task.",
+    erreur: "I couldn't put the list together.",
+    reessayer: "Try again",
     chargement: "Gathering the list…",
     faire: "Do it today",
     deplacer: "Move",
@@ -5120,6 +5131,13 @@ const en = {
   conditions: "Terms of use",
   confidentialite: "Privacy policy",
   conditionsSuite: "Terms →",
+ },
+ // Error screen (ErrorBoundary): say it is an error, what is safe, and how to get out.
+ erreurPage: {
+  titre: "This page couldn't load",
+  texte: "The server didn't respond as expected. Everything you saved is safe. Try again; if it keeps happening, wait a minute or go back home.",
+  reessayer: "Try again",
+  accueil: "Back to home",
  },
 };
 

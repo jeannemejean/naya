@@ -9,6 +9,8 @@ import {
   messageDepuisHistorique,
   aValiderParBouton,
   uneFoisALaFois,
+  avecHistorique,
+  avecMessagesEnAttente,
 } from "./companion-logique";
 
 const H = 3600 * 1000;
@@ -151,5 +153,33 @@ describe("uneFoisALaFois (double clic sur « Commencer »)", () => {
     await g().catch(() => {});
     await g().catch(() => {});
     expect(fn).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("conversation à l'ouverture du panneau", () => {
+  const m = (content: string) => ({ role: "assistant" as const, content });
+
+  it("l'historique arrivé après l'ouverture (2 s) est affiché, avant ce qui est déjà à l'écran", () => {
+    // L'effet d'ouverture se fermait avant la réponse du serveur : l'historique n'apparaissait jamais.
+    expect(avecHistorique([m("nouveau")], [m("hier"), m("ce matin")]).map((x) => x.content)).toEqual(["hier", "ce matin", "nouveau"]);
+  });
+
+  it("les messages en attente viennent EN BAS (là où l'on lit), une seule fois chacun", () => {
+    const vus = new Set<number>();
+    const attente = [{ id: 4, message: "Bilan prêt", lien: "/mesure" }, { id: 5, message: "Post publié" }];
+    const un = avecMessagesEnAttente([m("hier")], attente, vus);
+    expect(un.messages.map((x) => x.content)).toEqual(["hier", "Bilan prêt", "Post publié"]);
+    expect(un.messages[1]).toMatchObject({ role: "assistant", lien: "/mesure" });
+    expect(un.nouveaux).toEqual([4, 5]);
+    // Le relevé suivant (toutes les 60 s) les rend encore tant que la lecture n'est pas enregistrée.
+    const deux = avecMessagesEnAttente(un.messages, attente, new Set([4, 5]));
+    expect(deux.messages).toBe(un.messages);
+    expect(deux.nouveaux).toEqual([]);
+  });
+
+  it("un message arrivé panneau déjà ouvert s'ajoute (avant : pastille allumée, rien à lire)", () => {
+    const r = avecMessagesEnAttente([m("hier")], [{ id: 4, message: "déjà vu" }, { id: 6, message: "tout neuf" }], new Set([4]));
+    expect(r.messages.map((x) => x.content)).toEqual(["hier", "tout neuf"]);
+    expect(r.nouveaux).toEqual([6]);
   });
 });

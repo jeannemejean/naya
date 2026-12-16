@@ -46,7 +46,7 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
   const semaine = semaineDepuisRecherche(recherche, aujourdhuiParis());
   const projetUrl = new URLSearchParams(recherche).get("projet");
   const filtre: number | "tout" = projetUrl && /^\d+$/.test(projetUrl) ? Number(projetUrl) : "tout";
-  const { data, isLoading, isError } = useQuery<DonneesAtelier>({ queryKey: cleAtelier(semaine) });
+  const { data, isLoading, isLoadingError: isError } = useQuery<DonneesAtelier>({ queryKey: cleAtelier(semaine) });
   const posts = data?.posts ?? [];
   const rafraichir = () => qc.invalidateQueries({ queryKey: cleAtelier(semaine) });
   const enRedaction = useRedactionAuto(posts, rafraichir);

@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Archive, CalendarClock, CalendarX, ChevronDown, Combine, PenLine, Scissors, type LucideIcon } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 
 interface VueReprise {
@@ -27,6 +28,7 @@ const CLE = ["/api/reprises"];
 export function CarteReprise() {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
+  const { toast } = useToast();
   const [ouverte, setOuverte] = useState(false);
   const { data } = useQuery<{ changements: VueReprise[]; replacees: VueReprise[] }>({ queryKey: CLE, retry: false, throwOnError: false });
 
@@ -35,7 +37,12 @@ export function CarteReprise() {
     qc.invalidateQueries({ queryKey: ["/api/tasks/range"] });
     qc.invalidateQueries({ queryKey: ["/api/tasks"] });
   };
-  const vue = useMutation({ mutationFn: () => apiRequest("POST", "/api/reprises/vues"), onSuccess: () => qc.setQueryData(CLE, { changements: [], replacees: [] }) });
+  // « Compris » : la carte se ferme au clic (elle attendait le serveur, sans rien montrer) ; refusé, elle revient.
+  const vue = useMutation({
+    mutationFn: () => apiRequest("POST", "/api/reprises/vues"),
+    onMutate: () => { const avant = qc.getQueryData(CLE); qc.setQueryData(CLE, { changements: [], replacees: [] }); return { avant }; },
+    onError: (_e, _v, ctx) => { qc.setQueryData(CLE, ctx?.avant); toast({ title: t("common.gesteRate"), variant: "destructive" }); },
+  });
   const annuler = useMutation({ mutationFn: (id: number) => apiRequest("POST", `/api/reprises/${id}/annuler`), onSettled: rafraichir });
 
   const changements = data?.changements ?? [];

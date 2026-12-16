@@ -305,13 +305,13 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
 
  const createContentMutation = useMutation({
  mutationFn: (data: PostFormData) =>
- fetch('/api/content', {
+ fetchJson<any>('/api/content', {
  method: 'POST',
  headers: { 'Content-Type': 'application/json' },
  // '' (non renseignée dans le formulaire) devient `null` : jamais une chaîne vide en
  // base, jamais une intention devinée.
  body: JSON.stringify({ ...data, intent: data.intent || null, projectId: selectedProjectId }),
- }).then(res => res.json()),
+ }),
  onSuccess: (data) => {
  queryClient.invalidateQueries({ queryKey: ['/api/content'] });
  setShowCreateDialog(false);
@@ -409,11 +409,11 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
 
  const connectAccountMutation = useMutation({
  mutationFn: (data: { platform: string; accessToken: string; accountId: string; accountName: string }) =>
- fetch('/api/social-accounts', {
+ fetchJson<any>('/api/social-accounts', {
  method: 'POST',
  headers: { 'Content-Type': 'application/json' },
  body: JSON.stringify(data),
- }).then(res => res.json()),
+ }),
  onSuccess: () => {
  queryClient.invalidateQueries({ queryKey: ['/api/social-accounts'] });
  toast({ title: t('contentCalendar.accountConnected') });
@@ -425,7 +425,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
 
  const disconnectAccountMutation = useMutation({
  mutationFn: (id: number) =>
- fetch(`/api/social-accounts/${id}`, { method: 'DELETE' }).then(res => res.json()),
+ fetchJson<any>(`/api/social-accounts/${id}`, { method: 'DELETE' }),
  onSuccess: () => {
  queryClient.invalidateQueries({ queryKey: ['/api/social-accounts'] });
  toast({ title: t('contentCalendar.accountDisconnected') });
@@ -441,11 +441,11 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
 
  const uploadMediaMutation = useMutation({
  mutationFn: async (data: { fileUrl: string; fileName: string; fileType: string; fileSize: number }) =>
- fetch('/api/media-library', {
+ fetchJson<any>('/api/media-library', {
  method: 'PUT',
  headers: { 'Content-Type': 'application/json' },
  body: JSON.stringify(data),
- }).then(res => res.json()),
+ }),
  onSuccess: () => {
  queryClient.invalidateQueries({ queryKey: ['/api/media-library'] });
  toast({ title: t('contentCalendar.mediaUploaded') });
@@ -457,7 +457,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
 
  const deleteMediaMutation = useMutation({
  mutationFn: (id: number) =>
- fetch(`/api/media-library/${id}`, { method: 'DELETE' }).then(res => res.json()),
+ fetchJson<any>(`/api/media-library/${id}`, { method: 'DELETE' }),
  onSuccess: () => {
  queryClient.invalidateQueries({ queryKey: ['/api/media-library'] });
  toast({ title: t('contentCalendar.mediaDeleted') });
@@ -479,14 +479,14 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
 
  const generateContentMutation = useMutation({
  mutationFn: (params: { platform: string; goal: string; pillar: string; topic: string }) =>
- fetch('/api/content/generate', {
+ fetchJson<any>('/api/content/generate', {
  method: 'POST',
  headers: { 'Content-Type': 'application/json' },
  body: JSON.stringify({
  ...params,
  projectId: selectedProjectId,
  }),
- }).then(res => res.json()),
+ }),
  onSuccess: (data: { title: string; content: string; pillar: string; intent: string | null }) => {
  setFormData(prev => ({
  ...prev,
@@ -1522,7 +1522,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  <span className="text-white text-sm">B</span>
  </div>
  <div className="ml-3">
- <div className="font-semibold text-sm">your_business</div>
+ <div className="font-semibold text-sm">{t('contentCalendar.tonCompte')}</div>
  <div className="text-xs text-naya-cream0">{t('contentCalendar.sponsored')}</div>
  </div>
  </div>
@@ -1540,7 +1540,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  <span>♥</span><span>◯</span><span>↗</span>
  </div>
  <div className="text-sm whitespace-pre-wrap">
- <span className="font-semibold">your_business</span>
+ <span className="font-semibold">{t('contentCalendar.tonCompte')}</span>
  <span className="ml-1">{formData.body ? formatTextWithHighlights(formData.body) : t('contentCalendar.yourCaptionWillAppear')}</span>
  </div>
  </div>
@@ -1553,8 +1553,8 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  <span className="text-white">B</span>
  </div>
  <div className="ml-3">
- <div className="font-semibold text-sm">{t('affichage.tonEntreprise')}</div>
- <div className="text-xs text-naya-cream0">{t('affichage.abonnes')}</div>
+ <div className="font-semibold text-sm">{t('contentCalendar.tonCompte')}</div>
+ <div className="text-xs text-naya-cream0">2 h</div>
  </div>
  </div>
  <div className="p-4">
@@ -1578,9 +1578,9 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  </div>
  <div className="flex-1">
  <div className="flex items-center gap-1">
- <span className="font-bold text-sm">{t('affichage.tonEntreprise')}</span>
+ <span className="font-bold text-sm">{t('contentCalendar.tonCompte')}</span>
  <span className="text-naya-salvia">✓</span>
- <span className="text-naya-cream0 text-sm">@yourbusiness • 2h</span>
+ <span className="text-naya-cream0 text-sm">2 h</span>
  </div>
  <div className="mt-1 text-sm whitespace-pre-wrap">
  {formData.body ? formatTextWithHighlights(formData.body) : t('contentCalendar.tweetPlaceholder')}
@@ -2023,26 +2023,6 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  <div>
  <h2 className="text-xl text-foreground mb-2">{t('contentCalendar.socialMediaAccounts')}</h2>
  <p className="text-naya-olive-55">{t('contentCalendar.socialMediaAccountsDescription')}</p>
- <div className="mt-4 p-4 bg-[rgba(212,201,122,0.12)] border border-[rgba(212,201,122,0.35)] rounded-lg">
- <div className="flex items-start gap-3">
- <div className="w-5 h-5 bg-[rgba(212,201,122,0.12)]0 rounded-full flex items-center justify-center mt-0.5">
- <span className="text-foreground text-xs">!</span>
- </div>
- <div>
- <h4 className="font-medium text-[#2E4652] mb-1">{t('contentCalendar.demoModeActive')}</h4>
- <p className="text-[#2E4652] text-sm">{t('contentCalendar.demoModeDescription')}</p>
- <details className="mt-2">
- <summary className="text-[#2E4652] text-sm cursor-pointer hover:text-[#2E4652]">{t('contentCalendar.setupInstructions')}</summary>
- <div className="mt-2 text-sm text-[#2E4652] space-y-2">
- <p><strong>LinkedIn:</strong> Create an app at developer.linkedin.com</p>
- <p><strong>Instagram:</strong> Set up Facebook App with Instagram Basic Display API</p>
- <p><strong>Twitter:</strong> Create app at developer.twitter.com with OAuth 2.0 enabled</p>
- <p><strong>Facebook:</strong> Create app at developers.facebook.com with Pages permissions</p>
- </div>
- </details>
- </div>
- </div>
- </div>
  </div>
  <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
  {PLATFORMS.filter(p => ['instagram', 'linkedin', 'twitter', 'facebook'].includes(p.value)).map(platform => {
@@ -2097,7 +2077,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  className="w-full bg-slate-600 hover:bg-slate-700"
  data-testid={`connect-${platform.value}`}
  >
- {connectAccountMutation.isPending ? t('contentCalendar.connecting') : t('contentCalendar.connectDemo', { platform: platform.label })}
+ {connectAccountMutation.isPending ? t('contentCalendar.connecting') : t('contentCalendar.connecterReseau', { platform: platform.label })}
  <ExternalLink className="h-4 w-4 ml-2" />
  </Button>
  </div>

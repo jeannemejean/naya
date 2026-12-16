@@ -1,5 +1,6 @@
 const fr = {
  common: {
+ gesteRate: "Ça n'a pas marché. Réessaie dans un instant.",
  newVersion: "Nouvelle version de Naya disponible.",
  reloadApp: "Recharger",
  search: "Rechercher...",
@@ -619,6 +620,8 @@ const fr = {
  },
 
  strategy: {
+ restaurer: "Restaurer",
+ archiver: "Archiver",
  title: "Stratégie",
  subtitle: "La direction de ta marque, le focus de la semaine et les règles de planification conditionnelle",
  nayasRead: "L'analyse de Naya sur {{name}}",
@@ -695,6 +698,7 @@ const fr = {
  },
 
  contentCalendar: {
+ tonCompte: "Ton compte",
  cal: {
  aujourdhui: "Aujourd'hui",
  mois: "Mois",
@@ -825,17 +829,14 @@ const fr = {
  searchPosts: "Rechercher des publications...",
  socialMediaAccounts: "Comptes de réseaux sociaux",
  socialMediaAccountsDescription: "Connecte tes comptes de réseaux sociaux pour activer la publication automatique et la programmation de contenu.",
- demoModeActive: "Mode démo actif",
- demoModeDescription: "Les connexions actuelles utilisent des tokens de démonstration à des fins de test.",
- setupInstructions: "Clique ici pour les instructions de configuration",
  connected: "Connecté",
  notConnected: "Non connecté",
  accountConnectedLabel: "Compte connecté",
  disconnecting: "Déconnexion...",
  disconnect: "Déconnecter",
- connectTo: "Connecte-toi à {{platform}} avec des identifiants de démo pour tester.",
+ connectTo: "Connecte-toi à {{platform}} pour que Naya puisse y publier.",
  connecting: "Connexion...",
- connectDemo: "Connecter {{platform}} (démo)",
+ connecterReseau: "Connecter {{platform}}",
  connectionStatus: "Statut de connexion",
  connectedCount: "Connecté : {{count}}/4 plateformes",
  readyForPosting: "Prêt pour la publication automatique",
@@ -906,6 +907,7 @@ const fr = {
  },
 
  planning: {
+ refus: { jourNonTravaille: "Ce jour n'est pas un de tes jours travaillés : choisis-en un autre.", etapePrecedente: "D'abord : {{titres}}." },
  waitsFor: "attend :",
  title: "Planification",
  day: "Jour",
@@ -1001,6 +1003,8 @@ const fr = {
  },
 
  campaigns: {
+ dureeCourteAutorite: "Une campagne d'autorité demande en général au moins 3 mois pour des résultats durables.",
+ dureeCourteProspects: "Une campagne de prospects demande en général au moins 2 mois pour remplir durablement ton pipeline.",
  lectures: {
  titre: "Ce que Naya a retenu",
  semaine: "Avant la semaine du {{date}}",
@@ -1431,6 +1435,8 @@ const fr = {
    depuisBandeau: "Liste filtrée depuis « À toi de jouer »",
    toutAfficher: "Tout afficher",
    validerSelection: "Valider la sélection",
+   chargement: "Chargement des prospects…",
+   etatsEnPanne: "L'état des prospects n'a pas pu être lu.",
    aucun: "Aucun prospect dans ce filtre.",
   },
   suivi: {
@@ -1439,6 +1445,8 @@ const fr = {
    audit: "Audit",
    chargement: "Chargement du suivi…",
    erreurChargement: "Impossible de charger le suivi de ce prospect.",
+   erreurRelecture: "La fiche n'a pas pu être relue : elle peut dater d'avant ta dernière action.",
+   reessayer: "Réessayer",
    vide: "Aucun message pour l'instant.",
    pourquoi: "Pourquoi ce prospect",
    brancheNonAcceptee_one: "Si l'invitation n'est pas acceptée : {{count}} message",
@@ -1472,6 +1480,7 @@ const fr = {
     ouvrirConversation: "Ouvrir la conversation",
     elleAAccepte: "L'invitation est acceptée",
     ecarter: "Écarter ce prospect",
+    miseAJour: "C'est noté, la fiche se met à jour…",
     ok: "C'est noté.",
     erreur: "Action impossible, réessaie.",
    },
@@ -1608,6 +1617,7 @@ const fr = {
  },
 
  analytics: {
+ tachesDesCampagnes: "Tâches créées par tes campagnes : {{n}}",
  title: "Analytique",
  subtitle: "Suis ta progression et tes performances à travers les projets",
  tasksCompleted: "Tâches terminées",
@@ -1625,7 +1635,6 @@ const fr = {
  total: "Total",
  cetteSemaine: "Cette semaine",
  semaineMoins: "S-{{n}}",
- tachesDesCampagnes: "Tâches créées par tes campagnes : {{n}}",
  types: { content: "Contenu", outreach: "Prospection", admin: "Administratif", planning: "Organisation", strategy: "Stratégie", sales: "Vente", milestone: "Jalon" },
  volets: { contenu: "Contenu", prospection: "Prospection", aSuivre: "À suivre" },
  },
@@ -2434,6 +2443,7 @@ const fr = {
     fait: "« {{titre}} » tourné : il passe au montage.",
   },
  taskWorkspace: {
+ voirLePost: "Voir le post dans le calendrier",
  sentToContentCalendar: "Envoyé au calendrier de contenu, en brouillon",
  save: "Enregistrer",
  unsaved: "Non enregistré",
@@ -2555,6 +2565,7 @@ const fr = {
  mesureProjetInconnu: "Chiffres non enregistrés : dis-moi pour quel projet et quel mois.",
  mesureEnregistree: "Mesure de {{mois}} enregistrée",
  ouvrir: "Ouvrir →",
+ fermer: "Fermer Naya",
  title: "Naya",
  placeholder: "Envoie un message à Naya…",
  thinking: "Naya réfléchit…",
@@ -2669,9 +2680,7 @@ const fr = {
   majTacheEchouee: "La tâche n'a pas pu être modifiée",
   dateInconnue: "Date inconnue",
   notesArticle: "Ce que tu en penses, ce que tu retiens, le lien avec ton activité…",
-  tonEntreprise: "Ton entreprise",
   apercuPost: "Aperçu du post",
-  abonnes: "1 234 abonnés • 2 h",
  },
 
  auth: {
@@ -4915,6 +4924,8 @@ const fr = {
     chapo: "Ouvertes depuis plus de 7 jours. Pour chacune : la faire, la déplacer ou l'abandonner. Je ne tranche pas à ta place.",
     ouverteDepuis: "Ouverte depuis {{n}} jours",
     rien: "Plus rien à trancher : tu peux cocher cette tâche.",
+    erreur: "Je n'ai pas réussi à rassembler la liste.",
+    reessayer: "Réessayer",
     chargement: "Je rassemble la liste…",
     faire: "La faire aujourd'hui",
     deplacer: "Déplacer",
@@ -5124,6 +5135,13 @@ const fr = {
   conditions: "Conditions d'utilisation",
   confidentialite: "Politique de confidentialité",
   conditionsSuite: "Conditions →",
+ },
+ // Écran d'erreur (ErrorBoundary) : dire que c'est une erreur, ce qui est sûr, et comment en sortir.
+ erreurPage: {
+  titre: "Cette page n'a pas pu se charger",
+  texte: "Le serveur n'a pas répondu comme prévu. Ce que tu as enregistré est en sécurité. Réessaie ; si ça recommence, attends une minute ou reviens à l'accueil.",
+  reessayer: "Réessayer",
+  accueil: "Revenir à l'accueil",
  },
 };
 

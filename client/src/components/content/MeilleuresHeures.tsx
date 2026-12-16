@@ -121,7 +121,7 @@ export function MeilleursCreneaux({ projectId, reseau, onChoisir, disabled = fal
 export function PanneauMeilleuresHeures({ projectId, groupeId = null }: { projectId: number | null; groupeId?: number | null }) {
   const { t, i18n } = useTranslation();
   const [reseau, setReseau] = useState<string>("instagram");
-  const { data, isLoading, isError } = useMeilleuresHeures(projectId, reseau, groupeId);
+  const { data, isLoading, isLoadingError: isError } = useMeilleuresHeures(projectId, reseau, groupeId);
   const creneaux = useMemo(() => (data ? meilleursCreneaux(data.matrice, new Date()) : []), [data]);
   return (
     <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">

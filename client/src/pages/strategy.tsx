@@ -1034,7 +1034,7 @@ function BusinessMemorySection() {
  <button
  onClick={() => restoreMutation.mutate(mem.id)}
  className="text-naya-olive-18 hover:text-primary :text-primary transition-colors"
- title="Restore"
+ title={t('strategy.restaurer')}
  >
  <RefreshCw className="h-3.5 w-3.5" />
  </button>
@@ -1042,7 +1042,7 @@ function BusinessMemorySection() {
  <button
  onClick={() => archiveMutation.mutate(mem.id)}
  className="text-naya-olive-18 hover:text-naya-sulphur :text-naya-sulphur transition-colors"
- title="Archive"
+ title={t('strategy.archiver')}
  >
  <Archive className="h-3.5 w-3.5" />
  </button>

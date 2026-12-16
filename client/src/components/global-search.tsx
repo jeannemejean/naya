@@ -103,7 +103,7 @@ export default function GlobalSearch({ open, onOpenChange }: GlobalSearchProps) 
  id: `lead-${lead.id}`,
  type: 'lead',
  title: lead.name,
- description: `${lead.company || 'Unknown Company'} • ${lead.email || 'No email'}`,
+ description: [lead.company, lead.email].filter(Boolean).join(' • '),
  status: lead.status,
  relevance,
  url: '/outreach',
