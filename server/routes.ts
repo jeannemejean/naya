@@ -109,6 +109,7 @@ import { evaluateProjectOvercommit } from "./services/overcommit";
 import { stripe, getOrCreateCustomer, createCheckoutSession, createPortalSession, fetchSubscription } from "./services/stripe";
 import { syncSubscriptionFromStripe, redeemAccessCode } from "./services/billing";
 import { estProprietaire, hasNayaAccess } from "./services/access";
+import { echapperHtml } from "./services/liens/page-smartlink";
 import { ajouterDependance } from "./services/dependances";
 import { aujourdhuiParis } from "./services/repack-from";
 import {
@@ -695,7 +696,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get('/admin/waitlist', async (req, res) => {
     const secret = process.env.ADMIN_SECRET;
     const provided = req.headers['x-admin-secret'] || req.query.secret;
-    if (!secret || provided !== secret) {
+    const recu = Buffer.from(typeof provided === 'string' ? provided : '');
+    const attendu = Buffer.from(secret ?? '');
+    if (!secret || recu.length !== attendu.length || !crypto.timingSafeEqual(recu, attendu)) {
       return res.status(401).json({ error: 'unauthorized' });
     }
     try {
@@ -707,7 +710,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 </head><body>
 <h1>Waitlist — ${total} inscrit${total > 1 ? 's' : ''}</h1>
 <table><thead><tr><th>#</th><th>Email</th><th>Langue</th><th>Source</th><th>Date</th></tr></thead><tbody>
-${entries.map((e, i) => `<tr><td>${i + 1}</td><td>${e.email}</td><td>${e.language || 'fr'}</td><td>${e.source || 'landing'}</td><td>${e.createdAt ? new Date(e.createdAt).toLocaleString('fr-FR') : '—'}</td></tr>`).join('')}
+${entries.map((e, i) => `<tr><td>${i + 1}</td><td>${echapperHtml(e.email)}</td><td>${echapperHtml(e.language || 'fr')}</td><td>${echapperHtml(e.source || 'landing')}</td><td>${e.createdAt ? new Date(e.createdAt).toLocaleString('fr-FR') : '—'}</td></tr>`).join('')}
 </tbody></table></body></html>`;
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.send(html);
@@ -10237,13 +10240,25 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
   // Diagnostic crash mobile (sans auth) — l'app poste l'erreur JS fatale ici.
   const mobileCrashes: any[] = [];
   app.post("/api/mobile-crash", async (req: any, res) => {
-    const entry = { ...(req.body || {}), at: new Date().toISOString() };
+    // Déposé par n'importe qui et gardé en mémoire : chaque champ est borné (2 000 caractères, 20 champs).
+    const recu = Object.entries(req.body && typeof req.body === 'object' ? req.body : {}).slice(0, 20)
+      .map(([k, v]) => [k.slice(0, 60), (typeof v === 'string' ? v : JSON.stringify(v) ?? '').slice(0, 2000)]);
+    const entry = { ...Object.fromEntries(recu), at: new Date().toISOString() };
     mobileCrashes.unshift(entry);
     if (mobileCrashes.length > 20) mobileCrashes.pop();
     console.error("[MobileCrash]", JSON.stringify(entry).slice(0, 800));
     res.json({ ok: true });
   });
-  app.get("/api/mobile-crash", (_req, res) => res.json(mobileCrashes));
+  // Lecture : la propriétaire seulement (une trace peut contenir des données d'une utilisatrice).
+  app.get("/api/mobile-crash", isAuthenticated, async (req: any, res) => {
+    try {
+      if (!estProprietaire((await storage.getUser(req.userId)) as any)) return res.status(403).json({ message: "forbidden" });
+      res.json(mobileCrashes);
+    } catch (e: any) {
+      console.error("[MobileCrash] lecture :", e?.message ?? e);
+      res.status(500).json({ message: "server_error" });
+    }
+  });
 
   // Upload de médias (image/vidéo) sur Cloudflare R2 — URL présignée pour upload direct.
   app.post("/api/media/upload-url", isAuthenticated, async (req: any, res) => {
