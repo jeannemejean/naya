@@ -1,3 +1,4 @@
+import i18n from "i18next";
 import { useCallback, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -36,7 +37,7 @@ async function executeRebalance(
  queryClient.invalidateQueries({ queryKey: ['/api/tasks/range'] });
 
  if (data?.moved > 0) {
- toastFn({ title: "Schedule updated" });
+ toastFn({ title: i18n.t("affichage.planningAJour") });
  }
  } catch {
  } finally {

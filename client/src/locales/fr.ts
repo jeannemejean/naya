@@ -2599,6 +2599,44 @@ const fr = {
  publication_impossible: "Publication impossible : {{raison}}",
  },
 
+ connexion: {
+  titre: "Bienvenue dans Naya",
+  sousTitre: "Ton intelligence stratégique, pour avancer sur ce qui compte.",
+  seConnecter: "Se connecter",
+  creerCompte: "Créer un compte",
+  connexionEnCours: "Connexion…",
+  creationEnCours: "Création du compte…",
+  email: "E-mail",
+  emailExemple: "toi@exemple.fr",
+  motDePasse: "Mot de passe",
+  huitCaracteres: "8 caractères au minimum",
+  prenom: "Prénom",
+  nom: "Nom",
+ },
+
+ typesNote: {
+  task: "Tâche",
+  idea: "Idée",
+  note: "Note",
+  reminder: "Rappel",
+  unknown: "À classer",
+  emotional_signal: "Entendu",
+  behavioral_insight: "Noté",
+  milestone_trigger: "Déclencheur",
+ },
+
+ affichage: {
+  genereLe: "Généré le {{date}}",
+  modifier: "Modifier",
+  planningAJour: "Planning mis à jour",
+  majTacheEchouee: "La tâche n'a pas pu être modifiée",
+  dateInconnue: "Date inconnue",
+  notesArticle: "Ce que tu en penses, ce que tu retiens, le lien avec ton activité…",
+  tonEntreprise: "Ton entreprise",
+  apercuPost: "Aperçu du post",
+  abonnes: "1 234 abonnés • 2 h",
+ },
+
  auth: {
  welcomeBackTitle: "Content de te revoir",
  welcomeBackBody: "Tu es connectée.",

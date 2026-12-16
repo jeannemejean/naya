@@ -39,6 +39,10 @@ describe("texteLien", () => {
   it("sans étape : l'objectif seul (son titre quand il n'a pas de cible)", () => {
     expect(texteLien(lien({ etapeId: null, etapeTitre: null, etapeFaites: 0, etapePrevues: 0 }), t)).toBe("Objectif : 3 nouveaux clients d'ici fin décembre");
     expect(texteLien(lien({ etapeId: null, etapeTitre: null, cible: null }), t)).toBe("Objectif : Signer des clients");
+    // « 3 » ou une simple échéance ne dit pas quel est l'objectif : le titre, oui.
+    for (const cible of ["3", "20 d'ici le 5 janvier", "15 %", "d'ici fin décembre"]) {
+      expect(texteLien(lien({ etapeId: null, etapeTitre: null, cible }), t)).toBe("Objectif : Signer des clients");
+    }
   });
   it("étape sans tâche prévue : jamais « 0 sur 0 »", () => {
     const s = texteLien(lien({ etapeFaites: 0, etapePrevues: 0 }), t);

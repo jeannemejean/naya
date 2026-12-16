@@ -1,3 +1,4 @@
+import { jourAffiche } from "@/lib/date-affichee";
 import { useState, useEffect, useRef } from "react";
 import { lecturesAffichees } from "./campagne-lectures";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -1299,7 +1300,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  )}
  {c.createdAt && (
  <span>
- {new Date(c.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+ {jourAffiche(c.createdAt, i18n.language, { day: "numeric", month: "short" })}
  </span>
  )}
  </div>

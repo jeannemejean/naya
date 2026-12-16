@@ -1533,7 +1533,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  </div>
  <div className="aspect-square bg-gradient-to-br from-gray-100 to-gray-200 flex items-center justify-center relative">
  {(formData.mediaUrl || apercuMedia) ? (
- <img src={formData.mediaUrl || apercuMedia} alt="Post preview" className="w-full h-full object-cover" />
+ <img src={formData.mediaUrl || apercuMedia} alt={t('affichage.apercuPost')} className="w-full h-full object-cover" />
  ) : (
  <div className="text-naya-olive-35 text-center">
  <p className="text-xs">{t('contentCalendar.yourMediaWillAppear')}</p>
@@ -1558,8 +1558,8 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  <span className="text-white">B</span>
  </div>
  <div className="ml-3">
- <div className="font-semibold text-sm">Your Business</div>
- <div className="text-xs text-naya-cream0">1,234 followers • 2h</div>
+ <div className="font-semibold text-sm">{t('affichage.tonEntreprise')}</div>
+ <div className="text-xs text-naya-cream0">{t('affichage.abonnes')}</div>
  </div>
  </div>
  <div className="p-4">
@@ -1583,7 +1583,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  </div>
  <div className="flex-1">
  <div className="flex items-center gap-1">
- <span className="font-bold text-sm">Your Business</span>
+ <span className="font-bold text-sm">{t('affichage.tonEntreprise')}</span>
  <span className="text-naya-salvia">✓</span>
  <span className="text-naya-cream0 text-sm">@yourbusiness • 2h</span>
  </div>

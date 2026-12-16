@@ -121,36 +121,38 @@ export default function AuthDialog({ open, onOpenChange, defaultTab = "login" }:
  <Dialog open={open} onOpenChange={onOpenChange}>
  <DialogContent className="sm:max-w-[425px]">
  <DialogHeader>
- <DialogTitle>Welcome to Naya</DialogTitle>
+ <DialogTitle>{t("connexion.titre")}</DialogTitle>
  <DialogDescription>
- Your AI-powered OS for independent entrepreneurs
+ {t("connexion.sousTitre")}
  </DialogDescription>
  </DialogHeader>
 
  <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "login" | "register")}>
  <TabsList className="grid w-full grid-cols-2">
- <TabsTrigger value="login">Login</TabsTrigger>
- <TabsTrigger value="register">Create Account</TabsTrigger>
+ <TabsTrigger value="login">{t("connexion.seConnecter")}</TabsTrigger>
+ <TabsTrigger value="register">{t("connexion.creerCompte")}</TabsTrigger>
  </TabsList>
 
  <TabsContent value="login">
  <form onSubmit={handleLogin} className="space-y-4">
  <div className="space-y-2">
- <Label htmlFor="login-email">Email</Label>
+ <Label htmlFor="login-email">{t("connexion.email")}</Label>
  <Input
  id="login-email"
  name="email"
  type="email"
- placeholder="you@example.com"
+ autoComplete="email"
+ placeholder={t("connexion.emailExemple")}
  required
  />
  </div>
  <div className="space-y-2">
- <Label htmlFor="login-password">Password</Label>
+ <Label htmlFor="login-password">{t("connexion.motDePasse")}</Label>
  <Input
  id="login-password"
  name="password"
  type="password"
+ autoComplete="current-password"
  placeholder="••••••••"
  required
  />
@@ -160,7 +162,7 @@ export default function AuthDialog({ open, onOpenChange, defaultTab = "login" }:
  className="w-full"
  disabled={loginMutation.isPending}
  >
- {loginMutation.isPending ? "Logging in..." : "Login"}
+ {loginMutation.isPending ? t("connexion.connexionEnCours") : t("connexion.seConnecter")}
  </Button>
  </form>
  </TabsContent>
@@ -169,44 +171,46 @@ export default function AuthDialog({ open, onOpenChange, defaultTab = "login" }:
  <form onSubmit={handleRegister} className="space-y-4">
  <div className="grid grid-cols-2 gap-4">
  <div className="space-y-2">
- <Label htmlFor="register-firstName">First Name</Label>
+ <Label htmlFor="register-firstName">{t("connexion.prenom")}</Label>
  <Input
  id="register-firstName"
  name="firstName"
- placeholder="Jane"
+ autoComplete="given-name"
  />
  </div>
  <div className="space-y-2">
- <Label htmlFor="register-lastName">Last Name</Label>
+ <Label htmlFor="register-lastName">{t("connexion.nom")}</Label>
  <Input
  id="register-lastName"
  name="lastName"
- placeholder="Doe"
+ autoComplete="family-name"
  />
  </div>
  </div>
  <div className="space-y-2">
- <Label htmlFor="register-email">Email</Label>
+ <Label htmlFor="register-email">{t("connexion.email")}</Label>
  <Input
  id="register-email"
  name="email"
  type="email"
- placeholder="you@example.com"
+ autoComplete="email"
+ placeholder={t("connexion.emailExemple")}
  required
  />
  </div>
  <div className="space-y-2">
- <Label htmlFor="register-password">Password</Label>
+ <Label htmlFor="register-password">{t("connexion.motDePasse")}</Label>
  <Input
  id="register-password"
  name="password"
  type="password"
+ autoComplete="new-password"
  placeholder="••••••••"
  required
  minLength={8}
  />
  <p className="text-xs text-muted-foreground">
- At least 8 characters
+ {t("connexion.huitCaracteres")}
  </p>
  </div>
  <Button
@@ -214,7 +218,7 @@ export default function AuthDialog({ open, onOpenChange, defaultTab = "login" }:
  className="w-full"
  disabled={registerMutation.isPending}
  >
- {registerMutation.isPending ? "Creating account..." : "Create Account"}
+ {registerMutation.isPending ? t("connexion.creationEnCours") : t("connexion.creerCompte")}
  </Button>
  </form>
  </TabsContent>

@@ -1,3 +1,4 @@
+import { ilYA } from "@/lib/date-affichee";
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -30,23 +31,8 @@ interface TaskWorkspaceProps {
  onBasculer?: (task: Task) => void;
 }
 
-function formatRelative(date: string | Date) {
- const d = new Date(date);
- const now = new Date();
- const diff = now.getTime() - d.getTime();
- const mins = Math.floor(diff / 60000);
- const hours = Math.floor(diff / 3600000);
- const days = Math.floor(diff / 86400000);
- if (mins < 1) return "just now";
- if (mins < 60) return `${mins}m ago`;
- if (hours < 24) return `${hours}h ago`;
- if (days === 1) return "yesterday";
- return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
-
-
 export default function TaskWorkspace({ task, project, open, onClose, onDeleted, focusLivrables = false, onFaitHorsNaya, onBasculer }: TaskWorkspaceProps) {
- const { t } = useTranslation();
+ const { t, i18n } = useTranslation();
  const queryClient = useQueryClient();
  const { toast } = useToast();
 
@@ -335,7 +321,7 @@ export default function TaskWorkspace({ task, project, open, onClose, onDeleted,
  </span>
  <span className="text-[10px] text-naya-olive-35 flex items-center gap-0.5 flex-shrink-0">
  <Clock className="h-2.5 w-2.5" />
- {formatRelative(entry.createdAt)}
+ {ilYA(entry.createdAt, i18n.language)}
  </span>
  {isExpanded
  ? <ChevronDown className="h-3 w-3 text-naya-olive-35" />

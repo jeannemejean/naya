@@ -1,5 +1,6 @@
 // Envois aux marques d'un projet (séance de redémarrage) : à qui on a présenté quoi, quand relancer.
 // Créés depuis le chat ; ici on suit le statut et la date de relance.
+import { jourAffiche } from "@/lib/date-affichee";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Send } from "lucide-react";
@@ -8,13 +9,9 @@ import { useToast } from "@/hooks/use-toast";
 import { STATUTS_ENVOI } from "@shared/envois";
 import type { Envoi } from "@shared/schema";
 
-const dateCourte = (iso: string) => {
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: "numeric", month: "short" });
-};
-
 export default function EnvoisPanel({ projectId }: { projectId: number }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const dateCourte = (iso: string) => jourAffiche(iso, i18n.language, { day: "numeric", month: "short" });
   const { toast } = useToast();
   const qc = useQueryClient();
   const cle = `/api/envois?projectId=${projectId}`;

@@ -145,7 +145,7 @@ export default function QuickCapture({ variante = "carte" }: { variante?: "carte
                   <span className="text-[13px] text-muted-foreground italic">{t("dashboard.classifying")}</span>
                 ) : config ? (
                   <span className={`text-[13px] px-1.5 py-0.5 rounded-pill border ${config.colorClass}`}>
-                    {config.label}
+                    {t(`typesNote.${CLASSIFIED_TYPE_CONFIG[entry.classifiedType ?? ""] ? entry.classifiedType : "unknown"}`)}
                   </span>
                 ) : null}
                 {isMilestone && unlockCount > 0 && (

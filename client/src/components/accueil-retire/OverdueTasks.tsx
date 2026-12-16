@@ -1,4 +1,6 @@
 // Tâches passées jamais planifiées : déplacé tel quel de l'ancien dashboard vers la tête du Planning.
+import { useTranslation } from "react-i18next";
+import { jourAffiche } from "@/lib/date-affichee";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
@@ -12,6 +14,7 @@ import { ArrowRight, X } from "lucide-react";
 // Invisible s'il n'y a aucune tâche orpheline.
 export default function OverdueTasks() {
   const { toast } = useToast();
+  const { i18n } = useTranslation();
   const queryClient = useQueryClient();
   const today = formatLocalDate(new Date());
 
@@ -60,7 +63,7 @@ export default function OverdueTasks() {
           <div key={tk.id} className="flex items-center gap-2 p-2.5 rounded-lg border border-naya-olive-18 bg-naya-olive-06">
             <div className="flex-1 min-w-0">
               <p className="text-sm text-foreground truncate">{tk.title}</p>
-              <span className="text-[11px] text-naya-olive-35">{tk.scheduledDate}</span>
+              <span className="text-[11px] text-naya-olive-35">{jourAffiche(tk.scheduledDate, i18n.language)}</span>
             </div>
             <Button size="sm" variant="outline" disabled={defer.isPending} onClick={() => defer.mutate(tk.id)}>
               <ArrowRight className="h-3.5 w-3.5 mr-1" /> Aujourd'hui

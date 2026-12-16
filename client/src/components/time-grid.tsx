@@ -404,6 +404,7 @@ export default function TimeGrid({
   onMilestoneConfirm,
   rangeQueryKey,
 }: TimeGridProps) {
+  const { t } = useTranslation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { triggerAutoRebalance } = useAutoRebalance();
@@ -430,8 +431,8 @@ export default function TimeGrid({
       if (taskId < 0) return null;
       const res = await apiRequest("PATCH", `/api/tasks/${taskId}`, body);
       if (!res.ok) {
-        const errorData = await res.json().catch(() => ({ message: "Failed to update task" }));
-        throw new Error(errorData.message || "Failed to update task");
+        const errorData = await res.json().catch(() => ({ message: t("affichage.majTacheEchouee") }));
+        throw new Error(errorData.message || t("affichage.majTacheEchouee"));
       }
       return res.json();
     },

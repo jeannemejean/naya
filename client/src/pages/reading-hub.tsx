@@ -1,3 +1,4 @@
+import { jourAffiche } from "@/lib/date-affichee";
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchJson } from '@/lib/fetchJson';
@@ -45,7 +46,7 @@ const CATEGORIES = [
 ];
 
 export default function ReadingHub({ onSearchClick }: ReadingHubProps) {
- const { t } = useTranslation();
+ const { t, i18n } = useTranslation();
  const [view, setView] = useState<'grid' | 'list'>('grid');
  const [selectedCategory, setSelectedCategory] = useState('all');
  const [searchQuery, setSearchQuery] = useState('');
@@ -279,7 +280,7 @@ export default function ReadingHub({ onSearchClick }: ReadingHubProps) {
  value={formData.notes}
  onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
  rows={3}
- placeholder="Your thoughts, key takeaways, or how this relates to your business..."
+ placeholder={t('affichage.notesArticle')}
  />
  </div>
  
@@ -488,7 +489,7 @@ export default function ReadingHub({ onSearchClick }: ReadingHubProps) {
  </div>
  
  <div className="text-xs text-naya-cream0">
- {article.createdAt ? new Date(article.createdAt).toLocaleDateString() : 'Unknown date'}
+ {jourAffiche(article.createdAt, i18n.language, { day: 'numeric', month: 'long', year: 'numeric' }) || t('affichage.dateInconnue')}
  </div>
  </div>
  </div>
