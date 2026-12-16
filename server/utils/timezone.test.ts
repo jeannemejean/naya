@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parisWallClockToInstant, parisDayBoundsUTC, parisHourOf, parisTodayString, localWallClock, wallClockToInstant } from "./timezone";
+import { parisWallClockToInstant, parisDayBoundsUTC, parisHourOf, parisTodayString, localWallClock, wallClockToInstant, fuseauUtilisatrice } from "./timezone";
 
 // Le process de prod tourne en UTC (pas de TZ configuré, pas de Dockerfile, pas de
 // railway.toml). `scheduledEndTime` est une heure murale de Paris ("HH:MM"), donc toute
@@ -395,4 +395,11 @@ describe("wallClockToInstant — balayage anti-régression (2e passe corrige, pa
       }
     });
   }
+});
+
+describe("fuseauUtilisatrice — « UTC » est la valeur par défaut de la base, jamais un choix", () => {
+  it("absent ou UTC : Paris ; un vrai fuseau est gardé", () => {
+    expect([null, undefined, "", "UTC"].map(fuseauUtilisatrice)).toEqual(Array(4).fill("Europe/Paris"));
+    expect(fuseauUtilisatrice("America/Montreal")).toBe("America/Montreal");
+  });
 });

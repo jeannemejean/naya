@@ -73,6 +73,18 @@ describe("syncLinkedInConnections", () => {
     vi.restoreAllMocks();
   });
 
+  it("fuseau jamais réglé (UTC par défaut) : après 18 h à Paris, aucune lecture LinkedIn", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-15T17:30:00.000Z"), toFake: ["Date"] });
+    try {
+      (storage.getLeadsAwaitingInvite as any).mockResolvedValue([baseLead()]);
+      (storage.getUserPreferences as any).mockResolvedValue(openPrefs({ workDayStart: "09:00", workDayEnd: "18:00" }));
+      await syncLinkedInConnections();
+      expect(checkConnection).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("interrupteur global désactivé → aucune lecture, aucun appel LinkedIn (défaut Critique)", async () => {
     delete process.env.PROSPECTION_SENDING_ENABLED;
     (storage.getLeadsAwaitingInvite as any).mockResolvedValue([baseLead()]);

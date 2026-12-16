@@ -2286,11 +2286,30 @@ describe("runProspectionSender — worker loop (intégration)", () => {
     });
 
     it("rythme : une étape email à 8 h 30 → non tentée (fenêtre de travail inchangée pour l'email)", async () => {
-      vi.setSystemTime(new Date("2026-06-09T08:30:00.000Z")); // mardi 08:30 UTC
-      armer(horairesBureau("UTC"), [baseStep({ channel: "email" })]);
+      vi.setSystemTime(new Date("2026-06-09T06:30:00.000Z")); // mardi 08:30 à Paris
+      armer(horairesBureau("Europe/Paris"), [baseStep({ channel: "email" })]);
       await runProspectionSender();
       expect(fetchMock).not.toHaveBeenCalled();
       expect(storage.claimStepSend).not.toHaveBeenCalled();
+    });
+
+    // « UTC » est la valeur par défaut de la colonne, pas un choix : la journée était comptée en UTC
+    // et des messages partaient jusqu'à 19 h à Paris (20 h l'été).
+    it("fuseau jamais réglé (UTC par défaut) : 17 h 30 UTC l'hiver, soit 18 h 30 à Paris → rien ne part", async () => {
+      vi.setSystemTime(new Date("2026-12-15T17:30:00.000Z"));
+      for (const canal of ["email", "linkedin"]) {
+        armer(horairesBureau("UTC"), [baseStep({ channel: canal })]);
+        await runProspectionSender();
+      }
+      expect(sendLinkedInStep).not.toHaveBeenCalled();
+      expect(storage.claimStepSend).not.toHaveBeenCalled();
+    });
+
+    it("fuseau jamais réglé : 8 h 10 UTC l'hiver, soit 9 h 10 à Paris → la journée a commencé", async () => {
+      vi.setSystemTime(new Date("2026-12-15T08:10:00.000Z"));
+      armer(horairesBureau("UTC"), [baseStep({ channel: "email" })]);
+      await runProspectionSender();
+      expect(storage.claimStepSend).toHaveBeenCalled();
     });
 
     it("rythme : les sessions de prospection ne bloquent plus LinkedIn", async () => {

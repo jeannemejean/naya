@@ -7,6 +7,7 @@ import { storage } from "./storage";
 import { estLeadTest } from "./services/prospection-mode-test";
 import { memeEntreprise } from "./services/prospection-entreprises";
 import { hhmmToMin, localNow } from "./services/prospection-sender";
+import { fuseauUtilisatrice } from "./utils/timezone";
 import {
   bilanDeSalve, choisirProspects, lancerSalve, lireIdsDeSalve, planifierSalve,
   RAISON_SALVE_ARRETEE, SALVE_NOMBRE_MAX, SALVE_PAR_JOUR_MAX,
@@ -57,7 +58,7 @@ export function registerSalvesRoutes(app: Express) {
 
     // Mêmes heures et mêmes jours que le robot d'envoi.
     const prefs = await storage.getUserPreferences(req.userId);
-    const { nowMin, dayAbbr } = localNow(prefs?.timezone || "UTC");
+    const { nowMin, dayAbbr } = localNow(fuseauUtilisatrice(prefs?.timezone));
     const plan = planifierSalve({
       nombre: prospects.length, parJour, maintenant: new Date(), nowMin, jour: dayAbbr,
       debutMin: hhmmToMin(prefs?.workDayStart, 9 * 60),

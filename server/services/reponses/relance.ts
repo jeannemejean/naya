@@ -20,6 +20,7 @@ import { texteNouveau } from "@shared/citation";
 import { detecterRelance, HORIZON_JOURS, jourDans, premierJourTravaille, type RelanceDetectee } from "./relance-date";
 import { relancesDe, RESERVATION_RELANCE_MS, SOURCE_TACHE_RELANCE, type DecisionRelance } from "./relance-etat";
 import type { DemandeRelance } from "./proposition";
+import { fuseauUtilisatrice } from "../../utils/timezone";
 
 export interface PrefsRelance { timezone?: string | null; workDays?: string | null }
 
@@ -31,7 +32,7 @@ export function joursTravailDe(prefs: PrefsRelance | null | undefined): Set<stri
   if (csv == null) return new Set(JOURS_DEFAUT.split(","));
   return new Set(csv.split(",").map((d) => d.trim().toLowerCase()).filter((d) => JOURS.includes(d)));
 }
-const fuseauDe = (prefs: PrefsRelance | null | undefined) => prefs?.timezone || "UTC";
+const fuseauDe = (prefs: PrefsRelance | null | undefined) => fuseauUtilisatrice(prefs?.timezone);
 
 /** Un message entrant « vraie réponse » ? Seuls ceux-là peuvent porter une relance. */
 export const estReponseEntrante = (m: Pick<InboxMessage, "sens" | "nature">) => m.sens === "entrant" && m.nature === "reponse";

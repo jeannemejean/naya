@@ -28,10 +28,7 @@ export function heureDansFuseau(instant: Date, fuseau: string): string {
   return new Intl.DateTimeFormat("fr-FR", { timeZone: fuseau, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(instant);
 }
 
-// Fuseau de l'utilisatrice : le réglage « UTC » par défaut est traité comme Paris (comme le brief).
-export function fuseauUtilisatrice(timezone: string | null | undefined): string {
-  return !timezone || timezone === "UTC" ? "Europe/Paris" : timezone;
-}
+export { fuseauUtilisatrice } from "../../utils/timezone";
 
 export interface Session {
   maintenant: Date;

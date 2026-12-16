@@ -48,24 +48,15 @@ import { isTargetReachableAt } from "./prospection-target-hours";
 import { zonesForCountry } from "./prospection-target-zones";
 import { zoneForCity } from "./prospection-target-cities";
 import { estContrainteLead } from "./prospection-suppression";
+import { fuseauUtilisatrice } from "../utils/timezone";
 import { suivrePassage } from "./fil/etat-taches-fond";
 
 const POLL_MS = 60_000;
 let running = false;
 
-// Repli UNIQUE pour "le fuseau de l'utilisatrice" quand `prefs?.timezone` est absent.
-// Revue post-commit d95c42a, mineur : trois valeurs différentes cohabitaient pour ce
-// même concept — "Europe/Paris" dans le calcul du jour civil (todayStr), "UTC" dans
-// `localNow` (fenêtre d'envoi) et dans `sessionsDe` (bornes de session). Un
-// utilisateur SANS AUCUNE préférence, dans la bande 22h-00h UTC (où le jour civil de
-// Paris et celui de l'UTC diffèrent), obtenait donc une fenêtre de session construite
-// pour le jour de Paris mais bornée dans le fuseau UTC — deux jours différents pour
-// une même fenêtre. UTC choisi (pas Europe/Paris, repli initial de la ronde
-// précédente) : c'est déjà la convention préexistante de `localNow` et de
-// `decideLinkedInAction` (toutes deux antérieures à ce lot), et c'est le fuseau réel
-// du serveur de production (voir server/utils/timezone.ts, tête de fichier) — le
-// choix le plus neutre quand on ne sait strictement rien de l'utilisatrice.
-const DEFAULT_USER_TIMEZONE = "UTC";
+// Fuseau de l'utilisatrice : `fuseauUtilisatrice` (utils/timezone.ts), le MÊME partout (jour civil,
+// fenêtre d'envoi, bornes de session) : deux replis différents fabriquent deux jours différents.
+// L'ancien repli UTC faisait partir des messages jusqu'à 19 h à Paris, 20 h l'été.
 
 export interface PlanResult {
   sendIndex: number | null;
@@ -584,7 +575,7 @@ async function passerProspection(): Promise<void> {
   // distinctes, calculées chacune PAR LEAD, au point d'appel dans la boucle (voir
   // plus bas) — jamais ici, en tête de passage, puisqu'elles dépendent de données
   // (prefs de l'utilisatrice, pays/ville du lead) qui varient par lead :
-  // `todayUserDateStr` (fuseau de l'utilisatrice, repli `DEFAULT_USER_TIMEZONE`) pour
+  // `todayUserDateStr` (fuseau de l'utilisatrice, `fuseauUtilisatrice`) pour
   // les sessions ; `targetDateStr` (fuseau de la cible) pour `isTargetReachableAt`.
   //
   // Cache des leads par utilisateur : `storage.getLeads` était appelé À CHAQUE LEAD
@@ -706,7 +697,7 @@ async function passerProspection(): Promise<void> {
       // ouvrées de l'utilisatrice ; LinkedIn → fenêtre fixe 8 h-18 h en semaine
       // (`LINKEDIN_FENETRE`), dans le fuseau de l'utilisatrice, sans tenir compte de ses
       // horaires de travail.
-      const userTz = prefs?.timezone || DEFAULT_USER_TIMEZONE;
+      const userTz = fuseauUtilisatrice(prefs?.timezone);
       const { nowMin, dayAbbr } = localNow(userTz);
       const inWindow = step.channel === "linkedin"
         ? withinSendingWindow(nowMin, dayAbbr, LINKEDIN_FENETRE)
@@ -897,7 +888,7 @@ async function passerProspection(): Promise<void> {
         // et cette MÊME fonction `targetDateStrFor` est réutilisée telle quelle par
         // `sessionsDe` (voir plus haut) pour que les DEUX endroits qui ont besoin du
         // jour civil d'une cible s'accordent sur une seule et même résolution.
-        const todayUserDateStr = todayStringIn(prefs?.timezone || DEFAULT_USER_TIMEZONE, now);
+        const todayUserDateStr = todayStringIn(fuseauUtilisatrice(prefs?.timezone), now);
         const pays = leadCountryCode(lead) ?? await marcheDe(state.campaignId);
         const ville = leadCity(lead);
         const targetDateStr = targetDateStrFor(pays, ville, now, todayUserDateStr);

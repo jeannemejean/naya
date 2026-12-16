@@ -52,6 +52,7 @@ import {
 } from "./prospection-linkedin-guard";
 import { linkedinGapMs } from "./linkedin-rythme";
 import { hhmmToMin, masterSendingEnabled } from "./prospection-sender";
+import { fuseauUtilisatrice } from "../utils/timezone";
 
 const SYNC_INTERVAL_MS = 15 * 60_000; // toutes les 15 minutes
 const JOUR_MS = 24 * 60 * 60_000;
@@ -151,7 +152,7 @@ export async function syncLinkedInConnections(): Promise<number> {
 
       const guardDecision = decideLinkedInAction({
         now,
-        timezone: (prefs as any)?.timezone || "UTC",
+        timezone: fuseauUtilisatrice((prefs as any)?.timezone),
         workDayStartMin, workDayEndMin, workDays,
         accountConnectedAt,
         recentSendTimestamps: historique,

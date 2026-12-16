@@ -19,6 +19,14 @@
 
 const PARIS_TZ = "Europe/Paris";
 
+/**
+ * Fuseau de l'utilisatrice. « UTC » est la valeur par défaut de la colonne, jamais un choix (aucun
+ * écran ne la règle) : elle vaut Paris, sinon une journée « 9 h-18 h » court jusqu'à 19 h ou 20 h.
+ */
+export function fuseauUtilisatrice(timezone: string | null | undefined): string {
+  return !timezone || timezone === "UTC" ? PARIS_TZ : timezone;
+}
+
 /** Décalage d'un fuseau IANA (en minutes, fuseau = UTC + décalage) à un instant donné. */
 function offsetMinutesAt(timeZone: string, instant: Date): number {
   // hourCycle: 'h23' est nécessaire — `hour12: false` seul peut, selon la version
