@@ -1,7 +1,8 @@
 import express, { type Request, Response, NextFunction } from "express";
 import { cheminJournal, corpsJournalisable, estPagePrivee } from "./journal-requetes";
 import { registerRoutes } from "./routes";
-import { setupVite, serveStatic, log } from "./vite";
+import { setupVite, serveStatic, dossierDuBuild, log } from "./vite";
+import { servirFichiersDuBuild } from "./statiques";
 import { entetesSecurite, apiIntrouvable, ROBOTS_PRIVE } from "./securite-http";
 import { seedUserPersonaArchetypes } from "./services/persona-intelligence";
 import { scheduleAutoPlanner, scheduleEndOfDayRollover } from "./services/auto-planner";
@@ -187,6 +188,9 @@ function scheduleReadingRoom() {
 }
 
 (async () => {
+  // Avant les routes : un fichier du build n'a besoin ni de la session ni de la base.
+  if (app.get("env") !== "development") servirFichiersDuBuild(app, dossierDuBuild());
+
   const server = await registerRoutes(app);
 
   // Seed persona archetypes on startup

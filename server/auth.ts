@@ -4,6 +4,8 @@ import connectPg from "connect-pg-simple";
 import type { Express, RequestHandler } from "express";
 import { nanoid } from "nanoid";
 import jwt from "jsonwebtoken";
+import { pool } from "./db";
+import { espacerProlongations } from "./magasin-session";
 import { storage } from "./storage";
 import type { User } from "@shared/schema";
 
@@ -11,12 +13,14 @@ import type { User } from "@shared/schema";
 export function getSession() {
   const sessionTtl = 7 * 24 * 60 * 60 * 1000; // 1 week in ms
   const pgStore = connectPg(session);
-  const sessionStore = new pgStore({
-    conString: process.env.DATABASE_URL,
+  // Le pool de l'app, jamais un pool à part : le sien fermait ses connexions au bout de 10 s
+  // d'inactivité, et chaque retour sur Naya repayait l'ouverture d'une connexion (plus d'une seconde).
+  const sessionStore = espacerProlongations(new pgStore({
+    pool,
     createTableIfMissing: false,
     ttl: sessionTtl / 1000, // connect-pg-simple expects seconds
     tableName: "sessions",
-  });
+  }));
 
   return session({
     secret: process.env.SESSION_SECRET || "naya-default-secret-change-in-production",

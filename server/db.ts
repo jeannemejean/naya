@@ -47,9 +47,13 @@ if (!process.env.DATABASE_URL) {
 // déjà pg contre ce host Neon en prod → config prouvée compatible.
 export const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  max: 10,
+  // 20 : les requêtes de l'app ET les sessions web (auth.ts) passent par ce pool. Les écrans
+  // lancent une dizaine de requêtes à la fois, chacune en faisant plusieurs en parallèle.
+  max: 20,
   connectionTimeoutMillis: 10000, // throw if no connection available within 10s
-  idleTimeoutMillis: 30000,       // close idle connections after 30s
+  // 5 min : rouvrir une connexion (TCP + TLS + mot de passe) coûte 5 à 6 allers-retours ; à 30 s,
+  // le premier clic après une courte pause les repayait.
+  idleTimeoutMillis: 5 * 60_000,
   keepAlive: true,                // TCP keep-alive : détecte plus vite une connexion morte
 });
 
