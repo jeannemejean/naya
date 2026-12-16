@@ -297,12 +297,13 @@ export default function ConversationView({ id, onRetour, onFermee }: { id: numbe
   const [erreur, setErreur] = useState<string | null>(null);
   const zoneFil = useRef<HTMLDivElement>(null);
   const nbMessages = data?.messages.length ?? 0;
-  // Le plus récent en bas, visible à l'ouverture et à chaque nouveau message. On fait défiler
+  // Le plus récent en bas, visible à l'ouverture et à chaque nouveau message, et quand « Ta réponse »
+  // grandit en recevant le message préparé (elle cacherait la carte de la suite). On fait défiler
   // la zone du fil elle-même (scrollIntoView ferait aussi défiler les parents overflow-hidden).
   useEffect(() => {
     const el = zoneFil.current;
     if (el && nbMessages) el.scrollTop = el.scrollHeight;
-  }, [nbMessages]);
+  }, [nbMessages, data?.suite?.sens, proposer.isPending, !!texte]);
   // Le jour de la relance : le message rédigé à la validation attend dans « Ta réponse »
   // (sans jamais écraser ce que l'utilisatrice a déjà commencé à écrire).
   const prete = data?.relancePrete ?? null;
