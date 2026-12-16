@@ -28,6 +28,7 @@ import { scheduleCommunaute } from "./services/communaute/planificateur";
 import { scheduleSuiviMetricool } from "./services/metricool/suivi/planificateur";
 import { suivrePassage } from "./services/fil/etat-taches-fond";
 import { dernierMoment, passageUnique } from "./services/passage-unique";
+import { raisonSansTachesDeFond } from "./taches-de-fond-permises";
 import { installerArretPropre, passage, suivreTravail } from "./arret-propre";
 import { pool } from "./db";
 
@@ -205,17 +206,11 @@ function scheduleReadingRoom() {
   // Seed persona archetypes on startup
   seedUserPersonaArchetypes().catch(err => console.error('Persona seed error:', err));
 
-  // Interrupteur local : NAYA_SANS_TACHES_DE_FOND=1 ouvre Naya pour la regarder sans
-  // démarrer aucune tâche de fond (publication des posts, envoi de prospection, sourcing
-  // payant, synchro LinkedIn, webhooks…), qui peuvent agir sur de vrais comptes.
-  // Ignoré en production : il ne peut jamais y arrêter les campagnes.
-  const sansTachesDeFond =
-    process.env.NAYA_SANS_TACHES_DE_FOND === "1" && process.env.NODE_ENV !== "production";
-  if (sansTachesDeFond) {
-    console.warn("[naya] NAYA_SANS_TACHES_DE_FOND=1 : aucune tâche de fond démarrée (vérification locale)");
-  } else {
-    demarrerTachesDeFond();
-  }
+  // Une seule copie travaille sur la vraie base : ni la copie « dev » de l'hébergeur, ni une
+  // vérification locale (NAYA_SANS_TACHES_DE_FOND=1) ne démarrent de tâche de fond.
+  const raison = raisonSansTachesDeFond();
+  if (raison) console.warn(`[naya] aucune tâche de fond démarrée : ${raison}`);
+  else demarrerTachesDeFond();
 
   // Après toutes les routes : une adresse d'API inconnue répond 404 (et non la page de l'app).
   app.use("/api", apiIntrouvable);
