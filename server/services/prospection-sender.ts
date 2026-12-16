@@ -645,6 +645,14 @@ async function passerProspection(): Promise<void> {
       // de filet de sécurité).
       const reservedOrders = new Set(await storage.getReservedStepOrders(state.leadId, state.campaignId).catch(() => []));
 
+      let envois: Awaited<ReturnType<typeof storage.getStepSendsForLead>> | null = null;
+      const partieLe = async (rang: number): Promise<Date | null> => {
+        envois ??= await storage.getStepSendsForLead(state.leadId);
+        const envoi = envois.find((e) => e.campaignId === state.campaignId && e.stepOrder === rang && e.status !== "draft");
+        const quand = envoi?.sentAt ?? envoi?.claimedAt;
+        return quand ? new Date(quand) : null;
+      };
+
       // Sélection conditionnelle : sauter les étapes dont la condition est fausse
       // (un skip avance currentStep mais ne consomme PAS de délai), dépasser celles
       // déjà réservées (déjà parties, donc sans envoi ni génération IA), attendre,
@@ -657,11 +665,21 @@ async function passerProspection(): Promise<void> {
         if (decision.action === "send") {
           console.log(`[ProspectionSender] étape ${decision.index + 1} déjà réservée pour le lead ${state.leadId} — rattrapage sans envoi ni génération IA`);
         }
-        const newAnchorAt = decision.action === "skip" ? decision.newAnchorAt : undefined;
+        // Étape partie sans que la séquence ait pu avancer (base coupée entre l'envoi et l'écriture) :
+        // le délai de la suivante court depuis cet envoi-là, sinon la relance partirait dans la minute.
+        // Un envoi plus ancien que la référence (campagne relancée) ne la recule jamais.
+        const partiLe = decision.action === "send" ? await partieLe(decision.index + 1) : null;
+        const envoiManque = partiLe && partiLe > anchorAt ? partiLe : undefined;
+        const newAnchorAt = decision.action === "skip" ? decision.newAnchorAt : envoiManque;
         await storage.updateLeadSequenceState(
           state.leadId,
-          { currentStep: decision.index + 1, ...(newAnchorAt ? { delayAnchorAt: newAnchorAt } : {}) },
+          {
+            currentStep: decision.index + 1,
+            ...(envoiManque ? { lastStepSentAt: envoiManque } : {}),
+            ...(newAnchorAt ? { delayAnchorAt: newAnchorAt } : {}),
+          },
         );
+        if (envoiManque) state.lastStepSentAt = envoiManque;
         state.currentStep = decision.index + 1;
         if (newAnchorAt) anchorAt = newAnchorAt;
         decision = decideNextStep(state.currentStep, engineSteps, signals, { anchorAt, now });

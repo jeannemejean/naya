@@ -27,6 +27,7 @@ vi.mock("../storage", () => ({
     markStepSendSent: vi.fn(),
     releaseStepSend: vi.fn(),
     getReservedStepOrders: vi.fn(),
+    getStepSendsForLead: vi.fn(),
     setLeadUnreachable: vi.fn(),
     setLeadSequenceGuard: vi.fn(),
     getProject: vi.fn(),
@@ -370,6 +371,7 @@ describe("runProspectionSender — worker loop (intégration)", () => {
     (storage.releaseStepSend as any).mockResolvedValue(undefined);
     (storage.getLeadSequenceState as any).mockResolvedValue({ leadId: 1, status: "active" });
     (storage.getReservedStepOrders as any).mockResolvedValue([]);
+    (storage.getStepSendsForLead as any).mockResolvedValue([]);
     (storage.setLeadUnreachable as any).mockResolvedValue(undefined);
     (storage.setLeadSequenceGuard as any).mockResolvedValue(undefined);
     (storage.memePersonneARepondu as any).mockResolvedValue(false);
@@ -1805,6 +1807,50 @@ describe("runProspectionSender — worker loop (intégration)", () => {
       expect(storage.getReservedStepOrders).toHaveBeenCalledTimes(1);
       const advance = (storage.updateLeadSequenceState as any).mock.calls.at(-1);
       expect(advance[1]).toMatchObject({ currentStep: 3 });
+    });
+
+    // 10 déc. 2026, « Connection terminated » : si la base tombe entre l'envoi et l'avancement de
+    // la séquence, l'étape est rattrapée sans nouvel envoi, mais le délai de la suivante courait
+    // depuis l'entrée en séquence : la relance partait dans la minute.
+    it("rattrapage d'une étape partie juste avant une panne de base : la suivante attend son délai depuis CET envoi", async () => {
+      const partiLe = new Date(LINKEDIN_TEST_NOW.getTime() - 60_000);
+      (storage.getDueEnrollments as any).mockResolvedValue([
+        baseState({ enrolledAt: new Date(LINKEDIN_TEST_NOW.getTime() - 10 * 86400000) }),
+      ]);
+      (storage.getSequenceSteps as any).mockResolvedValue([
+        baseStep({ stepOrder: 1, delayDays: 0 }),
+        baseStep({ id: 101, stepOrder: 2, delayDays: 4 }),
+      ]);
+      (storage.getReservedStepOrders as any).mockResolvedValue([1]);
+      (storage.getStepSendsForLead as any).mockResolvedValue([
+        { leadId: 1, campaignId: 99, stepOrder: 1, status: "sent", claimedAt: LINKEDIN_TEST_NOW, sentAt: LINKEDIN_TEST_NOW },
+        { leadId: 1, campaignId: 10, stepOrder: 1, status: "claimed", claimedAt: partiLe, sentAt: null },
+      ]);
+
+      await runProspectionSender();
+
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(storage.updateLeadSequenceState).toHaveBeenCalledWith(1, { currentStep: 1, lastStepSentAt: partiLe, delayAnchorAt: partiLe });
+      expect(storage.updateLeadSequenceState).toHaveBeenLastCalledWith(1, { nextRunAt: new Date(partiLe.getTime() + 4 * 86400000) });
+    });
+
+    it("relance de campagne : le délai court depuis la reprise, pas depuis un envoi plus ancien", async () => {
+      const reprise = new Date(LINKEDIN_TEST_NOW.getTime() - 1000);
+      (storage.getDueEnrollments as any).mockResolvedValue([baseState({ delayAnchorAt: reprise })]);
+      (storage.getSequenceSteps as any).mockResolvedValue([
+        baseStep({ stepOrder: 1, delayDays: 0 }),
+        baseStep({ id: 101, stepOrder: 2, delayDays: 4 }),
+      ]);
+      (storage.getReservedStepOrders as any).mockResolvedValue([1]);
+      const ancien = new Date(LINKEDIN_TEST_NOW.getTime() - 30 * 86400000);
+      (storage.getStepSendsForLead as any).mockResolvedValue([
+        { leadId: 1, campaignId: 10, stepOrder: 1, status: "sent", claimedAt: ancien, sentAt: ancien },
+      ]);
+
+      await runProspectionSender();
+
+      expect(storage.updateLeadSequenceState).toHaveBeenCalledWith(1, { currentStep: 1 });
+      expect(storage.updateLeadSequenceState).toHaveBeenLastCalledWith(1, { nextRunAt: new Date(reprise.getTime() + 4 * 86400000) });
     });
 
     it("rattrapage total : tous les rangs déjà réservés → séquence terminée sans envoi ni génération IA", async () => {
