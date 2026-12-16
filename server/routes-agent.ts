@@ -163,7 +163,6 @@ async function traiterChat(req: any, res: any) {
       .slice(0, 8);
     const upcomingTasks = (upcomingRawTasks as any[])
       .filter((t) => !t.completed && String(t.scheduledDate).slice(0, 10) > aujourdHui)
-      .slice(0, 10)
       .map((t) => ({ title: t.title, date: String(t.scheduledDate).slice(0, 10), time: t.scheduledTime || undefined, taskId: t.id }));
 
     // Projet actif : celui envoyé par le client, SEULEMENT s'il appartient à l'utilisatrice

@@ -94,3 +94,21 @@ describe("REGLES_AGENT — posts hors de Naya", () => {
     expect(REGLES_AGENT).toMatch(/qu'elle écrit elle-même et programme ailleurs comptent comme de vrais posts/);
   });
 });
+
+describe("blocSession — listes coupées", () => {
+  const taches = (n: number) => Array.from({ length: n }, (_, i) => ({ title: `T${i + 1}`, completed: false }));
+  it("montre toute une journée ordinaire (avant : 5 tâches, sans dire qu'il y en avait d'autres)", () => {
+    const b = blocSession({ ...session, tachesDuJour: taches(9) });
+    expect(b).toContain("- [à faire] T9");
+    expect(b).not.toMatch(/autre/);
+  });
+  it("au-delà, dit combien manquent et où les lire", () => {
+    const b = blocSession({ ...session, tachesDuJour: taches(33) });
+    expect(b).not.toContain("T31");
+    expect(b).toContain("(et 3 autres, non listées ici : consulter_planning les donne)");
+  });
+  it("les tâches à venir aussi", () => {
+    const b = blocSession({ ...session, tachesAVenir: Array.from({ length: 12 }, (_, i) => ({ title: `V${i}`, date: "2026-11-03", taskId: i + 1 })) });
+    expect(b).toContain("(et 2 autres, non listées ici : consulter_planning les donne)");
+  });
+});
