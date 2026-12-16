@@ -206,6 +206,17 @@ describe("separerLegende", () => {
     expect(separerLegende("Légende: A\nScript: B")).toEqual({ legende: "A", annexe: "Script: B" });
     expect(separerLegende("Juste un texte")).toEqual({ legende: "Juste un texte", annexe: null });
   });
+  it("des marqueurs mis en forme par le modèle (gras, titres, durée) : le script ne part jamais dans la légende", () => {
+    expect(separerLegende("**LÉGENDE :**\nA\n\n**SCRIPT :**\nB")).toEqual({ legende: "A", annexe: "**SCRIPT :**\nB" });
+    expect(separerLegende("**Légende** : A\n\n**Script** (45 secondes) : B").legende).toBe("A");
+    expect(separerLegende("## Légende\nA\n\n## SLIDES\n1. x")).toEqual({ legende: "A", annexe: "## SLIDES\n1. x" });
+    expect(separerLegende("__LEGENDE :__ A\n__SLIDES__\n1. x").legende).toBe("A");
+  });
+  it("un mot semblable dans la phrase n'est pas un marqueur", () => {
+    for (const t of ["Légende d'automne, on la raconte encore.", "Script ou pas script ?\nLe débat continue.", "Slides interdites en réunion."]) {
+      expect(separerLegende(t)).toEqual({ legende: t, annexe: null });
+    }
+  });
 });
 
 describe("Naya t'écoute : règles appliquées", () => {

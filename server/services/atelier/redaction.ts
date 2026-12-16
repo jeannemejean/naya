@@ -58,11 +58,25 @@ const FORMATS: Record<string, string> = {
 /** Formats dont le support (script, slides) n'est PAS la légende publiée. */
 const ANNEXES: Record<string, string> = { carousel: "SLIDES", reel: "SCRIPT", short: "SCRIPT", feed_video: "SCRIPT" };
 
+/**
+ * Une ligne de marqueur : « SCRIPT : », et ses variantes mises en forme par le modèle
+ * (« **SCRIPT :** », « ## Slides », « **Script** (45 s) : »). Sans deux-points ni mise en forme, ce
+ * n'est qu'un mot du texte.
+ */
+const marqueur = (mots: string) => {
+  const gras = "(?:\\*\\*|__)";
+  const fin = `[ \\t]*${gras}?[ \\t]*(?:\\([^)\\n]{0,40}\\)[ \\t]*)?`;
+  return `^[ \\t]*(?:(?:#{1,4}[ \\t]*)?${gras}?[ \\t]*(?:${mots})${fin}:[ \\t]*${gras}?|(?:#{1,4}[ \\t]*${gras}?|${gras})[ \\t]*(?:${mots})${fin}$)`;
+};
+const DEBUT_ANNEXE = new RegExp(marqueur("script|slides"), "im");
+const DEBUT_LEGENDE = new RegExp(marqueur("l[ée]gende"), "im");
+
 /** Sépare la légende (publiée) du script ou des slides (mis à part). Sans marqueur : tout est la légende. */
 export function separerLegende(texte: string): { legende: string; annexe: string | null } {
-  const m = /^\s*(script|slides)\s*:/im.exec(texte);
-  const avant = m ? texte.slice(0, m.index) : texte;
-  const legende = avant.replace(/^\s*l[ée]gende\s*:\s*/i, "").trim();
+  const m = DEBUT_ANNEXE.exec(texte);
+  const avant = (m ? texte.slice(0, m.index) : texte).trim();
+  const l = DEBUT_LEGENDE.exec(avant);
+  const legende = (l?.index === 0 ? avant.slice(l[0].length) : avant).trim();
   return { legende, annexe: m ? texte.slice(m.index).trim() : null };
 }
 
