@@ -4,6 +4,7 @@ import type { Express } from "express";
 import { isAuthenticated } from "./auth";
 import { STATUTS_A_RELANCER, STATUTS_ENVOI } from "@shared/envois";
 import type { Envoi } from "@shared/schema";
+import { parisTodayString } from "./utils/timezone";
 
 export interface DepsEnvois {
   lister(userId: string, filtre: { projectId?: number }): Promise<Envoi[]>;
@@ -29,10 +30,7 @@ export const depsEnvois: DepsEnvois = {
   maj: async (u, id, c) => (await import("./services/envois/store")).majEnvoi(u, id, c),
   retirerRelanceNonFaite: async (u, e) => (await import("./services/envois/relances")).retirerRelanceNonFaite(u, e),
   projet: async (id, u) => (await import("./storage")).storage.getProject(id, u),
-  aujourdhui: () => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  },
+  aujourdhui: () => parisTodayString(new Date()),
 };
 
 const texte = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);

@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 vi.mock("./db", () => ({ db: {}, pool: { query: vi.fn(), on: vi.fn() } }));
 vi.mock("./storage", () => ({ storage: {} }));
 vi.mock("./auth", () => ({ isAuthenticated: (req: any, _res: any, next: any) => { req.userId = "u1"; next(); } }));
-const { registerEnvoisRoutes } = await import("./routes-envois");
+const { registerEnvoisRoutes, depsEnvois } = await import("./routes-envois");
 
 const e1 = { id: 1, userId: "u1", projectId: null, marque: "Sézane", objet: "Campagne", statut: "envoye", envoyeLe: "2026-11-20", prochaineRelance: "2026-11-27" };
 let deps: any; let server: http.Server; let port: number;
@@ -58,4 +58,12 @@ describe("routes envois", () => {
     expect(await r.json()).toEqual([e1]);
     expect(deps.lister).toHaveBeenCalledWith("u1", { projectId: 4 });
   });
+});
+
+it("aujourd'hui est le jour de Paris, pas celui du serveur (UTC)", () => {
+  vi.useFakeTimers({ now: new Date("2026-12-15T23:30:00Z") });
+  const tz = process.env.TZ;
+  process.env.TZ = "UTC";
+  try { expect(depsEnvois.aujourdhui()).toBe("2026-12-16"); }
+  finally { vi.useRealTimers(); if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz; }
 });
