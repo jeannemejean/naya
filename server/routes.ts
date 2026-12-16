@@ -11076,9 +11076,9 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
           model: CLAUDE_MODELS.fast,
           max_tokens: 4000,
         });
-        let parsed: any;
-        try { parsed = JSON.parse(raw); } catch { parsed = {}; }
-        const reecrites: any[] | null = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.tasks) ? parsed.tasks : null);
+        const { lireTachesReecrites } = await import("./services/campagne/reprise");
+        const reecrites = lireTachesReecrites(raw);
+        if (!reecrites) console.error(`[campaign/resume] campagne ${id} : consigne de pause non appliquée (réponse illisible)`);
         let updatedTasks: any[] = reecrites ?? existingTasks;
         if (reecrites) {
           // Tâches réécrites par l'IA : la règle des jalons verrouillés s'applique aussi.
@@ -11118,8 +11118,12 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       // « Régénérer le contenu » s'en charge (avec leurs tâches).
       const rStartDate = new Date(resumeStartDate + 'T00:00:00');
       const { creees: rProduction } = await placerTachesProductionPourCampagne(storage, { userId, campaignId: id });
+      // Une tâche déjà faite avant la pause (ou restée dans l'agenda) n'est pas recréée.
+      const { resteAPlacer } = await import("./services/campagne/reprise");
+      const rExistantes = await storage.getTasks(userId, undefined, undefined, id);
       const { creees: rAutres } = await placerTachesCampagne(storage, {
-        userId, campaign: refreshedCampaign, debut: rStartDate, fin: computedEndDate,
+        userId, campaign: { ...refreshedCampaign, generatedTasks: resteAPlacer(refreshedCampaign.generatedTasks, rExistantes) },
+        debut: rStartDate, fin: computedEndDate,
       });
       const rTasksCreated = rProduction + rAutres;
       await storage.fixOverlappingTasks(userId, resumeStartDate).catch(() => {});
@@ -11172,8 +11176,11 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       const { creees: rdProduction } = await placerTachesProductionPourCampagne(storage, {
         userId, campaignId: id, controleCreneaux: false,
       });
+      // Les tâches déjà faites restent faites : seul ce qui manque est replacé.
+      const { resteAPlacer } = await import("./services/campagne/reprise");
+      const rdExistantes = await storage.getTasks(userId, undefined, undefined, id);
       const { creees: rdAutres } = await placerTachesCampagne(storage, {
-        userId, campaign, debut: rdStartDate, fin: rdEndDate,
+        userId, campaign: { ...campaign, generatedTasks: resteAPlacer(campaign.generatedTasks, rdExistantes) }, debut: rdStartDate, fin: rdEndDate,
         controleCreneaux: false,
       });
       const rdTasksCreated = rdProduction + rdAutres;

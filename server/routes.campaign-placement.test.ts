@@ -30,6 +30,7 @@ const storageMock = {
   compterPostsAVenir: vi.fn(async () => 0),
   updateCampaign: vi.fn(async (_id: number, _u: string, d: any) => ({ id: 3, ...d })),
   getTasksInRange: vi.fn(async () => []),
+  getTasks: vi.fn(async () => [] as any[]),
   getUserPreferences: vi.fn(async () => ({ workDays: "mon,tue,wed,thu,fri" })),
   getDayAvailabilityRange: vi.fn(async () => [{ date: "2026-10-14", dayType: "off" }]),
   checkSlotAvailability: vi.fn(async () => ({ available: true })),
@@ -360,6 +361,28 @@ describe("placement de campagne : caractérisation des routes", () => {
     expect(json.tasksCreated).toBe(4);
     expect(storageMock.createContent).not.toHaveBeenCalled();
     expect(storageMock.checkSlotAvailability).toHaveBeenCalled();
+  });
+
+  it("resume et redeploy : une tâche déjà faite (ou encore dans l'agenda) n'est pas recréée", async () => {
+    for (const route of ["resume", "redeploy"]) {
+      storageMock.createTask.mockClear();
+      storageMock.getCampaign.mockResolvedValue(campagne({ status: "paused", pauseNote: null, generatedTasks: [task("Plan review", 1), task("Bilan", 1), task("Bilan", 2), task("Wrap up", 2)] }));
+      storageMock.getTasks.mockResolvedValueOnce([
+        { id: 70, title: "Plan review", completed: true }, { id: 71, title: "Bilan ", completed: true },
+      ]);
+      await call(route);
+      expect(storageMock.getTasks, route).toHaveBeenLastCalledWith("user-1", undefined, undefined, 3);
+      // Deux « Bilan » au plan, un seul fait : l'autre reste à placer.
+      expect(storageMock.createTask.mock.calls.map(([t]: any[]) => t).filter((t: any) => !t.taskType).map((t: any) => t.title), route).toEqual(["Bilan", "Wrap up"]);
+    }
+  });
+
+  it("resume avec une note : la réponse de l'IA entourée de balises est lue (la consigne n'est pas perdue en silence)", async () => {
+    storageMock.getCampaign.mockResolvedValue(campagne({ status: "paused", pauseNote: "Retire la revue" }));
+    claudeMock.callClaudeWithContext.mockResolvedValue("Voici :\n```json\n" + JSON.stringify([task("Wrap up", 2)]) + "\n```");
+    await call("resume");
+    const ecrit = storageMock.updateCampaign.mock.calls.map((c: any[]) => c[2]).find((d: any) => d.generatedTasks);
+    expect(ecrit.generatedTasks.map((t: any) => t.title)).toEqual(["Wrap up"]);
   });
 
   it("resume avec une note : une tâche réécrite qui ferait avancer un jalon verrouillé n'est pas gardée", async () => {
