@@ -372,6 +372,94 @@ export function repackDayParRang(
   return { moves, overflow, forcees: forceesT.map((t) => t.id) };
 }
 
+/** Au-delà, une tâche qui n'a trouvé de place nulle part garde son jour, sans heure (« à caser »). */
+export const JOURS_CASCADE_MAX = 20;
+
+export interface TacheCascade extends RepackTaskRang {
+  /** Ne change jamais de jour (occurrence de rituel : une seule par rituel et par jour en base). */
+  epinglee?: boolean;
+}
+
+/** `debut` null : la tâche est sur ce jour, sans heure (« à caser »). */
+export interface PositionCascade { jour: string; debut: number | null; fin: number | null }
+
+/** Plus longue plage d'un seul tenant d'une journée vide (la pause la coupe en deux). */
+export function plusLonguePlage(o: Pick<RepackOptions, "dayStartMin" | "dayEndMin" | "lunchStartMin" | "lunchEndMin" | "lunchEnabled">): number {
+  const pauseDansLaJournee = o.lunchEnabled && o.lunchEndMin > o.lunchStartMin
+    && o.lunchStartMin < o.dayEndMin && o.lunchEndMin > o.dayStartMin;
+  return pauseDansLaJournee
+    ? Math.max(o.lunchStartMin - o.dayStartMin, o.dayEndMin - o.lunchEndMin)
+    : o.dayEndMin - o.dayStartMin;
+}
+
+/**
+ * Re-tassage jour par jour, le débordement d'un jour alimentant le suivant (PUR). Rend la seule
+ * position FINALE des tâches qui changent : une écriture par tâche, pas une par jour traversé.
+ *
+ * Une tâche qu'aucune journée ne peut accueillir ne part pas au loin : le 14 déc. 2026, une tâche
+ * plus longue que l'après-midi (4 h) était repoussée de 400 jours ouvrés à chaque passage (jusqu'en
+ * 2082), une écriture en base par jour, donc environ 100 s par re-tassage.
+ *  - plus longue que toute plage d'une journée vide : elle garde son heure si elle finit dans la
+ *    journée (les autres la contournent, pause comprise), sinon son jour, sans heure ;
+ *  - sans place pendant JOURS_CASCADE_MAX jours ouvrés, ou épinglée à son jour : son jour, sans heure.
+ */
+export function repackEnCascade(e: {
+  parJour: Map<string, TacheCascade[]>;
+  jourSuivant: (jour: string) => string;
+  options: (jour: string) => RepackOptions;
+  /** Ordre et rangs de la journée, calculés quand le débordement de la veille y est arrivé. */
+  preparer?: (taches: TacheCascade[]) => void;
+}): { positions: Map<number, PositionCascade>; forcees: Array<{ jour: string; n: number }>; sansPlace: number[] } {
+  const parJour = new Map<string, TacheCascade[]>(Array.from(e.parJour, ([jour, l]) => [jour, [...l]]));
+  const origine = new Map<number, { jour: string; sansHeure: boolean }>();
+  parJour.forEach((l, jour) => { for (const t of l) origine.set(t.id, { jour, sansHeure: !!t.unplaced }); });
+  const positions = new Map<number, PositionCascade>();
+  const forcees: Array<{ jour: string; n: number }> = [];
+  const sansPlace: number[] = [];
+  const reports = new Map<number, number>();
+  const laisserSurSonJour = (id: number) => {
+    const o = origine.get(id)!;
+    sansPlace.push(id);
+    if (o.sansHeure) positions.delete(id);
+    else positions.set(id, { jour: o.jour, debut: null, fin: null });
+  };
+
+  const file = Array.from(parJour.keys()).sort();
+  for (let i = 0; i < file.length; i++) {
+    const jour = file[i];
+    const opts = e.options(jour);
+    const plage = plusLonguePlage(opts);
+    const ordinaires: TacheCascade[] = [];
+    const tenues: { start: number; end: number }[] = [];
+    for (const t of parJour.get(jour)!) {
+      if (t.rituel || t.durationMin <= plage) { ordinaires.push(t); continue; }
+      const fin = t.startMin + t.durationMin;
+      if (!t.unplaced && (t.anchored || fin <= opts.dayEndMin)) tenues.push({ start: t.startMin, end: fin });
+      else laisserSurSonJour(t.id);
+    }
+    if (ordinaires.length === 0) continue;
+    e.preparer?.(ordinaires);
+
+    const suivant = e.jourSuivant(jour);
+    const r = repackDayParRang(ordinaires, { ...opts, blockedRanges: [...(opts.blockedRanges ?? []), ...tenues] }, jour, suivant);
+    if (r.forcees.length > 0) forcees.push({ jour, n: r.forcees.length });
+    for (const mv of r.moves) positions.set(mv.id, { jour, debut: mv.newStartMin, fin: mv.newEndMin });
+
+    const deborde = new Set(r.overflow);
+    for (const t of ordinaires.filter((x) => deborde.has(x.id))) {
+      const n = (reports.get(t.id) ?? 0) + 1;
+      if (t.epinglee || n > JOURS_CASCADE_MAX) { laisserSurSonJour(t.id); continue; }
+      reports.set(t.id, n);
+      positions.set(t.id, { jour: suivant, debut: null, fin: null });
+      if (!parJour.has(suivant)) { parJour.set(suivant, []); file.push(suivant); file.sort(); }
+      // Sans heure, elle se range derrière les tâches déjà horodatées ; et plus rien à ancrer.
+      const { anchored: _ancre, ...reste } = t;
+      parJour.get(suivant)!.push({ ...reste, startMin: 0, unplaced: true });
+    }
+  }
+  return { positions, forcees, sansPlace };
+}
+
 /**
  * Tâches qu'un rééquilibrage de semaine a le droit de déplacer : non faites, non liées
  * à un post, et pas une relance de prospect (sa date est celle qu'il a demandée) — une tâche de production est tenue par la date de publication de son post,
