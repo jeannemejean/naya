@@ -21,7 +21,9 @@ export interface ConversationDetail {
 export type ResultatEnvoiClient = { ok: true } | { ok: false; raison: string };
 
 const CLE_LISTE = "/api/reponses";
-const invalider = () => queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith("/api/reponses") });
+/** Toutes les lectures de la boîte (listes filtrées, compte, conversation) : l'adresse seule n'est la clé d'aucune. */
+export const estCleReponses = (cle: readonly unknown[]) => String(cle[0]).startsWith("/api/reponses");
+const invalider = () => queryClient.invalidateQueries({ predicate: (q) => estCleReponses(q.queryKey) });
 
 /** Pastille de l'onglet : rafraîchie toutes les 60 s. */
 export const useReponsesCompte = () =>

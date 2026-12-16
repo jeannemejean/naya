@@ -13,6 +13,7 @@ import type { ProspectionStatusDTO } from "@/lib/prospection-widget";
 import type { Suivi } from "./suivi-affichage";
 import type { AFaire } from "./a-faire-types";
 import { OPTIONS_LECTURE_SUIVI } from "./filtres-prospects";
+import { estCleReponses } from "./useReponses";
 
 // ─── Lectures de suivi : fil d'un prospect et « À toi de jouer » ────────────
 // Elles résument tout le reste : n'importe quelle modification (valider, inscrire, salve,
@@ -302,9 +303,9 @@ const rafraichirApresValidation = () => {
 // Valide un lot. Un prospect dont un message est encore « à revoir » est refusé par le serveur
 // (409) : il est compté à part, le reste du lot est validé. `forcer` = « valider quand même ».
 export const useValidateLeads = () =>
-  useMutation<{ valides: number; aRevoir: number[] }, Error, number[] | { ids: number[]; forcer?: boolean }>({
+  useMutation<{ valides: number; aRevoir: number[] }, Error, number[] | { ids: number[]; forcer?: boolean; onAvance?: (faits: number) => void }>({
     mutationFn: async (arg) => {
-      const { ids, forcer } = Array.isArray(arg) ? { ids: arg, forcer: false } : { ids: arg.ids, forcer: !!arg.forcer };
+      const { ids, forcer, onAvance } = Array.isArray(arg) ? { ids: arg, forcer: false, onAvance: undefined } : { ids: arg.ids, forcer: !!arg.forcer, onAvance: arg.onAvance };
       let valides = 0;
       const aRevoir: number[] = [];
       for (const id of ids) {
@@ -315,6 +316,7 @@ export const useValidateLeads = () =>
           if (estRefusARevoir(e)) aRevoir.push(id);
           else throw e;
         }
+        onAvance?.(valides + aRevoir.length);
       }
       return { valides, aRevoir };
     },
@@ -373,7 +375,7 @@ export const useEnvoyerTest = (campaignId: number) =>
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/leads"] });
       queryClient.invalidateQueries({ queryKey: [`/api/prospection/campaigns/${campaignId}/enrollments`] });
-      queryClient.invalidateQueries({ queryKey: ["/api/reponses"] });
+      queryClient.invalidateQueries({ predicate: (q) => estCleReponses(q.queryKey) });
     },
   });
 
