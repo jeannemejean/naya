@@ -1,6 +1,7 @@
-import express, { type Request, Response, NextFunction } from "express";
+import express from "express";
 import { cheminJournal, corpsJournalisable, estPagePrivee } from "./journal-requetes";
 import { registerRoutes } from "./routes";
+import { erreurFinale, rattraperErreursAsync } from "./erreurs-http";
 import { setupVite, serveStatic, log } from "./vite";
 import { entetesSecurite, apiIntrouvable, ROBOTS_PRIVE } from "./securite-http";
 import { seedUserPersonaArchetypes } from "./services/persona-intelligence";
@@ -35,6 +36,7 @@ process.on('uncaughtException', (err) => {
 });
 
 const app = express();
+rattraperErreursAsync(app); // avant toute route : une route async qui échoue répond 500 au lieu de rester muette
 app.use(entetesSecurite(process.env.NODE_ENV === "production"));
 // Stripe exige le corps BRUT pour vérifier la signature du webhook — monté avant express.json().
 app.use("/api/stripe/webhook", express.raw({ type: "application/json" }));
@@ -207,12 +209,7 @@ function scheduleReadingRoom() {
   // Après toutes les routes : une adresse d'API inconnue répond 404 (et non la page de l'app).
   app.use("/api", apiIntrouvable);
 
-  app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
-    const status = err.status || err.statusCode || 500;
-    const message = err.message || "Internal Server Error";
-    console.error(`[error] ${status} — ${err.message || err}`);
-    res.status(status).json({ message });
-  });
+  app.use(erreurFinale);
 
   // importantly only setup vite in development and after
   // setting up all the other routes so the catch-all route
