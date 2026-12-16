@@ -1117,11 +1117,12 @@ async function passerProspection(): Promise<void> {
         console.log(`[ProspectionSender] lead ${state.leadId} n'est plus actif (${etatFrais?.status ?? "absent"}) — rien envoyé`);
         continue;
       }
-      // « Ne plus contacter » (désinscrit puis supprimé, puis réimporté) : tous canaux, juste
-      // avant l'envoi. Lecture ratée : rien ne part (jamais écrire à quelqu'un peut-être désinscrit).
+      // « Ne plus contacter » (désinscrit puis supprimé, puis réimporté), ou désinscrit via une
+      // autre fiche de la même personne : tous canaux, juste avant l'envoi. Lecture ratée : rien
+      // ne part (jamais écrire à quelqu'un peut-être désinscrit).
       let bloque: boolean;
       try {
-        bloque = await storage.estProspectBloque(state.userId, lead);
+        bloque = (await storage.estProspectBloque(state.userId, lead)) || (await storage.isLeadUnsubscribed(state.leadId, state.userId));
       } catch (e: any) {
         console.error(`[ProspectionSender] liste « ne plus contacter » illisible (lead ${state.leadId}) — rien envoyé : ${String(e?.message ?? e)}`);
         continue;

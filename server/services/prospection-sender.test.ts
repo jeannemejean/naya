@@ -1127,6 +1127,22 @@ describe("runProspectionSender — worker loop (intégration)", () => {
       expect(storage.updateLeadSequenceState).toHaveBeenCalledWith(1, { status: "paused", nextRunAt: null });
     });
 
+    it("désinscrite via une autre fiche, étape LinkedIn : rien ne part, séquence arrêtée", async () => {
+      (linkedinConfigured as any).mockReturnValue(true);
+      (storage.getDueEnrollments as any).mockResolvedValue([baseState()]);
+      (storage.getUserPreferences as any).mockResolvedValue(openPrefs({ linkedinUnipileAccountId: "acc1" }));
+      (storage.getSequenceSteps as any).mockResolvedValue([baseStep({ channel: "linkedin" })]);
+      (storage.getLeads as any).mockResolvedValue([baseLead({ linkedinUrl: "https://linkedin.com/in/x" })]);
+      (generateStepMessage as any).mockResolvedValue({ subject: null, body: "Corps" });
+      (storage.isLeadUnsubscribed as any).mockResolvedValue(true);
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      await runProspectionSender();
+      (storage.isLeadUnsubscribed as any).mockResolvedValue(false);
+      expect(sendLinkedInStep).not.toHaveBeenCalled();
+      expect(storage.claimStepSend).not.toHaveBeenCalled();
+      expect(storage.updateLeadSequenceState).toHaveBeenCalledWith(1, { status: "unsubscribed", nextRunAt: null });
+    });
+
     it("M3 : lecture des doublons en échec → rien ne part, aucun changement d'état (réessai)", async () => {
       (storage.getDueEnrollments as any).mockResolvedValue([baseState()]);
       (storage.memePersonneARepondu as any).mockRejectedValue(new Error("db"));
