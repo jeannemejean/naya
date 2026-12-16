@@ -37,6 +37,8 @@ export interface DepsReprise extends PlacementDeps {
   fixOverlappingTasks(userId: string, fromDate: string): Promise<unknown>;
   /** Créneaux réguliers : qui suit qui (le montage après la séance). Absent : aucun lien. */
   getActiveRituals?(userId: string): Promise<Array<{ id: number; apresRitualId?: number | null; indispensable?: boolean | null }>>;
+  /** L'occurrence de ce rituel déjà en base ce jour-là, terminée ou archivée comprise (une seule par jour). */
+  occurrenceDuRituel?(ritualId: number, date: string): Promise<{ id: number } | undefined>;
   ajouterReprises(lignes: InsertRepriseTache[]): Promise<void>;
   /** Noms des projets et intitulés des objectifs, pour le prompt. */
   libelles(userId: string): Promise<{ projets: Map<number, string>; objectifs: Map<number, string> }>;
@@ -139,13 +141,19 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
   for (const t of aVenir as Tache[]) if (t.scheduledDate && compte(t)) dejaPrevues.set(t.scheduledDate, (dejaPrevues.get(t.scheduledDate) ?? 0) + 1);
 
   const lot = randomUUID();
+  /** Une tâche qui refuse l'écriture ne fait pas tomber tout le passage (10 déc. 2026 : un rituel en
+   *  double, et plus rien n'était repris). Rend false : elle reste où elle est, le lendemain la revoit. */
+  const ecrire = async (id: number, patch: Record<string, unknown>): Promise<boolean> => {
+    try { await deps.updateTask(id, patch); return true; }
+    catch (e: any) { console.error(`[Reprise] tâche ${id} laissée à sa place user=${userId} :`, e?.message ?? e); return false; }
+  };
   const journal: InsertRepriseTache[] = [];
   const noter = (t: Tache, action: string, raison: string, apres: Record<string, unknown>) =>
     journal.push({ userId, lot, taskId: t.id, action, raison, avant: etat(t), apres });
   const archiver = async (t: Tache, raison: string, action = "perimee") => {
     // Vivier : l'échéance périmée part avec l'archive ; sinon une annulation renverrait la tâche
     // au tri dès le lendemain.
-    await deps.updateTask(t.id, idsPerimees.has(t.id) ? { archivedAt: new Date(), dueDate: null } : { archivedAt: new Date() });
+    if (!await ecrire(t.id, idsPerimees.has(t.id) ? { archivedAt: new Date(), dueDate: null } : { archivedAt: new Date() })) return;
     noter(t, action, raison, { ...etat(t), archive: true });
     bilan.archivees++;
   };
@@ -179,7 +187,7 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
           // Ses étapes de production n'ont plus d'objet : archivées avec lui, restaurées avec lui.
           const liees = deps.getTasksForContents ? await deps.getTasksForContents(userId, [p.id]) : [];
           const archivees: number[] = [];
-          for (const t of liees as any[]) if (!t.completed && !t.archivedAt) { await deps.updateTask(t.id, { archivedAt: new Date() }); archivees.push(t.id); dejaTraitees.add(t.id); }
+          for (const t of liees as any[]) if (!t.completed && !t.archivedAt && await ecrire(t.id, { archivedAt: new Date() })) { archivees.push(t.id); dejaTraitees.add(t.id); }
           journal.push({ userId, lot, contentId: p.id, action: "post_retire", raison: d.raison || "Son moment est passé : je l'ai retiré du calendrier.", avant, apres: { title: p.title, scheduledFor: null, archive: true, tachesArchivees: archivees } });
           bilan.postsRetires++;
           continue;
@@ -224,11 +232,17 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
     }
     return debut + duree <= finJournee ? debut : null;
   };
+  /** Ce créneau a-t-il déjà son occurrence ce jour-là ? Terminée ou archivée comprise : la base n'en
+   *  accepte qu'une par jour (tasks_ritual_date_uq). */
+  const dejaCeJour = async (t: Tache, jour: string): Promise<boolean> => {
+    const x = t.ritualId != null ? await deps.occurrenceDuRituel?.(t.ritualId, jour) : undefined;
+    return !!x && x.id !== t.id;
+  };
   /** Remet un créneau fixe à `jour`, à l'heure trouvée par debutQuiTient. */
   const remettre = async (t: Tache, jour: string, debut: number, raison: string) => {
     const duree = t.estimatedDuration || 30;
     const patch = { scheduledDate: jour, scheduledTime: minToHHMM(debut), scheduledEndTime: minToHHMM(debut + duree) };
-    await deps.updateTask(t.id, patch);
+    if (!await ecrire(t.id, patch)) return;
     noter(t, "replacer", raison, { ...etat(t), ...patch });
     Object.assign(t, patch);
     grille.occuper(jour, patch.scheduledTime, duree);
@@ -282,7 +296,7 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
       let place: { jour: string; debut: number } | null = null;
       for (const j of jours.slice(0, 5)) {
         const debut = debutQuiTient(t, j, ignorer);
-        if (debut != null) { place = { jour: j, debut }; break; }
+        if (debut != null && !await dejaCeJour(t, j)) { place = { jour: j, debut }; break; }
       }
       if (!place) {
         await archiver(t, "Indispensable, mais aucune place cette semaine avant la fin de tes journées : il revient à sa prochaine date.");
@@ -375,7 +389,12 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
         // Le premier jour ouvré après lui où il tient avant la fin de journée ; sinon il revient à sa prochaine date.
         let j = jourOuvreApres(r.nouveauJour);
         let debut: number | null = null;
-        for (let k = 0; k < 5 && (debut = debutQuiTient(t, j)) == null; k++) j = jourOuvreApres(j);
+        for (let k = 0; k < 5; k++) {
+          debut = debutQuiTient(t, j);
+          if (debut != null && await dejaCeJour(t, j)) debut = null;
+          if (debut != null) break;
+          j = jourOuvreApres(j);
+        }
         if (debut == null) await archiver(t, "Il suit un créneau remis à plus tard, et aucune place ne l'attend après lui : il revient à sa prochaine date.");
         else await remettre(t, j, debut, "Il suit un créneau remis à plus tard : il passe après lui.");
         continue;
@@ -517,7 +536,7 @@ export async function reprendreTaches(deps: DepsReprise, o: OptionsReprise): Pro
       if (d!.description) patch.description = d!.description;
       patch.estimatedDuration = e.duree;
     }
-    await deps.updateTask(t.id, patch);
+    if (!await ecrire(t.id, patch)) continue;
     noter(t, w.action, w.raison, { ...etat({ ...t, ...patch }), absorbees: d?.absorbe ?? [] });
     if (change) bilan.modifiees++; else bilan.replacees++;
   }

@@ -314,6 +314,48 @@ describe("reprendreTaches", () => {
     }
   });
 
+  describe("ce qui change ou échoue pendant le passage", () => {
+    const tournage = (id: number, date: string, x: any = {}) => ({ id, title: "Tournage Reels — Jeanne", ritualId: 3, scheduledDate: date, scheduledTime: "14:00", estimatedDuration: 90, schedulingMode: "fixed", ...x });
+    /** La contrainte tasks_ritual_date_uq : une occurrence par rituel et par jour, archivées comprises. */
+    const avecContrainte = ({ deps, t }: ReturnType<typeof base>) => {
+      const ecrire = deps.updateTask;
+      deps.updateTask = async (id, p) => {
+        const n = { ...t.get(id), ...p };
+        if (n.ritualId != null && Array.from(t.values()).some((x) => x.id !== id && x.ritualId === n.ritualId && x.scheduledDate === n.scheduledDate)) {
+          throw new Error('duplicate key value violates unique constraint "tasks_ritual_date_uq"');
+        }
+        return ecrire(id, p);
+      };
+      deps.occurrenceDuRituel = async (rid, d) => Array.from(t.values()).find((x) => x.ritualId === rid && x.scheduledDate === d);
+    };
+
+    it("10 déc. 2026 : le jour visé a déjà son occurrence (archivée) → le rattrapage prend le jour suivant", async () => {
+      const b = base([tournage(1, AUJ), tournage(2, DEMAIN, { archivedAt: new Date() }), { id: 9, title: "Appeler la banque", scheduledDate: AUJ, scheduledTime: "10:00", estimatedDuration: 30 }]);
+      avecContrainte(b);
+      b.deps.getActiveRituals = async () => [{ id: 3, indispensable: true }];
+      await reprendreTaches(b.deps, opts);
+      expect(b.t.get(1)).toMatchObject({ scheduledDate: "2026-10-28", scheduledTime: "14:00" });
+      expect(b.t.get(9)!.scheduledDate).toBe(DEMAIN);
+    });
+
+    it("celui qui le suit : même règle", async () => {
+      const b = base([tournage(1, AUJ), tournage(2, DEMAIN, { ritualId: 11, title: "Montage — Jeanne" }), tournage(3, "2026-10-28", { ritualId: 11, title: "Montage — Jeanne", completed: true, scheduledTime: "09:00", estimatedDuration: 30 })]);
+      avecContrainte(b);
+      b.deps.getActiveRituals = async () => [{ id: 3, indispensable: true }, { id: 11, apresRitualId: 3 }];
+      await reprendreTaches(b.deps, opts);
+      expect(b.t.get(2)!.scheduledDate).toBe("2026-10-29");
+    });
+
+    it("une tâche refusée par la base ne fait pas tomber les autres, et le journal ne la dit pas replacée", async () => {
+      const b = base([1, 2, 3].map((id) => ({ id, title: `T${id}`, scheduledDate: AUJ, scheduledTime: "10:00", estimatedDuration: 30 })));
+      const ecrire = b.deps.updateTask;
+      b.deps.updateTask = async (id, p) => { if (id === 2) throw new Error("contrainte"); return ecrire(id, p); };
+      await reprendreTaches(b.deps, opts);
+      expect([1, 2, 3].map((id) => b.t.get(id)!.scheduledDate)).toEqual([DEMAIN, AUJ, DEMAIN]);
+      expect(b.journal.map((l) => l.taskId).sort()).toEqual([1, 3]);
+    });
+  });
+
   it("planification en pause : rien ne bouge", async () => {
     const { deps, t } = base([{ id: 40, title: "x", scheduledDate: AUJ }]);
     deps.getUserPreferences = async () => ({ planningStatus: "paused" });

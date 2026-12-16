@@ -18,6 +18,7 @@ export async function depsReprise(): Promise<DepsReprise> {
     getTachesAtelier: (u, semaine) => s.getTachesAtelier(u, semaine),
     fixOverlappingTasks: (u, d) => s.fixOverlappingTasks(u, d),
     getActiveRituals: (u) => s.getActiveRituals(u),
+    occurrenceDuRituel: (id, d) => s.getRitualTaskForDate(id, d),
     ajouterReprises: (l) => s.ajouterReprises(l),
     getTasksForContents: (u, ids) => s.getTasksForContents(u, ids),
     updateContent: (id, p) => s.updateContent(id, p),
