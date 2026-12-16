@@ -94,6 +94,15 @@ export const depot = {
       .orderBy(desc(agentPropositions.createdAt));
   },
 
+  // Le sort de ces propositions (une seule requête, bornée à elle), pour l'historique du modèle.
+  async etatsPropositions(userId: string, ids: number[]): Promise<{ id: number; statut: string; expireA: Date; echecs: number }[]> {
+    if (ids.length === 0) return [];
+    const l = await db.select({ id: agentPropositions.id, statut: agentPropositions.statut, expireA: agentPropositions.expireA, resultat: agentPropositions.resultat })
+      .from(agentPropositions)
+      .where(and(eq(agentPropositions.userId, userId), inArray(agentPropositions.id, ids)));
+    return l.map((p) => ({ id: p.id, statut: p.statut ?? "en_attente", expireA: p.expireA, echecs: ((p.resultat as any)?.echecs ?? []).length }));
+  },
+
   async getProposition(id: number, userId: string): Promise<AgentProposition | undefined> {
     const [p] = await db.select().from(agentPropositions)
       .where(and(eq(agentPropositions.id, id), eq(agentPropositions.userId, userId)))

@@ -55,17 +55,51 @@ export async function notesPourMessages(
   return idsParMessage.map((ids) => ids.filter((id) => resumes.has(id)).map((id) => noteAnnulation(resumes.get(id)!)));
 }
 
+// Ce qu'est devenue une proposition (bouton « Valider » / « Annuler », ou l'heure passée).
+export interface EtatProposition { id: number; statut: string; expireA: Date | string; echecs: number }
+export interface SuiviPropositions {
+  etats: (userId: string, ids: number[]) => Promise<EtatProposition[]>;
+  maintenant: Date;
+}
+
+function noteProposition(e: EtatProposition, resume: string, maintenant: Date): string {
+  const sort = e.statut === "validee"
+    ? (e.echecs > 0 ? `Validée ensuite par l'utilisatrice, appliquée en partie seulement, ${e.echecs} échec(s)` : "Validée ensuite par l'utilisatrice, c'est appliqué")
+    : e.statut === "annulee" ? "Écartée ensuite par l'utilisatrice, rien n'est appliqué"
+    : e.statut === "expiree" || new Date(e.expireA).getTime() <= maintenant.getTime() ? "Expirée sans validation, rien n'est appliqué"
+    : "Attend toujours sa validation, rien n'est appliqué";
+  return `(${sort} : ${resume})`;
+}
+
+// Le modèle n'est pas prévenu d'un clic : sans ces notes, il refaisait une proposition déjà
+// appliquée. Une seule requête ; en panne, l'historique part sans notes.
+async function notesPropositions(userId: string, messages: { actions?: unknown }[], suivi: SuiviPropositions): Promise<string[][]> {
+  const parMessage = messages.map((m) => {
+    const p = (m.actions as any)?.propositions;
+    return (Array.isArray(p) ? p : []).filter((x: any) => Number.isInteger(x?.id) && x.id > 0) as { id: number; resume?: string }[];
+  });
+  const ids = Array.from(new Set(parMessage.flat().map((p) => p.id)));
+  if (ids.length === 0) return messages.map(() => []);
+  const etats = new Map((await suivi.etats(userId, ids).catch(() => [] as EtatProposition[])).map((e) => [e.id, e]));
+  return parMessage.map((ps) => ps.filter((p) => etats.has(p.id)).map((p) => noteProposition(etats.get(p.id)!, p.resume ?? "", suivi.maintenant)));
+}
+
 // Historique du modèle construit depuis les messages SAUVEGARDÉS (pas depuis le texte du client :
-// il est vide après un rechargement), chaque tour assistant annoté des actions annulées depuis.
+// il est vide après un rechargement), chaque tour assistant annoté des actions annulées depuis et
+// du sort de ses propositions.
 export async function historiqueSauvegarde(
   userId: string,
   sauvegardes: (Sauvegarde & { role: string; content: string })[],
   annulees: SourcesHistorique["annulees"],
+  suivi?: SuiviPropositions,
 ): Promise<Tour[]> {
   const tours = sauvegardes.filter((m) => (m.role === "user" || m.role === "assistant") && m.content?.trim());
-  const notes = await notesPourMessages(userId, tours, annulees);
+  const [annulations, sorts] = await Promise.all([
+    notesPourMessages(userId, tours, annulees),
+    suivi ? notesPropositions(userId, tours, suivi) : tours.map(() => [] as string[]),
+  ]);
   return tours.map((m, i) => ({
     role: m.role as Tour["role"],
-    content: notes[i].length ? `${m.content}\n${notes[i].join("\n")}` : m.content,
+    content: [m.content, ...annulations[i], ...sorts[i]].join("\n"),
   }));
 }

@@ -115,7 +115,9 @@ async function traiterChat(req: any, res: any) {
     const historique = await storage.getCompanionHistory(userId, 20)
       .then((rows) => {
         sauvegardes = rows as any[];
-        return historiqueSauvegarde(userId, rows as any[], (u, ids) => depot.actionsAnnulees(u, ids));
+        return historiqueSauvegarde(userId, rows as any[], (u, ids) => depot.actionsAnnulees(u, ids), {
+          etats: (u, ids) => depot.etatsPropositions(u, ids), maintenant: new Date(),
+        });
       })
       .catch(() => historiqueClient);
     const plateforme = clientContext.platform === "mobile" ? "mobile" : "web";
