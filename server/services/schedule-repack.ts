@@ -483,9 +483,16 @@ export function repackEnCascade(e: {
  * à un post, et pas une relance de prospect (sa date est celle qu'il a demandée) — une tâche de production est tenue par la date de publication de son post,
  * un plafond de charge ne doit jamais la pousser après.
  */
-export function tachesARebalancer<T extends { completed?: boolean | null; contentId?: number | null; taskType?: string | null; actionData?: unknown; source?: string | null }>(taches: T[]): T[] {
+export function tachesARebalancer<T extends { completed?: boolean | null; contentId?: number | null; taskType?: string | null; actionData?: unknown; source?: string | null;
+  ritualId?: number | null; schedulingMode?: string | null; scheduledDate?: string | null; scheduledTime?: string | null; createdAt?: Date | string | null }>(
+  taches: T[], ctx?: { aujourdhui: string; maintenantMin: number },
+): T[] {
   // Les tâches d'atelier de contenu ont aussi une échéance (la veille du premier post).
   // « Relancer X » est tenue par la date que le prospect a demandée : jamais avancée ni repoussée.
   return taches.filter((t) => !t.completed && t.contentId == null && echeanceAtelier(t) == null && t.source !== "relance_prospect"
-    && t.source !== "vie_perso");
+    && t.source !== "vie_perso"
+    // Un créneau régulier n'existe qu'une fois par jour (tasks_ritual_date_uq), une heure fixe est un choix.
+    && t.ritualId == null && t.schedulingMode !== "fixed"
+    // Ce passage part tout seul à chaque tâche cochée : ce qui est passé attend la reprise du soir.
+    && !(ctx && ((t.scheduledDate && t.scheduledDate < ctx.aujourdhui) || gardeSonHeurePassee(t, ctx))));
 }

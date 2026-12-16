@@ -6283,7 +6283,8 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       // à 19 h 30 fermerait la journée de travail et repousserait tout de plusieurs semaines.
       const allTasks = horsViePerso(await storage.getTasksInRange(userId, weekStart, weekEnd));
       // Les tâches liées à un post restent en place (et comptent dans la charge du jour).
-      const pending = tachesARebalancer(allTasks);
+      const maintenantMin = rawClientTime ? hhmmToMin(rawClientTime) : parisMaintenant(new Date()).minutes;
+      const pending = tachesARebalancer(allTasks, { aujourdhui: todayStr, maintenantMin });
 
       if (!pending.length) {
         return res.json({ moved: 0, days: {} });
@@ -6331,7 +6332,9 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const pendingIds = new Set(pending.map((t: any) => t.id));
       const existingDayCountsForRebal = new Map<string, number>();
       for (const t of allTasks) {
-        if (t.scheduledDate && !pendingIds.has(t.id)) {
+        // Créneaux réguliers, heures fixes et heures passées ne bougent pas : hors du plafond du jour.
+        if (t.scheduledDate && !pendingIds.has(t.id) && (t.completed || (t.ritualId == null && t.schedulingMode !== 'fixed'
+          && !gardeSonHeurePassee(t, { aujourdhui: todayStr, maintenantMin })))) {
           existingDayCountsForRebal.set(
             t.scheduledDate,
             (existingDayCountsForRebal.get(t.scheduledDate) || 0) + 1
@@ -6397,7 +6400,8 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const getBreaksForDate = (d: string): Array<{ start: string; end: string }> => {
         const perDay = weekBreaksByDate.get(d) || [];
         const covered = globalLunchBreak && perDay.some(b => breaksOverlap(b, globalLunchBreak));
-        return (globalLunchBreak && !covered) ? [...perDay, globalLunchBreak] : perDay;
+        const pauses = (globalLunchBreak && !covered) ? [...perDay, globalLunchBreak] : perDay;
+        return [...pauses, ...(occupesParJour.get(d) || [])];
       };
 
       const findSlotAvoidingBreaks = (
@@ -6429,34 +6433,16 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       };
 
       const dayNextSlot = new Map<string, number>();
+      const occupesParJour = new Map<string, Array<{ start: string; end: string }>>();
 
-      // Seed from completed tasks
-      for (const t of allTasks) {
-        if (t.completed && t.scheduledDate && t.scheduledTime && /^\d{2}:\d{2}$/.test(t.scheduledTime)) {
-          const endMin = (t.scheduledEndTime && /^\d{2}:\d{2}$/.test(t.scheduledEndTime))
-            ? hhmmToMinutes(t.scheduledEndTime)
-            : hhmmToMinutes(t.scheduledTime) + (t.estimatedDuration || 30);
-          const current = dayNextSlot.get(t.scheduledDate);
-          if (current === undefined || endMin > current) {
-            dayNextSlot.set(t.scheduledDate, endMin);
-          }
-        }
-      }
-
-      // Also seed from incomplete tasks NOT being rebalanced (campaign tasks, fixed tasks).
-      // These tasks keep their existing slots — the rebalancer must work around them.
+      // Ce qui ne bouge pas (fait, créneau régulier, heure fixe ou passée, production d'un post) occupe
+      // son créneau, sans fermer le reste de la journée.
       const rebalancedIds = new Set(rebalanced.map((t: any) => t.id));
       for (const t of allTasks) {
-        if (!t.completed && !rebalancedIds.has(t.id) &&
-            t.scheduledDate && t.scheduledTime && /^\d{2}:\d{2}$/.test(t.scheduledTime)) {
-          const endMin = (t.scheduledEndTime && /^\d{2}:\d{2}$/.test(t.scheduledEndTime))
-            ? hhmmToMinutes(t.scheduledEndTime)
-            : hhmmToMinutes(t.scheduledTime) + (t.estimatedDuration || 30) + 15;
-          const current = dayNextSlot.get(t.scheduledDate);
-          if (current === undefined || endMin > current) {
-            dayNextSlot.set(t.scheduledDate, endMin);
-          }
-        }
+        if (rebalancedIds.has(t.id) || !t.scheduledDate || !t.scheduledTime || !/^\d{2}:\d{2}$/.test(t.scheduledTime)) continue;
+        const debut = hhmmToMinutes(t.scheduledTime);
+        occupesParJour.set(t.scheduledDate, [...(occupesParJour.get(t.scheduledDate) || []),
+          { start: t.scheduledTime, end: minutesToHHMM(debut + (t.estimatedDuration || 30) + gapMin) }]);
       }
 
       if (clientNowMin !== null) {
@@ -6508,32 +6494,25 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
           finalDate = nextWorkDay(finalDate);
         }
 
-        const scheduledEndTimeVal = scheduledTimeVal
-          ? minutesToHHMM(hhmmToMinutes(scheduledTimeVal) + duration)
-          : null;
+        // Aucune journée ne l'accueille (trop longue, semaines pleines) : elle reste où elle est.
+        if (!scheduledTimeVal) continue;
 
         const orig = originalDates.get(task.id);
-        const changed = !orig || orig.scheduledDate !== finalDate || orig.scheduledTime !== scheduledTimeVal;
-        if (changed) moved++;
-
-        await storage.updateTask(task.id, {
-          scheduledDate: finalDate,
-          scheduledTime: scheduledTimeVal,
-          scheduledEndTime: scheduledEndTimeVal,
-        });
+        if (!orig || orig.scheduledDate !== finalDate || orig.scheduledTime !== scheduledTimeVal) {
+          try {
+            await storage.updateTask(task.id, {
+              scheduledDate: finalDate,
+              scheduledTime: scheduledTimeVal,
+              scheduledEndTime: minutesToHHMM(hhmmToMinutes(scheduledTimeVal) + duration),
+            });
+            moved++;
+          } catch (e: any) {
+            console.error(`[rebalance-week] tâche ${task.id} laissée à sa place :`, e?.message);
+            continue;
+          }
+        }
 
         days[finalDate] = (days[finalDate] || 0) + 1;
-      }
-
-      const scheduledTaskIds = new Set(rebalanced.map((t: any) => t.id));
-      const unschedulableTasks = pending.filter((t: any) => !scheduledTaskIds.has(t.id));
-
-      for (const task of unschedulableTasks) {
-        await storage.updateTask(task.id, {
-          scheduledDate: null,
-          scheduledTime: null,
-          scheduledEndTime: null,
-        });
       }
 
       // Précédences + anti-chevauchement après les écritures. Départ = max(début de semaine,
