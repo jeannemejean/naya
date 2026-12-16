@@ -20,6 +20,9 @@ export interface ConversationDetail {
 }
 export type ResultatEnvoiClient = { ok: true } | { ok: false; raison: string };
 
+/** ConversationView écrit l'erreur sous le geste : pas de toast en plus (voir queryClient.ts). */
+const ERREUR_GEREE = { erreurGeree: true };
+
 const CLE_LISTE = "/api/reponses";
 /** Toutes les lectures de la boîte (listes filtrées, compte, conversation) : l'adresse seule n'est la clé d'aucune. */
 export const estCleReponses = (cle: readonly unknown[]) => String(cle[0]).startsWith("/api/reponses");
@@ -40,12 +43,14 @@ export const useConversation = (id: number | null) =>
 
 export const useProposerReponse = (id: number) =>
   useMutation<{ texte: string }, Error>({
+    meta: ERREUR_GEREE,
     mutationFn: async () => (await apiRequest("POST", `/api/reponses/${id}/proposition`)).json(),
   });
 
 /** Un refus (4xx/5xx avec { ok:false, raison }) est rendu comme résultat, pas comme exception. */
 export const useEnvoyerReponse = (id: number) =>
   useMutation<ResultatEnvoiClient, Error, string>({
+    meta: ERREUR_GEREE,
     mutationFn: async (texte) => {
       const res = await fetch(`/api/reponses/${id}/envoyer`, {
         method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texte }),
@@ -59,12 +64,14 @@ export const useEnvoyerReponse = (id: number) =>
 
 export const useMarquerTraitee = (id: number) =>
   useMutation<unknown, Error>({
+    meta: ERREUR_GEREE,
     mutationFn: async () => (await apiRequest("POST", `/api/reponses/${id}/traitee`)).json(),
     onSettled: () => { invalider(); queryClient.invalidateQueries({ queryKey: ["/api/tasks"] }); },
   });
 
 export const usePasUneReponse = (id: number) =>
   useMutation<{ ok: boolean; restaure?: boolean; raison?: string }, Error>({
+    meta: ERREUR_GEREE,
     mutationFn: async () => {
       const res = await fetch(`/api/reponses/${id}/pas-une-reponse`, { method: "POST", credentials: "include" });
       const corps = await res.json().catch(() => ({}));
@@ -90,6 +97,7 @@ const postJson = async (url: string, corps?: unknown) => {
 
 export const useValiderRelance = (id: number) =>
   useMutation<ResultatRelance, Error, { messageId: number; date?: string }>({
+    meta: ERREUR_GEREE,
     mutationFn: async ({ messageId, date }) => {
       const { res, json } = await postJson(`/api/reponses/${id}/relances/${messageId}/valider`, date ? { date } : {});
       if (json && typeof json.ok === "boolean") return json as ResultatRelance;
@@ -100,6 +108,7 @@ export const useValiderRelance = (id: number) =>
 
 export const useRefuserRelance = (id: number) =>
   useMutation<{ ok: boolean; raison?: string }, Error, number>({
+    meta: ERREUR_GEREE,
     mutationFn: async (messageId) => {
       const { json } = await postJson(`/api/reponses/${id}/relances/${messageId}/refuser`);
       return json && typeof json.ok === "boolean" ? json : { ok: false, raison: "echec" };
@@ -109,12 +118,14 @@ export const useRefuserRelance = (id: number) =>
 
 export const useReformulerRelance = (id: number) =>
   useMutation<{ texte: string }, Error, number>({
+    meta: ERREUR_GEREE,
     mutationFn: async (messageId) => (await apiRequest("POST", `/api/reponses/${id}/relances/${messageId}/proposition`)).json(),
   });
 
 /** Brouillon de relance modifié : rangé dans la tâche, jamais envoyé. */
 export const useModifierRelance = (id: number) =>
   useMutation<{ ok: boolean; raison?: string; date?: string }, Error, { messageId: number; texte: string }>({
+    meta: ERREUR_GEREE,
     mutationFn: async ({ messageId, texte }) => {
       const { json } = await postJson(`/api/reponses/${id}/relances/${messageId}/texte`, { texte });
       return json && typeof json.ok === "boolean" ? json : { ok: false, raison: "echec" };
@@ -125,6 +136,7 @@ export const useModifierRelance = (id: number) =>
 /** Nouvelle date d'une relance validée : la tâche et la date convenue bougent ensemble. */
 export const useDeplacerRelance = (id: number) =>
   useMutation<{ ok: boolean; raison?: string; date?: string }, Error, { messageId: number; date: string }>({
+    meta: ERREUR_GEREE,
     mutationFn: async ({ messageId, date }) => {
       const { json } = await postJson(`/api/reponses/${id}/relances/${messageId}/date`, { date });
       return json && typeof json.ok === "boolean" ? json : { ok: false, raison: "echec" };

@@ -81,11 +81,11 @@ export default function ReadingHub({ onSearchClick }: ReadingHubProps) {
  // Create article mutation
  const createArticleMutation = useMutation({
  mutationFn: (data: AddArticleFormData) =>
- fetch('/api/saved-articles', {
+ fetchJson<any>('/api/saved-articles', {
  method: 'POST',
  headers: { 'Content-Type': 'application/json' },
  body: JSON.stringify(data),
- }).then(res => res.json()),
+ }),
  onSuccess: () => {
  queryClient.invalidateQueries({ queryKey: ['/api/saved-articles'] });
  setShowAddDialog(false);
@@ -100,9 +100,9 @@ export default function ReadingHub({ onSearchClick }: ReadingHubProps) {
  // Delete article mutation
  const deleteArticleMutation = useMutation({
  mutationFn: (id: number) =>
- fetch(`/api/saved-articles/${id}`, {
+ fetchJson<any>(`/api/saved-articles/${id}`, {
  method: 'DELETE',
- }).then(res => res.json()),
+ }),
  onSuccess: () => {
  queryClient.invalidateQueries({ queryKey: ['/api/saved-articles'] });
  toast({ title: t('readingHub.articleDeleted') });
@@ -115,11 +115,11 @@ export default function ReadingHub({ onSearchClick }: ReadingHubProps) {
  // Toggle read status mutation
  const toggleReadMutation = useMutation({
  mutationFn: ({ id, isRead }: { id: number; isRead: boolean }) =>
- fetch(`/api/saved-articles/${id}/read`, {
+ fetchJson<any>(`/api/saved-articles/${id}/read`, {
  method: 'PATCH',
  headers: { 'Content-Type': 'application/json' },
  body: JSON.stringify({ isRead }),
- }).then(res => res.json()),
+ }),
  onSuccess: () => {
  queryClient.invalidateQueries({ queryKey: ['/api/saved-articles'] });
  },
@@ -128,11 +128,11 @@ export default function ReadingHub({ onSearchClick }: ReadingHubProps) {
  // Toggle favorite mutation
  const toggleFavoriteMutation = useMutation({
  mutationFn: ({ id, isFavorite }: { id: number; isFavorite: boolean }) =>
- fetch(`/api/saved-articles/${id}/favorite`, {
+ fetchJson<any>(`/api/saved-articles/${id}/favorite`, {
  method: 'PATCH',
  headers: { 'Content-Type': 'application/json' },
  body: JSON.stringify({ isFavorite }),
- }).then(res => res.json()),
+ }),
  onSuccess: () => {
  queryClient.invalidateQueries({ queryKey: ['/api/saved-articles'] });
  },

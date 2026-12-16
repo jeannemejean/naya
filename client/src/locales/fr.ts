@@ -1,5 +1,6 @@
 const fr = {
  common: {
+ gesteRate: "Ça n'a pas marché. Réessaie dans un instant.",
  newVersion: "Nouvelle version de Naya disponible.",
  reloadApp: "Recharger",
  search: "Rechercher...",

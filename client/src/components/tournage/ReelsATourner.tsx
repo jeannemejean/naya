@@ -24,6 +24,7 @@ export default function ReelsATourner({ tacheId }: { tacheId: number }) {
   const [ouvert, setOuvert] = useState<number | null>(null);
   const [tournes, setTournes] = useState<string[]>([]);
   const tourne = useMutation({
+    meta: { erreurGeree: true }, // écrite sous la liste
     mutationFn: (r: ReelVu) => apiRequest("POST", `/api/tournage/reels/${r.id}/tourne`),
     onSuccess: (_x, r) => {
       setTournes((l) => [...l, r.titre]);

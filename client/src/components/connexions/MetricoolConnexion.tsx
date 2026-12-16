@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
+import { apiRequest } from "@/lib/queryClient";
 
 interface MarqueMc { blogId: string; nom: string; projectId?: number | null }
 interface ProjetNom { id: number; name: string }
@@ -68,7 +69,7 @@ export default function MetricoolConnexion() {
   });
 
   const deconnecter = useMutation({
-    mutationFn: async () => { await fetch(CLE, { method: "DELETE", credentials: "include" }); },
+    mutationFn: () => apiRequest("DELETE", CLE),
     onSuccess: () => { setTrouvees(null); qc.invalidateQueries({ queryKey: [CLE] }); },
   });
 

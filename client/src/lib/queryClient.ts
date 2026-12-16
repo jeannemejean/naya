@@ -1,4 +1,6 @@
-import { QueryClient, QueryFunction } from "@tanstack/react-query";
+import { MutationCache, QueryClient, QueryFunction } from "@tanstack/react-query";
+import i18next from "i18next";
+import { toast } from "@/hooks/use-toast";
 
 export async function throwIfResNotOk(res: Response) {
  if (!res.ok) {
@@ -72,7 +74,21 @@ export const getQueryFn: <T>(options: {
  return text.trim() === "" ? null : JSON.parse(text);
  };
 
+/**
+ * Filet : un geste refusé par le serveur se voit toujours. Se tait quand le geste a son propre message
+ * (`onError` de la mutation) ou quand l'écran montre déjà l'erreur à sa place (`meta.erreurGeree`). Un
+ * toast d'échec posé par l'appelant (`mutate(x, { onError })`) remplace celui-ci : TOAST_LIMIT vaut 1.
+ */
+const mutationCache = new MutationCache({
+ onError: (_erreur, _variables, _contexte, mutation) => {
+ if (mutation.options.onError || mutation.meta?.erreurGeree) return;
+ const secours = "Ça n'a pas marché. Réessaie dans un instant.";
+ toast({ title: i18next.isInitialized ? i18next.t("common.gesteRate") : secours, variant: "destructive" });
+ },
+});
+
 export const queryClient = new QueryClient({
+ mutationCache,
  defaultOptions: {
  queries: {
  queryFn: getQueryFn({ on401: "throw" }),

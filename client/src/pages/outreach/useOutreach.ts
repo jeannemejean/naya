@@ -36,6 +36,7 @@ export const useSuivi = (leadId: number) =>
 export interface BilanPreparation { ecrits: number; tropProches: number; rates: number; briefIncomplet: boolean }
 export const usePreparerMessages = () =>
   useMutation<BilanPreparation, Error, number>({
+    meta: { erreurGeree: true }, // part tout seul à l'ouverture de la fiche ; le clic, lui, le dit
     mutationFn: (leadId) => apiRequest("POST", `/api/leads/${leadId}/preparer-messages`).then((r) => r.json()),
     onSettled: (_r, _e, leadId) => {
       queryClient.invalidateQueries({ queryKey: [`/api/leads/${leadId}/step-messages`] });

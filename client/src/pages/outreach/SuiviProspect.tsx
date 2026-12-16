@@ -23,6 +23,7 @@ const DEJA_TENTES = new Set<number>();
 
 export default function SuiviProspect({ lead }: { lead: Lead }) {
   const { t } = useTranslation();
+  const { toast } = useToast();
   const { data: suivi, isLoading, isError, isFetching, refetch } = useSuivi(lead.id);
   // Tout doit être écrit avant de valider : les messages qui manquent sont écrits une fois à
   // l'ouverture de la fiche (aucun envoi), puis à la demande.
@@ -67,7 +68,7 @@ export default function SuiviProspect({ lead }: { lead: Lead }) {
                 : t('outreach.suivi.preparation.manquants', { count: manquants })}
           </p>
           {!preparer.isPending && (
-            <Button size="sm" variant="outline" className="h-7 text-xs flex-shrink-0" onClick={() => preparer.mutate(lead.id)}>
+            <Button size="sm" variant="outline" className="h-7 text-xs flex-shrink-0" onClick={() => preparer.mutate(lead.id, { onError: () => toast({ title: t('common.gesteRate'), variant: 'destructive' }) })}>
               {t('outreach.suivi.preparation.ecrire')}
             </Button>
           )}

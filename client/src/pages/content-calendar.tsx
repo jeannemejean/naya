@@ -310,13 +310,13 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
 
  const createContentMutation = useMutation({
  mutationFn: (data: PostFormData) =>
- fetch('/api/content', {
+ fetchJson<any>('/api/content', {
  method: 'POST',
  headers: { 'Content-Type': 'application/json' },
  // '' (non renseignée dans le formulaire) devient `null` : jamais une chaîne vide en
  // base, jamais une intention devinée.
  body: JSON.stringify({ ...data, intent: data.intent || null, projectId: selectedProjectId }),
- }).then(res => res.json()),
+ }),
  onSuccess: (data) => {
  queryClient.invalidateQueries({ queryKey: ['/api/content'] });
  setShowCreateDialog(false);
@@ -414,11 +414,11 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
 
  const connectAccountMutation = useMutation({
  mutationFn: (data: { platform: string; accessToken: string; accountId: string; accountName: string }) =>
- fetch('/api/social-accounts', {
+ fetchJson<any>('/api/social-accounts', {
  method: 'POST',
  headers: { 'Content-Type': 'application/json' },
  body: JSON.stringify(data),
- }).then(res => res.json()),
+ }),
  onSuccess: () => {
  queryClient.invalidateQueries({ queryKey: ['/api/social-accounts'] });
  toast({ title: t('contentCalendar.accountConnected') });
@@ -430,7 +430,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
 
  const disconnectAccountMutation = useMutation({
  mutationFn: (id: number) =>
- fetch(`/api/social-accounts/${id}`, { method: 'DELETE' }).then(res => res.json()),
+ fetchJson<any>(`/api/social-accounts/${id}`, { method: 'DELETE' }),
  onSuccess: () => {
  queryClient.invalidateQueries({ queryKey: ['/api/social-accounts'] });
  toast({ title: t('contentCalendar.accountDisconnected') });
@@ -446,11 +446,11 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
 
  const uploadMediaMutation = useMutation({
  mutationFn: async (data: { fileUrl: string; fileName: string; fileType: string; fileSize: number }) =>
- fetch('/api/media-library', {
+ fetchJson<any>('/api/media-library', {
  method: 'PUT',
  headers: { 'Content-Type': 'application/json' },
  body: JSON.stringify(data),
- }).then(res => res.json()),
+ }),
  onSuccess: () => {
  queryClient.invalidateQueries({ queryKey: ['/api/media-library'] });
  toast({ title: t('contentCalendar.mediaUploaded') });
@@ -462,7 +462,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
 
  const deleteMediaMutation = useMutation({
  mutationFn: (id: number) =>
- fetch(`/api/media-library/${id}`, { method: 'DELETE' }).then(res => res.json()),
+ fetchJson<any>(`/api/media-library/${id}`, { method: 'DELETE' }),
  onSuccess: () => {
  queryClient.invalidateQueries({ queryKey: ['/api/media-library'] });
  toast({ title: t('contentCalendar.mediaDeleted') });
@@ -484,14 +484,14 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
 
  const generateContentMutation = useMutation({
  mutationFn: (params: { platform: string; goal: string; pillar: string; topic: string }) =>
- fetch('/api/content/generate', {
+ fetchJson<any>('/api/content/generate', {
  method: 'POST',
  headers: { 'Content-Type': 'application/json' },
  body: JSON.stringify({
  ...params,
  projectId: selectedProjectId,
  }),
- }).then(res => res.json()),
+ }),
  onSuccess: (data: { title: string; content: string; pillar: string; intent: string | null }) => {
  setFormData(prev => ({
  ...prev,

@@ -10,6 +10,7 @@ import { ObjectUploader } from "@/components/ObjectUploader";
 import TextesEnregistres from "@/components/content/TextesEnregistres";
 import { MeilleursCreneaux } from "@/components/content/MeilleuresHeures";
 import { useToast } from "@/hooks/use-toast";
+import { fetchJson } from "@/lib/fetchJson";
 import { Upload, X, AlertCircle, Image as ImageIcon, Video } from "lucide-react";
 import {
   formatsFor, validatePost, capabilitiesFor,
@@ -138,14 +139,15 @@ export function SocialComposer({ open, onClose, projectId, groupe = null }: {
           const meta = await probeVideo(url).catch(() => null);
           if (meta) { durationSec = meta.duration; width = meta.width; height = meta.height; }
         }
-        const saved = await fetch("/api/media-library", {
+        // Refusé : on s'arrête là. Avant, le visuel s'affichait sans numéro et la publication partait sans lui.
+        const saved = await fetchJson<{ id: number }>("/api/media-library", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             filename: f.name || "media", originalName: f.name || "media",
             mimeType: f.type || "application/octet-stream", size: f.size || 0, url,
             duration: durationSec ? Math.round(durationSec) : undefined, width, height,
           }),
-        }).then((r) => r.json());
+        });
         setMedia((prev) => [...prev, { id: saved.id, url, kind, durationSec, name: f.name || "média" }]);
       }
     } catch {

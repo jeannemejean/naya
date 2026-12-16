@@ -1,5 +1,6 @@
 const en = {
  common: {
+ gesteRate: "That didn't work. Try again in a moment.",
  newVersion: "A new version of Naya is available.",
  reloadApp: "Reload",
  search: "Search...",
