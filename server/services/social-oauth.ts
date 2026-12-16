@@ -252,6 +252,7 @@ export async function exchangeLinkedInCode(userId: string, code: string, project
     if (existingPage) {
       await storage.updateSocialAccount(existingPage.id, userId, {
         accessToken: tokenData.access_token,
+        refreshToken: tokenData.refresh_token || undefined,
         accountName: page.name,
         expiresAt,
         // Pour un client, l'état choisi (en attente ou utilisée) est gardé.
@@ -266,6 +267,7 @@ export async function exchangeLinkedInCode(userId: string, code: string, project
         accountId: page.id,
         accountName: page.name,
         accessToken: tokenData.access_token,
+        refreshToken: tokenData.refresh_token || undefined,
         expiresAt,
         permissions: ['w_organization_social', 'r_organization_social'],
         isActive: pagesActives,

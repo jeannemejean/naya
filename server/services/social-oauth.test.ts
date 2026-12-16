@@ -59,6 +59,18 @@ describe("exchangeLinkedInCode — projet perso ou client", () => {
     expect(storage.updateSocialAccount).toHaveBeenCalledWith(9, "u1", expect.objectContaining({ isActive: true }));
   });
 
+  it("une page reçoit le jeton de renouvellement du compte : sans lui, elle meurt au bout de 60 jours alors que le profil vit", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => ({
+      ok: true, status: 200,
+      json: async () => (String(url).includes("accessToken") ? { access_token: "tok", refresh_token: "ref", expires_in: 3600 } : reponses(String(url))),
+    })));
+    await exchangeLinkedInCode("u1", "code", 5, { repli: true });
+    expect(storage.createSocialAccount).toHaveBeenCalledWith(expect.objectContaining({ platform: "linkedin_page_300", refreshToken: "ref" }));
+    storage.getSocialAccountByPlatform.mockResolvedValueOnce({ id: 9, platform: "linkedin_page_300", projectId: 5, isActive: true });
+    await exchangeLinkedInCode("u1", "code", 5, { repli: true });
+    expect(storage.updateSocialAccount).toHaveBeenCalledWith(9, "u1", expect.objectContaining({ refreshToken: "ref" }));
+  });
+
   it("client (inchangé) : la page arrive en attente", async () => {
     brancher();
     await exchangeLinkedInCode("u1", "code", 7);
