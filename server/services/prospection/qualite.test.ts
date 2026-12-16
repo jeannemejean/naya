@@ -69,6 +69,13 @@ describe("contrôle qualité, couche 1 : la séquence « Sneha » est rejetée",
     expect(d).toContain("tiret");
   });
 
+  it("une variable non remplacée dans l'objet, ou entre accolades simples", () => {
+    const email = (subject: string, body: string) => codes(controlerMessage({ role: "relance", canal: "email", subject, body }, ctx()));
+    expect(email("Une idée pour {{company}}", "Bonjour Marie, voici l'idée. Jeanne")).toContain("placeholder");
+    expect(email("Une idée pour Maison X", "Bonjour {firstName}, voici l'idée. Jeanne")).toContain("placeholder");
+    expect(email("Une idée pour Maison X", "Bonjour Marie, voici l'idée. Jeanne")).not.toContain("placeholder");
+  });
+
   it("un adjectif accordé en tête de phrase (« Ravie d'être connectée »)", () => {
     const body = "Bonjour Marie, je dirige JMD. Ravie d'être connectée. Jeanne";
     expect(codes(controlerMessage({ role: "invitation", canal: "linkedin", body }, ctx({ entreprise: null })))).toContain("genre");

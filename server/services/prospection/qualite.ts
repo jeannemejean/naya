@@ -147,7 +147,7 @@ export function controlerMessage(m: MessageAControler, ctx: ContexteControle): D
     add("lien_inconnu", "Le message contient un lien qui ne vient ni d'une preuve ni de tes consignes.");
   }
 
-  if (/\[[^\]\n]{1,40}\]|\{\{[^}]*\}\}/.test(body)) add("placeholder", "Le message contient un texte à remplacer entre crochets.");
+  if (/\[[^\]\n]{1,40}\]|\{[^{}]*\}/.test(`${m.subject ?? ""}\n${body}`)) add("placeholder", "Le message contient un texte à remplacer, entre crochets ou accolades.");
   if (/[—–]|\s--\s/.test(`${m.subject ?? ""} ${body}`)) add("tiret", "Le message contient un tiret long : remplace-le par une virgule ou un point.");
   if (GENRE.test(body)) add("genre", "L'expéditrice se décrit avec un adjectif accordé : tourne la phrase autrement.");
 
