@@ -127,6 +127,22 @@ describe("connexion", () => {
     const cookie = r.headers.get("set-cookie")!.match(/connect\.sid=[^;]+/)![0];
     expect((await moi({ cookie })).corps.email).toBe("c@x.fr");
   });
+
+  it("Google Agenda : un retour sans l'état émis pour cette session est refusé", async () => {
+    vi.stubEnv("GOOGLE_CLIENT_ID", "id"); vi.stubEnv("GOOGLE_CLIENT_SECRET", "s");
+    const { cookie } = await connecter("a@x.fr");
+    const retour = (q: string) => fetch(`${base}/api/calendar/oauth/callback?${q}`, { headers: { cookie: cookie! }, redirect: "manual" });
+    expect((await retour("code=piege")).headers.get("location")).toContain("calendar=error");
+    const { url } = await (await fetch(`${base}/api/calendar/oauth/url`, { headers: { cookie: cookie! } })).json();
+    const etat = new URL(url).searchParams.get("state")!;
+    expect(etat.length).toBeGreaterThanOrEqual(32);
+    expect((await retour("code=piege&state=faux")).headers.get("location")).toContain("calendar=error");
+    expect(h.calendrier).not.toHaveBeenCalled();
+    const { url: url2 } = await (await fetch(`${base}/api/calendar/oauth/url`, { headers: { cookie: cookie! } })).json();
+    const bon = await retour(`code=ok&state=${new URL(url2).searchParams.get("state")}`);
+    expect(bon.headers.get("location")).toContain("calendar=connected");
+    expect(h.calendrier).toHaveBeenCalledWith("A", "ok");
+  });
 });
 
 describe("secretDeSession", () => {

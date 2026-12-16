@@ -915,8 +915,10 @@ ${entries.map((e, i) => `<tr><td>${i + 1}</td><td>${echapperHtml(e.email)}</td><
       if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
         return res.status(503).json({ message: 'Google Calendar not configured on this server' });
       }
+      const state = crypto.randomBytes(24).toString('base64url');
       (req.session as any).calendarOAuthUserId = req.userId;
-      const url = getAuthUrl();
+      (req.session as any).calendarOAuthState = state;
+      const url = getAuthUrl(state);
       res.json({ url });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
@@ -926,13 +928,18 @@ ${entries.map((e, i) => `<tr><td>${i + 1}</td><td>${echapperHtml(e.email)}</td><
   // GET /api/calendar/oauth/callback — Google redirects here after consent
   app.get('/api/calendar/oauth/callback', async (req: any, res) => {
     const code = req.query.code as string;
-    const userId = (req.session as any)?.calendarOAuthUserId || req.session?.userId;
-    if (!code || !userId) {
-      return res.redirect('/?calendar=error');
+    const session = (req.session as any) ?? {};
+    const userId = session.calendarOAuthUserId;
+    const attendu = session.calendarOAuthState;
+    delete session.calendarOAuthUserId;
+    delete session.calendarOAuthState;
+    // Le retour doit être celui de la connexion demandée par CETTE session : un lien piégé
+    // rattacherait sinon l'agenda de quelqu'un d'autre au compte de l'utilisatrice.
+    if (!code || !userId || !attendu || req.query.state !== attendu) {
+      return res.redirect('/settings?calendar=error');
     }
     try {
       await exchangeCodeForTokens(userId, code);
-      delete (req.session as any).calendarOAuthUserId;
       res.redirect('/settings?calendar=connected');
     } catch (err: any) {
       console.error('[GCal] OAuth callback error:', err.message);
