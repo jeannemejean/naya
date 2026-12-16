@@ -60,6 +60,12 @@ describe("resumeJournee", () => {
     expect(resumeJournee(journeeV2([t(1, { estimatedDuration: 60 })], [], [], [], projets), date)).toBe("Mardi 8 décembre : 1 tâche, 1 h.");
     expect(resumeJournee([], date)).toBe("Mardi 8 décembre : rien de prévu.");
   });
+  it("tout coché : « tout est fait », pas « rien de prévu » (la journée barrée est juste en dessous)", () => {
+    const e = journeeV2([t(1, { completed: true }), t(2, { completed: true })], [], [], [], projets);
+    expect(resumeJournee(e, date)).toBe("Mardi 8 décembre : tout est fait.");
+    // Un rendez-vous ou une publication ne sont pas des tâches : sans tâche, rien n'était prévu.
+    expect(resumeJournee(journeeV2([t(-1001, { source: "gcal" })], [], [], [], projets), date)).toBe("Mardi 8 décembre : rien de prévu.");
+  });
   it("durée lisible", () => {
     expect([dureeLisible(45), dureeLisible(60), dureeLisible(202)]).toEqual(["45 min", "1 h", "3 h 22"]);
   });

@@ -1,5 +1,6 @@
 const fr = {
  common: {
+ planningReorganise: "Planning réorganisé",
  gesteRate: "Ça n'a pas marché. Réessaie dans un instant.",
  newVersion: "Nouvelle version de Naya disponible.",
  reloadApp: "Recharger",
@@ -184,6 +185,16 @@ const fr = {
  captureInbox: "Boîte de capture",
  capturePlaceholder: "Tape n'importe quoi — Naya va comprendre ce que c'est...",
  clearRouted: "Effacer routés ({{count}})",
+ typesNote: {
+  task: "Tâche",
+  idea: "Idée",
+  note: "Note",
+  reminder: "Rappel",
+  unknown: "À préciser",
+  emotional_signal: "Entendu",
+  behavioral_insight: "Noté",
+  milestone_trigger: "Déclencheur",
+ },
  classifying: "Classification…",
  saveToMemory: "💾 Sauvegarder en mémoire",
  savedToMemory: "✓ Sauvegardé",
@@ -4847,6 +4858,8 @@ const fr = {
     chapo: "Ouvertes depuis plus de 7 jours. Pour chacune : la faire, la déplacer ou l'abandonner. Je ne tranche pas à ta place.",
     ouverteDepuis: "Ouverte depuis {{n}} jours",
     rien: "Plus rien à trancher : tu peux cocher cette tâche.",
+    erreur: "Je n'ai pas réussi à rassembler la liste.",
+    reessayer: "Réessayer",
     chargement: "Je rassemble la liste…",
     faire: "La faire aujourd'hui",
     deplacer: "Déplacer",

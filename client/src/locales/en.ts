@@ -1,5 +1,6 @@
 const en = {
  common: {
+ planningReorganise: "Schedule updated",
  gesteRate: "That didn't work. Try again in a moment.",
  newVersion: "A new version of Naya is available.",
  reloadApp: "Reload",
@@ -184,6 +185,16 @@ const en = {
  captureInbox: "Capture Inbox",
  capturePlaceholder: "Type anything — Naya will figure out what it is...",
  clearRouted: "Clear routed ({{count}})",
+ typesNote: {
+  task: "Task",
+  idea: "Idea",
+  note: "Note",
+  reminder: "Reminder",
+  unknown: "Unclear",
+  emotional_signal: "Heard",
+  behavioral_insight: "Noted",
+  milestone_trigger: "Trigger",
+ },
  classifying: "Classifying…",
  saveToMemory: "💾 Save to memory",
  savedToMemory: "✓ Saved",
@@ -4843,6 +4854,8 @@ const en = {
     chapo: "Open for more than 7 days. For each one: do it, move it or drop it. I won't decide for you.",
     ouverteDepuis: "Open for {{n}} days",
     rien: "Nothing left to decide: you can tick this task.",
+    erreur: "I couldn't put the list together.",
+    reessayer: "Try again",
     chargement: "Gathering the list…",
     faire: "Do it today",
     deplacer: "Move",
