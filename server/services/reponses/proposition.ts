@@ -142,8 +142,8 @@ function promptRelance(a: Parameters<typeof promptProposition>[0] & { relance: D
  * Voix d'un projet CLIENT (mode agence). VOIX_TIERS dit « au nom de l'utilisatrice » : faux ici,
  * c'est le client qui parle — d'où cette voix dédiée, même règle (jamais Naya ni une IA).
  */
-export function voixClient(signature: string): string {
-  return `Tu écris AU NOM de « ${signature} », la marque cliente décrite ci-dessous, à une personne qui lui a répondu. Ce n'est pas Naya qui parle : c'est ce client, avec sa voix, comme il l'écrirait lui-même. Tu ne mentionnes jamais Naya ni une IA.`;
+export function voixClient(signature: string, aQui = "à une personne qui lui a répondu"): string {
+  return `Tu écris AU NOM de « ${signature} », la marque cliente décrite ci-dessous, ${aQui}. Ce n'est pas Naya qui parle : c'est ce client, avec sa voix, comme il l'écrirait lui-même. Tu ne mentionnes jamais Naya ni une IA.`;
 }
 
 /** Nettoie la sortie du modèle (guillemets, clôtures de code, balises). */
