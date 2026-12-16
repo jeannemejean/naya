@@ -98,7 +98,7 @@ describe("isolation entre comptes", () => {
     const app = express();
     app.use(express.json());
     server = await registerRoutes(app);
-    await new Promise<void>((ok) => server.listen(0, ok));
+    await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
     port = (server.address() as any).port;
   });
   afterEach(() => new Promise<void>((ok) => server.close(() => ok())));
