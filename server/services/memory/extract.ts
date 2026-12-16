@@ -4,6 +4,7 @@ import { memoryEntries } from "@shared/schema";
 import { callClaude, CLAUDE_MODELS } from "../claude";
 import { embedText, toVectorLiteral } from "./embed";
 import { resolveEntryProjectId, resolveSubjectBrand, type ProjectRef } from "./brand-resolve";
+import { objetsDe } from "../ai/json-modele";
 import type { Fil } from "./retrieve";
 
 // ════════════════════════════════════════════════════════════════════════════════
@@ -185,7 +186,7 @@ export async function extractToMemory(input: {
       model: CLAUDE_MODELS.fast,
       taskKind: "extraction",
       system: EXTRACTION_PROMPT,
-      max_tokens: 1024,
+      max_tokens: 2048,
       userId: input.userId,
       projectId: input.projectId ?? null,
       messages: [{ role: "user", content: input.sourceText }],
@@ -225,24 +226,15 @@ export async function extractToMemory(input: {
   }
 }
 
-// Parse robuste de la sortie JSON de l'extracteur.
+// Parse robuste de la sortie JSON de l'extracteur. Une réponse coupée garde ses faits complets.
 export function parseEntries(raw: string): ExtractedEntry[] {
-  try {
-    const start = raw.indexOf("[");
-    const end = raw.lastIndexOf("]");
-    if (start < 0 || end < start) return [];
-    const arr = JSON.parse(raw.slice(start, end + 1));
-    if (!Array.isArray(arr)) return [];
-    const VALID_FILS = new Set(["cap", "founder", "reception"]);
-    return arr
-      .filter((e: any) => e && VALID_FILS.has(e.fil) && typeof e.content === "string" && e.content.trim())
-      .map((e: any) => ({
-        fil: e.fil as Fil,
-        entryType: typeof e.entryType === "string" ? e.entryType : "fait",
-        content: String(e.content).trim(),
-        importance: Number.isFinite(e.importance) ? Number(e.importance) : 5,
-      }));
-  } catch {
-    return [];
-  }
+  const VALID_FILS = new Set(["cap", "founder", "reception"]);
+  return objetsDe(raw.slice(Math.max(0, raw.indexOf("["))))
+    .filter((e: any) => VALID_FILS.has(e.fil) && typeof e.content === "string" && e.content.trim())
+    .map((e: any) => ({
+      fil: e.fil as Fil,
+      entryType: typeof e.entryType === "string" ? e.entryType : "fait",
+      content: String(e.content).trim(),
+      importance: Number.isFinite(e.importance) ? Number(e.importance) : 5,
+    }));
 }

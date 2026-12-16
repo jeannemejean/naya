@@ -121,6 +121,11 @@ describe("parseEntries — pas d'hallucination", () => {
     expect(out[0].importance).toBe(9);
   });
 
+  it("réponse coupée par la limite de longueur : les faits complets sont gardés (avant : tous perdus)", () => {
+    const out = parseEntries('```json\n[{"fil":"cap","entryType":"décision","content":"Offre à 2000€","importance":9},{"fil":"founder","entryType":"préférence","content":"Décide vi');
+    expect(out).toEqual([{ fil: "cap", entryType: "décision", content: "Offre à 2000€", importance: 9 }]);
+  });
+
   it("ignore les entrées au fil invalide (pas de fabrication)", () => {
     const out = parseEntries('[{"fil":"inconnu","content":"x"},{"fil":"founder","entryType":"préférence","content":"Décide vite","importance":6}]');
     expect(out.length).toBe(1);
