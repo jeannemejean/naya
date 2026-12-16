@@ -1947,7 +1947,7 @@ Write in clear, direct language. Be specific — reference actual offers, audien
       const userId = req.userId;
       const today = (typeof req.query.clientToday === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.clientToday))
         ? (req.query.clientToday as string)
-        : new Date().toISOString().slice(0, 10);
+        : parisTodayString(new Date());
 
       const projects = await storage.getProjects(userId);
       const todayTasks = (await storage.getTasksInRange(userId, today, today))
@@ -2469,8 +2469,7 @@ Write in clear, direct language. Be specific — reference actual offers, audien
   app.post('/api/planning/resume', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.userId;
-      const now = new Date();
-      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const todayStr = parisTodayString(new Date());
       const prefs = await storage.upsertUserPreferences(userId, {
         planningStatus: 'active',
         planningStartDate: todayStr,
@@ -2484,8 +2483,7 @@ Write in clear, direct language. Be specific — reference actual offers, audien
   app.post('/api/planning/restart', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.userId;
-      const now = new Date();
-      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const todayStr = parisTodayString(new Date());
       // 1. Réactiver AVANT le rollover : rolloverStaleTasks se saute lui-même
       //    si la planification est en pause — or c'est souvent le cas de départ.
       const prefs = await storage.upsertUserPreferences(userId, {
@@ -4758,12 +4756,13 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
     try {
       const userId = req.userId;
       const hhmm = (s: string): number => { const [h, m] = s.split(':').map(Number); return h * 60 + (m || 0); };
+      const paris = parisMaintenant(new Date());
       const today = (typeof req.body.clientToday === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.body.clientToday))
         ? req.body.clientToday
-        : new Date().toISOString().slice(0, 10);
+        : paris.jour;
       const nowMin = (typeof req.body.clientTime === 'string' && /^\d{2}:\d{2}$/.test(req.body.clientTime))
         ? hhmm(req.body.clientTime)
-        : (() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); })();
+        : paris.minutes;
 
       const result = await runPlaceToday(userId, today, nowMin);
       // Précédences + anti-chevauchement à partir d'aujourd'hui, après le placement.
@@ -4785,7 +4784,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const userId = req.userId;
       const today = (typeof req.query.clientToday === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.clientToday))
         ? (req.query.clientToday as string)
-        : new Date().toISOString().slice(0, 10);
+        : parisTodayString(new Date());
       const past = await storage.getTasksInRange(userId, '2000-01-01', today);
       res.json(selectOverdueTasks(past as any[], today));
     } catch (error: any) {
@@ -6165,7 +6164,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
   app.post('/api/tasks/rollover', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.userId;
-      const today = new Date().toISOString().slice(0, 10);
+      const today = parisTodayString(new Date());
       const result = await rolloverStaleTasks(userId, today);
       res.json({ ok: true, ...result });
     } catch (err: any) {
@@ -6181,7 +6180,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
   app.post('/api/tasks/generate', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.userId;
-      const startDate = req.body?.startDate || new Date().toISOString().slice(0, 10);
+      const startDate = req.body?.startDate || parisTodayString(new Date());
       // Rollover léger uniquement — déplace les tâches incomplètes, sans génération IA
       rolloverStaleTasks(userId, startDate).catch(e =>
         console.error('[Generate] Rollover error:', e.message)
@@ -6198,7 +6197,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
     try {
       const userId = req.userId;
       const { date, energyLevel } = req.body;
-      const targetDate = date || new Date().toISOString().slice(0, 10);
+      const targetDate = date || parisTodayString(new Date());
 
       const prefs = await storage.getUserPreferences(userId);
       const workDayStart = (prefs as any)?.workDayStart || '09:00';
