@@ -5043,6 +5043,13 @@ const en = {
   confidentialite: "Privacy policy",
   conditionsSuite: "Terms →",
  },
+ // Error screen (ErrorBoundary): say it is an error, what is safe, and how to get out.
+ erreurPage: {
+  titre: "This page couldn't load",
+  texte: "The server didn't respond as expected. Everything you saved is safe. Try again; if it keeps happening, wait a minute or go back home.",
+  reessayer: "Try again",
+  accueil: "Back to home",
+ },
 };
 
 export default en;

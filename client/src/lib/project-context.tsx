@@ -21,6 +21,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
  // Load from server-side preferences (source of truth)
  const { data: preferences } = useQuery<{ activeProjectId: number | null }>({
  queryKey: ['/api/preferences'],
+ // En panne : on garde la marque retenue par le navigateur (ci-dessous), l'application reste debout.
+ throwOnError: false,
  });
 
  const [activeProjectId, setLocalProjectId] = useState<number | null>(() => {

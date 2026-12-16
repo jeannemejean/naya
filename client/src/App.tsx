@@ -22,7 +22,7 @@ import Paywall from "@/pages/paywall";
 import Welcome from "@/pages/welcome";
 import Aujourdhui from "@/pages/aujourdhui";
 import NayaCompanion from "@/components/NayaCompanion";
-import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { ErrorBoundary, oublierLecturesRatees } from "@/components/ErrorBoundary";
 import NouvelleVersionBanner from "@/components/NouvelleVersionBanner";
 import { AmbianceSaison } from "@/components/AmbianceSaison";
 import { useAccueilV2Actif } from "@/lib/accueil";
@@ -95,8 +95,12 @@ function Router() {
  const pagePublique = location.startsWith("/rapport/") || location.startsWith("/v/");
  const showFloatingCompanion = isAuthenticated && hasAccess && !pagePublique;
 
+ const oublierErreurs = () => oublierLecturesRatees(qc);
+
  return (
  <>
+ {/* Une page en panne n'emporte qu'elle : en changer (menu, retour du navigateur) suffit à repartir. */}
+ <ErrorBoundary cle={location} surChangement={oublierErreurs}>
  <Suspense fallback={<LoadingScreen />}>
  <Switch>
  <Route path="/privacy" component={Privacy} />
@@ -206,14 +210,21 @@ function Router() {
  <Route component={NotFound} />
  </Switch>
  </Suspense>
+ </ErrorBoundary>
  
  {/* Global Search - only when authenticated */}
  {isAuthenticated && !pagePublique && (
+ <ErrorBoundary repli={null} cle={location} surChangement={oublierErreurs}>
  <GlobalSearch open={isOpen} onOpenChange={setIsOpen} />
+ </ErrorBoundary>
  )}
 
  {/* Companion IA — bouton flottant, sur toutes les pages authentifiées (accueil compris) */}
- {showFloatingCompanion && <NayaCompanion />}
+ {showFloatingCompanion && (
+ <ErrorBoundary repli={null} cle={location} surChangement={oublierErreurs}>
+ <NayaCompanion />
+ </ErrorBoundary>
+ )}
  {isAuthenticated && hasAccess && !pagePublique && <ClasseThemeV2 />}
  </>
  );
@@ -233,20 +244,22 @@ function LanguageGate({ children }: { children: React.ReactNode }) {
 function App() {
  return (
  <QueryClientProvider client={queryClient}>
+ {/* Dernier filet, AU-DESSUS de tout ce qui lit le serveur : une erreur hors de lui (projet actif,
+     saison, compte) vidait la page, sans un mot. */}
+ <ErrorBoundary>
  <ThemeProvider>
  <ProjectProvider>
  <TooltipProvider>
  <Toaster />
  <AmbianceSaison />
- <ErrorBoundary>
  <LanguageGate>
  <Router />
  <BanniereHorsRapport />
  </LanguageGate>
- </ErrorBoundary>
  </TooltipProvider>
  </ProjectProvider>
  </ThemeProvider>
+ </ErrorBoundary>
  </QueryClientProvider>
  );
 }

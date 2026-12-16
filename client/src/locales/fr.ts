@@ -5047,6 +5047,13 @@ const fr = {
   confidentialite: "Politique de confidentialité",
   conditionsSuite: "Conditions →",
  },
+ // Écran d'erreur (ErrorBoundary) : dire que c'est une erreur, ce qui est sûr, et comment en sortir.
+ erreurPage: {
+  titre: "Cette page n'a pas pu se charger",
+  texte: "Le serveur n'a pas répondu comme prévu. Ce que tu as enregistré est en sécurité. Réessaie ; si ça recommence, attends une minute ou reviens à l'accueil.",
+  reessayer: "Réessayer",
+  accueil: "Revenir à l'accueil",
+ },
 };
 
 export default fr;
