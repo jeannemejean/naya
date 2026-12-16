@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { memoryEntries } from "@shared/schema";
 import { callClaude, CLAUDE_MODELS } from "../claude";
 import { embedText, toVectorLiteral } from "./embed";
-import { resolveEntryProjectId } from "./brand-resolve";
+import { resolveEntryProjectId, resolveSubjectBrand, type ProjectRef } from "./brand-resolve";
 import type { Fil } from "./retrieve";
 
 // ════════════════════════════════════════════════════════════════════════════════
@@ -172,6 +172,7 @@ export async function extractToMemory(input: {
   userId: string;
   projectId?: number | null;        // projet ACTIF (UI) — pour audit uniquement, jamais pour taguer
   subjectProjectId?: number | null; // marque-SUJET résolue (named brand) — sert à taguer cap/reception
+  projets?: ProjectRef[];           // ses marques : un fait qui en nomme UNE seule va à celle-là
   sourceText: string;
   sourceType: "capture" | "companion" | "feedback" | "reading";
   sourceCaptureId?: number | null;
@@ -198,7 +199,9 @@ export async function extractToMemory(input: {
       // Routage de marque (BRIEF-FIX-ROUTAGE-MARQUE) :
       //  - founder → transverse (null) ;
       //  - cap/reception → marque-SUJET résolue ; sans elle, on SAUTE (jamais le projet actif).
-      const { projectId, skip } = resolveEntryProjectId(e.fil, input.subjectProjectId);
+      //    (un fait qui nomme lui-même une seule marque va à celle-là, quelle que soit la conversation).
+      const marqueDuFait = input.projets ? resolveSubjectBrand(e.content, input.projets).projectId : null;
+      const { projectId, skip } = resolveEntryProjectId(e.fil, marqueDuFait ?? input.subjectProjectId);
       if (skip) {
         // Audit best-effort : aucun fait d'ADN sous une marque non confirmée.
         console.info(`[brand-routing] SKIP ${e.fil} (aucune marque-sujet) src=${input.sourceType} active=${input.projectId ?? "null"} content="${e.content.slice(0, 60)}"`);

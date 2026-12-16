@@ -3565,11 +3565,13 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       // sinon les faits cap/reception sont sautés (jamais devinés).
       (async () => {
         const capProjects = await storage.getProjects(userId).catch(() => []);
-        const capSubject = resolveSubjectBrand(entry.content, (capProjects as any[]).map((p) => ({ id: p.id, name: p.name })));
+        const capRefs = (capProjects as any[]).map((p) => ({ id: p.id, name: p.name }));
+        const capSubject = resolveSubjectBrand(entry.content, capRefs);
         await extractToMemory({
           userId,
           projectId: entry.projectId ?? null,        // audit only
           subjectProjectId: capSubject.projectId,
+          projets: capRefs,
           sourceText: entry.content,
           sourceType: "capture",
           sourceCaptureId: entry.id,

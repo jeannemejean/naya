@@ -62,6 +62,34 @@ export function resolveSubjectBrand(text: string, projects: ProjectRef[]): Subje
   return { projectId: null, matched: matchedNames, ambiguous: true };
 }
 
+// Au-delà, un message d'avant n'est plus « la conversation » : l'historique du companion est relu
+// en base et couvre plusieurs jours.
+const CONVERSATION_MS = 12 * 3600_000;
+
+/**
+ * La marque-sujet d'un tour du companion : celle que le message nomme, sinon celle du tour le
+ * plus RÉCENT qui en nomme une (la marque établie dans la conversation est gardée, une nouvelle
+ * la remplace). Deux marques dans le même message restent ambiguës : on ne devine pas.
+ * Chercher dans tout l'historique à la fois rendait chaque tour ambigu dès que trois marques
+ * avaient été nommées en trois jours (10 au 14 déc. 2026 : plus aucun fait de marque retenu).
+ */
+export function resoudreMarqueSujet(
+  message: string,
+  tours: ReadonlyArray<{ content: string; createdAt?: Date | string | null }>,
+  projects: ProjectRef[],
+  maintenant: Date,
+): SubjectResolution {
+  const duMessage = resolveSubjectBrand(message, projects);
+  if (duMessage.matched.length > 0) return duMessage;
+  for (let i = tours.length - 1; i >= 0; i--) {
+    const t = tours[i];
+    if (t.createdAt && maintenant.getTime() - new Date(t.createdAt).getTime() > CONVERSATION_MS) break;
+    const r = resolveSubjectBrand(t.content, projects);
+    if (r.matched.length > 0) return r;
+  }
+  return duMessage;
+}
+
 // Décide le projectId d'une entrée de mémoire selon son fil et la marque-sujet résolue.
 //  - founder            → transverse (null), JAMAIS de question.
 //  - cap / reception     → la marque-sujet résolue ; si absente → on SAUTE (jamais le
