@@ -237,7 +237,7 @@ import { ETAPE_EN_ATTENTE_DE_VALIDATION, ETAPE_PREMIER_CONTACT } from "./service
 import { memeEntreprise } from "./services/prospection-entreprises";
 import { assembleConversionsWithCredits } from "./services/attribution/credits-view";
 import { parisDayBoundsUTC, localWallClock, wallClockToInstant } from "./utils/timezone";
-import { contenuSupprimable } from "./services/campagne/gardes-sql";
+import { contenuSupprimable, statutALaCorbeille } from "./services/campagne/gardes-sql";
 import {
   supprimerLeadDansTransaction, conditionBlocage, estContrainteLead, purgerSuppressionsExpirees,
   bloquerDesinscritsAvantSuppression, desinscrireProspect, type RaisonRefus, type IssueDesinscription,
@@ -1590,7 +1590,7 @@ export class DatabaseStorage implements IStorage {
     const maintenant = new Date();
     return db.transaction(async (tx) => {
       const [fait] = await tx.update(content)
-        .set({ supprimeLe: maintenant, autoPost: false, updatedAt: maintenant } as any)
+        .set({ supprimeLe: maintenant, autoPost: false, contentStatus: statutALaCorbeille(), updatedAt: maintenant } as any)
         .where(and(eq(content.id, id), eq(content.userId, userId), isNull(content.supprimeLe),
           // Jamais un post en train de partir. Un post publié peut quitter le calendrier : il est
           // déjà en ligne, la corbeille ne fait que le cacher.
@@ -5299,7 +5299,7 @@ export class DatabaseStorage implements IStorage {
    */
   private async corbeilleDesCampagnes(tx: any, userId: string, ids: number[], maintenant: Date): Promise<number> {
     const posts: Array<{ id: number }> = await tx.update(content)
-      .set({ supprimeLe: maintenant, autoPost: false, updatedAt: maintenant } as any)
+      .set({ supprimeLe: maintenant, autoPost: false, contentStatus: statutALaCorbeille(), updatedAt: maintenant } as any)
       .where(and(eq(content.userId, userId), inArray(content.campaignId, ids), isNull(content.supprimeLe), contenuSupprimable()))
       .returning({ id: content.id });
     const idsPosts = posts.map((x) => x.id);

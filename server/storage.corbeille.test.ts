@@ -67,6 +67,16 @@ describe("corbeille — exclusion des posts supprimés", () => {
     expect(taches.set.archivedAt).toBe(post.set.supprimeLe);
   });
 
+  // Un post programmé revenait de la corbeille « validé » mais déprogrammé : rangé dans « Prêt »
+  // dans l'atelier, sans tâche « Publier » ni alerte, il ne serait jamais parti.
+  it("un post programmé mis à la corbeille redevient un brouillon : restauré, il est à valider de nouveau", async () => {
+    h.resultats = [[{ id: 3 }], []];
+    await storage.mettreALaCorbeille(3, "u1");
+    const q = sqlDe(h.appels[0].set.contentStatus);
+    expect(q).toContain(`when "content"."auto_post" = true and "content"."published_at" is null and "content"."content_status" = 'ready' then 'draft'`);
+    expect(q).toContain(`else "content"."content_status" end`);
+  });
+
   it("rien mis à la corbeille → aucune tâche touchée", async () => {
     h.resultats = [[]];
     expect(await storage.mettreALaCorbeille(3, "u1")).toBe(false);
