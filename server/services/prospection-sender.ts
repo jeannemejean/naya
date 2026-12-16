@@ -437,6 +437,9 @@ export async function envoyerEmailProspect(
       trackingLabel: `lead:${o.leadId}:step:${o.stepOrder}`,
       headers: { "List-Unsubscribe": `<${o.lienDesinscription}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
     });
+    // Coupure après le départ de la demande : l'email est peut-être parti. `sendOnce` garde la
+    // réservation sur une exception (jamais deux fois le même email).
+    if (res.incertain) throw new Error(`envoi Gmail à l'issue inconnue : ${res.error ?? ""}`);
     return { ok: res.ok, providerId: res.providerId ?? null, threadId: res.threadId ?? null };
   }
   const ok = await sendEmail({
@@ -1242,7 +1245,9 @@ async function passerProspection(): Promise<void> {
         // second tirage aléatoire de `minDelayMs` incohérent avec le premier.
         if (willAttemptRealLinkedInSend) {
           const outcome = await sendOnce(claimStore, sendKey, async () => {
-            const result = await sendLinkedInStep({ accountId: liAccountId!, linkedinUrl: linkedinUrl!, text: body });
+            let inconnue: unknown = null;
+            const result = await sendLinkedInStep({ accountId: liAccountId!, linkedinUrl: linkedinUrl!, text: body })
+              .catch((e) => { inconnue = e ?? new Error("inconnue"); return { ok: false, action: "none" as const, error: "issue_inconnue" } as Awaited<ReturnType<typeof sendLinkedInStep>>; });
             const attemptAt = new Date();
             // Journal de TOUTE tentative (succès ou échec) — source de vérité des
             // plafonds de la garde (revue post-commit 261835e, défaut Critique 2 :
@@ -1259,6 +1264,8 @@ async function passerProspection(): Promise<void> {
             // au moins CE tick reste correctement borné localement.
             const hist = liHistoryCache.get(cleCompte);
             if (hist) hist.push(attemptAt);
+            // Issue inconnue : la tentative est comptée, puis `sendOnce` tranche (réservation gardée).
+            if (inconnue) throw inconnue;
 
             if (!result.ok) {
               console.error(`[ProspectionSender] LinkedIn lead ${lead.id} — détail échec : ${result.error}`);

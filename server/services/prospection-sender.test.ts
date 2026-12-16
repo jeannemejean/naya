@@ -1768,6 +1768,20 @@ describe("runProspectionSender — worker loop (intégration)", () => {
       expect(storage.updateLeadSequenceState).not.toHaveBeenCalled();
     });
 
+    it("exception LinkedIn : la tentative compte quand même dans le budget du compte", async () => {
+      (linkedinConfigured as any).mockReturnValue(true);
+      (storage.getDueEnrollments as any).mockResolvedValue([baseState()]);
+      (storage.getUserPreferences as any).mockResolvedValue(openPrefs({ linkedinUnipileAccountId: "acc1" }));
+      (storage.getSequenceSteps as any).mockResolvedValue([baseStep({ channel: "linkedin" })]);
+      (storage.getLeads as any).mockResolvedValue([baseLead({ linkedinUrl: "https://linkedin.com/in/x" })]);
+      (sendLinkedInStep as any).mockRejectedValue(new Error("ECONNRESET"));
+
+      await runProspectionSender();
+
+      expect(storage.recordLinkedInSendAttempt).toHaveBeenCalledWith("u1", 1, false, "issue_inconnue", null);
+      expect(storage.releaseStepSend).not.toHaveBeenCalled();
+    });
+
     it("rattrapage : les rangs déjà réservés (relance de campagne) sont dépassés sans envoi ni génération IA", async () => {
       // Séquence de 3 étapes, rangs 1 et 2 déjà réservés (campagne relancée,
       // currentStep remis à 0). delayDays:0 sur toutes les étapes pour que la
@@ -2822,6 +2836,16 @@ describe("runProspectionSender — worker loop (intégration)", () => {
       (storage.claimStepSend as any).mockResolvedValue(false);
       await runProspectionSender();
       expect(sendEmailUnipile).not.toHaveBeenCalled();
+    });
+
+    // La coupure arrive après que Gmail a pu recevoir la demande : réessayer enverrait deux fois le
+    // même email au prospect.
+    it("coupure de réseau pendant l'envoi Gmail : jamais renvoyé (réservation gardée)", async () => {
+      (sendEmailUnipile as any).mockResolvedValue({ ok: false, error: "network fetch failed", incertain: true });
+      await runProspectionSender();
+      expect(sendEmailUnipile).toHaveBeenCalledTimes(1);
+      expect(storage.releaseStepSend).not.toHaveBeenCalled();
+      expect(storage.createOutreachMessage).not.toHaveBeenCalled();
     });
 
     it("échec Unipile : réservation libérée, pas de journal, étape non avancée", async () => {

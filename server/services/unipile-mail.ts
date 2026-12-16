@@ -10,8 +10,13 @@
  *  - GET /api/v1/emails (lecture) : https://developer.unipile.com/reference/mailscontroller_listmails.md
  */
 import { unipileDsn, unipileHeaders, linkedinConfigured } from "./linkedin";
+import { issueInconnue, rienNestParti } from "./prospection-idempotence";
 
-export interface EmailSendResult { ok: boolean; providerId?: string; threadId?: string; error?: string }
+export interface EmailSendResult {
+  ok: boolean; providerId?: string; threadId?: string; error?: string;
+  /** La demande a pu arriver avant la coupure : un envoi automatique ne doit pas être rejoué. */
+  incertain?: boolean;
+}
 
 /** "Re: " sauf si le sujet commence déjà par Re: / RE: / Re :. */
 export function subjectReponse(sujet: string): string {
@@ -48,12 +53,12 @@ export async function sendEmailUnipile(o: {
       headers: unipileHeaders({ "content-type": "application/json" }),
       body: JSON.stringify(payload),
     });
-    if (!res.ok) return { ok: false, error: await errText(res) };
+    if (!res.ok) return { ok: false, error: await errText(res), ...(issueInconnue(res.status) ? { incertain: true } : {}) };
     const data: any = await res.json().catch(() => ({}));
     // à confirmer : la réponse documentée ne contient pas de thread id ; on tolère thread_id s'il existe.
     return { ok: true, providerId: data?.provider_id || undefined, threadId: data?.thread_id || undefined };
   } catch (e: any) {
-    return { ok: false, error: `network ${String(e?.message || e)}`.slice(0, 200) };
+    return { ok: false, error: `network ${String(e?.message || e)}`.slice(0, 200), ...(rienNestParti(e) ? {} : { incertain: true }) };
   }
 }
 

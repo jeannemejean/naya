@@ -257,3 +257,47 @@ describe("sendLinkedInStep — invitation sans note (texte vide)", () => {
     expect(JSON.parse(init.body)).toEqual({ account_id: "acc1", provider_id: "P1" });
   });
 });
+
+// Rien n'a été envoyé tant que le profil n'est pas résolu : une coupure à ce moment-là est un échec
+// franc (nouvel essai), pas un envoi « dans le doute » qui ferait sauter l'invitation en silence.
+describe("sendLinkedInStep — coupures de réseau", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.stubEnv("UNIPILE_API_KEY", "test-key");
+    vi.stubEnv("UNIPILE_DSN", "https://api.example.test");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+  const envoyer = async (f: any, text = "hello") => {
+    vi.stubGlobal("fetch", f);
+    const { sendLinkedInStep } = await import("./linkedin");
+    return sendLinkedInStep({ accountId: "acc1", linkedinUrl: "https://linkedin.com/in/x", text });
+  };
+  const profil = { ok: true, json: async () => ({ provider_id: "P1" }) };
+
+  it("coupure pendant la lecture du profil : échec franc, rien n'est parti", async () => {
+    expect(await envoyer(vi.fn().mockRejectedValue(new Error("ECONNRESET"))))
+      .toEqual({ ok: false, action: "none", error: "resolve_network" });
+  });
+
+  it("coupure pendant l'envoi du message : l'exception remonte (issue inconnue, jamais renvoyé)", async () => {
+    await expect(envoyer(vi.fn().mockResolvedValueOnce(profil).mockRejectedValueOnce(new Error("ECONNRESET"))))
+      .rejects.toThrow("ECONNRESET");
+  });
+
+  it("délai dépassé côté Unipile (504) sur le message : issue inconnue, et surtout pas d'invitation en plus", async () => {
+    const f = vi.fn().mockResolvedValueOnce(profil).mockResolvedValueOnce({ ok: false, status: 504, text: async () => "" });
+    await expect(envoyer(f)).rejects.toThrow("chat_504");
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+
+  it("délai dépassé (504) sur l'invitation, avec ou sans note : issue inconnue", async () => {
+    const refus = { ok: false, status: 422, text: async () => "" };
+    const delai = { ok: false, status: 504, text: async () => "" };
+    await expect(envoyer(vi.fn().mockResolvedValueOnce(profil).mockResolvedValueOnce(refus).mockResolvedValueOnce(delai))).rejects.toThrow("invite_504");
+    vi.resetModules();
+    await expect(envoyer(vi.fn().mockResolvedValueOnce(profil).mockResolvedValueOnce(delai), "")).rejects.toThrow("invite_504");
+  });
+});

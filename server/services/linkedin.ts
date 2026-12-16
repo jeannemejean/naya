@@ -15,6 +15,7 @@
  *
  * Config requise (env) : UNIPILE_API_KEY + UNIPILE_DSN (ex: https://api49.unipile.com:17967).
  */
+import { issueInconnue } from "./prospection-idempotence";
 
 // Le tableau de bord Unipile affiche le DSN sans schéma (« api49.unipile.com:17967 ») : sans
 // https://, fetch échoue sur une URL invalide (« fetch failed »), constaté en prod le 2 nov. 2026.
@@ -239,7 +240,9 @@ export async function sendLinkedInStep(opts: {
   const publicId = publicIdFromUrl(opts.linkedinUrl);
   if (!publicId) return { ok: false, action: "none", error: "no_public_id" };
 
-  const resolution = await resolveProviderId(opts.accountId, publicId);
+  // Simple lecture : une coupure ici est un échec franc (rien n'est parti), pas une issue inconnue.
+  const resolution = await resolveProviderId(opts.accountId, publicId).catch(() => null);
+  if (!resolution) return { ok: false, action: "none", error: "resolve_network" };
   if (!resolution.providerId) {
     // 200 OK sans provider_id → profil introuvable (rien d'anormal). 401/403/5xx → on le
     // dit EXPLICITEMENT (`resolve_<status>`) plutôt que le générique `profile_not_resolved`,
@@ -260,6 +263,7 @@ export async function sendLinkedInStep(opts: {
       body: JSON.stringify({ account_id: opts.accountId, provider_id: providerId }),
     });
     if (nue.ok) return { ok: true, action: "invitation", providerId };
+    if (issueInconnue(nue.status)) throw new Error(`invite_${nue.status}`);
     const errNue = await nue.text().catch(() => "");
     return { ok: false, action: "none", providerId, error: `invite_${nue.status} ${errNue}`.slice(0, 200) };
   }
@@ -271,6 +275,8 @@ export async function sendLinkedInStep(opts: {
   chatForm.append("text", opts.text);
   const chatRes = await fetch(`${DSN}/api/v1/chats`, { method: "POST", headers: headers(), body: chatForm });
   if (chatRes.ok) return { ok: true, action: "message", providerId };
+  // Le message est peut-être parti : ni nouvel essai, ni invitation par-dessus.
+  if (issueInconnue(chatRes.status)) throw new Error(`chat_${chatRes.status}`);
 
   // 2) Pas en relation → invitation avec note.
   const note = opts.text.slice(0, 300);
@@ -280,6 +286,7 @@ export async function sendLinkedInStep(opts: {
     body: JSON.stringify({ account_id: opts.accountId, provider_id: providerId, message: note }),
   });
   if (inviteRes.ok) return { ok: true, action: "invitation", providerId };
+  if (issueInconnue(inviteRes.status)) throw new Error(`invite_${inviteRes.status}`);
 
   const err = await inviteRes.text().catch(() => "");
   return { ok: false, action: "none", providerId, error: `chat_${chatRes.status}/invite_${inviteRes.status} ${err}`.slice(0, 200) };

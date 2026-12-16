@@ -9,8 +9,23 @@
  *  - le fournisseur répond en erreur → on SAIT que rien n'est parti → on libère, retry.
  *  - une exception est levée (réseau coupé, DB indisponible) → on ne sait PAS si le
  *    message est parti → on GARDE la réservation → il ne repartira jamais.
- *    C'est la décision produit « dans le doute, ne jamais renvoyer ».
+ *    C'est la décision produit « dans le doute, ne jamais renvoyer ». Seule exception : la
+ *    connexion n'a jamais été établie (`rienNestParti`), il n'y a alors aucun doute.
  */
+
+/** Codes d'une connexion jamais établie : la requête n'a pas quitté le serveur. */
+const JAMAIS_PARTI = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "ENETUNREACH", "EHOSTUNREACH", "UND_ERR_CONNECT_TIMEOUT", "ERR_INVALID_URL"]);
+
+/** Vrai si l'on est CERTAIN que la requête n'a pas atteint le fournisseur. Tout autre cas est un doute. Pure. */
+export function rienNestParti(e: any): boolean {
+  const cause = e?.cause ?? e;
+  // Plusieurs adresses essayées (IPv4/IPv6) : il faut que toutes aient échoué avant la connexion.
+  if (Array.isArray(cause?.errors) && cause.errors.length) return cause.errors.every((x: any) => JAMAIS_PARTI.has(x?.code));
+  return JAMAIS_PARTI.has(cause?.code);
+}
+
+/** Délai dépassé entre le fournisseur et nous : la demande est arrivée, son sort est inconnu. */
+export const issueInconnue = (status: number): boolean => status === 408 || status === 504;
 
 export interface StepSendKey {
   leadId: number;
@@ -45,7 +60,10 @@ export async function sendOnce(
 
   // À partir d'ici la réservation est détenue : toute sortie doit la marquer ou la libérer,
   // SAUF sur exception (issue inconnue → on la garde volontairement).
-  const outcome = await attempt();
+  const outcome = await attempt().catch((e) => {
+    if (rienNestParti(e)) return { ok: false, status: undefined };
+    throw e;
+  });
   if (!outcome.ok) {
     await store.release(key);
     return { action: "failed" };
