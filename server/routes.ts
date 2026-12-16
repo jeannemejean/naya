@@ -199,7 +199,7 @@ import { leadScrapingService } from "./services/lead-scraping";
 import { emailMarketingService } from "./services/email-marketing";
 import { parseMilestoneTrigger, checkMilestoneTriggers } from "./services/milestone-intelligence";
 import { echeanceDepuisTexte, estRegleConditionnelle } from "./services/capture/lire-capture";
-import { isolerJson } from "./services/ai/json-modele";
+import { isolerJson, listeComplete } from "./services/ai/json-modele";
 import { formatDate as sharedFormatDate, addDays as sharedAddDays } from "./utils/dateUtils";
 import { contenuEstPublie } from "./services/campaign-reject/rejeter";
 import {
@@ -11042,9 +11042,8 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
           model: CLAUDE_MODELS.fast,
           max_tokens: 4000,
         });
-        let parsed: any;
-        try { parsed = JSON.parse(raw); } catch { parsed = {}; }
-        const reecrites: any[] | null = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.tasks) ? parsed.tasks : null);
+        const reecrites: any[] | null = listeComplete(raw, "tasks");
+        if (!reecrites) console.warn(`[campagne ${id}] reprise : note de pause non appliquée, réponse illisible ou coupée`);
         let updatedTasks: any[] = reecrites ?? existingTasks;
         if (reecrites) {
           // Tâches réécrites par l'IA : la règle des jalons verrouillés s'applique aussi.

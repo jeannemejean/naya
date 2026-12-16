@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isolerJson, objetsDe } from "./json-modele";
+import { isolerJson, objetsDe, listeComplete } from "./json-modele";
 
 describe("isolerJson", () => {
   it("retire les balises de code et la prose autour", () => {
@@ -35,5 +35,17 @@ describe("objetsDe", () => {
     expect(objetsDe("ok merci", "tasks")).toEqual([]);
     expect(objetsDe("", "tasks")).toEqual([]);
     expect(objetsDe("{\"tasks\": \"non\"}", "tasks")).toEqual([]);
+  });
+});
+
+describe("listeComplete", () => {
+  it("tableau nu ou rangé sous la clé, avec ou sans balises de code", () => {
+    expect(listeComplete('```json\n[{"title":"A"}]\n```', "tasks")).toEqual([{ title: "A" }]);
+    expect(listeComplete('Voici :\n{"tasks":[{"title":"A"}]}', "tasks")).toEqual([{ title: "A" }]);
+  });
+  it("coupée ou illisible : null, jamais une liste partielle (elle remplacerait la vraie)", () => {
+    expect(listeComplete('[{"title":"A"},{"title":"B', "tasks")).toBeNull();
+    expect(listeComplete("Je ne peux pas.", "tasks")).toBeNull();
+    expect(listeComplete('{"autre":1}', "tasks")).toBeNull();
   });
 });

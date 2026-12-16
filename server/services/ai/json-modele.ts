@@ -38,3 +38,17 @@ export function objetsDe(brut: string | null | undefined, cle?: string): Record<
   if (crochet < 0) return [];
   return garder(extraireObjetsComplets(json, crochet).map((o) => { try { return JSON.parse(o); } catch { return null; } }));
 }
+
+/**
+ * Une liste qui en REMPLACE une autre (tableau nu ou clé `cle`) : entière, ou `null`. Jamais une
+ * liste partielle, qui ferait disparaître ce que la réponse coupée n'a pas eu le temps d'écrire.
+ */
+export function listeComplete(brut: string | null | undefined, cle: string): Record<string, unknown>[] | null {
+  try {
+    const lu = JSON.parse(isolerJson(brut));
+    const liste = Array.isArray(lu) ? lu : lu?.[cle];
+    return Array.isArray(liste) ? liste.filter((x) => !!x && typeof x === "object") : null;
+  } catch {
+    return null;
+  }
+}

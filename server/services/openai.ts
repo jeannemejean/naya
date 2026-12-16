@@ -1,6 +1,6 @@
 import { tendancesPourLeContenu } from "./profils-veille/tri";
 import { classerSansIA } from "./capture/lire-capture";
-import { isolerJson as stripMarkdownJSON } from "./ai/json-modele";
+import { isolerJson as stripMarkdownJSON, objetsDe } from "./ai/json-modele";
 import { callClaude, callClaudeDetailed, callClaudeWithContext, assertNotTruncated, CLAUDE_MODELS } from "./claude";
 import { storage } from "../storage";
 import { NAYA_SYSTEM_VOICE } from "../naya-voice";
@@ -640,7 +640,16 @@ ${profileFramingRules}
 ${urgencyInstruction}`,
     });
 
-    const parsed = JSON.parse(stripMarkdownJSON(raw));
+    let parsed: any;
+    try {
+      parsed = JSON.parse(stripMarkdownJSON(raw));
+    } catch (e) {
+      // Coupée par la limite de longueur : les tâches complètes valent mieux qu'une journée vide.
+      const tasks = objetsDe(raw, "tasks");
+      if (tasks.length === 0) throw e;
+      console.warn(`[generateDailyTasks] réponse coupée : ${tasks.length} tâche(s) complète(s) gardée(s)`);
+      parsed = { focus: "", reasoning: "", tasks };
+    }
     // Garde de sortie : le prompt est en anglais et le modèle rapide l'imite parfois.
     await imposerLangueDuCompte(parsed?.tasks, request.userId);
     // Règle des jalons verrouillés : marque, retiré par filtrerTachesGenerees (positions gardées).
