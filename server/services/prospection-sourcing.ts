@@ -7,9 +7,10 @@
  *  - on s'arrête dès que la cible de NOUVEAUX prospects est atteinte ;
  *  - quand les requêtes sont épuisées, on en redemande de nouvelles en passant celles
  *    déjà utilisées (le générateur doit proposer d'autres angles) ;
+ *  - une recherche bloquée par Google repasse une fois en fin de file ;
  *  - un plafond dur d'appels SERP par passage protège le budget Bright Data.
  */
-import { extractLinkedInLead, type ExtractedLead, type SerpResult } from "./serp";
+import { extractLinkedInLead, RechercheBloquee, type ExtractedLead, type SerpResult } from "./serp";
 import { publicIdFromUrl } from "./linkedin";
 
 /** Plafond dur d'appels SERP facturés par passage de sourcing. */
@@ -113,7 +114,7 @@ export interface EntreeSourcing {
   requetes: string[];
   /** Nombre de NOUVEAUX prospects recherchés. */
   cible: number;
-  /** Un appel SERP facturé : requête + numéro de page (0 = première). */
+  /** Un appel SERP facturé : requête + numéro de page (0 = première). Un échec se lève. */
   search: (requete: string, page: number) => Promise<SerpResult[]>;
   /** Profil déjà présent chez l'utilisatrice (clé de `cleProfilLinkedIn`). */
   estConnu: (cle: string) => boolean;
@@ -151,6 +152,8 @@ export async function sourcerJusquaCible(e: EntreeSourcing): Promise<ResultatSou
   let renouvellements = 0;
 
   const file: string[] = [];
+  /** Recherches bloquées, rejouées une fois quand la file est vide, à la page où elles en étaient. */
+  const bloquees: { q: string; page: number }[] = [];
   const ajouter = (qs: string[]) => {
     let n = 0;
     for (const q of qs) {
@@ -169,22 +172,28 @@ export async function sourcerJusquaCible(e: EntreeSourcing): Promise<ResultatSou
   const plafondAtteint = () => appels >= plafond;
 
   while (!cibleAtteinte() && !plafondAtteint()) {
-    if (file.length === 0) {
+    if (file.length === 0 && bloquees.length === 0) {
       if (!e.nouvellesRequetes || renouvellements >= MAX_RENOUVELLEMENTS) break;
       renouvellements++;
       const neuves = await e.nouvellesRequetes([...requetesUtilisees]).catch(() => [] as string[]);
       if (ajouter(neuves) === 0) break;
       continue;
     }
-    const q = file.shift()!;
-    clesUtilisees.add(cleRequete(q));
-    requetesUtilisees.push(q);
+    const reprise = file.length === 0 ? bloquees.shift()! : null;
+    const q = reprise?.q ?? file.shift()!;
+    if (!reprise) {
+      clesUtilisees.add(cleRequete(q));
+      requetesUtilisees.push(q);
+    }
 
-    for (let page = 0; page < pages; page++) {
+    for (let page = reprise?.page ?? 0; page < pages; page++) {
       if (cibleAtteinte() || plafondAtteint()) break;
       appels++;
       await e.surAppel?.(q, page);
-      const resultats = await e.search(q, page).catch(() => [] as SerpResult[]);
+      const resultats = await e.search(q, page).catch((err) => {
+        if (err instanceof RechercheBloquee && !reprise) bloquees.push({ q, page });
+        return [] as SerpResult[];
+      });
       let profils = 0;
       for (const r of resultats) {
         const lead = extractLinkedInLead(r);

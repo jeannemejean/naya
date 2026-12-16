@@ -308,7 +308,7 @@ export async function sourcerCampagne(
         erreursRecherche++;
         derniereErreurRecherche = e?.message || String(e);
         console.warn(`[prospection] recherche en échec (campagne ${campaign.id}) : ${derniereErreurRecherche}`);
-        return [];
+        throw e; // le sourcing rejoue plus tard une recherche bloquée
       }
     },
     estConnu: (cle) => connus.has(cle),
