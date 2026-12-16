@@ -5,6 +5,8 @@
 // pouvoir être annulé pendant 24 h (journal.ts). Un refus n'écrit AUCUNE ligne de journal et
 // revient au modèle en {erreur}. Jamais de planificateur IA ici.
 import { storage } from "../../../storage";
+import { CLES_INFORMATION, estCleInformation } from "@shared/equipe";
+import { INFORMATIONS } from "../../equipe/informations";
 import { rangerSouvenir, type FilRange } from "../../memory/ranger";
 import { creerTache, modifierTache } from "../../taches/ecrire-tache";
 import { resolveScheduledEndTime } from "../../task-schedule-fields";
@@ -467,14 +469,19 @@ const rangerInformationOutil: Outil = {
   nom: "ranger_information",
   classe: "direct",
   description:
-    "Range une information donnée par l'utilisatrice : dans les notes d'un projet (ou = note_projet, projetId requis) " +
+    "Range une information donnée par l'utilisatrice. Si c'est l'une des informations de pilotage d'un projet " +
+    `(ou = fiche, projetId et cle requis ; cle parmi : ${CLES_INFORMATION.map((c) => `${c} = ${INFORMATIONS[c].nom}`).join(" ; ")}), ` +
+    "elle sert ensuite partout dans Naya : préfère toujours la fiche quand une clé convient. " +
+    "Sinon : dans les notes d'un projet (ou = note_projet, projetId requis) " +
     "ou dans la mémoire de Naya (ou = memoire). Fil de mémoire : cap (le projet), founder (elle, transverse), " +
     "savoir (connaissance de métier). Sans fil : cap si un projet est donné, sinon founder.",
   schema: {
     type: "object",
     properties: {
       contenu: { type: "string", description: "L'information, en une ou deux phrases." },
-      ou: { type: "string", enum: ["note_projet", "memoire"], description: "note_projet | memoire." },
+      ou: { type: "string", enum: ["fiche", "note_projet", "memoire"], description: "fiche | note_projet | memoire." },
+      cle: { type: "string", enum: [...CLES_INFORMATION], description: "Fiche seulement : l'information dont il s'agit. objectif_echeance attend une date AAAA-MM-JJ." },
+      objectifId: { type: "integer", description: "Fiche, clés objectif_* seulement : l'objectif concerné. Sans lui, l'unique objectif actif du projet." },
       projetId: { type: "integer", description: "Projet concerné (requis pour note_projet)." },
       fil: { type: "string", enum: FILS_RANGEMENT, description: "Mémoire seulement : cap | founder | savoir." },
       type: { type: "string", description: "Mémoire seulement : fait, décision, préférence, observation…" },
@@ -484,6 +491,26 @@ const rangerInformationOutil: Outil = {
   async executer(ctx, args) {
     const contenu = contenuPropre(args.contenu);
     if (!contenu) return erreur("contenu vide ou trop long");
+
+    if (args.ou === "fiche") {
+      if (args.projetId == null) return erreur("projet_requis");
+      if (!estCleInformation(args.cle)) return erreur("cle_invalide");
+      const projet = await projetDe(ctx, args.projetId);
+      if (!projet) return erreur("introuvable");
+      let objectifId: number | null = args.objectifId ?? null;
+      if (args.cle.startsWith("objectif_") && objectifId == null) {
+        const actifs = await storage.getActiveGoalsForProject(projet.id);
+        if (actifs.length !== 1) return erreur("objectif_a_preciser");
+        objectifId = actifs[0].id;
+      }
+      const [{ rangerReponse }, { depsReponses }] = await Promise.all([import("../../equipe/reponses"), import("../../equipe/reponses-deps")]);
+      const r = await rangerReponse(depsReponses, { userId: ctx.userId, projetId: projet.id, cle: args.cle, objectifId, texte: contenu });
+      if ("erreur" in r) return erreur(r.erreur);
+      return journaliser(ctx, "ranger_information", `Retenu pour ${projet.name}`, [
+        ...(r.ecrit ? [r.ecrit] : []),
+        { table: "memory_entries" as const, id: r.souvenirId, avant: null, apres: { content: r.contenu, supersededAt: null } },
+      ], { souvenirId: r.souvenirId });
+    }
 
     if (args.ou === "note_projet") {
       if (args.projetId == null) return erreur("projet_requis");

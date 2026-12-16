@@ -1,6 +1,7 @@
 import { storage } from "../storage";
 import { callClaude, CLAUDE_MODELS } from "./claude";
 import { passage } from "../arret-propre";
+import { energieDuJour } from "./equipe/signaux";
 import { dernierMoment, passageUnique } from "./passage-unique";
 
 // ════════════════════════════════════════════════════════════════════════════════
@@ -108,7 +109,7 @@ export async function runEndOfDayReflectionForUser(
       if (already) return { asked: false };
     }
 
-    const reason = inferReason(incomplete, real.length, (prefs as any)?.currentEnergyLevel);
+    const reason = inferReason(incomplete, real.length, energieDuJour(prefs, today).niveau);
 
     // Récurrence : ce motif est-il déjà apparu ces derniers jours ? (avant d'enregistrer aujourd'hui)
     const signals = await storage.getBehavioralSignals(userId).catch(() => []);

@@ -40,6 +40,8 @@ import { entrelacerParProjet, repartirCapaciteDuJour, capaciteRestanteDuJour } f
 import { minutesAgendaDansJournee, tachesEncorePossibles } from "./orchestre/capacite";
 import { synchroniserValidationsProspection } from "./prospection-verification";
 import { etapesActives, chargerCarteMemo, type CarteFil } from "./fil/carte";
+import { chargerSignaux, energieDuJour } from "./equipe/signaux";
+import { donneesEquipe, etapesDuPlan } from "./equipe/plan";
 import { parisTodayString } from "../utils/timezone";
 import { atelierV2ActifPour, budgetProductionActifPour, filActifPour, mailsActifsPour, miseEnRoute, planReboursActifPour } from "./fil/interrupteur";
 import { proposerPostsPresence } from "./fil/presence";
@@ -285,11 +287,13 @@ async function generateForUser(userId: string, dateStr: string, fil?: { carte: C
   }
 
   // 8. Load context data + calibrage durées
-  const [recentContent, recentOutreach, operatingProfile] = await Promise.all([
+  const [recentContent, recentOutreach, operatingProfile, signaux] = await Promise.all([
     storage.getContent(userId, 10).catch(() => []),
     storage.getOutreachMessages(userId).catch(() => []),
     storage.getUserOperatingProfile(userId).catch(() => null),
+    chargerSignaux(userId),
   ]);
+  const energie = energieDuJour(prefs, dateStr);
 
   const durationCalibration = (prefs as any)?.durationCalibration ?? {};
 
@@ -320,9 +324,9 @@ async function generateForUser(userId: string, dateStr: string, fil?: { carte: C
   const availableMin = Math.max(60, totalWorkMin - lunchMin);
 
   const energyFactor =
-    prefs?.currentEnergyLevel === 'depleted' ? 0.4 :
-    prefs?.currentEnergyLevel === 'low'      ? 0.6 :
-    prefs?.currentEnergyLevel === 'medium'   ? 0.8 :
+    energie.niveau === 'depleted' ? 0.4 :
+    energie.niveau === 'low'      ? 0.6 :
+    energie.niveau === 'medium'   ? 0.8 :
     1.0;
 
   // Une tâche coûte sa durée MOYENNE plus sa respiration : sans ça, on génère une journée
@@ -397,13 +401,7 @@ async function generateForUser(userId: string, dateStr: string, fil?: { carte: C
 
       // Fil conducteur : l'étape en cours de chaque objectif (jamais une étape locked), et son
       // « pourquoi », dans le prompt. etapeIndex de la sortie IA indexe cette liste.
-      const etapesParObjectif = new Map<number, Array<{ id: number; titre: string; pourquoi: string | null }>>();
-      if (fil) {
-        for (const g of activeGoals) {
-          const o = fil.carte?.objectifs.find((x) => x.id === g.id);
-          etapesParObjectif.set(g.id, o ? etapesActives(o.etapes).map((e) => ({ id: e.id, titre: e.titre, pourquoi: e.pourquoi })) : []);
-        }
-      }
+      const etapesParObjectif = fil ? etapesDuPlan(activeGoals, fil.carte) : new Map();
 
       const projectContext = projectData ? {
         projectId: projectData.id,
@@ -451,13 +449,17 @@ async function generateForUser(userId: string, dateStr: string, fil?: { carte: C
           successMode: g.successMode,
           goalType: g.goalType,
           dueDate: g.dueDate ?? null,
-          ...(fil ? { etapes: (etapesParObjectif.get(g.id) ?? []).map(({ titre, pourquoi }) => ({ titre, pourquoi })) } : {}),
+          ...(fil ? { etapes: (etapesParObjectif.get(g.id) ?? []).map(({ titre, pourquoi }: { titre: string; pourquoi: string | null }) => ({ titre, pourquoi })) } : {}),
         })),
         ...(fil ? { filConducteur: true } : {}),
         date: dateStr,
         dejaPlanifieesSemaine,
         weeklyGoals: {},
         completedTasksToday: [],
+        // Les mêmes signaux que la génération à la demande : ses refus, ses notes, ce qu'elle mène au bout.
+        rejectedTasksContext: signaux.refus || undefined,
+        positiveEffectivenessContext: signaux.reussites || undefined,
+        recentWorkspaceNotes: signaux.notes.get(String(project.id))?.join('\n') || undefined,
         workDayStart,
         workDayEnd,
         maxTasks: maxTasksPerProject,
@@ -465,8 +467,8 @@ async function generateForUser(userId: string, dateStr: string, fil?: { carte: C
           operatingProfileSummary,
           Object.keys(durationCalibration).length > 0 ? formatCalibrationForPrompt(durationCalibration) : '',
         ].filter(Boolean).join('\n\n') || undefined,
-        energyLevel: prefs?.currentEnergyLevel || 'high',
-        emotionalContext: (prefs as any)?.currentEmotionalContext || undefined,
+        energyLevel: energie.niveau,
+        emotionalContext: energie.emotion,
         operatingMode: stratProfile?.operatingMode || undefined,
       });
 
@@ -567,6 +569,7 @@ async function generateForUser(userId: string, dateStr: string, fil?: { carte: C
           ? remplacerReferencesNumerotees(taskData.activationPrompt, titresLot)
           : null,
         workflowGroup: taskData.workflowGroup || null,
+        ...(fil ? donneesEquipe(taskData) : {}),
         source: 'auto',
         completed: false,
       } as any);

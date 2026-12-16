@@ -12,6 +12,7 @@ import { route } from "./ai/router";
 import { registry } from "./ai/registry";
 import { logInvocation } from "./ai/invocation-log";
 import { anthropic, delaiReponse } from "./ai/providers/anthropic";
+import { autreModelePossible, modeleInterdit, sansReflexion } from "./ai/modeles";
 import type { TaskKind } from "./ai/types";
 
 // Client Anthropic ré-exporté (compat : certains modules historiques peuvent l'importer).
@@ -65,6 +66,11 @@ export async function callClaudeWithContext(options: {
    * contexte réduit de buildNayaContext (ni énergie, ni objectifs, ni consignes de tâches).
    */
   destinataire?: Destinataire;
+  /** Sujet de la décision, pour retrouver les bons souvenirs. Absent : tout le message (un long
+   *  gabarit y noie le sujet et ramène n'importe quoi). */
+  focus?: string;
+  /** Plan du jour : un modèle qui réfléchit, et le modèle d'avant si sa réponse ne convient pas. */
+  pilotage?: { effort: "low" | "medium" | "high"; max_tokens: number; valide?: (texte: string) => boolean };
 }): Promise<string> {
   const {
     userId,
@@ -79,12 +85,17 @@ export async function callClaudeWithContext(options: {
 
   // Build complete Naya context. Le userMessage sert de focusText (Phase 2) pour
   // récupérer la mémoire pertinente à la décision en cours.
-  const nayaContext = await buildNayaContext(userId, projectId, userMessage, { destinataire });
+  const nayaContext = await buildNayaContext(userId, projectId, options.focus ?? userMessage, { destinataire });
 
   // Assemble system prompt with voice + context + optional additional context
   // Naya t'écoute (spec 2026-12-06) : un post de la marque applique toutes ses règles actives.
   const regles = destinataire === "audience" ? await sectionReglesPour(userId, projectId ?? null) : "";
   const systemPrompt = systemPromptPour(destinataire, nayaContext, [additionalSystemContext, regles].filter((x) => x && x.trim()).join("\n\n"));
+
+  if (options.pilotage) {
+    const texte = await piloter(options.pilotage, { system: systemPrompt, userMessage, userId, projectId });
+    if (texte !== null) return texte;
+  }
 
   return callClaude({
     model,
@@ -98,6 +109,26 @@ export async function callClaudeWithContext(options: {
   });
 }
 
+/** Le modèle de pilotage, ou null (panne, refus, réponse coupée ou illisible) : l'appelant reprend le modèle d'avant. */
+async function piloter(
+  p: { effort: "low" | "medium" | "high"; max_tokens: number; valide?: (texte: string) => boolean },
+  e: { system: string; userMessage: string; userId: string; projectId?: number | null },
+): Promise<string | null> {
+  try {
+    const { text, stopReason } = await callClaudeDetailed({
+      model: route("pilotage").model, taskKind: "pilotage", effort: p.effort, max_tokens: p.max_tokens,
+      system: e.system, messages: [{ role: "user", content: e.userMessage }], userId: e.userId, projectId: e.projectId,
+      // Un repli existe : mieux vaut y passer que faire attendre quatre reprises.
+      delaiMs: 180_000, reprises: 1,
+    });
+    if (stopReason !== "refusal" && stopReason !== "max_tokens" && text.trim() && (p.valide?.(text) ?? true)) return text;
+    console.warn(`[ia] pilotage inutilisable (${stopReason ?? "?"}), modèle d'avant`);
+  } catch (err: any) {
+    console.warn("[ia] pilotage en échec, modèle d'avant :", err?.message ?? err);
+  }
+  return null;
+}
+
 interface CallClaudeOptions {
   model?: string;
   system?: string;
@@ -109,6 +140,8 @@ interface CallClaudeOptions {
   taskKind?: TaskKind;          // intention métier (sinon dérivée du modèle)
   projectId?: number | null;    // marque concernée (journalisation)
   schema?: Record<string, unknown>; // JSON Schema → sortie structurée
+  effort?: "low" | "medium" | "high"; // profondeur de réflexion (modèles de la famille 5)
+  delaiMs?: number; reprises?: number; // attente bornée quand l'appelant a un repli
 }
 
 // Variante qui expose la RAISON D'ARRÊT (stopReason) en plus du texte — indispensable pour
@@ -127,7 +160,7 @@ export async function callClaudeDetailed(options: CallClaudeOptions): Promise<{ 
 
   const started = Date.now();
   const result = await provider.generate(
-    { system: systemMsg, messages: chatMessages, maxTokens: max_tokens, temperature, schema: options.schema },
+    { system: systemMsg, messages: chatMessages, maxTokens: max_tokens, temperature, schema: options.schema, effort: options.effort, delaiMs: options.delaiMs, reprises: options.reprises },
     model,
   );
   const latencyMs = Date.now() - started;
@@ -163,13 +196,29 @@ export async function callClaudeDetailed(options: CallClaudeOptions): Promise<{ 
 
 /**
  * Un appel Claude AVEC OUTILS (agent omniscient). Claude uniquement, modèle choisi par le
- * routeur (`strategic_reasoning`). Un seul appel : la boucle d'outils vit dans
+ * routeur (`conversation`, et `strategic_reasoning` en repli). Un seul appel : la boucle d'outils vit dans
  * services/agent/boucle.ts. Journalisé (logInvocation) et compté (recordSpend) comme
  * callClaudeDetailed. `tool_choice: {type: "none"}` sert au dernier appel de la boucle :
  * les outils restent déclarés (l'historique contient des tool_use), mais le modèle ne peut
  * plus en appeler.
  */
-export async function appelerClaudeAvecOutils(opts: {
+export async function appelerClaudeAvecOutils(opts: OptionsOutils): Promise<Anthropic.Message> {
+  const actuel = route("conversation"), avant = route("strategic_reasoning");
+  if (actuel.model !== avant.model && Date.now() >= conversationFermeeJusqua) {
+    try {
+      const reponse = await unAppelAvecOutils(opts, { ...actuel, taskKind: "conversation", effort: "medium" });
+      if (reponse.stop_reason !== "refusal") return reponse;
+      console.warn("[ia] conversation refusée par le modèle, modèle d'avant");
+    } catch (e: any) {
+      if (modeleInterdit(e)) conversationFermeeJusqua = Date.now() + 3_600_000;
+      if (!autreModelePossible(e)) throw e;
+      console.warn("[ia] conversation en échec, modèle d'avant :", e?.message ?? e);
+    }
+  }
+  return unAppelAvecOutils({ ...opts, messages: sansReflexion(opts.messages) }, { ...avant, taskKind: "strategic_reasoning" });
+}
+
+type OptionsOutils = {
   userId: string;
   projectId?: number;
   system: string;
@@ -177,8 +226,17 @@ export async function appelerClaudeAvecOutils(opts: {
   tools: Anthropic.Tool[];
   max_tokens?: number;
   tool_choice?: Anthropic.ToolChoice;
-}): Promise<Anthropic.Message> {
-  const { provider, model } = route("strategic_reasoning");
+};
+// Clé sans accès au modèle de conversation : on ne le redemande pas à chaque message.
+let conversationFermeeJusqua = 0;
+// La réflexion compte dans la longueur permise : place en plus, pour que la réponse reste entière.
+const PLACE_REFLEXION = 8000;
+
+async function unAppelAvecOutils(
+  opts: OptionsOutils, m: { provider: string; model: string; taskKind: TaskKind; effort?: "low" | "medium" | "high" },
+): Promise<Anthropic.Message> {
+  const { provider, model, taskKind } = m;
+  const longueur = (opts.max_tokens ?? 4096) + (m.effort ? PLACE_REFLEXION : 0);
   const started = Date.now();
 
   // Ce qu'on journalise côté entrée : le dernier message de l'utilisatrice (texte ou
@@ -192,7 +250,8 @@ export async function appelerClaudeAvecOutils(opts: {
   try {
     reponse = await anthropic.messages.create({
       model,
-      max_tokens: opts.max_tokens ?? 4096,
+      max_tokens: longueur,
+      ...(m.effort ? { output_config: { effort: m.effort } } : {}),
       // Cache de prompt : les consignes (et, avant elles, les outils) sont identiques d'un
       // appel à l'autre de la boucle (jusqu'à 10 par message) : un point de cache ici les
       // fait relire au tarif « cache » au lieu de les refacturer à chaque tour.
@@ -200,14 +259,14 @@ export async function appelerClaudeAvecOutils(opts: {
       messages: opts.messages,
       ...(opts.tools.length > 0 ? { tools: opts.tools } : {}),
       ...(opts.tool_choice ? { tool_choice: opts.tool_choice } : {}),
-    }, { timeout: delaiReponse(opts.max_tokens ?? 4096) });
+    }, { timeout: delaiReponse(longueur) });
   } catch (e: any) {
     // Un appel en échec (surcharge, délai, réseau) est journalisé aussi : la table n'a pas de
     // colonne de statut, l'échec se lit dans `output` (« [erreur] … ») et zéro token / coût.
     logInvocation({
       userId: opts.userId,
       projectId: opts.projectId ?? null,
-      taskKind: "strategic_reasoning",
+      taskKind,
       provider,
       model,
       systemPrompt: opts.system,
@@ -234,7 +293,7 @@ export async function appelerClaudeAvecOutils(opts: {
   logInvocation({
     userId: opts.userId,
     projectId: opts.projectId ?? null,
-    taskKind: "strategic_reasoning",
+    taskKind,
     provider,
     model,
     systemPrompt: opts.system,

@@ -4,6 +4,8 @@
 
 export type TaskKind =
   | "strategic_reasoning" // → modèle "smart" (Sonnet)
+  | "pilotage"            // → le plan du jour par l'équipe de chefs de projet (Opus)
+  | "conversation"        // → le compagnon avec ses outils (Sonnet, dernière génération)
   | "fast_generation"     // → modèle "fast" (Haiku)
   | "extraction"          // → modèle dédié extraction (Haiku pour l'instant)
   | "classification"      // → fast
@@ -21,6 +23,11 @@ export interface GenerateInput {
   temperature?: number;
   /** JSON Schema de la réponse (sortie structurée). Le texte rendu est alors un JSON conforme. */
   schema?: Record<string, unknown>;
+  /** Profondeur de réflexion, pour les modèles qui réfléchissent (famille 5). */
+  effort?: "low" | "medium" | "high";
+  /** Attente maximale d'une tentative (ms) et nombre de reprises, quand un repli existe. */
+  delaiMs?: number;
+  reprises?: number;
 }
 
 export interface GenerateResult {

@@ -4235,6 +4235,17 @@ const en = {
   titre: "Review",
   intro: "What needs no action today: failures, stalled work, forgotten goals, indicators.",
  },
+ equipe: {
+  carte: "What the task gave you",
+  fait: "Done: {{titre}}",
+  envoyer: "Send",
+  passer: "Skip",
+  plusTard: "Later",
+  placeholder: "One sentence is enough.",
+  range: "Noted",
+  rangeAide: "I'll use it for what comes next.",
+  relais: "What you already have",
+ },
  accueilV2: {
   journee: "Your day",
   rien: "Nothing planned today.",

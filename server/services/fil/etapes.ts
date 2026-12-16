@@ -350,7 +350,7 @@ export async function proposerEtapesPour(
   // Plan à rebours (lot b) : un seul point de bascule pour tous les appelants.
   if (planReboursActifPour(userId)) {
     const { proposerPlanPour } = await import("./plan");
-    return proposerPlanPour(userId, objectifId, maintenant, opts);
+    return proposerPlanPour(userId, objectifId, maintenant, { ...opts, note });
   }
   const enAttente = await depot.propositionsEnAttente(userId, ["proposer_etapes"], maintenant);
   if (enAttente.some((p) => p.id !== opts.ignorer && Number((p.arguments as any)?.objectifId) === objectifId)) return erreur("deja_en_attente");

@@ -1,3 +1,7 @@
+import { chargerManques } from "./equipe/brief";
+import { construirePromptEquipe, SYSTEME_EQUIPE } from "./equipe/prompt";
+import { filActifPour } from "./fil/interrupteur";
+import { pilotageOuvertA } from "./usage";
 import { tendancesPourLeContenu } from "./profils-veille/tri";
 import { classerSansIA } from "./capture/lire-capture";
 import { isolerJson as stripMarkdownJSON, objetsDe } from "./ai/json-modele";
@@ -526,6 +530,25 @@ ${regleGoalIndex}${filRegles}
 ${consignesGenerateur(langue)}`;
 }
 
+/** Le sujet de la décision, pour retrouver les souvenirs utiles : le projet, ses objectifs, l'étape en cours. */
+function sujetDuPlan(r: DailyTasksRequest): string {
+  return [r.projectContext?.projectName, ...(r.activeGoals ?? []).flatMap((g) => [g.title, ...(g.etapes ?? []).map((e) => e.titre)])]
+    .filter(Boolean).join(". ") || "Plan du jour";
+}
+
+async function promptEquipe(r: DailyTasksRequest, projectId: number | null, langue: Language): Promise<string> {
+  return construirePromptEquipe({
+    date: r.date, maxTasks: r.maxTasks || 5, debut: r.workDayStart || "09:00", fin: r.workDayEnd || "18:00", pauses: r.breaks ?? [],
+    energie: r.energyLevel || "high", emotion: r.emotionalContext ?? null,
+    objectifs: (r.activeGoals ?? []).map((g) => ({
+      titre: g.title, type: g.goalType, mode: g.successMode, echeance: g.dueDate ? new Date(g.dueDate).toISOString().slice(0, 10) : null, etapes: g.etapes ?? [],
+    })),
+    dejaPrevues: Array.from(new Set((r.dejaPlanifieesSemaine ?? []).map((t) => t.trim()).filter(Boolean))),
+    notes: r.recentWorkspaceNotes ?? "", refus: r.rejectedTasksContext ?? "", reussites: r.positiveEffectivenessContext ?? "",
+    mode: r.operatingMode ?? null, manques: await chargerManques(r.userId, projectId),
+  }, langue);
+}
+
 export async function generateDailyTasks(request: DailyTasksRequest): Promise<{
   focus: string;
   reasoning: string;
@@ -548,6 +571,9 @@ export async function generateDailyTasks(request: DailyTasksRequest): Promise<{
     etapeIndex?: number;
     /** Fil conducteur : une phrase qui nomme l'étape ou l'objectif et ce que la tâche débloque. */
     pourquoi?: string;
+    /** Équipe : le chef de projet qui porte la tâche, et ce qu'elle doit rapporter (shared/equipe.ts). */
+    chef?: string;
+    resultat?: unknown;
   }>;
   dependencies?: Array<{
     taskIndex: number;
@@ -616,7 +642,9 @@ export async function generateDailyTasks(request: DailyTasksRequest): Promise<{
       return '';
     })();
 
-    const prompt = construirePromptJournee(request, langue);
+    // Fil conducteur : l'équipe de chefs de projet décide (services/equipe). Sinon, prompt d'origine.
+    const equipe = request.filConducteur || filActifPour(request.userId);
+    const prompt = equipe ? await promptEquipe(request, projectId, langue) : construirePromptJournee(request, langue);
 
     const raw = await callClaudeWithContext({
       userId: request.userId,
@@ -626,8 +654,11 @@ export async function generateDailyTasks(request: DailyTasksRequest): Promise<{
       // context) est injecté quel que soit le modèle, donc les tâches restent pertinentes ;
       // on gagne surtout en latence (génération multi-projets bien plus rapide).
       model: CLAUDE_MODELS.fast,
-      max_tokens: 3500,
-      additionalSystemContext: `You are Naya — the strategic intelligence engine of an AI Operating System for independent founders.
+      max_tokens: equipe ? 6000 : 3500,
+      ...(equipe ? { focus: sujetDuPlan(request) } : {}),
+      ...(equipe && await pilotageOuvertA(request.userId)
+        ? { pilotage: { effort: "medium" as const, max_tokens: 12000, valide: (t: string) => objetsDe(t, "tasks").length > 0 } } : {}),
+      additionalSystemContext: equipe ? [SYSTEME_EQUIPE, profileSection, profileFramingRules, urgencyInstruction].filter((x) => x.trim()).join("\n") : `You are Naya — the strategic intelligence engine of an AI Operating System for independent founders.
 
 You think like a business strategist who knows this founder's business as well as they do. You never give generic advice. Every task is derived from the specific business intelligence you've been given.
 
@@ -1273,6 +1304,20 @@ export type CampaignStrategy = Omit<GeneratedCampaign, "contentPlan" | "tasks">;
 
 const CAMPAIGN_SYSTEM = `You are Naya's campaign planning intelligence. You generate comprehensive, strategic campaign architectures for independent builders. Return ONLY valid JSON matching the exact structure requested. No preamble, no markdown fences, no text outside the JSON object.`;
 
+/**
+ * Les consignes d'une campagne : le contexte complet de la marque (règle du projet : chaque appel IA le
+ * reçoit). Les trois générateurs ne voyaient qu'une dizaine de champs, ni l'objectif, ni ce qui vient
+ * de se passer, ni la mémoire. `audience` pour les posts : sa vie intérieure n'y a pas sa place.
+ */
+async function systemeCampagne(r: CampaignGenerationRequest, destinataire: "utilisatrice" | "audience"): Promise<string> {
+  const contexte = r.projectId
+    ? await import("./naya-context").then((m) => m.buildNayaContext(r.userId, r.projectId, r.objective, { destinataire })).catch(() => "")
+    : "";
+  return contexte
+    ? `${CAMPAIGN_SYSTEM}\n\n${contexte}\n\nUse this context to make every choice specific to this brand and to what has already been done. Never state as fact something it does not say. The JSON structure requested below stays the only output.`
+    : CAMPAIGN_SYSTEM;
+}
+
 function buildCampaignBrandContext(bd: CampaignGenerationRequest["brandDna"] | undefined): string {
   const b = (bd || {}) as any;
   return `\n\nBRAND CONTEXT:
@@ -1282,7 +1327,7 @@ function buildCampaignBrandContext(bd: CampaignGenerationRequest["brandDna"] | u
 - Core pain point: ${b.corePainPoint || ''}
 - Communication style: ${b.communicationStyle || 'Professional'}
 - Platform priority: ${b.platformPriority || ''}
-- Offers: ${b.offers || ''}${b.revenueTarget ? `\n- Revenue target: ${b.revenueTarget}` : ''}${b.brandVoiceKeywords?.length ? `\n- Voice keywords: ${b.brandVoiceKeywords.join(', ')}` : ''}${b.editorialTerritory ? `\n- Editorial territory: ${b.editorialTerritory}` : ''}${b.activeBusinessPriority ? `\n- Active priority: ${b.activeBusinessPriority}` : ''}`;
+- Offers: ${b.offers || ''}${b.priceRange ? `\n- Price range: ${b.priceRange}` : ''}${b.revenueTarget ? `\n- Revenue target: ${b.revenueTarget}` : ''}${b.brandVoiceKeywords?.length ? `\n- Voice keywords: ${b.brandVoiceKeywords.join(', ')}` : ''}${b.editorialTerritory ? `\n- Editorial territory: ${b.editorialTerritory}` : ''}${b.activeBusinessPriority ? `\n- Active priority: ${b.activeBusinessPriority}` : ''}`;
 }
 
 // ÉTAPE 1/3 — Stratégie : structure de la campagne (phases, canaux, messaging, KPIs, prospection).
@@ -1340,7 +1385,7 @@ The "prospection" field: null if the objective is purely content/visibility/auth
 
   const { text, stopReason } = await callClaudeDetailed({
     model: CLAUDE_MODELS.smart,
-    system: CAMPAIGN_SYSTEM,
+    system: await systemeCampagne(request, "utilisatrice"),
     messages: [{ role: 'user', content: prompt + buildCampaignBrandContext(request.brandDna) }],
     // Plafond avec marge SOUS le plafond 6000 : garantit la complétion (2500 tronquait la
     // stratégie 3 mois). Le modèle s'arrête naturellement bien avant → pas de coût de latence.
@@ -1417,7 +1462,7 @@ Return ONLY this JSON object:
   const tendances = await tendancesPourLeContenu(request.userId, request.projectId ?? null, (strategy.channels || []).map((c) => c.platform));
   const { text, stopReason } = await callClaudeDetailed({
     model: CLAUDE_MODELS.smart,
-    system: CAMPAIGN_SYSTEM,
+    system: await systemeCampagne(request, "audience"),
     messages: [{ role: 'user', content: prompt + buildCampaignBrandContext(request.brandDna) + (tendances ? `\n\n${tendances}` : "") }],
     max_tokens: rythme ? 11500 : 5800, // plan semaine par semaine (jusqu'à ~30 pièces) / plan représentatif (~10-16) ; le parcours ajoute une phrase par pièce
     projectId: request.projectId ?? null,
@@ -1484,7 +1529,7 @@ Return ONLY this JSON object:
 
   const { text, stopReason } = await callClaudeDetailed({
     model: CLAUDE_MODELS.smart,
-    system: CAMPAIGN_SYSTEM,
+    system: await systemeCampagne(request, "utilisatrice"),
     messages: [{ role: 'user', content: prompt + buildCampaignBrandContext(request.brandDna) }],
     max_tokens: 3000, // marge sous 6000 ; 8-15 tâches finissent bien avant
     projectId: request.projectId ?? null,

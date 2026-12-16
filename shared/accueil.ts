@@ -1,4 +1,5 @@
 import type { Changement } from "./agent";
+import type { QuestionNaya } from "./equipe";
 // Accueil « ta journée seule » (spec 2026-12-06-accueil-nouveau-look) : types partagés.
 export const CLES_CARTES = [
   "abonnes_gagnes", "reseau_interactions", "reseau_portee", "reseau_publies", "reseau_meilleur_post",
@@ -31,7 +32,9 @@ export type ActionLigne =
     }
   | { kind: "profil" } | { kind: "cloture" } | { kind: "reconciliation" }
   /** Atelier v2 : une question qui se règle ailleurs (bilan d'un essai). */
-  | { kind: "lien"; href: string };
+  | { kind: "lien"; href: string }
+  /** Équipe : ce que Naya doit savoir d'un projet pour bien le mener (une question par jour au plus). */
+  | { kind: "repondre"; question: QuestionNaya };
 export type LigneNaya = { cle: string; genre: "question" | "geste"; titre: string; raison: string; duree: 2 | 5; action: ActionLigne };
 
 export type FamilleCarte = "reseaux" | "fonctionnement" | "prospection";

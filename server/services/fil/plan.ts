@@ -124,15 +124,18 @@ export async function executerPlan(ctx: ContexteOutil, argsBruts: ArgsPlan): Pro
  * une proposition d'étapes ou de plan en attente pour cet objectif.
  */
 export async function proposerPlanPour(
-  userId: string, objectifId: number, maintenant: Date, opts: { ignorer?: number } = {},
+  userId: string, objectifId: number, maintenant: Date, opts: { ignorer?: number; note?: string } = {},
 ): Promise<PropositionVue | { erreur: string }> {
   const enAttente = await depot.propositionsEnAttente(userId, ["proposer_etapes", "proposer_plan"], maintenant);
   if (enAttente.some((p) => p.id !== opts.ignorer && Number((p.arguments as any)?.objectifId) === objectifId)) return erreur("deja_en_attente");
   const o = await objectifDe(userId, objectifId);
   if (!o) return erreur("introuvable");
+  // Ce qu'elle a écrit en demandant « Refaire » : perdu jusqu'ici, le plan refait ressemblait au premier.
+  const note = opts.note?.trim().slice(0, 1000);
+  const description = [o.objectif.description, note && `Ce qu'elle demande pour ce plan : ${note}`].filter(Boolean).join("\n") || null;
   const plan = await depsPlan.preparer({
     userId, projectId: o.objectif.projectId, objectifId,
-    titre: o.objectif.title, description: o.objectif.description ?? null, dueDate: o.objectif.dueDate ?? null,
+    titre: o.objectif.title, dueDate: o.objectif.dueDate ?? null, description,
   }, maintenant);
   if ("erreur" in plan) return plan;
   return proposerHorsConversation(userId, "proposer_plan", { objectifId, plan }, maintenant);

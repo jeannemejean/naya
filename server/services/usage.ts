@@ -12,9 +12,12 @@ export const AI_BUDGET_EUR = 2;
 const USD_TO_EUR = 0.92;
 
 // Prix Claude approximatifs (USD / million de tokens) — garde-fou, pas comptabilité exacte.
-const CLAUDE_PRICES: Record<string, { in: number; out: number }> = {
+// `relu` : part du tarif d'entrée payée pour relire le cache (0,1 par défaut).
+const CLAUDE_PRICES: Record<string, { in: number; out: number; relu?: number }> = {
   "claude-haiku-4-5-20251001": { in: 1, out: 5 },
   "claude-sonnet-4-6": { in: 3, out: 15 },
+  "claude-opus-5-5": { in: 4, out: 20, relu: 0.05 },
+  "claude-sonnet-5-5": { in: 2, out: 10, relu: 0.05 },
 };
 const DEFAULT_PRICE = { in: 3, out: 15 };
 
@@ -32,7 +35,7 @@ type UsageAnthropic = { input_tokens?: number | null; output_tokens?: number | n
  */
 export function coutReponseClaude(model: string, u: UsageAnthropic | null | undefined): { entree: number; sortie: number; eur: number } {
   const [neuf, ecrit, relu, sortie] = [u?.input_tokens ?? 0, u?.cache_creation_input_tokens ?? 0, u?.cache_read_input_tokens ?? 0, u?.output_tokens ?? 0];
-  return { entree: neuf + ecrit + relu, sortie, eur: estimateClaudeCostEur(model, neuf + ecrit * 1.25 + relu * 0.1, sortie) };
+  return { entree: neuf + ecrit + relu, sortie, eur: estimateClaudeCostEur(model, neuf + ecrit * 1.25 + relu * (CLAUDE_PRICES[model]?.relu ?? 0.1), sortie) };
 }
 
 // Bright Data SERP API : ~$1.50 / 1000 requêtes.
@@ -83,6 +86,17 @@ export async function isAiBlocked(userId: string): Promise<boolean> {
   const [u] = await db.select({ role: users.role }).from(users).where(eq(users.id, userId));
   if (u?.role === "owner") return false;
   return (await getSpend(userId)) >= AI_BUDGET_EUR;
+}
+
+/**
+ * Le modèle de pilotage coûte environ six fois le modèle rapide : avec le plafond de 2 € par mois, il
+ * viderait le budget d'un compte en quelques jours. Réservé au compte propriétaire, non plafonné.
+ */
+export async function pilotageOuvertA(userId: string): Promise<boolean> {
+  try {
+    const [u] = await db.select({ role: users.role }).from(users).where(eq(users.id, userId));
+    return u?.role === "owner";
+  } catch { return false; }
 }
 
 /** Erreur typée levée quand le plafond est atteint. */

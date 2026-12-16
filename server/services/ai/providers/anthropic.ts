@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { NayaModelProvider, GenerateInput, GenerateResult, TaskKind } from "../types";
+import { accepteTemperature } from "../modeles";
 import { fetchCorpsSain } from "../texte-sain";
 
 // Client Anthropic partagé (clé lue depuis l'env uniquement).
@@ -28,16 +29,16 @@ export class AnthropicProvider implements NayaModelProvider {
   }
 
   async generate(input: GenerateInput, model: string): Promise<GenerateResult> {
-    const { system, messages, maxTokens = 1024, temperature, schema } = input;
+    const { system, messages, maxTokens = 1024, temperature, schema, effort } = input;
 
     const response = await anthropic.messages.create({
       model,
       max_tokens: maxTokens,
       ...(system ? { system } : {}),
-      ...(temperature !== undefined ? { temperature } : {}),
-      ...(schema ? { output_config: { format: { type: "json_schema" as const, schema } } } : {}),
+      ...(temperature !== undefined && accepteTemperature(model) ? { temperature } : {}),
+      ...(schema || effort ? { output_config: { ...(schema ? { format: { type: "json_schema" as const, schema } } : {}), ...(effort ? { effort } : {}) } } : {}),
       messages: messages.map((m) => ({ role: m.role, content: m.content })),
-    }, { timeout: delaiReponse(maxTokens) });
+    }, { timeout: input.delaiMs ?? delaiReponse(maxTokens), ...(input.reprises !== undefined ? { maxRetries: input.reprises } : {}) });
 
     const text = response.content
       .filter((block): block is Anthropic.TextBlock => block.type === "text")

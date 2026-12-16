@@ -1,3 +1,5 @@
+import { EquipeDansTache } from "@/components/equipe/EquipeDansTache";
+import { demanderResultat } from "@/lib/equipe";
 import { ilYA } from "@/lib/date-affichee";
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -99,6 +101,7 @@ export default function TaskWorkspace({ task, project, open, onClose, onDeleted,
  if (!task || !onBasculer) return;
  setFaite(v => !v);
  onBasculer(task);
+ if (!faite) demanderResultat(queryClient, task as any);
  };
 
  // Reset action states when task changes
@@ -288,6 +291,7 @@ export default function TaskWorkspace({ task, project, open, onClose, onDeleted,
  </div>
  </div>
  )}
+ {task && !estTacheAtelier(task as any) && !estEvenementAgenda(task as any) && <EquipeDansTache key={task.id} tache={task as any} />}
  {/* Séance de tournage : les scripts des prochains Reels à tourner. */}
  {task && estTacheDeTournage(task as any) && (
  <div className="px-5 pt-3"><ReelsATourner tacheId={task.id} /></div>

@@ -8,6 +8,7 @@ import { PropositionsFil } from "../PropositionEtapes";
 import { BlocMatinFil, ReconciliationFil } from "../BlocMatinFil";
 import { QuestionProfilJournee } from "@/components/ProfilJournee";
 import CeQueNayaARetenu from "@/components/regles/CeQueNayaARetenu";
+import { QuestionProjet } from "./QuestionProjet";
 import CarteRetenir from "@/components/regles/CarteRetenir";
 
 const REGLES = ["retenir_regle", "reprendre_regles"];
@@ -33,6 +34,7 @@ export function PanneauLigne({ ligne, onFermer }: { ligne: LigneNaya | null; onF
             <CeQueNayaARetenu projetParDefaut={a.outil === "retenir_regle" ? a.projetId ?? "tous" : null} masquer={a.id} />
           )}
           {a?.kind === "proposition" && a.outil !== "alleger_journee" && !REGLES.includes(a.outil) && <PropositionsFil seulementId={a.id} />}
+          {a?.kind === "repondre" && <QuestionProjet key={ligne!.cle} question={a.question} onFini={fermer} />}
           {a?.kind === "profil" && <QuestionProfilJournee />}
           {a?.kind === "cloture" && <BlocMatinFil seulement={["cloture"]} />}
           {a?.kind === "reconciliation" && <ReconciliationFil />}

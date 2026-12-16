@@ -2,6 +2,7 @@
 // du matin deviennent des lignes de la journée, calculées (jamais en base) : elles disparaissent
 // quand la proposition est traitée ou expire.
 import type { LigneNaya } from "@shared/accueil";
+import type { QuestionNaya } from "@shared/equipe";
 
 type PropositionLue = { id: number; outil: string; changements: unknown; objectif?: { titre: string } | null; projetId?: number | null; portee?: "contenu" | "communaute" };
 export interface EntreeLignes {
@@ -12,7 +13,12 @@ export interface EntreeLignes {
   reconciliation: unknown[] | null;
   /** Atelier v2 : les essais dont le bilan attend sa décision. */
   essaisEnBilan?: { id: number; titre: string }[];
+  /** Équipe : la question du jour, choisie parmi tous les projets. */
+  question?: QuestionNaya | null;
 }
+
+/** Déjà trois choses à trancher : la question du jour attend demain. */
+const PLACE_POUR_UNE_QUESTION = 3;
 
 const RAISON_QUESTION = "Naya attend ta réponse · 2 min";
 const apres = (p: PropositionLue) => {
@@ -51,6 +57,10 @@ export function lignesNaya(e: EntreeLignes): LigneNaya[] {
   if (e.demanderProfil) {
     lignes.push({ cle: "profil", genre: "question", titre: "Répondre à Naya : quand travailles-tu le mieux ?", raison: RAISON_QUESTION, duree: 2, action: { kind: "profil" } });
   }
+  if (e.question && lignes.length < PLACE_POUR_UNE_QUESTION) {
+    const q = e.question;
+    lignes.push({ cle: `question-${q.projetId}-${q.cle}${q.objectifId ? `-${q.objectifId}` : ""}`, genre: "question", titre: q.question, raison: `${q.sert} · 1 min`, duree: 2, action: { kind: "repondre", question: q } });
+  }
   if (e.cloture?.length) {
     lignes.push({ cle: "cloture", genre: "geste", titre: "Trancher la liste du vendredi", raison: `${e.cloture.length} tâche${e.cloture.length > 1 ? "s" : ""} ouverte${e.cloture.length > 1 ? "s" : ""} depuis longtemps · 5 min`, duree: 5, action: { kind: "cloture" } });
   }
@@ -68,7 +78,7 @@ export async function chargerLignesNaya(userId: string, maintenant: Date): Promi
   const prudent = async <T>(nom: string, f: () => Promise<T>, defaut: T): Promise<T> => {
     try { return await f(); } catch (e: any) { console.error(`[accueil] lignes (${nom}) :`, e?.message ?? e); return defaut; }
   };
-  const propositions = await prudent("propositions", async () => {
+  const propositionsP = prudent("propositions", async () => {
     const liste = await depot.propositionsEnAttente(userId, [...OUTILS_FIL_PROPOSITIONS, "retenir_regle", "reprendre_regles"], maintenant);
     return Promise.all(liste.map(async (p) => {
       const o = ["proposer_etapes", "proposer_plan", "proposer_couche"].includes(p.outil) ? await objectifDe(userId, (p.arguments as any)?.objectifId).catch(() => undefined) : undefined;
@@ -80,20 +90,30 @@ export async function chargerLignesNaya(userId: string, maintenant: Date): Promi
       };
     }));
   }, [] as PropositionLue[]);
-  const matin = await prudent("matin", () => construireMatin(userId, aujourdhuiParis(maintenant), maintenant), null as any);
-  const demanderProfil = await prudent("profil", async () => {
+  const matinP = prudent("matin", () => construireMatin(userId, aujourdhuiParis(maintenant), maintenant), null as any);
+  const demanderProfilP = prudent("profil", async () => {
     if (!planReboursActifPour(userId)) return false;
     const prefs = await storage.getUserPreferences(userId);
     return (prefs as any)?.profilJournee == null;
   }, false);
-  const essaisEnBilan = await prudent("essais", async () => {
+  const essaisEnBilanP = prudent("essais", async () => {
     const { atelierV2ActifPour } = await import("../fil/interrupteur");
     if (!atelierV2ActifPour(userId)) return [];
     const { essaisAuStatut } = await import("../essais/stockage");
     return (await essaisAuStatut(userId, ["bilan"])).map((e) => ({ id: e.id, titre: e.titre }));
   }, [] as { id: number; titre: string }[]);
+  const questionP = prudent("question du jour", async () => {
+    const { filActifPour } = await import("../fil/interrupteur");
+    if (!filActifPour(userId)) return null;
+    const [{ chargerEtats }, { questionDuJour }, { masques }, { langueDuCompte }] = await Promise.all([
+      import("../equipe/dossier-deps"), import("../equipe/informations"), import("../atelier/ce-qui-marche-deps"), import("../garde-langue"),
+    ]);
+    const [etats, m, langue] = await Promise.all([chargerEtats(userId), masques(userId), langueDuCompte(userId)]);
+    return questionDuJour(etats, m, aujourdhuiParis(maintenant), maintenant, langue);
+  }, null as QuestionNaya | null);
+  const [propositions, matin, demanderProfil, essaisEnBilan, question] = await Promise.all([propositionsP, matinP, demanderProfilP, essaisEnBilanP, questionP]);
   return lignesNaya({
-    propositions,
+    propositions, question,
     essaisEnBilan,
     allegementId: matin?.allegement?.propositionId ?? null,
     demanderProfil,

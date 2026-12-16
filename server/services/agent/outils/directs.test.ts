@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const s = vi.hoisted(() => ({
   getTask: vi.fn(), getTaskDependencies: vi.fn(async () => []), getUserPreferences: vi.fn(), upsertUserPreferences: vi.fn(),
-  getProject: vi.fn(), createCaptureEntry: vi.fn(),
+  getProject: vi.fn(), createCaptureEntry: vi.fn(), getActiveGoalsForProject: vi.fn(),
   createTaskList: vi.fn(), createTaskListItem: vi.fn(), deleteTaskList: vi.fn(),
 }));
 const d = vi.hoisted(() => ({ ajouterAction: vi.fn() }));
@@ -15,6 +15,9 @@ const m = vi.hoisted(() => ({ rangerSouvenir: vi.fn(), lireSouvenir: vi.fn(), pe
 vi.mock("../depot", () => ({ depot: d }));
 vi.mock("../../memory/ranger", () => m);
 vi.mock("../../taches/ecrire-tache", () => t);
+const eq = vi.hoisted(() => ({ rangerReponse: vi.fn() }));
+vi.mock("../../equipe/reponses", () => eq);
+vi.mock("../../equipe/reponses-deps", () => ({ depsReponses: {} }));
 const es = vi.hoisted(() => ({ creerEnvoi: vi.fn(), envoisDe: vi.fn() }));
 vi.mock("../../envois/store", () => es);
 vi.mock("../recherche", () => ({
@@ -356,6 +359,25 @@ describe("ranger_information", () => {
     const r = await run("ranger_information", { contenu: "x", ou: "memoire", fil: "cap" });
     expect(r.pourModele).toEqual({ erreur: "projet_requis" });
     expect(m.rangerSouvenir).not.toHaveBeenCalled();
+  });
+
+  it("fiche : rangée là où elle sert, en une action annulable (champ et souvenir)", async () => {
+    eq.rangerReponse.mockResolvedValue({ range: "champ", souvenirId: 500, contenu: "Prix (JMD) :\n900 €", ecrit: { table: "brand_dna", id: 3, avant: { priceRange: null }, apres: { priceRange: "900 €" } } });
+    const r = await run("ranger_information", { contenu: "900 €", ou: "fiche", projetId: 3, cle: "tarifs" });
+    expect(eq.rangerReponse).toHaveBeenCalledWith(expect.anything(), { userId: "u1", projetId: 3, cle: "tarifs", objectifId: null, texte: "900 €" });
+    expect(r.faite?.resume).toBe("Retenu pour JMD");
+    expect(d.ajouterAction.mock.calls[0][3]).toEqual([
+      { table: "brand_dna", id: 3, avant: { priceRange: null }, apres: { priceRange: "900 €" } },
+      { table: "memory_entries", id: 500, avant: null, apres: { content: "Prix (JMD) :\n900 €", supersededAt: null } },
+    ]);
+  });
+
+  it("fiche : clé inconnue ou objectif ambigu, rien écrit", async () => {
+    s.getActiveGoalsForProject.mockResolvedValue([{ id: 1 }, { id: 2 }]);
+    expect((await run("ranger_information", { contenu: "x", ou: "fiche", projetId: 3, cle: "couleur" })).pourModele).toEqual({ erreur: "cle_invalide" });
+    expect((await run("ranger_information", { contenu: "2", ou: "fiche", projetId: 3, cle: "objectif_actuel" })).pourModele).toEqual({ erreur: "objectif_a_preciser" });
+    expect(eq.rangerReponse).not.toHaveBeenCalled();
+    expect(d.ajouterAction).not.toHaveBeenCalled();
   });
 
   it("projet d'une autre : introuvable, rien écrit", async () => {

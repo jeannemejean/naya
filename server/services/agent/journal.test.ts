@@ -11,6 +11,8 @@ const s = vi.hoisted(() => ({
   getUserPreferences: vi.fn(), upsertUserPreferences: vi.fn(),
   getCaptureEntry: vi.fn(), deleteCaptureEntry: vi.fn(),
   getProject: vi.fn(), updateProject: vi.fn(),
+  getBrandDna: vi.fn(), getBrandDnaForProject: vi.fn(), upsertBrandDna: vi.fn(), upsertBrandDnaForProject: vi.fn(),
+  getProjectGoal: vi.fn(), updateProjectGoal: vi.fn(), getProjectProof: vi.fn(), deleteProjectProof: vi.fn(),
 }));
 const r = vi.hoisted(() => ({ lireRituel: vi.fn(), majRituel: vi.fn(), retirerRituel: vi.fn() }));
 const e = vi.hoisted(() => ({ getEnvoi: vi.fn(), majEnvoi: vi.fn(), supprimerEnvoi: vi.fn() }));
@@ -328,5 +330,40 @@ describe("annulation : projets, créneaux, envois (séance de redémarrage)", ()
     e.getEnvoi.mockResolvedValue({ id: 3, userId: "u1", marque: "Sézane" });
     expect(await annulerAction("u1", 5, MAINTENANT)).toEqual({ ok: true });
     expect(e.supprimerEnvoi).toHaveBeenCalledWith("u1", 3);
+  });
+});
+
+describe("annulation : une information rangée en conversation", () => {
+  beforeEach(() => vi.clearAllMocks());
+  const annuler = (ligne: any) => { d.getAction.mockResolvedValue(action([ligne])); return annulerAction("u1", 5, MAINTENANT); };
+
+  it("identité de la marque : le champ redevient vide ; corrigé à la main depuis, on n'y touche pas", async () => {
+    const ligne = { table: "brand_dna", id: 7, avant: { priceRange: null }, apres: { priceRange: "900 €" } };
+    s.getBrandDnaForProject.mockResolvedValue({ id: 1, priceRange: "900 €" });
+    expect(await annuler(ligne)).toEqual({ ok: true });
+    expect(s.upsertBrandDnaForProject).toHaveBeenCalledWith("u1", 7, { priceRange: null });
+    s.upsertBrandDnaForProject.mockClear();
+    s.getBrandDnaForProject.mockResolvedValue({ id: 1, priceRange: "1 000 €" });
+    expect(await annuler(ligne)).toEqual({ ok: false, raison: "modifiee" });
+    expect(s.upsertBrandDnaForProject).not.toHaveBeenCalled();
+  });
+  it("objectif : l'échéance repart ; l'objectif d'une autre n'est jamais touché", async () => {
+    const ligne = { table: "project_goals", id: 12, avant: { dueDate: null }, apres: { dueDate: "2027-01-31T12:00:00.000Z" } };
+    s.getProjectGoal.mockResolvedValue({ id: 12, projectId: 7, dueDate: new Date("2027-01-31T12:00:00Z") });
+    s.getProject.mockResolvedValue({ id: 7 });
+    expect(await annuler(ligne)).toEqual({ ok: true });
+    expect(s.updateProjectGoal).toHaveBeenCalledWith(12, { dueDate: null });
+    s.updateProjectGoal.mockClear();
+    s.getProject.mockResolvedValue(undefined);
+    expect(await annuler(ligne)).toEqual({ ok: false, raison: "modifiee" });
+    expect(s.updateProjectGoal).not.toHaveBeenCalled();
+  });
+  it("preuve proposée : retirée, sauf si elle a été validée depuis", async () => {
+    const ligne = { table: "project_proofs", id: 5, avant: null, apres: { whatWasDone: "+40 %", status: "proposed" } };
+    s.getProjectProof.mockResolvedValue({ id: 5, whatWasDone: "+40 %", status: "approved" });
+    expect(await annuler(ligne)).toEqual({ ok: false, raison: "modifiee" });
+    s.getProjectProof.mockResolvedValue({ id: 5, whatWasDone: "+40 %", status: "proposed" });
+    expect(await annuler(ligne)).toEqual({ ok: true });
+    expect(s.deleteProjectProof).toHaveBeenCalledTimes(1);
   });
 });

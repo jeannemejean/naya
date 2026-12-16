@@ -76,3 +76,16 @@ describe("lignesNaya — bilan d'un essai (atelier v2)", () => {
     }]);
   });
 });
+
+describe("lignesNaya — la question du jour", () => {
+  const question = { projetId: 7, cle: "tarifs" as const, objectifId: null, question: "À quels prix vends-tu Lune ?", sert: "Sert aux devis", saisie: "texte" as const };
+  it("le titre est la question elle-même, et la ligne dit à quoi elle sert", () => {
+    expect(lignesNaya({ ...vide, question })).toEqual([{
+      cle: "question-7-tarifs", genre: "question", titre: "À quels prix vends-tu Lune ?", raison: "Sert aux devis · 1 min", duree: 2, action: { kind: "repondre", question },
+    }]);
+  });
+  it("déjà trois choses à trancher : elle attend demain", () => {
+    const l = lignesNaya({ ...vide, question, propositions: [prop(1, "rattacher_chaine"), prop(2, "corriger_profil"), prop(3, "reprendre_regles")] });
+    expect(l.some((x) => x.action.kind === "repondre")).toBe(false);
+  });
+});

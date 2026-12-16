@@ -50,6 +50,7 @@ import { registerFondationsRoutes } from "./routes-fondations";
 import { registerBudgetProductionRoutes } from "./routes-budget-production";
 import { registerReglesRoutes } from "./routes-regles";
 import { registerAccueilRoutes } from "./routes-accueil";
+import { registerEquipeRoutes } from "./routes-equipe";
 import { registerEssaisRoutes } from "./routes-essais";
 import { registerCommunauteRoutes } from "./routes-communaute";
 import { registerCeQuiMarcheRoutes } from "./routes-ce-qui-marche";
@@ -99,6 +100,11 @@ import { extractToMemory } from "./services/memory/extract";
 import { refuserTache } from "./services/refus/service";
 import { refusDeps } from "./services/refus/deps";
 import { estRaisonRefus, ligneContexteRefus } from "./services/refus/pur";
+import { energieDuJour, refusRecents, reussitesRegulieres } from "./services/equipe/signaux";
+import { donneesEquipe, etapesDuPlan, type EtapesParObjectif } from "./services/equipe/plan";
+import { chargerCarteMemo } from "./services/fil/carte";
+import { rattachementTacheGeneree } from "./services/fil/rattachement";
+import type { ProjectGoal } from "@shared/schema";
 import { archiverTache, creerTache, modifierTache } from "./services/taches/ecrire-tache";
 import { referencesAMoi } from "./middleware/references-a-moi";
 import { idPositif, jalonDe, objectifDe, sansChampsProteges, tacheDe } from "./services/appartenance";
@@ -401,40 +407,6 @@ async function getOperatingProfileSummary(userId: string): Promise<string> {
   }
 }
 
-
-// Helper: build positive effectiveness context from completed task feedback signals
-function buildPositiveEffectivenessContext(completedSignals: any[]): string {
-  if (!completedSignals || completedSignals.length < 3) return '';
-  try {
-    // Group by taskType and taskCategory to find reliable completion patterns
-    const typeCounts: Record<string, { count: number; delaySum: number; varianceSum: number; varianceCount: number }> = {};
-    for (const f of completedSignals) {
-      const key = [f.taskType, f.taskCategory].filter(Boolean).join('/') || 'general';
-      if (!typeCounts[key]) typeCounts[key] = { count: 0, delaySum: 0, varianceSum: 0, varianceCount: 0 };
-      typeCounts[key].count++;
-      if (typeof f.completionDelayDays === 'number') typeCounts[key].delaySum += f.completionDelayDays;
-      if (typeof f.actualDurationVariance === 'number') {
-        typeCounts[key].varianceSum += f.actualDurationVariance;
-        typeCounts[key].varianceCount++;
-      }
-    }
-    const insights: string[] = [];
-    for (const [type, stats] of Object.entries(typeCounts)) {
-      if (stats.count < 3) continue;
-      const avgDelay = stats.delaySum / stats.count;
-      const avgVariance = stats.varianceCount > 0 ? stats.varianceSum / stats.varianceCount : 0;
-      let line = `User reliably completes ${type} tasks`;
-      if (avgDelay <= 0) line += ' on time or early';
-      else if (avgDelay <= 1) line += ' (occasionally 1 day late)';
-      if (stats.varianceCount > 0 && avgVariance < -10) line += ' — tends to finish faster than estimated';
-      else if (stats.varianceCount > 0 && avgVariance > 15) line += ' — often takes longer than estimated';
-      insights.push(line);
-    }
-    return insights.length > 0 ? insights.join('. ') + '.' : '';
-  } catch {
-    return '';
-  }
-}
 
 // Helper: smart due date from text content
 function clampToFloor(date: string, floor: string): string {
@@ -5035,6 +5007,8 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       founderEmotionalContext?: string,
       date?: string,
       dejaPlanifieesSemaine: string[] = [],
+      // Fil conducteur : les objectifs numérotés du projet et leurs étapes en cours.
+      fil?: { objectifs: ProjectGoal[]; etapes: EtapesParObjectif },
     ) {
       const brandDnaInput = {
         businessType: brandDna.businessType,
@@ -5104,6 +5078,13 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
           // La journée générée est celle de `date` ; la semaine déjà posée n'est pas répétée.
           date: date ?? parseClientToday({}),
           dejaPlanifieesSemaine,
+          ...(fil ? {
+            filConducteur: true,
+            activeGoals: fil.objectifs.map((g) => ({
+              id: g.id, title: g.title, successMode: g.successMode, goalType: g.goalType, dueDate: g.dueDate ?? null,
+              etapes: (fil.etapes.get(g.id) ?? []).map(({ titre, pourquoi }) => ({ titre, pourquoi })),
+            })),
+          } : {}),
         });
       } catch (aiError: any) {
         console.error("Claude AI error lors de la génération de tâches:", aiError.message);
@@ -5178,13 +5159,10 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
         : '';
 
       // Build rejected tasks context (exclude "completed" positive signals)
-      const negativeSignals = recentFeedback.filter((f: any) => ['deleted', 'dismissed', 'deferred', 'refused'].includes(f.feedbackType));
-      const rejectedTasksContext = negativeSignals.length > 0
-        ? negativeSignals.slice(0, 15).map((f: any) => ligneContexteRefus(f)).join('\n')
-        : '';
+      const rejectedTasksContext = refusRecents(recentFeedback);
 
       // Build positive effectiveness context from completion signals
-      const positiveEffectivenessContext = buildPositiveEffectivenessContext(
+      const positiveEffectivenessContext = reussitesRegulieres(
         recentFeedback.filter((f: any) => f.feedbackType === 'completed')
       );
 
@@ -5289,9 +5267,8 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const remainingMinutesToday = Math.max(0, dayEndMin - nowFloorMin - 15);
 
       // ── Energy-aware task caps ──────────────────────────────────────────
-      const energyUpdatedDate = prefs?.energyUpdatedDate;
-      const isEnergyStale = energyUpdatedDate !== todayStr;
-      const energyLevel = isEnergyStale ? 'high' : (prefs?.currentEnergyLevel || 'high');
+      const energieGen = energieDuJour(prefs, todayStr);
+      const energyLevel = energieGen.niveau;
       // WEEKLY caps: generate enough tasks to fill the entire week (Mon-Fri)
       const energyCaps: Record<string, number> = { high: 20, medium: 15, low: 10, depleted: 8 };
       const TASKS_PER_PROJECT_MAX = 6; // 6 tasks per project = enough for a full week
@@ -5363,6 +5340,9 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
         console.error('[generate-daily] materializeRelances:', e?.message),
       );
 
+      // Fil conducteur : une tâche demandée en journée sert un objectif, comme celles du matin.
+      const carteGen = filActifPour(userId) ? await chargerCarteMemo(userId, null).catch(() => null) : null;
+
       const projResults: ProjResult[] = await Promise.all(projectsToProcess.map(async (proj): Promise<ProjResult> => {
         const projectBatchKey = proj.id?.toString() || 'general';
 
@@ -5381,6 +5361,9 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
           }
         }
 
+        const objectifsProjet = carteGen && proj.id !== null ? await storage.getActiveGoalsForProject(proj.id).catch(() => []) : [];
+        const etapesProjet = etapesDuPlan(objectifsProjet, carteGen);
+
         let aiResponse: any;
         try {
           const { projectContext, personaContext } = await fetchAIContext(userId, proj.id);
@@ -5395,8 +5378,9 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
             recentContent, recentOutreach, completedTasksToday, recentWorkspaceNotes,
             rejectedTasksContext, operatingProfileSummary, positiveEffectivenessContext,
             workDayStartStr, workDayEndStr, todayBreaks, capForProject(proj),
-            energyLevel, isEnergyStale ? undefined : (prefs?.currentEmotionalContext || undefined),
+            energyLevel, energieGen.emotion,
             todayStr, titresDejaPlanifies(existingWeekTasks),
+            carteGen ? { objectifs: objectifsProjet, etapes: etapesProjet } : undefined,
           );
         } catch (projError: any) {
           console.error(`Task generation failed for project ${proj.id} (${proj.name}):`, projError.message);
@@ -5426,7 +5410,13 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
         // seule clé qui relie les dépendances déclarées aux tâches réellement créées.
         // Contenu et prospection viennent du calendrier éditorial et du pipeline, pas d'ici.
         const pending: PendingTask[] = filtrerTachesGenerees(rawTasksToCreate.map((rt: any, i: number) => ({
-          taskData: normaliseTaskData(rt),
+          taskData: {
+            ...normaliseTaskData(rt),
+            ...(carteGen ? {
+              lienFil: rattachementTacheGeneree({ tache: rt, objectifs: objectifsProjet, etapesParObjectif: etapesProjet, projectId: proj.id, carte: carteGen }),
+              donneesEquipe: donneesEquipe(rt),
+            } : {}),
+          },
           scheduledDate: todayStr,
           projId: proj.id,
           aiResponseAny,
@@ -5806,6 +5796,8 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
             scheduledTime: scheduledTimeVal,
             scheduledEndTime: scheduledEndTimeVal,
             ...(pending.projId ? { projectId: pending.projId } : {}),
+            ...(taskData.lienFil ?? {}),
+            ...(taskData.donneesEquipe ?? {}),
             ...(taskData.milestoneTriggerId ? { milestoneTriggerId: taskData.milestoneTriggerId } : {}),
           });
 
@@ -7394,7 +7386,9 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       // Un post écrit hors de Naya (Metricool) ne se réécrit pas ici.
       if (estExterne(existing)) return res.status(409).json({ message: "post_externe" });
 
-      const brandDna = await storage.getBrandDna(userId);
+      // L'ADN de CETTE marque ; avant, le post d'un projet était réécrit avec celui de la marque principale.
+      const brandDna = (existing.projectId ? await storage.getBrandDnaForProject(userId, existing.projectId).catch(() => null) : null)
+        ?? await storage.getBrandDna(userId);
       const bd: any = brandDna || {};
 
       // Préférences de CETTE marque : ce qu'elle a dit vouloir (à suivre) et ce qu'elle a rejeté (à éviter).
@@ -11669,6 +11663,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
   registerBudgetProductionRoutes(app);
   registerReglesRoutes(app);
   registerAccueilRoutes(app);
+  registerEquipeRoutes(app);
   registerEssaisRoutes(app);
   registerCommunauteRoutes(app);
   registerCeQuiMarcheRoutes(app);

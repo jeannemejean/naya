@@ -4239,6 +4239,17 @@ const fr = {
   titre: "Bilan",
   intro: "Ce qui ne demande pas de geste aujourd'hui : pannes, chantiers à l'arrêt, objectifs oubliés, indicateurs.",
  },
+ equipe: {
+  carte: "Ce que la tâche a donné",
+  fait: "Fait : {{titre}}",
+  envoyer: "Envoyer",
+  passer: "Passer",
+  plusTard: "Plus tard",
+  placeholder: "En une phrase, ça suffit.",
+  range: "C'est noté",
+  rangeAide: "Je m'en sers pour la suite.",
+  relais: "Ce que tu as déjà obtenu",
+ },
  accueilV2: {
   journee: "Ta journée",
   rien: "Rien de prévu aujourd'hui.",

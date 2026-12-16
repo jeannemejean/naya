@@ -13,6 +13,11 @@ export function route(task: TaskKind): { provider: string; model: string } {
   switch (task) {
     case "strategic_reasoning":
       return { provider: "anthropic", model: "claude-sonnet-4-6" };
+    // Le plan du jour décide de ce qu'elle fait : c'est là qu'un modèle qui raisonne change tout.
+    case "pilotage":
+      return { provider: "anthropic", model: "claude-opus-5-5" };
+    case "conversation":
+      return { provider: "anthropic", model: "claude-sonnet-5-5" };
     case "fast_generation":
     case "classification":
     case "extraction":

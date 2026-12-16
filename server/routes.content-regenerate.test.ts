@@ -17,6 +17,7 @@ vi.mock("./auth", () => ({
 const storageMock = {
   getContentById: vi.fn(),
   getBrandDna: vi.fn(async () => ({ uniquePositioning: "x" })),
+  getBrandDnaForProject: vi.fn(async () => ({ uniquePositioning: "celui du projet 15" })),
   updateContent: vi.fn(async (_id: number, data: any) => ({ id: 7, ...data })),
 };
 vi.mock("./storage", () => ({ storage: storageMock }));
@@ -61,6 +62,9 @@ describe("POST /api/content/:id/regenerate", () => {
     expect(appel.projectId).toBe(15);
     expect(appel.userId).toBe("user-1");
     expect(appel.userMessage).toContain("Pas de ton institutionnel");
+    // L'identité de CETTE marque, pas celle de la marque principale.
+    expect(storageMock.getBrandDnaForProject).toHaveBeenCalledWith("user-1", 15);
+    expect(appel.userMessage).toContain("celui du projet 15");
   });
   it("désactive la publication automatique du texte réécrit", async () => {
     storageMock.getContentById.mockResolvedValue(post);

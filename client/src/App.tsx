@@ -22,6 +22,7 @@ import Paywall from "@/pages/paywall";
 import Welcome from "@/pages/welcome";
 import Aujourdhui from "@/pages/aujourdhui";
 import NayaCompanion from "@/components/NayaCompanion";
+import CarteResultat from "@/components/equipe/CarteResultat";
 import { ErrorBoundary, oublierLecturesRatees } from "@/components/ErrorBoundary";
 import NouvelleVersionBanner from "@/components/NouvelleVersionBanner";
 import { AmbianceSaison } from "@/components/AmbianceSaison";
@@ -223,6 +224,11 @@ function Router() {
  {showFloatingCompanion && (
  <ErrorBoundary repli={null} cle={location} surChangement={oublierErreurs}>
  <NayaCompanion />
+ </ErrorBoundary>
+ )}
+ {isAuthenticated && hasAccess && !pagePublique && (
+ <ErrorBoundary repli={null} cle={location} surChangement={oublierErreurs}>
+ <CarteResultat />
  </ErrorBoundary>
  )}
  {isAuthenticated && hasAccess && !pagePublique && <ClasseThemeV2 />}

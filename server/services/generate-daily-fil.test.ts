@@ -1,6 +1,6 @@
-// generateDailyTasks et le fil conducteur : avec `filConducteur`, le prompt liste l'étape en
-// cours de chaque objectif (et son pourquoi) et demande etapeIndex + pourquoi. Sans : prompt
-// strictement inchangé.
+// generateDailyTasks et le fil conducteur : avec `filConducteur`, c'est la consigne de l'équipe
+// (services/equipe/prompt.ts), qui liste l'étape en cours de chaque objectif et son pourquoi.
+// Sans : prompt strictement inchangé.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("./jalons-verrouilles", () => ({ marquerTachesDesJalonsVerrouilles: vi.fn(async () => 0) }));
@@ -14,7 +14,7 @@ const { generateDailyTasks } = await import("./openai");
 
 const base = {
   userId: "u1", brandDna: { businessName: "Lune" }, recentContent: [], recentOutreach: [], weeklyGoals: {},
-  completedTasksToday: [], projectContext: { projectId: 7, projectName: "Lune" },
+  completedTasksToday: [], projectContext: { projectId: 7, projectName: "Lune" }, date: "2026-12-17",
 } as any;
 const goal = { id: 1, title: "Signer 3 clients", successMode: "revenue", goalType: "revenue", dueDate: null };
 const prompt = () => claude.callClaudeWithContext.mock.calls[0][0].userMessage as string;
@@ -32,21 +32,22 @@ describe("generateDailyTasks — fil conducteur", () => {
       ...base, filConducteur: true,
       activeGoals: [{ ...goal, etapes: [{ titre: "1er client IN SCENA", pourquoi: "Un client signé prouve l'offre" }] }],
     });
-    expect(prompt()).toContain(`[0] "1er client IN SCENA" — why: Un client signé prouve l'offre`);
+    expect(prompt()).toContain("étape en cours [0] « 1er client IN SCENA » : Un client signé prouve l'offre");
+    expect(prompt()).toContain("jeudi 2026-12-17");
     expect(prompt()).toContain(`"etapeIndex": 0`);
     expect(prompt()).toContain(`"pourquoi":`);
-    expect(prompt()).toContain("never default to 0");
-    // La règle et l'exemple d'origine sont REMPLACÉS, pas contredits par une ligne de plus.
+    expect(prompt()).toContain("ne mets jamais 0 par défaut");
+    // Chaque tâche dit qui la porte et ce qu'elle doit rapporter.
+    expect(prompt()).toContain(`"chef":`);
+    expect(prompt()).toContain(`"resultat":`);
     expect(prompt()).not.toContain("or 0 if no goals provided");
-    expect(prompt()).not.toContain(`"goalIndex": 0,`);
-    expect(prompt()).toContain(`"goalIndex": "<integer index of the goal this task serves — omit this key if none>",`);
     expect(r.tasks[0]).toMatchObject({ goalIndex: 0, etapeIndex: 0 });
     expect(r.tasks[0].pourquoi).toMatch(/devis/);
   });
 
   it("objectif sans étape en cours : le prompt le dit", async () => {
     await generateDailyTasks({ ...base, filConducteur: true, activeGoals: [{ ...goal, etapes: [] }] });
-    expect(prompt()).toContain("current step(s): none");
+    expect(prompt()).toContain("aucune étape en cours : omets etapeIndex");
   });
 
   it("sans le fil : le prompt est identique à celui d'avant (ni étape, ni pourquoi)", async () => {

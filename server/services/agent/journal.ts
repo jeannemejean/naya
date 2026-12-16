@@ -182,6 +182,46 @@ const GESTIONS: Partial<Record<LigneJournal["table"], Gestion>> = {
       throw new Error("projects : jamais créés par une action");
     },
   },
+  // Une information donnée en conversation, rangée dans l'identité de la marque ou sur un objectif.
+  brand_dna: {
+    async lire(userId, id) {
+      return (await (id === "global" ? storage.getBrandDna(userId) : storage.getBrandDnaForProject(userId, Number(id)))) as any;
+    },
+    async restaurer(userId, ligne) {
+      if (ligne.id === "global") await storage.upsertBrandDna({ userId, ...ligne.avant } as any);
+      else await storage.upsertBrandDnaForProject(userId, Number(ligne.id), ligne.avant as any);
+    },
+    async supprimer() {
+      throw new Error("brand_dna : jamais créé par une action");
+    },
+  },
+  project_goals: {
+    // L'objectif se lit sans compte : il n'est à elle que si son projet l'est.
+    async lire(userId, id) {
+      const g = await storage.getProjectGoal(Number(id));
+      return g && (await storage.getProject(g.projectId, userId)) ? (g as any) : undefined;
+    },
+    async restaurer(_userId, ligne) {
+      const champs: Record<string, unknown> = {};
+      for (const k of ["targetValue", "currentValue"]) if (k in ligne.avant) champs[k] = ligne.avant[k];
+      if ("dueDate" in ligne.avant) champs.dueDate = ligne.avant.dueDate ? new Date(ligne.avant.dueDate as string) : null;
+      await storage.updateProjectGoal(Number(ligne.id), champs as any);
+    },
+    async supprimer() {
+      throw new Error("project_goals : jamais créés par une action");
+    },
+  },
+  project_proofs: {
+    async lire(userId, id) {
+      return (await storage.getProjectProof(Number(id), userId)) as any;
+    },
+    async restaurer() {
+      throw new Error("project_proofs : seule la création est journalisée");
+    },
+    async supprimer(userId, id) {
+      await storage.deleteProjectProof(Number(id), userId);
+    },
+  },
   recurring_rituals: {
     async lire(userId, id) {
       return (await (await import("../ritual-store")).lireRituel(userId, Number(id))) as any;

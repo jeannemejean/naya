@@ -79,8 +79,8 @@ export async function retrieveMemories(
   projectId?: number | null,
   focusText?: string,
   fils: Fil[] = FILS,
-): Promise<{ cap: ScoredMemory[]; founder: ScoredMemory[]; reception: ScoredMemory[]; savoir: ScoredMemory[] }> {
-  const out = { cap: [] as ScoredMemory[], founder: [] as ScoredMemory[], reception: [] as ScoredMemory[], savoir: [] as ScoredMemory[] };
+): Promise<{ cap: ScoredMemory[]; founder: ScoredMemory[]; reception: ScoredMemory[]; savoir: ScoredMemory[]; acquis?: string[] }> {
+  const out: Awaited<ReturnType<typeof retrieveMemories>> = { cap: [], founder: [], reception: [], savoir: [] };
   try {
     // Court-circuit perf : si l'utilisateur n'a AUCUNE mémoire, inutile d'embedder
     // (évite un aller-retour OpenAI dans le chemin critique de chaque appel IA).
@@ -93,6 +93,16 @@ export async function retrieveMemories(
     for (const fil of fils) {
       const cands = await fetchCandidates(userId, projectId ?? null, fil, vecLit);
       out[fil] = scoreCandidates(cands, fil);
+    }
+    // Ce que ses tâches ont rapporté sur cette marque, au-delà des deux semaines du dossier
+    // (equipe/dossier.ts), quand c'est proche du sujet. Privé : jamais lu en mode tiers.
+    if (typeof projectId === "number" && vecLit) {
+      const r: any = await db.execute(sql`
+        SELECT m.content FROM memory_entries m
+        WHERE m.user_id = ${userId} AND m.project_id = ${projectId} AND m.entry_type = 'resultat_tache'
+          AND m.superseded_at IS NULL AND m.embedding IS NOT NULL AND m.created_at < now() - interval '14 days'
+        ORDER BY m.embedding <=> ${vecLit}::vector ASC LIMIT 4`);
+      out.acquis = (r.rows ?? r).map((l: any) => String(l.content));
     }
   } catch {
     /* best-effort : dégradation silencieuse, on renvoie ce qu'on a */

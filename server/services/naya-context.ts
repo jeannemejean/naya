@@ -3,7 +3,10 @@ import { db } from "../db";
 import { and, desc, eq, gte, inArray } from "drizzle-orm";
 import { readingCards } from "@shared/schema";
 import { languageDirective, resolveLanguage } from "@shared/language";
-import { computeGoalUrgencyScore, formatGoalsWithUrgency } from "./goal-urgency";
+import { computeGoalUrgencyScore, etiquetteUrgence, formatGoalsWithUrgency, regleUrgence } from "./goal-urgency";
+import { blocDossier, blocReponses, blocTousLesProjets, type Dossier } from "./equipe/dossier";
+import { chargerDossier, chargerEtats } from "./equipe/dossier-deps";
+import { PREFIXE_REPONSE } from "./equipe/reponses";
 import { formatBehaviorPatternsForContext } from "./behavior-patterns";
 import { retrieveMemories } from "./memory/retrieve";
 import { blocVeille } from "./veille/contexte";
@@ -48,8 +51,16 @@ export async function buildNayaContext(
   try {
     // Perf : lance la récupération mémoire EN PARALLÈLE des autres requêtes (au lieu de
     // l'attendre séquentiellement en Section 7). On l'await seulement au moment du rendu.
-    const memPromise = retrieveMemories(userId, projectId ?? null, focusText)
+    const memPromise: ReturnType<typeof retrieveMemories> = retrieveMemories(userId, projectId ?? null, focusText)
       .catch(() => ({ cap: [], founder: [], reception: [], savoir: [] }));
+    // Ce qui vient de se passer et ce qu'elle a répondu : le même dossier pour tous les appels qui
+    // lui parlent, pour qu'aucun ne redemande ni ne refasse. Au mieux : une panne l'omet.
+    const dossierPromise: Promise<Dossier | null> = !tiers && projectId
+      ? chargerDossier(userId, projectId, new Date()).catch((e: any) => { console.error("[equipe] dossier :", e?.message ?? e); return null; })
+      : Promise.resolve(null);
+    const tousPromise = !tiers && !projectId
+      ? chargerEtats(userId).catch((e: any) => { console.error("[equipe] projets :", e?.message ?? e); return []; })
+      : Promise.resolve([]);
 
     const [
       globalBrandDna,
@@ -116,7 +127,25 @@ Fourchette tarifaire : ${(brandDna as any).priceRange || 'Non renseigné'}
 Priorité business active : ${(brandDna as any).activeBusinessPriority || 'Non renseigné'}
 Stade actuel : ${(brandDna as any).currentBusinessStage || 'Non renseigné'}
 Résumé intelligence Naya : ${(brandDna as any).nayaIntelligenceSummary || 'Pas encore généré'}`);
+      // Renseignés à l'accueil de Naya ou par ses réponses, et jamais relus jusqu'ici. Privé : pas en mode tiers.
+      const b = brandDna as any;
+      const plus = tiers ? [] : [
+        ["Du premier contact à la signature", b.clientJourney], ["Ce qui a déjà marché", b.pastSuccess],
+        ["Ses limites", b.operationalConstraints], ["Revenu visé", b.revenueTarget],
+        ["Difficultés actuelles", b.currentChallenges], ["Sa définition du succès", b.successDefinition], ["Équipe", b.teamStructure],
+      ].filter(([, v]) => typeof v === "string" && v.trim());
+      if (plus.length) sections.push(`## Son fonctionnement\n${plus.map(([n, v]) => `${n} : ${String(v).trim().slice(0, 500)}`).join("\n")}`);
     }
+
+    // Aucun projet ouvert : l'ensemble, sinon Naya répondait sans savoir ce qu'elle mène.
+    const tous = await tousPromise;
+    if (tous.length) sections.push(blocTousLesProjets(tous.map((p) => ({
+      nom: p.nom, priorite: p.priorite, statut: p.statut, note: p.note,
+      objectifs: p.objectifs.map((o) => ({
+        titre: o.titre, cible: o.cible, actuel: o.actuel, echeance: o.echeance ? new Date(o.echeance).toISOString().slice(0, 10) : null,
+        urgence: etiquetteUrgence(computeGoalUrgencyScore({ id: o.id, title: o.titre, dueDate: o.echeance })),
+      })),
+    }))));
 
     // Section 2 : Projet actif
     if (project && tiers) {
@@ -165,8 +194,14 @@ Mode opératoire : ${stratProfile?.operatingMode || 'Non renseigné'}${statusNot
         (a, b) => computeGoalUrgencyScore(b) - computeGoalUrgencyScore(a),
       );
 
-      sections.push(`## Objectifs actifs (triés par urgence)\n${formatGoalsWithUrgency(sortedGoals)}\n\nInstruction absolue : génère des tâches proportionnellement aux scores d'urgence. Un objectif 🚨 CRITIQUE doit représenter au moins 50% des tâches générées aujourd'hui.`);
+      sections.push(`## Objectifs actifs (triés par urgence)\n${formatGoalsWithUrgency(sortedGoals)}\n\nInstruction absolue : génère des tâches proportionnellement aux scores d'urgence. ${regleUrgence(sortedGoals)}`);
     }
+
+    // Section 2c : ce qu'elle a répondu, puis ce qui vient de se passer (services/equipe/dossier.ts).
+    const dossier = project ? await dossierPromise : null;
+    if (dossier) try {
+      sections.push(...[blocReponses(dossier.reponses), blocDossier(dossier)].filter(Boolean));
+    } catch (e: any) { console.error("[equipe] dossier :", e?.message ?? e); }
 
     // Section 3 : Jalons du projet, groupés par objectif (règle absolue : jamais de tâches pour un jalon locked)
     if (!tiers && projectMilestonesList && projectMilestonesList.length > 0) {
@@ -223,6 +258,10 @@ ${duJour
     // Récupération sémantique × fraîcheur(fil) × salience. Best-effort : en cas d'échec
     // (ex. pas d'embeddings), on retombe sur la mémoire plate historique.
     const mem = await memPromise;
+    // Ses réponses sont déjà données en clair plus haut : la mémoire ne les répète pas.
+    if (dossier?.reponses.length) {
+      for (const fil of ["cap", "founder"] as const) mem[fil] = mem[fil].filter((m) => !m.entryType?.startsWith(PREFIXE_REPONSE));
+    }
     const fmtMem = (arr: { content: string }[]) => arr.map((m) => `- ${m.content}`).join('\n');
     const memSubs: string[] = [];
     if (mem.cap.length) memSubs.push(`### Cap — ADN de la marque\n${fmtMem(mem.cap)}`);
@@ -231,6 +270,7 @@ ${duJour
     // Dossiers de recherche deposes par l'utilisatrice. Sans cette ligne, ils seraient
     // stockes et vectorises sans jamais atteindre un seul appel IA.
     if ((mem as any).savoir?.length) memSubs.push(`### Ce qu'on t'a appris — recherche déposée\n${fmtMem((mem as any).savoir)}`);
+    if (!tiers && mem.acquis?.length) memSubs.push(`### Ce que ses tâches ont déjà rapporté\n${mem.acquis.map((c) => `- ${c}`).join('\n')}`);
     if (memSubs.length > 0) {
       sections.push(`## Mémoire pertinente\n${memSubs.join('\n\n')}`);
     } else if (!tiers && recentMemories && recentMemories.length > 0) {

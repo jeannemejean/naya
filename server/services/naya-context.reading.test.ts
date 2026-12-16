@@ -71,7 +71,7 @@ describe("Section 8 — les fiches du jour dans le contexte de Naya", () => {
 
   it("la requête retient proposed, answered et kept, et reste bornée à minuit UTC", async () => {
     await buildNayaContext("u1", null);
-    const { sql, params } = new PgDialect().sqlToQuery(hoisted.wheres[0]);
+    const { sql, params } = hoisted.wheres.map((w) => new PgDialect().sqlToQuery(w)).find((q) => q.params.includes("proposed"))!;
 
     expect(params).toEqual(expect.arrayContaining(["proposed", "answered", "kept"]));
     // Les statuts terminaux ne sont jamais réinjectés — « les expirées non ».
