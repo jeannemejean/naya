@@ -315,3 +315,22 @@ describe("séquence en pause : la fiche dit pourquoi", () => {
     expect(s.etat.phrase).not.toBe(raison);
   });
 });
+
+describe("suite envoyée à la main", () => {
+  it("rejoint le fil sur son canal, sans toucher à l'état", () => {
+    const s = construireSuivi(entree({
+      etat: enSequence(4, null, "completed"),
+      messages: [{ id: 9, messageType: "suite", subject: null, body: "Bonjour Sam, je vous écris ici.", sentAt: J(13), platform: "instagram" }],
+    }));
+    expect(s.fil.filter((e) => e.type === "sortant")).toEqual([expect.objectContaining({ canal: "instagram", texte: "Bonjour Sam, je vous écris ici.", date: J(13).toISOString() })]);
+    expect(s.etat.code).toBe("termine");
+  });
+  it("le même message relevé ensuite dans la boîte n'apparaît pas deux fois", () => {
+    const s = construireSuivi(entree({
+      etat: enSequence(4, null, "completed"),
+      messages: [{ id: 9, messageType: "suite", subject: null, body: "Bonjour Sam", sentAt: J(13), platform: "email" }],
+      conversations: [{ id: 1, channel: "email", statut: "traitee", messages: [{ sens: "sortant", nature: "nous", subject: null, body: " Bonjour  Sam ", sentAt: J(13, 10) }] }],
+    }));
+    expect(s.fil.filter((e) => e.type === "sortant")).toHaveLength(1);
+  });
+});

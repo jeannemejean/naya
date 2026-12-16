@@ -44,7 +44,7 @@ export interface EntreeSuivi {
   steps: { id: number; stepOrder: number; channel: string; delayDays: number; condition: string; role: string | null }[];
   etat: { status: string; currentStep: number; nextRunAt: Date | null; lastStepSentAt: Date | null; repliedAt: Date | null } | null;
   envois: { stepOrder: number; channel: string; status: string; sentAt: Date | null }[];
-  messages: { id: number; messageType: string; subject: string | null; body: string; sentAt: Date | null }[];
+  messages: { id: number; messageType: string; subject: string | null; body: string; sentAt: Date | null; platform?: string }[];
   aVenir: { stepId: number; subject: string | null; body: string | null; edited: boolean; qualite: "ok" | "a_revoir" | null }[];
   conversations: { id: number; channel: string; statut: string; messages: { sens: string; nature: string; subject: string | null; body: string; sentAt: Date }[] }[];
   reactions?: ReactionProspect[];
@@ -53,6 +53,8 @@ export interface EntreeSuivi {
 
 const TERMINES = new Set(["completed", "bounced", "failed", "unsubscribed"]);
 const JOUR = 86_400_000;
+/** `message_type` d'un message de suite (services/suites) : hors séquence, donc sans étape. */
+export const MESSAGE_SUITE = "suite";
 
 const fmt = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Paris" });
 const jour = (iso: string | Date) => fmt.format(new Date(iso));
@@ -110,6 +112,15 @@ export function construireSuivi(e: EntreeSuivi): Suivi {
       stepId: s.id, stepOrder: s.stepOrder, role: roles[i], texte, sujet: msg?.subject ?? null,
       sansNote: envoye && invitation && !norm(texte),
       accepteeLe: invitation && acceptee ? acceptee.toISOString() : null,
+    }));
+  }
+
+  // ── Suites : messages que l'utilisatrice a envoyés elle-même après la fin de la séquence.
+  for (const m of e.messages) {
+    if (m.messageType !== MESSAGE_SUITE || !m.sentAt) continue;
+    fil.push(element({
+      type: "sortant", canal: m.platform === "instagram" ? "instagram" : canalDe(m.platform ?? "email"),
+      date: m.sentAt.toISOString(), texte: m.body, sujet: m.subject ?? null,
     }));
   }
 

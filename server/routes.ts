@@ -67,6 +67,10 @@ import { plateformeDe, problemesProgrammation, type GenreMedia } from "@shared/p
 import { lireOptionsPost, optionsPourReseau } from "@shared/options-post";
 import { registerOrchestreRoutes } from "./routes-orchestre";
 import { registerParcoursRoutes } from "./routes-parcours";
+import { registerSuitesRoutes } from "./routes-suites";
+import { arreterSansSuite } from "./services/suites/clore";
+import { ETAPES_SANS_SUITE } from "./services/suites/regles";
+import { archiverSuitesOuvertes } from "./services/suites/taches";
 import { registerRapportsRoutes } from "./routes-rapports";
 import { compteDePublication, porteeReseauxDuProjet } from "./services/connexions/comptes";
 import { comptesDuPerimetre } from "./services/connexions/portee";
@@ -148,7 +152,7 @@ import { runRealismValidation } from "./services/realism";
 import { taskPreGenerationService } from "./services/task-pre-generation";
 import { NAYA_SYSTEM_VOICE } from "./naya-voice";
 import { destinationPourTache } from "./services/task-destination";
-import { doitReprendreApresValidation, peutEtreContacte, peutReprendreSequence, RAISON_SANS_SUITE } from "./services/prospection-validation";
+import { doitReprendreApresValidation, peutEtreContacte, peutReprendreSequence } from "./services/prospection-validation";
 import { ENROLEMENT_DIRECT_MAX } from "./services/prospection-salves";
 import { deplacerProspects, enrolerEnMasse, RAISON_PROSPECT_DEPLACE, suspendreCollegues } from "./services/prospection-enrolement";
 import { marquerDernierMessageRepondu } from "./services/reponses/ingestion";
@@ -8317,11 +8321,12 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       }
 
       // « Sans suite » : plus rien ne part. Le robot le revérifie aussi avant chaque envoi.
-      if ((updates as any).stage === 'no_follow') {
-        const st = await storage.getLeadSequenceState(parseInt(id));
-        if (st && ['active', 'awaiting_linkedin'].includes(st.status)) {
-          await storage.suspendreSequence(parseInt(id), RAISON_SANS_SUITE);
-        }
+      if ((updates as any).stage === 'no_follow') await arreterSansSuite(parseInt(id));
+
+      // L'échange a repris, ou s'est arrêté : la suite prévue pour ce prospect n'a plus d'objet.
+      if (ETAPES_SANS_SUITE.has((updates as any).stage)) {
+        await archiverSuitesOuvertes(userId, parseInt(id))
+          .catch((e: any) => console.error('[lead patch] suites prévues:', String(e?.message ?? e).split(/\bparams:/)[0]));
       }
 
       // « Signé » : Naya prépare le client, le projet et les premières tâches, à valider.
@@ -11612,6 +11617,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
   registerViePersoRoutes(app);
   registerOrchestreRoutes(app);
   registerParcoursRoutes(app);
+  registerSuitesRoutes(app);
   registerRapportsRoutes(app);
   registerAgentRoutes(app);
   registerFilRoutes(app);

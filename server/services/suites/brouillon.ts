@@ -2,7 +2,7 @@
 // repos (spec 2026-12-16 « suites de la prospection »). Ne fait QUE rédiger : l'utilisatrice relit,
 // copie et envoie elle-même. Même voix et mêmes garde-fous que les réponses (proposition.ts).
 import type { Lead, ProspectionCampaign } from "@shared/schema";
-import type { CanalSuite } from "@shared/suites";
+import type { Brouillon, CanalSuite } from "@shared/suites";
 import type { IdentiteEnvoi, Portee } from "../connexions/portee";
 import { signatureCampagne } from "../connexions/resolution";
 import { filEncadre, type ElementFil } from "../reponses/fil-encadre";
@@ -11,7 +11,6 @@ import { avecSignature, controlerRelance, longueurRelance, nettoyerRelance, type
 import { combineInstructions } from "../sequence-message";
 
 export interface DemandeSuite { type: "autre_canal" | "reposer"; canal: CanalSuite }
-export interface Brouillon { sujet: string | null; texte: string }
 
 export class ProspectDesinscritError extends Error {
   code = "desinscrit";

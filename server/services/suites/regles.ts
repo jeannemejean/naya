@@ -24,7 +24,7 @@ export interface ProspectFini {
 
 const FINIES = new Set(["completed", "failed", "bounced"]);
 /** Étapes où l'échange a repris, ou s'est arrêté : plus rien à proposer. */
-const ETAPES_SANS_SUITE = new Set(["no_follow", "in_discussion", "proposal_sent", "signed"]);
+export const ETAPES_SANS_SUITE: ReadonlySet<string> = new Set(["no_follow", "in_discussion", "proposal_sent", "signed"]);
 
 /** Les `n` premiers jours travaillés APRÈS `jour`. Vide si aucun jour n'est travaillé. */
 export function joursTravaillesApres(jour: string, n: number, joursTravail: Set<string>): string[] {
@@ -66,6 +66,14 @@ export function canauxJoignables(p: Pick<ProspectFini, "email" | "linkedinUrl" |
   ];
 }
 
+const utilises = (p: Pick<ProspectFini, "canauxUtilises" | "suites">) => [...p.canauxUtilises, ...p.suites.map((s) => s.canal)];
+
+/** Où réécrire après un repos : le dernier canal utilisé qui marche encore. Null si plus aucun. */
+export function canalDeRepos(p: ProspectFini): CanalSuite | null {
+  const joignables = canauxJoignables(p);
+  return utilises(p).filter((c) => joignables.includes(c)).at(-1) ?? joignables[0] ?? null;
+}
+
 /** La suite d'une séquence finie sans réponse, ou null s'il n'y a rien à décider. */
 export function choisirSuite(p: ProspectFini, o: { aujourdhui: string; joursTravail: Set<string> }): SuiteSequence | null {
   if (!p.sequence || !FINIES.has(p.sequence) || ETAPES_SANS_SUITE.has(p.stage ?? "")) return null;
@@ -73,18 +81,17 @@ export function choisirSuite(p: ProspectFini, o: { aujourdhui: string; joursTrav
   if (p.suites.some((s) => s.ouverte)) return null;
   if (p.suites.some((s) => s.faiteLe && plusJours(s.faiteLe, JOURS_AVANT_SUITE_SUIVANTE) > o.aujourdhui)) return null;
 
-  const joignables = canauxJoignables(p);
-  if (!joignables.length || p.suites.some((s) => s.type === "reposer")) return { type: "clore" };
+  const repos = canalDeRepos(p);
+  if (!repos || p.suites.some((s) => s.type === "reposer")) return { type: "clore" };
 
-  const utilises = [...p.canauxUtilises, ...p.suites.map((s) => s.canal)];
-  const nouveau = joignables.find((c) => !utilises.includes(c));
+  const deja = utilises(p);
+  const nouveau = canauxJoignables(p).find((c) => !deja.includes(c));
   if (nouveau) {
     const [date] = joursTravaillesApres(o.aujourdhui, 1, o.joursTravail);
     return date ? { type: "autre_canal", canal: nouveau, date } : null;
   }
   const date = dateDeRepos(o.aujourdhui, o.joursTravail);
-  const canal = utilises.filter((c) => joignables.includes(c)).at(-1) ?? joignables[0];
-  return date ? { type: "reposer", canal, date } : null;
+  return date ? { type: "reposer", canal: repos, date } : null;
 }
 
 /**

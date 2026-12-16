@@ -21,6 +21,8 @@ const storageMock = {
 vi.mock("./storage", () => ({ storage: storageMock }));
 const lancerAccueil = vi.fn();
 vi.mock("./services/suites/accueil-client-deps", () => ({ lancerAccueil, depsAccueil: {} }));
+const archiverSuitesOuvertes = vi.fn(async () => {});
+vi.mock("./services/suites/taches", () => ({ archiverSuitesOuvertes, suiteDe: vi.fn(), tachesDeSuite: vi.fn(async () => []), garderBrouillon: vi.fn() }));
 const { registerRoutes } = await import("./routes");
 
 let server: http.Server; let port = 0;
@@ -58,5 +60,24 @@ describe("passer un prospect à « Signé »", () => {
     storageMock.updateLead.mockResolvedValue(undefined as any);
     expect((await patch({ stage: "signed" })).status).toBe(404);
     expect(lancerAccueil).not.toHaveBeenCalled();
+  });
+});
+
+describe("les suites prévues pour ce prospect", () => {
+  it.each(["in_discussion", "proposal_sent", "signed", "no_follow"])("étape %s : elles n'ont plus d'objet", async (stage) => {
+    storageMock.getLead.mockResolvedValue({ id: 7, stage: "messages_ready" });
+    expect((await patch({ stage })).status).toBe(200);
+    expect(archiverSuitesOuvertes).toHaveBeenCalledExactlyOnceWith("user-1", 7);
+  });
+  it("une étape d'avant l'échange, ou une simple note : elles restent", async () => {
+    await patch({ stage: "messages_ready" });
+    await patch({ notes: "rappel" });
+    expect(archiverSuitesOuvertes).not.toHaveBeenCalled();
+  });
+  it("un échec d'archivage ne fait pas échouer l'étape", async () => {
+    const bruit = vi.spyOn(console, "error").mockImplementation(() => {});
+    archiverSuitesOuvertes.mockRejectedValueOnce(new Error("base"));
+    expect((await patch({ stage: "no_follow" })).status).toBe(200);
+    bruit.mockRestore();
   });
 });

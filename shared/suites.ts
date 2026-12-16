@@ -34,3 +34,28 @@ export type LigneAccueil =
 
 /** La proposition ouverte d'un prospect signé, aux dates du jour. */
 export interface VueAccueil { propositionId: number; leadId: number; nom: string; lignes: LigneAccueil[] }
+
+export interface Brouillon { sujet: string | null; texte: string }
+
+/** Une suite validée, en attente de son jour ou du geste de l'utilisatrice. */
+export interface VueTacheSuite {
+  id: number;
+  type: "autre_canal" | "reposer";
+  canal: CanalSuite;
+  date: string | null;
+  /** Le jour est venu : Naya écrit le message à l'ouverture de la fiche. */
+  prete: boolean;
+  brouillon: Brouillon | null;
+}
+
+/** GET /api/suites/leads/:id — ce que la fiche d'un prospect a à montrer. */
+export interface SuitesDuProspect { accueil: VueAccueil | null; suite: SuiteSequence | null; tache: VueTacheSuite | null }
+
+export interface DemandeValidation { leadId: number; type: SuiteSequence["type"]; date?: string }
+export type RaisonRefusSuite =
+  | "introuvable" | "deja_decidee" | "desinscrit" | "pas_proposee" | "date_invalide" | "tache_refusee" | "echec";
+/** POST /api/suites/valider */
+export interface BilanSuites {
+  faites: { leadId: number; type: SuiteSequence["type"]; date?: string }[];
+  refus: { leadId: number; raison: RaisonRefusSuite }[];
+}
