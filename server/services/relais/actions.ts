@@ -27,6 +27,8 @@ export interface DepsActions {
   sourcePubliee(userId: string, r: Relais): Promise<boolean>;
   /** Réserve le relais pour UNE validation (propose|ecrit → validation) ; faux si déjà pris. */
   reserver(userId: string, id: number): Promise<boolean>;
+  /** Nom de l'entreprise dont on relaie le post (le projet lié au projet personnel), s'il est connu. */
+  nomEntreprise?(userId: string, projetPersonnel: number): Promise<string | null>;
 }
 
 export type VueRelais = {
@@ -98,13 +100,15 @@ async function validerReserve(
   }
   let publieLe: Date | null = null;
   let contentId: number | null = null;
+  // Le nom de SON entreprise, jamais « l'Agence » : chaque utilisatrice a la sienne.
+  const marque = (await deps.nomEntreprise?.(userId, r.projectId).catch(() => null)) ?? "ton entreprise";
   if (r.linkedinUrn) {
     publieLe = meilleurCreneau(maintenant, await deps.prefs(userId), await deps.matrice(userId, r.projectId));
     const post = await deps.creerPost({
       userId, projectId: r.projectId, platform: "linkedin", postFormat: "text", contentType: "post",
       title: `Relais : ${r.sourceTexte.replace(/\s+/g, " ").trim().slice(0, 60)}`, body: texte,
       reshareParent: r.linkedinUrn, autoPost: true, postStatus: "pending", status: "scheduled", contentStatus: "ready",
-      scheduledFor: publieLe, raison: `Relais de l'Agence : ${r.raison ?? "ton avis sur son post"}`,
+      scheduledFor: publieLe, raison: `Relais d'un post (${marque}) : ${r.raison ?? "ton avis sur son post"}`,
     });
     contentId = post.id;
     surPost(post.id);
@@ -115,7 +119,7 @@ async function validerReserve(
   if (r.instagramUrl && stories.length) {
     const jour = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(publieLe ?? maintenant);
     const t = await deps.creerTache(userId, {
-      title: "Stories : repartager le post de l'Agence avec ton avis", type: "content", category: "planning", priority: 2,
+      title: `Stories : repartager le post avec ton avis (${marque})`, type: "content", category: "planning", priority: 2,
       projectId: r.projectId, scheduledDate: jour, estimatedDuration: 5, source: "relais",
       description: `Dans Instagram, repartage ce post en story : ${r.instagramUrl}\nPuis colle ces textes, un par story :\n\n${stories.map((s, i) => `${i + 1}. ${s}`).join("\n")}`,
       actionData: {
@@ -167,6 +171,11 @@ export const depsActions: DepsActions = {
       .where(and(eq(relais.id, id), eq(relais.userId, userId), inArray(relais.statut, ["propose", "ecrit"])))
       .returning({ id: relais.id });
     return l.length > 0;
+  },
+  async nomEntreprise(userId, projetPersonnel) {
+    const { depsRelais } = await import("./matin");
+    const paire = (await depsRelais.paires(userId)).find((p) => p.personnel === projetPersonnel);
+    return paire ? (await depsRelais.nomProjet?.(userId, paire.entreprise)) ?? null : null;
   },
   async sourcePubliee(userId, r) {
     const { depsRelais } = await import("./matin");

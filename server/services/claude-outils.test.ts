@@ -7,9 +7,10 @@ const h = vi.hoisted(() => ({
   logInvocation: vi.fn(),
   recordSpend: vi.fn(async () => {}),
 }));
-vi.mock("./ai/providers/anthropic", () => ({ anthropic: { messages: { create: h.create } } }));
+vi.mock("./ai/providers/anthropic", () => ({ anthropic: { messages: { create: h.create } }, delaiReponse: () => 1000 }));
 vi.mock("./ai/invocation-log", () => ({ logInvocation: h.logInvocation }));
-vi.mock("./usage", () => ({ recordSpend: h.recordSpend, estimateClaudeCostEur: () => 0.01 }));
+vi.mock("./usage", async (reel) => ({ ...(await reel<typeof import("./usage")>()), recordSpend: h.recordSpend }));
+vi.mock("../db", () => ({ db: {} }));
 vi.mock("./ai/registry", () => ({ registry: {} }));
 vi.mock("./naya-context", () => ({ buildNayaContext: vi.fn(async () => "") }));
 
@@ -34,6 +35,16 @@ describe("appelerClaudeAvecOutils", () => {
     expect(req.tools).toEqual(opts.tools);
     // Le journal garde le texte des consignes, pas le tableau.
     expect(h.logInvocation.mock.calls[0][0].systemPrompt).toBe(opts.system);
+  });
+
+  it("compte les tokens de cache : input_tokens n'est que le reste hors cache", async () => {
+    h.create.mockResolvedValueOnce({ content: [{ type: "text", text: "ok" }], stop_reason: "end_turn",
+      usage: { input_tokens: 100, output_tokens: 10, cache_creation_input_tokens: 1000, cache_read_input_tokens: 9000 } });
+    await appelerClaudeAvecOutils(opts);
+    expect(h.logInvocation.mock.calls[0][0]).toMatchObject({ inputTokens: 10100, outputTokens: 10 });
+    // (100 + 1000 × 1,25 + 9000 × 0,1) × 3 $ + 10 × 15 $, par million, en euros.
+    const [, eur] = h.recordSpend.mock.calls[0] as unknown as [string, number];
+    expect(eur).toBeCloseTo(((2250 * 3 + 150) / 1e6) * 0.92, 8);
   });
 
   it("un appel en échec est journalisé (sortie [erreur] …, zéro token) puis l'erreur remonte", async () => {

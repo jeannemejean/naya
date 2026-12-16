@@ -468,6 +468,8 @@ export interface IStorage {
   getTasksForContents(userId: string, contentIds: number[]): Promise<Task[]>;
   /** Posts dont la publication tombe dans [debut, fin[ (atelier de contenu). */
   getPostsEntre(userId: string, debut: Date, fin: Date): Promise<Content[]>;
+  /** Posts ni datés ni publiés, hors corbeille, du plus récent au plus ancien. */
+  getPostsSansDate(userId: string, limite: number): Promise<Content[]>;
   /**
    * Meilleures heures (lot 7) : les posts publiés de la marque (projet, ou null = marque des
    * Réglages) sur ce réseau depuis `depuis`, avec leur DERNIÈRE mesure de réception.
@@ -1823,6 +1825,13 @@ export class DatabaseStorage implements IStorage {
       eq(content.userId, userId), gte(content.scheduledFor, debut), lt(content.scheduledFor, fin),
       isNull(content.supprimeLe),
     )).orderBy(content.scheduledFor);
+  }
+
+  async getPostsSansDate(userId: string, limite: number): Promise<Content[]> {
+    return await db.select().from(content).where(and(
+      eq(content.userId, userId), isNull(content.scheduledFor), isNull(content.publishedAt), isNull(content.supprimeLe),
+      sql`coalesce(${content.postStatus}, 'pending') not in ('posted', 'posting', 'processing', 'uploading')`,
+    )).orderBy(desc(content.id)).limit(limite);
   }
 
   async getMesuresPublication(userId: string, projectId: number | null, reseau: string, depuis: Date) {

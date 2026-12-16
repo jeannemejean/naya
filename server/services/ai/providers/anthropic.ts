@@ -12,6 +12,13 @@ export const anthropic = new Anthropic({
   maxRetries: 4,
 });
 
+/**
+ * Délai d'UNE tentative (ms), selon la longueur demandée. Par défaut le SDK attend 10 minutes, quatre
+ * reprises en plus : une connexion muette bloquait un geste (ou le passage du matin) près d'une heure.
+ * 90 s, plus 25 ms par token demandé (deux fois le temps d'une génération lente), 10 min au plus.
+ */
+export const delaiReponse = (maxTokens: number): number => Math.min(600_000, 90_000 + maxTokens * 25);
+
 export class AnthropicProvider implements NayaModelProvider {
   readonly name = "anthropic";
 
@@ -30,7 +37,7 @@ export class AnthropicProvider implements NayaModelProvider {
       ...(temperature !== undefined ? { temperature } : {}),
       ...(schema ? { output_config: { format: { type: "json_schema" as const, schema } } } : {}),
       messages: messages.map((m) => ({ role: m.role, content: m.content })),
-    });
+    }, { timeout: delaiReponse(maxTokens) });
 
     const text = response.content
       .filter((block): block is Anthropic.TextBlock => block.type === "text")

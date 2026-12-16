@@ -9,6 +9,8 @@ const h = vi.hoisted(() => ({
     getContentById: vi.fn(),
     getPostsEntre: vi.fn(async () => [] as any[]),
     getTachesAtelier: vi.fn(async () => [] as any[]),
+    getPostsSansDate: vi.fn(async () => [] as any[]),
+    getProjects: vi.fn(async () => [{ id: 4, name: "Atelier Lune" }]),
     getProject: vi.fn(async () => ({ name: "Projet" })),
   },
   db: { update: vi.fn(() => ({ set: () => ({ where: () => ({ returning: async () => [{ id: 9 }] }) }) })), execute: vi.fn(async () => ({})) },
@@ -73,6 +75,14 @@ describe("routes de l'atelier", () => {
     expect((await req("GET", "/api/atelier/2026-10-20")).status).toBe(400);
     expect((await req("GET", "/api/atelier/semaine")).status).toBe(400);
     expect((await req("GET", "/api/atelier/2026-10-19")).status).toBe(200);
+  });
+
+  it("les posts sans date ont leur liste, au plus 50, avec le nom du projet", async () => {
+    h.storage.getPostsSansDate.mockResolvedValueOnce(Array.from({ length: 51 }, (_, i) => ({ id: i + 1, title: i ? `Post ${i}` : "", consigne: "Raconter l'atelier", platform: "instagram", postFormat: null, projectId: i ? null : 4 })));
+    const json: any = await (await req("GET", "/api/atelier/sans-date")).json();
+    expect(json.posts).toHaveLength(50);
+    expect(json.plus).toBe(true);
+    expect(json.posts[0]).toEqual({ id: 1, titre: "Raconter l'atelier", platform: "instagram", postFormat: null, projectId: 4, projet: "Atelier Lune" });
   });
 
   it("la semaine ne montre que les posts de cette semaine", async () => {

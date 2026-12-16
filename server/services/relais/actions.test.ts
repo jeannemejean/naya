@@ -55,6 +55,15 @@ describe("actions du relais", () => {
     expect(d.r.statut).toBe("valide");
     expect(d.cocherTache).toHaveBeenCalledWith("u1", 50);
   });
+  it("le nom de SON entreprise, jamais « l'Agence » écrit en dur", async () => {
+    const ligneEcrite = { statut: "ecrit", texteLinkedin: "Mon avis", textesStories: ["a"] };
+    for (const [surcharges, attendu] of [[{ nomEntreprise: vi.fn(async () => "Atelier Lune") }, "Atelier Lune"], [{}, "ton entreprise"]] as const) {
+      const d = deps({ ligne: ligneEcrite, surcharges });
+      await valider("u1", 1, "Mon avis", MAINTENANT, d as any);
+      expect((d.creerTache as any).mock.calls[0][1].title).toBe(`Stories : repartager le post avec ton avis (${attendu})`);
+      expect((d.creerPost as any).mock.calls[0][0].raison).toContain(attendu);
+    }
+  });
   it("valider crée aussi la tâche des stories, à finir sur téléphone, avec les textes", async () => {
     const d = deps({ ligne: { statut: "ecrit", texteLinkedin: "Mon avis", textesStories: ["Trois marques.", "Pas un moodboard."] } });
     await valider("u1", 1, "Mon avis", MAINTENANT, d as any);

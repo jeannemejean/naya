@@ -397,6 +397,12 @@ function ProjectTasksPanel({ project }: { project: Project }) {
  onSettled: () => setIsGenerating(false),
  });
 
+ // Une tâche n'est que dans un onglet : le retard en tête d'aujourd'hui, le reste (dès après-demain, ou
+ // sans date) dans « À venir ». Cochée, elle reste à l'écran, barrée, comme partout.
+ const cocheeAujourdhui = (task: any) => !!task.completedAt && formatLocalDate(new Date(task.completedAt)) === today;
+ const enRetard = upcomingTasks.filter((task: any) => task.scheduledDate && task.scheduledDate < today && (!task.completed || cocheeAujourdhui(task)));
+ const aVenir = upcomingTasks.filter((task: any) => (task.scheduledDate ? task.scheduledDate > tomorrow : !task.completed || cocheeAujourdhui(task)));
+
  function TaskList({ tasks, loading }: { tasks: any[]; loading: boolean }) {
  if (loading) return <div className="py-4 flex justify-center"><Loader2 className="h-4 w-4 animate-spin text-naya-olive-35" /></div>;
  if (tasks.length === 0) return (
@@ -455,9 +461,9 @@ function ProjectTasksPanel({ project }: { project: Project }) {
  <TabsTrigger value="tomorrow" className="text-xs px-3 h-6">{t('projectsPage.tomorrow')}</TabsTrigger>
  <TabsTrigger value="upcoming" className="text-xs px-3 h-6">{t('projectsPage.upcoming')}</TabsTrigger>
  </TabsList>
- <TabsContent value="today"><TaskList tasks={todayTasks} loading={todayLoading} /></TabsContent>
+ <TabsContent value="today"><TaskList tasks={[...enRetard, ...todayTasks]} loading={todayLoading} /></TabsContent>
  <TabsContent value="tomorrow"><TaskList tasks={tomorrowTasks} loading={tomorrowLoading} /></TabsContent>
- <TabsContent value="upcoming"><TaskList tasks={upcomingTasks.filter((task: any) => !task.completed)} loading={upcomingLoading} /></TabsContent>
+ <TabsContent value="upcoming"><TaskList tasks={aVenir} loading={upcomingLoading} /></TabsContent>
  </Tabs>
  </div>
  );

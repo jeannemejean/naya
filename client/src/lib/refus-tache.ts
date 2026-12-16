@@ -5,6 +5,7 @@ import type { TFunction } from "i18next";
 export function raisonRefusTache(t: TFunction, erreur: unknown): string {
   const brut = erreur instanceof Error ? erreur.message : String(erreur ?? "");
   if (/is not one of your work days/.test(brut)) return t("planning.refus.jourNonTravaille");
+  if (/ritual_already_that_day/.test(brut)) return t("planning.refus.rituelDejaCeJour");
   if (/task_locked/.test(brut)) {
     try {
       const etapes = JSON.parse(brut.slice(brut.indexOf("{"))).bloqueePar as { titre?: string }[] | undefined;

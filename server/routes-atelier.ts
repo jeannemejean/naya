@@ -31,6 +31,7 @@ import { suiviMetricoolActifPour } from "./services/metricool/suivi/interrupteur
 import type { CandidatAConfirmer } from "./services/metricool/suivi/atelier";
 
 const JOUR = /^\d{4}-\d{2}-\d{2}$/;
+const SANS_DATE_MAX = 50;
 
 /** La réponse d'une action sur un post (note à Naya, suppression). */
 function repondreNote(res: any, r: ResultatNote) {
@@ -117,6 +118,25 @@ export function registerAtelierRoutes(app: Express): void {
   // Atelier v2 : l'interrupteur seul (aucune lecture), pour choisir l'écran.
   app.get("/api/atelier-v2/actif", isAuthenticated, (req: any, res) => {
     res.json({ actif: atelierV2ActifPour(req.userId) });
+  });
+
+  // Les posts sans date : ni une semaine ni le calendrier ne les montrent (brouillon créé depuis un
+  // modèle, post que Naya a retiré du calendrier). Avant « :semaine », qui prendrait l'adresse.
+  app.get("/api/atelier/sans-date", isAuthenticated, async (req: any, res) => {
+    try {
+      const posts = await storage.getPostsSansDate(req.userId, SANS_DATE_MAX + 1);
+      const noms = new Map((await storage.getProjects(req.userId)).map((p) => [p.id, p.name]));
+      res.json({
+        posts: posts.slice(0, SANS_DATE_MAX).map((p) => ({
+          id: p.id, titre: p.title || (p.consigne ?? ""), platform: p.platform, postFormat: p.postFormat ?? null,
+          projectId: p.projectId ?? null, projet: p.projectId != null ? noms.get(p.projectId) ?? null : null,
+        })),
+        plus: posts.length > SANS_DATE_MAX,
+      });
+    } catch (e: any) {
+      console.error("[Atelier] posts sans date:", e?.message);
+      res.status(500).json({ message: "atelier_read_failed" });
+    }
   });
 
   // La semaine (lundi YYYY-MM-DD) : ses posts et ses tâches d'atelier.

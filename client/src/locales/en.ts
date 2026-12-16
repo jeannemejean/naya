@@ -903,7 +903,7 @@ const en = {
  },
 
  planning: {
- refus: { jourNonTravaille: "That's not one of your work days: pick another one.", etapePrecedente: "First: {{titres}}." },
+ refus: { jourNonTravaille: "That's not one of your work days: pick another one.", rituelDejaCeJour: "This recurring slot already exists that day: pick another day.", etapePrecedente: "First: {{titres}}." },
  waitsFor: "waits for:",
  title: "Planning",
  day: "Day",
@@ -5033,6 +5033,18 @@ const en = {
     manques: "Something is still missing to approve it: open the post to see what.",
    },
    erreurDepot: "The move couldn't be saved. The card went back to its place.",
+  },
+  sansDate: {
+   titre_one: "{{count}} post without a date",
+   titre_other: "{{count}} posts without a date",
+   aide: "They aren't in any week. Pick a day to bring them back into your workshop.",
+   jourDe: "Day for “{{titre}}”",
+   poser: "Place",
+   pose: "Post placed on {{jour}}, at 9 am. You can change the time in the post.",
+   retirer: "Move “{{titre}}” to the trash",
+   corbeille: "Post moved to the trash (can be restored for 30 days).",
+   plus: "Only the 50 most recent are shown.",
+   erreur: "The change couldn't be saved. Try again.",
   },
   formats: { reel: "Reel", carousel: "Carousel", feed_image: "Image", feed_video: "Video", story: "Story", short: "Short", text: "Text", article: "Article" },
   ceQuiMarche: {

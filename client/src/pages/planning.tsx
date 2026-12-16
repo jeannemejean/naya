@@ -27,7 +27,6 @@ import ProjectSetupBanner from "@/components/accueil-retire/ProjectSetupBanner";
 import OverdueTasks from "@/components/accueil-retire/OverdueTasks";
 import type { Project } from "@shared/schema";
 import { formatLocalDate } from "@/lib/dateUtils";
-import { useAutoRebalance } from "@/hooks/use-auto-rebalance";
 
 interface Task {
   id: number;
@@ -140,7 +139,6 @@ export default function Planning({ onSearchClick }: Props) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { activeProjectId } = useProject();
-  const { triggerAutoRebalance } = useAutoRebalance();
   const [location, setLocation] = useLocation();
 
   // Parse URL params ?date=YYYY-MM-DD&taskId=<id>
@@ -280,9 +278,7 @@ export default function Planning({ onSearchClick }: Props) {
     },
     // Cochage instantané : la tâche se barre au clic (lib/cochage-optimiste.ts), le serveur suit.
     onMutate: async (taskId: number) => (taskId < 0 ? undefined : { annuler: await cocherDansLeCache(queryClient, taskId) }),
-    onSuccess: () => {
-      triggerAutoRebalance();
-    },
+    // Cocher ne déplace rien d'autre : le planning ne bouge pas sous les yeux (arbitrage du 17 sept. 2026).
     onError: (e, _id, ctx) => {
       ctx?.annuler();
       toast({ title: t('common.error'), description: raisonRefusTache(t, e), variant: "destructive" });

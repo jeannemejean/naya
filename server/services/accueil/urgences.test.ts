@@ -60,6 +60,17 @@ describe("passerUrgences", () => {
     expect(await passerUrgences("u", dimanche, d)).toEqual({ aValider: 0, echecs: 1 });
     expect(d.crees[0]).toMatchObject({ urgent: true, scheduledDate: "2026-12-14" });
   });
+  it("le vendredi : les posts du week-end et du lundi matin, à valider le jour même", async () => {
+    const vendredi = new Date("2026-12-11T06:00:00Z");
+    const d = fabrique([
+      post({ id: 1, scheduledFor: new Date("2026-12-12T17:00:00Z") }),
+      post({ id: 2, scheduledFor: new Date("2026-12-14T08:00:00Z") }),
+      post({ id: 3, scheduledFor: new Date("2026-12-14T17:00:00Z") }),
+    ]);
+    expect((await passerUrgences("u", vendredi, d)).aValider).toBe(2);
+    expect(d.crees.map((t: any) => [t.contentId, t.scheduledDate])).toEqual([[1, "2026-12-11"], [2, "2026-12-11"]]);
+    expect((d.postsEntre as any).mock.calls[0][2].toISOString()).toBe("2026-12-14T23:59:59.000Z");
+  });
   it("un post à la corbeille : rien", async () => {
     expect((await passerUrgences("u", maintenant, fabrique([post({ supprimeLe: new Date() })]))).aValider).toBe(0);
   });

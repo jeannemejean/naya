@@ -906,11 +906,13 @@ async function passerProspection(): Promise<void> {
           // fenêtre) et se reproduit à chaque minute pour chaque lead — le journaliser
           // produirait de l'ordre de 20 000 lignes/jour sur une liste réelle, sans rien
           // apprendre de nouveau.
-          if (joignable.reason === "country_unknown" || joignable.reason === "no_common_window") {
+          const raison = `${joignable.reason}: ${joignable.detail}`;
+          // Déjà signalé pour la même raison : rien à réécrire à chaque minute.
+          if ((joignable.reason === "country_unknown" || joignable.reason === "no_common_window") && (lead as any).outreachUnreachableReason !== raison) {
             console.log(
               `[ProspectionSender] LinkedIn lead ${lead.id} refusé : cible non joignable (${joignable.reason}) : ${joignable.detail}`,
             );
-            await storage.setLeadUnreachable(lead.id, `${joignable.reason}: ${joignable.detail}`)
+            await storage.setLeadUnreachable(lead.id, raison)
               .catch((e: any) => console.error("[ProspectionSender] signalement non joignable échoué", e.message));
           }
           continue; // temporel ou structurel : pas d'envoi maintenant, jamais de coût DB/IA au-delà

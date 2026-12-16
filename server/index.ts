@@ -27,6 +27,7 @@ import { scheduleAutolistes } from "./services/autolistes/planificateur";
 import { scheduleCommunaute } from "./services/communaute/planificateur";
 import { scheduleSuiviMetricool } from "./services/metricool/suivi/planificateur";
 import { suivrePassage } from "./services/fil/etat-taches-fond";
+import { dernierMoment, passageUnique } from "./services/passage-unique";
 import { installerArretPropre, passage, suivreTravail } from "./arret-propre";
 import { pool } from "./db";
 
@@ -101,14 +102,17 @@ app.use((req, res, next) => {
 function scheduleWeeklyIntelligence() {
   const SUNDAY = 0;
   const TARGET_HOUR = 23;
+  const RATTRAPAGE_MS = 24 * 3600_000;
 
   setInterval(passage("WeeklyIntelligence", async () => {
-    const now = new Date();
-    if (now.getUTCDay() !== SUNDAY || now.getUTCHours() !== TARGET_HOUR) return;
+    // Le dernier dimanche 23 h UTC. Serveur redémarré dans l'heure : le calcul de la semaine était perdu ;
+    // il se rattrape pendant un jour, une seule fois par utilisatrice (réservation en base).
+    const moment = dernierMoment(TARGET_HOUR, new Date());
+    moment.setUTCDate(moment.getUTCDate() - ((moment.getUTCDay() - SUNDAY + 7) % 7));
+    if (Date.now() - moment.getTime() > RATTRAPAGE_MS) return;
 
-    console.log('[WeeklyIntelligence] Starting weekly analytics run');
     const userIds = await storage.getActiveUserIds().catch(() => [] as string[]);
-    for (const userId of userIds) {
+    for (const userId of userIds) await passageUnique(`intelligence_semaine:${userId}`, moment, async () => {
       // Un try/catch par job : une erreur dans le calibrage ou l'analyse de patterns
       // ne doit JAMAIS empêcher silencieusement l'ajustement du tampon de tourner
       // cette semaine-là, et inversement (finding MINOR 6 de la revue finale).
@@ -128,8 +132,7 @@ function scheduleWeeklyIntelligence() {
         console.error(`[WeeklyIntelligence] adjustBufferForUser error for user ${userId}:`, err.message);
       }
       console.log(`[WeeklyIntelligence] Updated analytics for user ${userId}`);
-    }
-    console.log('[WeeklyIntelligence] Done');
+    }).catch((err: any) => console.error(`[WeeklyIntelligence] user ${userId}:`, err?.message));
   }), 60 * 60 * 1000); // vérification chaque heure
 }
 

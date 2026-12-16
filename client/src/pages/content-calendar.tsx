@@ -906,15 +906,20 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  }
  };
 
- const handleEventDrop = ({ event, start }: { event: ContentEvent; start: Date; end: Date }) => {
- handleUpdatePost(event.id, { scheduledFor: start });
- toast({ title: t('contentCalendar.eventMoved'), description: t('contentCalendar.rescheduledTo', { date: jourAffiche(start, i18n.language, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }) });
+ // Le post se pose tout de suite à sa nouvelle place ; « déplacé » n'est dit qu'une fois enregistré.
+ // Refusé ou coupé : la relecture de la mutation le remet où il était, avec le message d'erreur.
+ const deplacerPost = (id: number, start: Date, titre: string) => {
+ void queryClient.cancelQueries({ queryKey: ['/api/content'] });
+ queryClient.setQueriesData<Content[]>({ queryKey: ['/api/content'] }, (liste) =>
+ Array.isArray(liste) ? liste.map((p) => (p.id === id ? { ...p, scheduledFor: start } : p)) : liste);
+ updateContentMutation.mutate({ id, data: { scheduledFor: start } }, {
+ onSuccess: () => toast({ title: titre, description: t('contentCalendar.rescheduledTo', { date: jourAffiche(start, i18n.language, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }) }),
+ });
  };
 
- const handleEventResize = ({ event, start }: { event: ContentEvent; start: Date; end: Date }) => {
- handleUpdatePost(event.id, { scheduledFor: start });
- toast({ title: t('contentCalendar.eventUpdated'), description: t('contentCalendar.rescheduledTo', { date: jourAffiche(start, i18n.language, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }) });
- };
+ const handleEventDrop = ({ event, start }: { event: ContentEvent; start: Date; end: Date }) => deplacerPost(event.id, start, t('contentCalendar.eventMoved'));
+
+ const handleEventResize = ({ event, start }: { event: ContentEvent; start: Date; end: Date }) => deplacerPost(event.id, start, t('contentCalendar.eventUpdated'));
 
  const handleSelectSlot = ({ start }: { start: Date }) => {
  setFormData(prev => ({ ...prev, scheduledFor: start }));

@@ -15,6 +15,9 @@ describe("un geste refusé sur une tâche dit pourquoi", () => {
   it("cocher une étape dont la précédente n'est pas faite : on nomme la précédente", () => {
     expect(dit('409: {"message":"task_locked","bloqueePar":[{"id":3,"titre":"Valider le devis"}]}')).toBe("D'abord : Valider le devis.");
   });
+  it("un créneau régulier déjà posé ce jour-là", () => {
+    expect(dit('409: {"message":"ritual_already_that_day"}')).toBe("Ce créneau régulier existe déjà ce jour-là : choisis un autre jour.");
+  });
   it("le reste : une phrase, jamais le message brut", () => {
     for (const m of ['500: {"message":"Failed to update task"}', "Failed to fetch", "409: pas du json", '409: {"message":"task_locked"}']) {
       expect(dit(m)).toBe("Échec de la mise à jour de la tâche.");

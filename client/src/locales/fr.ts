@@ -907,7 +907,7 @@ const fr = {
  },
 
  planning: {
- refus: { jourNonTravaille: "Ce jour n'est pas un de tes jours travaillés : choisis-en un autre.", etapePrecedente: "D'abord : {{titres}}." },
+ refus: { jourNonTravaille: "Ce jour n'est pas un de tes jours travaillés : choisis-en un autre.", rituelDejaCeJour: "Ce créneau régulier existe déjà ce jour-là : choisis un autre jour.", etapePrecedente: "D'abord : {{titres}}." },
  waitsFor: "attend :",
  title: "Planification",
  day: "Jour",
@@ -5037,6 +5037,18 @@ const fr = {
     manques: "Il manque encore quelque chose pour valider : ouvre le post pour le voir.",
    },
    erreurDepot: "Le déplacement n'a pas pu être enregistré. La carte revient à sa place.",
+  },
+  sansDate: {
+   titre_one: "{{count}} post sans date",
+   titre_other: "{{count}} posts sans date",
+   aide: "Ils ne sont dans aucune semaine. Choisis un jour pour les remettre dans ton atelier.",
+   jourDe: "Jour de « {{titre}} »",
+   poser: "Placer",
+   pose: "Post placé {{jour}}, à 9 h. Tu peux changer l'heure dans le post.",
+   retirer: "Mettre « {{titre}} » à la corbeille",
+   corbeille: "Post mis à la corbeille (restaurable 30 jours).",
+   plus: "Seuls les 50 plus récents sont affichés.",
+   erreur: "Le changement n'a pas pu être enregistré. Réessaie.",
   },
   formats: { reel: "Reel", carousel: "Carrousel", feed_image: "Image", feed_video: "Vidéo", story: "Story", short: "Short", text: "Texte", article: "Article" },
   ceQuiMarche: {

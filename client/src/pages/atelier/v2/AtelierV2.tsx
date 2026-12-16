@@ -24,6 +24,7 @@ import { aujourdhuiParis, postSuivant, semaineDepuisRecherche } from "../navigat
 import { useRedactionAuto } from "../useRedactionAuto";
 import EditeurPost from "../EditeurPost";
 import { Board } from "./Board";
+import { SansDate } from "./SansDate";
 import { CeQuiMarche } from "./CeQuiMarche";
 import { TesEnvies } from "./TesEnvies";
 import { Tuiles, type Tuile } from "./Tuiles";
@@ -238,6 +239,7 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
                     <p className="hidden text-[12px] text-muted-foreground sm:block">{t("atelierV2.board.glisser")}</p>
                     <Board key={`${semaine}-${filtre}`} board={board} avecProjet={filtre === "tout"} actif={actif} occupe={cocheEnCours} onOuvrir={setActif} onCocherVideo={cocherVideo}
                       essaisParJour={data?.essaisParJour} choixEnCours={choixEnCours} onChoisirRemplacement={choisir} onDeposer={deposer} />
+                    <SansDate filtre={filtre} onPose={(lundi) => { if (lundi !== semaine) aller(lundi); }} />
                   </section>
                   <aside className="min-w-0 space-y-4">
                     <CeQuiMarche projet={filtre} />

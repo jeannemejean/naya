@@ -7,11 +7,11 @@ import type { Response } from "express";
 import type Anthropic from "@anthropic-ai/sdk";
 import { NAYA_SYSTEM_VOICE } from "../naya-voice";
 import { buildNayaContext } from "./naya-context";
-import { recordSpend, estimateClaudeCostEur } from "./usage";
+import { coutReponseClaude, recordSpend, estimateClaudeCostEur } from "./usage";
 import { route } from "./ai/router";
 import { registry } from "./ai/registry";
 import { logInvocation } from "./ai/invocation-log";
-import { anthropic } from "./ai/providers/anthropic";
+import { anthropic, delaiReponse } from "./ai/providers/anthropic";
 import type { TaskKind } from "./ai/types";
 
 // Client Anthropic ré-exporté (compat : certains modules historiques peuvent l'importer).
@@ -131,6 +131,9 @@ export async function callClaudeDetailed(options: CallClaudeOptions): Promise<{ 
     model,
   );
   const latencyMs = Date.now() - started;
+  // Réponse coupée : la plupart des appelants ne lisent que le texte. Sans cette ligne, un texte
+  // qui s'arrête au milieu d'une phrase ne laissait aucune trace.
+  if (result.stopReason === "max_tokens") console.warn(`[ia] réponse coupée à ${max_tokens} tokens (${taskKind}, ${model})`);
 
   // Imputation du coût IA (garde-fou plafond) — comportement IDENTIQUE à avant.
   let costEur: number | undefined;
@@ -197,7 +200,7 @@ export async function appelerClaudeAvecOutils(opts: {
       messages: opts.messages,
       ...(opts.tools.length > 0 ? { tools: opts.tools } : {}),
       ...(opts.tool_choice ? { tool_choice: opts.tool_choice } : {}),
-    });
+    }, { timeout: delaiReponse(opts.max_tokens ?? 4096) });
   } catch (e: any) {
     // Un appel en échec (surcharge, délai, réseau) est journalisé aussi : la table n'a pas de
     // colonne de statut, l'échec se lit dans `output` (« [erreur] … ») et zéro token / coût.
@@ -219,9 +222,7 @@ export async function appelerClaudeAvecOutils(opts: {
   }
   const latencyMs = Date.now() - started;
 
-  const inputTokens = reponse.usage?.input_tokens ?? 0;
-  const outputTokens = reponse.usage?.output_tokens ?? 0;
-  const costEur = estimateClaudeCostEur(model, inputTokens, outputTokens);
+  const { entree: inputTokens, sortie: outputTokens, eur: costEur } = coutReponseClaude(model, reponse.usage);
   recordSpend(opts.userId, costEur).catch(() => {});
 
   // La sortie journalisée : texte + noms des outils demandés.
@@ -294,6 +295,8 @@ export async function streamClaude(options: {
       .on("finalMessage", (msg) => {
         // Journalisation best-effort du message final, AVEC userId/projectId (Phase 2).
         try {
+          const cout = coutReponseClaude(model, msg?.usage);
+          if (userId) recordSpend(userId, cout.eur).catch(() => {});
           const output = (msg?.content || [])
             .filter((b: any) => b.type === "text")
             .map((b: any) => b.text)
@@ -307,9 +310,10 @@ export async function streamClaude(options: {
             systemPrompt: systemMsg,
             userMessage: [...chatMessages].reverse().find((m) => m.role === "user")?.content,
             output,
-            inputTokens: msg?.usage?.input_tokens,
-            outputTokens: msg?.usage?.output_tokens,
+            inputTokens: cout.entree,
+            outputTokens: cout.sortie,
             latencyMs: Date.now() - started,
+            costEur: cout.eur,
           });
         } catch { /* best-effort */ }
         res.write("data: [DONE]\n\n");
