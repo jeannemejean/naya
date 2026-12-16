@@ -7,7 +7,7 @@ import { getTableName, eq, type SQL } from "drizzle-orm";
 import { getTableConfig } from "drizzle-orm/pg-core";
 import * as schema from "@shared/schema";
 import {
-  supprimerLeadDansTransaction, clesBlocage, lignesBlocage, conditionBlocage, bloquerContact,
+  supprimerLeadDansTransaction, clesBlocage, registreContacts, lignesBlocage, conditionBlocage, bloquerContact,
   bloquerDesinscritsAvantSuppression, desinscrireProspect, purgerSuppressionsExpirees, estContrainteLead,
   TABLES_SUPPRIMEES, TABLES_DETACHEES, RESERVATION_EN_COURS_MS, DUREE_PIERRE_TOMBALE_MS,
 } from "./prospection-suppression";
@@ -307,5 +307,27 @@ describe("purge et contraintes", () => {
     expect(estContrainteLead({ code: "23503", constraint: "outreach_step_sends_campaign_id_fkey" })).toBe(false);
     expect(estContrainteLead({ code: "23503" })).toBe(false);
     expect(estContrainteLead({ code: "23505", constraint: "x_lead_id_fk" })).toBe(false);
+  });
+});
+
+// Import d'une liste : seul l'email était comparé. Une personne connue par son seul profil LinkedIn
+// entrait une seconde fois, et recevait deux séquences.
+describe("registreContacts", () => {
+  const registre = () => registreContacts([
+    { email: "Ana@Maison.com", linkedinUrl: null }, { email: null, linkedinUrl: "https://www.linkedin.com/in/bea-durand/" },
+  ]);
+  it("reconnaît le même email ou le même profil, quelle que soit l'écriture", () => {
+    expect(registre().connu({ email: " ana@maison.com " })).toBe(true);
+    expect(registre().connu({ linkedinUrl: "https://fr.linkedin.com/in/Bea-Durand?trk=x" })).toBe(true);
+  });
+  it("une autre personne, ou une fiche sans adresse ni profil, n'est pas reconnue", () => {
+    expect(registre().connu({ email: "cleo@maison.com", linkedinUrl: "https://linkedin.com/in/cleo" })).toBe(false);
+    expect(registre().connu({})).toBe(false);
+  });
+  it("les doublons à l'intérieur de la liste importée sont vus aussi", () => {
+    const r = registre();
+    const cleo = { linkedinUrl: "https://linkedin.com/in/cleo" };
+    r.ajouter(cleo);
+    expect(r.connu({ email: "cleo@maison.com", ...cleo })).toBe(true);
   });
 });

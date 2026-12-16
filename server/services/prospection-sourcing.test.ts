@@ -7,7 +7,7 @@ import {
   PLAFOND_APPELS_SERP,
   PAGES_PAR_REQUETE,
 } from "./prospection-sourcing";
-import { buildSerpUrl, type SerpResult } from "./serp";
+import { buildSerpUrl, RechercheBloquee, type SerpResult } from "./serp";
 
 describe("marcheDeRecherche — gl/hl épinglés depuis le marché de l'utilisatrice", () => {
   it("prend le pays ISO renvoyé par les critères en priorité", () => {
@@ -128,6 +128,35 @@ describe("sourcerJusquaCible — continue tant que la cible n'est pas atteinte",
     const search = vi.fn(async () => [profil(`p${n++}`)]);
     await sourcerJusquaCible({ requetes: ["q1"], cible: 10_000, search, estConnu: () => false });
     expect(search).toHaveBeenCalledTimes(PAGES_PAR_REQUETE);
+  });
+
+  // Google bloque par vagues (captcha) : 5 recherches perdues le 16 déc. pour une même campagne.
+  it("une recherche bloquée repasse en fin de file, à la page où elle s'est arrêtée", async () => {
+    let bloque = true;
+    const search = vi.fn(async (q: string, page: number) => {
+      if (q === "q1" && page === 1 && bloque) { bloque = false; throw new RechercheBloquee("captcha"); }
+      return page < 2 ? [profil(`${q}-${page}`)] : [];
+    });
+    const nouvellesRequetes = vi.fn(async () => []);
+    const r = await sourcerJusquaCible({ requetes: ["q1", "q2"], cible: 50, search, estConnu: () => false, nouvellesRequetes });
+    expect(search.mock.calls.map((c) => `${c[0]}/${c[1]}`)).toEqual(["q1/0", "q1/1", "q2/0", "q2/1", "q2/2", "q1/1", "q1/2"]);
+    expect(r.leads).toHaveLength(4);
+    expect(r.requetesUtilisees).toEqual(["q1", "q2"]);
+  });
+
+  it("bloquée deux fois : abandonnée pour ce passage, et le plafond d'appels tient", async () => {
+    const search = vi.fn(async () => { throw new RechercheBloquee("captcha"); });
+    const r = await sourcerJusquaCible({ requetes: ["q1", "q2"], cible: 50, search, estConnu: () => false });
+    expect(search).toHaveBeenCalledTimes(4);
+    expect(r.appels).toBe(4);
+    const beaucoup = await sourcerJusquaCible({ requetes: Array.from({ length: 40 }, (_, i) => `q${i}`), cible: 50, search, estConnu: () => false });
+    expect(beaucoup.appels).toBe(PLAFOND_APPELS_SERP);
+  });
+
+  it("une erreur qui n'est pas un blocage (clé refusée) n'est pas rejouée", async () => {
+    const search = vi.fn(async () => { throw new Error("HTTP 401"); });
+    await sourcerJusquaCible({ requetes: ["q1", "q2"], cible: 50, search, estConnu: () => false });
+    expect(search).toHaveBeenCalledTimes(2);
   });
 
   it("dédoublonne les requêtes identiques", async () => {

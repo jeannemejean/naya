@@ -28,7 +28,7 @@ vi.mock("./linkedin", () => ({
   checkConnection: vi.fn(),
 }));
 
-import { syncLinkedInConnections, LINKEDIN_SYNC_BATCH_LIMIT } from "./linkedin-sync";
+import { syncLinkedInConnections, LINKEDIN_SYNC_BATCH_LIMIT, RELECTURE_MIN_MS } from "./linkedin-sync";
 import { storage } from "../storage";
 import { checkConnection } from "./linkedin";
 
@@ -73,6 +73,18 @@ describe("syncLinkedInConnections", () => {
     vi.restoreAllMocks();
   });
 
+  it("fuseau jamais réglé (UTC par défaut) : après 18 h à Paris, aucune lecture LinkedIn", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-15T17:30:00.000Z"), toFake: ["Date"] });
+    try {
+      (storage.getLeadsAwaitingInvite as any).mockResolvedValue([baseLead()]);
+      (storage.getUserPreferences as any).mockResolvedValue(openPrefs({ workDayStart: "09:00", workDayEnd: "18:00" }));
+      await syncLinkedInConnections();
+      expect(checkConnection).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("interrupteur global désactivé → aucune lecture, aucun appel LinkedIn (défaut Critique)", async () => {
     delete process.env.PROSPECTION_SENDING_ENABLED;
     (storage.getLeadsAwaitingInvite as any).mockResolvedValue([baseLead()]);
@@ -90,7 +102,7 @@ describe("syncLinkedInConnections", () => {
 
     await syncLinkedInConnections();
 
-    expect(storage.getLeadsAwaitingInvite).toHaveBeenCalledWith(LINKEDIN_SYNC_BATCH_LIMIT);
+    expect(storage.getLeadsAwaitingInvite).toHaveBeenCalledWith(LINKEDIN_SYNC_BATCH_LIMIT, expect.any(Date));
     expect(LINKEDIN_SYNC_BATCH_LIMIT).toBeGreaterThan(0);
   });
 
@@ -210,6 +222,63 @@ describe("syncLinkedInConnections", () => {
 
     expect(storage.getLeadsAwaitingInvite).not.toHaveBeenCalled();
     expect(updated).toBe(0);
+  });
+
+  // 14 déc. 2026 : 12 des 15 actions du jour étaient des relectures du même prospect, une par
+  // quart d'heure ; trois envois seulement étaient partis. La lecture ne prend que ce que
+  // l'envoi laisse.
+  describe("les envois passent avant les relectures (budget partagé)", () => {
+    const MIN = 60_000;
+    const ilYA = (ms: number) => new Date(Date.now() - ms);
+    beforeEach(async () => {
+      const linkedinModule = await import("./linkedin");
+      (linkedinModule.linkedinConfigured as any).mockReturnValue(true);
+      (checkConnection as any).mockResolvedValue({ ok: true, connected: false, error: null });
+      (storage.getUserPreferences as any).mockResolvedValue(openPrefs());
+      (storage.getLeadsAwaitingInvite as any).mockResolvedValue([baseLead()]);
+    });
+
+    it("un même profil n'est relu qu'une fois par jour", async () => {
+      const avant = Date.now() - RELECTURE_MIN_MS;
+      await syncLinkedInConnections();
+      const seuil = (storage.getLeadsAwaitingInvite as any).mock.calls[0][1] as Date;
+      expect(RELECTURE_MIN_MS).toBeGreaterThanOrEqual(24 * HOUR);
+      expect(Math.abs(seuil.getTime() - avant)).toBeLessThan(5_000);
+    });
+
+    it("dernière action il y a 28 min (créneau que l'envoi peut encore prendre) : aucune relecture", async () => {
+      // L'envoi attend 15 à 25 min ; la lecture attend en plus un quart d'heure resté libre.
+      (storage.getLinkedInAttemptTimestampsSince as any).mockResolvedValue([ilYA(28 * MIN)]);
+      await syncLinkedInConnections();
+      expect(checkConnection).not.toHaveBeenCalled();
+    });
+
+    it("créneau resté libre (dernière action il y a 3 h) : la relecture a lieu", async () => {
+      (storage.getLinkedInAttemptTimestampsSince as any).mockResolvedValue([ilYA(3 * HOUR)]);
+      await syncLinkedInConnections();
+      expect(checkConnection).toHaveBeenCalledTimes(1);
+    });
+
+    it("un tiers du plafond du jour déjà consommé (5 sur 15) : le reste est gardé pour les envois", async () => {
+      (storage.getLinkedInAttemptTimestampsSince as any).mockResolvedValue([3, 4, 5, 6, 7].map((h) => ilYA(h * HOUR)));
+      await syncLinkedInConnections();
+      expect(checkConnection).not.toHaveBeenCalled();
+    });
+
+    it("compte récent (plafond 5) : une seule relecture possible par jour", async () => {
+      (storage.getUserPreferences as any).mockResolvedValue(openPrefs({ linkedinAccountConnectedAt: ilYA(HOUR) }));
+      (storage.getLinkedInAttemptTimestampsSince as any).mockResolvedValue([ilYA(4 * HOUR)]);
+      await syncLinkedInConnections();
+      expect(checkConnection).not.toHaveBeenCalled();
+    });
+
+    it("refus de la garde : une seule ligne de journal par compte, pas une par prospect", async () => {
+      (storage.getLeadsAwaitingInvite as any).mockResolvedValue([baseLead({ id: 1 }), baseLead({ id: 2 }), baseLead({ id: 3 })]);
+      (storage.getLinkedInAttemptTimestampsSince as any).mockResolvedValue([ilYA(1 * MIN)]);
+      await syncLinkedInConnections();
+      const lignes = (console.log as any).mock.calls.filter((c: any[]) => String(c[0]).includes("garde de risque"));
+      expect(lignes).toHaveLength(1);
+    });
   });
 
   describe("lead d'une campagne de projet client (mode agence)", () => {

@@ -1,5 +1,7 @@
-import { describe, it, expect } from "vitest";
-import { extraireJson } from "./prospection-qualify-call";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+vi.mock("./claude", () => ({ callClaudeWithContext: vi.fn(), CLAUDE_MODELS: { fast: "rapide" } }));
+import { callClaudeWithContext } from "./claude";
+import { extraireJson, qualifierProspect } from "./prospection-qualify-call";
 import { lireQualification, decisionCampagne } from "./prospection-qualification";
 
 /**
@@ -73,5 +75,34 @@ describe("du texte brut à la décision", () => {
         '{"verdict":"attention_particuliere","raison":"Communication volontairement en retrait","confiance":"haute"}',
       ),
     ).toBe("signaler");
+  });
+});
+
+describe("qualifierProspect", () => {
+  const ia = callClaudeWithContext as any;
+  beforeEach(() => { ia.mockReset(); ia.mockResolvedValue('{"verdict":"retenu","raison":"r","confiance":"haute"}'); });
+  const juger = (audit: Record<string, string | undefined>) =>
+    qualifierProspect({ userId: "u1", projectId: 1, audit, contexteProspect: "Rôle: fondatrice" });
+
+  it("audit vide (réponse illisible, panne) : pas de jugement, pas d'appel", async () => {
+    expect(await juger({})).toBeNull();
+    expect(await juger({ contexteMarque: "  ", angle: "" })).toBeNull();
+    expect(ia).not.toHaveBeenCalled();
+  });
+
+  // Les sections d'audit dépendent du type de projet : seules celles d'une agence étaient transmises,
+  // les autres projets étaient jugés sur un audit presque vide.
+  it("toutes les sections de l'audit sont transmises, quel que soit le type de projet", async () => {
+    await juger({ contexteEntreprise: "Éditeur de 40 personnes", signauxAchat: "Recrute un CTO", enjeux: "Intégrations", angle: "L'API" });
+    const prompt = ia.mock.calls[0][0].userMessage;
+    for (const t of ["Contexte entreprise : Éditeur de 40 personnes", "Signaux d'achat : Recrute un CTO", "Enjeux : Intégrations", "Angle projet : L'API"]) {
+      expect(prompt).toContain(t);
+    }
+    expect(prompt).not.toContain("Audience :");
+  });
+
+  it("demande de distinguer un mauvais prospect d'un prospect mal connu", async () => {
+    await juger({ contexte: "x" });
+    expect(ia.mock.calls[0][0].userMessage).toContain("manque_information");
   });
 });

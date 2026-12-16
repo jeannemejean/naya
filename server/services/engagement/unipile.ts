@@ -65,7 +65,14 @@ export class ErreurUnipile extends Error {
   constructor(public status: number, public body: unknown) { super(`Unipile ${status}`); }
 }
 
+/** Dans le corps d'une réponse Unipile : un vrai signal de restriction du compte. */
+export const SIGNAL_RESTRICTION = /checkpoint|challenge|captcha|restrict|security[_ ]verification/i;
+
 const PAGES_MAX = 3;
+/** Seule taille de page vérifiée sur le compte (8 déc.) ; une plus grande peut être refusée (400). */
+const PAGE_VERIFIEE = "10";
+const requeteRefusee = (e: unknown) =>
+  e instanceof ErreurUnipile && e.status === 400 && !SIGNAL_RESTRICTION.test(JSON.stringify(e.body ?? ""));
 
 export interface OptionsLecteur {
   accountId: string; budget: number; pauseMs: number;
@@ -75,6 +82,8 @@ export interface OptionsLecteur {
 
 export class LecteurUnipile {
   lectures = 0;
+  /** Taille de page acceptée, par type de lecture. */
+  private tailles = new Map<string, string>();
   private f: typeof fetch;
   private dormir: (ms: number) => Promise<void>;
   private dsn: string;
@@ -98,11 +107,22 @@ export class LecteurUnipile {
     return corps;
   }
 
-  private async pages(chemin: string, lire: (c: unknown) => Page, limit = "100"): Promise<PersonneLi[]> {
+  private async pages(genre: string, chemin: string, lire: (c: unknown) => Page): Promise<PersonneLi[]> {
     const out: PersonneLi[] = [];
     let curseur: string | null = null;
     for (let i = 0; i < PAGES_MAX; i++) {
-      const page = lire(await this.get(chemin, { limit, ...(curseur ? { cursor: curseur } : {}) }));
+      const demander = () => this.get(chemin, { limit: this.tailles.get(genre) ?? "100", ...(curseur ? { cursor: curseur } : {}) });
+      let corps: unknown;
+      try {
+        corps = await demander();
+      } catch (e) {
+        if (!requeteRefusee(e)) throw e;
+        if (curseur) break; // page suivante refusée : on garde ce qui est lu
+        if (this.tailles.has(genre)) throw e;
+        this.tailles.set(genre, PAGE_VERIFIEE);
+        corps = await demander();
+      }
+      const page = lire(corps);
       out.push(...page.personnes);
       curseur = page.curseur;
       if (!curseur) break;
@@ -137,14 +157,14 @@ export class LecteurUnipile {
   }
 
   reactions(socialId: string): Promise<PersonneLi[]> {
-    return this.pages(`/api/v1/posts/${encodeURIComponent(socialId)}/reactions`, lireReactions);
+    return this.pages("reactions", `/api/v1/posts/${encodeURIComponent(socialId)}/reactions`, lireReactions);
   }
 
   commentaires(socialId: string): Promise<PersonneLi[]> {
-    return this.pages(`/api/v1/posts/${encodeURIComponent(socialId)}/comments`, lireCommentaires);
+    return this.pages("commentaires", `/api/v1/posts/${encodeURIComponent(socialId)}/comments`, lireCommentaires);
   }
 
   abonnes(): Promise<PersonneLi[]> {
-    return this.pages("/api/v1/users/followers", lireAbonnes);
+    return this.pages("abonnes", "/api/v1/users/followers", lireAbonnes);
   }
 }

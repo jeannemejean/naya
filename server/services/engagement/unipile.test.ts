@@ -70,6 +70,35 @@ describe("LecteurUnipile", () => {
     expect(f).toHaveBeenCalledTimes(3);
     expect(r).toHaveLength(3);
   });
+  // Les lectures ont été vérifiées par pages de 10 (8 déc.) ; le relevé en demandait 100, jamais
+  // essayé, et un 400 arrêtait tout, chaque matin.
+  it("page de 100 refusée (400) : relue par pages de 10, une seule fois par type de lecture", async () => {
+    const limites: string[] = [];
+    const f = vi.fn((url: string) => {
+      const l = new URL(url).searchParams.get("limit")!;
+      limites.push(l);
+      return l === "100" ? json({ type: "errors/invalid_parameters" }, 400) : json({ items: [{ id: "P", name: "n" }], cursor: null });
+    });
+    const { lecteur } = base(f);
+    expect(await lecteur.abonnes()).toHaveLength(1);
+    await lecteur.reactions("s1");
+    await lecteur.reactions("s2");
+    expect(limites).toEqual(["100", "10", "100", "10", "10"]);
+  });
+  it("page suivante refusée (400) : ce qui est déjà lu est gardé", async () => {
+    const f = vi.fn((url: string) => (new URL(url).searchParams.get("cursor") ? json({ type: "errors/invalid_parameters" }, 400) : json({ items: [{ id: "P", name: "n" }], cursor: "c" })));
+    const { lecteur } = base(f);
+    expect(await lecteur.abonnes()).toHaveLength(1);
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+  it("400 qui persiste, ou signal de restriction : l'erreur remonte, sans insister", async () => {
+    const f = vi.fn(() => json({ type: "errors/invalid_parameters" }, 400));
+    await expect(base(f).lecteur.abonnes()).rejects.toMatchObject({ status: 400 });
+    expect(f).toHaveBeenCalledTimes(2);
+    const g = vi.fn(() => json({ type: "errors/checkpoint" }, 400));
+    await expect(base(g).lecteur.abonnes()).rejects.toMatchObject({ status: 400 });
+    expect(g).toHaveBeenCalledTimes(1);
+  });
   it("posts : s'arrête aux posts plus anciens que la limite", async () => {
     const f = vi.fn(() => json({ items: [{ social_id: "a", text: "", parsed_datetime: "2026-12-07T00:00:00Z" }, { social_id: "b", text: "", parsed_datetime: "2026-11-01T00:00:00Z" }], cursor: "c" }));
     const { lecteur } = base(f);

@@ -14,7 +14,7 @@ import { bilanAccroches, blocCeQuiMarche } from "./prospection/ce-qui-marche";
 import { storage } from "../storage";
 import { callClaudeWithContext, CLAUDE_MODELS } from "./claude";
 import { sanitizeMessage, sanitizeEmailBody, enforceLinkedInLimit } from "./prospection-audit";
-import { parseJsonObject, enrichmentText } from "./prospection/textes";
+import { parseJsonObject, enrichmentText, noteUtilisatrice } from "./prospection/textes";
 import { roleEtapeLinkedin, premierConflit, normaliserTexte, branchesExclusives } from "./sequence-distinct";
 import { blocDoctrine, limitePour, type RoleTouche, type Canal } from "./prospection/doctrine";
 import { controlerMessage, type Defaut } from "./prospection/qualite";
@@ -70,7 +70,8 @@ export function contexteProspect(lead: any, audit: Record<string, any>): string 
   if (titres.length) lignes.push(`Publications / activité récentes : ${titres.map((t) => `« ${t} »`).join(" ; ")}`);
   if (ig?.biography) lignes.push(`Bio Instagram : ${tronquer(ig.biography, 250)}`);
   if (web?.content) lignes.push(`Extrait du site : ${tronquer(web.content, 400)}`);
-  if (lead?.notes) lignes.push(`Notes de l'utilisatrice sur ce prospect : ${tronquer(lead.notes, 300)}`);
+  const note = noteUtilisatrice(lead?.notes);
+  if (note) lignes.push(`Notes de l'utilisatrice sur ce prospect : ${tronquer(note, 300)}`);
   const auditObj = audit && typeof audit === "object" && !Array.isArray(audit) ? audit : {};
   for (const [k, v] of Object.entries(auditObj)) {
     // Déjà en tête du prompt (lignes ANGLE / ENJEUX).
@@ -384,7 +385,7 @@ async function assurerBrief(userId: string, lead: any, campaign: any, nbTouches:
     });
     cree = modifie = !!brief;
   }
-  const note = typeof lead?.notes === "string" ? lead.notes.trim() : "";
+  const note = noteUtilisatrice(lead?.notes);
   if (!briefActionnable(brief) && note) {
     const r = appliquerEditionBrief(brief, { declencheur: { fait: note.slice(0, 400), source: "note" } }, []);
     const etaitEdite = (brief as BriefProspect | null)?.edite ?? false;

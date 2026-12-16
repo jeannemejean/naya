@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   lireQualification,
   decisionCampagne,
+  prudenceSansCollecte,
   champsMiseAJourQualification,
   VERDICTS,
   type Verdict,
@@ -176,5 +177,30 @@ describe("champsMiseAJourQualification", () => {
     const champs = champsMiseAJourQualification(q("attention_particuliere"), LE_18);
     expect(champs).not.toHaveProperty("prospectionCampaignId");
     expect(champs.qualificationVerdict).toBe("attention_particuliere");
+  });
+});
+
+// 15 déc. 2026 : deux prospects retirés de leur campagne avec, pour seule raison, « aucune donnée
+// d'audit fournie ». Une collecte en panne n'apprend rien sur le prospect.
+describe("le manque d'information n'est jamais une raison d'écarter", () => {
+  const ecarte = { verdict: "ecarte", raison: "Aucune donnée d'audit fournie.", confiance: "haute" };
+
+  it("écarté faute d'information, même « sûr » : signalé, jamais retiré", () => {
+    const q = lireQualification({ ...ecarte, manque_information: true });
+    expect(q).toMatchObject({ verdict: "ecarte", confiance: "basse" });
+    expect(decisionCampagne(q)).toBe("signaler");
+  });
+
+  it("écarté sur des faits : inchangé", () => {
+    expect(decisionCampagne(lireQualification({ ...ecarte, manque_information: false }))).toBe("retirer");
+  });
+
+  it("rien n'a pu être collecté sur le prospect : un « écarté » sûr devient un signalement", () => {
+    const q = lireQualification(ecarte);
+    expect(decisionCampagne(prudenceSansCollecte(q, false))).toBe("signaler");
+    expect(decisionCampagne(prudenceSansCollecte(q, true))).toBe("retirer");
+    expect(prudenceSansCollecte(null, false)).toBeNull();
+    const retenu = lireQualification({ verdict: "retenu", raison: "r", confiance: "haute" });
+    expect(prudenceSansCollecte(retenu, false)).toEqual(retenu);
   });
 });

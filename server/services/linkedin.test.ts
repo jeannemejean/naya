@@ -257,3 +257,73 @@ describe("sendLinkedInStep — invitation sans note (texte vide)", () => {
     expect(JSON.parse(init.body)).toEqual({ account_id: "acc1", provider_id: "P1" });
   });
 });
+
+// Rien n'a été envoyé tant que le profil n'est pas résolu : une coupure à ce moment-là est un échec
+// franc (nouvel essai), pas un envoi « dans le doute » qui ferait sauter l'invitation en silence.
+describe("sendLinkedInStep — coupures de réseau", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.stubEnv("UNIPILE_API_KEY", "test-key");
+    vi.stubEnv("UNIPILE_DSN", "https://api.example.test");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+  const envoyer = async (f: any, text = "hello") => {
+    vi.stubGlobal("fetch", f);
+    const { sendLinkedInStep } = await import("./linkedin");
+    return sendLinkedInStep({ accountId: "acc1", linkedinUrl: "https://linkedin.com/in/x", text });
+  };
+  const profil = { ok: true, json: async () => ({ provider_id: "P1" }) };
+
+  it("coupure pendant la lecture du profil : échec franc, rien n'est parti", async () => {
+    expect(await envoyer(vi.fn().mockRejectedValue(new Error("ECONNRESET"))))
+      .toEqual({ ok: false, action: "none", error: "resolve_network" });
+  });
+
+  it("coupure pendant l'envoi du message : l'exception remonte (issue inconnue, jamais renvoyé)", async () => {
+    await expect(envoyer(vi.fn().mockResolvedValueOnce(profil).mockRejectedValueOnce(new Error("ECONNRESET"))))
+      .rejects.toThrow("ECONNRESET");
+  });
+
+  it("délai dépassé côté Unipile (504) sur le message : issue inconnue, et surtout pas d'invitation en plus", async () => {
+    const f = vi.fn().mockResolvedValueOnce(profil).mockResolvedValueOnce({ ok: false, status: 504, text: async () => "" });
+    await expect(envoyer(f)).rejects.toThrow("chat_504");
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+
+  it("délai dépassé (504) sur l'invitation, avec ou sans note : issue inconnue", async () => {
+    const refus = { ok: false, status: 422, text: async () => "" };
+    const delai = { ok: false, status: 504, text: async () => "" };
+    await expect(envoyer(vi.fn().mockResolvedValueOnce(profil).mockResolvedValueOnce(refus).mockResolvedValueOnce(delai))).rejects.toThrow("invite_504");
+    vi.resetModules();
+    await expect(envoyer(vi.fn().mockResolvedValueOnce(profil).mockResolvedValueOnce(delai), "")).rejects.toThrow("invite_504");
+  });
+});
+
+// Un message retouché à la main peut dépasser 300 caractères : si LinkedIn impose l'invitation, la
+// note était coupée au 300e caractère, au milieu d'un mot ou d'un emoji.
+describe("noteInvitation", () => {
+  const charger = async () => (await import("./linkedin")).noteInvitation;
+  it("300 caractères ou moins : le texte exact", async () => {
+    const noteInvitation = await charger();
+    expect(noteInvitation("a".repeat(300))).toBe("a".repeat(300));
+  });
+  it("trop long : coupé à la fin d'une phrase entière", async () => {
+    const noteInvitation = await charger();
+    const phrase = "Votre dernière collection mérite un vrai lancement. ";
+    const note = noteInvitation(phrase.repeat(8));
+    expect(note.length).toBeLessThanOrEqual(300);
+    expect(note.endsWith("lancement.")).toBe(true);
+  });
+  it("aucune fin de phrase : coupé entre deux mots, jamais au milieu d'un emoji", async () => {
+    const noteInvitation = await charger();
+    const note = noteInvitation("mot ".repeat(74) + "fin \u{1F600}\u{1F600}\u{1F600}\u{1F600}");
+    expect(note.length).toBeLessThanOrEqual(300);
+    expect(note).toMatch(/mot…$|fin…$/);
+    const colles = noteInvitation("x" + "\u{1F600}".repeat(200));
+    expect(colles.length).toBeLessThanOrEqual(300);
+    expect(colles).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+  });
+});

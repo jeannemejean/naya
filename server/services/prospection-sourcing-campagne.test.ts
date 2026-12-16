@@ -61,6 +61,18 @@ beforeEach(() => {
 });
 
 describe("sourcerCampagne — erreurs Bright Data", () => {
+  it("une recherche bloquée par Google est rejouée plus tard dans le même passage", async () => {
+    let premier = true;
+    (serp.serpSearchStrict as any).mockImplementation(async (q: string, _u: string, o: any) => {
+      if (premier) { premier = false; throw new serp.RechercheBloquee("captcha"); }
+      return o.page === 0 ? page(1) : [];
+    });
+    const r = await sourcerCampagne("u1", campagne, { queries: ["site:linkedin.com/in fondatrice", "site:linkedin.com/in directrice"] });
+    const premiere = (serp.serpSearchStrict as any).mock.calls[0][0];
+    expect((serp.serpSearchStrict as any).mock.calls.filter((c: any[]) => c[0] === premiere && c[2].page === 0)).toHaveLength(2);
+    expect(r.erreursRecherche).toBe(1);
+  });
+
   it("compte les recherches en erreur et garde la dernière raison, au lieu de « 0 prospect » muet", async () => {
     (serp.serpSearchStrict as any).mockRejectedValue(new Error("Bright Data SERP : HTTP 401"));
     const r = await sourcerCampagne("u1", campagne);

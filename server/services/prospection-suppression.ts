@@ -82,6 +82,15 @@ export function clesBlocage(f: FicheContact): { email: string | null; linkedinId
   return { email: c.email, linkedinIds: [c.publicId, c.providerId].filter((x): x is string => !!x) };
 }
 
+/** Reconnaît, d'une fiche à l'autre, la même personne : même email ou même profil LinkedIn. */
+export function registreContacts(fiches: FicheContact[] = []) {
+  const vus = new Set<string>();
+  const cles = (f: FicheContact) => { const c = clesBlocage(f); return c.email ? [c.email, ...c.linkedinIds] : c.linkedinIds; };
+  const ajouter = (f: FicheContact) => { for (const k of cles(f)) vus.add(k); };
+  fiches.forEach(ajouter);
+  return { ajouter, connu: (f: FicheContact) => cles(f).some((k) => vus.has(k)) };
+}
+
 /** Lignes « ne plus contacter » : UNE PAR CLÉ (email, identifiant public, identifiant Unipile). */
 export function lignesBlocage(userId: string, c: ClesContact): { userId: string; emailNormalise: string | null; linkedinId: string | null; raison: string }[] {
   const out: { userId: string; emailNormalise: string | null; linkedinId: string | null; raison: string }[] = [];

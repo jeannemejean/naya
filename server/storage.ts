@@ -709,7 +709,7 @@ export interface IStorage {
    * Critique : sans limite, un compte avec des centaines de leads en attente ferait
    * consulter LinkedIn sans aucune borne, à chaque passage du poller).
    */
-  getLeadsAwaitingInvite(limit: number): Promise<{ id: number; userId: string; linkedinUrl: string | null; campaignId: number | null }[]>;
+  getLeadsAwaitingInvite(limit: number, consulteAvant: Date): Promise<{ id: number; userId: string; linkedinUrl: string | null; campaignId: number | null }[]>;
   /**
    * Trace une raison de non-joignabilité STRUCTURELLE (pays inconnu, aucun créneau
    * commun) — jamais une raison temporelle (pas un jour ouvré, hors fenêtre du jour),
@@ -3041,7 +3041,11 @@ export class DatabaseStorage implements IStorage {
 
   // Leads enrôlés (séquence active) dont l'invitation LinkedIn n'a pas encore été confirmée
   // acceptée — candidats au poller Unipile.
-  async getLeadsAwaitingInvite(limit: number): Promise<{ id: number; userId: string; linkedinUrl: string | null; campaignId: number | null }[]> {
+  // `consulteAvant` : ceux qu'on a consultés ou contactés depuis cet instant ne reviennent pas, et le
+  // plus anciennement consulté passe en premier. Sans cela, c'était toujours le même prospect qui
+  // sortait en tête : relu tous les quarts d'heure, il mangeait le budget LinkedIn du jour.
+  async getLeadsAwaitingInvite(limit: number, consulteAvant: Date): Promise<{ id: number; userId: string; linkedinUrl: string | null; campaignId: number | null }[]> {
+    const derniereConsultation = sql`coalesce((select max(${linkedinSendAttempts.attemptedAt}) from ${linkedinSendAttempts} where ${linkedinSendAttempts.userId} = ${leads.userId} and ${linkedinSendAttempts.leadId} = ${leads.id}), ${leadSequenceState.lastStepSentAt})`;
     // `campaignId` : la campagne de la séquence, qui décide du compte LinkedIn (mode agence).
     return await db.select({ id: leads.id, userId: leads.userId, linkedinUrl: leads.linkedinUrl, campaignId: leadSequenceState.campaignId })
       .from(leads)
@@ -3053,7 +3057,9 @@ export class DatabaseStorage implements IStorage {
         isNotNull(leadSequenceState.lastStepSentAt),
         isNull(leads.linkedinConnectedAt),
         isNull(leads.archivedAt),
+        sql`${derniereConsultation} < ${sql.param(consulteAvant, linkedinSendAttempts.attemptedAt)}`,
       ))
+      .orderBy(derniereConsultation)
       .limit(limit);
   }
 
@@ -3204,13 +3210,27 @@ export class DatabaseStorage implements IStorage {
         memeAdresse,
       ))
       .limit(1);
-    return rows.length > 0;
+    if (rows.length > 0) return true;
+    // L'email est déjà comparé ci-dessus : reste une autre fiche au même profil LinkedIn.
+    if (!lead) return false;
+    return this.autreFicheDeLaPersonne(leadId, userId, { pid: lead.linkedinProviderId, url: lead.linkedinUrl },
+      sql`exists (select 1 from ${leadSequenceState} where ${leadSequenceState.leadId} = ${leads.id} and ${leadSequenceState.status} = 'unsubscribed')`);
   }
 
   async memePersonneARepondu(leadId: number, userId: string): Promise<boolean> {
     const [lead] = await db.select({ email: leads.email, pid: leads.linkedinProviderId, url: leads.linkedinUrl })
       .from(leads).where(and(eq(leads.id, leadId), eq(leads.userId, userId)));
     if (!lead) return false;
+    return this.autreFicheDeLaPersonne(leadId, userId, lead, or(
+      sql`exists (select 1 from ${leadSequenceState} where ${leadSequenceState.leadId} = ${leads.id} and ${leadSequenceState.status} = 'stopped_replied')`,
+      sql`exists (select 1 from ${inboxConversations} where ${inboxConversations.leadId} = ${leads.id} and ${inboxConversations.statut} = 'a_traiter')`,
+    )!);
+  }
+
+  /** Une AUTRE fiche de la même personne (même email, même profil LinkedIn) remplit-elle `condition` ? */
+  private async autreFicheDeLaPersonne(
+    leadId: number, userId: string, lead: { email?: string | null; pid?: string | null; url?: string | null }, condition: SQL,
+  ): Promise<boolean> {
     const cle = clesPersonne(lead);
     const conditions: SQL[] = [];
     if (cle.email) conditions.push(sql`lower(regexp_replace(${leads.email}, '\\s', '', 'g')) = ${cle.email}`);
@@ -3227,10 +3247,7 @@ export class DatabaseStorage implements IStorage {
         eq(leads.userId, userId),
         ne(leads.id, leadId),
         or(...conditions),
-        or(
-          sql`exists (select 1 from ${leadSequenceState} where ${leadSequenceState.leadId} = ${leads.id} and ${leadSequenceState.status} = 'stopped_replied')`,
-          sql`exists (select 1 from ${inboxConversations} where ${inboxConversations.leadId} = ${leads.id} and ${inboxConversations.statut} = 'a_traiter')`,
-        ),
+        condition,
       ))
       .limit(50);
     // Le filtre SQL sur l'URL est large (ilike) : la correspondance exacte se décide ici.

@@ -37,7 +37,7 @@ import { registerApprentissageRoutes } from "./routes-prospection-apprentissage"
 import { registerSuiviRoutes } from "./routes-prospection-suivi";
 import { registerModeTestRoutes } from "./routes-mode-test";
 import { registerSuppressionLeadsRoutes } from "./routes-suppression-leads";
-import { clesBlocage } from "./services/prospection-suppression";
+import { clesBlocage, registreContacts } from "./services/prospection-suppression";
 import { estLeadTest } from "./services/prospection-mode-test";
 import { routineSourcingPour } from "./services/routines/ordonnanceur";
 import { registerRoutinesRoutes } from "./routes-routines";
@@ -8225,22 +8225,20 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       const rows = parseCsv(csv);
       const mapped = rows.map(mapLeadRow).filter((l): l is NonNullable<typeof l> => l !== null);
 
-      // Déduplication par email (parmi les leads existants de l'utilisateur).
-      const existing = await storage.getLeads(userId);
-      const existingEmails = new Set(existing.map(l => (l.email || '').toLowerCase()).filter(Boolean));
+      // Déduplication par email ou profil LinkedIn (leads existants et lignes déjà importées).
+      const contacts = registreContacts(await storage.getLeads(userId));
 
       // « Ne plus contacter » : désinscrits supprimés depuis — jamais réimportés.
       const bloques = await storage.getProspectsBloques(userId);
 
       let imported = 0, skipped = 0, blocked = 0;
       for (const m of mapped) {
-        const emailKey = (m.email || '').toLowerCase();
         const cles = clesBlocage({ email: m.email ?? null, linkedinUrl: m.linkedinUrl ?? null });
         if ((cles.email && bloques.emails.has(cles.email)) || cles.linkedinIds.some((id) => bloques.linkedinIds.has(id))) {
           blocked++; skipped++; continue;
         }
-        if (emailKey && existingEmails.has(emailKey)) { skipped++; continue; }
-        if (emailKey) existingEmails.add(emailKey);
+        if (contacts.connu(m)) { skipped++; continue; }
+        contacts.ajouter(m);
         await storage.createLead({
           userId,
           projectId: projectId ?? undefined,
