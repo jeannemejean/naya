@@ -199,6 +199,7 @@ import { leadScrapingService } from "./services/lead-scraping";
 import { emailMarketingService } from "./services/email-marketing";
 import { parseMilestoneTrigger, checkMilestoneTriggers } from "./services/milestone-intelligence";
 import { echeanceDepuisTexte, estRegleConditionnelle } from "./services/capture/lire-capture";
+import { isolerJson } from "./services/ai/json-modele";
 import { formatDate as sharedFormatDate, addDays as sharedAddDays } from "./utils/dateUtils";
 import { contenuEstPublie } from "./services/campaign-reject/rejeter";
 import {
@@ -2791,7 +2792,7 @@ RÈGLES ÉNERGIE :
 
 Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
         });
-        const rawBrief = JSON.parse(briefRaw || "{}");
+        const rawBrief = JSON.parse(isolerJson(briefRaw));
         const briefContent = {
           greeting: typeof rawBrief.greeting === 'string' ? rawBrief.greeting : '',
           topTasks: Array.isArray(rawBrief.topTasks) ? rawBrief.topTasks.slice(0, 3) : [],
@@ -2808,23 +2809,20 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
 
         res.json(avecFil({ date: todayStr, content: briefContent, dismissed: false }));
       } catch (aiError: any) {
+        // Phrase de secours pour cette fois seulement : rien n'est gardé, la prochaine ouverture
+        // redemande le mot (une panne d'une minute ne doit pas coûter celui de toute la journée).
+        console.error("[mot du matin] secours :", aiError?.message ?? aiError);
         const fallbackBrief = {
           greeting: phraseDeSecours(energyLevel, saisonBrief),
           topTasks: filMatin ? filMatin.tachesCles.map((c) => c.titre) : briefCandidates.slice(0, 3).map((t: any) => t.title),
           carryovers: carryoverTasks.slice(0, 1).map((t: any) => t.title),
-          strategicReminder: "Every small step compounds. Stay focused on what moves the needle.",
+          strategicReminder: "Chaque petit pas compte. Reste sur ce qui fait vraiment avancer.",
           energyAdvice: energyLevel === 'depleted'
-            ? "Consider doing just one admin task today, or resting entirely."
+            ? "Une seule petite tâche aujourd'hui, ou du repos."
             : energyLevel === 'low'
-            ? "Pick your single most important task and protect your energy for it."
-            : "You've got a solid runway today. Tackle the deep work first.",
+            ? "Choisis ta tâche la plus importante et garde ton énergie pour elle."
+            : "Commence par le travail de fond.",
         };
-
-        await storage.upsertUserPreferences(userId, {
-          dailyBriefDate: todayStr,
-          dailyBriefContent: fallbackBrief,
-          dailyBriefDismissed: false,
-        });
 
         res.json(avecFil({ date: todayStr, content: fallbackBrief, dismissed: false }));
       }
