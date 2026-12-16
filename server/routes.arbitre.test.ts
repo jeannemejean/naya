@@ -21,6 +21,7 @@ const storage = {
   fixOverlappingTasks: vi.fn(async () => 0),
   getTask: vi.fn(async (id: number) => ({ id, userId: "user-1", title: "AO : déposer", source: id === 7 ? "appel_offres" : "manual" })),
   deleteTask: vi.fn(async () => {}),
+  getRitualTaskForDate: vi.fn(async () => ({ id: 77 })),
 };
 vi.mock("./storage", () => ({ storage }));
 
@@ -66,6 +67,25 @@ describe("un seul arbitre", () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-23T15:00:00Z") }); // 16 h à Paris
     try { await reporter(); } finally { vi.useRealTimers(); }
     expect(storage.updateTask).toHaveBeenLastCalledWith(1, expect.objectContaining({ scheduledDate: "2026-11-23", scheduledTime: null, scheduledEndTime: null }));
+  });
+
+  it("une tâche que la base refuse (créneau régulier déjà là ce jour-là) ne bloque pas les autres", async () => {
+    storage.getTasksInRange.mockResolvedValueOnce([{ id: 3, completed: false, ritualId: 5 }, { id: 4, completed: false }] as any);
+    storage.updateTask.mockRejectedValueOnce(new Error("tasks_ritual_date_uq"));
+    const r = await reporter();
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ updated: 1 });
+    expect(storage.updateTask).toHaveBeenLastCalledWith(4, expect.objectContaining({ scheduledDate: "2026-11-23" }));
+    expect(storage.fixOverlappingTasks).toHaveBeenCalled();
+  });
+
+  it("« aujourd'hui » pour un créneau régulier qui a déjà le sien : refus clair, rien n'est écrit", async () => {
+    storage.getTask.mockResolvedValueOnce({ id: 3, userId: "user-1", ritualId: 5 } as any);
+    const r = await fetch(`http://127.0.0.1:${port}/api/tasks/3/defer-to-today`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clientToday: "2026-11-23", clientTime: "10:00" }),
+    });
+    expect(r.status).toBe(409);
+    expect(storage.updateTask).not.toHaveBeenCalled();
   });
 
   it("un re-tassage en échec ne fait pas échouer le report (les dates sont déjà écrites)", async () => {

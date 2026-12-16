@@ -4334,8 +4334,13 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
           && gardeSonHeurePassee({ scheduledDate: toDate, scheduledTime: task.scheduledTime }, { aujourdhui: auj, maintenantMin })) {
           Object.assign(patch, { scheduledTime: null, scheduledEndTime: null });
         }
-        await storage.updateTask(task.id, patch as any);
-        updated++;
+        // Une tâche refusée (créneau régulier qui existe déjà ce jour-là) reste à sa place, les autres suivent.
+        try {
+          await storage.updateTask(task.id, patch as any);
+          updated++;
+        } catch (e: any) {
+          console.error(`[bulk-reschedule] tâche ${task.id} laissée à sa place :`, e?.message);
+        }
       }
 
       await arbitrerApres(userId, 'bulk-reschedule');
@@ -4799,10 +4804,17 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       if (!task || task.userId !== userId) return res.status(404).json({ message: 'Task not found' });
 
       const hhmm = (s: string): number => { const [h, m] = s.split(':').map(Number); return h * 60 + (m || 0); };
+      const paris = parisMaintenant(new Date());
       const today = (typeof req.body.clientToday === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.body.clientToday))
-        ? req.body.clientToday : new Date().toISOString().slice(0, 10);
+        ? req.body.clientToday : paris.jour;
       const nowMin = (typeof req.body.clientTime === 'string' && /^\d{2}:\d{2}$/.test(req.body.clientTime))
-        ? hhmm(req.body.clientTime) : (() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); })();
+        ? hhmm(req.body.clientTime) : paris.minutes;
+
+      // Créneau régulier : celui d'aujourd'hui existe peut-être déjà (un seul par jour).
+      if (task.ritualId != null) {
+        const deja = await storage.getRitualTaskForDate(task.ritualId, today);
+        if (deja && deja.id !== id) return res.status(409).json({ message: 'ritual_already_that_day' });
+      }
 
       // Sur aujourd'hui, sans heure, puis placement dans les créneaux libres à partir de maintenant.
       await storage.updateTask(id, { scheduledDate: today, scheduledTime: null, scheduledEndTime: null } as any);

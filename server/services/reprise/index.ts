@@ -695,6 +695,8 @@ export interface DepsAnnulation {
   updateContent?(id: number, patch: any): Promise<any>;
   /** Remet les étapes d'un objectif dans l'état d'avant une avance de la frise. */
   retablirEtapes?(userId: string, etats: { id: number; status: string; completedAt: string | null; activatedAt: string | null }[]): Promise<void>;
+  /** L'occurrence de ce rituel déjà en base ce jour-là (une seule par jour, archivées comprises). */
+  occurrenceDuRituel?(ritualId: number, date: string): Promise<{ id: number } | undefined>;
   /** Un autre post programmé de la même campagne porte déjà ce sujet (réécrit par le budget de production). */
   sujetDejaPrevu?(userId: string, contentId: number): Promise<boolean>;
 }
@@ -706,8 +708,19 @@ export async function annulerReprise(deps: DepsAnnulation, userId: string, id: n
   const avant = l.avant as Record<string, any>;
   const apres = l.apres as Record<string, any>;
   const jour = (j: unknown) => (typeof j === "string" && j >= aujourdhui ? j : aujourdhui);
-  const ressortir = (taskId: number, j: unknown) =>
-    deps.updateTask(taskId, { archivedAt: null, scheduledDate: jour(j), scheduledTime: null, scheduledEndTime: null });
+  const ressortir = async (taskId: number, j: unknown) => {
+    let retour = jour(j);
+    // Un créneau régulier revient au premier jour qui n'a pas déjà le sien (tasks_ritual_date_uq).
+    const ritualId = deps.occurrenceDuRituel ? (await deps.getTask(taskId))?.ritualId : null;
+    if (ritualId != null) {
+      for (let k = 0; k < 14; k++) {
+        const deja = await deps.occurrenceDuRituel!(ritualId, retour);
+        if (!deja || deja.id === taskId) break;
+        retour = plusJours(retour, 1);
+      }
+    }
+    return deps.updateTask(taskId, { archivedAt: null, scheduledDate: retour, scheduledTime: null, scheduledEndTime: null });
+  };
 
   if (l.action === "post_retire") {
     // Le post revient demain, à son heure d'origine ; ses étapes reviennent avec lui (le

@@ -535,6 +535,16 @@ describe("annulerReprise", () => {
     expect(t.get(32)).toMatchObject({ archivedAt: null, scheduledDate: AUJ, scheduledTime: null });
   });
 
+  it("créneau régulier : il revient au premier jour qui n'a pas déjà le sien", async () => {
+    const { deps, t } = depsAnnul(
+      { id: 2, taskId: 32, action: "perimee", annuleeAt: null, avant: { scheduledDate: "2026-10-23" }, apres: {} },
+      { 32: { id: 32, userId: "u", ritualId: 5, scheduledDate: "2026-10-23", archivedAt: new Date() } },
+    );
+    const occurrenceDuRituel = async (_r: number, d: string) => (d <= DEMAIN ? { id: 40 } : undefined);
+    await annulerReprise({ ...deps, occurrenceDuRituel }, "u", 2, AUJ);
+    expect(t.get(32)).toMatchObject({ archivedAt: null, scheduledDate: "2026-10-28" });
+  });
+
   it("défaire une reformulation rend le titre d'origine", async () => {
     const { deps, t } = depsAnnul(
       { id: 3, taskId: 5, action: "reformuler", annuleeAt: null, avant: { title: "Ancien", description: "d", estimatedDuration: 45 }, apres: { title: "Nouveau" } },

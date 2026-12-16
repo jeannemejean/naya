@@ -143,6 +143,12 @@ export async function modifierTache(
       // `scheduledEndTime` est dérivée plus bas, une seule fois pour tous les chemins.
     }
 
+    // Créneau régulier : un seul par jour (tasks_ritual_date_uq). Un refus clair plutôt qu'une erreur 500.
+    if (currentTask.ritualId != null && merged.scheduledDate && merged.scheduledDate !== ancienneDate) {
+      const deja = await storage.getRitualTaskForDate(currentTask.ritualId, merged.scheduledDate);
+      if (deja && deja.id !== taskId) return { ok: false, status: 409, message: 'ritual_already_that_day' };
+    }
+
     // Slot conflict — auto-shift
     if (merged.scheduledDate && merged.scheduledTime && merged.estimatedDuration) {
       const check = await storage.checkSlotAvailability(

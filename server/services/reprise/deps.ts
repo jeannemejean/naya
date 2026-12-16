@@ -113,6 +113,7 @@ export async function depsAnnulation(): Promise<DepsAnnulation> {
     getReprise: (id, u) => s.getReprise(id, u),
     marquerRepriseAnnulee: (id, u) => s.marquerRepriseAnnulee(id, u),
     getTask: (id) => s.getTask(id),
+    occurrenceDuRituel: (id, d) => s.getRitualTaskForDate(id, d),
     updateTask: (id, p) => s.updateTask(id, p),
     fixOverlappingTasks: (u, d) => s.fixOverlappingTasks(u, d),
     getContentById: (id, u) => s.getContentById(id, u),

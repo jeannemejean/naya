@@ -17,6 +17,7 @@ const storageMock = {
   findFirstFreeSlot: vi.fn(),
   checkSlotAvailability: vi.fn(),
   fixOverlappingTasks: vi.fn(),
+  getRitualTaskForDate: vi.fn(),
 };
 vi.mock("../../storage", () => ({ storage: storageMock }));
 
@@ -230,5 +231,22 @@ describe("modifierTache : ramenée à aujourd'hui", () => {
     storageMock.getTask.mockResolvedValue({ ...TACHE, scheduledDate: "2026-12-16", scheduledTime: "16:00" });
     await modifierTache("user-1", 42, { scheduledDate: "2026-12-15" });
     expect(storageMock.findFirstFreeSlot).not.toHaveBeenCalled();
+  });
+});
+
+describe("modifierTache : créneau régulier", () => {
+  it("vers un jour qui a déjà le sien : refus clair (409), rien n'est écrit", async () => {
+    storageMock.getTask.mockResolvedValue({ ...TACHE, ritualId: 5 });
+    storageMock.getRitualTaskForDate.mockResolvedValue({ id: 77 });
+    expect(await modifierTache("user-1", 42, { scheduledDate: "2026-10-07" })).toEqual({ ok: false, status: 409, message: "ritual_already_that_day" });
+    expect(storageMock.updateTask).not.toHaveBeenCalled();
+  });
+
+  it("vers un jour libre, ou à une autre heure le même jour : accepté", async () => {
+    storageMock.getTask.mockResolvedValue({ ...TACHE, ritualId: 5 });
+    storageMock.getRitualTaskForDate.mockResolvedValue(undefined);
+    expect((await modifierTache("user-1", 42, { scheduledDate: "2026-10-07" })).ok).toBe(true);
+    storageMock.getRitualTaskForDate.mockResolvedValue({ id: 42 });
+    expect((await modifierTache("user-1", 42, { scheduledTime: "15:00" })).ok).toBe(true);
   });
 });
