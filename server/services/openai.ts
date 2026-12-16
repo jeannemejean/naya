@@ -1,5 +1,6 @@
 import { tendancesPourLeContenu } from "./profils-veille/tri";
 import { classerSansIA } from "./capture/lire-capture";
+import { isolerJson as stripMarkdownJSON } from "./ai/json-modele";
 import { callClaude, callClaudeDetailed, callClaudeWithContext, assertNotTruncated, CLAUDE_MODELS } from "./claude";
 import { storage } from "../storage";
 import { NAYA_SYSTEM_VOICE } from "../naya-voice";
@@ -16,49 +17,6 @@ import { consignesGenerateur, exemplesTitres } from "./consignes-generateur";
 import { languageDirective, type Language } from "@shared/language";
 import { normaliserPiece, type PiecePlan } from "./campagne/budget/pieces";
 import { languesPermises, sectionProspection, sectionThemeLie, type CampagneProspectionContenu } from "./cerveau/prospection-contenu";
-
-function stripMarkdownJSON(raw: string | null | undefined): string {
-  if (!raw) return '{}';
-  let cleaned = raw.trim();
-
-  // Remove markdown code fences - try multiple patterns
-  if (cleaned.startsWith('```')) {
-    // Pattern 1: ```json\n{...}\n```
-    cleaned = cleaned.replace(/^```(?:json)?\s*\n/i, '').replace(/\n```\s*$/i, '');
-    // Pattern 2: Any remaining backticks at start/end
-    cleaned = cleaned.replace(/^```\s*/g, '').replace(/\s*```$/g, '');
-  }
-
-  // Remove any remaining leading/trailing backticks
-  cleaned = cleaned.replace(/^`+|`+$/g, '');
-  cleaned = cleaned.trim();
-
-  // Extract just the JSON object/array — discard any trailing prose after closing brace
-  const startBrace = cleaned.indexOf('{');
-  const startBracket = cleaned.indexOf('[');
-  const startIdx = startBrace === -1 ? startBracket
-    : startBracket === -1 ? startBrace
-    : Math.min(startBrace, startBracket);
-
-  if (startIdx !== -1) {
-    const openChar = cleaned[startIdx];
-    const closeChar = openChar === '{' ? '}' : ']';
-    let depth = 0;
-    let endIdx = -1;
-    for (let i = startIdx; i < cleaned.length; i++) {
-      if (cleaned[i] === openChar) depth++;
-      else if (cleaned[i] === closeChar) {
-        depth--;
-        if (depth === 0) { endIdx = i; break; }
-      }
-    }
-    if (endIdx !== -1) {
-      cleaned = cleaned.substring(startIdx, endIdx + 1);
-    }
-  }
-
-  return cleaned.trim();
-}
 
 export async function getMemoryContext(userId: string): Promise<string> {
   try {
