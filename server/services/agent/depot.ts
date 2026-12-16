@@ -117,6 +117,19 @@ export const depot = {
     return p;
   },
 
+  // Complète les arguments d'une proposition encore en attente (un texte long écrit après coup).
+  // Déjà validée, annulée ou expirée : rien ne change.
+  async completerArguments(id: number, userId: string, args: unknown): Promise<boolean> {
+    const lignes = await db.update(agentPropositions).set({ arguments: args })
+      .where(and(
+        eq(agentPropositions.id, id),
+        eq(agentPropositions.userId, userId),
+        eq(agentPropositions.statut, "en_attente"),
+      ))
+      .returning({ id: agentPropositions.id });
+    return lignes.length > 0;
+  },
+
   // Fait sortir une proposition de l'attente, ATOMIQUEMENT : la mise à jour ne touche la ligne
   // que si elle est encore `en_attente`. Deux clics simultanés sur « Valider » : un seul
   // obtient `true` et exécute, l'autre `false` (déjà traitée). Jamais deux exécutions.

@@ -171,6 +171,9 @@ const LECTEURS: Record<string, Lecteur> = {
     const j = await storage.getMilestone(id);
     return j && j.userId === userId ? (j as any) : undefined;
   },
+  async leads(userId, id) {
+    return (await storage.getLead(id, userId)) as any;
+  },
   // id = projet ; champs.mois = le mois. L'id de la ligne (null si le mois n'existait pas) fait
   // partie des champs : un mois saisi entre-temps rend la proposition périmée.
   async mesures_mensuelles(userId, id, champs) {

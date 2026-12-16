@@ -48,9 +48,9 @@ describe("classement", () => {
     for (const n of ["deplacer_taches", "decaler_journee", "supprimer_taches", "creer_projet", "creer_jalons", "confirmer_jalon", "saisir_mesure"]) {
       expect(outil(n)?.classe).toBe("a_valider");
     }
-    // + les trois propositions du fil conducteur (étapes, rattachement, journée allégée).
+    // + les trois propositions du fil conducteur (étapes, rattachement, journée allégée), l'accueil d'un client signé.
     expect(REGISTRE.filter((o) => o.classe === "a_valider").map((o) => o.nom).sort()).toEqual(
-      ["alleger_journee", "appliquer_bilan_projet", "basculer_campagnes", "confirmer_jalon", "corriger_profil", "creer_jalons", "creer_projet", "decaler_journee", "deplacer_taches", "planifier_activite", "preparer_repas_semaine", "proposer_couche", "proposer_etapes", "proposer_plan", "rattacher_chaine", "repenser_campagne", "reprendre_regles", "retenir_regle", "retenir_rythme", "saisir_mesure", "supprimer_notes", "supprimer_posts", "supprimer_taches"],
+      ["accueillir_client", "alleger_journee", "appliquer_bilan_projet", "basculer_campagnes", "confirmer_jalon", "corriger_profil", "creer_jalons", "creer_projet", "decaler_journee", "deplacer_taches", "planifier_activite", "preparer_repas_semaine", "proposer_couche", "proposer_etapes", "proposer_plan", "rattacher_chaine", "repenser_campagne", "reprendre_regles", "retenir_regle", "retenir_rythme", "saisir_mesure", "supprimer_notes", "supprimer_posts", "supprimer_taches"],
     );
   });
 });

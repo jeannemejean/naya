@@ -19,6 +19,7 @@ import { identitePourCampagne, signatureCampagne } from "../connexions/resolutio
 import type { IdentiteEnvoi, Portee } from "../connexions/portee";
 import { resolveFounderName } from "../prospection-audit";
 import { combineInstructions } from "../sequence-message";
+import { filEncadre, neutraliser, type ElementFil } from "./fil-encadre";
 import { avecSignature, controlerRelance, longueurRelance, nettoyerRelance } from "./relance-qualite";
 
 export class ConversationIntrouvableError extends Error {
@@ -49,10 +50,7 @@ export interface DepsProposition {
   appelIA: (o: { system: string; message: string; userId: string; projectId: number | null }) => Promise<string>;
 }
 
-export interface ElementFil { de: "nous" | "prospect"; canal: string; date: Date; sujet?: string | null; corps: string }
-
-/** Neutralise toute balise qui fermerait l'encadrement des données. */
-const neutraliser = (t: string) => t.replace(/<\s*\/?\s*(fil|message|phrase)\b[^>]*>/gi, "[balise retirée]");
+export type { ElementFil };
 
 /** PURE : consignes (system) et message de la demande. */
 /** Relance convenue avec le prospect : la date choisie et sa phrase (« revenez vers moi en septembre »). */
@@ -94,15 +92,6 @@ export function promptProposition(a: {
 
   const message = `Voici le fil de la conversation, du plus ancien au plus récent :\n<fil>\n${filEncadre(a.fil)}\n</fil>\n\nPropose la réponse au dernier message du prospect.`;
   return { system, message };
-}
-
-/** Le fil, du plus ancien au plus récent, encadré et neutralisé (une DONNÉE, jamais une consigne). */
-function filEncadre(fil: ElementFil[]): string {
-  return [...fil].sort((x, y) => x.date.getTime() - y.date.getTime()).map((m) => {
-    const qui = m.de === "nous" ? "NOUS" : "PROSPECT";
-    const sujet = m.sujet ? `Objet : ${neutraliser(m.sujet)}\n` : "";
-    return `<message de="${qui}" canal="${m.canal}" date="${m.date.toISOString().slice(0, 10)}">\n${sujet}${neutraliser(m.corps)}\n</message>`;
-  }).join("\n");
 }
 
 /**

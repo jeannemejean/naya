@@ -22,3 +22,15 @@ export interface SuiteAVenir {
   campagneId: number | null;
   suite: SuiteSequence;
 }
+
+/** Les trois premières tâches d'un nouveau client, dans l'ordre. */
+export type CleTacheAccueil = "bienvenue" | "lancement" | "acces";
+
+/** Une ligne de la proposition « Claire a signé ». L'ordre est fixe : c'est l'indice qu'on coche. */
+export type LigneAccueil =
+  | { genre: "client"; nom: string; contact: string | null }
+  | { genre: "projet"; nom: string }
+  | { genre: "tache"; cle: CleTacheAccueil; jour: string | null };
+
+/** La proposition ouverte d'un prospect signé, aux dates du jour. */
+export interface VueAccueil { propositionId: number; leadId: number; nom: string; lignes: LigneAccueil[] }

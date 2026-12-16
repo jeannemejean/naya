@@ -36,6 +36,7 @@ import { champsRelanceValidation, journaliserRelanceSiEdite } from "./services/v
 import { registerPreuvesRoutes } from "./routes-preuves";
 import { registerApprentissageRoutes } from "./routes-prospection-apprentissage";
 import { registerSuiviRoutes } from "./routes-prospection-suivi";
+import { lancerAccueil } from "./services/suites/accueil-client-deps";
 import { registerModeTestRoutes } from "./routes-mode-test";
 import { registerSuppressionLeadsRoutes } from "./routes-suppression-leads";
 import { clesBlocage, registreContacts } from "./services/prospection-suppression";
@@ -8322,6 +8323,9 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
           await storage.suspendreSequence(parseInt(id), RAISON_SANS_SUITE);
         }
       }
+
+      // « Signé » : Naya prépare le client, le projet et les premières tâches, à valider.
+      if ((updates as any).stage === 'signed' && stadeAvant !== 'signed') lancerAccueil(userId, (lead as any).id);
 
       res.json(lead);
     } catch (error) {
