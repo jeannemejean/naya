@@ -77,3 +77,49 @@ export function echeanceDepuisTexte(texte: string, aujourdhui: string): string {
   }
   return aujourdhui;
 }
+
+const EMOTION = [
+  "i feel", "i'm feeling", "i don't feel like", "i can't bring myself", "i keep avoiding", "i always procrastinate", "i struggle with",
+  "exhausted", "overwhelmed", "anxious", "uncomfortable", "don't want to", "dreading",
+  "je me sens", "j'ai peur", "j'ai pas envie", "je n'ai pas envie", "pas la force", "epuise", "debordee", "angoiss", "stressee", "ca me stresse", "decourag", "je n'y arrive pas", "j'y arrive pas",
+];
+const HABITUDE = [
+  "i always", "i never", "i tend to", "i work best", "i find it hard", "i notice i", "i realize i", "i keep",
+  "je procrastine", "j'ai tendance", "je travaille mieux", "j'ai du mal a", "je remarque que je", "je repousse toujours", "je fais toujours", "je ne fais jamais",
+];
+// Verbe en tête : la forme naturelle d'une chose à faire. Une liste, pas « finit par -er » :
+// « Dossier reçu », « Hier… », « Atelier… » n'en sont pas.
+const VERBES = new Set((
+  "write call send review create finish follow draft schedule prepare edit post reach reply update fix build buy get pick book pay " +
+  "appeler rappeler envoyer renvoyer ecrire repondre relire creer finir terminer relancer rediger planifier programmer preparer corriger publier poster " +
+  "contacter demander verifier valider modifier changer refaire faire mettre ajouter supprimer ranger classer trier acheter commander reserver payer regler " +
+  "facturer signer imprimer deposer recuperer chercher trouver lire regarder organiser caler fixer prendre passer aller voir inviter proposer presenter " +
+  "tourner filmer monter enregistrer telecharger installer remplir declarer resilier annuler confirmer noter imprimer livrer partager transmettre"
+).split(" "));
+const OBLIGATION = /^(?:il faut|faut|je dois|on doit|penser? a|ne pas oublier|n'oublie[zr]? pas|a faire|don't forget)\b/;
+
+// Titre de 80 signes au plus, coupé entre deux mots ; jamais au milieu d'un emoji.
+function titreCourt(texte: string, max = 80): string {
+  const t = texte.trim().replace(/\s+/g, " ");
+  if (t.length <= max) return t;
+  const coupe = t.slice(0, max - 1);
+  const espace = coupe.lastIndexOf(" ");
+  return `${(espace > max / 2 ? coupe.slice(0, espace) : coupe).replace(/[\uD800-\uDBFF]$/, "")}…`;
+}
+
+/**
+ * Classement de secours, quand l'IA ne répond pas : une panne passagère ne doit pas faire
+ * disparaître une tâche dite en français. Prudent : dans le doute, c'est une note.
+ */
+export function classerSansIA(texte: string): {
+  type: "task" | "idea" | "note" | "reminder" | "emotional_signal" | "behavioral_insight"; summary: string; isActionable: boolean;
+} {
+  const t = texte.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[’`]/g, "'").trim();
+  const rendre = (type: ReturnType<typeof classerSansIA>["type"]) => ({ type, summary: titreCourt(texte), isActionable: type === "task" });
+  if (EMOTION.some((p) => t.includes(p))) return rendre("emotional_signal");
+  if (HABITUDE.some((p) => t.includes(p))) return rendre("behavioral_insight");
+  if (VERBES.has(t.match(/^[a-z]+/)?.[0] ?? "") || OBLIGATION.test(t)) return rendre("task");
+  if (/\bidees?\b|\bideas?\b|\bwhat if\b|^et si\b/.test(t)) return rendre("idea");
+  if (/\b(?:demain|semaine prochaine|tomorrow|next week)\b|\ba \d{1,2} ?h|\bat \d/.test(t)) return rendre("reminder");
+  return rendre("note");
+}

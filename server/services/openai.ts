@@ -1,4 +1,5 @@
 import { tendancesPourLeContenu } from "./profils-veille/tri";
+import { classerSansIA } from "./capture/lire-capture";
 import { callClaude, callClaudeDetailed, callClaudeWithContext, assertNotTruncated, CLAUDE_MODELS } from "./claude";
 import { storage } from "../storage";
 import { NAYA_SYSTEM_VOICE } from "../naya-voice";
@@ -839,21 +840,7 @@ export async function classifyCapture(text: string, langue?: Language): Promise<
       linkedContext: result.linkedContext || undefined,
     };
   } catch {
-    // Rule-based fallback with emotional signal detection
-    const lower = text.toLowerCase();
-    const emotionalPhrases = ['i feel', "i'm feeling", "i feel like", "i don't feel like", "i can't bring myself", "i keep avoiding", "i always procrastinate", "i struggle with", 'exhausted', 'overwhelmed', 'anxious', 'uncomfortable', "don't want to", 'dreading'];
-    const behaviorPhrases = ['i always', 'i never', 'i tend to', 'i work best', 'i find it hard', 'i notice i', 'i realize i', 'i keep'];
-    if (emotionalPhrases.some(p => lower.includes(p))) {
-      return { type: 'emotional_signal', summary: text.substring(0, 80), isActionable: false };
-    }
-    if (behaviorPhrases.some(p => lower.includes(p))) {
-      return { type: 'behavioral_insight', summary: text.substring(0, 80), isActionable: false };
-    }
-    const actionVerbs = ['write', 'call', 'send', 'review', 'create', 'finish', 'follow up', 'draft', 'schedule', 'prepare', 'edit', 'post', 'reach out', 'reply', 'update', 'fix', 'build', 'buy', 'get', 'pick up'];
-    const isAction = actionVerbs.some(v => lower.startsWith(v));
-    const isIdea = lower.includes('idea') || lower.includes('what if');
-    const isReminder = /\btomorrow\b|\bnext week\b|\bat \d/.test(lower);
-    return { type: isAction ? 'task' : isIdea ? 'idea' : isReminder ? 'reminder' : 'note', summary: text.substring(0, 80), isActionable: isAction };
+    return classerSansIA(text);
   }
 }
 
