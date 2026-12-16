@@ -36,7 +36,7 @@ const mc = vi.hoisted(() => ({
   ligne: vi.fn(async () => null as any),
   reclamerChoix: vi.fn(async () => null as any),
   aucun: vi.fn(async () => true),
-  essais: vi.fn(async () => [] as Array<{ jour: string; nombre: number }>),
+  essais: vi.fn(async () => [] as Array<{ jour: string; nombre: number; projectId?: number }>),
   apprendre: vi.fn(async () => undefined),
   corbeille: vi.fn(async () => true),
   poser: vi.fn(async () => {}),
@@ -267,6 +267,14 @@ describe("posts écrits hors de Naya (Metricool)", () => {
     const json: any = await (await req("GET", "/api/atelier/2026-10-19")).json();
     expect(mc.essais).toHaveBeenCalledWith("user-1", "2026-10-19", "2026-10-25");
     expect(json.essaisParJour).toEqual({ "2026-10-20": 4 });
+  });
+
+  it("essaisParProjet : chaque projet garde les siens, le filtre de l'Atelier ne montre pas ceux d'un autre", async () => {
+    process.env.METRICOOL_SUIVI_USERS = "user-1";
+    mc.essais.mockResolvedValueOnce([{ jour: "2026-10-20", nombre: 2, projectId: 7 }, { jour: "2026-10-20", nombre: 1, projectId: 8 }]);
+    const json: any = await (await req("GET", "/api/atelier/2026-10-19")).json();
+    expect(json.essaisParJour).toEqual({ "2026-10-20": 3 });
+    expect(json.essaisParProjet).toEqual({ 7: { "2026-10-20": 2 }, 8: { "2026-10-20": 1 } });
   });
 
   it("une lecture Metricool en panne ne casse pas la semaine", async () => {

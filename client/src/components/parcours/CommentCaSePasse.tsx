@@ -10,7 +10,7 @@ import { formatLocalDate } from "@/lib/dateUtils";
 import { cn } from "@/lib/utils";
 import { LignePoint } from "./LignePoint";
 import { NayaVoitVenir } from "./NayaVoitVenir";
-import { jourEnMots, resumeDesPosts } from "./textes";
+import { jourEnMots, phraseDuVide, resumeDesPosts } from "./textes";
 import { useParcours } from "./useParcours";
 
 const DERRIERE = 2;
@@ -39,14 +39,16 @@ export function FilDuProjet({ parcours }: { parcours: ReponseParcours }) {
   const [toutes, setToutes] = useState<Set<string>>(new Set());
   const semaines = semainesDuFil(parcours);
   const vide = semaines.every((s) => s.points.length === 0 && s.sujets.length === 0);
+  // La vraie cause (« la campagne est prête, mais pas lancée »), et son geste, plutôt qu'un conseil général.
+  const raison = vide && parcours.vides[0] ? phraseDuVide(t as any, parcours.vides[0], i18n.language, true) : null;
   return (
     <section aria-labelledby="titre-fil-projet" className="rounded-2xl border border-border bg-card p-4">
       <h2 id="titre-fil-projet" className="font-intertitre text-[21px] text-foreground">{t("parcours.fil.titre")}</h2>
       {vide ? (
         <div className="mt-1">
-          <p className="text-[15px] text-[#4B5269]">{t("parcours.fil.vide")}</p>
-          <Link href="/campaigns" className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md text-[14px] font-semibold text-[#3957A3] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            {t("parcours.vide.actions.aucune_campagne")}<ArrowRight className="h-4 w-4" aria-hidden="true" />
+          <p className="text-[15px] text-[#4B5269]">{t("parcours.fil.vide")}{raison?.phrase && ` ${raison.phrase}`}</p>
+          <Link href={raison?.action?.lien ?? "/campaigns"} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md text-[14px] font-semibold text-[#3957A3] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {raison?.action?.texte ?? t("parcours.vide.actions.aucune_campagne")}<ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>
       ) : (

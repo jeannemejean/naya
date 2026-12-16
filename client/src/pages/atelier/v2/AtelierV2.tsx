@@ -193,6 +193,7 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
     void rafraichir();
   };
 
+  const essais = filtre === "tout" ? data?.essaisParJour : data?.essaisParProjet?.[filtre];
   const jourAValider = chiffres.aValiderAvant
     ? new Date(`${chiffres.aValiderAvant}T12:00:00Z`).toLocaleDateString(i18n.language, { weekday: "long", timeZone: "UTC" }) : null;
   const tuiles: Tuile[] = [
@@ -245,7 +246,7 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
             ) : (
               <>
                 {parcours && (
-                  <SemaineEnUnCoupDOeil parcours={parcours} filtre={filtre} essaisParJour={data?.essaisParJour} onOuvrir={setActif} />
+                  <SemaineEnUnCoupDOeil parcours={parcours} filtre={filtre} essaisParJour={essais} onOuvrir={setActif} />
                 )}
                 {parcours && <NayaVoitVenir codes={ALERTES_ATELIER} alertes={parcours.alertes.filter((a) => filtre === "tout" || a.projectId === filtre)} />}
                 <Tuiles tuiles={tuiles} />
@@ -263,7 +264,7 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
                     </div>
                     <p className="hidden text-[12px] text-muted-foreground sm:block">{t("atelierV2.board.glisser")}</p>
                     <Board key={`${semaine}-${filtre}`} board={board} avecProjet={filtre === "tout"} actif={actif} occupe={cocheEnCours} onOuvrir={setActif} onCocherVideo={cocherVideo}
-                      essaisParJour={data?.essaisParJour} choixEnCours={choixEnCours} onChoisirRemplacement={choisir} onDeposer={deposer} />
+                      essaisParJour={essais} choixEnCours={choixEnCours} onChoisirRemplacement={choisir} onDeposer={deposer} />
                     <SansDate filtre={filtre} ouvertDabord={new URLSearchParams(recherche).has("sansDate")} onPose={(lundi) => { if (lundi !== semaine) aller(lundi); }} />
                   </section>
                   <aside className="min-w-0 space-y-4">

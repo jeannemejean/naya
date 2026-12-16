@@ -24,7 +24,7 @@ export interface DepsAtelierExterne {
   aucun(userId: string, id: number): Promise<boolean>;
   remplacement(userId: string): DepsRemplacement;
   apprendre(userId: string, projetId: number, naya: { texte: string }, jeanne: { texte: string; ref: string }): Promise<unknown>;
-  essais(userId: string, premier: string, dernier: string, projectId?: number): Promise<Array<{ jour: string; nombre: number }>>;
+  essais(userId: string, premier: string, dernier: string, projectId?: number): Promise<Array<{ jour: string; nombre: number; projectId?: number }>>;
 }
 
 const reseauDe = (ref: string) => ref.slice(ref.lastIndexOf(":") + 1);
@@ -61,13 +61,18 @@ export async function aConfirmerDeLaSemaine(
   return sortie;
 }
 
-/** Reels d'essai de la semaine (lundi donné), par jour : seuls les jours qui en ont. */
-export async function essaisDeLaSemaine(deps: DepsAtelierExterne, userId: string, lundi: string, dimanche: string): Promise<Record<string, number>> {
-  const parJour: Record<string, number> = {};
-  for (const { jour, nombre } of await deps.essais(userId, lundi, dimanche)) {
-    if (nombre > 0) parJour[jour] = (parJour[jour] ?? 0) + nombre;
+export interface EssaisSemaine { parJour: Record<string, number>; parProjet: Record<number, Record<string, number>> }
+
+/** Reels d'essai de la semaine (lundi donné), par jour, en tout et par projet : seuls les jours qui en ont. */
+export async function essaisDeLaSemaine(deps: DepsAtelierExterne, userId: string, lundi: string, dimanche: string): Promise<EssaisSemaine> {
+  const sortie: EssaisSemaine = { parJour: {}, parProjet: {} };
+  const ajouter = (jours: Record<string, number>, jour: string, n: number) => { jours[jour] = (jours[jour] ?? 0) + n; };
+  for (const { jour, nombre, projectId } of await deps.essais(userId, lundi, dimanche)) {
+    if (nombre <= 0) continue;
+    ajouter(sortie.parJour, jour, nombre);
+    if (projectId != null) ajouter((sortie.parProjet[projectId] ??= {}), jour, nombre);
   }
-  return parJour;
+  return sortie;
 }
 
 export type ResultatChoix = { statut: "introuvable" } | { statut: "deja" } | { statut: "invalide" } | { statut: "refuse" } | { statut: "aucun" } | { statut: "fait" };

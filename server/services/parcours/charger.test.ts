@@ -45,6 +45,10 @@ describe("chargerParcours", () => {
     const autre = await chargerParcours("u", { ...SEMAINE, projectId: 8 }, AUJ, MAINTENANT, deps({ etapes: async () => [] }));
     expect(autre.points).toEqual([]);
     expect(autre.vides.map((v) => v.code)).toEqual(["aucune_campagne"]);
+    // Sur plusieurs semaines, la raison est celle de la semaine en cours : la campagne prête, pas lancée.
+    const fil = await chargerParcours("u", { ...SEMAINE, du: "2026-11-30", au: "2027-01-31", projectId: 8 }, AUJ, MAINTENANT,
+      deps({ etapes: async () => [], campagnes: async () => [campagne({ id: 5, projectId: 8, statut: "draft", contentPlan: [] })] }));
+    expect(fil.vides.map((v) => [v.code, v.lien])).toEqual([["campagne_brouillon", "/campaigns?projet=8&campagne=5"]]);
   });
 
   it("une campagne : le parcours de la cible, avec la prospection qui lui est reliée", async () => {

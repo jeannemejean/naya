@@ -8,7 +8,7 @@ import fr from "@/locales/fr";
 import en from "@/locales/en";
 import { CODES_ALERTES, CODES_VIDES, type Alerte, type PointParcours, type ReponseParcours } from "@shared/parcours";
 import { SemaineEnUnCoupDOeil } from "@/pages/atelier/v2/SemaineEnUnCoupDOeil";
-import { semainesDuFil } from "./CommentCaSePasse";
+import { FilDuProjet, semainesDuFil } from "./CommentCaSePasse";
 import { alertesAMontrer } from "./NayaVoitVenir";
 import { TempsCampagneVue } from "./TempsCampagne";
 import { lireMasquees, masquer } from "./masquees";
@@ -82,6 +82,14 @@ describe("le fil d'un projet", () => {
       ["2026-12-07", 1, "passe"], ["2026-12-14", 0, "courante"], ["2026-12-21", 0, "avenir"], ["2026-12-28", 1, "avenir"],
     ]);
   });
+});
+
+it("le fil vide d'un projet dit la vraie cause et mène au bon endroit", () => {
+  const vides = [{ projectId: 17, projet: "P", dejaSortis: 0, prochain: null, code: "campagne_brouillon" as const, params: { campagne: "Précommandes" }, lien: "/campaigns?projet=17&campagne=11" }];
+  const rendu = html(<FilDuProjet parcours={reponse({ vides })} />);
+  expect(rendu).toContain("Précommandes");
+  expect(rendu).toContain("/campaigns?projet=17&amp;campagne=11");
+  expect(html(<FilDuProjet parcours={reponse()} />)).toContain('href="/campaigns"');
 });
 
 describe("le parcours de la cible", () => {

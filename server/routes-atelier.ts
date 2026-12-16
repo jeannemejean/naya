@@ -176,19 +176,20 @@ export function registerAtelierRoutes(app: Express): void {
       const suivi = suiviMetricoolActifPour(userId);
       const mc = doutes || suivi ? await import("./services/metricool/suivi/atelier") : null;
       const mcDeps = mc ? (await import("./services/metricool/suivi/deps")).depsAtelierExterne : null;
-      const [aConfirmer, essaisParJour] = await Promise.all([
+      const [aConfirmer, essais] = await Promise.all([
         mc && mcDeps && doutes
           ? mc.aConfirmerDeLaSemaine(mcDeps, userId, posts as any).catch((e: any) => { console.warn("[Atelier] candidats Metricool:", e?.message); return new Map<number, CandidatAConfirmer[]>(); })
           : new Map<number, CandidatAConfirmer[]>(),
         mc && mcDeps && suivi
-          ? mc.essaisDeLaSemaine(mcDeps, userId, semaine, plusJours(semaine, 6)).catch((e: any) => { console.warn("[Atelier] Reels d'essai:", e?.message); return {}; })
-          : {},
+          ? mc.essaisDeLaSemaine(mcDeps, userId, semaine, plusJours(semaine, 6)).catch((e: any) => { console.warn("[Atelier] Reels d'essai:", e?.message); return null; })
+          : null,
       ]);
       const vues = await Promise.all(posts.map((p) => vuePost(userId, p, noms, comptes, regles, videos.get(p.id) ?? null, aConfirmer.get(p.id))));
       res.json({
         semaine,
         posts: vues,
-        essaisParJour,
+        essaisParJour: essais?.parJour ?? {},
+        essaisParProjet: essais?.parProjet ?? {},
         ...(v2 ? { v2 } : {}),
         taches: taches.map((t) => ({ id: t.id, title: t.title, taskType: t.taskType, completed: t.completed, scheduledDate: t.scheduledDate, estimatedDuration: t.estimatedDuration })),
       });

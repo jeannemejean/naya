@@ -68,6 +68,7 @@ export interface DonneesAtelier {
   v2?: ContexteV2;
   /** Reels d'essai de news, par jour (YYYY-MM-DD) : jamais des posts, une ligne discrète. */
   essaisParJour?: Record<string, number>;
+  essaisParProjet?: Record<number, Record<string, number>>;
 }
 
 export interface PostSansDate { id: number; titre: string; platform: string; postFormat: string | null; projectId: number | null; projet: string | null }

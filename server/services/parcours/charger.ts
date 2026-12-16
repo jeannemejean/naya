@@ -120,13 +120,16 @@ export async function chargerParcours(userId: string, d: DemandeParcours, aujour
     projetsAvecBudget: new Set(projets.filter((p) => p.budget).map((p) => p.id)),
   });
 
+  // Une semaine demandée : la sienne. Le fil d'un projet, sur plusieurs semaines : celle d'aujourd'hui.
+  const uneSemaine = joursDe(d.du)[6] === d.au;
+  const lundiDesVides = d.campagneId != null ? null : uneSemaine ? d.du : d.projectId != null && d.du <= aujourdhui && aujourdhui <= d.au ? lundiCourant : null;
+
   const r: ReponseParcours = {
     actif: true, aujourdhui, du: d.du, au: d.au,
     points: points.filter((p) => p.jour >= d.du && p.jour <= d.au),
     ensuite: postsEnsuite(points, d.au, aujourdhui),
     sujets: sujets.filter((s) => garde(s) && s.lundi <= d.au && s.lundi >= lundiDe(d.du)),
-    vides: d.campagneId == null && joursDe(d.du)[6] === d.au
-      ? videsDeLaSemaine(publient, campagnes, sujets, tous, { lundi: d.du, aujourdhui, budgetActif: deps.budgetActif(userId) }) : [],
+    vides: lundiDesVides ? videsDeLaSemaine(publient, campagnes, sujets, tous, { lundi: lundiDesVides, aujourdhui, budgetActif: deps.budgetActif(userId) }) : [],
     alertes: toutesAlertes.filter((a) => (d.projectId == null || a.projectId === d.projectId || a.projectId == null)
       && (d.campagneId == null || a.campagneId === d.campagneId || (lie != null && a.campagneId === lie))),
   };
