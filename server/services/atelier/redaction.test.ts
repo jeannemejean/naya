@@ -44,6 +44,13 @@ describe("redigerPost", () => {
     }
   });
 
+  it("rédaction interrompue par un redémarrage : elle reprend (le verrou périmé se reprend en base)", async () => {
+    const idee = "Raconter le retour d'un client fidèle, finir par une question.";
+    const deps = fabrique(post({ consigne: idee }));
+    expect((await redigerPost(deps, "u", 5)).statut).toBe("redige");
+    expect(deps.reserverRedaction).toHaveBeenCalledWith(5, "u", idee);
+  });
+
   it("un autre passage a pris le verrou : rien, aucune dépense", async () => {
     const deps = fabrique(post(), { reserverRedaction: vi.fn(async () => false) });
     expect((await redigerPost(deps, "u", 5)).statut).toBe("deja");

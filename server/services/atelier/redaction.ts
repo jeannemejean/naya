@@ -23,7 +23,7 @@ export interface PostARediger {
 
 export interface DepsRedaction {
   lirePost(id: number, userId: string): Promise<PostARediger | undefined>;
-  /** Pose la consigne si elle est vide ; vrai si ce passage a pris le verrou. */
+  /** Pose la consigne si elle est vide (ou si le passage qui la tenait a été coupé) ; vrai si ce passage a pris le verrou. */
   reserverRedaction(id: number, userId: string, consigne: string): Promise<boolean>;
   /**
    * Écrit le texte rédigé (le post devient un brouillon). `siCorps` : seulement si le texte n'a
@@ -180,8 +180,8 @@ export async function refairePost(deps: DepsRedaction, userId: string, id: numbe
   if (await deps.garde(userId)) return { statut: "refus" };
   const retouche = (retoucheBrute ?? "").trim().slice(0, 300);
   const reglesIds = (await deps.reglesIds?.(userId, post.projectId ?? null)) ?? [];
-  if (post.consigne == null) {
-    // Jamais rédigé : la consigne d'origine est mise de côté avant d'être remplacée.
+  if (post.consigne == null || etatPost(post) === "a_rediger") {
+    // Jamais rédigé (ou rédaction coupée en route) : la consigne d'origine est mise de côté avant d'être remplacée.
     const idee = (post.body ?? "").trim() || (post.title ?? "").trim();
     if (await deps.reserverRedaction(id, userId, idee)) {
       return ecrire(deps, userId, post, consigneRedaction(post, idee, null, retouche || null, reglesIds.length > 0, articlesActifPour(userId)), { liberer: true, separer: true, reglesIds });
