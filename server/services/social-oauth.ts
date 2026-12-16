@@ -94,14 +94,15 @@ export async function exchangeInstagramCode(userId: string, code: string, projec
 
   // 2. Short-lived → long-lived (60 jours) sur graph.instagram.com
   let longToken = shortToken;
-  let expiresIn = 60 * 24 * 60 * 60;
+  let expiresIn = 60 * 60; // sans échange réussi, le jeton court ne vit qu'une heure
   try {
     const longRes = await fetch(
       `https://graph.instagram.com/access_token?grant_type=ig_exchange_token&client_secret=${appSecret}&access_token=${shortToken}`,
     );
     const longData: any = await longRes.json();
-    if (longData?.access_token) { longToken = longData.access_token; expiresIn = longData.expires_in || expiresIn; }
+    if (longData?.access_token) { longToken = longData.access_token; expiresIn = longData.expires_in || 60 * 24 * 60 * 60; }
   } catch { /* garde le short-lived */ }
+  if (longToken === shortToken) console.warn('[Instagram] jeton longue durée non obtenu : connexion valable 1 h.');
 
   // 3. Nom d'utilisateur (non bloquant)
   let accountName = 'Instagram';

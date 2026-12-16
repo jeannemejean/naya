@@ -99,3 +99,36 @@ describe("exchangeInstagramCode — reconnexion", () => {
     expect((storage.updateSocialAccount.mock.calls[0] as any[])[2].permissions).toEqual(["instagram_business_basic", "instagram_business_manage_comments"]);
   });
 });
+
+describe("exchangeInstagramCode — échéance du jeton", () => {
+  const brancher = (echange: () => { ok: boolean; corps: any }) => vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    const u = String(url);
+    if (u.includes("ig_exchange_token")) { const r = echange(); return { ok: r.ok, status: r.ok ? 200 : 400, json: async () => r.corps }; }
+    const corps = u.includes("api.instagram.com/oauth/access_token") ? { access_token: "court", user_id: "ig6" } : { user_id: "ig6", username: "marque" };
+    return { ok: true, status: 200, json: async () => corps };
+  }));
+  const heures = () => {
+    const c = storage.createSocialAccount.mock.calls[0][0];
+    return { jeton: c.accessToken, h: (c.expiresAt.getTime() - Date.now()) / 3_600_000 };
+  };
+
+  it.each([
+    ["refus d'Instagram", () => ({ ok: false, corps: { error: { message: "x" } } })],
+    ["coupure", () => { throw new Error("fetch failed"); }],
+  ])("jeton longue durée non obtenu (%s) : le compte est annoncé pour 1 h, pas pour 60 jours", async (_n, echange) => {
+    brancher(echange as any);
+    await exchangeInstagramCode("u1", "code", null);
+    const r = heures();
+    expect(r.jeton).toBe("court");
+    expect(r.h).toBeLessThanOrEqual(1);
+    expect(r.h).toBeGreaterThan(0.9);
+  });
+
+  it("jeton longue durée sans échéance donnée : 60 jours", async () => {
+    brancher(() => ({ ok: true, corps: { access_token: "long" } }));
+    await exchangeInstagramCode("u1", "code", null);
+    const r = heures();
+    expect(r.jeton).toBe("long");
+    expect(Math.round(r.h / 24)).toBe(60);
+  });
+});
