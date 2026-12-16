@@ -74,7 +74,18 @@ export const essaisApi = {
     envoyer<{ statut: string; proposition?: PropositionVue | null }>("POST", `/api/essais/${id}/bilan`, { choix, consigne }),
 };
 
+/** « Oui » sur un constat : la règle à confirmer, ou rien à confirmer (déjà retenue). */
+export type ReponseRetenir = PropositionVue | { deja: true };
+export const estDejaRetenu = (r: ReponseRetenir): r is { deja: true } => "deja" in r && r.deja === true;
+
+/** Le message (clé `atelierV2.ceQuiMarche.*`) d'un « Oui » refusé par le serveur. */
+export function cleErreurConstat(message: string): "erreurPlafond" | "erreurPerime" | "erreurAction" {
+  if (message === "plafond_atteint") return "erreurPlafond";
+  if (message === "constat_introuvable") return "erreurPerime";
+  return "erreurAction";
+}
+
 export const constatsApi = {
-  retenir: (projetId: number, cle: string) => envoyer<PropositionVue>("POST", "/api/atelier-v2/constats/retenir", { projetId, cle }),
+  retenir: (projetId: number, cle: string) => envoyer<ReponseRetenir>("POST", "/api/atelier-v2/constats/retenir", { projetId, cle }),
   masquer: (projetId: number, cle: string) => envoyer<{ ok: true }>("POST", "/api/atelier-v2/constats/masquer", { projetId, cle }),
 };

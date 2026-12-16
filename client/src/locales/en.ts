@@ -4969,6 +4969,9 @@ const en = {
    rien: "No measured project yet.",
    erreur: "Couldn't read the figures right now.",
    erreurAction: "That didn't work. Try again in a moment.",
+   erreurPlafond: "This brand already has 20 rules: remove one in “What Naya remembers” to add another.",
+   erreurPerime: "The numbers have moved since: this no longer holds.",
+   dejaRetenu: "Already remembered: I apply it to every post.",
    groupes: {
     format: { reel: "Reels", carrousel: "Carousels", image: "Images", texte: "Text posts", story: "Stories", post: "Posts" },
     pilier: "The “{{valeur}}” pillar",

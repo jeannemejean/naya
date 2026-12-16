@@ -4973,6 +4973,9 @@ const fr = {
    rien: "Aucun projet mesuré pour l'instant.",
    erreur: "Impossible de lire les chiffres pour l'instant.",
    erreurAction: "Ça n'a pas marché. Réessaie dans un instant.",
+   erreurPlafond: "Cette marque a déjà 20 règles : retire-en une dans « Ce que Naya a retenu » pour en ajouter.",
+   erreurPerime: "Les chiffres ont bougé depuis : ce constat n'est plus vrai.",
+   dejaRetenu: "C'est déjà retenu : je l'applique à chaque post.",
    groupes: {
     format: { reel: "Les reels", carrousel: "Les carrousels", image: "Les images", texte: "Les posts texte", story: "Les stories", post: "Les posts" },
     pilier: "Le pilier « {{valeur}} »",

@@ -90,7 +90,13 @@ function groupes(mesures: Mesure[]): { groupe: GroupeConstat; membres: Mesure[] 
   return sortie;
 }
 
-export function constats(mesures: Mesure[], masques: Record<string, string>, aujourdhui: string): Constat[] {
+/**
+ * `dejaRetenu` : un constat dont la règle est déjà retenue laisse sa place au suivant. `sansPlafond` :
+ * tous les constats, pour retrouver celui sur lequel l'utilisatrice vient de cliquer.
+ */
+export type OptionsConstats = { dejaRetenu?: (c: Constat) => boolean; sansPlafond?: boolean };
+
+export function constats(mesures: Mesure[], masques: Record<string, string>, aujourdhui: string, options: OptionsConstats = {}): Constat[] {
   if (mesures.length === 0) return [];
   const moyenne = moyenneDe(mesures);
   if (moyenne <= 0) return [];
@@ -110,19 +116,23 @@ export function constats(mesures: Mesure[], masques: Record<string, string>, auj
       const autre = formats.filter((f) => f.groupe.valeur !== groupe.valeur).sort((a, b) => b.membres.length - a.membres.length)[0];
       if (autre) comparaison = { libelle: autre.groupe.valeur, engagement: moyenneDe(autre.membres) };
     }
-    candidats.push({ cle, sens, groupe, n: membres.length, engagement, moyenne, comparaison, ratio });
+    const constat: Constat = { cle, sens, groupe, n: membres.length, engagement, moyenne, comparaison };
+    if (options.dejaRetenu?.(constat)) continue;
+    candidats.push({ ...constat, ratio });
   }
-  const suivre = candidats.filter((c) => c.sens === "suivre").sort((a, b) => b.ratio - a.ratio).slice(0, MAX_PAR_SENS);
-  const eviter = candidats.filter((c) => c.sens === "eviter").sort((a, b) => a.ratio - b.ratio).slice(0, MAX_PAR_SENS);
+  const max = options.sansPlafond ? candidats.length : MAX_PAR_SENS;
+  const suivre = candidats.filter((c) => c.sens === "suivre").sort((a, b) => b.ratio - a.ratio).slice(0, max);
+  const eviter = candidats.filter((c) => c.sens === "eviter").sort((a, b) => a.ratio - b.ratio).slice(0, max);
   return [...suivre, ...eviter].map(({ ratio: _r, ...c }) => c);
 }
 
 export function etatCeQuiMarche(
   stats: StatType[] | "illisible" | "non_connecte", posts: PostNaya[], masques: Record<string, string>, aujourdhui: string,
+  options: OptionsConstats = {},
 ): EtatCeQuiMarche {
   if (stats === "illisible" || stats === "non_connecte") return { statut: stats };
   const mesures = rapprocher(stats, posts);
-  const liste = constats(mesures, masques, aujourdhui);
+  const liste = constats(mesures, masques, aujourdhui, options);
   if (liste.length) return { statut: "ok", mesures: mesures.length, constats: liste };
   // Moins de 2 groupes possibles de 3 posts : trop peu pour comparer ; sinon, rien de net.
   return mesures.length >= 2 * MIN_POSTS ? { statut: "rien_de_net", mesures: mesures.length } : { statut: "pas_assez", mesures: mesures.length };
