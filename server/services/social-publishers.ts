@@ -242,6 +242,19 @@ export function echapperTexteLinkedIn(texte: string): string {
   return texte.replace(/[\\|{}@[\]()<>*_~]|#(?![\p{L}\p{N}])/gu, "\\$&");
 }
 
+/**
+ * Les octets d'un visuel. Introuvable au stockage : rien ne part (la page d'erreur du stockage
+ * serait envoyée au réseau comme si c'était l'image).
+ */
+async function telechargerMedia(url: string): Promise<Buffer> {
+  const r = await fetch(url);
+  if (!r.ok) {
+    console.error(`[publication] visuel illisible (${r.status})`);
+    throw new Error([403, 404, 410].includes(r.status) ? "media_manquant" : "media_illisible");
+  }
+  return Buffer.from(await r.arrayBuffer());
+}
+
 /** URN auteur LinkedIn : organisation (page) ou personne (profil). Pur & testable. */
 export function linkedinAuthorUrn(accountPlatform: string | undefined, accountId: string): string {
   if (accountPlatform && accountPlatform.startsWith("linkedin_page")) return `urn:li:organization:${accountId}`;
@@ -260,7 +273,7 @@ async function liUploadImage(token: string, owner: string, mediaUrl: string): Pr
   const uploadUrl = ij?.value?.uploadUrl;
   const imageUrn = ij?.value?.image;
   if (!uploadUrl || !imageUrn) throw new Error("li_img_init_no_url");
-  const bytes = Buffer.from(await (await fetch(mediaUrl)).arrayBuffer());
+  const bytes = await telechargerMedia(mediaUrl);
   const up = await fetch(uploadUrl, { method: "PUT", headers: { Authorization: `Bearer ${token}` }, body: bytes });
   if (!up.ok) throw new Error(`li_img_upload_${up.status}`);
   return imageUrn;
@@ -268,7 +281,7 @@ async function liUploadImage(token: string, owner: string, mediaUrl: string): Pr
 
 /** Upload réel d'une vidéo vers LinkedIn (Videos API : init → upload parts → finalize). */
 async function liUploadVideo(token: string, owner: string, mediaUrl: string): Promise<string> {
-  const bytes = Buffer.from(await (await fetch(mediaUrl)).arrayBuffer());
+  const bytes = await telechargerMedia(mediaUrl);
   const init = await fetch(`${LI_API}/videos?action=initializeUpload`, {
     method: "POST",
     headers: liHeaders(token),
@@ -454,7 +467,7 @@ async function publishTikTok(input: PubInput): Promise<PubResult> {
   if (!item) return { state: "failed", error: "tiktok_requires_video" };
 
   // Upload direct du fichier (FILE_UPLOAD) → pas de vérification de domaine requise.
-  const bytes = Buffer.from(await (await fetch(item.url)).arrayBuffer());
+  const bytes = await telechargerMedia(item.url);
   const init = await fetch(`${TIKTOK_API}/post/publish/video/init/`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
