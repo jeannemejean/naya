@@ -1,6 +1,6 @@
 // creerTache / modifierTache : la logique d'écriture partagée par les routes et l'agent.
 // Aucun accès à une vraie base : `storage` et `db` sont mockés (règle du projet).
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 vi.mock("../../db", () => ({
   db: { select: vi.fn(() => ({ from: () => ({ where: () => Promise.resolve([]) }) })) },
@@ -17,6 +17,7 @@ const storageMock = {
   findFirstFreeSlot: vi.fn(),
   checkSlotAvailability: vi.fn(),
   fixOverlappingTasks: vi.fn(),
+  getRitualTaskForDate: vi.fn(),
 };
 vi.mock("../../storage", () => ({ storage: storageMock }));
 
@@ -208,5 +209,44 @@ describe("fusionnerActionData", () => {
     storageMock.updateTask.mockClear();
     expect(await fusionnerActionData("user-2", 42, "cloture", { tranchee: "x" })).toEqual({ ok: false, status: 404, message: "task_not_found" });
     expect(storageMock.updateTask).not.toHaveBeenCalled();
+  });
+});
+
+describe("modifierTache : ramenée à aujourd'hui", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-15T11:27:00Z") }); // mardi, 12 h 27 à Paris
+    storageMock.getTask.mockResolvedValue({ ...TACHE, scheduledDate: "2026-12-16", scheduledTime: "10:00" });
+    storageMock.findFirstFreeSlot.mockResolvedValue({ date: "2026-12-15", time: "14:00" });
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("sans heure choisie : elle n'atterrit pas sur son ancienne heure, déjà passée", async () => {
+    await modifierTache("user-1", 42, { scheduledDate: "2026-12-15" });
+    expect(storageMock.updateTask).toHaveBeenCalledWith(42, expect.objectContaining({ scheduledDate: "2026-12-15", scheduledTime: "14:00", scheduledEndTime: "14:30" }));
+  });
+
+  it("à l'heure qu'elle choisit, ou si l'heure est encore à venir : respectée", async () => {
+    await modifierTache("user-1", 42, { scheduledDate: "2026-12-15", scheduledTime: "11:00" });
+    expect(storageMock.updateTask).toHaveBeenLastCalledWith(42, expect.objectContaining({ scheduledTime: "11:00" }));
+    storageMock.getTask.mockResolvedValue({ ...TACHE, scheduledDate: "2026-12-16", scheduledTime: "16:00" });
+    await modifierTache("user-1", 42, { scheduledDate: "2026-12-15" });
+    expect(storageMock.findFirstFreeSlot).not.toHaveBeenCalled();
+  });
+});
+
+describe("modifierTache : créneau régulier", () => {
+  it("vers un jour qui a déjà le sien : refus clair (409), rien n'est écrit", async () => {
+    storageMock.getTask.mockResolvedValue({ ...TACHE, ritualId: 5 });
+    storageMock.getRitualTaskForDate.mockResolvedValue({ id: 77 });
+    expect(await modifierTache("user-1", 42, { scheduledDate: "2026-10-07" })).toEqual({ ok: false, status: 409, message: "ritual_already_that_day" });
+    expect(storageMock.updateTask).not.toHaveBeenCalled();
+  });
+
+  it("vers un jour libre, ou à une autre heure le même jour : accepté", async () => {
+    storageMock.getTask.mockResolvedValue({ ...TACHE, ritualId: 5 });
+    storageMock.getRitualTaskForDate.mockResolvedValue(undefined);
+    expect((await modifierTache("user-1", 42, { scheduledDate: "2026-10-07" })).ok).toBe(true);
+    storageMock.getRitualTaskForDate.mockResolvedValue({ id: 42 });
+    expect((await modifierTache("user-1", 42, { scheduledTime: "15:00" })).ok).toBe(true);
   });
 });

@@ -208,7 +208,7 @@ import { memesChiffres } from "./services/mesure/calculs";
 import { eq, and, or, desc, gt, gte, lt, lte, isNull, isNotNull, inArray, notInArray, ne, sql, type SQL } from "drizzle-orm";
 import { sqlBloqueParValidation, sqlValideDansLaGrace } from "./services/validation/garde-publication";
 import { encryptToken, encryptNullable, decryptToken } from "./services/token-crypto";
-import { repackDayParRang } from "./services/schedule-repack";
+import { gardeSonHeurePassee, plusLonguePlage, repackEnCascade } from "./services/schedule-repack";
 import { aRamener, contrainteDe, comparerRang, jourDeRamenee } from "./services/orchestre/contrainte";
 import { TYPE_ATELIER, TYPE_VALIDATION, echeanceAtelier } from "@shared/atelier";
 import { estTachePerso, SOURCE_VIE_PERSO } from "@shared/vie-perso";
@@ -4557,6 +4557,7 @@ export class DatabaseStorage implements IStorage {
       return d.toISOString().slice(0, 10);
     };
 
+    const { aujourdhui, maintenantMin } = maintenantParis();
     let currentDate = fromDate;
     for (let guard = 0; guard < 14; guard++) {
       if (!isWorkDay(currentDate)) { currentDate = nextDay(currentDate); continue; }
@@ -4579,7 +4580,8 @@ export class DatabaseStorage implements IStorage {
 
       occupied.sort((a, b) => a.start - b.start);
 
-      let candidate = DAY_START;
+      // Aujourd'hui : jamais une heure déjà passée.
+      let candidate = currentDate === aujourdhui ? Math.max(DAY_START, maintenantMin) : DAY_START;
       while (candidate + durationMinutes <= DAY_END) {
         const candidateEnd = candidate + durationMinutes;
         if (lunchEnabled && candidate < LUNCH_END && candidateEnd > LUNCH_START) { candidate = LUNCH_END; continue; }
@@ -4611,7 +4613,8 @@ export class DatabaseStorage implements IStorage {
     // Une étape remise à un jour plus tôt que `fromDate` y a perdu son heure : le re-tassage
     // doit couvrir ce jour-là aussi (jamais avant aujourd'hui, le passé n'est pas re-tassé).
     const { aujourdhui: jourCourant } = maintenantParis();
-    const depart = plusTot && plusTot < fromDate ? (plusTot > jourCourant ? plusTot : jourCourant) : fromDate;
+    const demande = plusTot && plusTot < fromDate ? plusTot : fromDate;
+    const depart = demande > jourCourant ? demande : jourCourant;
 
     // Durées des tâches du dernier calcul, pour recalculer l'heure de fin à l'application.
     let durees = new Map<number, number>();
@@ -4660,7 +4663,9 @@ export class DatabaseStorage implements IStorage {
         return deplacementsAdmissibles(proposes, {
           aujourdhui,
           maintenantMin,
-          idsFixes: new Set(visibles.filter((t) => t.schedulingMode === 'fixed').map((t) => t.id)),
+          idsFixes: new Set(visibles
+            .filter((t) => t.schedulingMode === 'fixed' || gardeSonHeurePassee(t, { aujourdhui, maintenantMin }))
+            .map((t) => t.id)),
         });
       },
       appliquerDeplacements: async (d) => {
@@ -4818,13 +4823,18 @@ export class DatabaseStorage implements IStorage {
     // Chef d'orchestre (spec 2026-11-19) : une tâche partie après son échéance revient aujourd'hui ;
     // le rangement par rang ci-dessous décide ensuite si elle garde sa place.
     let ramenees = 0;
+    // Partie à plus d'un an parce qu'aucune journée ne peut l'accueillir (débordement sans fin
+    // corrigé le 16 déc. 2026) : elle revient aussi, « à caser ».
+    const plage = plusLonguePlage({ dayStartMin, dayEndMin, lunchStartMin, lunchEndMin, lunchEnabled });
+    const dansUnAn = `${Number(parisToday.slice(0, 4)) + 1}${parisToday.slice(4)}`;
+    const egaree = (t: typeof toFix[number]) => (t.estimatedDuration || 30) > plage && (t.scheduledDate ?? '') > dansUnAn;
     const jourRamenee = jourDeRamenee(parisToday, fromDate,
       (j) => workDaySet.has(DAY_ABBRS_FIX[new Date(`${j}T12:00:00Z`).getUTCDay()]), nextWorkDay);
     for (const t of toFix) {
-      if (!jourRamenee || t.schedulingMode === 'fixed') continue;
+      if (!jourRamenee || t.schedulingMode === 'fixed' || t.ritualId != null) continue;
       // Au-delà du prochain jour ouvré seulement : une tâche ramenée qui déborde à demain ne
       // repart pas en boucle à chaque tour du re-tassage.
-      if (!aRamener(t, parisToday) || (t.scheduledDate ?? '') <= nextWorkDay(jourRamenee)) continue;
+      if (!egaree(t) && (!aRamener(t, parisToday) || (t.scheduledDate ?? '') <= nextWorkDay(jourRamenee))) continue;
       const jour = jourRamenee;
       await db.update(tasks).set({ scheduledDate: jour, scheduledTime: null, scheduledEndTime: null })
         .where(and(eq(tasks.id, t.id), eq(tasks.userId, userId)));
@@ -4860,10 +4870,16 @@ export class DatabaseStorage implements IStorage {
     const estPublierFixe = (t: typeof toFix[number]) =>
       t.contentId != null && estTachePublier(t.title) && !!t.scheduledTime && /^\d{2}:\d{2}$/.test(t.scheduledTime);
 
-    const byDate = new Map<string, Array<{ id: number; startMin: number; durationMin: number; unplaced?: boolean; anchored?: boolean; echeance?: string | null; apres?: number[]; depend?: number[]; auPlusTot?: boolean; rang?: number }>>();
+    // Aujourd'hui, ce dont l'heure est passée reste à son heure jusqu'à la reprise du soir.
+    const passees = new Set(toFix
+      .filter((t) => !estPublierFixe(t) && gardeSonHeurePassee(t, { aujourdhui: parisToday, maintenantMin: parisNowMin }))
+      .map((t) => t.id));
+
+    const byDate = new Map<string, Array<{ id: number; startMin: number; durationMin: number; unplaced?: boolean; anchored?: boolean; echeance?: string | null; apres?: number[]; depend?: number[]; auPlusTot?: boolean; rang?: number; epinglee?: boolean }>>();
     for (const t of toFix) {
       if (!t.scheduledDate) continue;
       if (estPublierFixe(t)) continue;
+      if (passees.has(t.id)) continue;
       const hasTime = t.scheduledTime && /^\d{2}:\d{2}$/.test(t.scheduledTime);
       if (!byDate.has(t.scheduledDate)) byDate.set(t.scheduledDate, []);
       byDate.get(t.scheduledDate)!.push({
@@ -4873,6 +4889,8 @@ export class DatabaseStorage implements IStorage {
         ...(hasTime ? {} : { unplaced: true as const }),
         ...(hasTime && t.schedulingMode === 'fixed' ? { anchored: true as const } : {}),
         ...(hasTime && t.schedulingMode === 'fixed' && t.ritualId != null ? { rituel: true as const } : {}),
+        // Une occurrence par rituel et par jour (tasks_ritual_date_uq) : jamais reportée au lendemain.
+        ...(t.ritualId != null ? { epinglee: true as const } : {}),
         // Chef d'orchestre (spec 2026-11-19 §2) : seule une échéance DURE retient une tâche dans
         // une journée pleine ; une échéance souple passe devant par son rang (calculé par jour).
         echeance: (() => {
@@ -4892,6 +4910,11 @@ export class DatabaseStorage implements IStorage {
       if (!blockedByDate.has(date)) blockedByDate.set(date, []);
       blockedByDate.get(date)!.push({ start, end });
     };
+    for (const t of toFix) {
+      if (!passees.has(t.id)) continue;
+      const debut = parseTime(t.scheduledTime!);
+      addBlocked(t.scheduledDate!, debut, debut + (t.estimatedDuration || 30));
+    }
     // 0) Les publications : leur créneau est celui du post. Elles sont posées APRÈS la
     //    lecture de l'agenda (plus bas), pour vérifier qu'elles ne tombent sur rien.
 
@@ -4982,69 +5005,48 @@ export class DatabaseStorage implements IStorage {
       addBlocked(jour, debut, debut + duree);
     }
 
-    let fixed = 0;
     // Ordre chronologique STRICT : le débordement d'un jour alimente le suivant,
     // en cascade (« tout redécaler »), au lieu d'être déplanifié.
-    const queue = datesWithTasks;
-    for (let i = 0; i < queue.length && i < 400; i++) {
-      const date = queue[i];
-      const dayTasks = byDate.get(date)!;
-      if (dayTasks.length === 0) continue;
-      // Calculé ici, pas avant la boucle : le débordement de la veille vient d'y arriver.
-      ordonnerJour(dayTasks);
-      // Rang commun : qui garde sa place si la journée déborde (échéance, priorité, ancienneté).
-      const rangs = dayTasks
-        .map((x) => {
-          const t = parId.get(x.id)!;
-          return { id: x.id, priority: t.priority, scheduledDate: t.scheduledDate, critique: (t as any).critique === true,
-            contrainte: contrainteDe(t, { aujourdhui: parisToday, jourPost: t.contentId != null ? jourParPost.get(t.contentId) : null }) };
-        })
-        .sort(comparerRang);
-      rangs.forEach((r, i) => { const x = dayTasks.find((d) => d.id === r.id); if (x) x.rang = i; });
-
-      const { moves, overflow, forcees } = repackDayParRang(dayTasks, {
+    const { positions, forcees, sansPlace } = repackEnCascade({
+      parJour: byDate,
+      jourSuivant: nextWorkDay,
+      options: (date) => ({
         dayStartMin, dayEndMin, lunchStartMin, lunchEndMin, lunchEnabled,
         floorMin: date === parisToday ? parisNowMin : undefined,
         blockedRanges: blockedByDate.get(date) ?? [],
         bufferMin,
-      }, date, nextWorkDay(date));
-      if (forcees.length > 0) {
-        console.warn(`[fixOverlappingTasks] ${forcees.length} tâche(s) à échéance gardée(s) le ${date} malgré une journée pleine user=${userId}`);
-      }
-
-      for (const mv of moves) {
-        await db.update(tasks)
-          .set({ scheduledTime: formatTime(mv.newStartMin), scheduledEndTime: formatTime(mv.newEndMin) })
-          .where(eq(tasks.id, mv.id));
-        fixed++;
-      }
-
-      // Ce qui ne tient pas est REPORTÉ au jour ouvré suivant (jamais déplanifié),
-      // puis retassé avec les tâches de ce jour-là.
-      if (overflow.length > 0) {
-        const target = nextWorkDay(date);
-        const overflowSet = new Set(overflow);
-        const moved = dayTasks.filter(t => overflowSet.has(t.id));
-
-        for (const t of moved) {
-          await db.update(tasks)
-            .set({ scheduledDate: target, scheduledTime: null, scheduledEndTime: null })
-            .where(eq(tasks.id, t.id));
-          fixed++;
-        }
-
-        if (!byDate.has(target)) {
-          byDate.set(target, []);
-          queue.push(target);
-          queue.sort();
-        }
-        // `unplaced` : elles se rangent derrière les tâches déjà horodatées du jour cible.
-        // On retire `anchored` : une tâche qui a débordé n'a plus d'heure à préserver,
-        // elle redevient une tâche normale à replacer côté jour cible.
-        byDate.get(target)!.push(...moved.map(({ anchored, ...t }) => ({ ...t, startMin: 0, unplaced: true as const })));
-      }
+      }),
+      preparer: (dayTasks) => {
+        // Calculé ici, pas avant la cascade : le débordement de la veille vient d'y arriver.
+        ordonnerJour(dayTasks);
+        // Rang commun : qui garde sa place si la journée déborde (échéance, priorité, ancienneté).
+        const rangs = dayTasks
+          .map((x) => {
+            const t = parId.get(x.id)!;
+            return { id: x.id, priority: t.priority, scheduledDate: t.scheduledDate, critique: (t as any).critique === true,
+              contrainte: contrainteDe(t, { aujourdhui: parisToday, jourPost: t.contentId != null ? jourParPost.get(t.contentId) : null }) };
+          })
+          .sort(comparerRang);
+        rangs.forEach((r, i) => { const x = dayTasks.find((d) => d.id === r.id); if (x) x.rang = i; });
+      },
+    });
+    for (const f of forcees) {
+      console.warn(`[fixOverlappingTasks] ${f.n} tâche(s) à échéance gardée(s) le ${f.jour} malgré une journée pleine user=${userId}`);
     }
-    return fixed;
+    if (sansPlace.length > 0) {
+      console.warn(`[fixOverlappingTasks] sans place, gardée(s) à leur jour sans heure : ${sansPlace.slice(0, 10).join(', ')} user=${userId}`);
+    }
+    // Une écriture par tâche, à sa place finale.
+    for (const [id, pos] of Array.from(positions)) {
+      await db.update(tasks)
+        .set({
+          ...(pos.jour !== parId.get(id)!.scheduledDate ? { scheduledDate: pos.jour } : {}),
+          scheduledTime: pos.debut == null ? null : formatTime(pos.debut),
+          scheduledEndTime: pos.fin == null ? null : formatTime(pos.fin),
+        })
+        .where(eq(tasks.id, id));
+    }
+    return positions.size;
   }
 
   async deleteIncompleteFutureTasks(userId: string, fromDate: string): Promise<number> {

@@ -14,6 +14,8 @@ import { DAY_ABBRS, parseWorkDays } from "../campagne/placement";
 import { filtrerEditionTache } from "./edition";
 import { resolveScheduledEndTime } from "../task-schedule-fields";
 import { dateDeRetassage } from "../repack-from";
+import { gardeSonHeurePassee } from "../schedule-repack";
+import { parisMaintenant } from "./jour-fait";
 import { estTachePerso } from "@shared/vie-perso";
 
 export type Refus = { ok: false; status: number; message: string };
@@ -124,6 +126,13 @@ export async function modifierTache(
       if (refus) return refus;
     }
 
+    // Ramenée à aujourd'hui sans heure choisie : son ancienne heure, déjà passée, ne vaut plus rien.
+    const { jour: aujourdhui, minutes: maintenantMin } = parisMaintenant(new Date());
+    if (jourDonne && !heureDonnee && merged.scheduledDate !== ancienneDate && merged.schedulingMode !== 'fixed' && !estTachePerso(merged)
+      && gardeSonHeurePassee({ scheduledDate: merged.scheduledDate, scheduledTime: merged.scheduledTime }, { aujourdhui, maintenantMin })) {
+      merged.scheduledTime = null;
+    }
+
     // Auto-assign time: date définie mais pas d'heure → trouver le premier créneau libre
     if (merged.scheduledDate && !merged.scheduledTime) {
       const slot = await storage.findFirstFreeSlot(userId, merged.scheduledDate, merged.estimatedDuration || 30);
@@ -132,6 +141,12 @@ export async function modifierTache(
       merged.scheduledDate = slot.date;
       merged.scheduledTime = slot.time;
       // `scheduledEndTime` est dérivée plus bas, une seule fois pour tous les chemins.
+    }
+
+    // Créneau régulier : un seul par jour (tasks_ritual_date_uq). Un refus clair plutôt qu'une erreur 500.
+    if (currentTask.ritualId != null && merged.scheduledDate && merged.scheduledDate !== ancienneDate) {
+      const deja = await storage.getRitualTaskForDate(currentTask.ritualId, merged.scheduledDate);
+      if (deja && deja.id !== taskId) return { ok: false, status: 409, message: 'ritual_already_that_day' };
     }
 
     // Slot conflict — auto-shift

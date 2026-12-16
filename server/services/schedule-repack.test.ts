@@ -519,3 +519,48 @@ describe("repackDayParRang", () => {
     expect(mv!.newEndMin).toBeLessThanOrEqual(24 * 60);
   });
 });
+
+// 14 et 15 déc. 2026 : « Valider la semaine » (échéance dure du jour) gardait 14:00 pendant que les
+// autres tâches étaient coulées par-dessus (1172×1199, 1172×1200, 1173×1147…).
+describe("repackDayParRang : une tâche forcée ne laisse jamais de chevauchement", () => {
+  const J = "2026-12-14", D = "2026-12-15";
+  const finales = (tasks: RepackTask[], r: { moves: { id: number; newStartMin: number }[]; overflow: number[] }) => apply(tasks, r.moves, r.overflow);
+
+  it("forcée sur un créneau repris par d'autres : elle va au premier trou, sinon en fin de journée", () => {
+    const tasks = [
+      { id: 1, startMin: 9 * 60, durationMin: 180, rang: 0, echeance: J },
+      { id: 2, startMin: 13 * 60, durationMin: 290, rang: 1, echeance: J },
+      { id: 3, startMin: 13 * 60, durationMin: 30, rang: 2, echeance: J },
+    ];
+    const r = repackDayParRang(tasks, opts, J, D);
+    expect(r.forcees).toEqual([3]);
+    assertNoOverlap(finales(tasks, r));
+  });
+
+  it("deux forcées à la même heure se suivent", () => {
+    const tasks = [
+      { id: 1, startMin: 9 * 60, durationMin: 30, rang: 0, echeance: J },
+      { id: 2, startMin: 17 * 60, durationMin: 45, rang: 1, echeance: J },
+      { id: 3, startMin: 17 * 60, durationMin: 45, rang: 2, echeance: J },
+    ];
+    const r = repackDayParRang(tasks, { ...opts, floorMin: 17 * 60 + 30 }, J, D);
+    expect(r.forcees.length).toBeGreaterThan(1);
+    assertNoOverlap(finales(tasks, r));
+  });
+
+  it("forcée sans conflit : elle garde son heure", () => {
+    const tasks = [{ id: 1, startMin: 17 * 60, durationMin: 45, rang: 0, echeance: J }];
+    const r = repackDayParRang(tasks, { ...opts, floorMin: 17 * 60 + 40 }, J, D);
+    expect(r).toEqual({ moves: [], overflow: [], forcees: [1] });
+  });
+
+  it("une place en fin de journée ne tombe pas sur une plage bloquée (dîner, rendez-vous)", () => {
+    const tasks = [
+      { id: 1, startMin: 9 * 60, durationMin: 180, rang: 0, echeance: J },
+      { id: 2, startMin: 13 * 60, durationMin: 300, rang: 1, echeance: J },
+      { id: 3, startMin: 0, durationMin: 30, rang: 2, echeance: J, unplaced: true as const },
+    ];
+    const r = repackDayParRang(tasks, { ...opts, blockedRanges: [{ start: 18 * 60, end: 19 * 60 }] }, J, D);
+    expect(r.moves.find((m) => m.id === 3)?.newStartMin).toBe(19 * 60);
+  });
+});

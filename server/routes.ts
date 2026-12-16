@@ -294,7 +294,8 @@ import {
   TARGET_PERSONA_LIBRARY
 } from "./services/persona-intelligence";
 import multer from "multer";
-import { tachesARebalancer } from "./services/schedule-repack";
+import { gardeSonHeurePassee, tachesARebalancer } from "./services/schedule-repack";
+import { parisMaintenant } from "./services/taches/jour-fait";
 import { assainirPatchPreferences } from "./services/apparence";
 import { publicationManuelle } from "./services/atelier/validation";
 import { etapesActives } from "./services/fil/carte";
@@ -1949,7 +1950,7 @@ Write in clear, direct language. Be specific — reference actual offers, audien
       const userId = req.userId;
       const today = (typeof req.query.clientToday === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.clientToday))
         ? (req.query.clientToday as string)
-        : new Date().toISOString().slice(0, 10);
+        : parisTodayString(new Date());
 
       const projects = await storage.getProjects(userId);
       const todayTasks = (await storage.getTasksInRange(userId, today, today))
@@ -2435,9 +2436,7 @@ Write in clear, direct language. Be specific — reference actual offers, audien
   app.post('/api/planning/fix-overlaps', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.userId;
-      const now = new Date();
-      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-      const fixed = await storage.fixOverlappingTasks(userId, todayStr);
+      const fixed = await storage.fixOverlappingTasks(userId, parisTodayString(new Date()));
       res.json({ fixed });
     } catch (error) {
       res.status(500).json({ message: "Failed to fix overlapping tasks" });
@@ -2490,8 +2489,7 @@ Write in clear, direct language. Be specific — reference actual offers, audien
   app.post('/api/planning/resume', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.userId;
-      const now = new Date();
-      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const todayStr = parisTodayString(new Date());
       const prefs = await storage.upsertUserPreferences(userId, {
         planningStatus: 'active',
         planningStartDate: todayStr,
@@ -2505,8 +2503,7 @@ Write in clear, direct language. Be specific — reference actual offers, audien
   app.post('/api/planning/restart', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.userId;
-      const now = new Date();
-      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const todayStr = parisTodayString(new Date());
       // 1. Réactiver AVANT le rollover : rolloverStaleTasks se saute lui-même
       //    si la planification est en pause — or c'est souvent le cas de départ.
       const prefs = await storage.upsertUserPreferences(userId, {
@@ -4357,8 +4354,19 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
         const ad = task.actionData && typeof task.actionData === 'object' && !Array.isArray(task.actionData) ? task.actionData : {};
         const patch: Record<string, unknown> = { scheduledDate: toDate, actionData: { ...ad, jourChoisi: toDate } };
         if (echeance && toDate > echeance) patch.dueDate = wallClockToInstant('Europe/Paris', toDate, '23:59');
-        await storage.updateTask(task.id, patch as any);
-        updated++;
+        // Ramenée à aujourd'hui : une heure déjà passée ne vaut plus rien, le re-tassage la place après maintenant.
+        const { jour: auj, minutes: maintenantMin } = parisMaintenant(new Date());
+        if (fromDate !== toDate && task.schedulingMode !== 'fixed' && task.source !== 'vie_perso'
+          && gardeSonHeurePassee({ scheduledDate: toDate, scheduledTime: task.scheduledTime }, { aujourdhui: auj, maintenantMin })) {
+          Object.assign(patch, { scheduledTime: null, scheduledEndTime: null });
+        }
+        // Une tâche refusée (créneau régulier qui existe déjà ce jour-là) reste à sa place, les autres suivent.
+        try {
+          await storage.updateTask(task.id, patch as any);
+          updated++;
+        } catch (e: any) {
+          console.error(`[bulk-reschedule] tâche ${task.id} laissée à sa place :`, e?.message);
+        }
       }
 
       await arbitrerApres(userId, 'bulk-reschedule');
@@ -4779,12 +4787,13 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
     try {
       const userId = req.userId;
       const hhmm = (s: string): number => { const [h, m] = s.split(':').map(Number); return h * 60 + (m || 0); };
+      const paris = parisMaintenant(new Date());
       const today = (typeof req.body.clientToday === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.body.clientToday))
         ? req.body.clientToday
-        : new Date().toISOString().slice(0, 10);
+        : paris.jour;
       const nowMin = (typeof req.body.clientTime === 'string' && /^\d{2}:\d{2}$/.test(req.body.clientTime))
         ? hhmm(req.body.clientTime)
-        : (() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); })();
+        : paris.minutes;
 
       const result = await runPlaceToday(userId, today, nowMin);
       // Précédences + anti-chevauchement à partir d'aujourd'hui, après le placement.
@@ -4806,7 +4815,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const userId = req.userId;
       const today = (typeof req.query.clientToday === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.clientToday))
         ? (req.query.clientToday as string)
-        : new Date().toISOString().slice(0, 10);
+        : parisTodayString(new Date());
       const past = await storage.getTasksInRange(userId, '2000-01-01', today);
       res.json(selectOverdueTasks(past as any[], today));
     } catch (error: any) {
@@ -4825,10 +4834,17 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       if (!task || task.userId !== userId) return res.status(404).json({ message: 'Task not found' });
 
       const hhmm = (s: string): number => { const [h, m] = s.split(':').map(Number); return h * 60 + (m || 0); };
+      const paris = parisMaintenant(new Date());
       const today = (typeof req.body.clientToday === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.body.clientToday))
-        ? req.body.clientToday : new Date().toISOString().slice(0, 10);
+        ? req.body.clientToday : paris.jour;
       const nowMin = (typeof req.body.clientTime === 'string' && /^\d{2}:\d{2}$/.test(req.body.clientTime))
-        ? hhmm(req.body.clientTime) : (() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); })();
+        ? hhmm(req.body.clientTime) : paris.minutes;
+
+      // Créneau régulier : celui d'aujourd'hui existe peut-être déjà (un seul par jour).
+      if (task.ritualId != null) {
+        const deja = await storage.getRitualTaskForDate(task.ritualId, today);
+        if (deja && deja.id !== id) return res.status(409).json({ message: 'ritual_already_that_day' });
+      }
 
       // Sur aujourd'hui, sans heure, puis placement dans les créneaux libres à partir de maintenant.
       await storage.updateTask(id, { scheduledDate: today, scheduledTime: null, scheduledEndTime: null } as any);
@@ -6163,7 +6179,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
   app.post('/api/tasks/rollover', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.userId;
-      const today = new Date().toISOString().slice(0, 10);
+      const today = parisTodayString(new Date());
       const result = await rolloverStaleTasks(userId, today);
       res.json({ ok: true, ...result });
     } catch (err: any) {
@@ -6179,7 +6195,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
   app.post('/api/tasks/generate', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.userId;
-      const startDate = req.body?.startDate || new Date().toISOString().slice(0, 10);
+      const startDate = req.body?.startDate || parisTodayString(new Date());
       // Rollover léger uniquement — déplace les tâches incomplètes, sans génération IA
       rolloverStaleTasks(userId, startDate).catch(e =>
         console.error('[Generate] Rollover error:', e.message)
@@ -6196,7 +6212,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
     try {
       const userId = req.userId;
       const { date, energyLevel } = req.body;
-      const targetDate = date || new Date().toISOString().slice(0, 10);
+      const targetDate = date || parisTodayString(new Date());
 
       const prefs = await storage.getUserPreferences(userId);
       const workDayStart = (prefs as any)?.workDayStart || '09:00';
@@ -6247,7 +6263,9 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       // Réassigner les créneaux horaires en séquence, en sautant la pause
       // Respiration entre tâches : même lecture que le reste de la branche.
       const bufferMin = Math.max(0, (prefs as any)?.bufferMin ?? 10);
-      let slot = hhmmToMin(workDayStart);
+      // Aujourd'hui : à partir de maintenant, le re-tassage ne décale plus ce qui est posé dans le passé.
+      const { jour: auj, minutes: maintenantMin } = parisMaintenant(new Date());
+      let slot = Math.max(hhmmToMin(workDayStart), targetDate === auj ? maintenantMin : 0);
       const dayEnd = hhmmToMin(workDayEnd);
       let count = 0;
 
@@ -6291,7 +6309,8 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       // à 19 h 30 fermerait la journée de travail et repousserait tout de plusieurs semaines.
       const allTasks = horsViePerso(await storage.getTasksInRange(userId, weekStart, weekEnd));
       // Les tâches liées à un post restent en place (et comptent dans la charge du jour).
-      const pending = tachesARebalancer(allTasks);
+      const maintenantMin = rawClientTime ? hhmmToMin(rawClientTime) : parisMaintenant(new Date()).minutes;
+      const pending = tachesARebalancer(allTasks, { aujourdhui: todayStr, maintenantMin });
 
       if (!pending.length) {
         return res.json({ moved: 0, days: {} });
@@ -6339,7 +6358,9 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const pendingIds = new Set(pending.map((t: any) => t.id));
       const existingDayCountsForRebal = new Map<string, number>();
       for (const t of allTasks) {
-        if (t.scheduledDate && !pendingIds.has(t.id)) {
+        // Créneaux réguliers, heures fixes et heures passées ne bougent pas : hors du plafond du jour.
+        if (t.scheduledDate && !pendingIds.has(t.id) && (t.completed || (t.ritualId == null && t.schedulingMode !== 'fixed'
+          && !gardeSonHeurePassee(t, { aujourdhui: todayStr, maintenantMin })))) {
           existingDayCountsForRebal.set(
             t.scheduledDate,
             (existingDayCountsForRebal.get(t.scheduledDate) || 0) + 1
@@ -6405,7 +6426,8 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const getBreaksForDate = (d: string): Array<{ start: string; end: string }> => {
         const perDay = weekBreaksByDate.get(d) || [];
         const covered = globalLunchBreak && perDay.some(b => breaksOverlap(b, globalLunchBreak));
-        return (globalLunchBreak && !covered) ? [...perDay, globalLunchBreak] : perDay;
+        const pauses = (globalLunchBreak && !covered) ? [...perDay, globalLunchBreak] : perDay;
+        return [...pauses, ...(occupesParJour.get(d) || [])];
       };
 
       const findSlotAvoidingBreaks = (
@@ -6437,34 +6459,16 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       };
 
       const dayNextSlot = new Map<string, number>();
+      const occupesParJour = new Map<string, Array<{ start: string; end: string }>>();
 
-      // Seed from completed tasks
-      for (const t of allTasks) {
-        if (t.completed && t.scheduledDate && t.scheduledTime && /^\d{2}:\d{2}$/.test(t.scheduledTime)) {
-          const endMin = (t.scheduledEndTime && /^\d{2}:\d{2}$/.test(t.scheduledEndTime))
-            ? hhmmToMinutes(t.scheduledEndTime)
-            : hhmmToMinutes(t.scheduledTime) + (t.estimatedDuration || 30);
-          const current = dayNextSlot.get(t.scheduledDate);
-          if (current === undefined || endMin > current) {
-            dayNextSlot.set(t.scheduledDate, endMin);
-          }
-        }
-      }
-
-      // Also seed from incomplete tasks NOT being rebalanced (campaign tasks, fixed tasks).
-      // These tasks keep their existing slots — the rebalancer must work around them.
+      // Ce qui ne bouge pas (fait, créneau régulier, heure fixe ou passée, production d'un post) occupe
+      // son créneau, sans fermer le reste de la journée.
       const rebalancedIds = new Set(rebalanced.map((t: any) => t.id));
       for (const t of allTasks) {
-        if (!t.completed && !rebalancedIds.has(t.id) &&
-            t.scheduledDate && t.scheduledTime && /^\d{2}:\d{2}$/.test(t.scheduledTime)) {
-          const endMin = (t.scheduledEndTime && /^\d{2}:\d{2}$/.test(t.scheduledEndTime))
-            ? hhmmToMinutes(t.scheduledEndTime)
-            : hhmmToMinutes(t.scheduledTime) + (t.estimatedDuration || 30) + 15;
-          const current = dayNextSlot.get(t.scheduledDate);
-          if (current === undefined || endMin > current) {
-            dayNextSlot.set(t.scheduledDate, endMin);
-          }
-        }
+        if (rebalancedIds.has(t.id) || !t.scheduledDate || !t.scheduledTime || !/^\d{2}:\d{2}$/.test(t.scheduledTime)) continue;
+        const debut = hhmmToMinutes(t.scheduledTime);
+        occupesParJour.set(t.scheduledDate, [...(occupesParJour.get(t.scheduledDate) || []),
+          { start: t.scheduledTime, end: minutesToHHMM(debut + (t.estimatedDuration || 30) + gapMin) }]);
       }
 
       if (clientNowMin !== null) {
@@ -6516,32 +6520,25 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
           finalDate = nextWorkDay(finalDate);
         }
 
-        const scheduledEndTimeVal = scheduledTimeVal
-          ? minutesToHHMM(hhmmToMinutes(scheduledTimeVal) + duration)
-          : null;
+        // Aucune journée ne l'accueille (trop longue, semaines pleines) : elle reste où elle est.
+        if (!scheduledTimeVal) continue;
 
         const orig = originalDates.get(task.id);
-        const changed = !orig || orig.scheduledDate !== finalDate || orig.scheduledTime !== scheduledTimeVal;
-        if (changed) moved++;
-
-        await storage.updateTask(task.id, {
-          scheduledDate: finalDate,
-          scheduledTime: scheduledTimeVal,
-          scheduledEndTime: scheduledEndTimeVal,
-        });
+        if (!orig || orig.scheduledDate !== finalDate || orig.scheduledTime !== scheduledTimeVal) {
+          try {
+            await storage.updateTask(task.id, {
+              scheduledDate: finalDate,
+              scheduledTime: scheduledTimeVal,
+              scheduledEndTime: minutesToHHMM(hhmmToMinutes(scheduledTimeVal) + duration),
+            });
+            moved++;
+          } catch (e: any) {
+            console.error(`[rebalance-week] tâche ${task.id} laissée à sa place :`, e?.message);
+            continue;
+          }
+        }
 
         days[finalDate] = (days[finalDate] || 0) + 1;
-      }
-
-      const scheduledTaskIds = new Set(rebalanced.map((t: any) => t.id));
-      const unschedulableTasks = pending.filter((t: any) => !scheduledTaskIds.has(t.id));
-
-      for (const task of unschedulableTasks) {
-        await storage.updateTask(task.id, {
-          scheduledDate: null,
-          scheduledTime: null,
-          scheduledEndTime: null,
-        });
       }
 
       // Précédences + anti-chevauchement après les écritures. Départ = max(début de semaine,

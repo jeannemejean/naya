@@ -12,6 +12,7 @@
  * ce qui ne tient pas est renvoyé dans `overflow`, à reporter au jour suivant.
  */
 import { echeanceAtelier } from "@shared/atelier";
+import { wallClockToInstant } from "../utils/timezone";
 
 export interface RepackTask {
   id: number;
@@ -90,6 +91,23 @@ export interface RepackOptions {
    * appartiennent pas.
    */
   blockedRanges?: { start: number; end: number }[];
+}
+
+/**
+ * Une tâche d'aujourd'hui dont l'heure est passée, même non cochée : elle garde son créneau (en cours
+ * ou dépassé), le re-tassage la contourne. Arbitrage de Jeanne du 17 sept. 2026 (server/index.ts) :
+ * le report a lieu une fois, à la reprise du soir. Le 16 déc. 2026, ouvrir le planning à 12 h 27
+ * renvoyait encore toute la matinée à l'après-midi.
+ * Créée APRÈS l'heure qu'elle porte, elle n'a jamais été prévue là : elle se place après maintenant.
+ */
+export function gardeSonHeurePassee(
+  t: { scheduledDate?: string | null; scheduledTime?: string | null; createdAt?: Date | string | null },
+  ctx: { aujourdhui: string; maintenantMin: number },
+): boolean {
+  if (t.scheduledDate !== ctx.aujourdhui || !t.scheduledTime || !/^\d{2}:\d{2}$/.test(t.scheduledTime)) return false;
+  const [h, m] = t.scheduledTime.split(":").map(Number);
+  if (h * 60 + m >= ctx.maintenantMin) return false;
+  return !t.createdAt || new Date(t.createdAt) <= wallClockToInstant("Europe/Paris", t.scheduledDate, t.scheduledTime);
 }
 
 export interface RepackMove {
@@ -340,18 +358,124 @@ export function repackDayParRang(
   const parti = parRang.filter((t) => !gardees.has(t.id));
   const forceesT = parti.filter(bloquee);
   const overflow = [...final.overflow, ...parti.filter((t) => !bloquee(t)).map((t) => t.id)];
-  // Une tâche forcée garde son créneau ; sans créneau (arrivée en débordement), elle en reçoit un
-  // en fin de journée, au-delà de l'horaire si besoin : jamais de tâche sans heure.
+  // Une tâche forcée garde son créneau s'il est libre. Sans créneau (arrivée en débordement), ou
+  // si les tâches gardées ont été coulées dessus (14 déc. 2026 : « Valider la semaine » sous trois
+  // autres), elle prend le premier trou, sinon la fin de journée, au-delà de l'horaire si besoin :
+  // jamais de tâche sans heure, jamais deux tâches au même moment.
   const moves = [...final.moves];
-  let fin = Math.max(opts.floorMin ?? opts.dayStartMin, ...tasks.filter((t) => !t.unplaced && (t.anchored || gardees.has(t.id)))
-    .map((t) => (moves.find((m) => m.id === t.id)?.newEndMin ?? t.startMin + t.durationMin)),
-    ...moves.map((m) => m.newEndMin));
-  for (const t of forceesT.filter((x) => x.unplaced)) {
-    const debut = Math.min(fin, 24 * 60 - t.durationMin);
+  const occupees = [
+    ...(opts.blockedRanges ?? []).filter((b) => b.end > b.start),
+    ...tasks.filter((t) => (t.anchored || gardees.has(t.id)) && !overflow.includes(t.id)).map((t) => {
+      const mv = moves.find((m) => m.id === t.id);
+      return mv ? { start: mv.newStartMin, end: mv.newEndMin } : { start: t.startMin, end: t.startMin + t.durationMin };
+    }),
+  ];
+  const conflit = (debut: number, duree: number) => occupees.find((o) => debut < o.end && debut + duree > o.start);
+  for (const t of forceesT) {
+    if (!t.unplaced && !conflit(t.startMin, t.durationMin)) {
+      occupees.push({ start: t.startMin, end: t.startMin + t.durationMin });
+      continue;
+    }
+    let debut = Math.max(opts.dayStartMin, opts.floorMin ?? opts.dayStartMin);
+    for (let garde = 0; garde < 2 * occupees.length + 4; garde++) {
+      const pause = opts.lunchEnabled && debut < opts.lunchEndMin && debut + t.durationMin > opts.lunchStartMin;
+      const prochain = pause ? opts.lunchEndMin : conflit(debut, t.durationMin)?.end ?? debut;
+      if (prochain === debut) break;
+      debut = prochain;
+    }
+    debut = Math.min(debut, 24 * 60 - t.durationMin);
     moves.push({ id: t.id, newStartMin: debut, newEndMin: debut + t.durationMin });
-    fin = debut + t.durationMin;
+    occupees.push({ start: debut, end: debut + t.durationMin });
   }
   return { moves, overflow, forcees: forceesT.map((t) => t.id) };
+}
+
+/** Au-delà, une tâche qui n'a trouvé de place nulle part garde son jour, sans heure (« à caser »). */
+export const JOURS_CASCADE_MAX = 20;
+
+export interface TacheCascade extends RepackTaskRang {
+  /** Ne change jamais de jour (occurrence de rituel : une seule par rituel et par jour en base). */
+  epinglee?: boolean;
+}
+
+/** `debut` null : la tâche est sur ce jour, sans heure (« à caser »). */
+export interface PositionCascade { jour: string; debut: number | null; fin: number | null }
+
+/** Plus longue plage d'un seul tenant d'une journée vide (la pause la coupe en deux). */
+export function plusLonguePlage(o: Pick<RepackOptions, "dayStartMin" | "dayEndMin" | "lunchStartMin" | "lunchEndMin" | "lunchEnabled">): number {
+  const pauseDansLaJournee = o.lunchEnabled && o.lunchEndMin > o.lunchStartMin
+    && o.lunchStartMin < o.dayEndMin && o.lunchEndMin > o.dayStartMin;
+  return pauseDansLaJournee
+    ? Math.max(o.lunchStartMin - o.dayStartMin, o.dayEndMin - o.lunchEndMin)
+    : o.dayEndMin - o.dayStartMin;
+}
+
+/**
+ * Re-tassage jour par jour, le débordement d'un jour alimentant le suivant (PUR). Rend la seule
+ * position FINALE des tâches qui changent : une écriture par tâche, pas une par jour traversé.
+ *
+ * Une tâche qu'aucune journée ne peut accueillir ne part pas au loin : le 14 déc. 2026, une tâche
+ * plus longue que l'après-midi (4 h) était repoussée de 400 jours ouvrés à chaque passage (jusqu'en
+ * 2082), une écriture en base par jour, donc environ 100 s par re-tassage.
+ *  - plus longue que toute plage d'une journée vide : elle garde son heure si elle finit dans la
+ *    journée (les autres la contournent, pause comprise), sinon son jour, sans heure ;
+ *  - sans place pendant JOURS_CASCADE_MAX jours ouvrés, ou épinglée à son jour : son jour, sans heure.
+ */
+export function repackEnCascade(e: {
+  parJour: Map<string, TacheCascade[]>;
+  jourSuivant: (jour: string) => string;
+  options: (jour: string) => RepackOptions;
+  /** Ordre et rangs de la journée, calculés quand le débordement de la veille y est arrivé. */
+  preparer?: (taches: TacheCascade[]) => void;
+}): { positions: Map<number, PositionCascade>; forcees: Array<{ jour: string; n: number }>; sansPlace: number[] } {
+  const parJour = new Map<string, TacheCascade[]>(Array.from(e.parJour, ([jour, l]) => [jour, [...l]]));
+  const origine = new Map<number, { jour: string; sansHeure: boolean }>();
+  parJour.forEach((l, jour) => { for (const t of l) origine.set(t.id, { jour, sansHeure: !!t.unplaced }); });
+  const positions = new Map<number, PositionCascade>();
+  const forcees: Array<{ jour: string; n: number }> = [];
+  const sansPlace: number[] = [];
+  const reports = new Map<number, number>();
+  const laisserSurSonJour = (id: number) => {
+    const o = origine.get(id)!;
+    sansPlace.push(id);
+    if (o.sansHeure) positions.delete(id);
+    else positions.set(id, { jour: o.jour, debut: null, fin: null });
+  };
+
+  const file = Array.from(parJour.keys()).sort();
+  for (let i = 0; i < file.length; i++) {
+    const jour = file[i];
+    const opts = e.options(jour);
+    const plage = plusLonguePlage(opts);
+    const ordinaires: TacheCascade[] = [];
+    const tenues: { start: number; end: number }[] = [];
+    for (const t of parJour.get(jour)!) {
+      if (t.rituel || t.durationMin <= plage) { ordinaires.push(t); continue; }
+      const fin = t.startMin + t.durationMin;
+      if (!t.unplaced && (t.anchored || fin <= opts.dayEndMin)) tenues.push({ start: t.startMin, end: fin });
+      else laisserSurSonJour(t.id);
+    }
+    if (ordinaires.length === 0) continue;
+    e.preparer?.(ordinaires);
+
+    const suivant = e.jourSuivant(jour);
+    const r = repackDayParRang(ordinaires, { ...opts, blockedRanges: [...(opts.blockedRanges ?? []), ...tenues] }, jour, suivant);
+    if (r.forcees.length > 0) forcees.push({ jour, n: r.forcees.length });
+    for (const mv of r.moves) positions.set(mv.id, { jour, debut: mv.newStartMin, fin: mv.newEndMin });
+
+    const deborde = new Set(r.overflow);
+    for (const t of ordinaires.filter((x) => deborde.has(x.id))) {
+      const n = (reports.get(t.id) ?? 0) + 1;
+      if (t.epinglee || n > JOURS_CASCADE_MAX) { laisserSurSonJour(t.id); continue; }
+      reports.set(t.id, n);
+      positions.set(t.id, { jour: suivant, debut: null, fin: null });
+      if (!parJour.has(suivant)) { parJour.set(suivant, []); file.push(suivant); file.sort(); }
+      // Sans heure, elle se range derrière les tâches déjà horodatées ; et plus rien à ancrer.
+      const { anchored: _ancre, ...reste } = t;
+      parJour.get(suivant)!.push({ ...reste, startMin: 0, unplaced: true });
+    }
+  }
+  return { positions, forcees, sansPlace };
 }
 
 /**
@@ -359,9 +483,16 @@ export function repackDayParRang(
  * à un post, et pas une relance de prospect (sa date est celle qu'il a demandée) — une tâche de production est tenue par la date de publication de son post,
  * un plafond de charge ne doit jamais la pousser après.
  */
-export function tachesARebalancer<T extends { completed?: boolean | null; contentId?: number | null; taskType?: string | null; actionData?: unknown; source?: string | null }>(taches: T[]): T[] {
+export function tachesARebalancer<T extends { completed?: boolean | null; contentId?: number | null; taskType?: string | null; actionData?: unknown; source?: string | null;
+  ritualId?: number | null; schedulingMode?: string | null; scheduledDate?: string | null; scheduledTime?: string | null; createdAt?: Date | string | null }>(
+  taches: T[], ctx?: { aujourdhui: string; maintenantMin: number },
+): T[] {
   // Les tâches d'atelier de contenu ont aussi une échéance (la veille du premier post).
   // « Relancer X » est tenue par la date que le prospect a demandée : jamais avancée ni repoussée.
   return taches.filter((t) => !t.completed && t.contentId == null && echeanceAtelier(t) == null && t.source !== "relance_prospect"
-    && t.source !== "vie_perso");
+    && t.source !== "vie_perso"
+    // Un créneau régulier n'existe qu'une fois par jour (tasks_ritual_date_uq), une heure fixe est un choix.
+    && t.ritualId == null && t.schedulingMode !== "fixed"
+    // Ce passage part tout seul à chaque tâche cochée : ce qui est passé attend la reprise du soir.
+    && !(ctx && ((t.scheduledDate && t.scheduledDate < ctx.aujourdhui) || gardeSonHeurePassee(t, ctx))));
 }
