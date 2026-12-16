@@ -169,6 +169,18 @@ describe("enrichProspects — la trace du chercheur d'adresse n'est pas une rais
   });
 });
 
+describe("enrichProspects — état posé par le robot pendant l'analyse", () => {
+  it("la pause « à valider » survit : sans elle, valider ne relançait plus la séquence", async () => {
+    const lead = { id: 10, userId: "u1", name: "Marie Dupont", company: "Maison X", linkedinUrl: "https://linkedin.com/in/marie" };
+    (storage.getLead as any).mockResolvedValueOnce({ ...lead, enrichedProfile: { rechercheEmail: { statut: "introuvable" } } })
+      .mockResolvedValue({ ...lead, enrichedProfile: { rechercheEmail: { statut: "introuvable" }, nayaSequence: { attention: "à valider" } } });
+    await enrichProspects("u1", campaign, [10]);
+    const profil = (storage.updateLead as any).mock.calls.at(-1)[2].enrichedProfile;
+    expect(profil).toMatchObject({ nayaSequence: { attention: "à valider" }, rechercheEmail: { statut: "introuvable" } });
+    expect(profil.linkedin.company).toBe("Maison X");
+  });
+});
+
 describe("enrichProspects — collecte en panne", () => {
   const ecarter = () => {
     const ia = (claude.callClaudeWithContext as any).getMockImplementation();

@@ -95,6 +95,14 @@ describe("chercherEmailPourLead", () => {
     expect(p.notes).toMatch(/^Source : https:\/\/www\.aspiga\.com\/blogs\nE-mail trouvé par Icypeas le .*probable/);
   });
 
+  it("une note écrite pendant la recherche (une minute) n'est pas effacée", async () => {
+    const { f } = fauxFetch({ status: "DEBITED", results: { emails: [{ email: "lucy@aspiga.com", certainty: "sure" }] } });
+    const pendant = async () => { store.lead = { ...store.lead, notes: "Vue au salon", enrichedProfile: { nayaSequence: { attention: "x" } } }; };
+    await chercherEmailPourLead("jeanne", 1, {}, { fetch: f as any, attendre: pendant });
+    expect(store.updates[0].notes).toMatch(/^Vue au salon\nE-mail trouvé/);
+    expect(store.updates[0].enrichedProfile).toMatchObject({ nayaSequence: { attention: "x" }, rechercheEmail: { statut: "trouve" } });
+  });
+
   it("ne fait rien pour un compte non listé (crédits de Jeanne)", async () => {
     const { f } = fauxFetch({});
     expect(await chercherEmailPourLead("payant", 1, {}, { fetch: f as any })).toEqual({ statut: "ignore", raison: "inactif" });

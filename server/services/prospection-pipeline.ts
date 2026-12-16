@@ -430,8 +430,7 @@ export async function enrichProspects(
       }
 
       // Une collecte en panne n'efface pas ce qu'on savait déjà (pays, profil) : on complète.
-      const { nayaSequence: _garde, ...dejaConnu } = ((lead as any).enrichedProfile ?? {}) as Record<string, any>;
-      const profil = { ...dejaConnu, ...data };
+      const profil: Record<string, any> = { ...((lead as any).enrichedProfile ?? {}), ...data };
 
       const text = enrichmentText(lead, profil);
       const priority = detectPriority(text, campaign.buyingSignals);
@@ -529,6 +528,9 @@ export async function enrichProspects(
       // historique (détail prospect, badges LeadCard) reste cohérent après unification.
       const hasMessage = !!(msg.linkedinMessage || msg.emailMessage);
       const auditJson = JSON.stringify(audit);
+      // L'analyse dure une minute ou deux : ce que le robot a noté entre-temps (la raison d'une
+      // pause) est relu, sinon « Valider » ne relançait plus la séquence.
+      const actuel: any = await storage.getLead(lead.id, userId).catch(() => null);
       await storage.updateLead(lead.id, userId, {
         enriched: true,
         enrichedAt: new Date(),
@@ -536,7 +538,7 @@ export async function enrichProspects(
         auditNotes: auditJson,
         linkedinMessage: msg.linkedinMessage,
         emailMessage: msg.emailMessage,
-        enrichedProfile: profil,
+        enrichedProfile: { ...(actuel ? actuel.enrichedProfile ?? {} : profil), ...data },
         prospectBrief: brief,
         stage: etapeApresEnrichissement((lead as any).stage, hasMessage),
         // Des messages neufs n'ont été lus par personne : une validation donnée aux
