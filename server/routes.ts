@@ -91,6 +91,7 @@ import { refuserTache } from "./services/refus/service";
 import { refusDeps } from "./services/refus/deps";
 import { estRaisonRefus, ligneContexteRefus } from "./services/refus/pur";
 import { archiverTache, creerTache, modifierTache } from "./services/taches/ecrire-tache";
+import { referencesAMoi } from "./middleware/references-a-moi";
 import { idPositif, jalonDe, objectifDe, sansChampsProteges, tacheDe } from "./services/appartenance";
 import { confirmerJalon, creerChaineJalons, creerProjet } from "./services/projets/ecrire-projet";
 import { refuserPost } from "./services/refus-post/service";
@@ -1472,7 +1473,7 @@ ${entries.map((e, i) => `<tr><td>${i + 1}</td><td>${e.email}</td><td>${e.languag
       const userId = req.userId;
       const existing = await storage.getBrandDna(userId);
       if (!existing) return res.status(404).json({ message: "Brand DNA not found" });
-      const updated = await storage.upsertBrandDna({ ...existing, ...req.body, userId });
+      const updated = await storage.upsertBrandDna({ ...existing, ...sansChampsProteges(req.body, 'projectId'), userId });
       res.json(updated);
     } catch (error) {
       console.error("Error updating brand DNA:", error);
@@ -1500,7 +1501,8 @@ ${entries.map((e, i) => `<tr><td>${i + 1}</td><td>${e.email}</td><td>${e.languag
       const userId = req.userId;
       const projectId = parseInt(req.params.id);
       if (isNaN(projectId)) return res.status(400).json({ message: "Invalid project id" });
-      const updated = await storage.upsertBrandDnaForProject(userId, projectId, req.body);
+      if (!(await storage.getProject(projectId, userId))) return res.status(404).json({ message: "Project not found" });
+      const updated = await storage.upsertBrandDnaForProject(userId, projectId, sansChampsProteges(req.body, 'projectId'));
       res.json(updated);
     } catch (error) {
       console.error("Error updating project brand DNA:", error);
@@ -1604,7 +1606,7 @@ Write in clear, direct language. Be specific — reference actual offers, audien
         v !== null && v !== undefined && v !== '' && !(Array.isArray(v) && v.length === 0)
       );
       if (hasProfile) {
-        await storage.upsertUserOperatingProfile(userId, operatingProfile);
+        await storage.upsertUserOperatingProfile(userId, sansChampsProteges(operatingProfile));
       }
 
       // 2. Save brand DNA from primary project data
@@ -1855,7 +1857,7 @@ Write in clear, direct language. Be specific — reference actual offers, audien
     }
   });
 
-  app.post('/api/clients', isAuthenticated, async (req: any, res) => {
+  app.post('/api/clients', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const data = insertClientSchema.parse({ ...req.body, userId });
@@ -1867,14 +1869,14 @@ Write in clear, direct language. Be specific — reference actual offers, audien
     }
   });
 
-  app.patch('/api/clients/:id', isAuthenticated, async (req: any, res) => {
+  app.patch('/api/clients/:id', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const id = parseInt(req.params.id);
       const client = await storage.getClient(id);
       if (!client || client.userId !== req.userId) {
         return res.status(404).json({ message: "Client not found" });
       }
-      const updated = await storage.updateClient(id, req.body);
+      const updated = await storage.updateClient(id, sansChampsProteges(req.body));
       res.json(updated);
     } catch (error) {
       console.error("Error updating client:", error);
@@ -2169,6 +2171,7 @@ Write in clear, direct language. Be specific — reference actual offers, audien
       if (!content?.trim()) {
         return res.status(400).json({ message: 'content requis' });
       }
+      if (!(await storage.getProject(projectId, userId))) return res.status(404).json({ message: 'Projet introuvable' });
 
       const note = await storage.createCaptureEntry({
         userId,
@@ -2914,7 +2917,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const userId = req.userId;
       const { date } = req.params;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ message: 'Invalid date format' });
-      const row = await storage.upsertDayAvailability(userId, date, req.body);
+      const row = await storage.upsertDayAvailability(userId, date, sansChampsProteges(req.body, 'date'));
       res.json(row);
     } catch (error) {
       console.error("Error upserting availability:", error);
@@ -2938,7 +2941,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
   app.patch('/api/me/operating-profile', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.userId;
-      const profile = await storage.upsertUserOperatingProfile(userId, req.body);
+      const profile = await storage.upsertUserOperatingProfile(userId, sansChampsProteges(req.body));
       res.json(profile);
     } catch (error) {
       console.error("Error updating operating profile:", error);
@@ -3127,7 +3130,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
     }
   });
 
-  app.post('/api/milestone-triggers', isAuthenticated, async (req: any, res) => {
+  app.post('/api/milestone-triggers', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const { rawCondition, projectId, conditionType, conditionSummary, conditionKeywords, tasksToUnlock, schedulingMode } = req.body;
@@ -3214,6 +3217,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const projectId = parseInt(req.params.id);
       const { title, description, milestoneType, order, targetDate } = req.body;
       if (!title) return res.status(400).json({ message: "title requis" });
+      if (!(await storage.getProject(projectId, userId))) return res.status(404).json({ message: "Projet introuvable" });
       const milestone = await storage.createMilestone({
         projectId,
         userId,
@@ -3362,7 +3366,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
   });
 
   // PATCH /api/milestones/:id
-  app.patch('/api/milestones/:id', isAuthenticated, async (req: any, res) => {
+  app.patch('/api/milestones/:id', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const id = parseInt(req.params.id);
@@ -3370,7 +3374,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       if (!milestone || milestone.userId !== userId) {
         return res.status(404).json({ message: "Jalon introuvable" });
       }
-      const updated = await storage.updateMilestone(id, req.body);
+      const updated = await storage.updateMilestone(id, sansChampsProteges(req.body));
       // Si le statut change → vérifier les déverrouillages en cascade
       if (req.body.status === 'completed') {
         await checkAndUnlockMilestones(milestone.projectId, userId);
@@ -3529,7 +3533,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
   });
 
   // Task lists (créées par le Companion)
-  app.post('/api/task-lists', isAuthenticated, async (req: any, res) => {
+  app.post('/api/task-lists', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const { title, projectId, linkedTaskId, linkedDate, listType, items = [] } = req.body;
@@ -3577,7 +3581,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
     }
   });
 
-  app.post('/api/capture', isAuthenticated, async (req: any, res) => {
+  app.post('/api/capture', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const captureData = insertQuickCaptureSchema.parse({ ...req.body, userId });
@@ -3745,10 +3749,10 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
     }
   });
 
-  app.patch('/api/capture/:id', isAuthenticated, async (req: any, res) => {
+  app.patch('/api/capture/:id', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
-      const entry = await storage.updateCaptureEntry(parseInt(req.params.id), userId, req.body);
+      const entry = await storage.updateCaptureEntry(parseInt(req.params.id), userId, sansChampsProteges(req.body));
       if (!entry) return res.status(404).json({ message: "Entry not found" });
       res.json(entry);
     } catch (error) {
@@ -3848,7 +3852,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
     }
   });
 
-  app.post('/api/persona/analyze-target', isAuthenticated, async (req: any, res) => {
+  app.post('/api/persona/analyze-target', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const { targetAudience, corePainPoint, audienceAspiration, projectId, description } = req.body;
@@ -3914,7 +3918,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
     }
   });
 
-  app.post('/api/persona/match-strategy', isAuthenticated, async (req: any, res) => {
+  app.post('/api/persona/match-strategy', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const { userPersonaName, targetPersonaName, projectId, goalId } = req.body;
@@ -4217,7 +4221,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
 
   // ===== END SCHEDULING VALIDATION HELPERS =====
 
-  app.post('/api/tasks', isAuthenticated, async (req: any, res) => {
+  app.post('/api/tasks', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       // Logique partagée avec l'agent : voir services/taches/ecrire-tache.ts.
       const r = await creerTache(req.userId, req.body);
@@ -4257,7 +4261,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
     }
   });
 
-  app.post('/api/tasks/:id/workspace', isAuthenticated, async (req: any, res) => {
+  app.post('/api/tasks/:id/workspace', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const taskId = parseInt(req.params.id);
@@ -4503,7 +4507,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
   });
 
   // ─── Monthly Plan Generation ─────────────────────────────────────────────────
-  app.post('/api/tasks/generate-monthly', isAuthenticated, async (req: any, res) => {
+  app.post('/api/tasks/generate-monthly', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const { projectId: projectIdFromBody, month, year } = req.body;
@@ -4648,7 +4652,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
   });
 
   // ─── Weekly Refinement ────────────────────────────────────────────────────────
-  app.post('/api/tasks/generate-weekly', isAuthenticated, async (req: any, res) => {
+  app.post('/api/tasks/generate-weekly', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const { projectId: projectIdFromBody, weekStart: weekStartParam } = req.body;
@@ -4727,6 +4731,8 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const rescheduled: any[] = [];
       for (const r of aiResult.reschedules || []) {
         try {
+          // L'id vient de l'IA : seules les tâches de la semaine lui ont été données.
+          if (!taskMap.has(r.taskId)) continue;
           const safeDate = clampToFloor(r.newDate, floor);
           const updated = await storage.updateTask(r.taskId, { scheduledDate: safeDate, dueDate: new Date(safeDate) } as any);
           rescheduled.push({ taskId: r.taskId, newDate: safeDate });
@@ -4932,7 +4938,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
   });
 
   // AI-powered daily tasks generation
-  app.post('/api/tasks/generate-daily', isAuthenticated, async (req: any, res) => {
+  app.post('/api/tasks/generate-daily', isAuthenticated, referencesAMoi, async (req: any, res) => {
 
     // Helper: run AI generation with full fallback chain for one project
     async function generateForProject(
@@ -6610,7 +6616,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
   });
 
   // ─── Intelligent Replan ───────────────────────────────────────────────────────
-  app.post('/api/tasks/replan', isAuthenticated, async (req: any, res) => {
+  app.post('/api/tasks/replan', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const { projectId, scope = 'today' } = req.body;
@@ -6712,7 +6718,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
     }
   });
 
-  app.post('/api/tasks/replan/apply', isAuthenticated, async (req: any, res) => {
+  app.post('/api/tasks/replan/apply', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const { tasks: suggestedTasks, projectId, scheduledDate } = req.body;
@@ -6806,7 +6812,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
     }
   });
 
-  app.post('/api/content', isAuthenticated, async (req: any, res) => {
+  app.post('/api/content', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const requestBody = { ...req.body, userId };
@@ -6980,7 +6986,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
     }
   });
 
-  app.patch('/api/content/:id', isAuthenticated, async (req: any, res) => {
+  app.patch('/api/content/:id', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const { id } = req.params;
@@ -6994,7 +7000,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       // La corbeille a ses propres routes : jamais un `supprimeLe` posé par un PATCH.
       // Ni la validation client (lot 8) : elle a ses routes, et le portail du client.
       // Le repartage d'un relais (chantier B) est posé par Naya seule : jamais par un PATCH.
-      const { supprimeLe: _corbeille, validationStatut: _vs, validationDemandeeAt: _vd, reshareParent: _rp, ...updates } = req.body ?? {};
+      const { supprimeLe: _corbeille, validationStatut: _vs, validationDemandeeAt: _vd, reshareParent: _rp, ...updates } = sansChampsProteges(req.body);
       // Un post publié, ou en train de partir, ne se déplace plus (glisser-déposer du calendrier) :
       // changer sa date ne le dépublierait pas, et l'écran mentirait.
       const verrouille = !!existing.publishedAt || ['posted', 'posting', 'processing', 'uploading'].includes((existing as any).postStatus ?? '');
@@ -8010,7 +8016,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
     }
   });
 
-  app.post('/api/social-accounts', isAuthenticated, async (req: any, res) => {
+  app.post('/api/social-accounts', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const accountData = insertSocialAccountSchema.parse({ ...req.body, userId });
@@ -8025,7 +8031,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
     }
   });
 
-  app.patch('/api/social-accounts/:id', isAuthenticated, async (req: any, res) => {
+  app.patch('/api/social-accounts/:id', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const { id } = req.params;
       const userId = req.userId;
@@ -8109,7 +8115,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
     }
   });
 
-  app.post('/api/media-library', isAuthenticated, async (req: any, res) => {
+  app.post('/api/media-library', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const mediaData = insertMediaLibrarySchema.parse({ ...req.body, userId });
@@ -8121,7 +8127,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
     }
   });
 
-  app.patch('/api/media-library/:id', isAuthenticated, async (req: any, res) => {
+  app.patch('/api/media-library/:id', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const { id } = req.params;
       const userId = req.userId;
@@ -8210,7 +8216,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
     }
   });
 
-  app.post('/api/leads', isAuthenticated, async (req: any, res) => {
+  app.post('/api/leads', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const leadData = insertLeadSchema.parse({ ...req.body, userId });
@@ -8318,7 +8324,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
     }
   });
 
-  app.patch('/api/leads/:id', isAuthenticated, async (req: any, res) => {
+  app.patch('/api/leads/:id', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const { id } = req.params;
       const userId = req.userId;
@@ -8439,7 +8445,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       const prospectsPerDay = Number.isFinite(ppd) && ppd > 0
         ? Math.round(ppd)
         : await prospectsParJourDerive(userId, req.body?.projectId ?? null);
-      const campaign = await storage.createProspectionCampaign({ ...req.body, prospectsPerDay, userId });
+      const campaign = await storage.createProspectionCampaign({ ...sansChampsProteges(req.body), prospectsPerDay, userId });
       // Sourcing régulier : la campagne reçoit sa routine quotidienne dès sa création.
       await storage.ensureRoutine(routineSourcingPour(campaign as any, new Date()) as any)
         .catch((e: any) => console.error('[routines] création à la campagne :', e?.message));
@@ -8481,7 +8487,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       // Cerveau : marché (ISO 2 lettres) et langue (fr | en) normalisés ; une valeur illisible vide le champ.
       if (req.body && 'marche' in req.body) req.body.marche = normaliserMarche(req.body.marche);
       if (req.body && 'langue' in req.body) req.body.langue = normaliserLangue(req.body.langue);
-      const updated = await storage.updateProspectionCampaign(campaignId, userId, req.body);
+      const updated = await storage.updateProspectionCampaign(campaignId, userId, sansChampsProteges(req.body));
       if (!updated) return res.status(404).json({ message: "Campaign not found" });
       // Consignes par campagne modifiées → cache périmé pour cette campagne : purge ciblée.
       if (instructionsChanged || projetChange) await storage.purgeLeadStepMessagesForCampaign(campaignId);
@@ -9290,7 +9296,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
     }
   });
 
-  app.post('/api/outreach', isAuthenticated, async (req: any, res) => {
+  app.post('/api/outreach', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const messageData = insertOutreachMessageSchema.parse({ ...req.body, userId });
@@ -9309,7 +9315,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       // Seul le propriétaire du message peut le modifier, et jamais le réattribuer.
       const existing = await storage.getOutreachMessageById(parseInt(req.params.id));
       if (!existing || existing.userId !== req.userId) return res.status(404).json({ message: "not_found" });
-      const { id: _id, userId: _userId, leadId: _leadId, ...updates } = req.body ?? {};
+      const updates = sansChampsProteges(req.body, 'leadId', 'projectId');
       const message = await storage.updateOutreachMessage(existing.id, updates);
       res.json(message);
     } catch (error) {
@@ -10279,7 +10285,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
   });
 
   // Endpoint for updating media library after file upload
-  app.put("/api/media-library", isAuthenticated, async (req: any, res) => {
+  app.put("/api/media-library", isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const { fileUrl, fileName, fileType, fileSize } = req.body;
       
@@ -10368,7 +10374,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
         const project = await storage.getProject(pid, userId);
         if (!project) return res.status(404).json({ message: "Project not found" });
       }
-      const campaign = await storage.createCampaign({ ...req.body, userId });
+      const campaign = await storage.createCampaign({ ...sansChampsProteges(req.body), userId });
       res.json(campaign);
     } catch (error) {
       console.error("Error creating campaign:", error);
@@ -10376,13 +10382,13 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
     }
   });
 
-  app.patch('/api/campaigns/:id', isAuthenticated, async (req: any, res) => {
+  app.patch('/api/campaigns/:id', isAuthenticated, referencesAMoi, async (req: any, res) => {
     try {
       const userId = req.userId;
       const id = parseInt(req.params.id);
       const existing = await storage.getCampaign(id, userId);
       if (!existing) return res.status(404).json({ message: "Campaign not found" });
-      const updated = await storage.updateCampaign(id, userId, req.body);
+      const updated = await storage.updateCampaign(id, userId, sansChampsProteges(req.body));
       res.json(updated);
     } catch (error) {
       console.error("Error updating campaign:", error);

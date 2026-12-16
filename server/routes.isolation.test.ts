@@ -35,6 +35,18 @@ const storageMock: Record<string, any> = {
   updateTaskFeedback: vi.fn(), createTaskFeedback: vi.fn(),
   markPendingMessageRead: vi.fn(),
   getUserPreferences: vi.fn(), upsertUserPreferences: vi.fn(),
+  getCampaign: vi.fn(), getLead: vi.fn(), getProspectionCampaign: vi.fn(), getClient: vi.fn(),
+  getContentByIdMemeSupprime: vi.fn(), getContentById: vi.fn(), getCaptureEntry: vi.fn(),
+  createClient: vi.fn(), updateClient: vi.fn(), createCaptureEntry: vi.fn(), updateCaptureEntry: vi.fn(),
+  upsertBrandDnaForProject: vi.fn(), upsertBrandDna: vi.fn(), getBrandDna: vi.fn(),
+  createMilestoneTrigger: vi.fn(), createMilestone: vi.fn(), updateMilestone: vi.fn(),
+  createTaskList: vi.fn(), createTargetPersona: vi.fn(), getProjectGoals: vi.fn(), createWorkspaceEntry: vi.fn(),
+  getTasksInRange: vi.fn(), createTask: vi.fn(), createContent: vi.fn(), updateContent: vi.fn(),
+  createLead: vi.fn(), updateLead: vi.fn(), createMediaItem: vi.fn(), updateMediaItem: vi.fn(),
+  createSafeSocialAccount: vi.fn(), updateSafeSocialAccount: vi.fn(),
+  createCampaign: vi.fn(), updateCampaign: vi.fn(), updateProspectionCampaign: vi.fn(), createProspectionCampaign: vi.fn(),
+  upsertDayAvailability: vi.fn(), upsertUserOperatingProfile: vi.fn(),
+  getOutreachMessageById: vi.fn(), updateOutreachMessage: vi.fn(), ensureRoutine: vi.fn(),
 };
 vi.mock("./storage", () => ({ storage: storageMock }));
 
@@ -63,6 +75,14 @@ describe("isolation entre comptes", () => {
     });
     storageMock.getMilestoneCondition.mockImplementation(async (id: number) =>
       proprietaire(id) ? { id, milestoneId: id } : undefined);
+    const aMoi = async (id: number, userId: string) => {
+      const x = appartientA(id);
+      return x && x.userId === userId ? { ...x } : undefined;
+    };
+    for (const n of ["getCampaign", "getLead", "getContentByIdMemeSupprime", "getContentById"]) storageMock[n].mockImplementation(aMoi);
+    for (const n of ["getProspectionCampaign", "getClient", "getOutreachMessageById"]) {
+      storageMock[n].mockImplementation(async (id: number) => appartientA(id));
+    }
     storageMock.updateProjectGoal.mockImplementation(async (id: number, d: any) => ({ id, ...d }));
     storageMock.deleteProjectGoal.mockResolvedValue(true);
     storageMock.getGoalProgress.mockResolvedValue({ completed: 1, total: 2 });
@@ -207,6 +227,89 @@ describe("isolation entre comptes", () => {
         expect(r.language).toBe("fr");
         expect(r).not.toHaveProperty("prospectionSendgridApiKey");
       }
+    });
+  });
+
+  // Rattacher MON objet au projet (à la campagne, au jalon…) d'une autre personne : refusé avant
+  // toute écriture et tout appel à l'IA.
+  describe("rattachements", () => {
+    it.each<[string, string, Record<string, unknown>, string]>([
+      ["POST", "/api/clients", { name: "X", parentProjectId: 2 }, "createClient"],
+      ["PATCH", "/api/clients/1", { parentProjectId: 2 }, "updateClient"],
+      ["POST", "/api/projects/2/notes", { content: "note" }, "createCaptureEntry"],
+      ["PATCH", "/api/projects/2/brand-dna", { businessName: "X" }, "upsertBrandDnaForProject"],
+      ["POST", "/api/milestone-triggers", { rawCondition: "x", projectId: 2 }, "createMilestoneTrigger"],
+      ["POST", "/api/projects/2/milestones", { title: "x" }, "createMilestone"],
+      ["POST", "/api/task-lists", { title: "x", projectId: 2 }, "createTaskList"],
+      ["POST", "/api/capture", { content: "x", projectId: 2 }, "createCaptureEntry"],
+      ["PATCH", "/api/capture/1", { projectId: 2 }, "updateCaptureEntry"],
+      ["POST", "/api/persona/analyze-target", { description: "x", projectId: 2 }, "createTargetPersona"],
+      ["POST", "/api/persona/match-strategy", { projectId: 2, goalId: 2 }, "getProjectGoals"],
+      ["POST", "/api/tasks/1/workspace", { content: "x", projectId: 2 }, "createWorkspaceEntry"],
+      ["POST", "/api/tasks/generate-monthly", { projectId: 2 }, "getBrandDna"],
+      ["POST", "/api/tasks/generate-weekly", { projectId: 2 }, "getProjectGoals"],
+      ["POST", "/api/tasks/generate-daily", { projectId: 2 }, "getBrandDna"],
+      ["POST", "/api/tasks/replan", { projectId: 2 }, "getTasksInRange"],
+      ["POST", "/api/tasks/replan/apply", { projectId: 2, tasks: [{ title: "x" }] }, "createTask"],
+      ["POST", "/api/content", { title: "x", body: "x", platform: "linkedin", projectId: 2 }, "createContent"],
+      ["POST", "/api/content", { title: "x", body: "x", platform: "linkedin", campaignId: 2 }, "createContent"],
+      ["PATCH", "/api/content/1", { projectId: 2 }, "updateContent"],
+      ["PATCH", "/api/content/1", { campaignId: "2" }, "updateContent"],
+      ["POST", "/api/leads", { name: "x", projectId: 2 }, "createLead"],
+      ["PATCH", "/api/leads/1", { prospectionCampaignId: 2 }, "updateLead"],
+      ["PATCH", "/api/leads/1", { projectId: 2 }, "updateLead"],
+      ["POST", "/api/media-library", { filename: "x", originalName: "x", mimeType: "image/png", size: 1, url: "https://m.exemple/x.png", projectId: 2 }, "createMediaItem"],
+      ["PATCH", "/api/media-library/1", { projectId: 2 }, "updateMediaItem"],
+      ["POST", "/api/social-accounts", { platform: "linkedin", accountName: "x", accountId: "x", accessToken: "x", projectId: 2 }, "createSafeSocialAccount"],
+      ["PATCH", "/api/social-accounts/1", { projectId: 2 }, "updateSafeSocialAccount"],
+      ["PATCH", "/api/campaigns/1", { projectId: 2 }, "updateCampaign"],
+    ])("%s %s %j → 404", async (methode, chemin, corps, ecriture) => {
+      const r = await appel(methode, chemin, corps);
+      expect(r.status).toBe(404);
+      expect(storageMock[ecriture]).not.toHaveBeenCalled();
+    });
+
+    it("mon projet, aucun projet, ou un champ vide : rien ne change", async () => {
+      storageMock.createTaskList.mockResolvedValue({ id: 3 });
+      storageMock.getCaptureEntry.mockResolvedValue({ id: 1 });
+      storageMock.updateCaptureEntry.mockResolvedValue({ id: 1 });
+      expect((await appel("PATCH", "/api/capture/1", { projectId: 1 })).status).toBe(200);
+      expect((await appel("PATCH", "/api/capture/1", { projectId: null })).status).toBe(200);
+      expect((await appel("PATCH", "/api/capture/1", { isProcessed: true })).status).toBe(200);
+      expect(storageMock.updateCaptureEntry).toHaveBeenNthCalledWith(1, 1, "moi", { projectId: 1 });
+      expect(storageMock.updateCaptureEntry).toHaveBeenNthCalledWith(2, 1, "moi", { projectId: null });
+    });
+  });
+
+  // Un corps écrit tel quel en base ne change jamais le propriétaire ni le numéro de la ligne.
+  describe("le propriétaire ne vient jamais du corps", () => {
+    const pirate = { id: 50, userId: "autre", createdAt: "2020-01-01" };
+    it.each<[string, string, Record<string, unknown>, string]>([
+      ["PATCH", "/api/clients/1", { name: "N" }, "updateClient"],
+      ["PATCH", "/api/milestones/1", { title: "N" }, "updateMilestone"],
+      ["PATCH", "/api/capture/1", { content: "N" }, "updateCaptureEntry"],
+      ["PATCH", "/api/content/1", { title: "N" }, "updateContent"],
+      ["PATCH", "/api/campaigns/1", { name: "N" }, "updateCampaign"],
+      ["POST", "/api/campaigns", { name: "N" }, "createCampaign"],
+      ["PATCH", "/api/prospection/campaigns/1", { name: "N" }, "updateProspectionCampaign"],
+      ["PATCH", "/api/projects/1/brand-dna", { businessName: "N" }, "upsertBrandDnaForProject"],
+      ["PATCH", "/api/brand-dna", { businessName: "N" }, "upsertBrandDna"],
+      ["PUT", "/api/availability/2026-12-16", { dayType: "off" }, "upsertDayAvailability"],
+      ["PATCH", "/api/me/operating-profile", { energyRhythm: "matin" }, "upsertUserOperatingProfile"],
+      ["PATCH", "/api/outreach/1", { body: "N" }, "updateOutreachMessage"],
+    ])("%s %s", async (methode, chemin, corps, ecriture) => {
+      storageMock.getBrandDna.mockResolvedValue({ id: 3, userId: "moi" });
+      storageMock[ecriture].mockResolvedValue({ id: 1, userId: "moi" });
+      expect((await appel(methode, chemin, { ...corps, ...pirate })).status).toBe(200);
+      const ecrit = storageMock[ecriture].mock.calls[0].at(-1);
+      expect(ecrit).toMatchObject(corps);
+      expect(ecrit.userId ?? "moi").toBe("moi");
+      expect(ecrit.id).not.toBe(50);
+      expect(ecrit.createdAt).not.toBe("2020-01-01");
+    });
+    it("un jalon ou une campagne ne change pas de projet vers celui d'un autre", async () => {
+      expect((await appel("PATCH", "/api/milestones/1", { title: "N", projectId: 2 })).status).toBe(404);
+      expect(storageMock.updateMilestone).not.toHaveBeenCalled();
     });
   });
 });

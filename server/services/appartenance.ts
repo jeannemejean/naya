@@ -32,7 +32,7 @@ export async function jalonDe(userId: string, id: unknown) {
  * Le corps d'une modification, sans ce qui dit À QUI est la ligne ni son numéro : ces champs ne
  * viennent jamais du client (un corps écrit tel quel pouvait donner la ligne à un autre compte).
  */
-export function sansChampsProteges(corps: unknown, ...autres: string[]): Record<string, any> {
+export function sansChampsProteges(corps: unknown, ...autres: string[]): any {
   if (typeof corps !== "object" || corps === null || Array.isArray(corps)) return {};
   const interdits = new Set(["id", "userId", "createdAt", ...autres]);
   return Object.fromEntries(Object.entries(corps).filter(([k]) => !interdits.has(k)));
