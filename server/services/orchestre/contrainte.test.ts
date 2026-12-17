@@ -108,3 +108,14 @@ describe("jourDeRamenee (où revient une tâche ramenée)", () => {
     expect(jourDeRamenee("2026-11-19", "2026-11-20", ouvre, suivant)).toBeNull();
   });
 });
+
+describe("la place réservée à un objectif", () => {
+  const t = (scheduledDate: string) => ({ title: "Chiffrer l'offre", scheduledDate, actionData: { placeObjectif: "2026-12-22" } });
+  it("vaut une échéance souple le jour où elle a été réservée", () => {
+    expect(contrainteDe(t("2026-12-22"), { aujourdhui: "2026-12-17" })).toEqual({ echeance: "2026-12-22", durete: "souple" });
+  });
+  it("déplacée par l'utilisatrice, elle redevient une tâche comme une autre", () => {
+    expect(contrainteDe(t("2026-12-29"), { aujourdhui: "2026-12-17" })).toEqual({ echeance: null, durete: null });
+    expect(aRamener(t("2026-12-29"), "2026-12-17")).toBeNull();
+  });
+});

@@ -16,6 +16,7 @@ describe("lignesNaya", () => {
         prop(5, "basculer_campagnes"),
         prop(6, "retenir_regle", { changements: [{ libelle: "Règle", avant: null, apres: "Ton direct" }] }),
         prop(7, "reprendre_regles"),
+        prop(8, "trier_taches"),
       ],
       allegementId: 9, demanderProfil: true,
     });
@@ -27,6 +28,7 @@ describe("lignesNaya", () => {
       "Répondre à Naya : alléger tes campagnes",
       "Répondre à Naya : retenir « Ton direct »",
       "Répondre à Naya : ce que tu m'as déjà dit",
+      "Répondre à Naya : trier ce qui traîne",
       "Répondre à Naya : alléger ta journée ?",
       "Répondre à Naya : quand travailles-tu le mieux ?",
     ]);

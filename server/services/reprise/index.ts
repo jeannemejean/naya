@@ -772,6 +772,7 @@ export async function annulerReprise(deps: DepsAnnulation, userId: string, id: n
       });
       break;
     }
+    case "cede_place": // la place laissée à un objectif : la tâche revient, et n'en bouge plus
     case "equilibre": { // le jour d'avant revient, et l'équilibre n'y touche plus
       const t = await deps.getTask(taskId);
       const ad = t?.actionData && typeof t.actionData === "object" && !Array.isArray(t.actionData) ? t.actionData : {};

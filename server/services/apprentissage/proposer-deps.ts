@@ -15,7 +15,7 @@ export const depsProposer: DepsProposer = {
     type: tasks.type, taskEnergyType: tasks.taskEnergyType, source: tasks.source,
     // Ramenée à son jour par la reprise (hors rangement et équilibre, qui ne sont pas des rattrapages).
     rattrapee: sql<boolean>`exists (select 1 from ${reprisesTaches} r where r.task_id = ${tasks.id}
-      and r.action not in ('moment', 'equilibre') and r.apres->>'scheduledDate' = ${tasks.scheduledDate})`,
+      and r.action not in ('moment', 'equilibre', 'cede_place') and r.apres->>'scheduledDate' = ${tasks.scheduledDate})`,
   }).from(tasks).where(and(eq(tasks.userId, userId), eq(tasks.completed, true), gte(tasks.completedAt, depuis), isNull(tasks.archivedAt))),
   dejaProposees: async (userId, depuis) => (await depot.propositionsCreeesDepuis(userId, ["corriger_profil"], depuis))
     .map((p) => ({ nature: (p.arguments as any)?.nature })),

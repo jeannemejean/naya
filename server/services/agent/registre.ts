@@ -13,6 +13,7 @@ import { OUTIL_COUCHE } from "../cerveau/outil-couche";
 import { OUTIL_ALLEGEMENT } from "../fil/allegement";
 import { OUTIL_CORRIGER_PROFIL } from "../apprentissage/corriger-profil";
 import { OUTIL_BASCULER_CAMPAGNES } from "../campagne/budget/basculer";
+import { OUTIL_TRIER_TACHES } from "../tri/outil";
 import { appliquerBilanProjet } from "../redemarrage/bilan-projet";
 import { OUTIL_REPRENDRE_REGLES, OUTIL_RETENIR_REGLE } from "../regles/outils";
 import { OUTIL_ACCUEIL } from "../suites/accueil-client";
@@ -56,7 +57,7 @@ export const DIRECTS_AUTORISES: ReadonlySet<string> = new Set([
 // validerProposition les retrouve, mais ne sont JAMAIS offerts au modèle de la conversation :
 // ce sont des propositions faites hors conversation (proposerHorsConversation).
 export const REGISTRE: Outil[] = [
-  ...OUTILS_LECTURE, ...OUTILS_DIRECTS, ...OUTILS_A_VALIDER, ...OUTILS_FIL, OUTIL_PLAN, OUTIL_COUCHE, OUTIL_ALLEGEMENT, OUTIL_CORRIGER_PROFIL, OUTIL_BASCULER_CAMPAGNES,
+  ...OUTILS_LECTURE, ...OUTILS_DIRECTS, ...OUTILS_A_VALIDER, ...OUTILS_FIL, OUTIL_PLAN, OUTIL_COUCHE, OUTIL_ALLEGEMENT, OUTIL_CORRIGER_PROFIL, OUTIL_BASCULER_CAMPAGNES, OUTIL_TRIER_TACHES,
   OUTIL_RETENIR_REGLE, OUTIL_REPRENDRE_REGLES, OUTIL_ACCUEIL,
   consulterViePerso, preparerRepasSemaine, planifierActiviteOutil,
   appliquerBilanProjet,
@@ -64,7 +65,7 @@ export const REGISTRE: Outil[] = [
 
 // La proposition groupée de la séance de redémarrage est faite par la séance (proposer_bilan_projet),
 // jamais appelée telle quelle par le modèle.
-export const HORS_CONVERSATION: ReadonlySet<string> = new Set([...OUTILS_FIL, OUTIL_PLAN, OUTIL_COUCHE, OUTIL_ALLEGEMENT, OUTIL_CORRIGER_PROFIL, OUTIL_BASCULER_CAMPAGNES, appliquerBilanProjet, OUTIL_ACCUEIL,
+export const HORS_CONVERSATION: ReadonlySet<string> = new Set([...OUTILS_FIL, OUTIL_PLAN, OUTIL_COUCHE, OUTIL_ALLEGEMENT, OUTIL_CORRIGER_PROFIL, OUTIL_BASCULER_CAMPAGNES, OUTIL_TRIER_TACHES, appliquerBilanProjet, OUTIL_ACCUEIL,
   // Règles de contenu : offert à la conversation par routes-agent, pour les utilisatrices sous interrupteur seulement.
   OUTIL_RETENIR_REGLE, OUTIL_REPRENDRE_REGLES].map((o) => o.nom));
 

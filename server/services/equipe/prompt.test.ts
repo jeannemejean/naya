@@ -31,6 +31,10 @@ describe("construirePromptEquipe", () => {
     expect(p).not.toContain("SES NOTES RÉCENTES");
     expect(p).not.toContain("REFUSÉ : n'y reviens pas");
   });
+  it("place réservée : une seule tâche, pour l'objectif donné ; sinon la consigne n'y est pas", () => {
+    expect(construirePromptEquipe({ ...base, maxTasks: 1, placeObjectif: true })).toContain("une place reste gardée pour l'objectif [0]");
+    expect(p).not.toContain("LA PLACE DU JOUR");
+  });
   it("à plat : une tâche facile au plus, jamais de travail de fond", () => expect(construirePromptEquipe({ ...base, energie: "depleted" })).toContain("Zéro travail de fond"));
 });
 

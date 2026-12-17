@@ -12,6 +12,8 @@ import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { FrisePlan } from "./FrisePlan";
 import { CoucheProspection } from "./CoucheProspection";
+import { TriTaches } from "./TriTaches";
+import { lireTri } from "@shared/tri-taches";
 import { basculerLigne, lignesParDefaut, type CoucheVue } from "./couche-logique";
 import { lireCorrectionProfil, paramsCarteProfil } from "@/components/profil-journee-logique";
 import type { FriseVue, Reglage } from "./frise-logique";
@@ -58,7 +60,7 @@ const boutonIcone =
   "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30";
 
 /** Les cartes de proposition ; filtrées sur un projet si `projetId` est donné. */
-export function PropositionsFil({ projetId, className, seulementId }: { projetId?: number; className?: string; /** Accueil v2 : une seule proposition. */ seulementId?: number }) {
+export function PropositionsFil({ projetId, className, seulementId, onFini }: { projetId?: number; className?: string; /** Accueil v2 : une seule proposition. */ seulementId?: number; /** Réponse donnée : le panneau peut se fermer. */ onFini?: () => void }) {
   const { actif, propositions } = usePropositionsFil();
   if (!actif) return null;
   const parProjet = projetId == null ? propositions : propositions.filter((p) => p.objectif?.projetId === projetId);
@@ -66,7 +68,9 @@ export function PropositionsFil({ projetId, className, seulementId }: { projetId
   if (visibles.length === 0) return null;
   return (
     <div className={cn("space-y-4", className)}>
-      {visibles.map((p) => (p.outil === "basculer_campagnes"
+      {visibles.map((p) => (p.outil === "trier_taches"
+        ? <CarteTri key={p.id} proposition={p} onFini={onFini} />
+        : p.outil === "basculer_campagnes"
         ? <CarteBascule key={p.id} proposition={p} />
         : p.outil === "corriger_profil"
         ? <CarteProfil key={p.id} proposition={p} />
@@ -380,6 +384,47 @@ function CarteBascule({ proposition }: { proposition: PropositionFil }) {
         </button>
         <button type="button" className={boutonSecondaire} disabled={occupe} onClick={() => refuser.mutate()}>
           {t("campagnesBudget.bascule.refuser")}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** Les tâches qui traînent : tout est déjà trié, un seul « oui » ; chaque ligne peut être gardée telle quelle. */
+function CarteTri({ proposition, onFini }: { proposition: PropositionFil; onFini?: () => void }) {
+  const { t } = useTranslation();
+  const { toast } = useToast();
+  const qc = useQueryClient();
+  const tri = lireTri(proposition.arguments);
+  const [lignes, setLignes] = useState(() => new Set((tri ?? []).map((_, i) => i)));
+  const [erreur, setErreur] = useState(false);
+  const fin = () => { rafraichir(qc); qc.invalidateQueries({ queryKey: ["/api/reprises"] }); onFini?.(); };
+  const accepter = useMutation({
+    mutationFn: () => apiRequest("POST", `/api/agent/propositions/${proposition.id}/valider`, { lignes: [...lignes].sort((a, b) => a - b) }),
+    onSuccess: () => { toast({ title: t("triTaches.fait"), description: t("triTaches.faitAide") }); fin(); },
+    onError: () => setErreur(true),
+  });
+  const refuser = useMutation({
+    mutationFn: () => apiRequest("POST", `/api/agent/propositions/${proposition.id}/annuler`),
+    onSuccess: fin,
+    onError: () => setErreur(true),
+  });
+  if (!tri) return null;
+  const occupe = accepter.isPending || refuser.isPending;
+  const total = tri.reduce((n, l) => n + 1 + l.avec.length, 0);
+  return (
+    <section aria-label={t("triTaches.titre", { n: total })} className="rounded-carte bg-card p-5 shadow-cocon sm:p-6">
+      <h2 className="text-[20px] font-semibold leading-tight text-foreground">{t("triTaches.titre", { n: total })}</h2>
+      <p className="mt-1 text-[15px] leading-[1.5] text-muted-foreground">{t("triTaches.chapo")}</p>
+      <TriTaches tri={tri} lignes={lignes} onBasculer={(i) => setLignes((l) => basculerLigne(l, i))} />
+      {erreur && <p role="alert" className="mt-2 text-[14px] text-destructive">{t("triTaches.erreur")}</p>}
+      {/* Toujours visible : la liste peut être longue, la réponse tient en un geste. */}
+      <div className="sticky -bottom-6 -mx-5 -mb-5 mt-2 flex flex-wrap items-center gap-2 rounded-b-carte border-t border-border bg-card px-5 pb-5 pt-3 sm:-mx-6 sm:-mb-6 sm:px-6 sm:pb-6">
+        <button type="button" className={boutonPrincipal} disabled={occupe} onClick={() => { setErreur(false); accepter.mutate(); }}>
+          {t(accepter.isPending ? "triTaches.enCours" : "triTaches.accepter")}
+        </button>
+        <button type="button" className={boutonSecondaire} disabled={occupe} onClick={() => { setErreur(false); refuser.mutate(); }}>
+          {t("triTaches.refuser")}
         </button>
       </div>
     </section>

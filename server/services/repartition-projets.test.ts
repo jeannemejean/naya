@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { entrelacerParProjet, repartirCapaciteDuJour, capaciteRestanteDuJour } from "./repartition-projets";
+import { entrelacerParProjet, repartirCapaciteDuJour, capaciteRestanteDuJour, journeeDejaPreparee } from "./repartition-projets";
 
 // 9 octobre 2026 : une journée entière liée à un seul projet. L'auto-planner ne traitait que
 // le projet sélectionné dans la barre latérale, sautait toute journée déjà entamée, et
@@ -89,12 +89,42 @@ describe("capaciteRestanteDuJour", () => {
     expect(capaciteRestanteDuJour([{ type: "milestone" }], 4)).toBe(4);
   });
 
-  it("une journée déjà planifiée par l'auto-planner n'est pas regénérée", () => {
-    expect(capaciteRestanteDuJour([{ source: "auto", type: "planning" }], 6)).toBe(0);
+  it("une tâche de l'auto-planner prend sa place, rien de plus", () => {
+    expect(capaciteRestanteDuJour([{ source: "auto", type: "planning" }], 6)).toBe(5);
   });
 
   it("jamais négatif", () => {
     const plein = Array.from({ length: 8 }, () => ({ source: "manual", type: "admin" }));
     expect(capaciteRestanteDuJour(plein, 6)).toBe(0);
+  });
+});
+
+// 17 décembre 2026 : les 21 et 22 décembre étaient fermés à la génération par deux tâches
+// « auto » du 10 octobre, que le rangement du matin y avait déplacées.
+describe("journeeDejaPreparee", () => {
+  const maintenant = new Date("2026-12-17T06:00:00Z");
+  const jour = "2026-12-22";
+
+  it("oui si une tâche a été générée pour ce jour, où qu'elle soit maintenant", () => {
+    expect(journeeDejaPreparee({ jour, genereesPourLeJour: 1, tachesDuJour: [], maintenant })).toBe(true);
+  });
+
+  it("non si la tâche « auto » qui s'y trouve a été générée pour un autre jour", () => {
+    const deplacee = { source: "auto", createdAt: "2026-12-15T06:00:00Z", actionData: { genereePour: "2026-12-18" } };
+    expect(journeeDejaPreparee({ jour, genereesPourLeJour: 0, tachesDuJour: [deplacee], maintenant })).toBe(false);
+  });
+
+  it("non si la tâche « auto » sans jour date de plus de deux semaines", () => {
+    const vieille = { source: "auto", createdAt: "2026-10-10T06:00:00Z", actionData: null };
+    expect(journeeDejaPreparee({ jour, genereesPourLeJour: 0, tachesDuJour: [vieille], maintenant })).toBe(false);
+  });
+
+  it("oui si une tâche « auto » récente, d'avant la règle, s'y trouve", () => {
+    const recente = { source: "auto", createdAt: "2026-12-12T06:00:00Z", actionData: { chef: "strategie" } };
+    expect(journeeDejaPreparee({ jour, genereesPourLeJour: 0, tachesDuJour: [recente], maintenant })).toBe(true);
+  });
+
+  it("non pour une journée seulement entamée", () => {
+    expect(journeeDejaPreparee({ jour, genereesPourLeJour: 0, tachesDuJour: [{ source: "ritual" }, { source: "replan" }], maintenant })).toBe(false);
   });
 });

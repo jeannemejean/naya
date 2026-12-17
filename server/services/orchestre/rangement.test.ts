@@ -150,4 +150,12 @@ describe("rangerLeMatin", () => {
     await rangerLeMatin("u", MATIN, deps);
     expect(t.get(4).scheduledDate).toBe(DEMAIN);
   });
+
+  it("annuler une place laissée à un objectif : la tâche revient à son jour et n'en bouge plus", async () => {
+    const { t, journal, annulation } = base([{ id: 9, scheduledDate: DEMAIN, scheduledTime: null, actionData: { cedeLaPlace: AUJ } }]);
+    journal.push({ id: 90, userId: "u", lot: "place-x", taskId: 9, action: "cede_place", raison: "", annuleeAt: null,
+      avant: { title: "t9", scheduledDate: AUJ, scheduledTime: "14:00" }, apres: { scheduledDate: DEMAIN } });
+    expect(await annulerReprise(annulation as any, "u", 90, AUJ)).toBe(true);
+    expect(t.get(9)).toMatchObject({ scheduledDate: AUJ, actionData: { jourChoisi: AUJ } });
+  });
 });

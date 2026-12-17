@@ -33,7 +33,7 @@ export function PanneauLigne({ ligne, onFermer }: { ligne: LigneNaya | null; onF
           {a?.kind === "proposition" && REGLES.includes(a.outil) && a.portee !== "communaute" && (
             <CeQueNayaARetenu projetParDefaut={a.outil === "retenir_regle" ? a.projetId ?? "tous" : null} masquer={a.id} />
           )}
-          {a?.kind === "proposition" && a.outil !== "alleger_journee" && !REGLES.includes(a.outil) && <PropositionsFil seulementId={a.id} />}
+          {a?.kind === "proposition" && a.outil !== "alleger_journee" && !REGLES.includes(a.outil) && <PropositionsFil seulementId={a.id} onFini={fermer} />}
           {a?.kind === "repondre" && <QuestionProjet key={ligne!.cle} question={a.question} onFini={fermer} />}
           {a?.kind === "profil" && <QuestionProfilJournee />}
           {a?.kind === "cloture" && <BlocMatinFil seulement={["cloture"]} />}

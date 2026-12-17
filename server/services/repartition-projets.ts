@@ -75,15 +75,39 @@ export function repartirCapaciteDuJour(
  * Une journée entamée (rituel, tâche de production du calendrier, vérification de
  * prospection, report) reçoit le reste de sa capacité au lieu d'être sautée. Une tâche
  * faite compte : elle a occupé sa place. Les jalons ne comptent pas.
- * Une journée qui porte déjà des tâches de l'auto-planner (source « auto ») n'est pas
- * regénérée : sinon chaque passage du matin re-remplirait ce que l'utilisatrice a retiré.
- * Une tâche reprise d'un autre jour ne compte pas comme telle : la reprise la passe en « replan ».
  */
 export function capaciteRestanteDuJour(
   tachesDuJour: Array<{ source?: string | null; type?: string | null; completed?: boolean | null }>,
   capaciteMax: number,
 ): number {
   const comptees = tachesDuJour.filter((t) => t.type !== "milestone");
-  if (comptees.some((t) => t.source === "auto")) return 0;
   return Math.max(0, Math.floor(capaciteMax) - comptees.length);
+}
+
+/** Au-delà, une tâche « auto » sans jour d'origine ne dit plus rien de la journée où elle se trouve. */
+export const JOURS_SANS_ORIGINE = 14;
+
+/**
+ * Un jour n'est préparé qu'une fois : sinon chaque passage du matin re-remplirait ce que
+ * l'utilisatrice a retiré. Ce qui compte est le jour POUR lequel une tâche a été générée
+ * (`actionData.genereePour`), pas celui où elle se trouve : le 17 décembre 2026, deux tâches du
+ * 10 octobre déplacées par le rangement fermaient encore les 21 et 22 décembre.
+ * Les tâches d'avant cette règle (« auto », sans jour) comptent là où elles sont, si elles sont récentes.
+ */
+export function journeeDejaPreparee(o: {
+  jour: string;
+  /** Tâches générées pour ce jour, où qu'elles soient et quel que soit leur état. */
+  genereesPourLeJour: number;
+  tachesDuJour: Array<{ source?: string | null; createdAt?: Date | string | null; actionData?: unknown }>;
+  maintenant: Date;
+}): boolean {
+  if (o.genereesPourLeJour > 0) return true;
+  const limite = o.maintenant.getTime() - JOURS_SANS_ORIGINE * 86_400_000;
+  return o.tachesDuJour.some((t) => {
+    if (t.source !== "auto") return false;
+    const origine = (t.actionData as { genereePour?: unknown } | null)?.genereePour;
+    if (typeof origine === "string") return origine === o.jour;
+    // Sans date de création lisible : prudence, la journée reste fermée.
+    return !t.createdAt || new Date(t.createdAt).getTime() >= limite;
+  });
 }

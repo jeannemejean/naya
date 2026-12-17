@@ -57,6 +57,10 @@ export function contrainteDe(t: TacheContrainte, ctx: { aujourdhui: string; jour
   // Une étape de post sans post lisible n'a pas d'échéance souple à inventer.
   if (t.contentId != null) return AUCUNE;
   const souple = jourParis(t.dueDate);
+  // La place réservée à un objectif ce jour-là (equipe/place-objectif.ts) : elle y reste, tant que
+  // l'utilisatrice ne l'a pas mise ailleurs.
+  const place = (t.actionData as { placeObjectif?: unknown } | null)?.placeObjectif;
+  if (typeof place === "string" && place === t.scheduledDate && (!souple || souple > place)) return { echeance: place, durete: "souple" };
   if (!souple || souple < moinsJours(ctx.aujourdhui, PEREMPTION_JOURS)) return AUCUNE;
   return { echeance: souple, durete: "souple" };
 }

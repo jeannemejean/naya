@@ -34,6 +34,7 @@ function titreDe(p: PropositionLue): string | null {
     case "rattacher_chaine": return "Répondre à Naya : rattacher une chaîne";
     case "corriger_profil": return "Répondre à Naya : ton profil";
     case "basculer_campagnes": return "Répondre à Naya : alléger tes campagnes";
+    case "trier_taches": return "Répondre à Naya : trier ce qui traîne";
     case "retenir_regle": return `Répondre à Naya : retenir « ${apres(p)} »`;
     case "reprendre_regles": return "Répondre à Naya : ce que tu m'as déjà dit";
     default: return null;

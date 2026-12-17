@@ -17,6 +17,8 @@ export interface EntreePrompt {
   notes: string; refus: string; reussites: string;
   mode: string | null;
   manques: Manque[];
+  /** La place du jour réservée au premier objectif (place-objectif.ts). */
+  placeObjectif?: boolean;
 }
 
 const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
@@ -54,6 +56,8 @@ export function construirePromptEquipe(e: EntreePrompt, langue: Language = "fr")
     consigneEquipe(e.maxTasks),
     consigneManques(e.manques),
     section("SES OBJECTIFS (avec leur numéro)", objectifs),
+    e.placeObjectif ? section("LA PLACE DU JOUR", `Sa journée est déjà occupée par le courant ; une place reste gardée pour l'objectif [0], et pour lui seul.
+Une seule tâche, de 20 à 60 minutes : celle qui rapproche le plus cet objectif, en levant ce qui bloque son étape en cours. Du concret qui produit une décision, un document ou une réponse ; ni rangement, ni tri, ni relecture.`) : "",
     section("DÉJÀ PRÉVU CETTE SEMAINE : ni répéter, ni reformuler", e.dejaPrevues.map((t) => `- ${t}`).join("\n")),
     section("REFUSÉ : n'y reviens pas, sous aucune forme", e.refus),
     section("SES NOTES RÉCENTES", e.notes),

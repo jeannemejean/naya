@@ -140,6 +140,8 @@ export interface DailyTasksRequest {
   operatingMode?: string; // create | build | grow | explore | maintain
   /** Fil conducteur (FIL_CONDUCTEUR_USERS) : demande etapeIndex et pourquoi par tâche. Absent : prompt inchangé. */
   filConducteur?: boolean;
+  /** La place du jour réservée à un objectif : une seule tâche, pour le seul objectif donné. */
+  placeObjectif?: boolean;
   /** Le jour généré (YYYY-MM-DD) : les tâches sont pour CE jour, pas pour la semaine. */
   date: string;
   /** Plan demandé depuis l'écran (et non préparé la nuit) : la réponse doit venir vite. */
@@ -549,7 +551,7 @@ async function promptEquipe(r: DailyTasksRequest, projectId: number | null, lang
     })),
     dejaPrevues: Array.from(new Set((r.dejaPlanifieesSemaine ?? []).map((t) => t.trim()).filter(Boolean))),
     notes: r.recentWorkspaceNotes ?? "", refus: r.rejectedTasksContext ?? "", reussites: r.positiveEffectivenessContext ?? "",
-    mode: r.operatingMode ?? null, manques: await chargerManques(r.userId, projectId),
+    mode: r.operatingMode ?? null, manques: await chargerManques(r.userId, projectId), placeObjectif: !!r.placeObjectif,
   }, langue);
 }
 

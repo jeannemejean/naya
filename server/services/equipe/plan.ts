@@ -16,7 +16,7 @@ export function etapesDuPlan(objectifs: { id: number }[], carte: CarteFil | null
 }
 
 /** `actionData` d'une tâche de l'équipe : qui la porte (jamais montré) et ce qu'elle doit rapporter. */
-export function donneesEquipe(tache: { chef?: unknown; resultat?: unknown }): { actionData: { chef?: CleChef; resultat?: ResultatAttendu } } | Record<string, never> {
+export function donneesEquipe(tache: { chef?: unknown; resultat?: unknown }): { actionData?: { chef?: CleChef; resultat?: ResultatAttendu } } {
   const resultat = lireResultat(tache.resultat);
   const chef = estCleChef(tache.chef) ? tache.chef : null;
   return resultat || chef ? { actionData: { ...(chef ? { chef } : {}), ...(resultat ? { resultat } : {}) } } : {};

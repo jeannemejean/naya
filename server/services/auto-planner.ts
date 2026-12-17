@@ -7,7 +7,7 @@
  * Rules (non-negotiable):
  * 1. Never overwrite existing tasks. A day already started (ritual, calendar production
  *    task, prospecting check, rollover) gets generation for its REMAINING capacity only;
- *    a day already auto-planned is not regenerated (capaciteRestanteDuJour).
+ *    a day already prepared is not regenerated (journeeDejaPreparee).
  * 2. Never generate tasks for a locked milestone
  * 3. Never generate on a non-work day (respects userPreferences.workDays)
  * 4. Collision-safe: seeds slot from the end of the last existing task
@@ -36,12 +36,15 @@ import { depsReprise } from './reprise/deps';
 import { debutEffectifDePlanification } from './planning-start';
 import { remplacerReferencesNumerotees } from "./references-taches";
 import { filtrerTachesGenerees } from "./filtre-taches-generees";
-import { entrelacerParProjet, repartirCapaciteDuJour, capaciteRestanteDuJour } from "./repartition-projets";
+import { entrelacerParProjet, repartirCapaciteDuJour, capaciteRestanteDuJour, journeeDejaPreparee } from "./repartition-projets";
 import { minutesAgendaDansJournee, tachesEncorePossibles } from "./orchestre/capacite";
 import { synchroniserValidationsProspection } from "./prospection-verification";
 import { etapesActives, chargerCarteMemo, type CarteFil } from "./fil/carte";
 import { chargerSignaux, energieDuJour } from "./equipe/signaux";
+import { plusJours } from "@shared/atelier";
 import { donneesEquipe, etapesDuPlan } from "./equipe/plan";
+import { DUREE_MAX_PLACE, choisirObjectif, objectifTravaillable, placeARemplir, quiCedeSaPlace } from "./equipe/place-objectif";
+import { cederLaPlace, jourSuivant, tachesGenereesPour, tachesLiees } from "./equipe/place-objectif-deps";
 import { parisTodayString } from "../utils/timezone";
 import { atelierV2ActifPour, budgetProductionActifPour, filActifPour, mailsActifsPour, miseEnRoute, planReboursActifPour } from "./fil/interrupteur";
 import { proposerPostsPresence } from "./fil/presence";
@@ -256,7 +259,14 @@ async function generateForUser(userId: string, dateStr: string, fil?: { carte: C
   // n'est plus sautée : elle reçoit le reste de sa capacité, calculé plus bas.
   // Avant (9 octobre 2026) : `if (scheduledForToday.length > 0) return` — une seule tâche
   // posée suffisait à priver toute la journée de génération.
-  if (capaciteRestanteDuJour(existingForDate as any[], Number.MAX_SAFE_INTEGER) === 0) return;
+  const generees = await tachesGenereesPour(userId, dateStr);
+  const dejaPreparee = journeeDejaPreparee({
+    jour: dateStr, genereesPourLeJour: generees.length, tachesDuJour: existingForDate as any[], maintenant: new Date(),
+  });
+  // Fil conducteur : chaque jour travaillé garde une place pour une tâche qui sert un objectif,
+  // même une journée déjà préparée ou pleine (equipe/place-objectif.ts).
+  const placeLibre = !!fil && placeARemplir({ tachesDuJour: existingForDate as any[], generees });
+  if (dejaPreparee && !placeLibre) return;
 
   // 6. Load active milestones to enforce conditional blocking
   const projects = await storage.getProjects(userId);
@@ -348,8 +358,8 @@ async function generateForUser(userId: string, dateStr: string, fil?: { carte: C
       pauses: lunchEnabled ? [{ start: lunchStartMin, end: lunchEndMin }] : [],
     }),
   });
-  const capaciteDuJour = Math.min(capaciteRestanteDuJour(existingForDate as any[], dynamicMaxTotal), enMinutes);
-  if (capaciteDuJour === 0) return;
+  const capaciteDuJour = dejaPreparee ? 0 : Math.min(capaciteRestanteDuJour(existingForDate as any[], dynamicMaxTotal), enMinutes);
+  if (capaciteDuJour === 0 && !placeLibre) return;
   const capsParProjet = repartirCapaciteDuJour(projectsToProcess as any[], capaciteDuJour);
 
   // Titres déjà posés dans la semaine (lundi → dimanche) de ce jour : les journées sont
@@ -382,19 +392,20 @@ async function generateForUser(userId: string, dateStr: string, fil?: { carte: C
     etapesParObjectif: Map<number, Array<{ id: number }>>;
     taskData: any;
     titresLot: string[];
+    /** Écrite en plus, pour la place réservée à un objectif. */
+    enPlus?: true;
   };
   const candidates: Candidate[] = [];
   const declaredDepsByProject = new Map<number, DeclaredDependency[]>();
 
-  for (const [projectIdx, project] of Array.from(projectsToProcess.entries())) {
-    const maxTasksPerProject = capsParProjet[projectIdx] ?? 0;
-    if (maxTasksPerProject <= 0) continue;
+  // `objectifReserve` : la place du jour, une seule tâche, pour cet objectif et aucun autre.
+  const collecter = async (project: (typeof projectsToProcess)[number], maxTasksPerProject: number, objectifReserve?: any): Promise<void> => {
     try {
       // Build full context for this project
       const projectData = project.id ? await storage.getProject(project.id, userId) : null;
-      const activeGoals = project.id
-        ? await storage.getActiveGoalsForProject(project.id).catch(() => [])
-        : [];
+      const activeGoals = objectifReserve
+        ? [objectifReserve]
+        : project.id ? await storage.getActiveGoalsForProject(project.id).catch(() => []) : [];
       const stratProfile = project.id
         ? await storage.getProjectStrategyProfile(project.id).catch(() => null)
         : null;
@@ -452,8 +463,12 @@ async function generateForUser(userId: string, dateStr: string, fil?: { carte: C
           ...(fil ? { etapes: (etapesParObjectif.get(g.id) ?? []).map(({ titre, pourquoi }: { titre: string; pourquoi: string | null }) => ({ titre, pourquoi })) } : {}),
         })),
         ...(fil ? { filConducteur: true } : {}),
+        ...(objectifReserve ? { placeObjectif: true } : {}),
         date: dateStr,
-        dejaPlanifieesSemaine,
+        // Ce que les autres projets viennent de recevoir ce jour-là compte aussi.
+        dejaPlanifieesSemaine: objectifReserve
+          ? [...dejaPlanifieesSemaine, ...candidates.map((c) => String(c.taskData.title ?? "")).filter(Boolean)]
+          : dejaPlanifieesSemaine,
         weeklyGoals: {},
         completedTasksToday: [],
         // Les mêmes signaux que la génération à la demande : ses refus, ses notes, ce qu'elle mène au bout.
@@ -472,7 +487,7 @@ async function generateForUser(userId: string, dateStr: string, fil?: { carte: C
         operatingMode: stratProfile?.operatingMode || undefined,
       });
 
-      if (!result || !Array.isArray((result as any).tasks)) continue;
+      if (!result || !Array.isArray((result as any).tasks)) return;
 
       // Ordonner sur les dépendances DÉCLARÉES par le modèle, avec le workflowGroup en
       // départage. On n'appelle plus `sortTasksByDependencies` ici : elle lit les dépendances
@@ -497,6 +512,11 @@ async function generateForUser(userId: string, dateStr: string, fil?: { carte: C
       // Titres dans l'ordre d'origine de la sortie IA (avant réordonnancement) pour le filet
       // contre les « Task N » numérotés en prose.
       const titresLot: string[] = rawTasks.map((t: any) => t?.title ?? '');
+      if (objectifReserve) {
+        // Un seul objectif lui a été donné : la tâche y est reliée, quoi que dise sa réponse.
+        for (const t of orderedTasks) candidates.push({ project, activeGoals, etapesParObjectif, taskData: { ...t, goalIndex: 0 }, titresLot, enPlus: true });
+        return;
+      }
       declaredDepsByProject.set(project.id, declaredDeps ?? []);
       for (const taskData of orderedTasks) {
         candidates.push({ project, activeGoals, etapesParObjectif, taskData, titresLot });
@@ -505,21 +525,95 @@ async function generateForUser(userId: string, dateStr: string, fil?: { carte: C
       console.error(`[AutoPlanner] Error generating for project ${project.id}:`, projectError.message);
       // Continue with next project
     }
+  };
+  for (const [projectIdx, project] of Array.from(projectsToProcess.entries())) {
+    const maxTasksPerProject = capsParProjet[projectIdx] ?? 0;
+    if (maxTasksPerProject > 0) await collecter(project, maxTasksPerProject);
+  }
+
+  // Fil conducteur : rattachement explicite (plus de repli sur le premier objectif) et
+  // « pourquoi » stocké. Hors fil : le repli historique activeGoals[0], inchangé.
+  const rattacher = ({ project, activeGoals, etapesParObjectif, taskData }: Candidate) => fil
+    ? rattachementTacheGeneree({
+        tache: taskData, objectifs: activeGoals, etapesParObjectif,
+        projectId: project.id ?? null, carte: fil.carte,
+      })
+    : {
+        goalId: (() => {
+          const idx = typeof (taskData as any).goalIndex === 'number' ? (taskData as any).goalIndex : 0;
+          return activeGoals[idx]?.id ?? activeGoals[0]?.id ?? undefined;
+        })(),
+      };
+
+  // Journée pleine : une ou deux tâches souples laissent la place à celle qui sert un objectif et
+  // passent au jour travaillé suivant (écrit dans la reprise, annulable). Null si rien ne peut bouger.
+  const quiPeutCeder = async (duree: number): Promise<{ cedees: any[]; versJour: string; creneau: number } | null> => {
+    const versJour = await jourSuivant(userId, dateStr);
+    if (!versJour) return null;
+    let creneau = -1;
+    const cedees = quiCedeSaPlace({
+      taches: scheduledForToday, aujourdhui: todayStringParis(), plancherAujourdhui: currentParisTimeMin(), liees: await tachesLiees(userId),
+      suffit: (retirees) => {
+        const restantes = scheduledForToday.filter((t: any) => !retirees.includes(t));
+        creneau = findNextFreeSlot(hhmmToMin(workDayStart), duree, [...buildBlockedRanges(restantes, prefs), ...calBlocked], hhmmToMin(workDayEnd));
+        return creneau !== -1;
+      },
+    });
+    return cedees ? { cedees, versJour, creneau } : null;
+  };
+  const faireDeLaPlace = async (candidate: Candidate, duree: number): Promise<number> => {
+    const p = await quiPeutCeder(duree);
+    if (!p) return -1;
+    const objectif = candidate.activeGoals.find((g: any) => g.id === rattacher(candidate).goalId)?.title ?? "";
+    await cederLaPlace(userId, p.cedees, { jour: dateStr, versJour: p.versJour, titre: candidate.taskData.title, objectif });
+    blockedRanges.splice(0, blockedRanges.length, ...buildBlockedRanges(scheduledForToday.filter((t: any) => !p.cedees.includes(t)), prefs), ...calBlocked);
+    return p.creneau;
+  };
+
+  // La place du jour : une tâche déjà générée qui sert un objectif, sinon une de plus, pour
+  // l'objectif le moins servi autour de ce jour. Jamais un objectif dont tout est verrouillé.
+  let reservee: Candidate | undefined;
+  if (placeLibre) {
+    reservee = candidates.find((c) => rattacher(c).goalId != null);
+    // L'appel n'est fait que si la tâche pourra être posée : une journée que rien ne peut libérer
+    // ne coûte rien, matin après matin.
+    const tient = !reservee && (findNextFreeSlot(curSlot, DUREE_MAX_PLACE, blockedRanges, hhmmToMin(workDayEnd)) !== -1
+      || (await quiPeutCeder(DUREE_MAX_PLACE)) !== null);
+    if (tient) {
+      const possibles = (await Promise.all(projectsToProcess.map(async (project) =>
+        (project.id ? await storage.getActiveGoalsForProject(project.id).catch(() => [] as any[]) : [] as any[]).map((g: any) => ({ id: g.id as number, dueDate: g.dueDate, objectif: g, project })),
+      ))).flat().filter((x) => objectifTravaillable(x.id, fil!.carte));
+      const autour = possibles.length > 1
+        ? await storage.getTasksInRange(userId, plusJours(dateStr, -6), plusJours(dateStr, 6)).catch(() => [] as any[])
+        : [];
+      const choisi = choisirObjectif(possibles, autour as any[]);
+      if (choisi) {
+        const avant = candidates.length;
+        await collecter(choisi.project, 1, choisi.objectif);
+        reservee = candidates[avant];
+      }
+    }
   }
 
   // Placement : projets à tour de rôle, dans la limite de la capacité restante du jour.
   const idParIndexSourceParProjet = new Map<number, Map<number, number>>();
   let places = 0;
-  for (const { project, activeGoals, etapesParObjectif, taskData, titresLot } of entrelacerParProjet(candidates, (c) => String(c.project.id))) {
-    if (places >= capaciteDuJour) break;
+  const autres = entrelacerParProjet(candidates.filter((c) => c !== reservee), (c) => String(c.project.id));
+  for (const candidate of reservee ? [reservee, ...autres] : autres) {
+    const { project, taskData, titresLot } = candidate;
+    const estReservee = candidate === reservee;
+    // La place réservée à un objectif ne dépend pas de la capacité : la marge du jour l'accueille.
+    if (!estReservee && places >= capaciteDuJour) break;
     try {
       const category = taskData.category || 'general';
       const rawDuration = taskData.estimatedDuration || 30;
       // Appliquer le calibrage durée réel de l'utilisateur
-      const duration = applyCalibration(rawDuration, category, durationCalibration);
+      const calibree = applyCalibration(rawDuration, category, durationCalibration);
+      const duration = candidate.enPlus ? Math.min(calibree, DUREE_MAX_PLACE) : calibree;
       const workEndMin = hhmmToMin(workDayEnd);
 
-      const slotMin = findNextFreeSlot(curSlot, duration, blockedRanges, workEndMin);
+      let slotMin = findNextFreeSlot(curSlot, duration, blockedRanges, workEndMin);
+      if (slotMin === -1 && estReservee) slotMin = await faireDeLaPlace(candidate, duration);
       if (slotMin === -1) continue; // plus de place ce jour-là
 
       // Verify against DB to guard against concurrent runs
@@ -534,19 +628,7 @@ async function generateForUser(userId: string, dateStr: string, fil?: { carte: C
       blockedRanges.push({ start: finalSlotMin, end: finalSlotMin + duration });
       curSlot = finalSlotMin + duration + 5; // 5-min buffer
 
-      // Fil conducteur : rattachement explicite (plus de repli sur le premier objectif) et
-      // « pourquoi » stocké. Hors fil : le repli historique activeGoals[0], inchangé.
-      const rattachement = fil
-        ? rattachementTacheGeneree({
-            tache: taskData, objectifs: activeGoals, etapesParObjectif,
-            projectId: project.id ?? null, carte: fil.carte,
-          })
-        : {
-            goalId: (() => {
-              const idx = typeof (taskData as any).goalIndex === 'number' ? (taskData as any).goalIndex : 0;
-              return activeGoals[idx]?.id ?? activeGoals[0]?.id ?? undefined;
-            })(),
-          };
+      const rattachement = rattacher(candidate);
 
       const created = await storage.createTask({
         userId,
@@ -569,7 +651,11 @@ async function generateForUser(userId: string, dateStr: string, fil?: { carte: C
           ? remplacerReferencesNumerotees(taskData.activationPrompt, titresLot)
           : null,
         workflowGroup: taskData.workflowGroup || null,
-        ...(fil ? donneesEquipe(taskData) : {}),
+        // Le jour pour lequel elle est écrite : lui seul est « déjà préparé », où qu'elle aille ensuite.
+        actionData: {
+          ...(fil ? donneesEquipe(taskData).actionData : {}),
+          genereePour: dateStr, ...(estReservee ? { placeObjectif: dateStr } : {}),
+        },
         source: 'auto',
         completed: false,
       } as any);
@@ -871,6 +957,15 @@ export async function runDailyAutoPlanner(dateStr?: string, moment?: Date): Prom
             .then(async ({ passerBilansEssais }) => passerBilansEssais(userId, parisTodayString(new Date()), (await import("./essais/bilans-deps")).depsBilans))
             .then((n) => { if (n) console.log(`[essais] ${n} bilan(s) prêt(s) user=${userId}`); })
             .catch((e: any) => console.error(`[AutoPlanner] Bilans d'essai failed for ${userId}:`, e?.message));
+        }
+
+        // 2 sexies. Ce qui traîne depuis plus de deux semaines (spec 2026-12-17) : Naya prépare le tri,
+        //           elle le valide en une fois. Au plus un appel IA par semaine sans réponse de sa part.
+        if (filActifPour(userId)) {
+          await import("./tri/tri")
+            .then(async ({ proposerTri }) => proposerTri(userId, new Date(), (await import("./tri/tri-deps")).depsTri))
+            .then((r) => { if (r.proposee) console.log(`[tri] tri des tâches qui traînent proposé user=${userId}`); })
+            .catch((e: any) => console.error(`[AutoPlanner] Tri des tâches failed for ${userId}:`, e?.message));
         }
 
         // 3. Filet final, TOUJOURS : la remise en retard et la génération ne re-tassent que
