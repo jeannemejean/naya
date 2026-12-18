@@ -1,22 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { contexte, listerReels, proposerRegles, rangerReel, type DepsOutils, type ReelVue } from "./outils";
+import { ajouterReels, contexte, listerReels, proposerRegles, rangerReel, type DepsOutils, type ReelVue } from "./outils";
 
 const T0 = new Date("2026-12-09T12:00:00Z");
 
 function faux(reels: (ReelVue & { postFormat?: string })[] = []) {
-  const ecrits: any[] = [], echanges: any[] = [], crees: any[] = [], proposees: any[] = [];
+  const ecrits: any[] = [], echanges: any[] = [], crees: any[] = [], proposees: any[] = [], lus: number[] = [];
   const deps: DepsOutils = {
     async projetPerso() { return { id: 7, nom: "Jeanne" }; },
+    async projets() { return [{ id: 7, nom: "Jeanne" }, { id: 12, nom: "Agence JMD" }]; },
     async regles() { return [{ texte: "Jamais de ton corporate", sens: "eviter" }, { texte: "Des marques nommées", sens: "suivre" }]; },
-    async reels() { return reels; },
+    async reels(_u, projectId) { lus.push(projectId); return reels; },
     async reel(_u, id) { return reels.find((r) => r.id === id) ?? null; },
     async echangesRecents() { return [{ corrections: ["trop magazine", "plus de marques"], refus: ["l'accroche question"] }]; },
     async ecrireScript(_u, id, s) { ecrits.push({ id, s }); },
-    async creerReel(_u, projectId, l) { crees.push({ projectId, ...l }); return { id: 99 }; },
+    async creerReel(_u, projectId, l) { crees.push({ projectId, ...l }); return { id: 99 + crees.length - 1 }; },
     async ajouterEchange(l) { echanges.push(l); },
     async proposerRegle(_u, a) { proposees.push(a); return a.texte.includes("doublon") ? { erreur: "deja_retenue" } : { ok: true }; },
   };
-  return { deps, ecrits, echanges, crees, proposees };
+  return { deps, ecrits, echanges, crees, proposees, lus };
 }
 
 const reel = (o: Partial<ReelVue & { postFormat: string }> = {}): ReelVue & { postFormat: string } => ({
@@ -95,6 +96,41 @@ describe("connecteur — outils", () => {
     expect(f.ecrits).toHaveLength(0);
     expect(f.crees).toHaveLength(0);
     expect(f.echanges).toHaveLength(0);
+  });
+
+  it("la liste des Reels d'un autre projet, nommé", async () => {
+    const f = faux([reel()]);
+    expect(await listerReels(f.deps, "u1", T0, "agence jmd")).toContain("#1 · 2026-12-12 · Le luxe silencieux");
+    expect(f.lus).toEqual([12]);
+    expect(await listerReels(f.deps, "u1", T0, "Boulangerie")).toContain("introuvable");
+  });
+
+  it("ajouter : crée les cartes Reel dans l'atelier du projet nommé, sans rien programmer", async () => {
+    const f = faux();
+    const r = await ajouterReels(f.deps, "u1", { projet: "Agence JMD", reels: [
+      { titre: "Le luxe silencieux", jour: "2026-12-15" },
+      { titre: "La fin du logo", jour: "2026-12-16", script: "Mon script" },
+    ] }, T0);
+    expect(r.ok).toBe(true);
+    expect(f.crees).toEqual([
+      { projectId: 12, titre: "Le luxe silencieux", jour: "2026-12-15", script: null },
+      { projectId: 12, titre: "La fin du logo", jour: "2026-12-16", script: "Mon script" },
+    ]);
+    expect(r.message).toContain("2 Reels ajoutés à l'atelier du projet « Agence JMD »");
+    expect(r.message).toContain("#99 · 2026-12-15 · Le luxe silencieux");
+    expect(r.message).toContain("#100 · 2026-12-16 · La fin du logo");
+    expect(r.message).toContain("Rien n'est programmé ni publié");
+  });
+
+  it("ajouter : un projet introuvable ou un Reel qui ne va pas, et rien n'est créé", async () => {
+    const f = faux();
+    const cas = [
+      { projet: "Boulangerie", reels: [{ titre: "x", jour: "2026-12-15" }] },
+      { projet: "Agence JMD", reels: [{ titre: "x", jour: "2026-12-15" }, { titre: "y", jour: "2026-12-01" }] },
+      { projet: "Agence JMD", reels: [] },
+    ];
+    for (const a of cas) expect((await ajouterReels(f.deps, "u1", a as any, T0)).ok).toBe(false);
+    expect(f.crees).toHaveLength(0);
   });
 
   it("proposer des règles : au plus 5, chacune en attente de l'accord de Jeanne dans Naya", async () => {

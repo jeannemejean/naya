@@ -1,6 +1,7 @@
 // Connecteur Naya (spec 2026-12-09) : ce que Claude ou ChatGPT peuvent lire et ranger dans Naya.
 // Pur derrière ses dépendances. Les textes rendus sont lus par l'IA de la discussion.
 import { peutAvoirScript } from "@shared/articles";
+import { trouverProjet, verifierReels } from "../reels/ajout";
 
 export interface ReelVue {
   id: number; titre: string; jour: string | null; script: string | null; consigne: string | null; legende: string | null; publie: boolean;
@@ -10,13 +11,15 @@ export const SOURCES: readonly SourceEchange[] = ["claude", "claude_code", "chat
 
 export interface DepsOutils {
   projetPerso(userId: string): Promise<{ id: number; nom: string } | null>;
+  projets(userId: string): Promise<{ id: number; nom: string }[]>;
   /** Règles actives du projet et de toutes les marques (portée contenu). */
   regles(userId: string, projectId: number): Promise<{ texte: string; sens: string }[]>;
   reels(userId: string, projectId: number, de: Date, a: Date): Promise<ReelVue[]>;
   reel(userId: string, id: number): Promise<(ReelVue & { postFormat?: string | null }) | null>;
   echangesRecents(userId: string, n: number): Promise<{ corrections: string[]; refus: string[] }[]>;
   ecrireScript(userId: string, id: number, script: string): Promise<void>;
-  creerReel(userId: string, projectId: number, l: { titre: string; jour: string; script: string }): Promise<{ id: number }>;
+  /** Une carte Reel (reels/ajout.ts, ligneCarteReel) : une idée, jamais programmée. */
+  creerReel(userId: string, projectId: number, l: { titre: string; jour: string; script: string | null }): Promise<{ id: number }>;
   ajouterEchange(l: {
     userId: string; contentId: number; source: SourceEchange; genre: "reel" | "news" | null; script: string;
     demande: string | null; corrections: string[]; refus: string[]; resume: string | null;
@@ -71,11 +74,17 @@ export async function contexte(deps: DepsOutils, userId: string, a: { reelId?: n
   ].join("\n\n");
 }
 
-export async function listerReels(deps: DepsOutils, userId: string, maintenant: Date): Promise<string> {
-  const projet = await deps.projetPerso(userId);
+/** Les Reels du projet perso, ou du projet nommé. */
+export async function listerReels(deps: DepsOutils, userId: string, maintenant: Date, nomProjet?: string): Promise<string> {
+  let projet = await deps.projetPerso(userId);
+  if (nomProjet?.trim()) {
+    const t = trouverProjet(await deps.projets(userId), nomProjet);
+    if ("erreur" in t) return t.erreur;
+    projet = t.projet;
+  }
   if (!projet) return PAS_DE_PROJET;
   const reels = await deps.reels(userId, projet.id, new Date(maintenant.getTime() - FENETRE_JOURS * JOUR), new Date(maintenant.getTime() + FENETRE_JOURS * JOUR));
-  if (!reels.length) return "Aucun Reel entre il y a 30 jours et dans 30 jours. Pour en créer un, utilise naya_ranger_reel avec nouveauReel.";
+  if (!reels.length) return "Aucun Reel entre il y a 30 jours et dans 30 jours. Pour en ajouter, utilise naya_ajouter_reels.";
   return reels.map((r) => `#${r.id} · ${r.jour ?? "non daté"} · ${r.titre} · ${r.script ? "script rangé" : "sans script"}${r.publie ? " · publié" : ""}`).join("\n");
 }
 
@@ -117,6 +126,35 @@ export async function rangerReel(deps: DepsOutils, userId: string, a: ArgsRanger
     demande: coupe(a.demande, 4000), corrections: liste(a.corrections), refus: liste(a.refus), resume: coupe(a.resume, 2000),
   });
   return { ok: true, message: `Rangé sur le Reel #${contentId} dans l'atelier de Naya. Si des corrections reviennent souvent, propose-les en règles avec naya_proposer_regles.` };
+}
+
+/**
+ * Ajoute des cartes Reel à l'atelier d'un projet. Tout ou rien. Une carte est une idée à rédiger :
+ * rien n'est programmé ni publié avant qu'elle la valide dans l'atelier.
+ */
+export async function ajouterReels(
+  deps: DepsOutils, userId: string, a: { projet: string; reels: { titre: string; jour: string; script?: string }[] }, maintenant: Date,
+): Promise<{ ok: boolean; message: string }> {
+  const non = (m: string) => ({ ok: false, message: `${m} Rien n'a été ajouté.` });
+  const aujourdhui = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(maintenant);
+  const v = verifierReels(a.reels, aujourdhui);
+  if ("erreur" in v) return non(v.erreur);
+  const t = trouverProjet(await deps.projets(userId), a.projet);
+  if ("erreur" in t) return non(t.erreur);
+  const lignes: string[] = [];
+  for (const r of v.reels) {
+    const { id } = await deps.creerReel(userId, t.projet.id, r);
+    lignes.push(`- #${id} · ${r.jour} · ${r.titre}${r.script ? " · script rangé" : ""}`);
+  }
+  const n = v.reels.length;
+  return {
+    ok: true,
+    message: [
+      `${n} Reel${n > 1 ? "s ajoutés" : " ajouté"} à l'atelier du projet « ${t.projet.nom} » :`,
+      ...lignes,
+      "Rien n'est programmé ni publié : chaque carte attend qu'elle la valide dans l'atelier. Pour y ranger un script validé : naya_ranger_reel avec reelId.",
+    ].join("\n"),
+  };
 }
 
 export const MAX_REGLES = 5;

@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-
 import { db } from "../../db";
 import { connecteurClients, connecteurJetons, content, echangesReel, livrables, projects } from "@shared/schema";
 import { FORMATS_A_SCRIPT } from "@shared/articles";
-import { parisWallClockToInstant } from "../../utils/timezone";
+import { creerCarteReel } from "../reels/ajout-deps";
 import { reglesActives } from "../regles/stockage";
 import type { DepsJetons, LigneJeton, TypeJeton } from "./jetons";
 import type { DepsOutils, ReelVue } from "./outils";
@@ -72,6 +72,10 @@ export const depsOutils: DepsOutils = {
     const p = l.find((x) => /personal|perso/i.test(x.type ?? ""));
     return p ? { id: p.id, nom: p.nom } : null;
   },
+  async projets(userId) {
+    const l = await db.select({ id: projects.id, nom: projects.name }).from(projects).where(eq(projects.userId, userId)).orderBy(asc(projects.id));
+    return l.map((p) => ({ id: p.id, nom: p.nom ?? `Projet ${p.id}` }));
+  },
   async regles(userId, projectId) {
     return (await reglesActives(userId, projectId)).map((r) => ({ texte: r.texte, sens: r.sens }));
   },
@@ -96,12 +100,7 @@ export const depsOutils: DepsOutils = {
     await db.update(content).set({ script, updatedAt: new Date() } as any).where(and(eq(content.id, id), eq(content.userId, userId)));
   },
   async creerReel(userId, projectId, l) {
-    const [c] = await db.insert(content).values({
-      userId, projectId, origine: "connecteur", title: l.titre, body: "", script: l.script,
-      platform: "instagram", postFormat: "reel", contentType: "post", pillar: "reel", goal: "visibility",
-      contentStatus: "idea", autoPost: false, scheduledFor: parisWallClockToInstant(l.jour, "10:00"),
-    } as any).returning({ id: content.id });
-    return { id: c.id };
+    return { id: await creerCarteReel(userId, projectId, l, "connecteur") };
   },
   async ajouterEchange(l) { await db.insert(echangesReel).values(l); },
   async proposerRegle(userId, a) {
