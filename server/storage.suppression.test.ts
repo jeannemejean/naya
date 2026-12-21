@@ -202,6 +202,43 @@ describe("campagne supprimée : les désinscrits passent sur « ne plus contacte
   });
 });
 
+describe("campagne supprimée : sa tâche « Valider les messages préparés » quitte le planning", () => {
+  it("deleteProspectionCampaign range (archive) la tâche de validation ouverte de CETTE campagne, sans la supprimer", async () => {
+    const majs: { table: string; set: any; where: any }[] = [];
+    const exec: any = {
+      select: () => {
+        const c: any = { from: () => c, where: () => c, then: (ok: any) => Promise.resolve([{ id: 7 }]).then(ok) };
+        return c;
+      },
+      update: (t: any) => ({ set: (s: any) => ({ where: async (w: any) => { majs.push({ table: getTableName(t), set: s, where: w }); } }) }),
+      delete: (t: any) => ({ where: async () => { h.journal.push(`delete:${getTableName(t)}`); } }),
+    };
+    await storage.deleteProspectionCampaign(7, "u1", exec);
+    const tache = majs.find((m) => m.table === "tasks");
+    expect(tache).toBeDefined();
+    expect(tache!.set.archivedAt).toBeInstanceOf(Date);
+    const { sql, params } = q(tache!.where);
+    expect(sql).toContain(`"tasks"."user_id" = $1`);
+    expect(sql).toContain(`"tasks"."task_type" = $2`);
+    expect(sql).toContain(`"tasks"."completed" = $3`);
+    expect(sql).toContain(`"tasks"."archived_at" is null`);
+    expect(sql).toContain(`"tasks"."action_data"->>'prospectionCampaignId'`);
+    expect(params).toEqual(["u1", "prospection_validation", false, "7"]);
+    expect(h.journal).not.toContain("delete:tasks");
+  });
+});
+
+describe("storage.getLeadIdsOfProspectionCampaign", () => {
+  it("tous les prospects rattachés à la campagne de l'utilisatrice, archivés et prospects test compris", async () => {
+    h.resultats = [[{ id: 151 }, { id: 153 }, { id: 154 }]];
+    expect(await storage.getLeadIdsOfProspectionCampaign(7, "u1")).toEqual([151, 153, 154]);
+    expect(h.appels[0].table).toBe("leads");
+    const { sql, params } = q(h.appels[0].where);
+    expect(sql).toBe(`("leads"."prospection_campaign_id" = $1 and "leads"."user_id" = $2)`);
+    expect(params).toEqual([7, "u1"]);
+  });
+});
+
 describe("remise à zéro du compte : même garantie", () => {
   it("resetUserOnboardingState bloque les désinscrits de l'utilisatrice avant d'effacer lead_sequence_state", async () => {
     vi.spyOn(console, "log").mockImplementation(() => {});

@@ -680,6 +680,8 @@ export interface IStorage {
   getEtatsProspects(userId: string, campagneId?: number): Promise<Pick<Lead, "id" | "prospectionCampaignId" | "stage" | "validatedAt" | "archivedAt" | "tags">[]>;
   getLead(id: number, userId: string): Promise<Lead | undefined>;
   getLeadsByCampaign(campaignId: number, userId: string): Promise<Lead[]>;
+  /** Ids de TOUS les prospects rattachés à la campagne (archivés et prospects test compris). */
+  getLeadIdsOfProspectionCampaign(campaignId: number, userId: string): Promise<number[]>;
   createLead(lead: InsertLead): Promise<Lead>;
   updateLead(id: number, userId: string, updates: Partial<Lead>): Promise<Lead | null>;
   bulkArchiveLeads(ids: number[], userId: string): Promise<number>;
@@ -2139,6 +2141,18 @@ export class DatabaseStorage implements IStorage {
       // Campagne marketing qui pointait vers cette prospection : délier
       await tx.update(campaigns).set({ linkedProspectionCampaignId: null } as any)
         .where(eq((campaigns as any).linkedProspectionCampaignId, id));
+      // Tâche « Valider les messages préparés par Naya — n prospects (campagne) » encore ouverte :
+      // rangée (réversible), sinon elle resterait au planning d'une campagne qui n'existe plus
+      // (la synchronisation du matin ne parcourt que les campagnes existantes). Type en dur :
+      // TYPE_TACHE_VALIDATION (prospection-verification.ts) importe ce module.
+      await tx.update(tasks).set({ archivedAt: new Date() } as any)
+        .where(and(
+          eq(tasks.userId, userId),
+          eq(tasks.taskType, "prospection_validation"),
+          eq(tasks.completed, false),
+          isNull(tasks.archivedAt),
+          sql`${tasks.actionData}->>'prospectionCampaignId' = ${String(id)}`,
+        ));
       // Enfin, la campagne elle-même
       await tx.delete(prospectionCampaigns)
         .where(and(eq(prospectionCampaigns.id, id), eq(prospectionCampaigns.userId, userId)));
@@ -2844,6 +2858,13 @@ export class DatabaseStorage implements IStorage {
     const [row] = await db.select().from(leads)
       .where(and(eq(leads.id, id), eq(leads.userId, userId)));
     return row;
+  }
+
+  async getLeadIdsOfProspectionCampaign(campaignId: number, userId: string): Promise<number[]> {
+    // Sans filtre d'archivage : supprimer une campagne « avec ses prospects » n'en laisse aucun.
+    const rows = await db.select({ id: leads.id }).from(leads)
+      .where(and(eq(leads.prospectionCampaignId, campaignId), eq(leads.userId, userId)));
+    return rows.map((r) => r.id);
   }
 
   async getLeadsByCampaign(campaignId: number, userId: string): Promise<Lead[]> {
