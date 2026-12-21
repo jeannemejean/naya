@@ -545,3 +545,46 @@ describe("nom de la structure et date du jour dans le prompt (30 nov. 2026)", ()
     expect(articleDeStructure("Lumen")).toBe("");
   });
 });
+
+// 21 déc. 2026 : « January trade shows (UK brands) », campagne réglée en anglais (langue = "en"),
+// recevait des messages en français. Le brief disait « fr » et la langue de travail du compte,
+// injectée en fin de contexte, « prime sur la langue des instructions ».
+describe("generateStepMessage — langue de la campagne", () => {
+  const BRIEF_FR = { ...BRIEF, langue: "fr" };
+  const lead = { id: 268, name: "Hamideh Amiri", role: "Founder", company: "Viva La Gentil", prospectBrief: BRIEF_FR };
+  const steps = [{ id: 80, channel: "linkedin", intention: "Short invitation", condition: "always", role: "invitation" }];
+  const enAnglais = "Hamideh, Viva La Gentil is showing at Who's Next: I run Agence JMD and will come by your stand. Jeanne";
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    (storage.getOutreachMessages as any).mockResolvedValue([]);
+    (storage.getLeadStepMessage as any).mockResolvedValue(undefined);
+    (storage.getMessageFeedback as any).mockResolvedValue([]);
+    (storage.getLearnedRules as any).mockResolvedValue([]);
+    (relecture.relire as any).mockResolvedValue([]);
+    (claude.callClaudeWithContext as any).mockResolvedValue(JSON.stringify({ body: enAnglais }));
+  });
+
+  it("une campagne en anglais fait écrire en anglais, même si le brief dit « fr »", async () => {
+    const campaign = { name: "January trade shows (UK brands)", founderName: "Jeanne", projectId: 15, langue: "en" };
+    await generateStepMessage("u1", { lead, campaign, step: steps[0], steps });
+    const appel = (claude.callClaudeWithContext as any).mock.calls[0][0];
+    expect(appel.userMessage).toContain("Langue : en");
+    expect(appel.additionalSystemContext ?? "").toMatch(/in English/);
+    expect(appel.additionalSystemContext ?? "").toMatch(/overrides the working language/);
+  });
+
+  it("la relecture sait que le message est en anglais", async () => {
+    const campaign = { name: "January trade shows (UK brands)", founderName: "Jeanne", projectId: 15, langue: "en" };
+    await generateStepMessage("u1", { lead, campaign, step: steps[0], steps });
+    expect(relecture.relire).toHaveBeenCalledWith(expect.objectContaining({ langue: "en" }));
+  });
+
+  it("une campagne sans langue garde le comportement d'avant : langue du brief, aucune exception", async () => {
+    const campaign = { name: "Lyon", founderName: "Jeanne", projectId: 7 };
+    await generateStepMessage("u1", { lead, campaign, step: steps[0], steps });
+    const appel = (claude.callClaudeWithContext as any).mock.calls[0][0];
+    expect(appel.userMessage).toContain("Langue : fr");
+    expect(appel.additionalSystemContext ?? "").not.toMatch(/Language of this message|Langue de ce message/);
+  });
+});

@@ -19,6 +19,7 @@ import { normaliserTexte } from "../sequence-distinct";
 import { texteDePreuve } from "./preuves";
 import { noteUtilisatrice } from "./textes";
 import type { ProjectProof } from "@shared/schema";
+import { langueDeCampagne } from "@shared/language";
 
 export interface Declencheur { fait: string; source: string; url?: string; date?: string }
 export type TypeProposition = "preuve" | "idee" | "echange";
@@ -206,10 +207,12 @@ export function appliquerEditionBrief(
 }
 
 /** Une recherche d'actualité sur l'entreprise du prospect (au plus un appel, jamais bloquant). */
-async function actualiteEntreprise(userId: string, company: string, campaignId: number, leadId: number): Promise<string> {
+async function actualiteEntreprise(
+  userId: string, company: string, campaignId: number, leadId: number, marche: { langue: string; pays?: string },
+): Promise<string> {
   if (!company || !serpConfigured()) return "";
   try {
-    const res = await serpSearch(`"${company}"`, userId, { vertical: "news", freshness: "trimestre", langue: "fr" });
+    const res = await serpSearch(`"${company}"`, userId, { vertical: "news", freshness: "trimestre", ...marche });
     await logProspectionUsage(userId, "bright_data_search", { prospectId: leadId, campaignId }).catch(() => {});
     return res.slice(0, 5).map((r) => `- ${r.title}${r.publishedAtRaw ? ` (${r.publishedAtRaw})` : ""} ${r.link}${r.description ? `\n  ${r.description}` : ""}`).join("\n");
   } catch {
@@ -224,7 +227,11 @@ export async function genererBrief(userId: string, args: {
   angleNotrePost?: string | null;
 }): Promise<BriefProspect> {
   const { lead, campaign } = args;
-  const actu = await actualiteEntreprise(userId, lead?.company || "", campaign?.id, lead?.id);
+  // Campagne en anglais pour des marques britanniques : leur actualité se cherche en anglais, au
+  // Royaume-Uni, et le brief porte la langue de la campagne, jamais celle que le modèle devine.
+  const langue = langueDeCampagne(campaign);
+  const pays = /^[a-z]{2}$/i.test(String(campaign?.marche ?? "")) ? String(campaign.marche).toLowerCase() : undefined;
+  const actu = await actualiteEntreprise(userId, lead?.company || "", campaign?.id, lead?.id, { langue: langue ?? "fr", ...(pays ? { pays } : {}) });
   const preuves = args.preuves.filter((p) => p.status === "validated");
   const note = noteUtilisatrice(lead?.notes);
   const aujourdhui = new Date();
@@ -263,16 +270,17 @@ RÈGLES
 - La raison tient en une phrase : pourquoi lui, pourquoi maintenant, pourquoi nous.
 - La proposition est concrète : "preuve" (si une preuve est choisie), "idee" (une idée précise pour SA marque), ou "echange".
 - Prévois ${args.nbTouches} angles DIFFÉRENTS, un par touche, dans l'ordre (le premier exploite le déclencheur).
-- Langue : celle du prospect. Registre : "vous" sauf indice clair de tutoiement.
+- ${langue ? `Langue : "${langue}", fixée par la campagne.` : "Langue : celle du prospect."} Registre : "vous" sauf indice clair de tutoiement.
 
 Réponds UNIQUEMENT avec ce JSON :
-{"declencheur":{"fait":"...","source":"actualite|post|site|profil|observation|note","url":"...","date":"AAAA-MM-JJ"},"preuveId":null,"raison":"...","proposition":{"type":"preuve|idee|echange","contenu":"..."},"angles":["..."],"langue":"fr","registre":"vous"}`;
+{"declencheur":{"fait":"...","source":"actualite|post|site|profil|observation|note","url":"...","date":"AAAA-MM-JJ"},"preuveId":null,"raison":"...","proposition":{"type":"preuve|idee|echange","contenu":"..."},"angles":["..."],"langue":"${langue ?? "fr"}","registre":"vous"}`;
 
   const raw = await callClaudeWithContext({
     userId, projectId: args.projectId, userMessage: prompt,
     model: CLAUDE_MODELS.smart, max_tokens: 1200, temperature: 0.3, destinataire: "tiers",
   });
   const brief = parseBrief(raw, preuves.map((p) => p.id), args.nbTouches, aujourdhui);
+  if (langue) brief.langue = langue;
   // Filet : une note de l'utilisatrice est un déclencheur réel, même si le modèle l'a ignorée.
   if (!brief.declencheur && note) {
     brief.declencheur = { fait: note.slice(0, 400), source: "note" };

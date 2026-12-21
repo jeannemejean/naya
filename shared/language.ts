@@ -52,6 +52,37 @@ Génère TOUT le contenu textuel en français : titres de tâches, descriptions,
 C'est la langue choisie sur le compte. Elle prime sur la langue des instructions que tu reçois.`;
 }
 
+// ── Langue imposée par une campagne de prospection ───────────────────────────
+//
+// Le 21 décembre 2026, la campagne « January trade shows (UK brands) », réglée en anglais
+// (`prospection_campaigns.langue = 'en'`), recevait ses messages en français : la directive
+// ci-dessus, construite d'après le compte et placée à la fin de chaque contexte, « prime sur
+// la langue des instructions », et la langue de la campagne n'était lue nulle part dans la
+// rédaction. Un message part chez quelqu'un d'autre que l'utilisatrice : c'est sa langue à
+// lui qui compte, quand la campagne la fixe.
+
+/** Langue fixée sur une campagne de prospection, ou null : la campagne n'impose rien. */
+export function langueDeCampagne(campagne: { langue?: unknown } | null | undefined): Language | null {
+  return normalizeLanguage(campagne?.langue);
+}
+
+/**
+ * Exception à la langue de travail, pour un texte écrit à quelqu'un d'autre que l'utilisatrice
+ * (message de prospection, relecture de ce message). Rédigée dans la langue visée, pour la même
+ * raison que `languageDirective`.
+ */
+export function exceptionDeLangue(language: Language): string {
+  if (language === "en") {
+    return `## Language of this message
+This message is written to someone who reads English. Write every word of it in English: subject, greeting, body, sign-off.
+This overrides the working language above, which only applies to what you write for the account owner.`;
+  }
+
+  return `## Langue de ce message
+Ce message s'adresse à quelqu'un qui lit le français. Écris-en chaque mot en français : objet, salutation, corps, signature.
+Cette exception l'emporte sur la langue de travail ci-dessus, qui ne vaut que pour ce que tu écris à l'utilisatrice.`;
+}
+
 // ── Garde de sortie ──────────────────────────────────────────────────────────
 //
 // Le 6 octobre 2026, un compte en français a reçu des tâches en anglais (« Send the 3

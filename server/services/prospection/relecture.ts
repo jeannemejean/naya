@@ -8,6 +8,7 @@ import { callClaudeWithContext, CLAUDE_MODELS } from "../claude";
 import type { Defaut } from "./qualite";
 import type { BriefProspect } from "./brief";
 import type { RoleTouche } from "./doctrine";
+import { exceptionDeLangue, type Language } from "@shared/language";
 
 /** PURE */
 export function parseRelecture(raw: string): Defaut[] {
@@ -24,6 +25,8 @@ export function parseRelecture(raw: string): Defaut[] {
 export async function relire(args: {
   userId: string; projectId: number | null; role: RoleTouche; body: string; subject?: string | null;
   brief: BriefProspect; premiereTouche: boolean;
+  /** Langue fixée par la campagne : le message est relu dans sa langue, pas dans celle du compte. */
+  langue?: Language | null;
 }): Promise<Defaut[]> {
   const prompt = `Tu relis un message de prospection avant envoi. Réponds par oui ou non à chaque question, et ne signale que les vrais problèmes.
 
@@ -45,6 +48,7 @@ Réponds UNIQUEMENT avec ce JSON (raison = ce qu'il faut corriger, en une phrase
     const raw = await callClaudeWithContext({
       userId: args.userId, projectId: args.projectId, userMessage: prompt,
       model: CLAUDE_MODELS.fast, max_tokens: 400, temperature: 0, destinataire: "tiers",
+      ...(args.langue ? { additionalSystemContext: exceptionDeLangue(args.langue) } : {}),
     });
     return parseRelecture(raw);
   } catch (e: any) {

@@ -5,6 +5,8 @@ import {
   normalizeLanguage,
   resolveLanguage,
   languageDirective,
+  langueDeCampagne,
+  exceptionDeLangue,
 } from "./language";
 
 describe("normalizeLanguage", () => {
@@ -160,5 +162,34 @@ describe("ecritDansUneAutreLangue — titres courts (8-9 octobre 2026)", () => {
   it("un compte anglais ne voit pas ses titres courts signalés", () => {
     expect(ecritDansUneAutreLangue("Draft DM outreach template targeting 3 founders", "en")).toBe(false);
     expect(ecritDansUneAutreLangue("Café meetup with Paul", "en")).toBe(false);
+  });
+});
+
+// 21 déc. 2026 : la campagne « January trade shows (UK brands) », réglée en anglais, recevait
+// ses messages en français : la langue de travail du compte l'emportait sur celle de la campagne.
+describe("langue imposée par une campagne de prospection", () => {
+  it("lit la langue réglée sur la campagne", () => {
+    expect(langueDeCampagne({ langue: "en" })).toBe("en");
+    expect(langueDeCampagne({ langue: "fr" })).toBe("fr");
+  });
+
+  it("une campagne sans langue n'impose rien", () => {
+    expect(langueDeCampagne({ langue: null })).toBeNull();
+    expect(langueDeCampagne({})).toBeNull();
+    expect(langueDeCampagne(null)).toBeNull();
+    expect(langueDeCampagne({ langue: "de" })).toBeNull();
+  });
+
+  it("l'exception anglaise est écrite en anglais et passe avant la langue de travail", () => {
+    const e = exceptionDeLangue("en");
+    expect(e).toMatch(/in English/);
+    expect(e).toMatch(/overrides the working language/);
+    expect(e).not.toMatch(/français/);
+  });
+
+  it("l'exception française est écrite en français", () => {
+    const e = exceptionDeLangue("fr");
+    expect(e).toMatch(/en français/);
+    expect(e).toMatch(/l'emporte sur la langue de travail/);
   });
 });

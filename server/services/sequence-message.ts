@@ -22,6 +22,7 @@ import { relire } from "./prospection/relecture";
 import { lireBrief, briefActionnable, briefPerime, angleDeTouche, genererBrief, appliquerEditionBrief, type BriefProspect } from "./prospection/brief";
 import { texteDePreuve, liensDePreuve } from "./prospection/preuves";
 import { choisirExemples } from "./prospection/exemples";
+import { exceptionDeLangue, langueDeCampagne } from "@shared/language";
 
 /** Limite LinkedIn d'une note d'invitation (caractères). */
 export const LIMITE_NOTE_INVITATION = 300;
@@ -412,6 +413,11 @@ export async function redigerTouche(userId: string, a: {
   founderName: string; conflitCtx?: { neutres: string[] };
 }): Promise<{ subject: string | null; body: string; defauts: Defaut[]; aRevoir: boolean; tropProche: boolean }> {
   const projectId: number | null = a.campaign?.projectId ?? null;
+  // Langue fixée par la campagne : elle passe avant celle du brief (deviné par le modèle) et avant
+  // la langue de travail du compte, qui ne vaut que pour ce que Naya écrit à l'utilisatrice.
+  const langue = langueDeCampagne(a.campaign);
+  const brief: BriefProspect = langue ? { ...a.brief, langue } : a.brief;
+  const exception = langue ? { additionalSystemContext: exceptionDeLangue(langue) } : {};
   // Nom du PROJET réel, jamais celui de la campagne (libellé interne : « Test »…).
   let projectName: string = a.campaign?.projectName || "";
   if (!projectName && projectId != null) {
@@ -424,8 +430,8 @@ export async function redigerTouche(userId: string, a: {
 
   // Preuve : uniquement une preuve VALIDÉE du même projet.
   let preuve: any = null;
-  if (a.brief.preuveId != null) {
-    const p: any = await storage.getProjectProof(a.brief.preuveId, userId).catch(() => undefined);
+  if (brief.preuveId != null) {
+    const p: any = await storage.getProjectProof(brief.preuveId, userId).catch(() => undefined);
     if (p && p.status === "validated" && (projectId == null || p.projectId === projectId)) preuve = p;
   }
   // Apprentissage : exemples et règles acceptées du projet (jamais d'un autre).
@@ -445,13 +451,13 @@ export async function redigerTouche(userId: string, a: {
   const ecrire = async (conflit: string | null, defauts: Defaut[]) => {
     const prompt = buildStepPrompt({
       founderName: a.founderName, projectName, channel: a.canal, intention: a.intention,
-      lead: a.lead, audit, instructions, role: a.role, brief: a.brief, angle: angleDeTouche(a.brief, a.rang),
+      lead: a.lead, audit, instructions, role: a.role, brief, angle: angleDeTouche(brief, a.rang),
       preuveTexte: preuve ? texteDePreuve(preuve) : null, exemples, bodyTemplate: a.bodyTemplate ?? null,
       previousTexts: a.previousTexts, conflit, defautsACorriger: defauts,
     });
     const raw = await callClaudeWithContext({
       userId, projectId, userMessage: prompt, model: CLAUDE_MODELS.smart, max_tokens: 900, temperature: 0.6,
-      destinataire: "tiers",
+      destinataire: "tiers", ...exception,
     });
     const p = parseJsonObject(raw);
     const body = a.canal === "linkedin"
@@ -468,7 +474,7 @@ export async function redigerTouche(userId: string, a: {
       entreprise: a.lead?.company ?? null, liensAutorises, premiereTouche, nomStructure: projectName || null,
     });
     if (code.length) return code;
-    return relire({ userId, projectId, role: a.role, body: m.body, subject: m.subject, brief: a.brief, premiereTouche });
+    return relire({ userId, projectId, role: a.role, body: m.body, subject: m.subject, brief, premiereTouche, langue });
   };
 
   const ctx = a.conflitCtx ?? { neutres: [] };
