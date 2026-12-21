@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { ajouterReels, contexte, listerReels, proposerRegles, rangerReel, type DepsOutils, type ReelVue } from "./outils";
+import { ajouterContenus, ajouterReels, contexte, listerReels, proposerRegles, rangerReel, type DepsOutils, type ReelVue } from "./outils";
 
 const T0 = new Date("2026-12-09T12:00:00Z");
 
 function faux(reels: (ReelVue & { postFormat?: string })[] = []) {
-  const ecrits: any[] = [], echanges: any[] = [], crees: any[] = [], proposees: any[] = [], lus: number[] = [];
+  const ecrits: any[] = [], echanges: any[] = [], crees: any[] = [], proposees: any[] = [], lus: number[] = [], contenus: any[] = [];
   const deps: DepsOutils = {
     async projetPerso() { return { id: 7, nom: "Jeanne" }; },
     async projets() { return [{ id: 7, nom: "Jeanne" }, { id: 12, nom: "Agence JMD" }]; },
@@ -14,10 +14,11 @@ function faux(reels: (ReelVue & { postFormat?: string })[] = []) {
     async echangesRecents() { return [{ corrections: ["trop magazine", "plus de marques"], refus: ["l'accroche question"] }]; },
     async ecrireScript(_u, id, s) { ecrits.push({ id, s }); },
     async creerReel(_u, projectId, l) { crees.push({ projectId, ...l }); return { id: 99 + crees.length - 1 }; },
+    async creerContenu(_u, projectId, c) { contenus.push({ projectId, ...c }); return { id: 99 + contenus.length - 1 }; },
     async ajouterEchange(l) { echanges.push(l); },
     async proposerRegle(_u, a) { proposees.push(a); return a.texte.includes("doublon") ? { erreur: "deja_retenue" } : { ok: true }; },
   };
-  return { deps, ecrits, echanges, crees, proposees, lus };
+  return { deps, ecrits, echanges, crees, proposees, lus, contenus };
 }
 
 const reel = (o: Partial<ReelVue & { postFormat: string }> = {}): ReelVue & { postFormat: string } => ({
@@ -131,6 +132,49 @@ describe("connecteur — outils", () => {
     ];
     for (const a of cas) expect((await ajouterReels(f.deps, "u1", a as any, T0)).ok).toBe(false);
     expect(f.crees).toHaveLength(0);
+  });
+
+  it("ajouter des contenus : chaque format à son jour et son heure, texte en place, rien de programmé", async () => {
+    const f = faux();
+    const r = await ajouterContenus(f.deps, "u1", { projet: "Agence JMD", contenus: [
+      { reseau: "instagram", format: "carousel", jour: "2026-12-15", titre: "5 erreurs", texte: "Légende" },
+      { reseau: "linkedin", format: "text", jour: "2026-12-16", heure: "08:30", titre: "Bilan", texte: "Mon bilan" },
+      { reseau: "instagram", format: "story", jour: "2026-12-17", titre: "Coulisses" },
+    ] }, T0);
+    expect(r.ok).toBe(true);
+    expect(f.contenus.map((c) => [c.projectId, c.reseau, c.format, c.jour, c.heure, c.texte])).toEqual([
+      [12, "instagram", "carousel", "2026-12-15", "10:00", "Légende"],
+      [12, "linkedin", "text", "2026-12-16", "08:30", "Mon bilan"],
+      [12, "instagram", "story", "2026-12-17", "10:00", null],
+    ]);
+    expect(r.message).toBe([
+      "3 contenus ajoutés à l'atelier du projet « Agence JMD » :",
+      "- #99 · 2026-12-15 10:00 · carrousel Instagram · 5 erreurs · texte en place",
+      "- #100 · 2026-12-16 08:30 · post texte LinkedIn · Bilan · texte en place",
+      "- #101 · 2026-12-17 10:00 · story Instagram · Coulisses · à écrire",
+      "Rien n'est programmé ni publié : chaque carte attend qu'elle la valide dans l'atelier, où elle ajoute aussi les visuels.",
+    ].join("\n"));
+    expect(f.crees).toHaveLength(0);
+  });
+
+  it("ajouter des contenus : un seul qui ne va pas, ou un projet introuvable, et rien n'est créé", async () => {
+    const f = faux();
+    const bon = { reseau: "instagram", format: "feed_image", jour: "2026-12-15", titre: "Bon" };
+    const story = { reseau: "linkedin", format: "story", jour: "2026-12-15", titre: "Story" };
+    const r = await ajouterContenus(f.deps, "u1", { projet: "Agence JMD", contenus: [bon, story] }, T0);
+    expect(r).toEqual({ ok: false, message: "Contenu 2 : pas de story sur linkedin. Formats possibles : text, feed_image, feed_video, carousel. Rien n'a été ajouté." });
+    expect((await ajouterContenus(f.deps, "u1", { projet: "Boulangerie", contenus: [bon] }, T0)).message)
+      .toBe("Projet « Boulangerie » introuvable. Ses projets : Jeanne, Agence JMD. Rien n'a été ajouté.");
+    expect((await ajouterContenus(f.deps, "u1", { projet: " ", contenus: [bon] }, T0)).message)
+      .toBe("Dis dans quel projet ajouter les contenus. Ses projets : Jeanne, Agence JMD. Rien n'a été ajouté.");
+    expect((await ajouterContenus(f.deps, "u1", { projet: "Agence JMD", contenus: [] }, T0)).ok).toBe(false);
+    expect(f.contenus).toHaveLength(0);
+  });
+
+  it("ajouter des contenus : un seul se dit au singulier", async () => {
+    const f = faux();
+    const r = await ajouterContenus(f.deps, "u1", { projet: "Jeanne", contenus: [{ format: "article", jour: "2026-12-18", titre: "Essai", texte: "Corps" }] }, T0);
+    expect(r.message).toContain("1 contenu ajouté à l'atelier du projet « Jeanne » :\n- #99 · 2026-12-18 10:00 · article Substack · Essai · texte en place");
   });
 
   it("proposer des règles : au plus 5, chacune en attente de l'accord de Jeanne dans Naya", async () => {

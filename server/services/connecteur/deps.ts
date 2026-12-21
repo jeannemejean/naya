@@ -4,6 +4,7 @@ import { db } from "../../db";
 import { connecteurClients, connecteurJetons, content, echangesReel, livrables, projects } from "@shared/schema";
 import { FORMATS_A_SCRIPT } from "@shared/articles";
 import { creerCarteReel } from "../reels/ajout-deps";
+import { creerCarteContenu } from "../contenus/ajout-deps";
 import { reglesActives } from "../regles/stockage";
 import type { DepsJetons, LigneJeton, TypeJeton } from "./jetons";
 import type { DepsOutils, ReelVue } from "./outils";
@@ -101,6 +102,9 @@ export const depsOutils: DepsOutils = {
   },
   async creerReel(userId, projectId, l) {
     return { id: await creerCarteReel(userId, projectId, l, "connecteur") };
+  },
+  async creerContenu(userId, projectId, c) {
+    return { id: await creerCarteContenu(userId, projectId, c, "connecteur") };
   },
   async ajouterEchange(l) { await db.insert(echangesReel).values(l); },
   async proposerRegle(userId, a) {

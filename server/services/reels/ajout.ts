@@ -35,11 +35,11 @@ export function verifierReels(reels: unknown, aujourdhui: string): { reels: Reel
 
 const simple = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 
-/** Le projet nommé : le nom exact d'abord, sinon le seul qui le contient. */
-export function trouverProjet<P extends { id: number; nom: string }>(projets: P[], nom: unknown): { projet: P } | { erreur: string } {
+/** Le projet nommé : le nom exact d'abord, sinon le seul qui le contient. `quoi` : ce qu'on y ajoute. */
+export function trouverProjet<P extends { id: number; nom: string }>(projets: P[], nom: unknown, quoi = "les Reels"): { projet: P } | { erreur: string } {
   const liste = projets.map((p) => p.nom).join(", ");
   const q = simple(texte(nom));
-  if (!q) return { erreur: `Dis dans quel projet ajouter les Reels. Ses projets : ${liste}.` };
+  if (!q) return { erreur: `Dis dans quel projet ajouter ${quoi}. Ses projets : ${liste}.` };
   const exact = projets.find((p) => simple(p.nom) === q);
   if (exact) return { projet: exact };
   const proches = projets.filter((p) => simple(p.nom).includes(q) || q.includes(simple(p.nom)));

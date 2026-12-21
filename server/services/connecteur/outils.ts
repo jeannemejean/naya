@@ -2,6 +2,7 @@
 // Pur derrière ses dépendances. Les textes rendus sont lus par l'IA de la discussion.
 import { peutAvoirScript } from "@shared/articles";
 import { trouverProjet, verifierReels } from "../reels/ajout";
+import { etiquette, verifierContenus, type ContenuAAjouter } from "../contenus/ajout";
 
 export interface ReelVue {
   id: number; titre: string; jour: string | null; script: string | null; consigne: string | null; legende: string | null; publie: boolean;
@@ -20,6 +21,8 @@ export interface DepsOutils {
   ecrireScript(userId: string, id: number, script: string): Promise<void>;
   /** Une carte Reel (reels/ajout.ts, ligneCarteReel) : une idée, jamais programmée. */
   creerReel(userId: string, projectId: number, l: { titre: string; jour: string; script: string | null }): Promise<{ id: number }>;
+  /** Une carte de l'atelier, tous formats (contenus/ajout.ts, ligneCarteContenu) : jamais programmée. */
+  creerContenu(userId: string, projectId: number, c: ContenuAAjouter): Promise<{ id: number }>;
   ajouterEchange(l: {
     userId: string; contentId: number; source: SourceEchange; genre: "reel" | "news" | null; script: string;
     demande: string | null; corrections: string[]; refus: string[]; resume: string | null;
@@ -153,6 +156,30 @@ export async function ajouterReels(
       `${n} Reel${n > 1 ? "s ajoutés" : " ajouté"} à l'atelier du projet « ${t.projet.nom} » :`,
       ...lignes,
       "Rien n'est programmé ni publié : chaque carte attend qu'elle la valide dans l'atelier. Pour y ranger un script validé : naya_ranger_reel avec reelId.",
+    ].join("\n"),
+  };
+}
+
+export async function ajouterContenus(
+  deps: DepsOutils, userId: string, a: { projet: string; contenus: unknown[] }, maintenant: Date,
+): Promise<{ ok: boolean; message: string }> {
+  const non = (m: string) => ({ ok: false, message: `${m} Rien n'a été ajouté.` });
+  const v = verifierContenus(a.contenus, maintenant);
+  if ("erreur" in v) return non(v.erreur);
+  const t = trouverProjet(await deps.projets(userId), a.projet, "les contenus");
+  if ("erreur" in t) return non(t.erreur);
+  const lignes: string[] = [];
+  for (const c of v.contenus) {
+    const { id } = await deps.creerContenu(userId, t.projet.id, c);
+    lignes.push(`- #${id} · ${c.jour} ${c.heure} · ${etiquette(c)} · ${c.titre} · ${c.texte ? "texte en place" : "à écrire"}`);
+  }
+  const n = v.contenus.length;
+  return {
+    ok: true,
+    message: [
+      `${n} contenu${n > 1 ? "s ajoutés" : " ajouté"} à l'atelier du projet « ${t.projet.nom} » :`,
+      ...lignes,
+      "Rien n'est programmé ni publié : chaque carte attend qu'elle la valide dans l'atelier, où elle ajoute aussi les visuels.",
     ].join("\n"),
   };
 }

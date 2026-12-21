@@ -7,6 +7,7 @@ import { OUTILS_LECTURE } from "./outils/lecture";
 import { OUTILS_DIRECTS } from "./outils/directs";
 import { OUTILS_A_VALIDER } from "./outils/a-valider";
 import { OUTIL_AJOUTER_REELS } from "./outils/reels";
+import { OUTIL_AJOUTER_CONTENUS } from "./outils/contenus";
 import { consulterViePerso, planifierActiviteOutil, preparerRepasSemaine } from "./outils/vie-perso";
 import { OUTILS_FIL } from "../fil/etapes";
 import { OUTIL_PLAN } from "../fil/plan";
@@ -58,7 +59,7 @@ export const DIRECTS_AUTORISES: ReadonlySet<string> = new Set([
 // validerProposition les retrouve, mais ne sont JAMAIS offerts au modèle de la conversation :
 // ce sont des propositions faites hors conversation (proposerHorsConversation).
 export const REGISTRE: Outil[] = [
-  ...OUTILS_LECTURE, ...OUTILS_DIRECTS, ...OUTILS_A_VALIDER, OUTIL_AJOUTER_REELS, ...OUTILS_FIL, OUTIL_PLAN, OUTIL_COUCHE, OUTIL_ALLEGEMENT, OUTIL_CORRIGER_PROFIL, OUTIL_BASCULER_CAMPAGNES, OUTIL_TRIER_TACHES,
+  ...OUTILS_LECTURE, ...OUTILS_DIRECTS, ...OUTILS_A_VALIDER, OUTIL_AJOUTER_REELS, OUTIL_AJOUTER_CONTENUS, ...OUTILS_FIL, OUTIL_PLAN, OUTIL_COUCHE, OUTIL_ALLEGEMENT, OUTIL_CORRIGER_PROFIL, OUTIL_BASCULER_CAMPAGNES, OUTIL_TRIER_TACHES,
   OUTIL_RETENIR_REGLE, OUTIL_REPRENDRE_REGLES, OUTIL_ACCUEIL,
   consulterViePerso, preparerRepasSemaine, planifierActiviteOutil,
   appliquerBilanProjet,

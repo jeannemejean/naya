@@ -23,7 +23,7 @@ function jetonsMemoire(): DepsJetons {
 }
 
 function monter(sessionUser: string | null, actifs = ["u1"]) {
-  const ranges: any[] = [], demandes: string[] = [], reelsCrees: any[] = [];
+  const ranges: any[] = [], demandes: string[] = [], reelsCrees: any[] = [], contenusCrees: any[] = [];
   const d: DepsConnecteur = {
     jetons: jetonsMemoire(),
     outils: {
@@ -35,6 +35,7 @@ function monter(sessionUser: string | null, actifs = ["u1"]) {
       async echangesRecents() { return []; },
       async ecrireScript(_u, id, s) { ranges.push({ id, s }); },
       async creerReel(_u, projectId, l) { reelsCrees.push({ projectId, ...l }); return { id: 2 }; },
+      async creerContenu(_u, projectId, c) { contenusCrees.push({ projectId, ...c }); return { id: 30 + contenusCrees.length }; },
       async ajouterEchange() {},
       async proposerRegle() { return { ok: true }; },
     },
@@ -63,7 +64,7 @@ function monter(sessionUser: string | null, actifs = ["u1"]) {
   a.use(express.urlencoded({ extended: false }));
   a.use((req: any, _r, n) => { req.session = sessionUser ? { userId: sessionUser } : {}; req.userId = sessionUser; n(); });
   registerConnecteurRoutes(a, d);
-  return { a, ranges, demandes, reelsCrees };
+  return { a, ranges, demandes, reelsCrees, contenusCrees };
 }
 
 async function avecServeur<T>(a: express.Express, f: (url: string) => Promise<T>): Promise<T> {
@@ -96,7 +97,7 @@ describe("connecteur — routes", () => {
   });
 
   it("parcours complet : accord, code, jeton, puis outils MCP", async () => {
-    const { a, ranges, demandes, reelsCrees } = monter("u1");
+    const { a, ranges, demandes, reelsCrees, contenusCrees } = monter("u1");
     await avecServeur(a, async (url) => {
       const { reg, html } = await parcours(url, "<script>x</script>");
       expect(html).toContain("accès à ton Naya");
@@ -120,8 +121,11 @@ describe("connecteur — routes", () => {
       }, body: JSON.stringify(corps) });
       const init = await mcp({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } });
       expect(init.status).toBe(200);
+      const consignes = (await init.text()).replace(/\\"/g, '"');
+      expect(consignes).toContain("post, carrousel, story, article");
+      expect(consignes).toContain("naya_ajouter_contenus");
       const outils = await (await mcp({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} })).json();
-      expect(outils.result.tools.map((t: any) => t.name).sort()).toEqual(["naya_ajouter_prospects", "naya_ajouter_reels", "naya_campagne_action", "naya_confirmer_fichier", "naya_contexte", "naya_creer_campagne_prospection", "naya_demander", "naya_discussion", "naya_envoyer_fichier", "naya_envoyer_reponse", "naya_lien_depot", "naya_message_sequence", "naya_modifier_campagne_prospection", "naya_modifier_prospect", "naya_proposer_regles", "naya_prospection_contexte", "naya_prospects", "naya_ranger_reel", "naya_reels", "naya_sequence_prospect", "naya_supprimer_prospects"]);
+      expect(outils.result.tools.map((t: any) => t.name).sort()).toEqual(["naya_ajouter_contenus", "naya_ajouter_prospects", "naya_ajouter_reels", "naya_campagne_action", "naya_confirmer_fichier", "naya_contexte", "naya_creer_campagne_prospection", "naya_demander", "naya_discussion", "naya_envoyer_fichier", "naya_envoyer_reponse", "naya_lien_depot", "naya_message_sequence", "naya_modifier_campagne_prospection", "naya_modifier_prospect", "naya_proposer_regles", "naya_prospection_contexte", "naya_prospects", "naya_ranger_reel", "naya_reels", "naya_sequence_prospect", "naya_supprimer_prospects"]);
       const ctx = await (await mcp({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "naya_contexte", arguments: {} } })).json();
       expect(ctx.result.content[0].text).toContain("Jamais de ton corporate");
       const rg = await (await mcp({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "naya_ranger_reel", arguments: { reelId: 1, script: "Final", source: "claude" } } })).json();
@@ -139,6 +143,22 @@ describe("connecteur — routes", () => {
       const nr = await (await mcp({ jsonrpc: "2.0", id: 8, method: "tools/call", params: { name: "naya_ajouter_reels", arguments: { projet: "Boulangerie", reels: [{ titre: "x", jour: "2099-01-05" }] } } })).json();
       expect(nr.result.isError).toBe(true);
       expect(reelsCrees).toHaveLength(1);
+      const ac = await (await mcp({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "naya_ajouter_contenus", arguments: { projet: "Agence JMD", contenus: [
+        { reseau: "linkedin", format: "text", jour: "2099-01-05", heure: "08:30", titre: "Bilan", texte: "Mon bilan" },
+        { reseau: "instagram", format: "story", jour: "2099-01-06", titre: "Coulisses" },
+        { format: "article", jour: "2099-01-07", titre: "Essai", texte: "Corps" },
+      ] } } })).json();
+      expect(ac.result.isError).toBeFalsy();
+      expect(ac.result.content[0].text).toContain("3 contenus ajoutés à l'atelier du projet « Agence JMD »");
+      expect(contenusCrees.map((c) => [c.projectId, c.reseau, c.format, c.heure])).toEqual([
+        [12, "linkedin", "text", "08:30"], [12, "instagram", "story", "10:00"], [12, "substack", "article", "10:00"],
+      ]);
+      const nc = await (await mcp({ jsonrpc: "2.0", id: 10, method: "tools/call", params: { name: "naya_ajouter_contenus", arguments: { projet: "Agence JMD", contenus: [
+        { reseau: "linkedin", format: "story", jour: "2099-01-05", titre: "Story" },
+      ] } } })).json();
+      expect(nc.result.isError).toBe(true);
+      expect(nc.result.content[0].text).toContain("pas de story sur linkedin");
+      expect(contenusCrees).toHaveLength(3);
     });
   });
 

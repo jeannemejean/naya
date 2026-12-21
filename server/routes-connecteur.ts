@@ -10,8 +10,11 @@ import {
   analyserAutorisation, DUREE_ACCORD_MS, redirectionEnregistree, metadataRessource, metadataServeur, signerDemande, verifierDemande, type DemandeAutorisation,
 } from "./services/connecteur/oauth";
 import { delivrerCode, echangerCode, enregistrerClient, renouveler, revoquer, verifierAcces, type DepsJetons } from "./services/connecteur/jetons";
-import { ajouterReels, contexte, listerReels, proposerRegles, rangerReel, SOURCES, type DepsOutils } from "./services/connecteur/outils";
+import { ajouterContenus, ajouterReels, contexte, listerReels, proposerRegles, rangerReel, SOURCES, type DepsOutils } from "./services/connecteur/outils";
 import { REELS_MAX, SCRIPT_MAX, TITRE_MAX } from "./services/reels/ajout";
+import { CONTENUS_MAX, FORMATS_PAR_RESEAU } from "./services/contenus/ajout";
+import { FORMATS_POST } from "./services/atelier/validation";
+import { texteMax } from "@shared/articles";
 import { confirmerFichier, demanderANaya, envoyerFichier, lienDepot, type DepsTout } from "./services/connecteur/tout";
 import type { Appeler } from "./services/connecteur/pont";
 import {
@@ -107,7 +110,7 @@ function identifiantsClient(req: Request): { client_id?: unknown; client_secret?
 
 function serveurMcp(d: DepsConnecteur, userId: string): McpServer {
   const s = new McpServer({ name: "naya", version: "1.0.0" }, {
-    instructions: "Naya est l'outil de planification de l'utilisatrice (tâches, projets, contenus, campagnes, notes). Une campagne de prospection ne passe jamais par naya_demander (voir la fin). Pour tout ce qu'elle veut mettre dans Naya ou lui demander (créer une tâche cette semaine, noter une idée, ranger une info, un rappel, retrouver quelque chose), utilise naya_demander en lui transmettant sa demande avec le contexte utile. Pour un fichier (vidéo, image, PDF) : si tu as le fichier sur la machine (Claude Code, Codex), naya_envoyer_fichier puis naya_confirmer_fichier ; sinon donne-lui le lien de naya_lien_depot. Pour ajouter des Reels à un de ses projets (cartes dans l'atelier, à valider par elle avant toute programmation) : naya_ajouter_reels après son accord, jamais naya_demander. Pour un script de Reel : lis naya_contexte avant d'écrire ; quand elle valide la version finale, range-la avec naya_ranger_reel ; propose ses corrections récurrentes en règles avec naya_proposer_regles. Pour monter une campagne de prospection : naya_prospection_contexte d'abord, puis naya_creer_campagne_prospection et naya_ajouter_prospects, chacun après son accord ; pour changer une campagne existante, naya_modifier_campagne_prospection après son accord. Pour tout le reste de la prospection (lire, modifier, supprimer des prospects, réécrire leurs messages, valider, mettre en séquence, salves, discussions, réponses) : naya_prospects pour lire, puis naya_modifier_prospect, naya_supprimer_prospects, naya_message_sequence, naya_sequence_prospect, naya_discussion, naya_envoyer_reponse et naya_campagne_action. Envoyer, valider, mettre en séquence, ouvrir une salve et supprimer se font en deux temps : le premier appel ne fait rien et rend un aperçu avec un code ; montre-lui l'aperçu tel quel, attends son oui explicite à ce texte précis, et seulement alors rappelle avec le code. Ne rappelle jamais avec le code sans ce oui.",
+    instructions: "Naya est l'outil de planification de l'utilisatrice (tâches, projets, contenus, campagnes, notes). Une campagne de prospection ne passe jamais par naya_demander (voir la fin). Pour tout ce qu'elle veut mettre dans Naya ou lui demander (créer une tâche cette semaine, noter une idée, ranger une info, un rappel, retrouver quelque chose), utilise naya_demander en lui transmettant sa demande avec le contexte utile. Pour un fichier (vidéo, image, PDF) : si tu as le fichier sur la machine (Claude Code, Codex), naya_envoyer_fichier puis naya_confirmer_fichier ; sinon donne-lui le lien de naya_lien_depot. Pour mettre des contenus dans l'atelier d'un de ses projets (post, carrousel, story, article, Reel, avec ou sans texte déjà écrit) : montre-lui d'abord la liste (projet, réseau, format, jour, heure, titre), attends son accord, puis naya_ajouter_contenus ; jamais naya_demander ni une simple note. Un article va sur substack. naya_ajouter_reels reste possible pour des Reels seuls. Les cartes attendent qu'elle les valide dans l'atelier, où elle ajoute les visuels : rien n'est programmé avant. Pour un script de Reel : lis naya_contexte avant d'écrire ; quand elle valide la version finale, range-la avec naya_ranger_reel ; propose ses corrections récurrentes en règles avec naya_proposer_regles. Pour monter une campagne de prospection : naya_prospection_contexte d'abord, puis naya_creer_campagne_prospection et naya_ajouter_prospects, chacun après son accord ; pour changer une campagne existante, naya_modifier_campagne_prospection après son accord. Pour tout le reste de la prospection (lire, modifier, supprimer des prospects, réécrire leurs messages, valider, mettre en séquence, salves, discussions, réponses) : naya_prospects pour lire, puis naya_modifier_prospect, naya_supprimer_prospects, naya_message_sequence, naya_sequence_prospect, naya_discussion, naya_envoyer_reponse et naya_campagne_action. Envoyer, valider, mettre en séquence, ouvrir une salve et supprimer se font en deux temps : le premier appel ne fait rien et rend un aperçu avec un code ; montre-lui l'aperçu tel quel, attends son oui explicite à ce texte précis, et seulement alors rappelle avec le code. Ne rappelle jamais avec le code sans ce oui.",
   });
   const texte = (t: string, erreur = false) => ({ content: [{ type: "text" as const, text: t }], ...(erreur ? { isError: true } : {}) });
   s.registerTool("naya_contexte", {
@@ -136,6 +139,26 @@ function serveurMcp(d: DepsConnecteur, userId: string): McpServer {
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   }, async (a) => {
     const r = await ajouterReels(d.outils, userId, a, d.maintenant());
+    return texte(r.message, !r.ok);
+  });
+  s.registerTool("naya_ajouter_contenus", {
+    title: "Ajouter des contenus à un projet Naya",
+    description: `Ajoute au plus ${CONTENUS_MAX} cartes dans l'atelier du projet nommé, de tous formats, chacune à son jour et à son heure (heure de Paris, 10:00 par défaut), avec son texte s'il est déjà écrit (la carte est alors « à relire », sinon « à écrire »). Formats publiables par réseau : ${FORMATS_PAR_RESEAU}. Rien n'est programmé ni publié avant qu'elle les valide dans l'atelier, où elle ajoute les visuels. Tout ou rien : si un contenu ne va pas, aucun n'est ajouté et la réponse dit lequel. N'appelle qu'après son accord explicite sur la liste.`,
+    inputSchema: {
+      projet: z.string().max(120).describe("Le nom du projet, tel qu'elle le dit."),
+      contenus: z.array(z.object({
+        reseau: z.string().max(20).optional().describe("instagram, facebook, linkedin, tiktok ou substack (facultatif pour un article : substack)."),
+        format: z.string().max(20).describe(`Un de : ${FORMATS_POST.join(", ")}.`),
+        jour: z.string().max(10).describe("Jour de publication, AAAA-MM-JJ, pas dans le passé."),
+        heure: z.string().max(5).optional().describe("Heure de publication à Paris, HH:MM (défaut 10:00)."),
+        titre: z.string().max(TITRE_MAX).describe("Le titre de la carte, en une ligne."),
+        texte: z.string().max(texteMax("article")).optional().describe("Le texte déjà écrit (légende, post, article), tel quel."),
+        script: z.string().max(SCRIPT_MAX).optional().describe("Pour une vidéo (reel, short, feed_video) seulement : un script qu'elle a validé."),
+      })).min(1).max(CONTENUS_MAX),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  }, async (a) => {
+    const r = await ajouterContenus(d.outils, userId, a, d.maintenant());
     return texte(r.message, !r.ok);
   });
   s.registerTool("naya_ranger_reel", {
