@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { messagesSuppression, lotsDe, LOT_SUPPRESSION } from "./suppression-messages";
+import {
+  messagesSuppression, lotsDe, LOT_SUPPRESSION, urlSuppressionCampagne, issueSuppressionCampagneDepuisErreur, messageSuppressionCampagne,
+} from "./suppression-messages";
 
 describe("messagesSuppression", () => {
   it("un prospect supprimé", () => {
@@ -30,5 +32,32 @@ describe("lotsDe (sélection > 100 prospects)", () => {
     expect(lots.map((l) => l.length)).toEqual([100, 100, 50]);
     expect(lots.flat()).toEqual(ids);
     expect(lotsDe([])).toEqual([]);
+  });
+});
+
+describe("suppression d'une campagne de prospection", () => {
+  it("adresse : prospects archivés par défaut, supprimés si la case est cochée", () => {
+    expect(urlSuppressionCampagne(7, false)).toBe("/api/prospection/campaigns/7");
+    expect(urlSuppressionCampagne(7, true)).toBe("/api/prospection/campaigns/7?prospects=supprimer");
+  });
+
+  it("refus du serveur (409) : des prospects restent, la campagne est gardée", () => {
+    const e = new Error('409: {"message":"prospects_restants","supprimes":2,"refuses":[{"id":154,"raison":"envoi_en_cours"}]}');
+    expect(issueSuppressionCampagneDepuisErreur(e)).toEqual({
+      ok: false, raison: "prospects_restants", supprimes: 2, refuses: [{ id: 154, raison: "envoi_en_cours" }],
+    });
+    expect(issueSuppressionCampagneDepuisErreur(new Error('500: {"message":"delete_failed"}'))).toEqual({ ok: false, raison: "echec" });
+    expect(issueSuppressionCampagneDepuisErreur(new Error("Failed to fetch"))).toEqual({ ok: false, raison: "echec" });
+  });
+
+  it("ce qu'elle lit après coup", () => {
+    expect(messageSuppressionCampagne({ ok: true, prospects: "archives" }))
+      .toEqual({ cle: "outreach.suppressionCampagne.succesArchives", count: 0 });
+    expect(messageSuppressionCampagne({ ok: true, prospects: "supprimes", supprimes: 3, bloques: 0 }))
+      .toEqual({ cle: "outreach.suppressionCampagne.succesSupprimes", count: 3 });
+    expect(messageSuppressionCampagne({ ok: false, raison: "prospects_restants", supprimes: 2, refuses: [{ id: 154, raison: "envoi_en_cours" }] }))
+      .toEqual({ cle: "outreach.suppressionCampagne.restants", count: 1, erreur: true });
+    expect(messageSuppressionCampagne({ ok: false, raison: "echec" }))
+      .toEqual({ cle: "outreach.suppressionCampagne.erreur", count: 0, erreur: true });
   });
 });

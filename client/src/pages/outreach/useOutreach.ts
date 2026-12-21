@@ -7,7 +7,9 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { estRefusARevoir } from "./validation-messages";
 import type { Lead } from "@shared/schema";
-import { lotsDe } from "./dialogs/suppression-messages";
+import {
+  lotsDe, urlSuppressionCampagne, issueSuppressionCampagneDepuisErreur, type IssueSuppressionCampagne,
+} from "./dialogs/suppression-messages";
 import type { SequenceStepDTO, PreviewResponse, StepAnalytics, EnrollmentDTO, ReponseLancementSalve, SalveDTO } from "./types";
 import type { ProspectionStatusDTO } from "@/lib/prospection-widget";
 import type { Suivi } from "./suivi-affichage";
@@ -268,6 +270,29 @@ export const useDeleteLeads = () =>
         predicate: (q) => {
           const k = q.queryKey[0];
           // /api/tasks : les tâches « Répondre à X » du prospect sont supprimées avec lui.
+          return typeof k === "string" && (k.startsWith("/api/leads") || k.startsWith("/api/prospection") || k.startsWith("/api/reponses") || k.startsWith("/api/tasks"));
+        },
+      });
+    },
+  });
+
+// Suppression d'une campagne de prospection : ses prospects archivés, ou supprimés avec elle
+// (case cochée). Ne lève jamais : un refus ou un échec revient comme une issue, que la boîte de
+// confirmation dit elle-même (pas de toast générique en plus).
+export const useDeleteProspectionCampaign = () =>
+  useMutation<IssueSuppressionCampagne, Error, { id: number; supprimerProspects: boolean }>({
+    mutationFn: async ({ id, supprimerProspects }) => {
+      try {
+        return await apiRequest("DELETE", urlSuppressionCampagne(id, supprimerProspects)).then((r) => r.json());
+      } catch (e) {
+        return issueSuppressionCampagneDepuisErreur(e);
+      }
+    },
+    // Même un refus a pu supprimer une partie des prospects : tout se relit.
+    onSettled: () => {
+      queryClient.invalidateQueries({
+        predicate: (q) => {
+          const k = q.queryKey[0];
           return typeof k === "string" && (k.startsWith("/api/leads") || k.startsWith("/api/prospection") || k.startsWith("/api/reponses") || k.startsWith("/api/tasks"));
         },
       });

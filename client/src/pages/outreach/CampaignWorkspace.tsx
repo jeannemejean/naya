@@ -2,12 +2,13 @@
 // (visible quel que soit l'onglet) + 3 onglets : Prospects (par défaut, filtrés par état),
 // Séquence, Résultats. L'Aperçu a disparu : le Suivi d'un prospect le remplace (spec 2026-12-14).
 import { useState } from 'react';
-import { Link } from 'wouter';
+import { Link, useLocation } from 'wouter';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Loader2, Pause, Play, Send, Users } from 'lucide-react';
+import { ArrowLeft, Loader2, Pause, Play, Send, Trash2, Users } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
 import EnvoiTestDialog from './dialogs/EnvoiTestDialog';
+import SupprimerCampagneDialog from './dialogs/SupprimerCampagneDialog';
 import { estLeadTest } from './mode-test';
 import Sidebar from '@/components/sidebar';
 import OngletsEspace from '@/components/navigation/OngletsEspace';
@@ -36,6 +37,8 @@ export default function CampaignWorkspace({ id, onSearchClick }: CampaignWorkspa
   const { data: leads } = useLeads();
   const { t } = useTranslation();
   const [testOpen, setTestOpen] = useState(false);
+  const [suppressionOpen, setSuppressionOpen] = useState(false);
+  const [, naviguer] = useLocation();
   const { toast } = useToast();
   const majCampagne = useUpdateCampaign(id);
   // Onglet, filtre et liste d'ids lus une fois dans l'URL (tâche du planning, accueil), puis tenus ici
@@ -63,6 +66,9 @@ export default function CampaignWorkspace({ id, onSearchClick }: CampaignWorkspa
   const prospectCount = (leads ?? []).filter(
     (lead: any) => lead.prospectionCampaignId === id && !lead.archivedAt && !estLeadTest(lead),
   ).length;
+
+  // Tous ceux que la suppression de la campagne emporte ou archive : archivés et prospects test compris.
+  const rattaches = (leads ?? []).filter((lead: any) => lead.prospectionCampaignId === id).length;
 
   return (
     <div className="flex h-screen bg-background">
@@ -106,9 +112,20 @@ export default function CampaignWorkspace({ id, onSearchClick }: CampaignWorkspa
                     <Send className="w-3.5 h-3.5" />
                     {t('outreach.modeTest.bouton')}
                   </Button>
+                  <Button size="sm" variant="ghost" className="gap-1.5 text-destructive hover:text-destructive" onClick={() => setSuppressionOpen(true)}>
+                    <Trash2 className="w-3.5 h-3.5" />
+                    {t('outreach.suppressionCampagne.bouton')}
+                  </Button>
                 </div>
               </div>
               <EnvoiTestDialog campaignId={id} open={testOpen} onOpenChange={setTestOpen} />
+              <SupprimerCampagneDialog
+                campagne={{ id, name: campaign.name }}
+                nbProspects={rattaches}
+                open={suppressionOpen}
+                onOpenChange={setSuppressionOpen}
+                onDone={() => naviguer('/outreach')}
+              />
               <div className="flex items-center gap-3 mt-1.5">
                 <div className="flex items-center gap-1.5">
                   {campaignChannels(campaign.channel).map((c) => {
