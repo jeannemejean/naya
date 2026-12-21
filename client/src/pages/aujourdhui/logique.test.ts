@@ -139,17 +139,16 @@ describe("resumeMatin", () => {
   const panne = { nom: "Veille des appels d'offres", dernierSucces: "2026-11-10T07:04:00.000Z" };
   const chantier = { libelle: "Être visible (JMD)", joursSansMouvement: 16, prochainPas: "Écrire le post de rentrée" };
   const aTrancher = { tacheId: 9, titre: "Refaire la plaquette", ouverteDepuis: 12 };
-  const incoherence = { source: "reponses", libelle: "Léa (LinkedIn) à traiter : aucune tâche pour s'en occuper", lien: "/outreach?onglet=reponses&conversation=3" };
   const creation = { alertes: ["Rien de prévu sur Instagram (JMD) dans les 7 prochains jours."], aValider: [{ libelle: "À valider : « Rentrée »", lien: "/atelier?semaine=2026-11-09" }] };
   const indicateur = { cle: "prospection_envois_4s", libelle: "Messages envoyés (4 sem.)", valeur: 42, precedente: 30 };
 
-  it("lot 4 : pannes, incohérences, chantiers bloqués, retards, nouveaux, dans l'ordre de la spec", () => {
+  it("lot 4 : pannes, chantiers bloqués, retards, nouveaux, dans l'ordre de la spec", () => {
     const tout = matin({
-      pannes: [panne], reconciliation: [incoherence], chantiersBloques: [chantier], cloture: [aTrancher], creation,
+      pannes: [panne], chantiersBloques: [chantier], cloture: [aTrancher], creation,
       objectifsOublies: [oubli], allegement: { propositionId: 3 }, nonRattachees: 2,
     });
     expect(resumeMatin(tout).sections).toEqual([
-      "tachesCles", "pannes", "reconciliation", "chantiersBloques", "oublis", "cloture", "creationAlertes", "aValider",
+      "tachesCles", "pannes", "chantiersBloques", "oublis", "cloture", "creationAlertes", "aValider",
       "allegement", "nonRattachees",
     ]);
   });
@@ -157,22 +156,14 @@ describe("resumeMatin", () => {
     expect(resumeMatin(matin({ pannes: [panne] })).sections).toEqual(["tachesCles", "pannes"]);
     expect(resumeMatin(matin({ creation: { alertes: [], aValider: creation.aValider } })).sections).toEqual(["tachesCles", "aValider"]);
     expect(resumeMatin(matin({ creation: { alertes: creation.alertes, aValider: [] } })).sections).toEqual(["tachesCles", "creationAlertes"]);
-    expect(resumeMatin(matin({ pannes: [], chantiersBloques: [], cloture: [], reconciliation: [], creation: { alertes: [], aValider: [] } })).sections)
+    expect(resumeMatin(matin({ pannes: [], chantiersBloques: [], cloture: [], creation: { alertes: [], aValider: [] } })).sections)
       .toEqual(["tachesCles"]);
   });
-  it("la clôture n'apparaît que le vendredi, la réconciliation que le lundi (le serveur ne les envoie que ces jours-là)", () => {
-    // Fixture d'un vendredi : `cloture` présent, pas de `reconciliation`.
+  it("la clôture n'apparaît que le vendredi (le serveur ne l'envoie que ce jour-là)", () => {
     const vendredi = resumeMatin(matin({ cloture: [aTrancher] })).sections;
     expect(vendredi).toContain("cloture");
-    expect(vendredi).not.toContain("reconciliation");
-    // Fixture d'un lundi : `reconciliation` présent, pas de `cloture`.
-    const lundi = resumeMatin(matin({ reconciliation: [incoherence] })).sections;
-    expect(lundi).toContain("reconciliation");
-    expect(lundi).not.toContain("cloture");
-    // Un mardi : ni l'un ni l'autre.
     const mardi = resumeMatin(matin({ chantiersBloques: [chantier] })).sections;
     expect(mardi).not.toContain("cloture");
-    expect(mardi).not.toContain("reconciliation");
   });
   it("les indicateurs ne sont pas une section : la ligne se montre aussi quand rien ne cloche", () => {
     expect(resumeMatin(matin({ rienNeCloche: true, indicateurs: [indicateur] })))

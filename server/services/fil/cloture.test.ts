@@ -1,4 +1,4 @@
-// Clôture du vendredi et réconciliation du lundi. Toutes les sources sont injectées : aucun test
+// Clôture du vendredi. Toutes les sources sont injectées : aucun test
 // ne touche une vraie base ni le réseau (la base est en plus mockée, par sécurité).
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { Task } from "@shared/schema";
@@ -6,17 +6,15 @@ import type { Task } from "@shared/schema";
 vi.mock("../../db", () => ({ db: {}, pool: {} }));
 
 import {
-  aTrancher, clotureDuVendredi, poserTacheDeCloture, trancher, demandeTrancher, reconciliation,
-  clotureEnCache, reconciliationEnCache, viderCachesCloture, oublierClotureDe, oublierReconciliationDe, titreCloture,
-  type DepsCloture, type DepsTrancher, type DepsReconciliation,
+  aTrancher, clotureDuVendredi, poserTacheDeCloture, trancher, demandeTrancher,
+  clotureEnCache, viderCachesCloture, oublierClotureDe, titreCloture,
+  type DepsCloture, type DepsTrancher,
 } from "./cloture";
-import { suiviCreation } from "./creation";
 
-// Jeudi 12, vendredi 13, lundi 16, mardi 17 novembre 2026, 8 h à Paris.
+// Jeudi 12, vendredi 13, lundi 16 novembre 2026, 8 h à Paris.
 const JEUDI = new Date("2026-11-12T07:00:00Z");
 const VENDREDI = new Date("2026-11-13T07:00:00Z");
 const LUNDI = new Date("2026-11-16T07:00:00Z");
-const MARDI = new Date("2026-11-17T07:00:00Z");
 
 const tache = (id: number, creeeLe: string, extra: Partial<Task> = {}): Task => ({
   id, userId: "u1", projectId: 10, title: `Tâche ${id}`, type: "planning", category: "planning", priority: 3,
@@ -256,126 +254,6 @@ describe("trancher", () => {
   });
 });
 
-function depsReco(over: Partial<DepsReconciliation> = {}): DepsReconciliation & { [k: string]: any } {
-  return {
-    conversationsATraiter: vi.fn(async () => []),
-    appelsOffres: vi.fn(async () => []),
-    posts: vi.fn(async () => []),
-    tachesDeProduction: vi.fn(async () => []),
-    mailsSansTache: vi.fn(async () => []),
-    ...over,
-  } as any;
-}
-
-describe("reconciliation", () => {
-  const conv = (id: number, extra: any = {}) => ({ id, nom: `Prospect ${id}`, canal: "linkedin", taskId: null, tache: null, dernierSens: "entrant", ...extra });
-
-  it("lundi : une réponse de prospect sans tâche est listée, avec le lien vers Réponses", async () => {
-    const d = depsReco({ conversationsATraiter: vi.fn(async () => [conv(7)]) });
-    expect(await reconciliation("u1", LUNDI, d)).toEqual([{
-      source: "reponses",
-      libelle: "Réponse de Prospect 7 (LinkedIn) à traiter : aucune tâche pour s'en occuper",
-      lien: "/outreach?onglet=reponses&conversation=7",
-    }]);
-  });
-
-  it("mardi (et tout autre jour) : [], sans rien lire", async () => {
-    const d = depsReco({ conversationsATraiter: vi.fn(async () => [conv(7)]) });
-    expect(await reconciliation("u1", MARDI, d)).toEqual([]);
-    expect(await reconciliation("u1", VENDREDI, d)).toEqual([]);
-    expect(d.conversationsATraiter).not.toHaveBeenCalled();
-  });
-
-  it("réponses : tâche faite sans réponse envoyée listée ; tâche ouverte ou réponse partie : rien ; tâche supprimée ou archivée = sans tâche", async () => {
-    const d = depsReco({ conversationsATraiter: vi.fn(async () => [
-      conv(1, { taskId: 11, tache: { completed: true, archivedAt: null }, dernierSens: "entrant", canal: "email" }),
-      conv(2, { taskId: 12, tache: { completed: true, archivedAt: null }, dernierSens: "sortant" }),
-      conv(3, { taskId: 13, tache: { completed: false, archivedAt: null } }),
-      conv(4, { taskId: 14, tache: null }),
-      conv(5, { taskId: 15, tache: { completed: false, archivedAt: new Date() } }),
-      conv(6, { nom: null }),
-      conv(8, { dernierSens: "sortant" }),
-    ]) });
-    const r = await reconciliation("u1", LUNDI, d);
-    expect(r.map((x) => x.libelle)).toEqual([
-      "Réponse de Prospect 1 (e-mail) : tâche cochée, aucune réponse envoyée",
-      "Réponse de Prospect 4 (LinkedIn) à traiter : aucune tâche pour s'en occuper",
-      "Réponse de Prospect 5 (LinkedIn) à traiter : aucune tâche pour s'en occuper",
-      "Réponse d'un prospect (LinkedIn) à traiter : aucune tâche pour s'en occuper",
-      "Réponse de Prospect 8 (LinkedIn) : marquée à traiter alors que tu as répondu",
-    ]);
-  });
-
-  it("appels d'offres : jamais dans la réconciliation (ils ont leur onglet), source pas lue", async () => {
-    const d = depsReco({ appelsOffres: vi.fn(async () => [{
-      id: 1, objet: "Marché 1", acheteur: "Ville de Lyon", scoreAdequation: "fort", statut: "repere",
-      dateLimite: new Date("2026-12-01T22:59:00Z"), bloquants: null, source: "boamp",
-    }]) });
-    expect(await reconciliation("u1", LUNDI, d)).toEqual([]);
-    expect(d.appelsOffres).not.toHaveBeenCalled();
-  });
-
-  it("un brouillon déjà dans la création (prévu dans les 3 jours) n'est pas répété dans la réconciliation", async () => {
-    const post = (id: number, scheduledFor: string) => ({
-      id, title: `Post ${id}`, platform: "instagram", scheduledFor: new Date(scheduledFor), publishedAt: null,
-      postStatus: "scheduled", contentStatus: "draft", autoPost: false, consigne: null, campaignId: 1, body: null, tendanceProjetId: null,
-    });
-    const lus = [post(1, "2026-11-17T09:00:00Z"), post(2, "2026-11-20T09:00:00Z")];
-    const d = depsReco({ posts: vi.fn(async () => lus), tachesDeProduction: vi.fn(async () => []) });
-    const creation = suiviCreation(lus as any, [], [], LUNDI);
-    expect(creation.aValider.map((v) => v.libelle)).toEqual(["À valider : « Post 1 » (Instagram, mardi 17 novembre)"]);
-    expect((await reconciliation("u1", LUNDI, d)).map((x) => x.libelle)).toEqual([
-      "Post « Post 2 » (Instagram, vendredi 20 novembre) à valider : aucune tâche d'atelier",
-    ]);
-  });
-
-  it("posts à valider sans tâche d'atelier ouverte (ni tâche du post) : listés avec le lien de l'atelier de leur semaine", async () => {
-    const post = (id: number, scheduledFor: string, extra: any = {}) => ({
-      id, title: `Post ${id}`, platform: "instagram", scheduledFor: new Date(scheduledFor), publishedAt: null,
-      postStatus: "scheduled", contentStatus: "draft", autoPost: false, consigne: null, campaignId: 1, body: null, tendanceProjetId: null, ...extra,
-    });
-    const d = depsReco({
-      posts: vi.fn(async () => [
-        post(1, "2026-11-20T09:00:00Z"),                          // semaine du 16, aucun atelier ouvert
-        post(2, "2026-11-25T09:00:00Z"),                          // semaine du 23, atelier ouvert
-        post(3, "2026-11-19T09:00:00Z"),                          // tâche propre au post
-        post(4, "2026-11-19T09:00:00Z", { contentStatus: "ready" }), // validé
-      ]),
-      tachesDeProduction: vi.fn(async () => [{ semaine: "2026-11-23", contentId: null }, { semaine: null, contentId: 3 }]),
-    });
-    const r = await reconciliation("u1", LUNDI, d);
-    expect(r).toEqual([{
-      source: "posts", libelle: "Post « Post 1 » (Instagram, vendredi 20 novembre) à valider : aucune tâche d'atelier", lien: "/atelier?semaine=2026-11-16",
-    }]);
-    const [, debut, fin] = d.posts.mock.calls[0];
-    expect(debut).toEqual(new Date("2026-11-15T23:00:00Z")); // minuit à Paris
-    expect(fin.getTime() - LUNDI.getTime()).toBe(14 * 24 * 3600_000);
-    expect(d.tachesDeProduction).toHaveBeenCalledWith("u1", ["2026-11-16", "2026-11-23"], [1, 2, 3]);
-  });
-
-  it("mails en attente dont la tâche a disparu : listés (les tâches seulement cochées ne remontent pas de la source)", async () => {
-    const d = depsReco({ mailsSansTache: vi.fn(async () => [{ threadId: "t1", expediteur: "marc@acme.fr", sujet: "Devis" }, { threadId: "t2", expediteur: null, sujet: null }]) });
-    const r = await reconciliation("u1", LUNDI, d);
-    expect(r).toEqual([
-      { source: "mails", libelle: "Mail de marc@acme.fr (« Devis ») : sa tâche « Répondre » a été supprimée", lien: "/planning" },
-      { source: "mails", libelle: "Mail d'un expéditeur inconnu : sa tâche « Répondre » a été supprimée", lien: "/planning" },
-    ]);
-    const [, depuis] = d.mailsSansTache.mock.calls[0];
-    expect(LUNDI.getTime() - depuis.getTime()).toBe(14 * 24 * 3600_000);
-  });
-
-  it("une source en panne n'empêche pas les autres", async () => {
-    const err = vi.spyOn(console, "error").mockImplementation(() => {});
-    const d = depsReco({
-      posts: vi.fn(async () => { throw new Error("base"); }),
-      conversationsATraiter: vi.fn(async () => [conv(7)]),
-    });
-    expect((await reconciliation("u1", LUNDI, d)).map((x) => x.source)).toEqual(["reponses"]);
-    expect(err).toHaveBeenCalled();
-    err.mockRestore();
-  });
-});
-
 describe("caches du matin (20 min par utilisatrice et jour de Paris)", () => {
   beforeEach(() => viderCachesCloture());
 
@@ -389,25 +267,5 @@ describe("caches du matin (20 min par utilisatrice et jour de Paris)", () => {
     expect(calc).toHaveBeenCalledTimes(2);
     await clotureEnCache("u1", new Date(VENDREDI.getTime() + 40 * 60_000), calc);
     expect(calc).toHaveBeenCalledTimes(3);
-  });
-
-  it("oublierReconciliationDe : la réconciliation de Jeanne se relit, celle des autres reste gardée", async () => {
-    const calc = vi.fn(async () => []);
-    await reconciliationEnCache("u1", LUNDI, calc);
-    await reconciliationEnCache("u10", LUNDI, calc);
-    oublierReconciliationDe("u1");
-    await reconciliationEnCache("u1", LUNDI, calc);
-    await reconciliationEnCache("u10", LUNDI, calc);
-    expect(calc).toHaveBeenCalledTimes(3);
-  });
-
-  it("réconciliation : un échec n'est pas gardé", async () => {
-    const calc = vi.fn()
-      .mockRejectedValueOnce(new Error("base"))
-      .mockResolvedValue([]);
-    await expect(reconciliationEnCache("u1", LUNDI, calc)).rejects.toThrow("base");
-    await Promise.resolve();
-    await reconciliationEnCache("u1", LUNDI, calc);
-    expect(calc).toHaveBeenCalledTimes(2);
   });
 });

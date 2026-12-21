@@ -16,6 +16,7 @@
 
 import { horsViePerso } from "@shared/vie-perso";
 import { passageAtelierMatin, preRedactionMatin } from './atelier/deps';
+import { reglerLesSuites } from './fil/suites';
 import { storage } from '../storage';
 import { ajouterDependance } from './dependances';
 import { generateDailyTasks } from './openai';
@@ -824,6 +825,16 @@ export async function runDailyAutoPlanner(dateStr?: string, moment?: Date): Prom
           await synchroniserMailsEnAttente(userId, new Date())
             .then((r) => { if (r.creees) console.log(`[fil] mails en attente : ${r.creees} tâche(s) « Répondre à » user=${userId}`); })
             .catch((e: any) => console.error(`[AutoPlanner] Mails en attente (fil) failed for ${userId}:`, e?.message));
+        }
+
+        // 1 quater bis. Ce qui attend une suite (21 déc. 2026) : Naya le règle elle-même au lieu
+        //               de le lister — réponse déjà faite ou abandonnée marquée traitée, réponse
+        //               restée sans tâche → « Répondre à … » aujourd'hui, posts à valider sans
+        //               atelier → l'atelier de leur semaine. Rien n'est envoyé à personne ; un
+        //               échec est consigné et n'arrête jamais le planificateur.
+        if (filActifPour(userId)) {
+          await reglerLesSuites(userId, new Date())
+            .catch((e: any) => console.error(`[AutoPlanner] Suites (fil) failed for ${userId}:`, e?.message));
         }
 
         // 1 quinquies. Fil conducteur, indicateurs (spec §8.3) : le relevé du jour, lu ensuite par

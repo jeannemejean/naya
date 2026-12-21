@@ -51,20 +51,6 @@ export function Pannes({ pannes }: { pannes: NonNullable<MatinFil["pannes"]> }) 
   );
 }
 
-/** Lundi : chaque ligne mène là où la suite se donne. */
-export function Reconciliation({ lignes }: { lignes: NonNullable<MatinFil["reconciliation"]> }) {
-  const { t } = useTranslation();
-  return (
-    <CarteListe id="reconciliation-titre" titre={t("filConducteur.matin.reconciliation.titre")} chapo={t("filConducteur.matin.reconciliation.chapo")}>
-      {lignes.map((r, i) => (
-        <li key={`${r.source}-${i}`} className={ligne}>
-          <Link href={r.lien} className={lienLigne}>{r.libelle}</Link>
-        </li>
-      ))}
-    </CarteListe>
-  );
-}
-
 export function ChantiersBloques({ chantiers }: { chantiers: NonNullable<MatinFil["chantiersBloques"]> }) {
   const { t } = useTranslation();
   return (

@@ -5,7 +5,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import type { LigneNaya } from "@shared/accueil";
 import { CLE_ACCUEIL } from "@/lib/accueil";
 import { PropositionsFil } from "../PropositionEtapes";
-import { BlocMatinFil, ReconciliationFil } from "../BlocMatinFil";
+import { BlocMatinFil } from "../BlocMatinFil";
 import { QuestionProfilJournee } from "@/components/ProfilJournee";
 import CeQueNayaARetenu from "@/components/regles/CeQueNayaARetenu";
 import { QuestionProjet } from "./QuestionProjet";
@@ -37,7 +37,6 @@ export function PanneauLigne({ ligne, onFermer }: { ligne: LigneNaya | null; onF
           {a?.kind === "repondre" && <QuestionProjet key={ligne!.cle} question={a.question} onFini={fermer} />}
           {a?.kind === "profil" && <QuestionProfilJournee />}
           {a?.kind === "cloture" && <BlocMatinFil seulement={["cloture"]} />}
-          {a?.kind === "reconciliation" && <ReconciliationFil />}
           <p className="text-[13px] text-muted-foreground">{t("accueilV2.panneauAide")}</p>
         </div>
       </SheetContent>

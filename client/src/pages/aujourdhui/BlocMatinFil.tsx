@@ -17,7 +17,7 @@ import { annulationOuverte, resumeMatin, validationIncomplete } from "./logique"
 import { CLE_FIL_MATIN, chargerMatinFil, cleErreurAnnulation, type EtatMatinFil, cleErreurFil, codeErreur, texteNonRattachees, texteNonRemises, trancheesDuJour, sansRedite } from "./fil-logique";
 import { TachesCles } from "./TachesCles";
 import {
-  AValider, ChantiersBloques, Cloture, CreationAlertes, Indicateurs, Pannes, Reconciliation, boutonPrincipal, boutonSecondaire,
+  AValider, ChantiersBloques, Cloture, CreationAlertes, Indicateurs, Pannes, boutonPrincipal, boutonSecondaire,
   type Tranchee,
 } from "./SignauxMatin";
 
@@ -116,13 +116,6 @@ export function BlocMatinFil({ className, seulement }: { className?: string; seu
       {indicateurs && <Indicateurs indicateurs={fil.indicateurs!} />}
     </div>
   );
-}
-
-/** « Ce qui attend une suite » (lundi) : en bas de la page, après la journée (demande de Jeanne, 30 nov.). */
-export function ReconciliationFil({ className }: { className?: string }) {
-  const fil = useMatinFil();
-  if (!fil?.reconciliation?.length) return null;
-  return <div className={className}><Reconciliation lignes={fil.reconciliation} /></div>;
 }
 
 function ObjectifsOublies({ objectifs, userId }: { objectifs: ObjectifOublie[]; userId: string }) {

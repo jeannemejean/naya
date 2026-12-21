@@ -20,7 +20,7 @@ import { FilDuJour } from "./FilDuJour";
 import { CarteReprise } from "./CarteReprise";
 import { QuestionProfilJournee } from "@/components/ProfilJournee";
 import { PropositionsFil } from "./PropositionEtapes";
-import { BlocMatinFil, ReconciliationFil } from "./BlocMatinFil";
+import { BlocMatinFil } from "./BlocMatinFil";
 import { ChangementsClaude } from "./v2/ChangementsClaude";
 import { estAgenda, sansJalons, useActionsTaches, type TacheJour } from "./useActionsTaches";
 import { useAccueil, useAccueilV2Actif } from "@/lib/accueil";
@@ -159,7 +159,6 @@ export default function Aujourdhui({ onSearchClick }: { onSearchClick?: () => vo
                   onOuvrir={ouvrir}
                   estOuvrable={estOuvrable}
                 />
-                <ReconciliationFil className="mt-6" />
               </div>
               <aside className="min-w-0 space-y-2 lg:sticky lg:top-4">
                 <QuickCapture variante="pilule" />

@@ -23,7 +23,6 @@ import { depsComptesMemorisees, type DepsComptes } from "./services/connexions/c
 import { livrablesDeps } from "./services/livrables/deps";
 import { estUrlMediaDe } from "./services/livrables/urls";
 import { oublierCreationDe } from "./services/fil/creation";
-import { oublierReconciliationDe } from "./services/fil/cloture";
 import { journaliser } from "./services/gestion-posts/historique";
 import { estExterne } from "@shared/posts-externes";
 import { raisonLisible } from "./services/publication/fiabilite";
@@ -115,7 +114,7 @@ export function registerAtelierRoutes(app: Express): void {
   app.use("/api/atelier", (req: any, res, next) => {
     if (req.method !== "GET") {
       res.on("finish", () => {
-        if (req.userId && res.statusCode < 400) { oublierCreationDe(req.userId); oublierReconciliationDe(req.userId); }
+        if (req.userId && res.statusCode < 400) oublierCreationDe(req.userId);
       });
     }
     next();

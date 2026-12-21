@@ -46,7 +46,6 @@ function deps(over: Partial<DepsMatin> = {}): DepsMatin & { [k: string]: any } {
     indicateurs: vi.fn(async () => []),
     creation: vi.fn(async () => ({ alertes: [], aValider: [] })),
     cloture: vi.fn(async () => []),
-    reconciliation: vi.fn(async () => []),
     reprise: vi.fn(async () => null),
     allegementsDuJour: vi.fn(async () => []),
     proposerAllegement: vi.fn(async () => ({ id: 77 })),
@@ -134,33 +133,25 @@ describe("construireMatin", () => {
     expect(enPanne.rienNeCloche).toBe(true);
   });
 
-  it("clôture (vendredi) et réconciliation (lundi) : non vides, elles remplissent le matin et le font sonner ; vides ou en panne, rien", async () => {
+  it("clôture (vendredi) : non vide, elle remplit le matin et le fait sonner ; vide ou en panne, rien", async () => {
     const cloture = [{ tacheId: 3, titre: "Relancer Margaux", ouverteDepuis: 9 }];
-    const reco = [{ source: "reponses", libelle: "Réponse de Marc (LinkedIn) à traiter : aucune tâche pour s'en occuper", lien: "/outreach?onglet=reponses&conversation=7" }];
     const d = deps({ cloture: vi.fn(async () => cloture) });
     const fil = await construireMatin("u1", AUJ, MAINTENANT, d);
     expect(fil.cloture).toEqual(cloture);
     expect(fil.rienNeCloche).toBe(false);
     expect(d.cloture).toHaveBeenCalledWith("u1", MAINTENANT);
-    expect(d.reconciliation).toHaveBeenCalledWith("u1", MAINTENANT);
-
-    const r = await construireMatin("u1", AUJ, MAINTENANT, deps({ reconciliation: vi.fn(async () => reco) }));
-    expect(r.reconciliation).toEqual(reco);
-    expect(r.cloture).toBeUndefined();
-    expect(r.rienNeCloche).toBe(false);
+    expect((fil as any).reconciliation).toBeUndefined(); // ce qui attend une suite : réglé par Naya (suites.ts), plus listé
 
     const vide = await construireMatin("u1", AUJ, MAINTENANT, deps());
     expect(vide.cloture).toBeUndefined();
-    expect(vide.reconciliation).toBeUndefined();
     expect(vide.rienNeCloche).toBe(true);
 
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const enPanne = await construireMatin("u1", AUJ, MAINTENANT, deps({
-      cloture: vi.fn(async () => { throw new Error("base"); }), reconciliation: vi.fn(() => { throw new Error("synchrone"); }),
+      cloture: vi.fn(async () => { throw new Error("base"); }),
     }));
     err.mockRestore();
     expect(enPanne.cloture).toBeUndefined();
-    expect(enPanne.reconciliation).toBeUndefined();
     expect(enPanne.rienNeCloche).toBe(true);
   });
 
@@ -348,26 +339,26 @@ describe("blocTachesDuBrief", () => {
 
   const SANS_LOT4 = { tachesCles: [], objectifsOublies: [], allegement: null, nonRattachees: 0, rienNeCloche: false };
 
-  it("le lot 4 entre au prompt : indicateurs en une ligne, pannes, réconciliation, chantiers, clôture, création", () => {
+  it("le lot 4 entre au prompt : indicateurs en une ligne, pannes, chantiers, clôture, création", () => {
     const bloc = blocTachesDuBrief({
       ...SANS_LOT4,
       indicateurs: [{ cle: "prospection_envois_4s", libelle: "Messages envoyés", valeur: 42, precedente: 30 },
         { cle: "prospection_rdv_4s", libelle: "Rendez-vous", valeur: null, precedente: null, indisponible: "agenda non relié" }],
       pannes: [{ nom: "Veille des appels d'offres", dernierSucces: null }],
-      reconciliation: [{ source: "reponses", libelle: "Léa (LinkedIn) à traiter : aucune tâche pour s'en occuper", lien: "/outreach" }],
       chantiersBloques: [{ libelle: "Être visible (JMD)", joursSansMouvement: 16, prochainPas: "Écrire le post de rentrée" }],
       cloture: [{ tacheId: 9, titre: "Refaire la plaquette", ouverteDepuis: 12 }],
       creation: { alertes: ["Rien de prévu sur Instagram (JMD) dans les 7 prochains jours."], aValider: [{ libelle: "À valider : « Rentrée »", lien: "/atelier" }] },
     }, ANCIEN);
     expect(bloc).toContain("42 envois ↑ · rdv indisponible");
     expect(bloc).toContain("Veille des appels d'offres");
-    expect(bloc).toContain("Léa (LinkedIn) à traiter");
+    expect(bloc).not.toContain("SANS SUITE");
+    expect(bloc).not.toContain("ce qui attend une suite");
     expect(bloc).toContain("Être visible (JMD) : 16 jours sans mouvement ; prochain pas : Écrire le post de rentrée");
     expect(bloc).toContain("Refaire la plaquette (ouverte depuis 12 jours)");
     expect(bloc).toContain("Rien de prévu sur Instagram (JMD)");
     expect(bloc).toContain("À valider : « Rentrée »");
-    // L'ordre de la consolidation : pannes, incohérences, chantiers bloqués, retards, nouveaux.
-    const ordre = ["Veille des appels d'offres", "Léa (LinkedIn)", "Être visible (JMD)", "Refaire la plaquette", "Rien de prévu sur Instagram", "À valider : « Rentrée »"]
+    // L'ordre de la consolidation : pannes, chantiers bloqués, retards, nouveaux.
+    const ordre = ["Veille des appels d'offres", "Être visible (JMD)", "Refaire la plaquette", "Rien de prévu sur Instagram", "À valider : « Rentrée »"]
       .map((x) => bloc.indexOf(x));
     expect([...ordre].sort((a, b) => a - b)).toEqual(ordre);
     // L'IA ne tranche pas : la liste du vendredi est à Jeanne.

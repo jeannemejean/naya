@@ -11,7 +11,6 @@ export interface MatinFil {
   creation?: { alertes: string[]; aValider: { libelle: string; lien: string }[] };
   indicateurs?: Indicateur[];
   cloture?: { tacheId: number; titre: string; ouverteDepuis: number }[];
-  reconciliation?: { source: string; libelle: string; lien: string }[];
 }
 
 // ── Indicateurs : la ligne courte du mot du matin (pure, partagée serveur, web et mobile) ──

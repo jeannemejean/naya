@@ -5236,10 +5236,6 @@ const fr = {
     jours: "{{nom}} : dernier passage réussi il y a {{n}} jours.",
     jamais: "{{nom}} : aucun passage réussi depuis le début du suivi.",
    },
-   reconciliation: {
-    titre: "Ce qui attend une suite",
-    chapo: "Ce qui devrait avoir une suite et n'en a pas encore.",
-   },
    chantiers: {
     titre: "Les chantiers à l'arrêt",
     ligne: "{{libelle}} : rien n'a bougé depuis {{jours}} jours.",

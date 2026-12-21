@@ -386,6 +386,45 @@ function aujourdhuiDans(fuseau: string, now: Date): string {
   }
 }
 
+/** Ce dont a besoin la tâche « Répondre à X » (posée aussi le matin pour une réponse restée sans tâche : fil/suites). */
+export type DepsTacheReponse = Pick<DepsIngestion, "getTask" | "fuseau" | "rattacher" | "createTask" | "now" | "urgentPour" | "attacherTache" | "supprimerTache">;
+
+/**
+ * La tâche « Répondre à X » d'aujourd'hui, une seule ouverte à la fois. Rend false si rien n'est
+ * posé : une tâche est déjà ouverte, ou une autre réponse simultanée l'a posée (compare-and-set).
+ */
+export async function poserTacheReponse(deps: DepsTacheReponse, a: {
+  userId: string; conv: Pick<InboxConversation, "id" | "taskId">; lead: Pick<Lead, "id" | "name" | "company" | "projectId">;
+  channel: string; projetCompte: number | null;
+}): Promise<boolean> {
+  const { userId, conv, lead, channel } = a;
+  const ancien = conv.taskId ?? null;
+  const ouverte = ancien != null ? await deps.getTask(ancien) : undefined;
+  if (ouverte && !ouverte.completed && !ouverte.archivedAt) return false; // une seule tâche à la fois
+  const fuseau = await deps.fuseau(userId);
+  const rattachement = deps.rattacher
+    ? await deps.rattacher(userId, { projectId: lead.projectId ?? a.projetCompte ?? null, leadId: lead.id, type: "outreach" })
+    : {};
+  const tache = await deps.createTask({
+    ...rattachement,
+    userId,
+    projectId: lead.projectId ?? a.projetCompte,
+    title: `Répondre à ${lead.name}${lead.company ? ` (${lead.company})` : ""} — ${channel === "linkedin" ? "LinkedIn" : "email"}`,
+    type: "outreach",
+    category: "conversion",
+    leadId: lead.id,
+    scheduledDate: aujourdhuiDans(fuseau, deps.now()),
+    estimatedDuration: 10,
+    source: "reponse_prospect",
+    actionData: { lien: `/outreach?onglet=reponses&conversation=${conv.id}` },
+    // Accueil v2 : une réponse de prospect est urgente, placée en tête de journée.
+    ...(deps.urgentPour?.(userId) ? { urgent: true } : {}),
+  });
+  // Deux réponses simultanées : la seconde perd le compare-and-set et retire sa tâche.
+  if (!(await deps.attacherTache(conv.id, ancien, tache.id))) { await deps.supprimerTache(tache.id); return false; }
+  return true;
+}
+
 export async function traiterEvenement(evt: EvenementNormalise, deps: DepsIngestion): Promise<void> {
   const compte = await deps.compteParId(evt.accountId);
   if (!compte) return;
@@ -539,32 +578,7 @@ export async function traiterEvenement(evt: EvenementNormalise, deps: DepsIngest
     const stade = stadeApresReponse(lead.stage);
     if (stade) await deps.updateLead(lead.id, userId, { stage: stade });
   });
-  await auMieux("création de la tâche", async () => {
-    const ancien = conv.taskId ?? null;
-    const ouverte = ancien != null ? await deps.getTask(ancien) : undefined;
-    if (ouverte && !ouverte.completed && !ouverte.archivedAt) return; // une seule tâche à la fois
-    const fuseau = await deps.fuseau(userId);
-    const rattachement = deps.rattacher
-      ? await deps.rattacher(userId, { projectId: lead.projectId ?? compte.projectId ?? null, leadId: lead.id, type: "outreach" })
-      : {};
-    const tache = await deps.createTask({
-      ...rattachement,
-      userId,
-      projectId: lead.projectId ?? compte.projectId,
-      title: `Répondre à ${lead.name}${lead.company ? ` (${lead.company})` : ""} — ${channel === "linkedin" ? "LinkedIn" : "email"}`,
-      type: "outreach",
-      category: "conversion",
-      leadId: lead.id,
-      scheduledDate: aujourdhuiDans(fuseau, deps.now()),
-      estimatedDuration: 10,
-      source: "reponse_prospect",
-      actionData: { lien: `/outreach?onglet=reponses&conversation=${conv.id}` },
-      // Accueil v2 : une réponse de prospect est urgente, placée en tête de journée.
-      ...(deps.urgentPour?.(userId) ? { urgent: true } : {}),
-    });
-    // Deux réponses simultanées : la seconde perd le compare-and-set et retire sa tâche.
-    if (!(await deps.attacherTache(conv.id, ancien, tache.id))) await deps.supprimerTache(tache.id);
-  });
+  await auMieux("création de la tâche", () => poserTacheReponse(deps, { userId, conv, lead, channel, projetCompte: compte.projectId ?? null }));
   // La suite prévue après une séquence sans réponse (« Relancer X ») n'a plus d'objet ; désinscrit, plus rien n'en a.
   await auMieux("retrait de la suite prévue", async () => (tri.desinscription ? deps.archiverTaches : deps.archiverSuites)?.(userId, lead.id));
   // Un prospect test (mode test) n'alimente jamais l'apprentissage.

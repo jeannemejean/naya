@@ -1,4 +1,4 @@
-// Clôture du vendredi et réconciliation du lundi (spec §7, point 7, et §8 « Le message »).
+// Clôture du vendredi (spec §7, point 7, et §8 « Le message »).
 //
 // Clôture du vendredi (jour de Paris) : les tâches ouvertes depuis plus de 7 jours (non faites,
 // non archivées, créées avant le début du jour d'il y a 7 jours, sans date ou prévues au plus tard
@@ -17,35 +17,22 @@
 // Chaque geste (faire, déplacer, abandonner) pose `actionData.cloture.tranchee` = le lundi de la
 // semaine : la tâche sort de la liste de ce vendredi, et peut revenir le suivant si elle reste ouverte.
 //
-// Réconciliation du lundi : les incohérences entre ce qui attend et les tâches censées s'en occuper.
-// - reponses : une conversation `a_traiter` sans tâche (aucune, supprimée ou archivée), ou dont
-//   la tâche est cochée alors que le dernier message n'est pas une réponse envoyée ;
-// (Les appels d'offres n'y sont plus depuis le 30 nov. 2026 : ils ont leur onglet, et la liste
-//  noyait le reste.)
-// - posts : posts à valider (etatPost brouillon / a_rediger) prévus d'aujourd'hui à J+14, sans
-//   tâche d'atelier (ou de validation) ouverte pour leur semaine, ni tâche ouverte du post lui-même ;
-//   ceux des 3 prochains jours sont déjà dans `creation.aValider` et ne sont pas répétés ;
-// - mails : `mails_en_attente` dont la tâche a disparu (supprimée), mail des 14 derniers jours. Une
-//   tâche seulement cochée ou archivée ne remonte pas (la source filtre).
+// La réconciliation du lundi (liste « Décider de ce qui attend une suite ») n'existe plus depuis le
+// 21 déc. 2026 : Naya règle elle-même ce qui attend une suite, chaque matin (fil/suites.ts).
 //
 // Ce module n'importe ni la base ni le stockage : les sources sont injectées (cloture-deps.ts).
 import { z } from "zod";
 import type { Task } from "@shared/schema";
-import { etatPost, lienAtelier, lundiDe, plusJours } from "@shared/atelier";
+import { lundiDe, plusJours } from "@shared/atelier";
 import { parisDayBoundsUTC, parisTodayString } from "../../utils/timezone";
-import { debutJourParis, FENETRE_VALIDATION_JOURS, jourLong, jourParis, plateforme } from "./creation";
 
 export const JOURS_OUVERTE = 7;
 export const SOURCE_CLOTURE = "fil_cloture";
 export const DUREE_CLOTURE = 15;
-export const FENETRE_POSTS_JOURS = 14;
-export const FENETRE_MAILS_JOURS = 14;
 const JOUR_MS = 24 * 3600_000;
 const VENDREDI = 5;
-const LUNDI = 1;
 
 export type ATrancher = { tacheId: number; titre: string; ouverteDepuis: number };
-export type Incoherence = { source: string; libelle: string; lien: string };
 type Refus = { ok: false; status: number; message: string };
 
 const jourDeSemaine = (jour: string) => new Date(`${jour}T12:00:00Z`).getUTCDay();
@@ -192,111 +179,11 @@ export async function trancher(userId: string, demande: DemandeTrancher, mainten
   return { ok: true, tache: r.tache };
 }
 
-// ── Réconciliation du lundi ────────────────────────────────────────────────────────────
-
-export interface ConversationATraiter {
-  id: number; nom: string | null; canal: string; taskId: number | null;
-  /** La tâche liée si elle existe encore, sinon null. */
-  tache: { completed: boolean; archivedAt: Date | null } | null;
-  /** Sens du dernier message de la conversation. */
-  dernierSens: string | null;
-}
-export interface AOReconciliation {
-  id: number; objet: string; acheteur: string | null; scoreAdequation: string | null; statut: string;
-  dateLimite: Date | null; bloquants: string | null; source: string | null;
-}
-export interface PostReconciliation {
-  id: number; title?: string | null; platform?: string | null; scheduledFor?: Date | string | null;
-  publishedAt?: Date | string | null; postStatus?: string | null; contentStatus?: string | null; autoPost?: boolean | null;
-  consigne?: string | null; campaignId?: number | null; body?: string | null; tendanceProjetId?: number | null;
-}
-export interface DepsReconciliation {
-  conversationsATraiter(userId: string): Promise<ConversationATraiter[]>;
-  appelsOffres(userId: string): Promise<AOReconciliation[]>;
-  posts(userId: string, debut: Date, fin: Date): Promise<PostReconciliation[]>;
-  /** Tâches NON faites et NON archivées : d'atelier (ou de validation) de ces semaines, ou liées à ces posts. */
-  tachesDeProduction(userId: string, semaines: string[], postIds: number[]): Promise<{ semaine: string | null; contentId: number | null }[]>;
-  /** Mails en attente dont la tâche n'existe plus (supprimée), mail depuis cet instant. */
-  mailsSansTache(userId: string, depuis: Date): Promise<{ threadId: string; expediteur: string | null; sujet: string | null }[]>;
-}
-
-const CANAUX: Record<string, string> = { linkedin: "LinkedIn", email: "e-mail" };
-
-function reponses(convs: ConversationATraiter[]): Incoherence[] {
-  const res: Incoherence[] = [];
-  for (const c of convs) {
-    const qui = c.nom?.trim() ? `Réponse de ${c.nom.trim()}` : "Réponse d'un prospect";
-    const canal = CANAUX[c.canal] ?? c.canal;
-    const lien = `/outreach?onglet=reponses&conversation=${c.id}`;
-    const sansTache = !c.tache || !!c.tache.archivedAt;
-    if (sansTache && c.dernierSens === "sortant") {
-      res.push({ source: "reponses", libelle: `${qui} (${canal}) : marquée à traiter alors que tu as répondu`, lien });
-    } else if (sansTache) res.push({ source: "reponses", libelle: `${qui} (${canal}) à traiter : aucune tâche pour s'en occuper`, lien });
-    else if (c.tache!.completed && c.dernierSens !== "sortant") {
-      res.push({ source: "reponses", libelle: `${qui} (${canal}) : tâche cochée, aucune réponse envoyée`, lien });
-    }
-  }
-  return res;
-}
-
-async function posts(userId: string, maintenant: Date, d: DepsReconciliation): Promise<Incoherence[]> {
-  const debut = debutJourParis(maintenant);
-  const fin = new Date(maintenant.getTime() + FENETRE_POSTS_JOURS * JOUR_MS);
-  const finCreation = maintenant.getTime() + FENETRE_VALIDATION_JOURS * JOUR_MS;
-  const aValider = (await d.posts(userId, debut, fin))
-    .map((p) => ({ p, s: p.scheduledFor ? new Date(p.scheduledFor) : null }))
-    .filter((x): x is { p: PostReconciliation; s: Date } => x.s != null && x.s.getTime() >= debut.getTime() && x.s.getTime() <= fin.getTime())
-    .map((x) => ({ ...x, semaine: lundiDe(jourParis(x.s)) }))
-    .filter((x) => { const e = etatPost(x.p); return e === "brouillon" || e === "a_rediger"; })
-    // Prévu dans les 3 jours : déjà dans `creation.aValider` du même matin, pas deux fois.
-    .filter((x) => x.s.getTime() > finCreation)
-    .sort((a, b) => a.s.getTime() - b.s.getTime() || a.p.id - b.p.id);
-  if (aValider.length === 0) return [];
-  const semaines = [...new Set(aValider.map((x) => x.semaine))].sort();
-  const ouvertes = await d.tachesDeProduction(userId, semaines, aValider.map((x) => x.p.id).sort((a, b) => a - b));
-  const semainesCouvertes = new Set(ouvertes.map((t) => t.semaine).filter(Boolean));
-  const postsCouverts = new Set(ouvertes.map((t) => t.contentId).filter((x) => x != null));
-  return aValider
-    .filter((x) => !semainesCouvertes.has(x.semaine) && !postsCouverts.has(x.p.id))
-    .map((x) => ({
-      source: "posts",
-      libelle: `Post « ${(x.p.title ?? "").trim() || "Post sans titre"} » (${plateforme(x.p.platform)}, ${jourLong(x.s)}) à valider : aucune tâche d'atelier`,
-      lien: lienAtelier(x.semaine),
-    }));
-}
-
-async function mails(userId: string, maintenant: Date, d: DepsReconciliation): Promise<Incoherence[]> {
-  const lignes = await d.mailsSansTache(userId, new Date(maintenant.getTime() - FENETRE_MAILS_JOURS * JOUR_MS));
-  return lignes.map((m) => ({
-    source: "mails",
-    libelle: `${m.expediteur?.trim() ? `Mail de ${m.expediteur.trim()}` : "Mail d'un expéditeur inconnu"}${m.sujet?.trim() ? ` (« ${m.sujet.trim()} »)` : ""} : sa tâche « Répondre » a été supprimée`,
-    // Aucune page de l'app ne montre un fil Gmail : le planning, où vivent les « Répondre à ».
-    lien: "/planning",
-  }));
-}
-
-/** Le lundi (Paris) seulement ; un autre jour, [] sans rien lire. Une source en panne n'efface pas les autres. */
-export async function reconciliation(userId: string, maintenant: Date, deps?: DepsReconciliation): Promise<Incoherence[]> {
-  if (jourDeSemaine(parisTodayString(maintenant)) !== LUNDI) return [];
-  const d = deps ?? (await import("./cloture-deps")).depsReconciliation;
-  const sources: [string, () => Promise<Incoherence[]>][] = [
-    ["réponses", async () => reponses(await d.conversationsATraiter(userId))],
-    ["posts", () => posts(userId, maintenant, d)],
-    ["mails", () => mails(userId, maintenant, d)],
-  ];
-  const resultats = await Promise.all(sources.map(([nom, f]) => f().catch((e: any) => {
-    console.error(`[fil] réconciliation (${nom}) user=${userId} :`, e?.message ?? e);
-    return [] as Incoherence[];
-  })));
-  return resultats.flat();
-}
-
 // ── Caches du matin : 20 min par utilisatrice et par jour (Europe/Paris) ───────────────
 
 export const CACHE_CLOTURE_MS = 20 * 60_000;
 type Cache<T> = Map<string, { at: number; valeur: Promise<T> }>;
 const cacheCloture: Cache<ATrancher[]> = new Map();
-const cacheReconciliation: Cache<Incoherence[]> = new Map();
 
 function enCache<T>(cache: Cache<T>, userId: string, maintenant: Date, calculer: () => Promise<T>): Promise<T> {
   const cle = `${userId}:${parisTodayString(maintenant)}`;
@@ -317,25 +204,12 @@ export function clotureEnCache(
   return enCache(cacheCloture, userId, maintenant, () => calculer(userId, maintenant));
 }
 
-export function reconciliationEnCache(
-  userId: string, maintenant: Date,
-  calculer: (userId: string, maintenant: Date) => Promise<Incoherence[]> = reconciliation,
-): Promise<Incoherence[]> {
-  return enCache(cacheReconciliation, userId, maintenant, () => calculer(userId, maintenant));
-}
-
 /** Après un geste de Jeanne : la liste du vendredi se relit au prochain matin. */
 export function oublierClotureDe(userId: string): void {
   cacheCloture.forEach((_v, k) => { if (k.startsWith(`${userId}:`)) cacheCloture.delete(k); });
 }
 
-/** Après un geste de Jeanne sur ce qui attend (post de l'atelier…) : la réconciliation se relit au prochain matin. */
-export function oublierReconciliationDe(userId: string): void {
-  cacheReconciliation.forEach((_v, k) => { if (k.startsWith(`${userId}:`)) cacheReconciliation.delete(k); });
-}
-
 /** Pour les tests. */
 export function viderCachesCloture(): void {
   cacheCloture.clear();
-  cacheReconciliation.clear();
 }

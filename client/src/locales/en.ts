@@ -5232,10 +5232,6 @@ const en = {
     jours: "{{nom}}: last successful run {{n}} days ago.",
     jamais: "{{nom}}: no successful run since tracking began.",
    },
-   reconciliation: {
-    titre: "Waiting for a follow-up",
-    chapo: "What should have a follow-up and doesn't yet.",
-   },
    chantiers: {
     titre: "Stalled work",
     ligne: "{{libelle}}: nothing has moved for {{jours}} days.",

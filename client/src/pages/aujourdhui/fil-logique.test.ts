@@ -353,7 +353,7 @@ describe("le lot 4 au matin", () => {
       const fixtures: MatinFil[] = [
         { ...base, pannes: [{ nom: "Revue du matin", dernierSucces: null }], chantiersBloques: [{ libelle: "A", joursSansMouvement: 15, prochainPas: "B" }] },
         { ...base, cloture: [{ tacheId: 1, titre: "Plaquette", ouverteDepuis: 9 }], creation: { alertes: ["x"], aValider: [{ libelle: "y", lien: "/atelier" }] } },
-        { ...base, reconciliation: [{ source: "mails", libelle: "Mail", lien: "/planning" }], indicateurs: ind },
+        { ...base, indicateurs: ind },
         { ...base, rienNeCloche: true, indicateurs: ind },
       ];
       for (const f of fixtures) {
@@ -367,8 +367,6 @@ describe("le lot 4 au matin", () => {
       const m = mobile?.TEXTES_MATIN;
       for (const k of ["titre", "voirDetail", "masquerDetail"] as const) expect(m.indicateurs[k]).toBe(t(`filConducteur.matin.indicateurs.${k}`));
       expect(m.pannes.titre).toBe(t("filConducteur.matin.pannes.titre"));
-      expect(m.reconciliation.titre).toBe(t("filConducteur.matin.reconciliation.titre"));
-      expect(m.reconciliation.chapo).toBe(t("filConducteur.matin.reconciliation.chapo"));
       expect(m.chantiers.titre).toBe(t("filConducteur.matin.chantiers.titre"));
       expect(m.chantiers.ligne("Être visible (JMD)", 16)).toBe(t("filConducteur.matin.chantiers.ligne", { libelle: "Être visible (JMD)", jours: 16 }));
       expect(m.chantiers.prochainPas("Écrire le post")).toBe(t("filConducteur.matin.chantiers.prochainPas", { pas: "Écrire le post" }));
@@ -383,7 +381,7 @@ describe("le lot 4 au matin", () => {
 
   it("chaque clé du lot 4 existe aussi en anglais", () => {
     const cles = (o: any, pre = ""): string[] => Object.entries(o).flatMap(([k, v]) => (v && typeof v === "object" ? cles(v, `${pre}${k}.`) : [`${pre}${k}`]));
-    for (const bloc of ["indicateurs", "pannes", "reconciliation", "chantiers", "cloture", "creation"]) {
+    for (const bloc of ["indicateurs", "pannes", "chantiers", "cloture", "creation"]) {
       expect(cles((en as any).filConducteur.matin[bloc])).toEqual(cles((fr as any).filConducteur.matin[bloc]));
     }
   });

@@ -32,7 +32,7 @@ vi.mock("./services/fil/matin", () => ({ construireMatin: h.construireMatin }));
 vi.mock("./services/taches/ecrire-tache", () => ({ creerTache: h.creerTache, modifierTache: h.modifierTache, archiverTache: h.archiverTache, fusionnerActionData: h.fusionnerActionData }));
 vi.mock("./storage", () => ({ storage: { fixOverlappingTasks: h.fixOverlappingTasks, getTask: h.getTask } }));
 // La clôture est pure (aucune base) ; ses vraies sources ne sont jamais chargées ici.
-vi.mock("./services/fil/cloture-deps", () => ({ depsCloture: {}, depsReconciliation: {} }));
+vi.mock("./services/fil/cloture-deps", () => ({ depsCloture: {} }));
 vi.mock("./services/fil/cloture", async (orig) => ({ ...(await orig<any>()), oublierClotureDe: h.oublierClotureDe }));
 
 vi.mock("./services/methodes/preparer", () => ({ friseDuPlan: h.friseDuPlan }));

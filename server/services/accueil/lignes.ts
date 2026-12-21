@@ -10,7 +10,6 @@ export interface EntreeLignes {
   allegementId: number | null;
   demanderProfil: boolean;
   cloture: unknown[] | null;
-  reconciliation: unknown[] | null;
   /** Atelier v2 : les essais dont le bilan attend sa décision. */
   essaisEnBilan?: { id: number; titre: string }[];
   /** Équipe : la question du jour, choisie parmi tous les projets. */
@@ -65,9 +64,6 @@ export function lignesNaya(e: EntreeLignes): LigneNaya[] {
   if (e.cloture?.length) {
     lignes.push({ cle: "cloture", genre: "geste", titre: "Trancher la liste du vendredi", raison: `${e.cloture.length} tâche${e.cloture.length > 1 ? "s" : ""} ouverte${e.cloture.length > 1 ? "s" : ""} depuis longtemps · 5 min`, duree: 5, action: { kind: "cloture" } });
   }
-  if (e.reconciliation?.length) {
-    lignes.push({ cle: "reconciliation", genre: "geste", titre: `Décider de ce qui attend une suite (${e.reconciliation.length})`, raison: "Ce qui s'est passé hors de Naya · 5 min", duree: 5, action: { kind: "reconciliation" } });
-  }
   return lignes;
 }
 
@@ -119,6 +115,5 @@ export async function chargerLignesNaya(userId: string, maintenant: Date): Promi
     allegementId: matin?.allegement?.propositionId ?? null,
     demanderProfil,
     cloture: matin?.cloture ?? null,
-    reconciliation: matin?.reconciliation ?? null,
   });
 }

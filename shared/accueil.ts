@@ -30,7 +30,7 @@ export type ActionLigne =
       /** Règle proposée (retenir_regle) : sa marque (null = toutes), sa portée et son texte, pour l'afficher telle quelle. */
       projetId?: number | null; portee?: "contenu" | "communaute"; changements?: Changement[];
     }
-  | { kind: "profil" } | { kind: "cloture" } | { kind: "reconciliation" }
+  | { kind: "profil" } | { kind: "cloture" }
   /** Atelier v2 : une question qui se règle ailleurs (bilan d'un essai). */
   | { kind: "lien"; href: string }
   /** Équipe : ce que Naya doit savoir d'un projet pour bien le mener (une question par jour au plus). */

@@ -20,8 +20,8 @@
 // - creation : `suiviCreationEnCache` (creation.ts, 20 min par jour) — alertes par compte actif
 //   sans rien de prévu sur 7 jours, posts et phases de campagne à valider. Non vide : il sonne.
 // - cloture (vendredi, Paris) : les tâches ouvertes depuis plus de 7 jours, à trancher par Jeanne
-//   (POST /api/fil/trancher) ; reconciliation (lundi) : réponses, appels d'offres, posts et mails
-//   sans la tâche qui devrait s'en occuper (cloture.ts, cache 20 min par jour). Non vides : ils sonnent.
+//   (POST /api/fil/trancher). Non vide : il sonne. Ce qui attend une suite (réponses, posts, mails
+//   sans la tâche qui devrait s'en occuper) n'est plus montré : Naya le règle chaque matin (suites.ts).
 import type { Task } from "@shared/schema";
 import { ligneIndicateurs, type Indicateur, type MatinFil, type ObjectifOublie, type TacheCle } from "@shared/fil";
 import { storage } from "../../storage";
@@ -39,7 +39,7 @@ import { chantiersBloquesEnCache } from "./mouvements";
 import { indicateursDuJour } from "./indicateurs";
 import { depsReleve } from "./indicateurs-deps";
 import { suiviCreationEnCache, type SuiviCreation } from "./creation";
-import { clotureEnCache, reconciliationEnCache, SOURCE_CLOTURE, type ATrancher, type Incoherence } from "./cloture";
+import { clotureEnCache, SOURCE_CLOTURE, type ATrancher } from "./cloture";
 import { SOURCE_MAIL } from "./mails-attente";
 
 const JOURS_REPORT = 3;
@@ -74,8 +74,6 @@ export interface DepsMatin {
   creation(userId: string, maintenant: Date): Promise<SuiviCreation>;
   /** Le vendredi : les tâches ouvertes depuis plus de 7 jours (sinon []). */
   cloture(userId: string, maintenant: Date): Promise<ATrancher[]>;
-  /** Le lundi : les incohérences entre ce qui attend et les tâches (sinon []). */
-  reconciliation(userId: string, maintenant: Date): Promise<Incoherence[]>;
   proposerAllegement(userId: string, args: { date: string; deplacer: { tacheId: number; vers: string }[] }, maintenant: Date): Promise<{ id: number } | { erreur: string }>;
 }
 
@@ -109,7 +107,6 @@ const depsParDefaut: DepsMatin = {
   indicateurs: (userId, aujourdhui, maintenant) => indicateursDuJour(userId, aujourdhui, maintenant, depsReleve),
   creation: (userId, maintenant) => suiviCreationEnCache(userId, maintenant),
   cloture: (userId, maintenant) => clotureEnCache(userId, maintenant),
-  reconciliation: (userId, maintenant) => reconciliationEnCache(userId, maintenant),
   async allegementsDuJour(userId, jour, maintenant) {
     const depuis = new Date(maintenant.getTime() - HEURES_RECHERCHE_ALLEGEMENT * 3600_000);
     const liste = await depot.propositionsCreeesDepuis(userId, ["alleger_journee"], depuis);
@@ -239,8 +236,8 @@ export async function construireMatin(userId: string, aujourdhui: string, mainte
   // jamais tomber le matin.
   // Les indicateurs, informatifs : ils ne font jamais sonner le matin (`rienNeCloche` les ignore).
   // Le suivi de création : une source qui plante n'invente rien et ne fait pas tomber le matin.
-  // La clôture et la réconciliation, pareil : une lecture ratée n'invente rien.
-  const [pannes, chantiersBloques, indicateurs, creation, cloture, reconciliation] = await Promise.all([
+  // La clôture, pareil : une lecture ratée n'invente rien.
+  const [pannes, chantiersBloques, indicateurs, creation, cloture] = await Promise.all([
     deps.etatsTachesFond()
       .then((etats) => pannesDesTaches(etats, maintenant, undefined, debutDuSuivi(etats)))
       .catch((e: any) => { console.error("[fil] pannes :", e?.message ?? e); return [] as { nom: string; dernierSucces: string | null }[]; }),
@@ -252,8 +249,6 @@ export async function construireMatin(userId: string, aujourdhui: string, mainte
       .catch((e: any) => { console.error("[fil] création :", e?.message ?? e); return null; }),
     Promise.resolve().then(() => deps.cloture(userId, maintenant))
       .catch((e: any) => { console.error("[fil] clôture :", e?.message ?? e); return [] as ATrancher[]; }),
-    Promise.resolve().then(() => deps.reconciliation(userId, maintenant))
-      .catch((e: any) => { console.error("[fil] réconciliation :", e?.message ?? e); return [] as Incoherence[]; }),
   ]);
 
   const fil: MatinFil = { tachesCles, objectifsOublies, allegement, nonRattachees, rienNeCloche: false };
@@ -262,16 +257,15 @@ export async function construireMatin(userId: string, aujourdhui: string, mainte
   if (indicateurs.length > 0) fil.indicateurs = indicateurs;
   if (creation && (creation.alertes.length > 0 || creation.aValider.length > 0)) fil.creation = creation;
   if (cloture.length > 0) fil.cloture = cloture;
-  if (reconciliation.length > 0) fil.reconciliation = reconciliation;
   fil.rienNeCloche = tachesCles.length > 0 && objectifsOublies.length === 0 && nonRattachees === 0 && !allegement && !signalLot4(fil);
   return fil;
 }
 
-// Signaux du lot 4 (pannes, chantiers, création, clôture, réconciliation) : vides tant qu'ils
+// Signaux du lot 4 (pannes, chantiers, création, clôture) : vides tant qu'ils
 // ne sont pas remplis. Les indicateurs ne sont pas un signal.
 function signalLot4(f: MatinFil): boolean {
   return !!(f.pannes?.length || f.chantiersBloques?.length || f.creation?.alertes.length
-    || f.creation?.aValider.length || f.cloture?.length || f.reconciliation?.length);
+    || f.creation?.aValider.length || f.cloture?.length);
 }
 
 // ── Branchement dans la route du mot du matin ──────────────────────────────────────────
@@ -308,7 +302,7 @@ export function blocTachesDuBrief(fil: MatinFil | null, lignesHistoriques: strin
   lignes.push(...blocLot4(fil, maintenant));
   lignes.push(fil.rienNeCloche
     ? "\nRien ne cloche aujourd'hui : si rien ne cloche, une seule phrase, sans liste."
-    : "\nConsigne : si rien ne cloche, une seule phrase ; sinon, nomme ce qui cloche (panne, chantier à l'arrêt, objectif oublié, tâches sans objectif, ce qui attend une suite) en une phrase.");
+    : "\nConsigne : si rien ne cloche, une seule phrase ; sinon, nomme ce qui cloche (panne, chantier à l'arrêt, objectif oublié, tâches sans objectif) en une phrase.");
   return lignes.join("\n");
 }
 
@@ -327,7 +321,7 @@ function depuisQuand(iso: string | null, maintenant: Date): string | null {
 
 /**
  * Le lot 4 au prompt (spec §8), dans l'ordre de la consolidation : la ligne des indicateurs
- * (informative), puis pannes, incohérences, chantiers bloqués, retards, nouveaux. L'écran les
+ * (informative), puis pannes, chantiers bloqués, retards, nouveaux. L'écran les
  * détaille : l'IA n'a qu'à les nommer en une phrase. Un signal absent n'ajoute rien.
  */
 function blocLot4(fil: MatinFil, maintenant: Date): string[] {
@@ -340,10 +334,6 @@ function blocLot4(fil: MatinFil, maintenant: Date): string[] {
       const ilYa = depuisQuand(p.dernierSucces, maintenant);
       l.push(`- ${p.nom}${ilYa ? ` (dernier passage réussi ${ilYa})` : " (aucun passage réussi connu)"}`);
     }
-  }
-  if (fil.reconciliation?.length) {
-    l.push("\nSANS SUITE (réconciliation du lundi) :");
-    for (const r of fil.reconciliation) l.push(`- ${r.libelle}`);
   }
   if (fil.chantiersBloques?.length) {
     l.push("\nCHANTIERS À L'ARRÊT :");

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { lignesNaya } from "./lignes";
 
 const prop = (id: number, outil: string, o: any = {}) => ({ id, outil, changements: [], objectif: null, ...o });
-const vide = { propositions: [] as any[], allegementId: null, demanderProfil: false, cloture: null, reconciliation: null };
+const vide = { propositions: [] as any[], allegementId: null, demanderProfil: false, cloture: null };
 
 describe("lignesNaya", () => {
   it("un titre exact et une durée par question", () => {
@@ -49,20 +49,19 @@ describe("lignesNaya", () => {
   it("un outil inconnu est ignoré", () => {
     expect(lignesNaya({ ...vide, propositions: [prop(1, "inconnu")] })).toEqual([]);
   });
-  it("gestes : liste du vendredi et ce qui attend une suite, 5 min, après les questions", () => {
-    const l = lignesNaya({ ...vide, propositions: [prop(3, "rattacher_chaine")], cloture: [{}, {}], reconciliation: [{}, {}, {}] });
+  it("gestes : la liste du vendredi, 5 min, après les questions ; plus jamais « Décider de ce qui attend une suite »", () => {
+    const l = lignesNaya({ ...vide, propositions: [prop(3, "rattacher_chaine")], cloture: [{}, {}] });
     expect(l.map((x) => [x.titre, x.duree, x.genre])).toEqual([
       ["Répondre à Naya : rattacher une chaîne", 2, "question"],
       ["Trancher la liste du vendredi", 5, "geste"],
-      ["Décider de ce qui attend une suite (3)", 5, "geste"],
     ]);
   });
   it("listes vides : aucune ligne", () => {
-    expect(lignesNaya({ ...vide, cloture: [], reconciliation: [] })).toEqual([]);
+    expect(lignesNaya({ ...vide, cloture: [] })).toEqual([]);
   });
   it("clés uniques et stables", () => {
-    const l = lignesNaya({ ...vide, propositions: [prop(1, "rattacher_chaine")], allegementId: 2, demanderProfil: true, cloture: [{}], reconciliation: [{}] });
-    expect(l.map((x) => x.cle)).toEqual(["proposition-1", "allegement-2", "profil", "cloture", "reconciliation"]);
+    const l = lignesNaya({ ...vide, propositions: [prop(1, "rattacher_chaine")], allegementId: 2, demanderProfil: true, cloture: [{}] });
+    expect(l.map((x) => x.cle)).toEqual(["proposition-1", "allegement-2", "profil", "cloture"]);
   });
   it("chaque ligne a une raison", () => {
     const l = lignesNaya({ ...vide, propositions: [prop(1, "rattacher_chaine")], cloture: [{}] });
