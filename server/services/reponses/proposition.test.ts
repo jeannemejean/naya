@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { exceptionDeLangue, languageDirective } from "@shared/language";
 
 vi.mock("../../storage", () => ({ storage: {} }));
 vi.mock("../claude", () => ({
@@ -227,5 +228,63 @@ describe("proposerReponse — relance : doctrine et contrôle qualité", () => {
     d.appelIA.mockResolvedValueOnce("Merci Marc — mardi 10h ?");
     expect(await proposerReponse("u1", 11, d as any)).toBe("Merci Marc — mardi 10h ?");
     expect(d.appelIA).toHaveBeenCalledTimes(1);
+  });
+});
+
+// 21 déc. 2026 : « January trade shows (UK brands) » est réglée en anglais (langue = "en"). Le contexte
+// d'une réponse se termine par la langue de travail du compte (« Génère TOUT … en français : … messages …
+// Elle prime … ») et rien ne lisait la langue de la campagne : seule « la langue du dernier message du
+// prospect » tirait vers l'anglais, et un « Thanks! » ou un « 👍 » n'en fixe aucune.
+describe("proposerReponse — langue de la campagne", () => {
+  const avecLangue = (langue: string | null, o: { portee?: number | null; signature?: string | null; channel?: string } = {}) => {
+    const portee = o.portee ?? null;
+    const d = deps({ portee, signature: o.signature ?? null });
+    d.getConversation = vi.fn(async () => ({ id: 11, leadId: 7, channel: o.channel ?? "linkedin", projectId: portee }) as any);
+    d.identite = vi.fn(async () => ({
+      portee, campagne: { id: 15, projectId: portee, offer: "Social media for UK brands", messageAngle: null, messageInstructions: null, langue } as any,
+      identite: { email: null, linkedin: null, signature: o.signature ?? null },
+    }));
+    d.contexte = vi.fn(async () => `CONTEXTE\n\n${languageDirective("fr")}`);
+    d.appelIA = vi.fn(async () => "Thanks Marc, Tuesday 10am?");
+    return d;
+  };
+  const systeme = (d: ReturnType<typeof deps>) => (d.appelIA.mock.calls[0][0] as any).system as string;
+
+  it("réponse : l'exception de langue vient après la langue de travail du compte", async () => {
+    const d = avecLangue("en");
+    await proposerReponse("u1", 11, d as any);
+    const s = systeme(d);
+    expect(s).toContain(exceptionDeLangue("en"));
+    expect(s.indexOf(exceptionDeLangue("en"))).toBeGreaterThan(s.indexOf(languageDirective("fr")));
+    expect(s).not.toContain("Réponds dans la langue du dernier message du prospect");
+  });
+  it("réponse lue « non » : la même exception", async () => {
+    const d = avecLangue("en", { channel: "email" });
+    await proposerReponse("u1", 11, d as any, null, "non");
+    expect(systeme(d)).toContain(exceptionDeLangue("en"));
+  });
+  it("relance convenue : l'exception, la date dans la langue de la campagne, plus « la langue du dernier message »", async () => {
+    const d = avecLangue("en", { channel: "email" });
+    await proposerReponse("u1", 11, d as any, { date: "2027-01-04", extrait: "Let's talk again early 2027." });
+    const appel = d.appelIA.mock.calls[0][0] as any;
+    expect(appel.system.indexOf(exceptionDeLangue("en"))).toBeGreaterThan(appel.system.indexOf(languageDirective("fr")));
+    expect(appel.system).not.toContain("Écris dans la langue du dernier message du prospect");
+    expect(appel.system).toContain("même registre que le fil (tu ou vous)");
+    expect(appel.system).toMatch(/Monday,? 4 January 2027/);
+    expect(appel.system).not.toContain("lundi 4 janvier 2027");
+  });
+  it("projet client d'une campagne en anglais : la même exception, après le contexte du client", async () => {
+    const d = avecLangue("en", { portee: 42, signature: "Studio Lune" });
+    await proposerReponse("u1", 11, d as any);
+    const s = systeme(d);
+    expect(s).toContain("« Studio Lune »");
+    expect(s.indexOf(exceptionDeLangue("en"))).toBeGreaterThan(s.indexOf(languageDirective("fr")));
+  });
+  it("campagne sans langue : comme avant, la langue du prospect et aucune exception", async () => {
+    const d = avecLangue(null);
+    await proposerReponse("u1", 11, d as any);
+    const s = systeme(d);
+    expect(s).toContain("Réponds dans la langue du dernier message du prospect");
+    expect(s).not.toMatch(/Language of this message|Langue de ce message/);
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ProspectDesinscritError, redigerSuite, separerObjet, type DepsBrouillon } from "./brouillon";
+import { exceptionDeLangue, languageDirective } from "@shared/language";
 
 vi.mock("../../db", () => ({ db: {}, pool: { query: vi.fn(), on: vi.fn() } }));
 
@@ -89,5 +90,53 @@ describe("separerObjet", () => {
     expect(separerObjet("Objet : Bonjour\n\nTexte")).toEqual({ sujet: "Bonjour", texte: "Texte" });
     expect(separerObjet("Subject: Hello\nTexte")).toEqual({ sujet: "Hello", texte: "Texte" });
     expect(separerObjet("Bonjour Claire,\n\nObjet : non")).toEqual({ sujet: null, texte: "Bonjour Claire,\n\nObjet : non" });
+  });
+});
+
+// 21 déc. 2026 : « January trade shows (UK brands) » est réglée en anglais (langue = "en"). Le contexte
+// d'une suite se termine par la langue de travail du compte (« Génère TOUT … en français : … messages …
+// Elle prime … ») et rien ne lisait la langue de la campagne : seule la consigne « la langue de tes
+// messages du fil » tirait vers l'anglais, et des premiers messages partis en français la fixaient au
+// français.
+describe("le brouillon d'une suite — langue de la campagne", () => {
+  const CONTEXTE_FR = `CONTEXTE\n\n${languageDirective("fr")}`;
+  const avecLangue = (langue: string | null, portee: number | null = null, signature: string | null = null) => deps({
+    portee, signature,
+    identite: vi.fn(async () => ({
+      portee,
+      campagne: { id: 15, projectId: portee ?? 3, offer: "Social media for UK brands", messageAngle: null, campaignBrief: null, messageInstructions: null, langue } as any,
+      identite: { email: null, linkedin: null, signature } as any,
+    })),
+    contexte: vi.fn(async () => CONTEXTE_FR),
+    appelIA: vi.fn(async () => "Claire, I wrote to you by email about your social media. Worth a quick call?"),
+  });
+
+  it("campagne en anglais : l'exception de langue vient après la langue de travail du compte", async () => {
+    const d = avecLangue("en");
+    await redigerSuite("u", 7, { type: "autre_canal", canal: "linkedin" }, d);
+    const { system } = appel(d);
+    expect(system).toContain(exceptionDeLangue("en"));
+    expect(system.indexOf(exceptionDeLangue("en"))).toBeGreaterThan(system.indexOf(languageDirective("fr")));
+  });
+  it("campagne en anglais : le fil garde le registre, plus la langue (des messages partis en français ne la fixent plus)", async () => {
+    const d = avecLangue("en");
+    await redigerSuite("u", 7, { type: "reposer", canal: "email" }, d);
+    const { system } = appel(d);
+    expect(system).not.toContain("Écris dans la langue et le registre de tes messages du fil");
+    expect(system).toContain("registre de tes messages du fil (tu ou vous)");
+  });
+  it("projet client d'une campagne en anglais : la même exception, après le contexte du client", async () => {
+    const d = avecLangue("en", 12, "Maison Durand");
+    await redigerSuite("u", 7, { type: "autre_canal", canal: "email" }, d);
+    const { system } = appel(d);
+    expect(system).toContain("AU NOM de « Maison Durand »");
+    expect(system.indexOf(exceptionDeLangue("en"))).toBeGreaterThan(system.indexOf(languageDirective("fr")));
+  });
+  it("campagne sans langue : comme avant, la langue du fil et aucune exception", async () => {
+    const d = avecLangue(null);
+    await redigerSuite("u", 7, { type: "autre_canal", canal: "linkedin" }, d);
+    const { system } = appel(d);
+    expect(system).toContain("Écris dans la langue et le registre de tes messages du fil");
+    expect(system).not.toMatch(/Language of this message|Langue de ce message/);
   });
 });
