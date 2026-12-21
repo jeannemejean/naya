@@ -1,4 +1,5 @@
-// Les gestes de Claude, élément par élément (spec 2026-12-21-claude-modifie-tout-etape-1).
+// Les gestes de Claude, élément par élément (spec 2026-12-21-claude-modifie-tout-etape-1 ; les
+// éléments de l'étape 2 sont dans deps-marque.ts et deps-clients.ts).
 // Chaque écriture appelle la fonction de l'écran : creerTache / modifierTache / archiverTache,
 // creerProjet / modifierProjet, devaliderPost puis enregistrerPost (atelier), la corbeille des
 // posts, le storage pour le reste. Jamais de SQL à part. Chaque écriture rend sa ligne de journal
@@ -22,62 +23,13 @@ import { journaliser as historiquePost } from "../gestion-posts/historique";
 import { depot, type LigneJournal } from "../agent/depot";
 import { elementsDeListe, remettreLignes } from "../agent/journal";
 import type { NomElement } from "./catalogue";
-import type { Adaptateur, DepsGestes, Fait, FiltreLecture, Lu } from "./service";
-
-type Valeurs = Record<string, unknown>;
-type Carte = Record<string, string>;
-
-// ── Petits outils ──────────────────────────────────────────────────────────────────────
-
-/** Champs du catalogue → colonnes. */
-function versColonnes(v: Valeurs, carte: Carte): Valeurs {
-  const sortie: Valeurs = {};
-  for (const [champ, col] of Object.entries(carte)) if (champ in v) sortie[col] = v[champ];
-  return sortie;
-}
-
-/** Une ligne de la base → champs du catalogue (les instants en texte). */
-function versChamps(ligne: Record<string, any>, carte: Carte): Valeurs {
-  const sortie: Valeurs = {};
-  for (const [champ, col] of Object.entries(carte)) sortie[champ] = enJson(ligne[col]);
-  return sortie;
-}
-
-const enJson = (v: unknown) => (v instanceof Date ? v.toISOString() : v ?? null);
-
-/** Les colonnes `cles` d'une ligne, prêtes pour le journal (JSON). */
-function extrait(ligne: Record<string, any> | null | undefined, cles: string[]): Valeurs {
-  const sortie: Valeurs = {};
-  for (const k of cles) sortie[k] = enJson(ligne?.[k]);
-  return sortie;
-}
-
-const court = (v: unknown) => {
-  const s = v == null ? "vide" : String(v);
-  return s.length > 40 ? null : s;
-};
-
-/** « statut active → paused, description modifiée » */
-function changements(avant: Record<string, any>, apres: Record<string, any>, champs: Valeurs, carte: Carte): string {
-  return Object.keys(champs).map((champ) => {
-    const col = carte[champ] ?? champ;
-    const a = court(enJson(avant[col])), b = court(enJson(apres[col]));
-    if (a !== null && a === b) return `${champ} inchangé`;
-    return a !== null && b !== null ? `${champ} ${a} → ${b}` : `${champ} modifié`;
-  }).join(", ");
-}
-
-function contient(textes: unknown[], mot: string): boolean {
-  const m = mot.toLowerCase();
-  return textes.some((t) => typeof t === "string" && t.toLowerCase().includes(m));
-}
-
-function filtrer<T extends { id: number }>(l: T[], f: FiltreLecture, textes: (x: T) => unknown[]): T[] {
-  let r = l;
-  if (f.ids?.length) r = r.filter((x) => f.ids!.includes(x.id));
-  if (f.recherche) r = r.filter((x) => contient(textes(x), f.recherche!));
-  return r;
-}
+import type { Adaptateur, DepsGestes, Lu } from "./service";
+import { adaptateursMarque } from "./deps-marque";
+import { adaptateursClients } from "./deps-clients";
+import {
+  changements, debut, enJson, extrait, fait, filtrer, projetIntrouvable, projetsDe, tronque, versChamps, versColonnes,
+  type Carte, type Valeurs,
+} from "./outils";
 
 const JOURS = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
 function quand(jour: string | null | undefined, heure?: string | null): string {
@@ -92,18 +44,6 @@ const plusJours = (jour: string, n: number) => {
   return d.toISOString().slice(0, 10);
 };
 
-const tronque = (t: unknown, max: number) => (typeof t === "string" && t.length > max ? `${t.slice(0, max)}… (tronqué : naya_lire avec ids pour tout lire)` : t ?? null);
-
-async function projetsDe(userId: string, f: FiltreLecture): Promise<number[]> {
-  if (f.projet) return (await storage.getProject(f.projet, userId)) ? [f.projet] : [];
-  return (await storage.getProjects(userId, 200)).map((p) => p.id);
-}
-
-async function projetIntrouvable(userId: string, id: unknown): Promise<string | null> {
-  if (id == null) return null;
-  return (await storage.getProject(id as number, userId)) ? null : `projet #${id} introuvable.`;
-}
-
 async function objectifA(userId: string, id: number) {
   const g = await storage.getProjectGoal(id);
   return g && (await storage.getProject(g.projectId, userId)) ? g : null;
@@ -117,8 +57,6 @@ async function jalonA(userId: string, id: number) {
 function couleurFausse(v: Valeurs): string | null {
   return typeof v.couleur === "string" && !/^#[0-9a-fA-F]{6}$/.test(v.couleur) ? "couleur doit être #RRGGBB." : null;
 }
-
-const fait = (lignes: LigneJournal[], libelle: string, phrase: string): Fait => ({ lignes, libelle, phrase });
 
 // ── Projet ─────────────────────────────────────────────────────────────────────────────
 
@@ -494,11 +432,6 @@ const note: Adaptateur = {
   },
 };
 
-function debut(t: unknown): string {
-  const s = String(t ?? "").replace(/\s+/g, " ").trim();
-  return s.length > 50 ? `${s.slice(0, 50)}…` : s;
-}
-
 // ── Contenu de l'atelier ───────────────────────────────────────────────────────────────
 
 const EN_COURS = ["posting", "uploading", "processing"];
@@ -651,6 +584,7 @@ const campagne: Adaptateur = {
 
 const ADAPTATEURS: Record<NomElement, Adaptateur> = {
   projet, objectif, jalon, tache, liste, element_liste: elementListe, note, contenu, campagne,
+  ...adaptateursMarque, ...adaptateursClients,
 };
 
 export const depsGestes: DepsGestes = {

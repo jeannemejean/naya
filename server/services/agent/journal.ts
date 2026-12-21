@@ -154,8 +154,10 @@ const GESTIONS: Partial<Record<LigneJournal["table"], Gestion>> = {
     async lire(userId, id) {
       return (await (await import("../livrables/deps")).livrablesDeps.lire(Number(id), userId)) as any;
     },
-    async restaurer() {
-      throw new Error("livrables : seule la création est journalisée");
+    // Un texte modifié par Claude : l'ancien revient par la fonction de l'écran.
+    async restaurer(userId, ligne) {
+      const [{ modifierLivrable }, { livrablesDeps }] = await Promise.all([import("../livrables/service"), import("../livrables/deps")]);
+      await modifierLivrable(livrablesDeps, Number(ligne.id), userId, (ligne.avant.content as string | null) ?? null);
     },
     async supprimer(userId, id) {
       const [{ supprimerLivrable }, { livrablesDeps }] = await Promise.all([import("../livrables/service"), import("../livrables/deps")]);
@@ -210,8 +212,11 @@ const GESTIONS: Partial<Record<LigneJournal["table"], Gestion>> = {
       if (ligne.id === "global") await storage.upsertBrandDna({ userId, ...ligne.avant } as any);
       else await storage.upsertBrandDnaForProject(userId, Number(ligne.id), ligne.avant as any);
     },
-    async supprimer() {
-      throw new Error("brand_dna : jamais créé par une action");
+    // Créée par un geste de Claude (un projet sans marque propre) : retirée, le projet
+    // retombe sur la marque générale. La générale n'est jamais créée ni retirée ici.
+    async supprimer(userId, id) {
+      if (id === "global") throw new Error("brand_dna : la marque générale n'est jamais créée par une action");
+      await storage.deleteBrandDnaForProject(userId, Number(id));
     },
   },
   project_goals: {
@@ -235,6 +240,9 @@ const GESTIONS: Partial<Record<LigneJournal["table"], Gestion>> = {
   task_list_items: parGestes("task_list_items"),
   content: parGestes("content"),
   campaigns: parGestes("campaigns"),
+  target_personas: parGestes("target_personas"),
+  clients: parGestes("clients"),
+  fondations: parGestes("fondations"),
   project_proofs: {
     async lire(userId, id) {
       return (await storage.getProjectProof(Number(id), userId)) as any;

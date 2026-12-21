@@ -8,10 +8,12 @@ const el = (nom: string) => {
 };
 
 describe("catalogue des gestes", () => {
-  it("couvre les éléments de l'étape 1, et seulement eux", () => {
-    expect([...ELEMENTS]).toEqual(["projet", "objectif", "jalon", "tache", "liste", "element_liste", "note", "contenu", "campagne"]);
-    expect(elementDe("persona")).toBeNull();
+  it("couvre les éléments des étapes 1 et 2, et seulement eux", () => {
+    expect([...ELEMENTS]).toEqual(["projet", "objectif", "jalon", "tache", "liste", "element_liste", "note", "contenu", "campagne",
+      "marque", "offre", "persona", "client", "livrable", "portail"]);
     expect(elementDe("abonnement")).toBeNull();
+    expect(elementDe("archetype")).toBeNull();
+    expect(elementDe("routine")).toBeNull();
   });
 
   it("ferme ranger là où Naya n'a pas de corbeille, et la création des contenus", () => {
@@ -21,12 +23,26 @@ describe("catalogue des gestes", () => {
     expect(el("liste").gestes.modifier).toMatch(/element_liste/);
   });
 
+  it("étape 2 : ranger ouvert pour un client seulement, le portail en lecture seule", () => {
+    expect(el("client").gestes.ranger).toBeNull();
+    for (const n of ["marque", "offre", "persona", "livrable"]) expect(el(n).gestes.ranger).toMatch(/\S/);
+    for (const n of ["marque", "offre"]) expect(el(n).gestes.creer).toMatch(/\S/);
+    for (const n of ["persona", "client", "livrable"]) expect(el(n).gestes.creer).toBeNull();
+    const portail = el("portail").gestes;
+    for (const g of [portail.creer, portail.modifier, portail.ranger]) expect(g).toMatch(/Lecture seule pour toi/);
+    expect(el("portail").fermes.join(" ")).toMatch(/lien/);
+    expect(el("portail").fermes.join(" ")).toMatch(/envoyer en validation/);
+  });
+
   it("le texte du catalogue nomme chaque élément, ses champs et ce qui reste fermé", () => {
     const t = texteCatalogue();
     for (const n of ELEMENTS) expect(t).toContain(n);
     expect(t).toContain("mode_reussite");
     expect(t).toContain("abonnement");
     expect(t).toContain(String(GESTES_MAX));
+    expect(t).toContain("piliers");
+    expect(t).toContain("étape 3");
+    expect(t).not.toContain("étape 2 :");
   });
 });
 
@@ -99,5 +115,60 @@ describe("verifierLot", () => {
     expect(verifierLot(Array(51).fill({}), "tâche")).toMatch(/50/);
     expect(verifierLot("x" as any, "tâche")).toMatch(/liste/);
     expect(verifierLot([{}], "tâche")).toBeNull();
+  });
+});
+
+describe("verifierChamps, étape 2", () => {
+  it("marque : un champ obligatoire de la table ne s'efface pas, un champ libre si", () => {
+    expect(verifierChamps(el("marque"), "modifier", { audience: null })).toMatchObject({ ok: false, erreur: expect.stringContaining("« audience » ne peut pas être vide") });
+    expect(verifierChamps(el("marque"), "modifier", { site: null, positionnement: " Le seul atelier qui… " }))
+      .toEqual({ ok: true, valeurs: { site: null, positionnement: "Le seul atelier qui…" } });
+    expect(verifierChamps(el("marque"), "modifier", { synthese: "x" })).toMatchObject({ ok: false });
+  });
+
+  it("marque : listes de mots (vide permise) et piliers vérifiés", () => {
+    expect(verifierChamps(el("marque"), "modifier", { mots_voix: [" chaleureux ", "direct"], mots_interdits: [] }))
+      .toEqual({ ok: true, valeurs: { mots_voix: ["chaleureux", "direct"], mots_interdits: [] } });
+    expect(verifierChamps(el("marque"), "modifier", { mots_voix: ["ok", ""] })).toMatchObject({ ok: false });
+    const piliers = [{ nom: " Coulisses ", description: "L'atelier", formats: ["reel", "story"], frequence: "1/sem" }, { nom: "Conseils" }];
+    expect(verifierChamps(el("marque"), "modifier", { piliers })).toEqual({ ok: true, valeurs: { piliers: [
+      { nom: "Coulisses", description: "L'atelier", formats: ["reel", "story"], frequence: "1/sem" },
+      { nom: "Conseils", description: "", formats: [], frequence: "" },
+    ] } });
+    expect(verifierChamps(el("marque"), "modifier", { piliers: [{ description: "sans nom" }] })).toMatchObject({ ok: false, erreur: expect.stringContaining("nom") });
+    expect(verifierChamps(el("marque"), "modifier", { piliers: Array(13).fill({ nom: "x" }) })).toMatchObject({ ok: false });
+  });
+
+  it("offre : modifier seulement, le nom ne s'efface pas", () => {
+    expect(verifierChamps(el("offre"), "modifier", { nom: "Coffret Noël", prix: "49 €", existe: true }))
+      .toEqual({ ok: true, valeurs: { nom: "Coffret Noël", prix: "49 €", existe: true } });
+    expect(verifierChamps(el("offre"), "modifier", { nom: null })).toMatchObject({ ok: false });
+    expect(verifierChamps(el("offre"), "modifier", { statut: "valide" })).toMatchObject({ ok: false });
+  });
+
+  it("persona : rien de généré, isAiGenerated n'est pas un champ", () => {
+    expect(verifierChamps(el("persona"), "creer", { nom: "Claire, 34 ans", motivations: ["offrir unique"], projet: 2 }))
+      .toEqual({ ok: true, valeurs: { nom: "Claire, 34 ans", motivations: ["offrir unique"], projet: 2 } });
+    expect(verifierChamps(el("persona"), "creer", { nom: "x", isAiGenerated: true })).toMatchObject({ ok: false });
+    expect(verifierChamps(el("persona"), "creer", { secteur: "mode" })).toMatchObject({ ok: false, erreur: expect.stringContaining("« nom » manque") });
+  });
+
+  it("client : projet requis à la création et jamais modifié", () => {
+    expect(verifierChamps(el("client"), "creer", { nom: "Maison Vega" })).toMatchObject({ ok: false, erreur: expect.stringContaining("« projet » manque") });
+    expect(verifierChamps(el("client"), "creer", { nom: "Maison Vega", projet: 4, etape: "onboarding", urgence: "high" }))
+      .toEqual({ ok: true, valeurs: { nom: "Maison Vega", projet: 4, etape: "onboarding", urgence: "high" } });
+    expect(verifierChamps(el("client"), "modifier", { projet: 5 })).toMatchObject({ ok: false });
+    expect(verifierChamps(el("client"), "modifier", { etape: "perdu" })).toMatchObject({ ok: false });
+  });
+
+  it("livrable : un texte demande son texte, un lien un https valable, modifier = le texte seul", () => {
+    expect(verifierChamps(el("livrable"), "creer", { genre: "texte", tache: 9 })).toMatchObject({ ok: false, erreur: expect.stringContaining("texte") });
+    expect(verifierChamps(el("livrable"), "creer", { genre: "lien", tache: 9 })).toMatchObject({ ok: false, erreur: expect.stringContaining("lien") });
+    expect(verifierChamps(el("livrable"), "creer", { genre: "lien", lien: "javascript:alert(1)", tache: 9 })).toMatchObject({ ok: false });
+    expect(verifierChamps(el("livrable"), "creer", { genre: "lien", lien: "https://exemple.fr/brief", tache: 9 }))
+      .toEqual({ ok: true, valeurs: { genre: "lien", lien: "https://exemple.fr/brief", tache: 9 } });
+    expect(verifierChamps(el("livrable"), "creer", { genre: "fichier", texte: "x" })).toMatchObject({ ok: false });
+    expect(verifierChamps(el("livrable"), "modifier", { lien: "https://autre.fr" })).toMatchObject({ ok: false });
+    expect(verifierChamps(el("livrable"), "modifier", { texte: "v2" })).toEqual({ ok: true, valeurs: { texte: "v2" } });
   });
 });

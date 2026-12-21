@@ -291,6 +291,8 @@ export interface IStorage {
   getBrandDnaForProject(userId: string, projectId: number): Promise<BrandDna | undefined>;
   upsertBrandDna(brandDnaData: InsertBrandDna): Promise<BrandDna>;
   upsertBrandDnaForProject(userId: string, projectId: number, brandDnaData: Partial<InsertBrandDna>): Promise<BrandDna>;
+  /** Retire la marque propre d'un projet (jamais la générale) : il retombe sur la générale. */
+  deleteBrandDnaForProject(userId: string, projectId: number): Promise<boolean>;
   upsertProjectBrandDnaClean(userId: string, projectId: number, brandDnaData: Partial<InsertBrandDna>): Promise<BrandDna>;
   
   // Project operations
@@ -433,6 +435,8 @@ export interface IStorage {
   getTargetPersonas(userId: string, projectId?: number): Promise<TargetPersona[]>;
   createTargetPersona(data: InsertTargetPersona): Promise<TargetPersona>;
   deleteTargetPersona(id: number, userId: string): Promise<boolean>;
+  getTargetPersona(id: number, userId: string): Promise<TargetPersona | undefined>;
+  updateTargetPersona(id: number, userId: string, data: Partial<InsertTargetPersona>): Promise<TargetPersona | undefined>;
   savePersonaAnalysisResult(data: InsertPersonaAnalysisResult): Promise<PersonaAnalysisResult>;
   getLatestPersonaAnalysis(userId: string, personaType: string): Promise<PersonaAnalysisResult | undefined>;
 
@@ -917,6 +921,8 @@ export interface IStorage {
   createClient(data: InsertClient): Promise<Client>;
   getClients(userId: string, projectId: number): Promise<Client[]>;
   getClient(id: number): Promise<Client | undefined>;
+  /** Tous ses clients, actifs et désactivés, tous projets. */
+  getClientsTous(userId: string): Promise<Client[]>;
   updateClient(id: number, data: Partial<InsertClient>): Promise<Client>;
   deleteClient(id: number): Promise<void>;
   getClientTasks(clientId: number): Promise<Task[]>;
@@ -1070,6 +1076,11 @@ export class DatabaseStorage implements IStorage {
       .values({ ...baseData, ...brandDnaData, userId, projectId })
       .returning();
     return inserted;
+  }
+
+  async deleteBrandDnaForProject(userId: string, projectId: number): Promise<boolean> {
+    const r = await db.delete(brandDna).where(and(eq(brandDna.userId, userId), eq(brandDna.projectId, projectId)));
+    return (r.rowCount ?? 0) > 0;
   }
 
   // DNA propre à un projet, SANS hériter du DNA global. À utiliser quand le projet est un
@@ -1393,6 +1404,18 @@ export class DatabaseStorage implements IStorage {
     const result = await db.delete(targetPersonas)
       .where(and(eq(targetPersonas.id, id), eq(targetPersonas.userId, userId)));
     return (result.rowCount ?? 0) > 0;
+  }
+
+  async getTargetPersona(id: number, userId: string): Promise<TargetPersona | undefined> {
+    const [p] = await db.select().from(targetPersonas).where(and(eq(targetPersonas.id, id), eq(targetPersonas.userId, userId)));
+    return p;
+  }
+
+  async updateTargetPersona(id: number, userId: string, data: Partial<InsertTargetPersona>): Promise<TargetPersona | undefined> {
+    const { id: _i, userId: _u, createdAt: _c, ...champs } = data as any;
+    const [p] = await db.update(targetPersonas).set(champs)
+      .where(and(eq(targetPersonas.id, id), eq(targetPersonas.userId, userId))).returning();
+    return p;
   }
 
   async savePersonaAnalysisResult(data: InsertPersonaAnalysisResult): Promise<PersonaAnalysisResult> {
@@ -5321,6 +5344,10 @@ export class DatabaseStorage implements IStorage {
   async getClient(id: number): Promise<Client | undefined> {
     const [client] = await db.select().from(clients).where(eq(clients.id, id));
     return client;
+  }
+
+  async getClientsTous(userId: string): Promise<Client[]> {
+    return await db.select().from(clients).where(eq(clients.userId, userId)).orderBy(desc(clients.createdAt));
   }
 
   async updateClient(id: number, data: Partial<InsertClient>): Promise<Client> {

@@ -41,7 +41,7 @@ describe("lire", () => {
   });
 
   it("refuse un élément inconnu en nommant ceux qui existent", async () => {
-    const r = await lire(faux(), "u1", { element: "persona" }, MAINTENANT);
+    const r = await lire(faux(), "u1", { element: "abonnement" }, MAINTENANT);
     expect(r).toEqual({ ok: false, message: expect.stringContaining("projet, objectif, jalon") });
   });
 
@@ -151,5 +151,22 @@ describe("ranger et restaurer", () => {
     const r = await ranger(d, "u1", { element: "projet", ids: [1] }, MAINTENANT);
     expect(r).toMatchObject({ ok: false, message: expect.stringContaining("statut paused") });
     expect(d.adaptateurs.projet.ranger).not.toHaveBeenCalled();
+  });
+});
+
+describe("étape 2", () => {
+  it("le portail de validation est en lecture seule : aucun geste d'écriture ne passe", async () => {
+    const d = faux();
+    const m = await modifier(d, "u1", { element: "portail", modifications: [{ id: 4, champs: { actif: false } }] }, MAINTENANT);
+    const c = await creer(d, "u1", { element: "portail", elements: [{ lien: "x" }] }, MAINTENANT);
+    const r = await ranger(d, "u1", { element: "portail", ids: [4] }, MAINTENANT);
+    for (const x of [m, c, r]) expect(x).toEqual({ ok: false, message: expect.stringContaining("Lecture seule pour toi") });
+    expect(d.journaliser).not.toHaveBeenCalled();
+  });
+
+  it("le résumé dit les champs de la marque en mots", async () => {
+    const d = faux();
+    await modifier(d, "u1", { element: "marque", modifications: [{ id: 1, champs: { mots_voix: ["direct"], identite_visuelle: "or" } }] }, MAINTENANT);
+    expect(d.journaliser).toHaveBeenCalledWith("u1", "connecteur:modifier", "Claude a modifié la marque « n°1 » (mots de la voix, identité visuelle)", expect.any(Array));
   });
 });

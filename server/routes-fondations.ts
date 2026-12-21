@@ -10,7 +10,8 @@ import { executerUne, REGISTRE } from "./services/routines/ordonnanceur";
 import { proposerFondations } from "./services/fondations/proposer";
 import { depsProposer } from "./services/fondations/deps";
 import { routineEtiquetagePour } from "./services/fondations/etiquetage";
-import { validerSection, statutsDe, type Motivation } from "./services/fondations/sections";
+import { ecrireSection } from "./services/fondations/ecrire-section";
+import { statutsDe, type Motivation } from "./services/fondations/sections";
 import { couverture } from "./services/fondations/couverture";
 import { serieIndicateur } from "./services/mesure/calculs";
 import type { Indicateur } from "./services/mesure/catalogues";
@@ -98,26 +99,10 @@ export function registerFondationsRoutes(app: Express) {
       const projet = await projetDe(req);
       const section = req.params.section as Section;
       if (!projet || !(SECTIONS as readonly string[]).includes(section)) return res.status(404).json({ message: "not_found" });
-      const { valeur, statut } = req.body ?? {};
-      if (statut !== undefined && statut !== "propose" && statut !== "valide") return res.status(400).json({ message: "statut_invalide" });
-      const f = await storage.getFondations(req.userId, projet.id);
-      const statuts = statutsDe(f);
-      const patch: Record<string, unknown> = {};
-      if (valeur !== undefined) {
-        const v = validerSection(section, valeur);
-        if (!v.ok) return res.status(400).json({ message: v.erreur });
-        patch[section] = v.valeur;
-      } else if (!(f as any)?.[section] || (Array.isArray((f as any)[section]) && !(f as any)[section].length)) {
-        return res.status(400).json({ message: "section_vide" });
-      }
-      // Modifier garde le statut ; une section encore vide devient une proposition. Seul le
-      // statut de CETTE section est envoyé (fusion clé par clé dans le stockage).
-      const nouveau = statut ?? (statuts[section] === "vide" ? "propose" : statuts[section]);
-      const maj = await storage.upsertFondations(req.userId, projet.id, { ...patch, statuts: { [section]: nouveau } } as any);
-      if (section === "motivations" && nouveau === "valide") {
-        await storage.ensureRoutine(routineEtiquetagePour({ userId: req.userId, projectId: projet.id }, new Date()) as any);
-      }
-      res.json({ statuts: statutsDe(maj) });
+      // Même écriture que les gestes de Claude (services/fondations/ecrire-section).
+      const r = await ecrireSection(req.userId, projet.id, section, req.body ?? {});
+      if (!r.ok) return res.status(r.status).json({ message: r.message });
+      res.json({ statuts: r.statuts });
     } catch (e: any) {
       res.status(500).json({ message: e.message });
     }

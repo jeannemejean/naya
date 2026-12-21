@@ -15,7 +15,8 @@ export interface LigneJournal {
   table: "tasks" | "quick_capture_entries" | "task_lists" | "memory_entries" | "user_preferences"
     | "projects" | "brand_dna" | "project_goals" | "project_proofs" | "recurring_rituals" | "envois" | "task_workspace_entries" | "livrables"
     // Gestes de Claude par le connecteur (services/gestes).
-    | "project_milestones" | "task_list_items" | "content" | "campaigns";
+    | "project_milestones" | "task_list_items" | "content" | "campaigns"
+    | "target_personas" | "clients" | "fondations";
   id: number | string;
   avant: Record<string, unknown> | null; // null = créée par l'action
   apres: Record<string, unknown>;

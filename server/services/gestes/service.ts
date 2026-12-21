@@ -1,4 +1,4 @@
-// Les gestes de Claude sur Naya (spec 2026-12-21-claude-modifie-tout-etape-1) : lire, créer,
+// Les gestes de Claude sur Naya (specs 2026-12-21-claude-modifie-tout-etape-1 et -2) : lire, créer,
 // modifier, ranger, restaurer, pour tous les éléments du catalogue. Ici, l'ordre des choses :
 // tout vérifier (champs, puis contrôles en base), seulement ensuite écrire, puis journaliser un
 // seul changement annulable. Les écritures elles-mêmes sont dans les adaptateurs (deps.ts), qui
@@ -17,6 +17,7 @@ export interface FiltreLecture {
   depuis?: string;
   jusqua?: string;
   liste?: number;
+  tache?: number;
   limite: number;
 }
 
@@ -58,6 +59,12 @@ const NOMS: Record<NomElement, [string, string, string, string]> = {
   note: ["la note", "Note", "notes", "Aucune note"],
   contenu: ["le contenu", "Contenu", "contenus", "Aucun contenu"],
   campagne: ["la campagne", "Campagne", "campagnes", "Aucune campagne"],
+  marque: ["la marque", "Marque", "marques", "Aucune marque"],
+  offre: ["l'offre", "Offre", "offres", "Aucune offre"],
+  persona: ["le persona", "Persona", "personas", "Aucun persona"],
+  client: ["le client", "Client", "clients", "Aucun client"],
+  livrable: ["le livrable", "Livrable", "livrables", "Aucun livrable"],
+  portail: ["la validation client", "Validation client", "validations client", "Aucune validation client"],
 };
 
 const VERBES = { creer: "créé", modifier: "modifié", ranger: "rangé", restaurer: "restauré" } as const;
@@ -78,6 +85,11 @@ const LIBELLES: Record<string, string> = {
   client_nom: "nom du client", client_contact: "contact client", client_brief: "brief client", icone: "icône",
   mode_reussite: "mode de réussite", periode: "période", echeance: "échéance", date_cible: "date cible",
   terminee: "terminée", duree: "durée", premier_commentaire: "premier commentaire",
+  type_activite: "type d'activité", modele: "modèle", parcours_client: "parcours client", mots_voix: "mots de la voix",
+  mots_interdits: "mots à éviter", identite_visuelle: "identité visuelle", marques_reference: "marques de référence",
+  priorite_du_moment: "priorité du moment", urgence_revenu: "urgence de revenu", objectif_revenu: "objectif de revenu",
+  objectif_principal: "objectif principal", reussite: "réussite", defis: "défis", equipe: "équipe", taille_entreprise: "taille d'entreprise",
+  declencheurs: "déclencheurs", etape: "étape", forfait_mensuel: "forfait mensuel", existe: "déjà en place",
 };
 
 function resume(nom: NomElement, geste: keyof typeof VERBES, faits: Fait[], champs: string[] = []): string {
@@ -115,7 +127,7 @@ async function terminer(deps: DepsGestes, userId: string, nom: NomElement, geste
 
 export interface ArgsLire {
   element: unknown; projet?: unknown; ids?: unknown; recherche?: unknown; ranges?: unknown;
-  depuis?: unknown; jusqua?: unknown; liste?: unknown; limite?: unknown;
+  depuis?: unknown; jusqua?: unknown; liste?: unknown; tache?: unknown; limite?: unknown;
 }
 
 export async function lire(deps: DepsGestes, userId: string, a: ArgsLire, maintenant: Date): Promise<Resultat> {
@@ -126,6 +138,7 @@ export async function lire(deps: DepsGestes, userId: string, a: ArgsLire, mainte
   const filtre: FiltreLecture = { limite: idValide(a.limite) ? Math.min(a.limite, GESTES_MAX) : GESTES_MAX };
   if (idValide(a.projet)) filtre.projet = a.projet;
   if (idValide(a.liste)) filtre.liste = a.liste;
+  if (idValide(a.tache)) filtre.tache = a.tache;
   if (Array.isArray(a.ids)) filtre.ids = a.ids.filter(idValide).slice(0, GESTES_MAX);
   if (typeof a.recherche === "string" && a.recherche.trim()) filtre.recherche = a.recherche.trim().slice(0, 100);
   if (a.ranges === true) filtre.ranges = true;

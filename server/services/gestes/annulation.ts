@@ -1,4 +1,4 @@
-// Annuler un geste de Claude (spec 2026-12-21-claude-modifie-tout-etape-1) : lire, remettre ou
+// Annuler un geste de Claude (specs 2026-12-21-claude-modifie-tout-etape-1 et -2) : lire, remettre ou
 // retirer les lignes des tables que seuls ces gestes écrivent, pour services/agent/journal.ts.
 // Lecture TOUJOURS bornée à userId. Jamais de revalidation d'un post : seul son texte revient.
 import { storage } from "../../storage";
@@ -29,6 +29,8 @@ export const RESTAURABLES = {
   content: ["title", "body", "scheduledFor", "postFormat", "premierCommentaire", "campaignId"],
   // Jamais le statut : lancer, mettre en pause, reprendre restent à elle.
   campaigns: ["name", "objective", "coreMessage", "targetAudience", "startDate", "endDate"],
+  target_personas: ["name", "industry", "jobTitle", "companySize", "motivations", "frustrations", "decisionTriggers", "persuasionDrivers", "preferredChannels"],
+  clients: ["name", "contactName", "email", "website", "lifecycleStage", "urgencyLevel", "monthlyRetainer", "notes", "isActive"],
 } as const;
 
 const vide = (l: unknown[]) => l.length > 0;
@@ -42,6 +44,16 @@ export async function lire(table: Table, userId: string, id: number): Promise<Li
     case "task_list_items": return ((await storage.getTaskListItem(id, userId)) ?? undefined) as any;
     case "content": return (await storage.getContentByIdMemeSupprime(id, userId)) as any;
     case "campaigns": return (await storage.getCampaign(id, userId)) as any;
+    case "target_personas": return (await storage.getTargetPersona(id, userId)) as any;
+    case "clients": {
+      const c = await storage.getClient(id);
+      return c && c.userId === userId ? (c as any) : undefined;
+    }
+    // L'offre d'un projet (id = projet) : son texte et son statut, comparés ensemble.
+    case "fondations": {
+      const f = await storage.getFondations(userId, id);
+      return f ? { offre: f.offre ?? null, statutOffre: (f.statuts as any)?.offre ?? "vide" } : undefined;
+    }
     default: throw new Error(`gestes : lecture non prise en charge pour ${table}`);
   }
 }
@@ -105,6 +117,16 @@ export async function restaurer(table: Table, userId: string, ligne: LigneJourna
     case "campaigns":
       await storage.updateCampaign(id, userId, choisir(ligne.avant, RESTAURABLES.campaigns) as any);
       return;
+    case "target_personas":
+      await storage.updateTargetPersona(id, userId, choisir(ligne.avant, RESTAURABLES.target_personas) as any);
+      return;
+    case "clients":
+      await storage.updateClient(id, choisir(ligne.avant, RESTAURABLES.clients) as any);
+      return;
+    // Le texte et le statut d'avant : une offre qu'elle avait validée le redevient.
+    case "fondations":
+      await storage.upsertFondations(userId, id, { offre: ligne.avant.offre ?? null, statuts: { offre: ligne.avant.statutOffre } } as any);
+      return;
     default: throw new Error(`gestes : remise non prise en charge pour ${table}`);
   }
 }
@@ -117,6 +139,9 @@ export async function supprimer(table: Table, userId: string, id: number): Promi
     case "project_milestones": await storage.deleteMilestone(id, userId); return;
     case "task_list_items": await storage.deleteTaskListItem(id, userId); return;
     case "campaigns": await storage.deleteCampaign(id, userId); return;
+    case "target_personas": await storage.deleteTargetPersona(id, userId); return;
+    // Comme « Supprimer » à l'écran : désactivé, jamais effacé (des tâches peuvent y renvoyer).
+    case "clients": await storage.deleteClient(id); return;
     default: throw new Error(`gestes : ${table} n'est jamais créé par un geste`);
   }
 }
