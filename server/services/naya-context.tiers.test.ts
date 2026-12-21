@@ -46,6 +46,7 @@ vi.mock("./memory/retrieve", () => ({
 }));
 
 const { buildNayaContext } = await import("./naya-context");
+const { directiveDeMessage } = await import("@shared/language");
 
 describe("buildNayaContext, mode tiers", () => {
   it("garde la marque et le savoir déposé", async () => {
@@ -110,5 +111,21 @@ describe("buildNayaContext, mode audience (publications de la marque)", () => {
   it("garde ce que l'utilisatrice a dit de son actualité (un lancement se raconte dans les posts) — jamais dans un message à un inconnu", async () => {
     expect(await buildNayaContext("u1", 7, "post", { destinataire: "audience" })).toContain("LANCEMENT DE L'OFFRE LE 3 NOVEMBRE");
     expect(await buildNayaContext("u1", 7, "prospect", { destinataire: "tiers" })).not.toContain("LANCEMENT DE L'OFFRE LE 3 NOVEMBRE");
+  });
+});
+
+// 21 déc. 2026 : ajoutée après la langue de travail du compte, l'exception d'une campagne en anglais
+// ne l'emportait pas toujours (« Elle prime sur la langue des instructions »). Le message à un tiers
+// reçoit UNE seule consigne de langue : la sienne.
+describe("buildNayaContext, langue d'un message à un tiers", () => {
+  it("une campagne en anglais remplace la langue de travail par celle du message", async () => {
+    const c = await buildNayaContext("u1", 7, "prospect", { destinataire: "tiers", langueMessage: "en" });
+    expect(c).toContain(directiveDeMessage("en"));
+    expect(c).not.toContain("Langue de travail");
+  });
+  it("sans langue de message, la langue de travail du compte reste", async () => {
+    const c = await buildNayaContext("u1", 7, "prospect", { destinataire: "tiers" });
+    expect(c).toContain("Langue de travail");
+    expect(c).not.toContain(directiveDeMessage("en"));
   });
 });

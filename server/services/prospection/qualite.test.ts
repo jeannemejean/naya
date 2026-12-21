@@ -160,3 +160,24 @@ describe("actualité et nom de la structure (30 nov. 2026)", () => {
     expect(codes(controlerMessage({ role: "invitation", canal: "linkedin", body }, c({ nomStructure: "Lumen" })))).not.toContain("nom_abrege");
   });
 });
+
+// 21 déc. 2026, campagne 15 réglée en anglais : deux textes réels passés sans défaut.
+describe("contrôle qualité : la langue fixée par la campagne", () => {
+  const LINKEDIN_FR = "Bonjour Hamideh, vous exposez à Who's Next le 16 janvier et je serai là ce samedi-là. Je dirige l'Agence JMD, studio éditorial pour les marques mode et lifestyle. J'ai une idée pour Viva La Gentil sur ce premier rendez-vous français. Jeanne.";
+  const EMAIL_SALUTATION_FR = "Bonjour Hamideh,\n\nYou are showing at Who's Next on 16 January, the moment a French buyer first meets Viva La Gentil.\n\nWould it be useful if I shared my idea before the show?";
+  const EMAIL_EN = "Hi Hamideh,\n\nYou are showing at Who's Next on 16 January, the moment a French buyer first meets Viva La Gentil.\n\nWould it be useful if I shared my idea before the show?";
+  const c = (langue?: "fr" | "en") => ctx({ entreprise: "Viva La Gentil", ...(langue ? { langue } : {}) });
+
+  it("un message en français dans une campagne en anglais est un défaut « langue »", () => {
+    expect(codes(controlerMessage({ role: "invitation", canal: "linkedin", body: LINKEDIN_FR }, c("en")))).toContain("langue");
+  });
+  it("une salutation française devant un corps anglais aussi", () => {
+    expect(codes(controlerMessage({ role: "email_ouverture", canal: "email", body: EMAIL_SALUTATION_FR, subject: "Viva La Gentil at Who's Next" }, c("en")))).toContain("langue");
+  });
+  it("un message entièrement en anglais passe", () => {
+    expect(codes(controlerMessage({ role: "email_ouverture", canal: "email", body: EMAIL_EN, subject: "Viva La Gentil at Who's Next" }, c("en")))).not.toContain("langue");
+  });
+  it("sans langue fixée par la campagne, rien ne change", () => {
+    expect(codes(controlerMessage({ role: "invitation", canal: "linkedin", body: LINKEDIN_FR }, c()))).not.toContain("langue");
+  });
+});

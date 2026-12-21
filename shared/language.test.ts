@@ -7,6 +7,9 @@ import {
   languageDirective,
   langueDeCampagne,
   exceptionDeLangue,
+  directiveDeMessage,
+  messageHorsLangue,
+  raisonHorsLangue,
 } from "./language";
 
 describe("normalizeLanguage", () => {
@@ -191,5 +194,49 @@ describe("langue imposée par une campagne de prospection", () => {
     const e = exceptionDeLangue("fr");
     expect(e).toMatch(/en français/);
     expect(e).toMatch(/l'emporte sur la langue de travail/);
+  });
+});
+
+// Les textes réels du 21 décembre 2026 (prospect 268, campagne 15 réglée en anglais), écrits
+// APRÈS la première correction : la consigne de langue du compte restait dans le contexte.
+const EMAIL_SALUTATION_FR = "Bonjour Hamideh,\n\nYou are showing at Who's Next on 16 January. That is the moment when a French buyer or a fashion editor encounters your brand for the first time, with no prior context.\n\nWould it be useful if I shared it before the show?";
+const LINKEDIN_FR = "Bonjour Hamideh, vous exposez à Who's Next le 16 janvier et je serai là ce samedi-là. Je dirige l'Agence JMD, studio éditorial pour les marques mode et lifestyle. J'ai une idée pour Viva La Gentil sur ce premier rendez-vous français. Jeanne.";
+const EMAIL_EN = "Hi Hamideh,\n\nYou are showing at Who's Next on 16 January. That is the moment when a French buyer meets your brand for the first time.\n\nWould it be useful if I shared my idea before the show?";
+
+describe("langue d'un message écrit à un tiers", () => {
+  it("la directive anglaise est en anglais, nomme la salutation et vaut contre des consignes en français", () => {
+    const d = directiveDeMessage("en");
+    expect(d).toMatch(/English/);
+    expect(d).toMatch(/Bonjour/);
+    expect(d).toMatch(/French/);
+    expect(d).not.toMatch(/Working language|Langue de travail/);
+  });
+
+  it("la directive française est en français", () => {
+    const d = directiveDeMessage("fr");
+    expect(d).toMatch(/français/);
+    expect(d).not.toMatch(/Working language|Langue de travail/);
+  });
+
+  it("repère un message en français dans une campagne en anglais", () => {
+    expect(messageHorsLangue(LINKEDIN_FR, "en")).toBe(true);
+  });
+
+  it("repère une salutation française devant un corps anglais", () => {
+    expect(messageHorsLangue(EMAIL_SALUTATION_FR, "en")).toBe(true);
+  });
+
+  it("laisse passer un message entièrement en anglais", () => {
+    expect(messageHorsLangue(EMAIL_EN, "en")).toBe(false);
+  });
+
+  it("dans une campagne en français, c'est l'anglais qui est repéré", () => {
+    expect(messageHorsLangue(EMAIL_EN, "fr")).toBe(true);
+    expect(messageHorsLangue(LINKEDIN_FR, "fr")).toBe(false);
+  });
+
+  it("la raison du défaut est écrite pour l'utilisatrice, en français", () => {
+    expect(raisonHorsLangue("en")).toMatch(/anglais/);
+    expect(raisonHorsLangue("fr")).toMatch(/français/);
   });
 });

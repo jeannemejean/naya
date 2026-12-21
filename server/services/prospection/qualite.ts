@@ -11,6 +11,7 @@
  */
 import { normaliserTexte } from "../sequence-distinct";
 import { defautsDuMessage } from "../prospection-message-quality";
+import { messageHorsLangue, raisonHorsLangue, type Language } from "@shared/language";
 import {
   limitePour, OBJET_MOTS, TICS_INTERDITS, MOTIFS_TRACKING, estQuestionDeReflexion,
   type RoleTouche, type Canal,
@@ -20,6 +21,8 @@ export type CodeDefaut =
   | "trop_long" | "trop_court" | "objet" | "tic" | "question_reflexion" | "tracking"
   | "lien_inconnu" | "placeholder" | "tiret" | "genre" | "sans_entreprise" | "compliment_retourne"
   | "date_perimee" | "nom_abrege"
+  /** Message écrit, ou ouvert, dans une autre langue que celle fixée par la campagne. */
+  | "langue"
   /** Défaut relevé par la relecture IA (couche 2). */
   | "relecture";
 
@@ -42,6 +45,8 @@ export interface ContexteControle {
   aujourdhui?: Date;
   /** Nom de la structure de l'expéditrice (projet), à écrire en entier (« Agence JMD », pas « JMD »). */
   nomStructure?: string | null;
+  /** Langue fixée par la campagne : un message dans l'autre langue (ou qui s'y ouvre) est un défaut. */
+  langue?: Language | null;
 }
 
 const mots = (t: string) => t.trim().split(/\s+/).filter(Boolean).length;
@@ -123,6 +128,13 @@ export function controlerMessage(m: MessageAControler, ctx: ContexteControle): D
     if (!s || ns < OBJET_MOTS.min || ns > OBJET_MOTS.max || /[:!]/.test(s)) {
       add("objet", `L'objet doit faire ${OBJET_MOTS.min} à ${OBJET_MOTS.max} mots, factuels, sans formule poétique ni deux-points.`);
     }
+  }
+
+  // Langue fixée par la campagne (21 déc. 2026 : une première touche en français, un « Bonjour »
+  // devant un corps anglais, dans une campagne réglée en anglais). Le corps d'abord : c'est sa
+  // première ligne qui porte la salutation.
+  if (ctx.langue && messageHorsLangue(m.subject ? `${body}\n\n${m.subject}` : body, ctx.langue)) {
+    add("langue", raisonHorsLangue(ctx.langue));
   }
 
   // Tics et formules creuses

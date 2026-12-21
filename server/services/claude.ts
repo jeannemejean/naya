@@ -7,6 +7,7 @@ import type { Response } from "express";
 import type Anthropic from "@anthropic-ai/sdk";
 import { NAYA_SYSTEM_VOICE } from "../naya-voice";
 import { buildNayaContext } from "./naya-context";
+import type { Language } from "@shared/language";
 import { coutReponseClaude, recordSpend, estimateClaudeCostEur } from "./usage";
 import { route } from "./ai/router";
 import { registry } from "./ai/registry";
@@ -66,6 +67,8 @@ export async function callClaudeWithContext(options: {
    * contexte réduit de buildNayaContext (ni énergie, ni objectifs, ni consignes de tâches).
    */
   destinataire?: Destinataire;
+  /** Langue du message à un tiers (campagne de prospection) : remplace la langue de travail du compte. */
+  langueMessage?: Language | null;
   /** Sujet de la décision, pour retrouver les bons souvenirs. Absent : tout le message (un long
    *  gabarit y noie le sujet et ramène n'importe quoi). */
   focus?: string;
@@ -85,7 +88,9 @@ export async function callClaudeWithContext(options: {
 
   // Build complete Naya context. Le userMessage sert de focusText (Phase 2) pour
   // récupérer la mémoire pertinente à la décision en cours.
-  const nayaContext = await buildNayaContext(userId, projectId, options.focus ?? userMessage, { destinataire });
+  const nayaContext = await buildNayaContext(userId, projectId, options.focus ?? userMessage, {
+    destinataire, ...(options.langueMessage ? { langueMessage: options.langueMessage } : {}),
+  });
 
   // Assemble system prompt with voice + context + optional additional context
   // Naya t'écoute (spec 2026-12-06) : un post de la marque applique toutes ses règles actives.

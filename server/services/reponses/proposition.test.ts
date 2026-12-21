@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { exceptionDeLangue, languageDirective } from "@shared/language";
+import { directiveDeMessage, exceptionDeLangue, languageDirective } from "@shared/language";
 
 vi.mock("../../storage", () => ({ storage: {} }));
 vi.mock("../claude", () => ({
@@ -61,7 +61,7 @@ describe("proposerReponse", () => {
     expect(appel.system).not.toMatch(/utilisatrice/i);
     expect(appel.system.startsWith("Tu écris AU NOM de « Studio Lune »")).toBe(true);
     expect(appel.projectId).toBe(42);
-    expect(d.contexte).toHaveBeenCalledWith("u1", 42, expect.any(String));
+    expect(d.contexte).toHaveBeenCalledWith("u1", 42, expect.any(String), null);
     expect(d.signatureUtilisatrice).not.toHaveBeenCalled();
   });
 
@@ -244,41 +244,50 @@ describe("proposerReponse — langue de la campagne", () => {
       portee, campagne: { id: 15, projectId: portee, offer: "Social media for UK brands", messageAngle: null, messageInstructions: null, langue } as any,
       identite: { email: null, linkedin: null, signature: o.signature ?? null },
     }));
-    d.contexte = vi.fn(async () => `CONTEXTE\n\n${languageDirective("fr")}`);
+    // Comme le vrai contexte : la langue du message, quand elle est donnée, REMPLACE la langue de travail.
+    d.contexte = vi.fn(async (_u: string, _p: number | null, _f: string, l?: "fr" | "en" | null) =>
+      `CONTEXTE\n\n${l ? directiveDeMessage(l) : languageDirective("fr")}`);
     d.appelIA = vi.fn(async () => "Thanks Marc, Tuesday 10am?");
     return d;
   };
   const systeme = (d: ReturnType<typeof deps>) => (d.appelIA.mock.calls[0][0] as any).system as string;
 
-  it("réponse : l'exception de langue vient après la langue de travail du compte", async () => {
+  // Ajoutée APRÈS la langue de travail, l'exception ne l'emportait pas toujours (première touche
+  // d'Hamideh ressortie en français le soir même). Une seule consigne de langue : celle du message.
+  it("réponse : le contexte est demandé dans la langue du message, sans consigne contraire", async () => {
     const d = avecLangue("en");
     await proposerReponse("u1", 11, d as any);
     const s = systeme(d);
-    expect(s).toContain(exceptionDeLangue("en"));
-    expect(s.indexOf(exceptionDeLangue("en"))).toBeGreaterThan(s.indexOf(languageDirective("fr")));
+    expect(d.contexte).toHaveBeenCalledWith("u1", null, expect.any(String), "en");
+    expect(s).toContain(directiveDeMessage("en"));
+    expect(s).not.toContain(languageDirective("fr"));
+    expect(s).not.toContain(exceptionDeLangue("en"));
     expect(s).not.toContain("Réponds dans la langue du dernier message du prospect");
   });
-  it("réponse lue « non » : la même exception", async () => {
+  it("réponse lue « non » : la même langue de message", async () => {
     const d = avecLangue("en", { channel: "email" });
     await proposerReponse("u1", 11, d as any, null, "non");
-    expect(systeme(d)).toContain(exceptionDeLangue("en"));
+    expect(systeme(d)).toContain(directiveDeMessage("en"));
+    expect(systeme(d)).not.toContain(languageDirective("fr"));
   });
   it("relance convenue : l'exception, la date dans la langue de la campagne, plus « la langue du dernier message »", async () => {
     const d = avecLangue("en", { channel: "email" });
     await proposerReponse("u1", 11, d as any, { date: "2027-01-04", extrait: "Let's talk again early 2027." });
     const appel = d.appelIA.mock.calls[0][0] as any;
-    expect(appel.system.indexOf(exceptionDeLangue("en"))).toBeGreaterThan(appel.system.indexOf(languageDirective("fr")));
+    expect(appel.system).toContain(directiveDeMessage("en"));
+    expect(appel.system).not.toContain(languageDirective("fr"));
     expect(appel.system).not.toContain("Écris dans la langue du dernier message du prospect");
     expect(appel.system).toContain("même registre que le fil (tu ou vous)");
     expect(appel.system).toMatch(/Monday,? 4 January 2027/);
     expect(appel.system).not.toContain("lundi 4 janvier 2027");
   });
-  it("projet client d'une campagne en anglais : la même exception, après le contexte du client", async () => {
+  it("projet client d'une campagne en anglais : la même langue de message", async () => {
     const d = avecLangue("en", { portee: 42, signature: "Studio Lune" });
     await proposerReponse("u1", 11, d as any);
     const s = systeme(d);
     expect(s).toContain("« Studio Lune »");
-    expect(s.indexOf(exceptionDeLangue("en"))).toBeGreaterThan(s.indexOf(languageDirective("fr")));
+    expect(s).toContain(directiveDeMessage("en"));
+    expect(s).not.toContain(languageDirective("fr"));
   });
   it("campagne sans langue : comme avant, la langue du prospect et aucune exception", async () => {
     const d = avecLangue(null);
@@ -286,5 +295,6 @@ describe("proposerReponse — langue de la campagne", () => {
     const s = systeme(d);
     expect(s).toContain("Réponds dans la langue du dernier message du prospect");
     expect(s).not.toMatch(/Language of this message|Langue de ce message/);
+    expect(d.contexte).toHaveBeenCalledWith("u1", null, expect.any(String), null);
   });
 });

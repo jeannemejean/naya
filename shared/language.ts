@@ -83,6 +83,52 @@ Ce message s'adresse à quelqu'un qui lit le français. Écris-en chaque mot en 
 Cette exception l'emporte sur la langue de travail ci-dessus, qui ne vaut que pour ce que tu écris à l'utilisatrice.`;
 }
 
+// ── Langue d'un message écrit à un tiers ─────────────────────────────────────
+//
+// Le soir même du correctif ci-dessus, la première touche d'Hamideh Amiri (campagne en anglais)
+// est ressortie en français sur LinkedIn, et l'email en anglais commençait par « Bonjour » :
+// l'exception arrivait EN FACE de la langue de travail, qui « prime sur la langue des
+// instructions », au milieu de règles, d'un modèle de salutation et d'exemples tous en français.
+// Un message à un tiers reçoit donc UNE seule consigne de langue, la sienne, à la place de la
+// langue de travail (buildNayaContext, option `langueMessage`), et un texte sorti dans une autre
+// langue est un défaut de qualité : réécrit une fois, puis « à revoir » (il ne part pas).
+
+/** Consigne de langue d'un message à un tiers : remplace la langue de travail du compte. */
+export function directiveDeMessage(language: Language): string {
+  if (language === "en") {
+    return `## Language of this message
+You are writing to someone who reads English. Write every word of the message in English: subject, greeting, body and sign-off. Never open with « Bonjour ».
+The instructions, rules and examples you receive may be in another language, such as French: follow what they ask, but the message itself is in English. This rule comes before everything else you receive.`;
+  }
+  return `## Langue de ce message
+Tu écris à quelqu'un qui lit le français. Écris chaque mot du message en français : objet, salutation, corps et signature.
+Les consignes, règles et exemples que tu reçois peuvent être dans une autre langue, comme l'anglais : suis ce qu'ils demandent, mais le message lui-même est en français. Cette règle passe avant tout ce que tu reçois.`;
+}
+
+const SALUTATION: Record<Language, RegExp> = {
+  fr: /^(bonjour|bonsoir|salut|coucou|chère?s?|madame|monsieur)\b/i,
+  en: /^(hello|hi|hey|dear|good (morning|afternoon|evening))\b/i,
+};
+
+/**
+ * Vrai si un message destiné à un lecteur de `langue` est écrit, ou s'ouvre, dans l'autre
+ * langue. PURE. La salutation compte à part : « Bonjour Hamideh, » devant un corps anglais.
+ */
+export function messageHorsLangue(texte: string, langue: Language): boolean {
+  const t = (texte ?? "").trim();
+  if (!t) return false;
+  const autre: Language = langue === "en" ? "fr" : "en";
+  const premiereLigne = t.split("\n").find((l) => l.trim())?.trim() ?? "";
+  return SALUTATION[autre].test(premiereLigne) || ecritDansUneAutreLangue(t, langue);
+}
+
+/** Raison du défaut « langue », lue par l'utilisatrice et renvoyée au modèle pour la réécriture. */
+export function raisonHorsLangue(language: Language): string {
+  return language === "en"
+    ? "Le message doit être entièrement en anglais, la langue de la campagne, salutation comprise (jamais « Bonjour »)."
+    : "Le message doit être entièrement en français, la langue de la campagne, salutation comprise.";
+}
+
 // ── Garde de sortie ──────────────────────────────────────────────────────────
 //
 // Le 6 octobre 2026, un compte en français a reçu des tâches en anglais (« Send the 3

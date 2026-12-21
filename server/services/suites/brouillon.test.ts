@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ProspectDesinscritError, redigerSuite, separerObjet, type DepsBrouillon } from "./brouillon";
-import { exceptionDeLangue, languageDirective } from "@shared/language";
+import { directiveDeMessage, exceptionDeLangue, languageDirective } from "@shared/language";
 
 vi.mock("../../db", () => ({ db: {}, pool: { query: vi.fn(), on: vi.fn() } }));
 
@@ -28,7 +28,7 @@ describe("le brouillon d'une suite", () => {
     expect(r.sujet).toBe("Vos réseaux en janvier");
     expect(r.texte.startsWith("Bonjour Claire,")).toBe(true);
     expect(r.texte.endsWith("Jeanne")).toBe(true);
-    expect(d.contexte).toHaveBeenCalledWith("u", 3, expect.stringContaining("Refonte des réseaux sociaux"));
+    expect(d.contexte).toHaveBeenCalledWith("u", 3, expect.stringContaining("Refonte des réseaux sociaux"), null);
     expect(appel(d).system).toContain("Vouvoie toujours.");
     expect(appel(d).message).toContain("par e-mail");
   });
@@ -107,16 +107,21 @@ describe("le brouillon d'une suite — langue de la campagne", () => {
       campagne: { id: 15, projectId: portee ?? 3, offer: "Social media for UK brands", messageAngle: null, campaignBrief: null, messageInstructions: null, langue } as any,
       identite: { email: null, linkedin: null, signature } as any,
     })),
-    contexte: vi.fn(async () => CONTEXTE_FR),
+    // Comme le vrai contexte : la langue du message, quand elle est donnée, REMPLACE la langue de travail.
+    contexte: vi.fn(async (_u: string, _p: number | null, _f: string, l?: "fr" | "en" | null) => l ? `CONTEXTE\n\n${directiveDeMessage(l)}` : CONTEXTE_FR),
     appelIA: vi.fn(async () => "Claire, I wrote to you by email about your social media. Worth a quick call?"),
   });
 
-  it("campagne en anglais : l'exception de langue vient après la langue de travail du compte", async () => {
+  // Ajoutée APRÈS la langue de travail, l'exception ne l'emportait pas toujours : la première touche
+  // d'Hamideh est ressortie en français le soir même. Une seule consigne de langue : celle du message.
+  it("campagne en anglais : le contexte est demandé dans la langue du message, sans consigne contraire", async () => {
     const d = avecLangue("en");
     await redigerSuite("u", 7, { type: "autre_canal", canal: "linkedin" }, d);
     const { system } = appel(d);
-    expect(system).toContain(exceptionDeLangue("en"));
-    expect(system.indexOf(exceptionDeLangue("en"))).toBeGreaterThan(system.indexOf(languageDirective("fr")));
+    expect(d.contexte).toHaveBeenCalledWith("u", expect.anything(), expect.any(String), "en");
+    expect(system).toContain(directiveDeMessage("en"));
+    expect(system).not.toContain(languageDirective("fr"));
+    expect(system).not.toContain(exceptionDeLangue("en"));
   });
   it("campagne en anglais : le fil garde le registre, plus la langue (des messages partis en français ne la fixent plus)", async () => {
     const d = avecLangue("en");
@@ -125,12 +130,13 @@ describe("le brouillon d'une suite — langue de la campagne", () => {
     expect(system).not.toContain("Écris dans la langue et le registre de tes messages du fil");
     expect(system).toContain("registre de tes messages du fil (tu ou vous)");
   });
-  it("projet client d'une campagne en anglais : la même exception, après le contexte du client", async () => {
+  it("projet client d'une campagne en anglais : la même langue de message", async () => {
     const d = avecLangue("en", 12, "Maison Durand");
     await redigerSuite("u", 7, { type: "autre_canal", canal: "email" }, d);
     const { system } = appel(d);
     expect(system).toContain("AU NOM de « Maison Durand »");
-    expect(system.indexOf(exceptionDeLangue("en"))).toBeGreaterThan(system.indexOf(languageDirective("fr")));
+    expect(system).toContain(directiveDeMessage("en"));
+    expect(system).not.toContain(languageDirective("fr"));
   });
   it("campagne sans langue : comme avant, la langue du fil et aucune exception", async () => {
     const d = avecLangue(null);
@@ -138,5 +144,6 @@ describe("le brouillon d'une suite — langue de la campagne", () => {
     const { system } = appel(d);
     expect(system).toContain("Écris dans la langue et le registre de tes messages du fil");
     expect(system).not.toMatch(/Language of this message|Langue de ce message/);
+    expect(d.contexte).toHaveBeenCalledWith("u", expect.anything(), expect.any(String), null);
   });
 });

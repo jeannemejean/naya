@@ -2,7 +2,7 @@ import { storage } from "../storage";
 import { db } from "../db";
 import { and, desc, eq, gte, inArray } from "drizzle-orm";
 import { readingCards } from "@shared/schema";
-import { languageDirective, resolveLanguage } from "@shared/language";
+import { directiveDeMessage, languageDirective, resolveLanguage, type Language } from "@shared/language";
 import { computeGoalUrgencyScore, etiquetteUrgence, formatGoalsWithUrgency, regleUrgence } from "./goal-urgency";
 import { blocDossier, blocReponses, blocTousLesProjets, type Dossier } from "./equipe/dossier";
 import { chargerDossier, chargerEtats } from "./equipe/dossier-deps";
@@ -36,6 +36,12 @@ export interface OptionsContexte {
    * un post, et ses consignes de tâches y polluaient la rédaction.
    */
   destinataire?: "utilisatrice" | "tiers" | "audience";
+  /**
+   * Langue du message à un tiers, fixée par sa campagne de prospection. Elle REMPLACE la langue
+   * de travail du compte au lieu de s'y opposer : deux consignes « qui priment » laissaient
+   * ressortir du français dans une campagne en anglais (21 déc. 2026, voir shared/language.ts).
+   */
+  langueMessage?: Language | null;
 }
 
 export async function buildNayaContext(
@@ -379,13 +385,14 @@ ${duJour
 
     // Section finale : langue de génération (toujours présente)
     const language = resolveLanguage({ account: (energyPrefs as any)?.language });
-    sections.push(languageDirective(language));
+    const directive = options.langueMessage ? directiveDeMessage(options.langueMessage) : languageDirective(language);
+    sections.push(directive);
 
     if (sections.length === 1) {
       // Seule la section langue est présente — pas encore d'onboarding.
       // La directive reste celle du compte : un utilisateur anglophone en cours
       // d'onboarding recevait auparavant du français en dur, exactement comme les autres.
-      return `## Contexte\nPas de Brand DNA ni de projet configuré. L'utilisateur est probablement en onboarding.\n\n${languageDirective(language)}`;
+      return `## Contexte\nPas de Brand DNA ni de projet configuré. L'utilisateur est probablement en onboarding.\n\n${directive}`;
     }
 
     return sections.join('\n\n');

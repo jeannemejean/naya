@@ -29,6 +29,7 @@ import { storage } from "../storage";
 import * as claude from "./claude";
 import * as relecture from "./prospection/relecture";
 import * as briefMod from "./prospection/brief";
+import { raisonHorsLangue } from "@shared/language";
 
 const BRIEF = {
   // Daté de 5 jours : un déclencheur sans date (ou trop vieux) est périmé et fait refaire le brief.
@@ -570,8 +571,49 @@ describe("generateStepMessage — langue de la campagne", () => {
     await generateStepMessage("u1", { lead, campaign, step: steps[0], steps });
     const appel = (claude.callClaudeWithContext as any).mock.calls[0][0];
     expect(appel.userMessage).toContain("Langue : en");
-    expect(appel.additionalSystemContext ?? "").toMatch(/in English/);
-    expect(appel.additionalSystemContext ?? "").toMatch(/overrides the working language/);
+    // Une seule consigne de langue, celle du message, à la place de la langue de travail du compte :
+    // ajoutée en face d'elle, l'exception ne l'emportait pas toujours (21 déc. 2026).
+    expect(appel.langueMessage).toBe("en");
+    expect(appel.additionalSystemContext ?? "").not.toMatch(/overrides the working language/);
+  });
+
+  it("les exemples de l'utilisatrice écrits dans une autre langue ne sont pas montrés", async () => {
+    const exempleFr = "Bonjour, Vous ouvrez Le Blanc Mélangé : c'est le moment où les gens choisissent leurs boutiques. Je vous propose un échange ?";
+    const exempleEn = "Hi Claire, you are opening in Shoreditch next month, the moment people pick their shops. Would a short call help?";
+    const role = roleDeTouche(steps as any, 0);
+    (storage.getMessageFeedback as any).mockResolvedValue([
+      { id: 1, role, action: "modifie", final: exempleFr },
+      { id: 2, role, action: "modifie", final: exempleEn },
+    ]);
+    const campaign = { name: "January trade shows (UK brands)", founderName: "Jeanne", projectId: 15, langue: "en" };
+    await generateStepMessage("u1", { lead, campaign, step: steps[0], steps });
+    const appel = (claude.callClaudeWithContext as any).mock.calls[0][0];
+    expect(appel.userMessage).not.toContain("Le Blanc Mélangé");
+    expect(appel.userMessage).toContain("Shoreditch");
+  });
+
+  it("un texte sorti en français est réécrit avec la raison, puis gardé s'il est en anglais", async () => {
+    const enFrancais = "Bonjour Hamideh, vous exposez à Who's Next le 16 janvier et je serai là ce samedi-là. Je dirige l'Agence JMD. J'ai une idée pour Viva La Gentil. Jeanne.";
+    (claude.callClaudeWithContext as any)
+      .mockResolvedValueOnce(JSON.stringify({ body: enFrancais }))
+      .mockResolvedValueOnce(JSON.stringify({ body: enAnglais }));
+    const campaign = { name: "January trade shows (UK brands)", founderName: "Jeanne", projectId: 15, langue: "en" };
+    const r = await generateStepMessage("u1", { lead, campaign, step: steps[0], steps });
+    const reecriture = (claude.callClaudeWithContext as any).mock.calls[1][0];
+    expect(reecriture.userMessage).toContain(raisonHorsLangue("en"));
+    expect(r.body).toBe(enAnglais);
+    expect(r.aRevoir).toBeFalsy();
+  });
+
+  it("un texte resté en français après la réécriture est marqué « à revoir » : il ne part pas", async () => {
+    const enFrancais = "Bonjour Hamideh, vous exposez à Who's Next le 16 janvier et je serai là ce samedi-là. Je dirige l'Agence JMD. J'ai une idée pour Viva La Gentil. Jeanne.";
+    (claude.callClaudeWithContext as any).mockResolvedValue(JSON.stringify({ body: enFrancais }));
+    const campaign = { name: "January trade shows (UK brands)", founderName: "Jeanne", projectId: 15, langue: "en" };
+    const r = await generateStepMessage("u1", { lead, campaign, step: steps[0], steps });
+    expect(r.aRevoir).toBe(true);
+    expect(storage.upsertLeadStepMessage).toHaveBeenCalledWith(expect.objectContaining({
+      qualite: "a_revoir", defauts: expect.arrayContaining([expect.objectContaining({ code: "langue" })]),
+    }));
   });
 
   it("la relecture sait que le message est en anglais", async () => {
@@ -585,6 +627,7 @@ describe("generateStepMessage — langue de la campagne", () => {
     await generateStepMessage("u1", { lead, campaign, step: steps[0], steps });
     const appel = (claude.callClaudeWithContext as any).mock.calls[0][0];
     expect(appel.userMessage).toContain("Langue : fr");
+    expect(appel.langueMessage ?? null).toBeNull();
     expect(appel.additionalSystemContext ?? "").not.toMatch(/Language of this message|Langue de ce message/);
   });
 });

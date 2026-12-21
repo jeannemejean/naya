@@ -22,7 +22,7 @@ import { relire } from "./prospection/relecture";
 import { lireBrief, briefActionnable, briefPerime, angleDeTouche, genererBrief, appliquerEditionBrief, type BriefProspect } from "./prospection/brief";
 import { texteDePreuve, liensDePreuve } from "./prospection/preuves";
 import { choisirExemples } from "./prospection/exemples";
-import { exceptionDeLangue, langueDeCampagne } from "@shared/language";
+import { langueDeCampagne, messageHorsLangue } from "@shared/language";
 
 /** Limite LinkedIn d'une note d'invitation (caractères). */
 export const LIMITE_NOTE_INVITATION = 300;
@@ -415,9 +415,11 @@ export async function redigerTouche(userId: string, a: {
   const projectId: number | null = a.campaign?.projectId ?? null;
   // Langue fixée par la campagne : elle passe avant celle du brief (deviné par le modèle) et avant
   // la langue de travail du compte, qui ne vaut que pour ce que Naya écrit à l'utilisatrice.
+  // Elle REMPLACE la langue de travail dans le contexte (`langueMessage`) : ajoutée en face d'elle,
+  // elle ne l'emportait pas toujours (première touche d'Hamideh ressortie en français, 21 déc. 2026).
   const langue = langueDeCampagne(a.campaign);
   const brief: BriefProspect = langue ? { ...a.brief, langue } : a.brief;
-  const exception = langue ? { additionalSystemContext: exceptionDeLangue(langue) } : {};
+  const langueMessage = langue ? { langueMessage: langue } : {};
   // Nom du PROJET réel, jamais celui de la campagne (libellé interne : « Test »…).
   let projectName: string = a.campaign?.projectName || "";
   if (!projectName && projectId != null) {
@@ -441,7 +443,9 @@ export async function redigerTouche(userId: string, a: {
     // Ce qui marche : les réponses des prospects de CE projet (jamais d'un autre).
     projectId != null ? storage.getEnvoisAccroches(userId, projectId).catch(() => []) : Promise.resolve([]),
   ]);
-  const exemples = choisirExemples(feedback as any, a.role);
+  // Un exemple dans une autre langue que celle du message tire la rédaction vers elle : il est écarté.
+  const exemplesPossibles = langue ? (feedback as any[]).filter((f) => !messageHorsLangue(f?.final ?? "", langue)) : feedback;
+  const exemples = choisirExemples(exemplesPossibles as any, a.role);
   const ceQuiMarche = blocCeQuiMarche(bilanAccroches(envois as any[]));
   const instructions = [a.instructions, ...(regles as any[]).map((r) => `- ${r.texte}`), ceQuiMarche].filter((x) => x && x.trim()).join("\n");
   const liensAutorises = [...liensDePreuve(preuve), ...((instructions.match(/https?:\/\/\S+/g)) || [])];
@@ -457,7 +461,7 @@ export async function redigerTouche(userId: string, a: {
     });
     const raw = await callClaudeWithContext({
       userId, projectId, userMessage: prompt, model: CLAUDE_MODELS.smart, max_tokens: 900, temperature: 0.6,
-      destinataire: "tiers", ...exception,
+      destinataire: "tiers", ...langueMessage,
     });
     const p = parseJsonObject(raw);
     const body = a.canal === "linkedin"
@@ -471,7 +475,7 @@ export async function redigerTouche(userId: string, a: {
   };
   const controler = async (m: { subject: string | null; body: string }): Promise<Defaut[]> => {
     const code = controlerMessage({ role: a.role, canal: a.canal, body: m.body, subject: m.subject }, {
-      entreprise: a.lead?.company ?? null, liensAutorises, premiereTouche, nomStructure: projectName || null,
+      entreprise: a.lead?.company ?? null, liensAutorises, premiereTouche, nomStructure: projectName || null, langue,
     });
     if (code.length) return code;
     return relire({ userId, projectId, role: a.role, body: m.body, subject: m.subject, brief, premiereTouche, langue });
