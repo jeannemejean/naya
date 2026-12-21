@@ -55,6 +55,9 @@ export interface PasserelleMetricool {
   /** Envoie ; `valider` part dans la même écriture que le verrou d'envoi. */
   envoyer(userId: string, post: any, routage: any, valider: Record<string, unknown>): Promise<{ envoi: string; message?: string }>;
   retirer(userId: string, post: any): Promise<{ ok: boolean; message?: string }>;
+  /** « Faite et publiée » : retirée du planificateur, sauf si Metricool l'a publiée (ou la publie). */
+  retirerStoryPubliee(userId: string, post: any): Promise<
+    { etat: "retire" } | { etat: "publiee_par_metricool"; le: Date } | { etat: "echec"; message: string }>;
 }
 
 export type ResultatValidation =
@@ -338,7 +341,10 @@ export function publicationManuelle(
   return null;
 }
 
-export type ResultatStoryPubliee = { statut: "publiee" | "a_publier" | "introuvable" | "pas_une_story" | "en_cours" | "publiee_par_le_reseau" };
+export type ResultatStoryPubliee =
+  | { statut: "publiee" | "a_publier" | "introuvable" | "pas_une_story" | "en_cours" | "publiee_par_le_reseau" | "publiee_par_metricool" }
+  /** Envoyée à Metricool, qui n'a pas pu la retirer : rien n'est coché (elle partirait une seconde fois). */
+  | { statut: "retrait_impossible"; message: string };
 
 /**
  * « Faite et publiée » (21 déc. 2026) : une story publiée à la main se coche sur sa carte, validée ou
@@ -354,15 +360,43 @@ export async function marquerStoryPubliee(deps: DepsValidation, userId: string, 
   if (publiee) {
     if (dejaPubliee) return { statut: "publiee" };
     if (EN_COURS.includes(post.postStatus)) return { statut: "en_cours" };
+    const cocherPublier = async () => {
+      const publier = nonFaites(await deps.tachesDuPost(userId, id)).filter((t) => estTachePublier(t.title)).map((t) => t.id);
+      if (publier.length) await deps.cocherTaches(userId, publier);
+    };
+    // Envoyée à Metricool : retirée de son planificateur d'abord, sinon elle partirait une seconde fois.
+    if (deps.metricool && estEnvoyeParNaya(post)) {
+      const r = await deps.metricool.retirerStoryPubliee(userId, post);
+      if (r.etat === "echec") return { statut: "retrait_impossible", message: r.message };
+      if (r.etat === "publiee_par_metricool") {
+        await deps.majPost(id, userId, { publishedAt: r.le, postStatus: "posted", status: "published", contentStatus: "published", autoPost: false, lastError: null });
+        await cocherPublier();
+        return { statut: "publiee_par_metricool" };
+      }
+    }
     await deps.majPost(id, userId, { publishedAt: deps.maintenant(), status: "published", contentStatus: "published", autoPost: false });
-    const publier = nonFaites(await deps.tachesDuPost(userId, id)).filter((t) => estTachePublier(t.title)).map((t) => t.id);
-    if (publier.length) await deps.cocherTaches(userId, publier);
+    await cocherPublier();
     return { statut: "publiee" };
   }
   if (!dejaPubliee) return { statut: "a_publier" };
   if (post.postStatus === "posted" || post.platformPostId) return { statut: "publiee_par_le_reseau" };
-  await deps.majPost(id, userId, { publishedAt: null, status: "draft", contentStatus: "draft", autoPost: false });
+  // Rien ne repart seul dans Metricool : la revalider l'enverra (comme après une dévalidation).
+  await deps.majPost(id, userId, {
+    publishedAt: null, status: "draft", contentStatus: "draft", autoPost: false,
+    ...(post.envoiMetricool?.aLaMain ? { envoiMetricool: { ...post.envoiMetricool, aLaMain: false } } : {}),
+  });
   const faites = (await deps.tachesDuPost(userId, id)).filter((t) => t.completed && !t.archivedAt && estTachePublier(t.title)).map((t) => t.id);
   if (faites.length) await deps.archiverTaches(userId, faites);
   return { statut: "a_publier" };
+}
+
+/** La réponse de la route « Faite et publiée » : le code, et la phrase de Metricool quand il y en a une. */
+export function reponseStoryPubliee(r: ResultatStoryPubliee): { code: number; corps: Record<string, unknown> } {
+  switch (r.statut) {
+    case "introuvable": return { code: 404, corps: { message: "not_found" } };
+    case "pas_une_story": return { code: 400, corps: { message: r.statut } };
+    case "en_cours": case "publiee_par_le_reseau": return { code: 409, corps: { message: r.statut } };
+    case "retrait_impossible": return { code: 409, corps: { message: r.statut, detail: r.message } };
+    default: return { code: 200, corps: { statut: r.statut } };
+  }
 }

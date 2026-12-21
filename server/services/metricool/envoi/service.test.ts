@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fauxMetricool, type OptionsFaux } from "./faux-metricool";
 import { reseauxDesMarques } from "./api";
-import { routageMetricool, envoyerPost, retirerPost, mettreAJourPost, renvoyerPost, compteDuPost, type DepsEnvoi } from "./service";
+import { routageMetricool, envoyerPost, retirerPost, retirerStoryPubliee, mettreAJourPost, renvoyerPost, compteDuPost, type DepsEnvoi } from "./service";
 
 const MAINTENANT = new Date("2026-12-21T10:00:00.000Z");
 const DEMAIN_14H = "2026-12-22T13:00:00.000Z";
@@ -190,6 +190,94 @@ describe("retirerPost", () => {
     const m = monde();
     expect(await retirerPost(m.deps, "u1", m.ajouter({ metricoolRef: "5:instagram", origine: "metricool" }))).toEqual({ ok: true });
     expect(await retirerPost(m.deps, "u1", m.ajouter({ id: 8, metricoolRef: "6:instagram", postStatus: "posted" }))).toEqual({ ok: true });
+    expect(m.faux.appels).toEqual([]);
+  });
+});
+
+describe("retirerStoryPubliee : une story envoyée, puis cochée « Faite et publiée » à la main", () => {
+  const storyEnvoyee = async (m: ReturnType<typeof monde>) => {
+    await envoyerSur(m, m.ajouter({ postFormat: "story" }));
+    return m.posts.get(7);
+  };
+  const dansMetricool = (m: ReturnType<typeof monde>) => [...m.faux.posts.values()][0];
+  const suppressions = (m: ReturnType<typeof monde>) => m.faux.appels.filter((a) => a.methode === "DELETE").length;
+
+  it("programmée dans Metricool : retirée, vérifiée, sa référence vidée (elle ne partira pas une seconde fois)", async () => {
+    const m = monde();
+    const p = await storyEnvoyee(m);
+    expect(m.faux.posts.size).toBe(1);
+    expect(await retirerStoryPubliee(m.deps, "u1", p)).toEqual({ etat: "retire" });
+    expect(m.faux.posts.size).toBe(0);
+    expect(m.posts.get(7)).toMatchObject({ metricoolRef: null, providerContainerId: null });
+  });
+
+  it("Metricool l'a déjà publiée : rien n'est retiré, elle est publiée par le réseau, à l'heure de Metricool", async () => {
+    const m = monde();
+    const p = await storyEnvoyee(m);
+    dansMetricool(m).providers[0].status = "PUBLISHED";
+    expect(await retirerStoryPubliee(m.deps, "u1", p)).toEqual({ etat: "publiee_par_metricool", le: new Date(DEMAIN_14H) });
+    expect(suppressions(m)).toBe(0);
+    expect(m.faux.posts.size).toBe(1);
+  });
+
+  it("Metricool est en train de la publier : rien n'est retiré non plus", async () => {
+    const m = monde();
+    const p = await storyEnvoyee(m);
+    dansMetricool(m).providers[0].status = "PUBLISHING";
+    expect((await retirerStoryPubliee(m.deps, "u1", p)).etat).toBe("publiee_par_metricool");
+    expect(suppressions(m)).toBe(0);
+  });
+
+  it("Metricool refuse le retrait : la story garde sa référence, la raison est dite en clair", async () => {
+    const m = monde();
+    const p = await storyEnvoyee(m);
+    m.faux.options.refuseSuppression = true;
+    const r = await retirerStoryPubliee(m.deps, "u1", p);
+    expect(r).toEqual({ etat: "echec", message: "Metricool n'a pas voulu la retirer de son planificateur : elle partirait une seconde fois. Retire-la dans Metricool, puis recoche « Faite et publiée »." });
+    expect(m.posts.get(7).metricoolRef).toBe("901:instagram");
+    expect(m.faux.posts.size).toBe(1);
+  });
+
+  it("retrait d'abord refusé (une alerte est créée), puis réussi : l'alerte se ferme", async () => {
+    const m = monde();
+    const p = await storyEnvoyee(m);
+    m.faux.options.refuseSuppression = true;
+    expect((await retirerStoryPubliee(m.deps, "u1", p)).etat).toBe("echec");
+    expect(m.taches).toHaveLength(1);
+    m.faux.options.refuseSuppression = false;
+    expect(await retirerStoryPubliee(m.deps, "u1", m.posts.get(7))).toEqual({ etat: "retire" });
+    expect(m.taches).toEqual([]);
+  });
+
+  it("retrait d'abord refusé, puis Metricool l'a publiée : l'alerte se ferme aussi", async () => {
+    const m = monde();
+    const p = await storyEnvoyee(m);
+    m.faux.options.refuseSuppression = true;
+    await retirerStoryPubliee(m.deps, "u1", p);
+    dansMetricool(m).providers[0].status = "PUBLISHED";
+    expect((await retirerStoryPubliee(m.deps, "u1", m.posts.get(7))).etat).toBe("publiee_par_metricool");
+    expect(m.taches).toEqual([]);
+  });
+
+  it("Metricool ne répond pas : rien n'est retiré, la raison est dite", async () => {
+    const m = monde();
+    const p = await storyEnvoyee(m);
+    m.faux.options.jetonRefuse = true;
+    expect(await retirerStoryPubliee(m.deps, "u1", p)).toEqual({ etat: "echec", message: "Naya n'a pas pu lire Metricool pour vérifier cette story : réessaie dans un instant." });
+    expect(suppressions(m)).toBe(0);
+    expect(m.posts.get(7).metricoolRef).toBe("901:instagram");
+  });
+
+  it("Metricool n'est plus relié : rien n'est retiré, la raison est dite", async () => {
+    const m = monde();
+    const p = await storyEnvoyee(m);
+    m.deps.connexion = async () => null;
+    expect(await retirerStoryPubliee(m.deps, "u1", p)).toEqual({ etat: "echec", message: "Metricool n'est plus relié à Naya : retire cette story dans Metricool, puis recoche « Faite et publiée »." });
+  });
+
+  it("jamais envoyée à Metricool : rien à retirer, aucun appel", async () => {
+    const m = monde();
+    expect(await retirerStoryPubliee(m.deps, "u1", m.ajouter({ postFormat: "story" }))).toEqual({ etat: "retire" });
     expect(m.faux.appels).toEqual([]);
   });
 });

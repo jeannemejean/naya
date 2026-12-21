@@ -15,6 +15,8 @@ export interface PostBoard {
   externe?: boolean;
   /** Post externe dont Naya doute : les posts Naya qu'il remplace peut-être (« Remplace un de mes posts ? »). */
   aConfirmer?: Array<{ id: number; titre: string; jour: string }>;
+  /** « Faite et publiée » refusée (Metricool n'a pas pu la retirer) : la raison, affichée sur la carte. */
+  refusPubliee?: string | null;
 }
 export type PastilleBoard = "naya_redige" | "a_relire" | "pret_a_valider" | "texte_a_relire" | "texte_valide";
 export interface CarteBoard { post: PostBoard; declinaisons: PostBoard[]; pastille: PastilleBoard | null }

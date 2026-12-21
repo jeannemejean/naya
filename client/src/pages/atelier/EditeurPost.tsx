@@ -162,12 +162,22 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
     finally { setEnAttente((e) => retirerEnAttente(e, id, patch)); }
   };
   // « Faite et publiée » : une story publiée à la main (même case que sur la carte du board).
+  const [refusPubliee, setRefusPubliee] = useState<{ postId: number; raison: string } | null>(null);
   const marquerPubliee = async (publiee: boolean) => {
     const id = post.id;
     const patch = { etat: publiee ? "publie" : "brouillon" };
     setEnAttente((e) => poserEnAttente(e, id, patch));
-    try { await marquerStoryPubliee(id, publiee); await onChange(); }
-    catch (e: any) { toast({ title: t(`atelierV2.board.storyPublieeErreurs.${e?.message}`, { defaultValue: t("atelierV2.board.storyPublieeErreur") }), variant: "destructive" }); }
+    setRefusPubliee(null);
+    try {
+      const statut = await marquerStoryPubliee(id, publiee);
+      if (statut === "publiee_par_metricool") toast({ title: t("atelierV2.board.storyPublieeParMetricool") });
+      await onChange();
+    } catch (e: any) {
+      // Metricool n'a pas pu la retirer : la case reste décochée, la raison reste sous la case.
+      if (e?.detail) setRefusPubliee({ postId: id, raison: e.detail });
+      toast({ title: t(`atelierV2.board.storyPublieeErreurs.${e?.message}`, { defaultValue: t("atelierV2.board.storyPublieeErreur") }),
+        description: e?.detail ?? undefined, variant: "destructive" });
+    }
     finally { setEnAttente((e) => retirerEnAttente(e, id, patch)); }
   };
   const changerDate = async (v: string | Date) => {
@@ -557,6 +567,9 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
               <Checkbox checked={vu.etat === "publie"} onCheckedChange={(v) => void marquerPubliee(v === true)} data-testid="story-publiee-editeur" />
               {t("atelierV2.board.storyPubliee")}
             </label>
+          )}
+          {estStory(format) && refusPubliee?.postId === post.id && (
+            <p role="alert" className="text-[11px] text-destructive" data-testid="story-publiee-refus-editeur">{refusPubliee.raison}</p>
           )}
         </div>
         {modifiable && (

@@ -71,11 +71,15 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
 
   // « Faite et publiée » (stories) : la carte passe tout de suite dans les publiés, Naya enregistre derrière.
   const [publieesEnCours, setPublieesEnCours] = useState<Map<number, boolean>>(() => new Map());
+  // Refusée (Metricool n'a pas pu la retirer) : la carte garde la raison jusqu'au prochain essai.
+  const [refusPubliees, setRefusPubliees] = useState<Map<number, string>>(() => new Map());
   const postsBoard = useMemo(() => posts.map((p) => {
     const b = versBoard(p, enRedaction);
     const publiee = publieesEnCours.get(p.id);
-    return publiee === undefined ? b : { ...b, etat: publiee ? "publie" as const : "brouillon" as const };
-  }), [posts, enRedaction, publieesEnCours]);
+    const refus = refusPubliees.get(p.id);
+    const vu = refus ? { ...b, refusPubliee: refus } : b;
+    return publiee === undefined ? vu : { ...vu, etat: publiee ? "publie" as const : "brouillon" as const };
+  }), [posts, enRedaction, publieesEnCours, refusPubliees]);
   // Glisser-déposer : la carte est affichée tout de suite dans sa nouvelle colonne, le temps que Naya enregistre.
   const [deplaces, setDeplaces] = useState<Map<number, ColonneBoard>>(() => new Map());
   // En deux temps : un dépôt ne refait que la carte déplacée (les autres, mémorisées, ne se redessinent pas).
@@ -162,6 +166,10 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
       });
       if (r.statut === "manques") {
         toast({ title: t("atelier.manquesTitre"), description: r.manques.map((m) => t(`atelier.manques.${m}`)).join(" "), variant: "destructive" });
+      } else if (r.statut === "refus") {
+        toast({ title: t("atelier.envoiMetricool.refus"), description: r.message, variant: "destructive" });
+      } else if (r.avertissement) {
+        toast({ title: t("atelierV2.board.avertissementMetricool"), description: r.avertissement, variant: "destructive" });
       }
     } catch {
       toast({ title: t("atelierV2.board.erreurDepot"), variant: "destructive" });
@@ -194,11 +202,15 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
 
   const marquerPubliee = async (p: PostBoard, publiee: boolean) => {
     setPublieesEnCours((m) => new Map(m).set(p.id, publiee));
+    setRefusPubliees((m) => { if (!m.has(p.id)) return m; const n = new Map(m); n.delete(p.id); return n; });
     try {
-      await marquerStoryPubliee(p.id, publiee);
-      toast({ title: t(publiee ? "atelierV2.board.storyPublieeToast" : "atelierV2.board.storyRepriseToast") });
+      const statut = await marquerStoryPubliee(p.id, publiee);
+      toast({ title: t(statut === "publiee_par_metricool" ? "atelierV2.board.storyPublieeParMetricool"
+        : publiee ? "atelierV2.board.storyPublieeToast" : "atelierV2.board.storyRepriseToast") });
     } catch (e: any) {
-      toast({ title: t(`atelierV2.board.storyPublieeErreurs.${e?.message}`, { defaultValue: t("atelierV2.board.storyPublieeErreur") }), variant: "destructive" });
+      if (e?.detail) setRefusPubliees((m) => new Map(m).set(p.id, e.detail));
+      toast({ title: t(`atelierV2.board.storyPublieeErreurs.${e?.message}`, { defaultValue: t("atelierV2.board.storyPublieeErreur") }),
+        description: e?.detail ?? undefined, variant: "destructive" });
     } finally {
       await rafraichir();
       setPublieesEnCours((m) => { const n = new Map(m); n.delete(p.id); return n; });

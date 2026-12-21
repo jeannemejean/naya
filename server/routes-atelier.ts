@@ -14,7 +14,7 @@ import { etatPost, genreDuPost, lundiDe, manquesPourValider, plusJours } from "@
 import { postModifiable } from "@shared/livrables";
 import { jourDuPost } from "./services/campagne/production";
 import { redigerPost, refairePost } from "./services/atelier/redaction";
-import { validerPost, devaliderPost, lireModifications, marquerStoryPubliee } from "./services/atelier/validation";
+import { validerPost, devaliderPost, lireModifications, marquerStoryPubliee, reponseStoryPubliee } from "./services/atelier/validation";
 import { formatPermis, reseauDe } from "@shared/formats-reseaux";
 import { compteDuPost, depsNote, depsRedaction, depsValidation, mediasDuPost } from "./services/atelier/deps";
 import { lireNote, supprimerPostAtelier, traiterNote, type ResultatNote } from "./services/atelier/note";
@@ -340,11 +340,10 @@ export function registerAtelierRoutes(app: Express): void {
       const publiee = req.body?.publiee;
       if (typeof publiee !== "boolean") return res.status(400).json({ message: "invalide" });
       const r = await marquerStoryPubliee(depsValidation, req.userId, id, publiee);
-      if (r.statut === "introuvable") return res.status(404).json({ message: "not_found" });
-      if (r.statut === "pas_une_story") return res.status(400).json({ message: r.statut });
-      if (r.statut === "en_cours" || r.statut === "publiee_par_le_reseau") return res.status(409).json({ message: r.statut });
-      if (publiee) await journaliser(req.userId, id, "publie", { aLaMain: true });
-      res.json(r);
+      const { code, corps } = reponseStoryPubliee(r);
+      if (code !== 200) return res.status(code).json(corps);
+      if (publiee) await journaliser(req.userId, id, "publie", r.statut === "publiee_par_metricool" ? { parMetricool: true } : { aLaMain: true });
+      res.json(corps);
     } catch (e: any) {
       console.error("[Atelier] story publiée à la main:", e?.message);
       res.status(500).json({ message: "publiee_failed" });

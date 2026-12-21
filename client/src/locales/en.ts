@@ -5340,14 +5340,17 @@ const en = {
     manques: "Something is still missing to approve it: open the post to see what.",
    },
    erreurDepot: "The move couldn't be saved. The card went back to its place.",
+   avertissementMetricool: "Metricool didn't follow",
    storyPubliee: "Done and posted",
    storyPublieeAide: "Tick it once you've posted it yourself: it moves to the posted ones.",
    storyPublieeToast: "Story marked as posted.",
    storyRepriseToast: "Story back to post.",
+   storyPublieeParMetricool: "Metricool had already posted it: marked as posted by the network.",
    storyPublieeErreur: "This story can't be marked right now: try again.",
    storyPublieeErreurs: {
     en_cours: "Naya is sending it right now: wait until it's done.",
     publiee_par_le_reseau: "The network really posted it: it stays posted.",
+    retrait_impossible: "Not removed from Metricool: the box stays unticked",
    },
   },
   sansDate: {

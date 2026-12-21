@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { validerPost, devaliderPost, publicationManuelle, lireModifications, marquerStoryPubliee, publierALaMain } from "./validation";
+import { validerPost, devaliderPost, publicationManuelle, lireModifications, marquerStoryPubliee, publierALaMain, reponseStoryPubliee } from "./validation";
 
 const maintenant = new Date("2026-10-19T08:00:00Z");
 const post = (over: any = {}) => ({
@@ -473,6 +473,56 @@ describe("lireModifications — options de post", () => {
   });
 });
 
+describe("marquerStoryPubliee sur un projet Metricool : jamais publiée deux fois", () => {
+  const storyEnvoyee = (over: any = {}) => post({ platform: "instagram", postFormat: "story", contentType: "post", contentStatus: "ready", metricoolRef: "901:instagram", ...over });
+  const publier = { id: 61, title: "Publier — Mon post", completed: false, archivedAt: null };
+  const passerelle = (r: any) => ({
+    routage: vi.fn(), problemes: vi.fn(), envoyer: vi.fn(), retirer: vi.fn(),
+    retirerStoryPubliee: vi.fn(async () => r),
+  });
+
+  it("envoyée à Metricool : retirée de son planificateur d'abord, puis publiée", async () => {
+    const mc = passerelle({ etat: "retire" });
+    const deps = fabrique(storyEnvoyee(), { metricool: mc });
+    expect(await marquerStoryPubliee(deps as any, "u", 5, true)).toEqual({ statut: "publiee" });
+    expect(mc.retirerStoryPubliee).toHaveBeenCalledWith("u", expect.objectContaining({ id: 5, metricoolRef: "901:instagram" }));
+    expect(mc.retirerStoryPubliee.mock.invocationCallOrder[0]).toBeLessThan(deps.majPost.mock.invocationCallOrder[0]);
+    expect(deps.ecrits).toEqual([{ publishedAt: maintenant, status: "published", contentStatus: "published", autoPost: false }]);
+  });
+
+  it("Metricool l'a déjà publiée (ou la publie) : rien n'est retiré, elle est publiée par le réseau, sa « Publier » cochée", async () => {
+    const le = new Date("2026-10-19T07:00:00Z");
+    const mc = passerelle({ etat: "publiee_par_metricool", le });
+    const deps = fabrique(storyEnvoyee(), { metricool: mc, tachesDuPost: vi.fn(async () => [publier]) });
+    expect(await marquerStoryPubliee(deps as any, "u", 5, true)).toEqual({ statut: "publiee_par_metricool" });
+    expect(deps.ecrits).toEqual([{ publishedAt: le, postStatus: "posted", status: "published", contentStatus: "published", autoPost: false, lastError: null }]);
+    expect(deps.cocherTaches).toHaveBeenCalledWith("u", [61]);
+  });
+
+  it("le retrait échoue : rien n'est coché ni écrit, la raison remonte", async () => {
+    const mc = passerelle({ etat: "echec", message: "Metricool n'a pas voulu la retirer." });
+    const deps = fabrique(storyEnvoyee(), { metricool: mc, tachesDuPost: vi.fn(async () => [publier]) });
+    expect(await marquerStoryPubliee(deps as any, "u", 5, true)).toEqual({ statut: "retrait_impossible", message: "Metricool n'a pas voulu la retirer." });
+    expect(deps.majPost).not.toHaveBeenCalled();
+    expect(deps.cocherTaches).not.toHaveBeenCalled();
+  });
+
+  it("jamais envoyée (story passée à la main) : Metricool n'est pas appelé", async () => {
+    const mc = passerelle({ etat: "retire" });
+    const deps = fabrique(storyEnvoyee({ metricoolRef: null, envoiMetricool: { aLaMain: true } }), { metricool: mc });
+    expect(await marquerStoryPubliee(deps as any, "u", 5, true)).toEqual({ statut: "publiee" });
+    expect(mc.retirerStoryPubliee).not.toHaveBeenCalled();
+  });
+
+  it("décochée : rien ne repart dans Metricool (il faut la revalider), sa trace « à la main » est effacée", async () => {
+    const mc = passerelle({ etat: "retire" });
+    const deps = fabrique(storyEnvoyee({ metricoolRef: null, publishedAt: maintenant, status: "published", contentStatus: "published", envoiMetricool: { aLaMain: true, blogId: "6238443" } }), { metricool: mc });
+    expect(await marquerStoryPubliee(deps as any, "u", 5, false)).toEqual({ statut: "a_publier" });
+    expect(deps.ecrits).toEqual([{ publishedAt: null, status: "draft", contentStatus: "draft", autoPost: false, envoiMetricool: { aLaMain: false, blogId: "6238443" } }]);
+    for (const f of Object.values(mc)) expect(f).not.toHaveBeenCalled();
+  });
+});
+
 describe("marquerStoryPubliee — « faite et publiée », cochée sur la story", () => {
   const story = (over: any = {}) => post({ platform: "instagram", postFormat: "story", contentType: "post", ...over });
   const publier = { id: 61, title: "Publier — Mon post", completed: false, archivedAt: null };
@@ -567,5 +617,22 @@ describe("tous les formats, tous les réseaux (spec 2026-12-21-metricool-envoi �
     deps.mediasDuPost = vi.fn(async () => ["video"] as Array<"image" | "video">);
     expect(await validerPost(deps, "u", 5, {})).toEqual({ statut: "a_publier_soi_meme" });
     expect(deps.ecrits.some((e: any) => e.autoPost === true)).toBe(false);
+  });
+});
+
+describe("reponseStoryPubliee : ce que la route rend, et toujours une raison lisible", () => {
+  it("cochée ou décochée : 200", () => {
+    expect(reponseStoryPubliee({ statut: "publiee" })).toEqual({ code: 200, corps: { statut: "publiee" } });
+    expect(reponseStoryPubliee({ statut: "a_publier" })).toEqual({ code: 200, corps: { statut: "a_publier" } });
+    expect(reponseStoryPubliee({ statut: "publiee_par_metricool" })).toEqual({ code: 200, corps: { statut: "publiee_par_metricool" } });
+  });
+
+  it("refusée : le code, et la phrase de Metricool quand il y en a une", () => {
+    expect(reponseStoryPubliee({ statut: "introuvable" })).toEqual({ code: 404, corps: { message: "not_found" } });
+    expect(reponseStoryPubliee({ statut: "pas_une_story" })).toEqual({ code: 400, corps: { message: "pas_une_story" } });
+    expect(reponseStoryPubliee({ statut: "en_cours" })).toEqual({ code: 409, corps: { message: "en_cours" } });
+    expect(reponseStoryPubliee({ statut: "publiee_par_le_reseau" })).toEqual({ code: 409, corps: { message: "publiee_par_le_reseau" } });
+    expect(reponseStoryPubliee({ statut: "retrait_impossible", message: "Retire-la dans Metricool." }))
+      .toEqual({ code: 409, corps: { message: "retrait_impossible", detail: "Retire-la dans Metricool." } });
   });
 });

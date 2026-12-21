@@ -49,4 +49,26 @@ describe("glisser-déposer : les actions d'un dépôt", () => {
     await executerDepot(9, [{ type: "devalider" }], d);
     expect(appels).toEqual(["devalider 9"]);
   });
+
+  it("dévalidé, mais Metricool a refusé le retrait : l'avertissement remonte, jamais en silence", async () => {
+    const { d } = deps({ devalider: async () => "Retire ce post de Metricool à la main : il partirait quand même." });
+    expect(await executerDepot(9, [{ type: "devalider" }], d))
+      .toEqual({ statut: "ok", avertissement: "Retire ce post de Metricool à la main : il partirait quand même." });
+  });
+
+  it("Metricool refuse le post : rien d'autre ne bouge, la raison remonte", async () => {
+    const { d, appels } = deps({ valider: async () => ({ statut: "refus_metricool", message: "Il manque la vidéo." }) });
+    expect(await executerDepot(9, [{ type: "valider" }, { type: "cocher", tacheId: 3 }], d)).toEqual({ statut: "refus", message: "Il manque la vidéo." });
+    expect(appels).toEqual([]);
+  });
+
+  it("validé, mais mal parti dans Metricool : l'avertissement remonte", async () => {
+    const { d } = deps({ valider: async () => ({ statut: "metricool", envoi: "echec", message: "Metricool n'a gardé aucun fichier." }) });
+    expect(await executerDepot(9, [{ type: "valider" }], d)).toEqual({ statut: "ok", avertissement: "Metricool n'a gardé aucun fichier." });
+  });
+
+  it("dévalidé sans souci : pas d'avertissement", async () => {
+    const { d } = deps({ devalider: async () => null });
+    expect(await executerDepot(9, [{ type: "devalider" }], d)).toEqual({ statut: "ok" });
+  });
 });

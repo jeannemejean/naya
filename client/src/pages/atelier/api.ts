@@ -163,9 +163,11 @@ export async function renvoyerMetricool(id: number): Promise<{ envoi: string; me
 }
 
 /** « Faite et publiée » : une story publiée à la main (décochée : à publier de nouveau). */
-export async function marquerStoryPubliee(id: number, publiee: boolean): Promise<void> {
+/** Refusée, l'erreur porte `detail` : la phrase à montrer (Metricool n'a pas pu la retirer). */
+export async function marquerStoryPubliee(id: number, publiee: boolean): Promise<"publiee" | "a_publier" | "publiee_par_metricool"> {
   const { status, data } = await envoyer("POST", `/api/atelier/posts/${id}/publiee`, { publiee });
-  if (status >= 400) throw echec(status, data);
+  if (status >= 400) throw Object.assign(echec(status, data), { detail: typeof data?.detail === "string" ? data.detail : null });
+  return data?.statut;
 }
 
 export async function joindreVisuel(id: number, fichier: { url: string; name: string; type: string; size: number }): Promise<void> {

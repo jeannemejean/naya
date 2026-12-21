@@ -1,7 +1,7 @@
 // Envoi à Metricool (spec 2026-12-21-metricool-envoi) : quel chemin prend un post, l'envoi, sa
 // confirmation, et les changements après l'envoi (retrait, mise à jour, renvoi). Jamais un échec
 // silencieux : chaque raté pose `failed`, un message en clair et une tâche du jour.
-import type { ConnexionMarquesMc, MarqueMc } from "../client";
+import { instantMc, type ConnexionMarquesMc, type MarqueMc } from "../client";
 import { estEnvoyeParNaya, MARGE_ENVOI_MS, PREFIXE_UUID_MC, type EnvoiMetricool } from "@shared/envoi-metricool";
 import { etatPost } from "@shared/atelier";
 import { optionsRetirees, type ComptesMarque } from "@shared/envoi-metricool";
@@ -244,6 +244,40 @@ export async function retirerPost(deps: DepsEnvoi, userId: string, post: any): P
   await deps.majPost(post.id, userId, { lastError: MESSAGE_RETRAIT_MAIN });
   await deps.signaler(userId, post, MESSAGE_RETRAIT_MAIN);
   return { ok: false, message: MESSAGE_RETRAIT_MAIN };
+}
+
+export type RetraitStoryPubliee =
+  | { etat: "retire" }
+  /** Metricool l'a publiée, ou la publie en ce moment : rien n'est retiré. */
+  | { etat: "publiee_par_metricool"; le: Date }
+  | { etat: "echec"; message: string };
+
+/**
+ * « Faite et publiée » cochée sur une story envoyée à Metricool (21 déc. 2026) : avant de la noter
+ * publiée, Naya la retire du planificateur, sinon Metricool la publierait une seconde fois. Si
+ * Metricool l'a déjà publiée (ou la publie), rien n'est retiré : c'est le réseau qui l'a publiée.
+ * Un retrait impossible se dit en clair ; la story reste alors comme elle était.
+ */
+export async function retirerStoryPubliee(deps: DepsEnvoi, userId: string, post: any): Promise<RetraitStoryPubliee> {
+  if (!post || !estEnvoyeParNaya(post)) return { etat: "retire" };
+  const cx = await connexionDuPost(deps, userId, post);
+  if (!cx) return { etat: "echec", message: "Metricool n'est plus relié à Naya : retire cette story dans Metricool, puis recoche « Faite et publiée »." };
+  const quand = post.scheduledFor ? new Date(post.scheduledFor) : deps.maintenant();
+  const lus = await relirePostsMc(cx, new Date(quand.getTime() - JOUR_MS), new Date(quand.getTime() + JOUR_MS), deps.f);
+  if (!lus.ok) return { etat: "echec", message: "Naya n'a pas pu lire Metricool pour vérifier cette story : réessaie dans un instant." };
+  const uuid = uuidMc(post);
+  const lu = lus.liste.find((p) => String(p?.id) === idMc(post) || (uuid && p?.uuid === uuid));
+  const reseau = String(post.platform ?? "").toLowerCase();
+  const statut = String((Array.isArray(lu?.providers) ? lu.providers : []).find((x: any) => String(x?.network ?? "").toLowerCase() === reseau)?.status ?? "").toUpperCase();
+  if (lu && (statut === "PUBLISHED" || statut === "PUBLISHING")) {
+    const le = new Date(instantMc(String(lu.publicationDate?.dateTime ?? ""), lu.publicationDate?.timezone));
+    await deps.apaiser(userId, post);
+    return { etat: "publiee_par_metricool", le: isNaN(le.getTime()) ? deps.maintenant() : le };
+  }
+  const r = await retirerPost(deps, userId, post);
+  // Réglé : l'alerte d'un retrait refusé plus tôt n'a plus d'objet.
+  if (r.ok) { await deps.apaiser(userId, post); return { etat: "retire" }; }
+  return { etat: "echec", message: "Metricool n'a pas voulu la retirer de son planificateur : elle partirait une seconde fois. Retire-la dans Metricool, puis recoche « Faite et publiée »." };
 }
 
 /** Un post validé modifié dans Naya après l'envoi : PUT du post entier, puis confirmation. */

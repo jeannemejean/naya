@@ -16,7 +16,7 @@ import { sqlProjetRelie } from "./interrupteur";
 import { passage } from "../../../arret-propre";
 import { sqlBloqueParValidation } from "../../validation/garde-publication";
 import { topDuJour } from "./musique-deps";
-import { envoyerPost, problemesAvantEnvoi, retirerPost, routageMetricool, mettreAJourPost, type DepsEnvoi } from "./service";
+import { envoyerPost, problemesAvantEnvoi, retirerPost, retirerStoryPubliee, routageMetricool, mettreAJourPost, type DepsEnvoi } from "./service";
 import type { PasserelleMetricool } from "../../atelier/validation";
 
 export const SOURCE_ALERTE_ENVOI = "metricool_envoi";
@@ -128,6 +128,7 @@ export const passerelleMetricool: PasserelleMetricool = {
   problemes: (userId, post) => problemesAvantEnvoi(depsEnvoi, userId, post),
   envoyer: (userId, post, r, valider) => envoyerPost(depsEnvoi, userId, post, r, valider),
   retirer: (userId, post) => retirerPost(depsEnvoi, userId, post),
+  retirerStoryPubliee: (userId, post) => retirerStoryPubliee(depsEnvoi, userId, post),
 };
 
 /** Le projet publie-t-il par Metricool ? (interrupteur + projet relié à une marque) */

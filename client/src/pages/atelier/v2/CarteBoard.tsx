@@ -111,6 +111,9 @@ export const CarteBoard = memo(function CarteBoard({ carte, colonne, actif, occu
           {t("atelierV2.board.storyPubliee")}
         </label>
       )}
+      {!externe && estStory(p.postFormat) && onMarquerPubliee && p.refusPubliee && (
+        <p role="alert" className="mt-1 text-[11px] text-destructive" data-testid="story-publiee-refus">{p.refusPubliee}</p>
+      )}
     </div>
   );
 });

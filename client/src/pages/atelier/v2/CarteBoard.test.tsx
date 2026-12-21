@@ -61,6 +61,13 @@ describe("CarteBoard : « Faite et publiée » sur une story", () => {
     expect(html).toContain('aria-checked="true"');
   });
 
+  it("Metricool n'a pas pu la retirer : la case reste décochée et la carte dit pourquoi", () => {
+    const html = rendreCarte(story({ refusPubliee: "Retire-la dans Metricool, puis recoche « Faite et publiée »." }), "pret");
+    expect(html).toContain('aria-checked="false"');
+    expect(html).toContain("Retire-la dans Metricool, puis recoche « Faite et publiée ».");
+    expect(html).toContain('role="alert"');
+  });
+
   it("jamais sur un autre format, un post écrit hors de Naya, ou sans l'action", () => {
     expect(rendreCarte(story({ postFormat: "feed_image" }), "pret")).not.toContain("Faite et publiée");
     expect(rendreCarte(story({ externe: true }), "pret")).not.toContain("Faite et publiée");
