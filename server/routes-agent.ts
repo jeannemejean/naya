@@ -9,7 +9,8 @@ import { isAuthenticated } from "./auth";
 import { storage } from "./storage";
 import { isAiBlocked } from "./services/usage";
 import { executerAgent } from "./services/agent/boucle";
-import { annulerAction } from "./services/agent/journal";
+import { annulerAction, FENETRE_ANNULATION_MS } from "./services/agent/journal";
+import type { ChangementClaude } from "@shared/agent";
 import { depot } from "./services/agent/depot";
 import { historiqueSauvegarde } from "./services/agent/historique";
 import { annulerProposition, validerProposition } from "./services/agent/propositions";
@@ -50,6 +51,23 @@ export function registerAgentRoutes(app: Express): void {
     } catch (error: any) {
       console.error("Annulation d'action de l'agent :", error?.message || error);
       res.status(500).json({ message: "Erreur lors de l'annulation" });
+    }
+  });
+
+  // « Claude a changé » (accueil) : les gestes de Claude par le connecteur, 7 jours, « Annuler » 24 h.
+  app.get("/api/agent/actions/connecteur", isAuthenticated, async (req: any, res) => {
+    try {
+      const depuis = new Date(Date.now() - 7 * 24 * 3600 * 1000);
+      const lignes = await depot.actionsDuConnecteur(req.userId, depuis);
+      const vue: ChangementClaude[] = lignes.filter((l): l is typeof l & { createdAt: Date } => !!l.createdAt).map((l) => ({
+        actionId: l.id, resume: l.resume, le: new Date(l.createdAt).toISOString(),
+        annulableJusqua: new Date(new Date(l.createdAt).getTime() + FENETRE_ANNULATION_MS).toISOString(),
+        annulee: !!l.annuleeAt,
+      }));
+      res.json(vue);
+    } catch (error: any) {
+      console.error("Gestes du connecteur :", error?.message || error);
+      res.status(500).json({ message: "Erreur" });
     }
   });
 

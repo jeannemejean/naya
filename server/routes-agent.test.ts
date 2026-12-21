@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   annulerProposition: vi.fn(),
   actionsAnnulees: vi.fn(async () => []),
   annuleesDepuis: vi.fn(async () => []),
+  actionsDuConnecteur: vi.fn(async (): Promise<any[]> => []),
 }));
 
 vi.mock("./auth", () => ({
@@ -29,7 +30,7 @@ const storageMock = {
 };
 vi.mock("./storage", () => ({ storage: storageMock }));
 vi.mock("./services/usage", () => ({ isAiBlocked: h.isAiBlocked }));
-vi.mock("./services/agent/depot", () => ({ depot: { actionsAnnulees: h.actionsAnnulees, annuleesDepuis: h.annuleesDepuis } }));
+vi.mock("./services/agent/depot", () => ({ depot: { actionsAnnulees: h.actionsAnnulees, annuleesDepuis: h.annuleesDepuis, actionsDuConnecteur: h.actionsDuConnecteur } }));
 vi.mock("./services/agent/boucle", () => ({ executerAgent: h.executerAgent }));
 const sr = vi.hoisted(() => ({ synchroniser: vi.fn(), noterRecit: vi.fn() }));
 vi.mock("./services/redemarrage/seance", () => ({ synchroniser: sr.synchroniser, noterRecit: sr.noterRecit }));
@@ -347,5 +348,25 @@ describe("tourCompanion (connecteur)", () => {
     h.isAiBlocked.mockResolvedValueOnce(true);
     expect((await tourCompanion("user-9", { message: "x" })).statut).toBe(429);
     expect(h.executerAgent).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /api/agent/actions/connecteur (« Claude a changé » sur l'accueil)", () => {
+  it("rend les gestes de Claude des 7 derniers jours, annulables 24 h après leur création", async () => {
+    h.actionsDuConnecteur.mockResolvedValueOnce([
+      { id: 12, resume: "Claude a modifié le projet « Atelier Lune » (statut)", createdAt: new Date("2026-12-21T09:00:00Z"), annuleeAt: null },
+      { id: 11, resume: "Claude a rangé la note « Idée »", createdAt: new Date("2026-12-20T08:00:00Z"), annuleeAt: new Date("2026-12-20T09:00:00Z") },
+    ]);
+    const avant = Date.now();
+    const r = await fetch(`http://127.0.0.1:${port}/api/agent/actions/connecteur`);
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual([
+      { actionId: 12, resume: "Claude a modifié le projet « Atelier Lune » (statut)", le: "2026-12-21T09:00:00.000Z", annulableJusqua: "2026-12-22T09:00:00.000Z", annulee: false },
+      { actionId: 11, resume: "Claude a rangé la note « Idée »", le: "2026-12-20T08:00:00.000Z", annulableJusqua: "2026-12-21T08:00:00.000Z", annulee: true },
+    ]);
+    const [userId, depuis] = h.actionsDuConnecteur.mock.calls.at(-1)!;
+    expect(userId).toBe("user-1");
+    expect(avant - (depuis as Date).getTime()).toBeGreaterThanOrEqual(7 * 24 * 3600 * 1000 - 1000);
+    expect(avant - (depuis as Date).getTime()).toBeLessThan(7 * 24 * 3600 * 1000 + 5000);
   });
 });

@@ -1,6 +1,6 @@
 // Accès en base de l'agent omniscient. Isolé dans un objet `depot` pour être mockable dans
 // les tests : aucune requête ici n'échappe au filtre sur user_id.
-import { and, desc, eq, gt, gte, inArray, isNotNull } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNotNull, like } from "drizzle-orm";
 import { db } from "../../db";
 import {
   agentActions,
@@ -13,7 +13,9 @@ import type { Changement } from "@shared/agent";
 // Une ligne touchée par une action directe : de quoi la remettre en l'état (annulation).
 export interface LigneJournal {
   table: "tasks" | "quick_capture_entries" | "task_lists" | "memory_entries" | "user_preferences"
-    | "projects" | "brand_dna" | "project_goals" | "project_proofs" | "recurring_rituals" | "envois" | "task_workspace_entries" | "livrables";
+    | "projects" | "brand_dna" | "project_goals" | "project_proofs" | "recurring_rituals" | "envois" | "task_workspace_entries" | "livrables"
+    // Gestes de Claude par le connecteur (services/gestes).
+    | "project_milestones" | "task_list_items" | "content" | "campaigns";
   id: number | string;
   avant: Record<string, unknown> | null; // null = créée par l'action
   apres: Record<string, unknown>;
@@ -52,6 +54,14 @@ export const depot = {
       .where(and(eq(agentActions.userId, userId), gte(agentActions.annuleeAt, depuis)))
       .orderBy(desc(agentActions.annuleeAt)).limit(10);
     return l.filter((x): x is { resume: string; annuleeAt: Date } => !!x.annuleeAt);
+  },
+
+  // Gestes de Claude par le connecteur depuis `depuis` (bornée à l'utilisatrice), le plus récent d'abord.
+  async actionsDuConnecteur(userId: string, depuis: Date): Promise<{ id: number; resume: string; createdAt: Date | null; annuleeAt: Date | null }[]> {
+    return db.select({ id: agentActions.id, resume: agentActions.resume, createdAt: agentActions.createdAt, annuleeAt: agentActions.annuleeAt })
+      .from(agentActions)
+      .where(and(eq(agentActions.userId, userId), like(agentActions.outil, "connecteur:%"), gte(agentActions.createdAt, depuis)))
+      .orderBy(desc(agentActions.createdAt), desc(agentActions.id)).limit(30);
   },
 
   async ajouterProposition(

@@ -12,6 +12,7 @@ import { CarteReprise } from "../CarteReprise";
 import { BlocMatinFil, useMatinFil } from "../BlocMatinFil";
 import type { TacheJour } from "../useActionsTaches";
 import { CartesChiffres } from "./CartesChiffres";
+import { ChangementsClaude } from "./ChangementsClaude";
 import { JourneeV2 } from "./JourneeV2";
 import { PanneauLigne } from "./PanneauLigne";
 import { journeeV2, resumeJournee, type TacheV2 } from "./journee";
@@ -55,6 +56,8 @@ export function AccueilV2({ donnees, taches, etat = "pret", today, prenom, enAtt
             <JourneeV2 elements={elements} etat={etat} enAttente={enAttente} onCocher={onCocher} onOuvrir={onOuvrir} estOuvrable={estOuvrable} onLigne={ouvrirLigne} />
             {/* Après une journée allégée : « Annuler » reste 24 h (rien d'autre du matin ici). */}
             <BlocMatinFil seulement={["annulerAllegement"]} />
+            {/* Ce que Claude a changé par le connecteur, « Annuler » 24 h (rien s'il n'a rien fait). */}
+            <ChangementsClaude />
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-[13px] text-muted-foreground">
               {donnees.repris > 0 && (
                 <button type="button" className="underline underline-offset-4 hover:text-foreground" onClick={() => setRepriseOuverte((o) => !o)} aria-expanded={repriseOuverte}>

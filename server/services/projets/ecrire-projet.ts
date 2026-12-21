@@ -67,3 +67,36 @@ export async function confirmerJalon(
   const updated = await confirmMilestone(id);
   return { ok: true, jalon: updated };
 }
+
+/**
+ * Modifie un projet : le corps de PATCH /api/projects/:id, sorti tel quel pour les gestes de
+ * Claude (services/gestes). Seuls les champs de la liste blanche passent, validés ; passer de perso
+ * à client (ou l'inverse) passe par le contrôle du mode agence.
+ */
+export async function modifierProjet(
+  userId: string,
+  projectId: number,
+  corps: Record<string, unknown> | undefined,
+): Promise<{ ok: true; projet: Project } | (Refus & { field?: string })> {
+  const { pickAllowedProjectFields, validateProjectPatchFields } = await import("../project-fields");
+  // Sécurité : seuls les champs whitelistés sont appliqués (pas de userId/id/isPrimary
+  // arbitraire). Les champs hors-liste sont ignorés.
+  const picked = pickAllowedProjectFields(corps);
+  // Puis validés : une fenêtre d'attribution aberrante est figée POUR TOUJOURS sur les
+  // conversions déclarées ensuite. On refuse en 400 en nommant le champ, plutôt que de
+  // laisser passer une valeur qui ne crédite personne — ou de faire 500 sur une valeur
+  // non numérique, ce qui ferait perdre les AUTRES champs de la même sauvegarde.
+  const validated = validateProjectPatchFields(picked);
+  if (!validated.ok) return { ok: false, status: 400, message: validated.message, field: validated.field };
+  // Mode agence : passer de client à perso (ou l'inverse) change qui envoie et qui signe.
+  if ('projectKind' in (validated.fields as any)) {
+    const avant = await storage.getProject(projectId, userId);
+    if (!avant) return { ok: false, status: 404, message: "Project not found" };
+    const { controleChangementNature } = await import("../connexions/campagne");
+    const ctl = await controleChangementNature({ userId, projectId: avant.id, avant: (avant as any).projectKind, corps: validated.fields });
+    if (!ctl.ok) return { ok: false, status: ctl.status, message: ctl.message };
+  }
+  const project = await storage.updateProject(projectId, userId, validated.fields);
+  if (!project) return { ok: false, status: 404, message: "Project not found" };
+  return { ok: true, projet: project };
+}

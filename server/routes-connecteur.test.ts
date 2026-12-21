@@ -23,7 +23,8 @@ function jetonsMemoire(): DepsJetons {
 }
 
 function monter(sessionUser: string | null, actifs = ["u1"]) {
-  const ranges: any[] = [], demandes: string[] = [], reelsCrees: any[] = [], contenusCrees: any[] = [];
+  const ranges: any[] = [], demandes: string[] = [], reelsCrees: any[] = [], contenusCrees: any[] = [], journal: any[] = [];
+  const projetsGestes = new Map([[4, { id: 4, nom: "Atelier Lune", statut: "active" }]]);
   const d: DepsConnecteur = {
     jetons: jetonsMemoire(),
     outils: {
@@ -55,6 +56,21 @@ function monter(sessionUser: string | null, actifs = ["u1"]) {
     async deconnecter() {},
     async echanges() { return []; },
     appeler: async () => ({ statut: 200, corps: [] }),
+    gestes: {
+      adaptateurs: new Proxy({
+        projet: {
+          async lire() { return [...projetsGestes.values()]; },
+          async controlerModification(_u: string, id: number) { return projetsGestes.has(id) ? null : `projet #${id} introuvable.`; },
+          async modifier(_u: string, id: number, v: any) {
+            const avant = { ...projetsGestes.get(id)! };
+            projetsGestes.set(id, { ...avant, ...v });
+            return { lignes: [{ table: "projects", id, avant: { projectStatus: avant.statut }, apres: { projectStatus: v.statut } }], libelle: avant.nom, phrase: `projet #${id} : statut ${avant.statut} → ${v.statut}` };
+          },
+        },
+      } as any, { get: (t, k) => t[k] ?? { async lire() { return []; } } }),
+      async journaliser(_u, outil, resume, lignes) { journal.push({ outil, resume, lignes }); return journal.length; },
+      async remettre() {},
+    },
     base: () => "https://naya.test",
     secret: () => "secret-de-test",
     maintenant: () => new Date(),
@@ -64,7 +80,7 @@ function monter(sessionUser: string | null, actifs = ["u1"]) {
   a.use(express.urlencoded({ extended: false }));
   a.use((req: any, _r, n) => { req.session = sessionUser ? { userId: sessionUser } : {}; req.userId = sessionUser; n(); });
   registerConnecteurRoutes(a, d);
-  return { a, ranges, demandes, reelsCrees, contenusCrees };
+  return { a, ranges, demandes, reelsCrees, contenusCrees, journal, projetsGestes };
 }
 
 async function avecServeur<T>(a: express.Express, f: (url: string) => Promise<T>): Promise<T> {
@@ -97,7 +113,7 @@ describe("connecteur — routes", () => {
   });
 
   it("parcours complet : accord, code, jeton, puis outils MCP", async () => {
-    const { a, ranges, demandes, reelsCrees, contenusCrees } = monter("u1");
+    const { a, ranges, demandes, reelsCrees, contenusCrees, journal, projetsGestes } = monter("u1");
     await avecServeur(a, async (url) => {
       const { reg, html } = await parcours(url, "<script>x</script>");
       expect(html).toContain("accès à ton Naya");
@@ -124,8 +140,13 @@ describe("connecteur — routes", () => {
       const consignes = (await init.text()).replace(/\\"/g, '"');
       expect(consignes).toContain("post, carrousel, story, article");
       expect(consignes).toContain("naya_ajouter_contenus");
+      // Gestes : après son accord, au bon endroit ; jamais valider ni programmer un post.
+      expect(consignes).toContain("naya_catalogue");
+      expect(consignes).toContain("Claude a changé");
+      expect(consignes).toContain("Tu ne valides ni ne programmes jamais un post");
+      expect(consignes).toContain("le renvoie « à relire »");
       const outils = await (await mcp({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} })).json();
-      expect(outils.result.tools.map((t: any) => t.name).sort()).toEqual(["naya_ajouter_contenus", "naya_ajouter_prospects", "naya_ajouter_reels", "naya_campagne_action", "naya_confirmer_fichier", "naya_contexte", "naya_creer_campagne_prospection", "naya_demander", "naya_discussion", "naya_envoyer_fichier", "naya_envoyer_reponse", "naya_lien_depot", "naya_message_sequence", "naya_modifier_campagne_prospection", "naya_modifier_prospect", "naya_proposer_regles", "naya_prospection_contexte", "naya_prospects", "naya_ranger_reel", "naya_reels", "naya_sequence_prospect", "naya_supprimer_prospects"]);
+      expect(outils.result.tools.map((t: any) => t.name).sort()).toEqual(["naya_ajouter_contenus", "naya_ajouter_prospects", "naya_ajouter_reels", "naya_campagne_action", "naya_catalogue", "naya_confirmer_fichier", "naya_contexte", "naya_creer", "naya_creer_campagne_prospection", "naya_demander", "naya_discussion", "naya_envoyer_fichier", "naya_envoyer_reponse", "naya_lien_depot", "naya_lire", "naya_message_sequence", "naya_modifier", "naya_modifier_campagne_prospection", "naya_modifier_prospect", "naya_proposer_regles", "naya_prospection_contexte", "naya_prospects", "naya_ranger", "naya_ranger_reel", "naya_reels", "naya_restaurer", "naya_sequence_prospect", "naya_supprimer_prospects"]);
       const ctx = await (await mcp({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "naya_contexte", arguments: {} } })).json();
       expect(ctx.result.content[0].text).toContain("Jamais de ton corporate");
       const rg = await (await mcp({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "naya_ranger_reel", arguments: { reelId: 1, script: "Final", source: "claude" } } })).json();
@@ -159,6 +180,24 @@ describe("connecteur — routes", () => {
       expect(nc.result.isError).toBe(true);
       expect(nc.result.content[0].text).toContain("pas de story sur linkedin");
       expect(contenusCrees).toHaveLength(3);
+
+      // Gestes : catalogue, lecture, modification journalisée, refus sans rien écrire.
+      const ca = await (await mcp({ jsonrpc: "2.0", id: 11, method: "tools/call", params: { name: "naya_catalogue", arguments: {} } })).json();
+      expect(ca.result.content[0].text).toContain("note_statut");
+      const li = await (await mcp({ jsonrpc: "2.0", id: 12, method: "tools/call", params: { name: "naya_lire", arguments: { element: "projet" } } })).json();
+      expect(li.result.content[0].text).toContain("Atelier Lune");
+      const mo = await (await mcp({ jsonrpc: "2.0", id: 13, method: "tools/call", params: { name: "naya_modifier", arguments: { element: "projet", modifications: [{ id: 4, champs: { statut: "paused" } }] } } })).json();
+      expect(mo.result.isError).toBeFalsy();
+      expect(mo.result.content[0].text).toContain("annuler pendant 24 h");
+      expect(projetsGestes.get(4)!.statut).toBe("paused");
+      expect(journal).toEqual([expect.objectContaining({ outil: "connecteur:modifier", resume: expect.stringContaining("Claude a modifié le projet") })]);
+      const mx = await (await mcp({ jsonrpc: "2.0", id: 14, method: "tools/call", params: { name: "naya_modifier", arguments: { element: "projet", modifications: [{ id: 99, champs: { statut: "paused" } }] } } })).json();
+      expect(mx.result.isError).toBe(true);
+      expect(mx.result.content[0].text).toContain("Rien n'a été modifié");
+      expect(journal).toHaveLength(1);
+      const cr = await (await mcp({ jsonrpc: "2.0", id: 15, method: "tools/call", params: { name: "naya_creer", arguments: { element: "contenu", elements: [{ titre: "x" }] } } })).json();
+      expect(cr.result.isError).toBe(true);
+      expect(cr.result.content[0].text).toContain("naya_ajouter_contenus");
     });
   });
 

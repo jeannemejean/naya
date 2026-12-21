@@ -49,7 +49,7 @@ export function memeValeur(a: unknown, b: unknown): boolean {
 }
 
 // Champs horodatés des tâches : réécrits en Date (le journal les a rendus en texte).
-const CHAMPS_INSTANT_TACHE = new Set(["completedAt"]);
+const CHAMPS_INSTANT_TACHE = new Set(["completedAt", "archivedAt"]);
 
 function versEcritureTache(avant: Record<string, unknown>): Record<string, unknown> {
   const sortie: Record<string, unknown> = {};
@@ -68,6 +68,23 @@ interface Gestion {
   contenuAjoute?(userId: string, id: number | string): Promise<boolean>;
   restaurer(userId: string, ligne: LigneJournal & { avant: Record<string, unknown> }): Promise<void>;
   supprimer(userId: string, id: number | string): Promise<void>;
+}
+
+const gestes = () => import("../gestes/annulation");
+
+/** Les champs de `avant` que l'annulation réécrit pour cette table (services/gestes/annulation.ts). */
+async function remise(avant: Record<string, unknown>, table: "quick_capture_entries" | "projects" | "project_goals", instants: string[] = []) {
+  const g = await gestes();
+  return g.choisir(avant, g.RESTAURABLES[table], instants);
+}
+
+function parGestes(table: LigneJournal["table"]): Gestion {
+  return {
+    async lire(userId, id) { return (await gestes()).lire(table, userId, Number(id)); },
+    async contenuAjoute(userId, id) { return (await gestes()).contenuAjoute(table, userId, Number(id)); },
+    async restaurer(userId, ligne) { await (await gestes()).restaurer(table, userId, ligne); },
+    async supprimer(userId, id) { await (await gestes()).supprimer(table, userId, Number(id)); },
+  };
 }
 
 const GESTIONS: Partial<Record<LigneJournal["table"], Gestion>> = {
@@ -124,8 +141,9 @@ const GESTIONS: Partial<Record<LigneJournal["table"], Gestion>> = {
     async lire(userId, id) {
       return (await storage.getCaptureEntry(Number(id), userId)) as any;
     },
-    async restaurer() {
-      throw new Error("quick_capture_entries : seule la création est journalisée");
+    // Modifiée ou rangée par un geste de Claude : son texte, son projet, sa place d'avant.
+    async restaurer(userId, ligne) {
+      await storage.updateCaptureEntry(Number(ligne.id), userId, await remise(ligne.avant, "quick_capture_entries") as any);
     },
     async supprimer(userId, id) {
       await storage.deleteCaptureEntry(Number(id), userId);
@@ -168,18 +186,19 @@ const GESTIONS: Partial<Record<LigneJournal["table"], Gestion>> = {
       await perimerSouvenir(userId, Number(id));
     },
   },
-  // Séance de redémarrage : seuls la note et le statut d'un projet sont écrits (jamais créé ici).
+  // Séance de redémarrage (note, statut) et gestes de Claude (les champs ouverts, la création).
   projects: {
     async lire(userId, id) {
       return (await storage.getProject(Number(id), userId)) as any;
     },
-    async restaurer(userId, ligne) {
-      const champs: Record<string, unknown> = {};
-      for (const k of ["statusNote", "projectStatus"]) if (k in ligne.avant) champs[k] = ligne.avant[k];
-      await storage.updateProject(Number(ligne.id), userId, champs as any);
+    async contenuAjoute(userId, id) {
+      return (await gestes()).contenuAjoute("projects", userId, Number(id));
     },
-    async supprimer() {
-      throw new Error("projects : jamais créés par une action");
+    async restaurer(userId, ligne) {
+      await storage.updateProject(Number(ligne.id), userId, await remise(ligne.avant, "projects") as any);
+    },
+    async supprimer(userId, id) {
+      await (await gestes()).supprimer("projects", userId, Number(id));
     },
   },
   // Une information donnée en conversation, rangée dans l'identité de la marque ou sur un objectif.
@@ -201,16 +220,21 @@ const GESTIONS: Partial<Record<LigneJournal["table"], Gestion>> = {
       const g = await storage.getProjectGoal(Number(id));
       return g && (await storage.getProject(g.projectId, userId)) ? (g as any) : undefined;
     },
-    async restaurer(_userId, ligne) {
-      const champs: Record<string, unknown> = {};
-      for (const k of ["targetValue", "currentValue"]) if (k in ligne.avant) champs[k] = ligne.avant[k];
-      if ("dueDate" in ligne.avant) champs.dueDate = ligne.avant.dueDate ? new Date(ligne.avant.dueDate as string) : null;
-      await storage.updateProjectGoal(Number(ligne.id), champs as any);
+    async contenuAjoute(userId, id) {
+      return (await gestes()).contenuAjoute("project_goals", userId, Number(id));
     },
-    async supprimer() {
-      throw new Error("project_goals : jamais créés par une action");
+    async restaurer(_userId, ligne) {
+      await storage.updateProjectGoal(Number(ligne.id), await remise(ligne.avant, "project_goals", ["dueDate"]) as any);
+    },
+    async supprimer(userId, id) {
+      await (await gestes()).supprimer("project_goals", userId, Number(id));
     },
   },
+  // Gestes de Claude par le connecteur : tables qu'ils sont seuls à écrire (services/gestes/annulation).
+  project_milestones: parGestes("project_milestones"),
+  task_list_items: parGestes("task_list_items"),
+  content: parGestes("content"),
+  campaigns: parGestes("campaigns"),
   project_proofs: {
     async lire(userId, id) {
       return (await storage.getProjectProof(Number(id), userId)) as any;
@@ -298,14 +322,22 @@ export async function annulerAction(userId: string, actionId: number, maintenant
   if (parLigne && lignes.length > 0 && aRemettre.length === 0) return { ok: false, raison: "modifiee" };
 
   // 2. Rejouer l'état d'avant, de la dernière ligne touchée à la première.
-  for (const ligne of [...aRemettre].reverse()) {
+  await remettreLignes(userId, aRemettre);
+
+  await depot.marquerAnnulee(actionId, userId, maintenant);
+  return nonRemises.length ? { ok: true, nonRemises } : { ok: true };
+}
+
+/**
+ * Rejoue l'état d'avant de ces lignes, de la dernière à la première, SANS rien vérifier : pour
+ * l'annulation (après vérification) et pour les gestes de Claude dont une écriture a échoué en route.
+ */
+export async function remettreLignes(userId: string, lignes: LigneJournal[]): Promise<void> {
+  for (const ligne of [...lignes].reverse()) {
     const g = gestion(ligne.table);
     if (ligne.avant === null) await g.supprimer(userId, ligne.id);
     else await g.restaurer(userId, ligne as LigneJournal & { avant: Record<string, unknown> });
   }
-
-  await depot.marquerAnnulee(actionId, userId, maintenant);
-  return nonRemises.length ? { ok: true, nonRemises } : { ok: true };
 }
 
 // La ligne est-elle telle que l'action l'a laissée ? (champs de `apres`, et rien d'ajouté à

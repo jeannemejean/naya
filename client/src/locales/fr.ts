@@ -4281,6 +4281,13 @@ const fr = {
   repris_other: "Naya a repris {{count}} tâches · voir",
   voirBilan: "Bilan de la semaine",
   erreur: "Ça n'est pas passé. Réessaie.",
+  claude: {
+   titre: "Claude a changé",
+   aide: "Ce que Claude a fait dans Naya par le connecteur ces 7 derniers jours. Tu peux annuler pendant 24 h.",
+   annuler: "Annuler",
+   annule: "annulé",
+   fige: "plus annulable",
+  },
   actions: { repondre: "Répondre", valider: "Valider", relancer: "Relancer", naya: "Répondre" },
   cartes: {
    titre: "Tes chiffres",

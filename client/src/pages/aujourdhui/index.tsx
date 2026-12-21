@@ -21,6 +21,7 @@ import { CarteReprise } from "./CarteReprise";
 import { QuestionProfilJournee } from "@/components/ProfilJournee";
 import { PropositionsFil } from "./PropositionEtapes";
 import { BlocMatinFil, ReconciliationFil } from "./BlocMatinFil";
+import { ChangementsClaude } from "./v2/ChangementsClaude";
 import { estAgenda, sansJalons, useActionsTaches, type TacheJour } from "./useActionsTaches";
 import { useAccueil, useAccueilV2Actif } from "@/lib/accueil";
 import { AccueilV2 } from "./v2/AccueilV2";
@@ -141,6 +142,8 @@ export default function Aujourdhui({ onSearchClick }: { onSearchClick?: () => vo
               <div className="min-w-0">
                 {/* Fil conducteur : le matin (tâches clés, oublis, journée allégée) en tête ; rien hors interrupteur. */}
                 <BlocMatinFil className="mb-6" />
+                {/* Ce que Claude a changé par le connecteur, « Annuler » 24 h (rien s'il n'a rien fait). */}
+                <ChangementsClaude className="mb-6" />
                 {/* Fil conducteur : les étapes proposées par Naya attendent ta réponse en tête. */}
                 <PropositionsFil className="mb-6" />
                 <QuestionProfilJournee />

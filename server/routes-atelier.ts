@@ -23,8 +23,7 @@ import { livrablesDeps } from "./services/livrables/deps";
 import { estUrlMediaDe } from "./services/livrables/urls";
 import { oublierCreationDe } from "./services/fil/creation";
 import { oublierReconciliationDe } from "./services/fil/cloture";
-import { journaliser, journaliserChangement } from "./services/gestion-posts/historique";
-import { champsRelanceValidation, journaliserRelanceSiEdite } from "./services/validation/relance";
+import { journaliser } from "./services/gestion-posts/historique";
 import { estExterne } from "@shared/posts-externes";
 import { raisonLisible } from "./services/publication/fiabilite";
 import { suiviMetricoolActifPour } from "./services/metricool/suivi/interrupteur";
@@ -256,21 +255,9 @@ export function registerAtelierRoutes(app: Express): void {
       const patch = lireModifications(req.body ?? {}, post.postFormat);
       if (!patch) return res.status(400).json({ message: "invalide" });
       if (Object.keys(patch).length === 0) return res.json({ ok: true });
-      // Écrire soi-même un post « à rédiger » en fait un brouillon (Naya ne le réécrira plus seule).
-      if (typeof patch.body === "string" && etatPost(post as any) === "a_rediger") {
-        patch.contentStatus = "draft";
-        // Jamais une consigne vide : elle sert de verrou (« déjà rédigé »).
-        if (post.consigne == null) patch.consigne = (post.body ?? "").trim() || post.title || "—";
-      }
-      // Relance de la validation client dans la même écriture que la modification.
-      const ecrit = await db.update(content).set({ ...(patch as any), ...champsRelanceValidation(post, patch), updatedAt: new Date() })
-        // Jamais sous un post validé entre-temps (il part tel que validé).
-        .where(and(eq(content.id, post.id), eq(content.userId, req.userId), sql`coalesce(${content.contentStatus}, '') <> 'ready'`, sql`coalesce(${content.autoPost}, false) = false`))
-        .returning({ id: content.id });
-      // Rien d'écrit (validé entre la lecture et l'écriture) : ni historique ni relance.
-      if (ecrit.length === 0) return res.status(409).json({ message: "post_valide" });
-      await journaliserChangement(req.userId, post, patch);
-      await journaliserRelanceSiEdite(req.userId, post, patch);
+      // Même chemin que les gestes de Claude (services/atelier/enregistrer.ts).
+      const { enregistrerPost } = await import("./services/atelier/enregistrer");
+      if (!(await enregistrerPost(req.userId, post, patch))) return res.status(409).json({ message: "post_valide" });
       res.json({ ok: true });
     } catch (e: any) {
       console.error("[Atelier] enregistrement:", e?.message);

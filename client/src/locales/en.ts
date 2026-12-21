@@ -4277,6 +4277,13 @@ const en = {
   repris_other: "Naya took over {{count}} tasks · see",
   voirBilan: "Weekly review",
   erreur: "That didn't go through. Try again.",
+  claude: {
+   titre: "Claude changed",
+   aide: "What Claude did in Naya through the connector over the last 7 days. You can undo for 24 hours.",
+   annuler: "Undo",
+   annule: "undone",
+   fige: "can no longer be undone",
+  },
   actions: { repondre: "Reply", valider: "Approve", relancer: "Follow up", naya: "Answer" },
   cartes: {
    titre: "Your numbers",

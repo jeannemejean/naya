@@ -17,6 +17,8 @@ import { FORMATS_POST } from "./services/atelier/validation";
 import { texteMax } from "@shared/articles";
 import { confirmerFichier, demanderANaya, envoyerFichier, lienDepot, type DepsTout } from "./services/connecteur/tout";
 import type { Appeler } from "./services/connecteur/pont";
+import * as gestes from "./services/gestes/service";
+import { ELEMENTS, GESTES_MAX, texteCatalogue } from "./services/gestes/catalogue";
 import {
   campagneAction, discussion, envoyerReponse, lireProspects, MAX_SUPPRESSION, messageSequence, modifierProspect, RAISONS_ECART,
   sequenceProspect, supprimerProspects, type DepsGestion,
@@ -44,6 +46,8 @@ export interface DepsConnecteur {
   prospection: DepsProspection;
   /** Pont vers les routes de l'écran Prospection (gestion complète par Claude). */
   appeler: Appeler;
+  /** Lire, créer, modifier, ranger, restaurer dans Naya (spec 2026-12-21-claude-modifie-tout-etape-1). */
+  gestes: gestes.DepsGestes;
   base(): string;
   secret(): string;
   maintenant(): Date;
@@ -55,6 +59,7 @@ async function depsParDefaut(): Promise<DepsConnecteur> {
   return {
     prospection: depsProspection,
     appeler: (await import("./services/connecteur/pont")).pont,
+    gestes: (await import("./services/gestes/deps")).depsGestes,
     jetons: d.depsJetons, outils: d.depsOutils, actif: (u) => d.connecteurActifPour(u),
     tout: d.depsTout, applications: d.applicationsConnectees, deconnecter: d.deconnecter, echanges: d.echangesDuReel,
     base: () => (process.env.CONNECTEUR_BASE_URL || "https://www.hellonaya.app").replace(/\/+$/, ""),
@@ -110,7 +115,7 @@ function identifiantsClient(req: Request): { client_id?: unknown; client_secret?
 
 function serveurMcp(d: DepsConnecteur, userId: string): McpServer {
   const s = new McpServer({ name: "naya", version: "1.0.0" }, {
-    instructions: "Naya est l'outil de planification de l'utilisatrice (tâches, projets, contenus, campagnes, notes). Une campagne de prospection ne passe jamais par naya_demander (voir la fin). Pour tout ce qu'elle veut mettre dans Naya ou lui demander (créer une tâche cette semaine, noter une idée, ranger une info, un rappel, retrouver quelque chose), utilise naya_demander en lui transmettant sa demande avec le contexte utile. Pour un fichier (vidéo, image, PDF) : si tu as le fichier sur la machine (Claude Code, Codex), naya_envoyer_fichier puis naya_confirmer_fichier ; sinon donne-lui le lien de naya_lien_depot. Pour mettre des contenus dans l'atelier d'un de ses projets (post, carrousel, story, article, Reel, avec ou sans texte déjà écrit) : montre-lui d'abord la liste (projet, réseau, format, jour, heure, titre), attends son accord, puis naya_ajouter_contenus ; jamais naya_demander ni une simple note. Un article va sur substack. naya_ajouter_reels reste possible pour des Reels seuls. Les cartes attendent qu'elle les valide dans l'atelier, où elle ajoute les visuels : rien n'est programmé avant. Pour un script de Reel : lis naya_contexte avant d'écrire ; quand elle valide la version finale, range-la avec naya_ranger_reel ; propose ses corrections récurrentes en règles avec naya_proposer_regles. Pour monter une campagne de prospection : naya_prospection_contexte d'abord, puis naya_creer_campagne_prospection et naya_ajouter_prospects, chacun après son accord ; pour changer une campagne existante, naya_modifier_campagne_prospection après son accord. Pour tout le reste de la prospection (lire, modifier, supprimer des prospects, réécrire leurs messages, valider, mettre en séquence, salves, discussions, réponses) : naya_prospects pour lire, puis naya_modifier_prospect, naya_supprimer_prospects, naya_message_sequence, naya_sequence_prospect, naya_discussion, naya_envoyer_reponse et naya_campagne_action. Envoyer, valider, mettre en séquence, ouvrir une salve et supprimer se font en deux temps : le premier appel ne fait rien et rend un aperçu avec un code ; montre-lui l'aperçu tel quel, attends son oui explicite à ce texte précis, et seulement alors rappelle avec le code. Ne rappelle jamais avec le code sans ce oui.",
+    instructions: "Naya est l'outil de planification de l'utilisatrice (tâches, projets, contenus, campagnes, notes). Une campagne de prospection ne passe jamais par naya_demander ni par les gestes ci-dessous (voir la fin). Pour changer quelque chose de précis dans Naya (projets, objectifs, jalons, tâches, listes, notes, contenus de l'atelier, campagnes de contenu) : lis naya_catalogue une fois, retrouve les éléments et leurs ids avec naya_lire, montre-lui exactement ce que tu vas créer, modifier, ranger ou restaurer (élément, champs, valeurs), attends son accord, puis naya_creer, naya_modifier, naya_ranger ou naya_restaurer. Chaque geste se voit dans Naya (« Claude a changé » sur l'accueil) et s'annule pendant 24 h ; rien n'est supprimé, ce qui est rangé se restaure. Tu ne valides ni ne programmes jamais un post : modifier le texte, la date ou le format d'un post validé ou programmé le renvoie « à relire » et le déprogramme (dis-le-lui avant) ; un post publié ne se modifie pas. Pour une demande ouverte où Naya choisit elle-même (organiser sa semaine, ranger une info sans savoir où, un rappel, retrouver quelque chose), utilise naya_demander en lui transmettant sa demande avec le contexte utile. Pour un fichier (vidéo, image, PDF) : si tu as le fichier sur la machine (Claude Code, Codex), naya_envoyer_fichier puis naya_confirmer_fichier ; sinon donne-lui le lien de naya_lien_depot. Pour mettre des contenus dans l'atelier d'un de ses projets (post, carrousel, story, article, Reel, avec ou sans texte déjà écrit) : montre-lui d'abord la liste (projet, réseau, format, jour, heure, titre), attends son accord, puis naya_ajouter_contenus ; jamais naya_demander ni une simple note. Un article va sur substack. naya_ajouter_reels reste possible pour des Reels seuls. Les cartes attendent qu'elle les valide dans l'atelier, où elle ajoute les visuels : rien n'est programmé avant. Pour un script de Reel : lis naya_contexte avant d'écrire ; quand elle valide la version finale, range-la avec naya_ranger_reel ; propose ses corrections récurrentes en règles avec naya_proposer_regles. Pour monter une campagne de prospection : naya_prospection_contexte d'abord, puis naya_creer_campagne_prospection et naya_ajouter_prospects, chacun après son accord ; pour changer une campagne existante, naya_modifier_campagne_prospection après son accord. Pour tout le reste de la prospection (lire, modifier, supprimer des prospects, réécrire leurs messages, valider, mettre en séquence, salves, discussions, réponses) : naya_prospects pour lire, puis naya_modifier_prospect, naya_supprimer_prospects, naya_message_sequence, naya_sequence_prospect, naya_discussion, naya_envoyer_reponse et naya_campagne_action. Envoyer, valider, mettre en séquence, ouvrir une salve et supprimer se font en deux temps : le premier appel ne fait rien et rend un aperçu avec un code ; montre-lui l'aperçu tel quel, attends son oui explicite à ce texte précis, et seulement alors rappelle avec le code. Ne rappelle jamais avec le code sans ce oui.",
   });
   const texte = (t: string, erreur = false) => ({ content: [{ type: "text" as const, text: t }], ...(erreur ? { isError: true } : {}) });
   s.registerTool("naya_contexte", {
@@ -202,6 +207,79 @@ function serveurMcp(d: DepsConnecteur, userId: string): McpServer {
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   }, async (a) => texte(await demanderANaya(d.tout, userId, a as any)));
+  // ── Gestes : lire, créer, modifier, ranger, restaurer (mêmes fonctions et contrôles que l'écran) ──
+  const ACCORD_GESTE = "N'appelle qu'après lui avoir montré exactement ce que tu vas faire (élément, ids, champs, valeurs) et reçu son accord ; ensuite, agis directement.";
+  const enElement = z.enum(ELEMENTS).describe("L'élément, tel que naya_catalogue le nomme.");
+  s.registerTool("naya_catalogue", {
+    title: "Ce que Claude peut changer dans Naya",
+    description: "Le catalogue des éléments de Naya que tu peux lire, créer, modifier, ranger et restaurer : champs ouverts, valeurs permises, ce qui reste fermé. Lis-le avant ton premier geste.",
+    inputSchema: {},
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  }, async () => texte(texteCatalogue()));
+  s.registerTool("naya_lire", {
+    title: "Lire dans Naya",
+    description: `Lit un élément de Naya avec ses ids (au plus ${GESTES_MAX}). Filtres facultatifs : projet (id), ids, recherche (dans le titre ou le texte), ranges (ce qui est rangé : tâches archivées, corbeille, notes rangées), depuis / jusqua (AAAA-MM-JJ, pour les tâches et les contenus ; par défaut les 14 prochains jours pour les tâches, à partir d'aujourd'hui pour les contenus), liste (id, pour les éléments d'une liste). Avec ids, un contenu est rendu en entier.`,
+    inputSchema: {
+      element: enElement,
+      projet: z.number().int().positive().optional(),
+      ids: z.array(z.number().int().positive()).max(GESTES_MAX).optional(),
+      recherche: z.string().max(100).optional(),
+      ranges: z.boolean().optional(),
+      depuis: z.string().max(10).optional(),
+      jusqua: z.string().max(10).optional(),
+      liste: z.number().int().positive().optional(),
+      limite: z.number().int().positive().max(GESTES_MAX).optional(),
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  }, async (a) => {
+    const r = await gestes.lire(d.gestes, userId, a, d.maintenant());
+    return texte(r.message, !r.ok);
+  });
+  s.registerTool("naya_creer", {
+    title: "Créer dans Naya",
+    description: `Crée au plus ${GESTES_MAX} éléments du même type, chacun avec ses champs (noms du catalogue). Tout ou rien : si un seul ne va pas, aucun n'est créé et la réponse dit lequel. Une tâche passe par le placement habituel de Naya (premier créneau libre si tu ne donnes pas d'heure) et jamais sous un jalon verrouillé. Une campagne naît en brouillon : rien n'est généré. ${ACCORD_GESTE}`,
+    inputSchema: {
+      element: enElement,
+      elements: z.array(z.record(z.unknown())).min(1).max(GESTES_MAX).describe("Un objet de champs par élément, ex. { \"titre\": \"…\", \"jour\": \"2026-12-22\" }."),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  }, async (a) => {
+    const r = await gestes.creer(d.gestes, userId, a, d.maintenant());
+    return texte(r.message, !r.ok);
+  });
+  s.registerTool("naya_modifier", {
+    title: "Modifier dans Naya",
+    description: `Modifie au plus ${GESTES_MAX} éléments du même type : pour chacun, son id (lu par naya_lire) et les seuls champs qui changent. Tout ou rien. Un post validé ou programmé dont tu changes le texte, la date ou le format revient « à relire » et n'est plus programmé : elle le revalide dans l'atelier. Un post publié ne se modifie pas. ${ACCORD_GESTE}`,
+    inputSchema: {
+      element: enElement,
+      modifications: z.array(z.object({
+        id: z.number().int().positive(),
+        champs: z.record(z.unknown()).describe("Les champs qui changent ; null efface un champ effaçable."),
+      })).min(1).max(GESTES_MAX),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  }, async (a) => {
+    const r = await gestes.modifier(d.gestes, userId, a, d.maintenant());
+    return texte(r.message, !r.ok);
+  });
+  s.registerTool("naya_ranger", {
+    title: "Ranger dans Naya",
+    description: `Range au plus ${GESTES_MAX} éléments du même type, sans rien détruire : une tâche est archivée, un contenu va à la corbeille de l'atelier (30 jours ; jamais un post publié), une note sort de la boîte de réception. Tout se restaure avec naya_restaurer. Tout ou rien. ${ACCORD_GESTE}`,
+    inputSchema: { element: enElement, ids: z.array(z.number().int().positive()).min(1).max(GESTES_MAX) },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  }, async (a) => {
+    const r = await gestes.ranger(d.gestes, userId, a, d.maintenant());
+    return texte(r.message, !r.ok);
+  });
+  s.registerTool("naya_restaurer", {
+    title: "Restaurer dans Naya",
+    description: `Remet au plus ${GESTES_MAX} éléments rangés (lus avec naya_lire et ranges: true). Un contenu restauré revient non validé : elle le valide dans l'atelier. Tout ou rien. ${ACCORD_GESTE}`,
+    inputSchema: { element: enElement, ids: z.array(z.number().int().positive()).min(1).max(GESTES_MAX) },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  }, async (a) => {
+    const r = await gestes.restaurer(d.gestes, userId, a, d.maintenant());
+    return texte(r.message, !r.ok);
+  });
   s.registerTool("naya_lien_depot", {
     title: "Lien pour déposer des fichiers dans Naya",
     description: "Donne un lien vers une page Naya où elle dépose elle-même ses fichiers (vidéos jusqu'à 200 Mo, images, PDF, Word, Excel…), rangés sur une tâche ou dans un projet, avec une note. À utiliser quand tu n'as pas accès au fichier.",

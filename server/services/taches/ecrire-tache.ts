@@ -26,7 +26,7 @@ export interface TacheReportee { id: number; titre: string; jour: string | null;
 const NOMS_JOURS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 
 /** Jour non travaillé → refus 400 (on ne déplace jamais en silence vers un jour travaillé). */
-async function refusJourNonTravaille(userId: string, date: string): Promise<Refus | null> {
+export async function refusJourNonTravaille(userId: string, date: string): Promise<Refus | null> {
   const prefs = await storage.getUserPreferences(userId).catch(() => null);
   const workDaySet = parseWorkDays(prefs?.workDays);
   const dow = new Date(date + 'T00:00:00').getDay();
@@ -36,12 +36,12 @@ async function refusJourNonTravaille(userId: string, date: string): Promise<Refu
   return null;
 }
 
-export async function creerTache(
-  userId: string,
-  donnees: Record<string, unknown>,
-): Promise<{ ok: true; tache: Task } | Refus> {
-  const taskData = insertTaskSchema.parse({ ...donnees, userId });
-
+/**
+ * Les refus d'une tâche à créer, sans rien écrire : projet et jalon à elle, jamais un jalon
+ * verrouillé, jamais un jour non travaillé. `creerTache` les passe d'abord ; les gestes de
+ * Claude (services/gestes) les passent pour tout un lot avant la première écriture.
+ */
+export async function controlerTache(userId: string, taskData: { projectId?: number | null; milestoneId?: number | null; scheduledDate?: string | null } & Record<string, unknown>): Promise<Refus | null> {
   // Le projet vient du client (ou de l'agent) : il doit appartenir à l'utilisatrice.
   if (taskData.projectId != null) {
     const projet = await storage.getProject(taskData.projectId, userId);
@@ -59,10 +59,21 @@ export async function creerTache(
 
   // Weekend check — still a hard reject (don't silently move to a work day).
   // Sauf la vie perso : soirs et week-ends sont précisément son terrain.
-  if (taskData.scheduledDate && !estTachePerso(taskData)) {
+  if (taskData.scheduledDate && !estTachePerso(taskData as any)) {
     const refus = await refusJourNonTravaille(userId, taskData.scheduledDate);
     if (refus) return refus;
   }
+  return null;
+}
+
+export async function creerTache(
+  userId: string,
+  donnees: Record<string, unknown>,
+): Promise<{ ok: true; tache: Task } | Refus> {
+  const taskData = insertTaskSchema.parse({ ...donnees, userId });
+
+  const refus = await controlerTache(userId, taskData);
+  if (refus) return refus;
 
   // Auto-assign time: date définie mais pas d'heure → trouver le premier créneau libre
   if (taskData.scheduledDate && !taskData.scheduledTime) {

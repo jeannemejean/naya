@@ -5527,6 +5527,31 @@ export class DatabaseStorage implements IStorage {
     });
   }
 
+  /** Ses listes, la plus récente d'abord (gestes de Claude : lecture). */
+  async getTaskLists(userId: string, projectId?: number): Promise<TaskList[]> {
+    const conditions = [eq(taskLists.userId, userId)];
+    if (projectId !== undefined) conditions.push(eq(taskLists.projectId, projectId));
+    return db.select().from(taskLists).where(and(...conditions)).orderBy(desc(taskLists.createdAt), desc(taskLists.id));
+  }
+
+  /** Un élément de liste, seulement si sa liste appartient à userId. */
+  async getTaskListItem(id: number, userId: string): Promise<TaskListItem | null> {
+    const [row] = await db.select().from(taskListItems).where(and(
+      eq(taskListItems.id, id),
+      inArray(taskListItems.listId, db.select({ id: taskLists.id }).from(taskLists).where(eq(taskLists.userId, userId))),
+    ));
+    return row || null;
+  }
+
+  /** Retire un élément de liste (annulation d'un ajout), seulement si sa liste appartient à userId. */
+  async deleteTaskListItem(id: number, userId: string): Promise<boolean> {
+    const lignes = await db.delete(taskListItems).where(and(
+      eq(taskListItems.id, id),
+      inArray(taskListItems.listId, db.select({ id: taskLists.id }).from(taskLists).where(eq(taskLists.userId, userId))),
+    )).returning({ id: taskListItems.id });
+    return lignes.length > 0;
+  }
+
   async updateTaskListItem(id: number, userId: string, data: { completed?: boolean; title?: string; order?: number }): Promise<TaskListItem | null> {
     const [row] = await db.update(taskListItems).set(data)
       .where(and(

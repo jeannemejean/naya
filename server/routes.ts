@@ -108,7 +108,7 @@ import type { ProjectGoal } from "@shared/schema";
 import { archiverTache, creerTache, modifierTache } from "./services/taches/ecrire-tache";
 import { referencesAMoi } from "./middleware/references-a-moi";
 import { idPositif, jalonDe, objectifDe, sansChampsProteges, tacheDe } from "./services/appartenance";
-import { confirmerJalon, creerChaineJalons, creerProjet } from "./services/projets/ecrire-projet";
+import { confirmerJalon, creerChaineJalons, creerProjet, modifierProjet } from "./services/projets/ecrire-projet";
 import { refuserPost } from "./services/refus-post/service";
 import { refusPostDeps } from "./services/refus-post/deps";
 import { estRaisonRefusPost, estPublieOuEnCours } from "./services/refus-post/pur";
@@ -1974,28 +1974,10 @@ Write in clear, direct language. Be specific — reference actual offers, audien
 
   app.patch('/api/projects/:id', isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.userId;
-      // Sécurité : seuls les champs whitelistés sont appliqués (pas de userId/id/isPrimary
-      // arbitraire). Les champs hors-liste sont ignorés.
-      const picked = pickAllowedProjectFields(req.body);
-      // Puis validés : une fenêtre d'attribution aberrante est figée POUR TOUJOURS sur les
-      // conversions déclarées ensuite. On refuse en 400 en nommant le champ, plutôt que de
-      // laisser passer une valeur qui ne crédite personne — ou de faire 500 sur une valeur
-      // non numérique, ce qui ferait perdre les AUTRES champs de la même sauvegarde.
-      const validated = validateProjectPatchFields(picked);
-      if (!validated.ok) {
-        return res.status(400).json({ message: validated.message, field: validated.field });
-      }
-      // Mode agence : passer de client à perso (ou l'inverse) change qui envoie et qui signe.
-      if ('projectKind' in (validated.fields as any)) {
-        const avant = await storage.getProject(parseInt(req.params.id), userId);
-        if (!avant) return res.status(404).json({ message: "Project not found" });
-        const ctl = await controleChangementNature({ userId, projectId: avant.id, avant: (avant as any).projectKind, corps: validated.fields });
-        if (!ctl.ok) return res.status(ctl.status).json({ message: ctl.message });
-      }
-      const project = await storage.updateProject(parseInt(req.params.id), userId, validated.fields);
-      if (!project) return res.status(404).json({ message: "Project not found" });
-      res.json(project);
+      // Logique partagée avec les gestes de Claude : voir services/projets/ecrire-projet.ts.
+      const r = await modifierProjet(req.userId, parseInt(req.params.id), req.body);
+      if (!r.ok) return res.status(r.status).json({ message: r.message, ...(r.field ? { field: r.field } : {}) });
+      res.json(r.projet);
     } catch (error) {
       console.error("Error updating project:", error);
       res.status(500).json({ message: "Failed to update project" });
