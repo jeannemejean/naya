@@ -547,7 +547,10 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
             key={date} defaultValue={versChampLocal(date)} onBlur={(e) => { if (e.target.value !== versChampLocal(date)) void changerDate(e.target.value); }} />
           {/* Une story pas sortie garde sa journée : son heure passée n'est ni un retard ni un manqué. */}
           {post.etat !== "publie" && storyDuJour({ postFormat: format, scheduledFor: date }, new Date()) && (
-            <p className="text-[11px] text-muted-foreground" data-testid="story-du-jour">{t("atelier.storyDuJour")}</p>
+            <p className="text-[11px] text-muted-foreground" data-testid="story-du-jour">
+              {/* Pas encore validée sur un projet Metricool : elle se publiera à la main. */}
+              {t(post.metricool && post.metricool.etat === null ? "atelier.storyDuJourMetricool" : "atelier.storyDuJour")}
+            </p>
           )}
           {estStory(format) && (
             <label title={t("atelierV2.board.storyPublieeAide")} className="flex min-h-[44px] cursor-pointer items-center gap-2 text-xs">

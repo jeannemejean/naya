@@ -74,6 +74,15 @@ describe("etatCarteMetricool (ce que la carte de l'atelier dit)", () => {
     expect(etatCarteMetricool({ ...valide, metricoolRef: "5:instagram", origine: "metricool" }, true)).toBeNull();
   });
 
+  it("une story passée à la main (son heure était passée) : « à la main », pas « à envoyer » ; une trace ancienne ne compte pas", async () => {
+    const { etatCarteMetricool } = await import("./envoi-metricool");
+    expect(etatCarteMetricool({ ...valide, envoiMetricool: { aLaMain: true } }, true)).toMatchObject({ etat: "a_la_main" });
+    // Renvoyée depuis par Metricool, en attente du client, ou dévalidée : la trace ne compte plus.
+    expect(etatCarteMetricool({ ...valide, metricoolRef: "901:instagram", envoiMetricool: { aLaMain: true } }, true)).toMatchObject({ etat: "programme" });
+    expect(etatCarteMetricool({ ...valide, envoiMetricool: { aLaMain: true, attendClient: true } }, true)).toMatchObject({ etat: "attente_client" });
+    expect(etatCarteMetricool({ contentStatus: "draft", postStatus: "pending", envoiMetricool: { aLaMain: true } }, true)).toMatchObject({ etat: null });
+  });
+
   it("le choix de musique et les identifications suivent, même avant l'envoi (le Reel d'essai est un format)", async () => {
     const { etatCarteMetricool } = await import("./envoi-metricool");
     const musique = { audioId: "1", titre: "silly cat", artiste: "Carpe", rang: 3, jour: "2026-12-21" };

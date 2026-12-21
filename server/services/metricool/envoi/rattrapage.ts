@@ -3,7 +3,7 @@
 // à la corbeille, mise à jour d'un post modifié, échec d'un envoi interrompu (jamais renvoyé seul).
 // Il envoie aussi les posts validés qui attendaient le client (lot 8), dès qu'il les a validés.
 import { etatPost } from "@shared/atelier";
-import { estEnvoyeParNaya } from "@shared/envoi-metricool";
+import { estEnvoyeParNaya, storyALaMain } from "@shared/envoi-metricool";
 
 export const MESSAGE_INTERROMPU = "Envoi interrompu : vérifie dans Metricool qu'il n'y est pas en double.";
 export const MESSAGE_CLIENT_TROP_TARD = "Le client ne l'a pas validé à temps : il n'est pas parti dans Metricool.";
@@ -23,10 +23,12 @@ export interface DepsRattrapage {
   mettreAJour(userId: string, post: any): Promise<unknown>;
   majPost(id: number, userId: string, patch: Record<string, unknown>): Promise<unknown>;
   signaler(userId: string, post: any, message: string): Promise<void>;
+  /** Une story que le client a validée après son heure, encore dans sa journée : à publier soi-même (tâche « Publier »). */
+  aLaMain(userId: string, post: any): Promise<unknown>;
 }
 
-export async function passageRattrapage(deps: DepsRattrapage, userId: string): Promise<{ retires: number; misAJour: number; interrompus: number; envoyes: number }> {
-  const bilan = { retires: 0, misAJour: 0, interrompus: 0, envoyes: 0 };
+export async function passageRattrapage(deps: DepsRattrapage, userId: string): Promise<{ retires: number; misAJour: number; interrompus: number; envoyes: number; aLaMain: number }> {
+  const bilan = { retires: 0, misAJour: 0, interrompus: 0, envoyes: 0, aLaMain: 0 };
   const maintenant = deps.maintenant().getTime();
   for (const p of await deps.postsASuivre(userId)) {
     try {
@@ -44,6 +46,15 @@ export async function passageRattrapage(deps: DepsRattrapage, userId: string): P
         if (p.supprimeLe || etat !== "valide") {
           await deps.majPost(p.id, userId, { envoiMetricool: { ...p.envoiMetricool, attendClient: false } });
         } else if (!p.scheduledFor || new Date(p.scheduledFor).getTime() <= maintenant + MARGE_MS) {
+          // Une story garde sa journée : elle attend le client jusqu'à minuit, puis se publie à la
+          // main (Metricool ne programme pas une heure passée). Après minuit, l'échec d'avant.
+          if (storyALaMain(p, new Date(maintenant))) {
+            if (!(await deps.attendClient(userId, p))) {
+              await deps.aLaMain(userId, p);
+              bilan.aLaMain++;
+            }
+            continue;
+          }
           await deps.majPost(p.id, userId, { postStatus: "failed", lastError: MESSAGE_CLIENT_TROP_TARD });
           await deps.signaler(userId, p, MESSAGE_CLIENT_TROP_TARD);
         } else if (!(await deps.attendClient(userId, p))) {

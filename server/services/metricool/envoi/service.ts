@@ -2,7 +2,7 @@
 // confirmation, et les changements après l'envoi (retrait, mise à jour, renvoi). Jamais un échec
 // silencieux : chaque raté pose `failed`, un message en clair et une tâche du jour.
 import type { ConnexionMarquesMc, MarqueMc } from "../client";
-import { estEnvoyeParNaya, PREFIXE_UUID_MC, type EnvoiMetricool } from "@shared/envoi-metricool";
+import { estEnvoyeParNaya, MARGE_ENVOI_MS, PREFIXE_UUID_MC, type EnvoiMetricool } from "@shared/envoi-metricool";
 import { etatPost } from "@shared/atelier";
 import { optionsRetirees, type ComptesMarque } from "@shared/envoi-metricool";
 import { nomReseau as nomDuReseau } from "@shared/formats-reseaux";
@@ -50,7 +50,7 @@ export type ResultatEnvoi =
 
 const nomReseau = (r: string) => nomDuReseau(r) || "Ce réseau";
 const JOUR_MS = 24 * 3600_000;
-export const MARGE_ENVOI_MS = 5 * 60_000;
+export { MARGE_ENVOI_MS };
 const EN_COURS = ["uploading", "posting", "processing"];
 export const MESSAGE_RETRAIT_MAIN = "Retire ce post de Metricool à la main : il partirait quand même.";
 

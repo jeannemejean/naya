@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { validerPost, devaliderPost, publicationManuelle, lireModifications, marquerStoryPubliee } from "./validation";
+import { validerPost, devaliderPost, publicationManuelle, lireModifications, marquerStoryPubliee, publierALaMain } from "./validation";
 
 const maintenant = new Date("2026-10-19T08:00:00Z");
 const post = (over: any = {}) => ({
@@ -328,6 +328,48 @@ describe("validerPost — par Metricool (spec 2026-12-21-metricool-envoi)", () =
     });
     await validerPost(deps, "u", 5, {});
     expect(deps.archiverTaches).toHaveBeenCalledWith("u", [31]);
+  });
+
+  // maintenant : lundi 19 octobre 2026, 10 h à Paris (UTC+2).
+  const story = (over: any = {}) => post({ platform: "instagram", postFormat: "story", mediaIds: [3], ...over });
+
+  it("une story dont l'heure est passée garde sa journée : à publier soi-même, avec la tâche « Publier » du jour", async () => {
+    const mc = passerelle();
+    const deps = parMetricool(story({ scheduledFor: new Date("2026-10-19T07:00:00Z") }), mc);
+    expect(await validerPost(deps, "u", 5, {})).toEqual({ statut: "a_publier_soi_meme" });
+    // Metricool ne programme pas dans le passé : rien ne lui est envoyé, rien n'est refusé.
+    expect(mc.problemes).not.toHaveBeenCalled();
+    expect(mc.envoyer).not.toHaveBeenCalled();
+    expect(deps.ecrits).toContainEqual({ contentStatus: "ready", autoPost: false, envoiMetricool: { attendClient: false, aLaMain: true } });
+    expect(deps.creerTache).toHaveBeenCalledWith(expect.objectContaining({
+      title: "Publier — Mon post", taskType: "post_publish", scheduledDate: "2026-10-19", scheduledTime: "09:00",
+      description: expect.stringContaining("Elle garde sa journée"),
+      actionData: expect.objectContaining({ telephone: expect.objectContaining({ raisons: ["story_du_jour"] }) }),
+    }));
+  });
+
+  it("à moins de 5 minutes de son heure, pareil ; une story de demain part par Metricool comme avant", async () => {
+    const proche = parMetricool(story({ scheduledFor: new Date("2026-10-19T08:03:00Z") }));
+    expect(await validerPost(proche, "u", 5, {})).toEqual({ statut: "a_publier_soi_meme" });
+    const mc = passerelle();
+    const demain = parMetricool(story({ scheduledFor: new Date("2026-10-20T07:00:00Z") }), mc);
+    expect(await validerPost(demain, "u", 5, {})).toEqual({ statut: "metricool", envoi: "programme" });
+    expect(demain.creerTache).not.toHaveBeenCalled();
+  });
+
+  it("une story passée à la main, dévalidée : la trace s'efface (revalidée demain, elle repartira par Metricool)", async () => {
+    const mc = passerelle();
+    const deps = fabrique(story({ contentStatus: "ready", envoiMetricool: { aLaMain: true, blogId: "6238443" } }), { metricool: mc });
+    expect(await devaliderPost(deps, "u", 5)).toEqual({ statut: "brouillon" });
+    expect(deps.ecrits[0]).toMatchObject({ contentStatus: "draft", envoiMetricool: { aLaMain: false, blogId: "6238443" } });
+    expect(mc.retirer).not.toHaveBeenCalled();
+  });
+
+  it("publierALaMain (le filet, quand le client valide une story trop tard) : la trace d'attente s'efface, la tâche est créée", async () => {
+    const deps = fabrique(story({ contentStatus: "ready", scheduledFor: new Date("2026-10-19T07:00:00Z"), envoiMetricool: { attendClient: true, blogId: "6238443" } }));
+    await publierALaMain(deps, "u", await deps.lirePost(), ["story_du_jour"]);
+    expect(deps.ecrits).toContainEqual({ contentStatus: "ready", autoPost: false, envoiMetricool: { attendClient: false, aLaMain: true, blogId: "6238443" } });
+    expect(deps.creerTache).toHaveBeenCalledWith(expect.objectContaining({ scheduledDate: "2026-10-19", scheduledTime: "09:00", contentId: 5 }));
   });
 
   it("dévalider un post envoyé par Naya le retire de Metricool ; un retrait raté est dit", async () => {

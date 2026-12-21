@@ -11,7 +11,7 @@ import { lireOptionsPost } from "@shared/options-post";
 import { contenuTelephone, raisonsTelephone, type RaisonTelephone } from "@shared/finir-telephone";
 import { estEtapeEcran, estTachePublier, jourDuPost, postAProduire } from "../campagne/production";
 import { texteMax } from "@shared/articles";
-import { estEnvoyeParNaya } from "@shared/envoi-metricool";
+import { estEnvoyeParNaya, storyALaMain } from "@shared/envoi-metricool";
 import { FORMATS_POST, formatPermis, reseauDe } from "@shared/formats-reseaux";
 import { lireOptionsReseau } from "@shared/options-reseau";
 
@@ -145,13 +145,15 @@ export const plusMinutes = (hhmm: string, n: number) => {
 /** Le brief de la tâche « Publier » : pourquoi elle existe, et ce qu'elle contient. */
 export function descriptionPublier(raisons: RaisonTelephone[]): string {
   if (raisons.includes("article")) return "Ton article est prêt sur sa page : copie-le dans Substack, puis dans un article LinkedIn, et coche quand c'est publié.";
-  const pourquoi = raisons.includes("demande")
-    ? "À finir sur le téléphone : ce post utilise ce que les API ne permettent pas (stickers, mentions, musique…)."
-    : raisons.includes("sans_publication_auto")
-      ? "Naya ne publie pas encore seule ce format ou ce réseau : publie ce post depuis l'application."
-      : raisons.includes("compte_expire")
-        ? "Le compte de ce réseau doit être reconnecté : publie ce post toi-même."
-        : "Publie ce post toi-même : aucun compte n'est connecté pour ce réseau.";
+  const pourquoi = raisons.includes("story_du_jour")
+    ? "Son heure est passée et Metricool ne programme pas dans le passé. Elle garde sa journée : publie-la toi-même aujourd'hui, quand tu veux."
+    : raisons.includes("demande")
+      ? "À finir sur le téléphone : ce post utilise ce que les API ne permettent pas (stickers, mentions, musique…)."
+      : raisons.includes("sans_publication_auto")
+        ? "Naya ne publie pas encore seule ce format ou ce réseau : publie ce post depuis l'application."
+        : raisons.includes("compte_expire")
+          ? "Le compte de ce réseau doit être reconnecté : publie ce post toi-même."
+          : "Publie ce post toi-même : aucun compte n'est connecté pour ce réseau.";
   return `${pourquoi} La légende, le premier commentaire, les hashtags et les médias sont prêts à copier et à télécharger.`;
 }
 
@@ -216,53 +218,69 @@ export async function validerPost(deps: DepsValidation, userId: string, id: numb
 
   // Projet relié à une marque Metricool : valider, c'est envoyer (un seul chemin, jamais le worker).
   // Un article et « À finir sur le téléphone » restent à publier à la main.
+  let raisons: RaisonTelephone[] = [];
   if (deps.metricool && raisonsTelephone(post, []).length === 0) {
     const routage = await deps.metricool.routage(userId, post);
     if (routage.par === "refus") return { statut: "refus_metricool", message: routage.message };
-    if (routage.par === "metricool") return validerParMetricool(deps, deps.metricool, userId, post, routage);
+    if (routage.par === "metricool") {
+      // Metricool ne programme pas une heure passée ; une story garde pourtant sa journée : elle
+      // se publie à la main, avec la tâche « Publier » du jour.
+      if (!storyALaMain(post, maintenant)) return validerParMetricool(deps, deps.metricool, userId, post, routage);
+      raisons = ["story_du_jour"];
+    }
   }
 
   // À finir sur le téléphone (lot 10) : demandé sur le post, ou Naya ne peut pas le publier seule
   // (TikTok, compte absent ou expiré). Le post n'est alors jamais programmé, même avec un compte.
-  const raisons = raisonsTelephone(post, problemes);
+  if (!raisons.length) raisons = raisonsTelephone(post, problemes);
   const sansCompte = raisons.length > 0;
   const taches = await deps.tachesDuPost(userId, id);
-  const publierExistante = nonFaites(taches).find((t) => estTachePublier(t.title));
 
+  let garder: number | null = null;
   if (!sansCompte) {
     await deps.majPost(id, userId, {
       autoPost: true, postStatus: "pending", lastError: null, socialAccountId: compte!.id,
       platform: plateformeDe(post.platform), contentStatus: "ready",
     });
-  } else {
-    await deps.majPost(id, userId, { contentStatus: "ready", autoPost: false });
-    const { jour, heure } = jourHeureParis(new Date(post.scheduledFor));
-    const fichiers = deps.fichiersDuPost ? await deps.fichiersDuPost(userId, post) : [];
-    const telephone = contenuTelephone({ post, medias: fichiers, raisons });
-    const champs = {
-      scheduledDate: jour, scheduledTime: heure, scheduledEndTime: plusMinutes(heure, raisons.includes("article") ? DUREE_ARTICLE : DUREE_PUBLIER),
-      estimatedDuration: raisons.includes("article") ? DUREE_ARTICLE : DUREE_PUBLIER, description: descriptionPublier(raisons),
-      actionData: { postContent: post.body, platform: plateformeDe(post.platform), contentId: id, telephone, ...(raisons.includes("article") ? { lien: `/article/${id}` } : {}) },
-    };
-    if (publierExistante) await deps.majTache(userId, publierExistante.id, { ...champs, taskType: "post_publish" });
-    else {
-      await deps.creerTache({
-        userId, projectId: post.projectId ?? undefined, campaignId: post.campaignId ?? undefined, contentId: id,
-        title: `Publier — ${(post.title || "post").slice(0, 120)}`,
-        type: "content", category: "engagement", priority: 2, taskEnergyType: "execution", source: "campaign",
-        taskType: "post_publish", completed: false, ...champs,
-      });
-    }
-  }
+  } else garder = await publierALaMain(deps, userId, post, raisons, taches);
 
   // Les anciennes étapes d'écran n'ont plus d'objet (la « Publier » de secours reste).
-  const garder = sansCompte && publierExistante ? publierExistante.id : null;
   const aArchiver = nonFaites(taches).filter((t) => estEtapeEcran(t.title) && t.id !== garder).map((t) => t.id);
   if (aArchiver.length) await deps.archiverTaches(userId, aArchiver);
 
   await cocherSiSemainePrete(deps, userId, { ...post, contentStatus: "ready" }).catch((e) =>
     console.error("[atelier] coche des tâches d'atelier :", e?.message ?? e));
   return { statut: sansCompte ? "a_publier_soi_meme" : "programme" };
+}
+
+/**
+ * Le post se publie à la main : validé sans programmation, avec sa tâche « Publier » (celle qui
+ * existe est mise à jour). Une story passée à la main sur un projet Metricool le garde dans sa
+ * trace (et n'attend plus le client). Rend l'id de la tâche « Publier » gardée, s'il y en avait une.
+ */
+export async function publierALaMain(deps: DepsValidation, userId: string, post: any, raisons: RaisonTelephone[], taches?: any[]): Promise<number | null> {
+  const id = post.id;
+  const publierExistante = nonFaites(taches ?? await deps.tachesDuPost(userId, id)).find((t) => estTachePublier(t.title));
+  const trace = raisons.includes("story_du_jour") ? { envoiMetricool: { ...(post.envoiMetricool ?? {}), attendClient: false, aLaMain: true } } : {};
+  await deps.majPost(id, userId, { contentStatus: "ready", autoPost: false, ...trace });
+  const { jour, heure } = jourHeureParis(new Date(post.scheduledFor));
+  const fichiers = deps.fichiersDuPost ? await deps.fichiersDuPost(userId, post) : [];
+  const telephone = contenuTelephone({ post, medias: fichiers, raisons });
+  const champs = {
+    scheduledDate: jour, scheduledTime: heure, scheduledEndTime: plusMinutes(heure, raisons.includes("article") ? DUREE_ARTICLE : DUREE_PUBLIER),
+    estimatedDuration: raisons.includes("article") ? DUREE_ARTICLE : DUREE_PUBLIER, description: descriptionPublier(raisons),
+    actionData: { postContent: post.body, platform: plateformeDe(post.platform), contentId: id, telephone, ...(raisons.includes("article") ? { lien: `/article/${id}` } : {}) },
+  };
+  if (publierExistante) await deps.majTache(userId, publierExistante.id, { ...champs, taskType: "post_publish" });
+  else {
+    await deps.creerTache({
+      userId, projectId: post.projectId ?? undefined, campaignId: post.campaignId ?? undefined, contentId: id,
+      title: `Publier — ${(post.title || "post").slice(0, 120)}`,
+      type: "content", category: "engagement", priority: 2, taskEnergyType: "execution", source: "campaign",
+      taskType: "post_publish", completed: false, ...champs,
+    });
+  }
+  return publierExistante ? publierExistante.id : null;
 }
 
 async function validerParMetricool(deps: DepsValidation, mc: PasserelleMetricool, userId: string, post: any, routage: unknown): Promise<ResultatValidation> {
@@ -283,7 +301,11 @@ export async function devaliderPost(deps: DepsValidation, userId: string, id: nu
   if (!post) return { statut: "introuvable" };
   if (EN_COURS.includes(post.postStatus)) return { statut: "en_cours" };
   if (etatPost(post) === "publie") return { statut: "deja_publie" };
-  await deps.majPost(id, userId, { autoPost: false, postStatus: "pending", contentStatus: "draft" });
+  await deps.majPost(id, userId, {
+    autoPost: false, postStatus: "pending", contentStatus: "draft",
+    // Une story passée à la main : revalidée (un autre jour), elle repartira par Metricool.
+    ...(post.envoiMetricool?.aLaMain ? { envoiMetricool: { ...post.envoiMetricool, aLaMain: false } } : {}),
+  });
   const publier = nonFaites(await deps.tachesDuPost(userId, id)).filter((t) => estTachePublier(t.title)).map((t) => t.id);
   if (publier.length) await deps.archiverTaches(userId, publier);
   // Envoyé par Naya à Metricool : retiré de son planificateur (sinon il partirait quand même).

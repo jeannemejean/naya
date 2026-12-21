@@ -51,7 +51,7 @@ export function EtatMetricool({ postId, carte, quand, onChange }: { postId: numb
   }
   return (
     <p className="flex items-center gap-1.5 text-sm text-foreground" data-testid={`metricool-${carte.etat}`}>
-      {carte.etat === "envoi" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5 text-naya-salvia" />}
+      {carte.etat === "envoi" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : carte.etat !== "a_la_main" && <Send className="w-3.5 h-3.5 text-naya-salvia" />}
       {t(`atelier.envoiMetricool.${carte.etat}`, { quand })}
     </p>
   );

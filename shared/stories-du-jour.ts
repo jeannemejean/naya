@@ -42,6 +42,21 @@ export function limiteDeRetard(p: { postFormat?: string | null; scheduledFor: Da
   return estStory(p.postFormat) ? Math.max(t, finDuJourParis(p.scheduledFor).getTime()) : t;
 }
 
+/**
+ * Une story pas sortie, trop proche de son heure (ou passée) pour être programmée avec `margeMs`
+ * d'avance, mais encore dans sa journée : elle se publie à la main (Metricool ne programme pas
+ * une heure passée).
+ */
+export function storyTropTardPourProgrammer(p: {
+  postFormat?: string | null; scheduledFor: Date | string | null | undefined;
+  publishedAt?: Date | string | null; postStatus?: string | null;
+}, maintenant: Date, margeMs: number): boolean {
+  if (!estStory(p.postFormat) || !p.scheduledFor) return false;
+  if (p.publishedAt || p.postStatus === "posted") return false;
+  const t = new Date(p.scheduledFor).getTime();
+  return t - maintenant.getTime() < margeMs && maintenant.getTime() < finDuJourParis(p.scheduledFor).getTime();
+}
+
 /** Une story pas sortie dont l'heure est passée, mais encore dans sa journée : « à sortir aujourd'hui ». */
 export function storyDuJour(p: {
   postFormat?: string | null; scheduledFor: Date | string | null | undefined;

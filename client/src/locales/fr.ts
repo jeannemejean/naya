@@ -2427,6 +2427,7 @@ const fr = {
  sans_publication_auto: "Naya ne publie pas encore seule ce format ou ce réseau.",
  sans_compte: "Aucun compte n'est connecté pour ce réseau.",
  compte_expire: "La connexion au compte a expiré.",
+ story_du_jour: "Son heure est passée et Metricool ne programme pas dans le passé : une story garde sa journée.",
  },
  legende: "Légende ({{reseau}})",
  premierCommentaire: "Premier commentaire",
@@ -4085,6 +4086,7 @@ const fr = {
    echec: "Pas parti dans Metricool : {{message}}",
    a_envoyer: "Validé, pas encore dans Metricool : envoie-le depuis Réglages, Metricool.",
    attente_client: "Validé : il partira dans Metricool dès que le client l'aura validé.",
+   a_la_main: "Validé. Son heure est passée, Metricool ne la programmera pas : publie-la toi-même aujourd'hui, quand tu veux (la tâche « Publier » est dans ta journée).",
    renvoyer: "Renvoyer",
    renvoye: "Renvoyé à Metricool",
    refus: "Ce post ne part pas par Metricool",
@@ -4194,6 +4196,7 @@ const fr = {
   },
   date: "Publication",
   storyDuJour: "À sortir aujourd'hui, quand tu veux : une story garde sa journée.",
+  storyDuJourMetricool: "À sortir aujourd'hui, quand tu veux. Son heure est passée : Metricool ne la programmera pas, tu la publieras toi-même (une tâche « Publier » te le rappelle).",
   manquesTitre: "Ce post ne peut pas encore partir",
   manques: {
    texte: "Le texte est vide.",

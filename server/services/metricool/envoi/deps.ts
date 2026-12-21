@@ -169,6 +169,11 @@ export const depsRattrapage: DepsRattrapage = {
   majPost: (id, userId, patch) => depsEnvoi.majPost(id, userId, patch),
   signaler: (userId, post, message) => depsEnvoi.signaler(userId, post, message),
   attendClient: (userId, post) => depsEnvoi.attendClient(userId, post),
+  // Chargé à l'appel : l'atelier importe déjà ce module (passerelle de la validation).
+  async aLaMain(userId, post) {
+    const [{ depsValidation }, { publierALaMain }] = await Promise.all([import("../../atelier/deps"), import("../../atelier/validation")]);
+    await publierALaMain(depsValidation, userId, post, ["story_du_jour"]);
+  },
   async envoyer(userId, post) {
     const r = await routageMetricool(depsEnvoi, userId, post);
     const refus = r.par === "refus" ? r.message : r.par === "actuel" ? "Ce projet ne publie plus par Metricool : publie-le toi-même." : null;
@@ -192,7 +197,7 @@ export function scheduleEnvoiMetricool(): void {
     try {
       for (const userId of utilisatricesEnvoiMetricool()) {
         const b = await passageRattrapage(depsRattrapage, userId);
-        if (b.retires || b.misAJour || b.interrompus || b.envoyes) console.log(`[metricool/envoi] rattrapage user=${userId} : ${JSON.stringify(b)}`);
+        if (b.retires || b.misAJour || b.interrompus || b.envoyes || b.aLaMain) console.log(`[metricool/envoi] rattrapage user=${userId} : ${JSON.stringify(b)}`);
       }
     } finally {
       enCours = false;

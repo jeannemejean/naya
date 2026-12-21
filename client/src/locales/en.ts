@@ -2423,6 +2423,7 @@ const en = {
  sans_publication_auto: "Naya doesn't publish this format or on this network on its own yet.",
  sans_compte: "No account is connected for this network.",
  compte_expire: "The account connection has expired.",
+ story_du_jour: "Its time has passed and Metricool doesn't schedule in the past: a story keeps its whole day.",
  },
  legende: "Caption ({{reseau}})",
  premierCommentaire: "First comment",
@@ -4081,6 +4082,7 @@ const en = {
    echec: "Not sent to Metricool: {{message}}",
    a_envoyer: "Approved, not in Metricool yet: send it from Settings, Metricool.",
    attente_client: "Approved: it goes to Metricool as soon as the client approves it.",
+   a_la_main: "Approved. Its time has passed, so Metricool won't schedule it: post it yourself today, whenever you like (the \"Publish\" task is in your day).",
    renvoyer: "Send again",
    renvoye: "Sent to Metricool again",
    refus: "This post doesn't go through Metricool",
@@ -4190,6 +4192,7 @@ const en = {
   },
   date: "Publication",
   storyDuJour: "To post today, whenever you like: a story keeps its whole day.",
+  storyDuJourMetricool: "To post today, whenever you like. Its time has passed: Metricool won't schedule it, you'll post it yourself (a \"Publish\" task reminds you).",
   manquesTitre: "This post can't go out yet",
   manques: {
    texte: "The text is empty.",

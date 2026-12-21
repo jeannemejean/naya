@@ -9,7 +9,9 @@
 // compte expiré). PUR : aucun accès base.
 import { formatDePublication, plateformeDe, type GenreMedia } from "./programmation";
 
-export type RaisonTelephone = "demande" | "sans_publication_auto" | "sans_compte" | "compte_expire" | "article";
+// `story_du_jour` : une story validée après son heure sur un projet Metricool (qui ne programme pas
+// une heure passée) ; elle garde sa journée.
+export type RaisonTelephone = "demande" | "sans_publication_auto" | "sans_compte" | "compte_expire" | "article" | "story_du_jour";
 
 export interface MediaATelecharger { ordre: number; url: string; nom: string; genre: GenreMedia }
 

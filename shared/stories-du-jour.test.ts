@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { debutDuJourParis, estStory, finDuJourParis, limiteDeRetard, storyDuJour } from "./stories-du-jour";
+import { debutDuJourParis, estStory, finDuJourParis, limiteDeRetard, storyDuJour, storyTropTardPourProgrammer } from "./stories-du-jour";
 
 // Lundi 21 décembre 2026 : Paris est à UTC+1. 9 h à Paris = 8 h UTC ; 14 h à Paris = 13 h UTC.
 const NEUF_H = "2026-12-21T08:00:00Z";
@@ -75,5 +75,22 @@ describe("storyDuJour", () => {
     expect(storyDuJour({ ...story, postStatus: "posted" }, QUATORZE_H)).toBe(false);
     expect(storyDuJour({ ...story, postFormat: "reel" }, QUATORZE_H)).toBe(false);
     expect(storyDuJour({ ...story, scheduledFor: null }, QUATORZE_H)).toBe(false);
+  });
+});
+
+describe("storyTropTardPourProgrammer (Metricool demande quelques minutes d'avance)", () => {
+  const CINQ_MIN = 5 * 60_000;
+  const story = (quand: string, over: Record<string, unknown> = {}) => ({ postFormat: "story", scheduledFor: quand, ...over });
+  it("une story passée ou à moins de la marge, encore dans sa journée : oui", () => {
+    expect(storyTropTardPourProgrammer(story(NEUF_H), QUATORZE_H, CINQ_MIN)).toBe(true);
+    expect(storyTropTardPourProgrammer(story("2026-12-21T13:03:00Z"), QUATORZE_H, CINQ_MIN)).toBe(true);
+    expect(storyTropTardPourProgrammer(story(NEUF_H), new Date("2026-12-21T22:59:00Z"), CINQ_MIN)).toBe(true);
+  });
+  it("assez tôt, après minuit, publiée, ou un autre format : non", () => {
+    expect(storyTropTardPourProgrammer(story("2026-12-21T13:10:00Z"), QUATORZE_H, CINQ_MIN)).toBe(false);
+    expect(storyTropTardPourProgrammer(story(NEUF_H), new Date("2026-12-21T23:00:00Z"), CINQ_MIN)).toBe(false);
+    expect(storyTropTardPourProgrammer(story(NEUF_H, { publishedAt: "2026-12-21T09:00:00Z" }), QUATORZE_H, CINQ_MIN)).toBe(false);
+    expect(storyTropTardPourProgrammer(story(NEUF_H, { postFormat: "reel" }), QUATORZE_H, CINQ_MIN)).toBe(false);
+    expect(storyTropTardPourProgrammer(story(NEUF_H, { scheduledFor: null }), QUATORZE_H, CINQ_MIN)).toBe(false);
   });
 });

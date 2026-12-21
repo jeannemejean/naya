@@ -1,5 +1,16 @@
 // Envoi à Metricool (spec 2026-12-21-metricool-envoi) : ce que le post garde pour Metricool. PUR,
 // partagé entre le serveur et l'écran.
+import { storyTropTardPourProgrammer } from "./stories-du-jour";
+
+/** Metricool demande quelques minutes d'avance : plus près de son heure, un post ne part plus. */
+export const MARGE_ENVOI_MS = 5 * 60_000;
+
+/**
+ * Une story trop tard pour Metricool (heure passée, ou à moins de la marge), encore dans sa
+ * journée : elle garde sa journée, publiée à la main avec la tâche « Publier » du jour.
+ */
+export const storyALaMain = (post: Parameters<typeof storyTropTardPourProgrammer>[0], maintenant: Date) =>
+  storyTropTardPourProgrammer(post, maintenant, MARGE_ENVOI_MS);
 
 /** Un morceau du top Instagram : l'id numérique de l'audio Instagram, son titre, son artiste. */
 export interface MorceauMc {
@@ -26,6 +37,8 @@ export interface EnvoiMetricool {
   envoyeLe?: string | null;
   /** Validé dans Naya, pas encore par le client (lot 8) : il partira dès que le client l'aura validé. */
   attendClient?: boolean;
+  /** Story validée après son heure : publiée à la main (tâche « Publier »), Metricool ne la prend pas. */
+  aLaMain?: boolean;
 }
 
 /** Préfixe de `provider_container_id` pour l'uuid Metricool d'un post envoyé par Naya. */
@@ -65,8 +78,11 @@ export function lireIdentifications(v: unknown): string[] | null {
 
 /** Ce que la carte de l'atelier dit de l'envoi (null : le projet ne publie pas par Metricool). */
 export interface CarteMetricool {
-  /** null : pas validé (rien n'est parti) ; « a_envoyer » : validé par un autre chemin, à envoyer depuis la mise en route. */
-  etat: "programme" | "brouillon" | "envoi" | "echec" | "attente_client" | "a_envoyer" | null;
+  /**
+   * null : pas validé (rien n'est parti) ; « a_envoyer » : validé par un autre chemin, à envoyer depuis
+   * la mise en route ; « a_la_main » : story validée après son heure, publiée à la main (tâche « Publier »).
+   */
+  etat: "programme" | "brouillon" | "envoi" | "echec" | "attente_client" | "a_envoyer" | "a_la_main" | null;
   message: string | null;
   musique: MorceauMc | null | undefined;
   identifications: string[];
@@ -83,6 +99,8 @@ export function etatCarteMetricool(p: Record<string, any>, parMetricool: boolean
   if (p.postStatus === "failed") return { ...base, etat: "echec", message: p.lastError ?? null };
   if (estEnvoyeParNaya(p)) return { ...base, etat: e.brouillon ? "brouillon" : "programme" };
   if (e.attendClient === true) return { ...base, etat: "attente_client" };
+  // Une story passée à la main : Metricool ne la prend pas, la tâche « Publier » du jour la porte.
+  if (e.aLaMain === true) return { ...base, etat: "a_la_main" };
   return { ...base, etat: "a_envoyer" };
 }
 
