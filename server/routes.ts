@@ -40,6 +40,7 @@ import { registerSuiviRoutes } from "./routes-prospection-suivi";
 import { lancerAccueil } from "./services/suites/accueil-client-deps";
 import { registerModeTestRoutes } from "./routes-mode-test";
 import { registerSuppressionLeadsRoutes } from "./routes-suppression-leads";
+import { registerSuppressionCampagneRoutes } from "./routes-suppression-campagne";
 import { clesBlocage, registreContacts } from "./services/prospection-suppression";
 import { estLeadTest } from "./services/prospection-mode-test";
 import { routineSourcingPour } from "./services/routines/ordonnanceur";
@@ -8484,15 +8485,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
     }
   });
 
-  app.delete('/api/prospection/campaigns/:id', isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = req.userId;
-      await storage.deleteProspectionCampaign(Number(req.params.id), userId);
-      res.json({ ok: true });
-    } catch (e: any) {
-      res.status(500).json({ message: e.message });
-    }
-  });
+  // DELETE /api/prospection/campaigns/:id : voir routes-suppression-campagne.ts.
 
   // Génère un brief de recherche pour une campagne de prospection
   app.post('/api/prospection/campaigns/:id/search-brief', isAuthenticated, async (req: any, res) => {
@@ -11664,6 +11657,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
   registerSuiviRoutes(app);
   registerModeTestRoutes(app);
   registerSuppressionLeadsRoutes(app);
+  registerSuppressionCampagneRoutes(app);
   registerRoutinesRoutes(app);
   registerVeilleRoutes(app);
   registerProfilsVeilleRoutes(app);
