@@ -67,9 +67,6 @@ export default function CampaignWorkspace({ id, onSearchClick }: CampaignWorkspa
     (lead: any) => lead.prospectionCampaignId === id && !lead.archivedAt && !estLeadTest(lead),
   ).length;
 
-  // Tous ceux que la suppression de la campagne emporte ou archive : archivés et prospects test compris.
-  const rattaches = (leads ?? []).filter((lead: any) => lead.prospectionCampaignId === id).length;
-
   return (
     <div className="flex h-screen bg-background">
       <Sidebar onSearchClick={onSearchClick} />
@@ -121,7 +118,6 @@ export default function CampaignWorkspace({ id, onSearchClick }: CampaignWorkspa
               <EnvoiTestDialog campaignId={id} open={testOpen} onOpenChange={setTestOpen} />
               <SupprimerCampagneDialog
                 campagne={{ id, name: campaign.name }}
-                nbProspects={rattaches}
                 open={suppressionOpen}
                 onOpenChange={setSuppressionOpen}
                 onDone={() => naviguer('/outreach')}

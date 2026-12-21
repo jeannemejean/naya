@@ -3,6 +3,7 @@
 // supprimés avec leurs réponses si la case est cochée (sans retour). Décochée par défaut : une
 // vraie campagne ne perd jamais son historique sur un clic de trop.
 import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -15,18 +16,27 @@ import { messageSuppressionCampagne } from './suppression-messages';
 
 interface Props {
   campagne: { id: number; name: string };
-  /** Prospects rattachés à la campagne, archivés et prospects test compris. */
-  nbProspects: number;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Appelé une fois la campagne supprimée. */
   onDone?: () => void;
 }
 
-export default function SupprimerCampagneDialog({ campagne, nbProspects, open, onOpenChange, onDone }: Props) {
+export default function SupprimerCampagneDialog({ campagne, open, onOpenChange, onDone }: Props) {
   const { t } = useTranslation();
   const { toast } = useToast();
   const suppression = useDeleteProspectionCampaign();
+  // Compté par le serveur, archivés et prospects test compris : la liste des prospects du
+  // navigateur ne voit pas les archivés, et la case doit annoncer tout ce qu'elle efface.
+  const compte = useQuery<{ total: number }>({
+    queryKey: [`/api/prospection/campaigns/${campagne.id}/prospects-rattaches`],
+    enabled: open,
+    staleTime: 0,
+    // Un compte illisible se dit dans la boîte (et bloque la confirmation), jamais en écran d'erreur.
+    throwOnError: false,
+  });
+  const nbProspects = compte.data?.total ?? 0;
+  const pret = compte.isSuccess;
   const [avecProspects, setAvecProspects] = useState(false);
   useEffect(() => { if (open) setAvecProspects(false); }, [open]);
 
@@ -48,6 +58,9 @@ export default function SupprimerCampagneDialog({ campagne, nbProspects, open, o
           <AlertDialogTitle>{t('outreach.suppressionCampagne.titre', { nom: campagne.name })}</AlertDialogTitle>
           <AlertDialogDescription className="space-y-2">
             <span className="block">{t('outreach.suppressionCampagne.description')}</span>
+            {compte.isError && (
+              <span className="block text-xs text-destructive">{t('outreach.suppressionCampagne.comptageErreur')}</span>
+            )}
             {nbProspects > 0 && (
               <span className="block text-xs">
                 {avecProspects
@@ -73,7 +86,7 @@ export default function SupprimerCampagneDialog({ campagne, nbProspects, open, o
           <AlertDialogCancel disabled={suppression.isPending}>{t('outreach.suppressionCampagne.annuler')}</AlertDialogCancel>
           <AlertDialogAction
             onClick={confirmer}
-            disabled={suppression.isPending}
+            disabled={suppression.isPending || !pret}
             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
           >
             {suppression.isPending ? t('outreach.suppressionCampagne.enCours') : t('outreach.suppressionCampagne.confirmer')}

@@ -61,3 +61,17 @@ describe("suppression d'une campagne de prospection", () => {
       .toEqual({ cle: "outreach.suppressionCampagne.erreur", count: 0, erreur: true });
   });
 });
+
+describe("textes de la suppression d'une campagne : ils disent ce qui reste vraiment", () => {
+  it("archivés : leurs conversations restent dans Réponses ; refus : la campagne reste en pause ; compte illisible : dit", async () => {
+    const fr = (await import("@/locales/fr")).default as any;
+    const en = (await import("@/locales/en")).default as any;
+    expect(fr.outreach.suppressionCampagne.archives_other).toContain("Réponses");
+    expect(fr.outreach.suppressionCampagne.archives_one).toContain("Réponses");
+    expect(en.outreach.suppressionCampagne.archives_other).toContain("Replies");
+    expect(fr.outreach.suppressionCampagne.restants).toContain("en pause");
+    expect(en.outreach.suppressionCampagne.restants).toContain("paused");
+    expect(fr.outreach.suppressionCampagne.comptageErreur).toBeTruthy();
+    expect(en.outreach.suppressionCampagne.comptageErreur).toBeTruthy();
+  });
+});
