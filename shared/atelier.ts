@@ -5,6 +5,7 @@
 // par post éparpillées sur les jours : Naya pré-rédige, l'utilisatrice corrige et valide.
 import type { GenreMedia } from "./programmation";
 import { MARGE_MINUTES } from "./programmation";
+import { finDuJourParis } from "./stories-du-jour";
 
 export type GenreAtelier = "image" | "texte" | "carrousel" | "video" | "story" | "long";
 
@@ -179,7 +180,9 @@ export function manquesPourValider({ genre, body, scheduledFor, medias, maintena
 }): Manque[] {
   const manques: Manque[] = [];
   if (!(body ?? "").trim()) manques.push("texte");
-  if (!scheduledFor || new Date(scheduledFor).getTime() < maintenant.getTime() + MARGE_MINUTES * 60_000) manques.push("date");
+  // Une story garde sa journée : son heure passée, elle se valide encore jusqu'à minuit (Paris).
+  const storyDuJour = genre === "story" && !!scheduledFor && maintenant.getTime() < finDuJourParis(scheduledFor).getTime();
+  if (!scheduledFor || (!storyDuJour && new Date(scheduledFor).getTime() < maintenant.getTime() + MARGE_MINUTES * 60_000)) manques.push("date");
   if ((genre === "image" || genre === "story") && medias.length === 0) manques.push("visuel");
   if (genre === "carrousel" && medias.length < 2) manques.push("visuels");
   if (genre === "video" && !medias.includes("video")) manques.push("video");

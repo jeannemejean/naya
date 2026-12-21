@@ -32,6 +32,21 @@ describe("pointDePost", () => {
     expect(pointDePost(p, MAINTENANT)).toMatchObject({ etat: "prevu", externe: true, lien: "/atelier?semaine=2026-12-14" });
     expect(pointDePost({ ...p, scheduledFor: "2026-12-14T09:00:00Z" }, MAINTENANT)?.etat).toBe("passe");
   });
+  it("une story pas sortie garde sa journée : ni « pas sortie » ni alerte avant minuit", () => {
+    // Story de 9 h à Paris, vue à midi : à sortir aujourd'hui, quand elle veut.
+    const story = post({ platform: "instagram", postFormat: "story", contentStatus: "ready", scheduledFor: "2026-12-16T08:00:00Z" });
+    expect(pointDePost(story, MAINTENANT)).toMatchObject({ etat: "prevu", duJour: true, jour: AUJ });
+    expect(pointDePost({ ...story, contentStatus: "draft" }, MAINTENANT)).toMatchObject({ etat: "a_toi", duJour: true });
+    const tard = new Date("2026-12-16T22:59:00Z");
+    expect(pointDePost(story, tard)).toMatchObject({ etat: "prevu", duJour: true });
+    expect(alertes({ aujourdhui: AUJ, points: [pointDePost(story, tard)!], campagnes: [], sujets: [], prospection: [], reactions: [], reponses: [], risques: [], projetsAvecBudget: new Set([7]), signes: [], aDecider: new Map() }).map((a) => a.code)).not.toContain("post_passe");
+    // Après minuit à Paris : la règle d'avant.
+    expect(pointDePost(story, new Date("2026-12-16T23:00:00Z"))).toMatchObject({ etat: "passe", duJour: false });
+    // Un autre format de 9 h, vu à midi : pas sorti, comme avant.
+    expect(pointDePost({ ...story, postFormat: "reel" }, MAINTENANT)).toMatchObject({ etat: "passe", duJour: false });
+    // Avant son heure, une story n'est pas « du jour » : elle va sortir.
+    expect(pointDePost({ ...story, scheduledFor: "2026-12-16T16:00:00Z" }, MAINTENANT)).toMatchObject({ etat: "prevu", duJour: false });
+  });
   it("sans date : aucun point ; le jour est celui de Paris", () => {
     expect(pointDePost(post({ scheduledFor: null }), MAINTENANT)).toBeNull();
     expect(pointDePost(post({ scheduledFor: "2026-12-17T23:30:00Z" }), MAINTENANT)).toMatchObject({ jour: "2026-12-18", heure: "00:30" });

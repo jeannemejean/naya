@@ -25,6 +25,8 @@ export function titrePoint(t: T, p: PointParcours): string {
 }
 
 export function etatEnMots(t: T, p: PointParcours): string {
+  // Une story garde sa journée : son heure passée, elle reste à sortir, sans alarme.
+  if (p.duJour) return p.etat === "a_toi" && p.reste ? t("parcours.duJourReste", { reste: t(`parcours.reste.${p.reste}`) }) : t("parcours.duJour");
   if (p.etat === "a_toi" && p.reste) return t(`parcours.reste.${p.reste}`);
   return t(`parcours.etats.${p.genre === "message" || p.genre === "etape" ? p.genre : "post"}.${p.etat}`, { count: p.nombre });
 }

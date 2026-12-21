@@ -23,6 +23,14 @@ vi.mock("../db", () => {
 const { publishDueContent } = await import("./social-publisher");
 
 describe("rattraperOublies", () => {
+  it("ne passe jamais en « manqué » une story avant la fin de sa journée", async () => {
+    h.wheres.length = 0;
+    await publishDueContent();
+    const manques = h.wheres.map((w) => new PgDialect().sqlToQuery(w).sql)
+      .find((q) => q.includes('"content"."auto_post"') && q.includes('"content"."scheduled_for" <'));
+    expect(manques).toContain(`not (coalesce("content"."post_format", '') = 'story'`);
+  });
+
   it("ne passe jamais en échec un post « à finir sur le téléphone »", async () => {
     await publishDueContent();
     const requetes = h.wheres.map((w) => new PgDialect().sqlToQuery(w).sql);

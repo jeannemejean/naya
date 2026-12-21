@@ -42,6 +42,19 @@ describe.each(["fr", "en"])("les phrases en %s", (langue) => {
   });
 });
 
+describe("une story du jour dans la semaine", () => {
+  it("son heure passée, elle dit « à sortir aujourd'hui, quand tu veux », sans heure ni alarme", () => {
+    const rendu = rendre(reponse({ points: [point({ cle: "post|9", format: "story", reseau: "instagram", etat: "prevu", heure: "09:00", duJour: true })] }));
+    expect(rendu).toContain("à sortir aujourd&#x27;hui, quand tu veux");
+    expect(rendu).not.toContain("09:00");
+    expect(rendu).not.toContain("pas sorti");
+  });
+  it("encore à finir, elle dit ce qui reste et qu'elle sort aujourd'hui", () => {
+    const rendu = rendre(reponse({ points: [point({ cle: "post|9", format: "story", etat: "a_toi", reste: "relire", duJour: true })] }));
+    expect(rendu).toContain("à relire, à sortir aujourd&#x27;hui");
+  });
+});
+
 describe("la semaine en un coup d'œil", () => {
   it("montre ce qui est sorti, ce qui va sortir et ce qui est à finir", () => {
     const points = [point({ cle: "post|1", etat: "fait", jour: "2026-12-14" }), point({ cle: "post|2" }), point({ cle: "post|3", etat: "a_toi", reste: "relire" })];

@@ -106,6 +106,14 @@ describe("corbeille et téléphone — revue de branche", () => {
     for (const a of h.appels) expect(sqlDe(a.where)).toContain('"content"."supprime_le" is null');
   });
 
+  it("le worker lit encore comme due une story en retard de son jour (Paris), au-delà des 120 min", async () => {
+    // 14 h à Paris le 21 déc. 2026 : la journée a commencé à minuit, Paris (23 h UTC la veille).
+    await storage.getDueScheduledContent(new Date("2026-12-21T13:00:00Z"));
+    const q = new PgDialect().sqlToQuery(h.appels[0].where);
+    expect(q.sql).toContain(`coalesce("content"."post_format", '') = 'story'`);
+    expect(q.params).toContainEqual(new Date("2026-12-20T23:00:00.000Z"));
+  });
+
   it("le worker ne lit jamais un post « à finir sur le téléphone » comme dû", async () => {
     await storage.getDueScheduledContent(new Date());
     expect(sqlDe(h.appels[0].where)).toContain('"content"."finir_sur_telephone"');

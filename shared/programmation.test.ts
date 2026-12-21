@@ -31,6 +31,13 @@ describe("compteDuPost", () => {
 });
 
 describe("problemesProgrammation", () => {
+  it("une story du jour dont l'heure est passée n'a pas de « date passée »", () => {
+    // 9 oct. 2026, 18 h à Paris. Story prévue à 9 h (7 h UTC) le même jour.
+    const story = { ...post, postFormat: "story", scheduledFor: "2026-10-09T07:00:00Z" };
+    expect(problemesProgrammation({ post: story, medias: ["image"], compte: ig, maintenant })).toEqual([]);
+    expect(problemesProgrammation({ post: { ...story, scheduledFor: "2026-10-08T07:00:00Z" }, medias: ["image"], compte: ig, maintenant })).toEqual(["date_passee"]);
+    expect(problemesProgrammation({ post: { ...story, postFormat: "feed_image" }, medias: ["image"], compte: ig, maintenant })).toEqual(["date_passee"]);
+  });
   it("rien ne bloque un post prêt", () => {
     expect(problemesProgrammation({ post, medias: ["image"], compte: ig, maintenant })).toEqual([]);
   });

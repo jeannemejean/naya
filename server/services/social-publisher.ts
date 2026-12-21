@@ -24,6 +24,7 @@ import { content, tasks } from '@shared/schema';
 import { and, eq, gte, inArray, isNull, like, lt, notInArray, or, sql } from 'drizzle-orm';
 import { journaliser } from './gestion-posts/historique';
 import { depsAttenteDb, sqlBloqueParValidation, sqlValideDansLaGrace, traiterAttentesValidation } from './validation/garde-publication';
+import { sqlStoryDuJour } from './publication/story-du-jour';
 import { apresEchec, DELAI_BLOQUE_MIN, erreurDuReessai, raisonLisible, reessaiDu } from './publication/fiabilite';
 import { cochee } from './taches/jour-fait';
 import { passage } from "../arret-propre";
@@ -319,28 +320,36 @@ export async function publishDueContent(): Promise<{ posted: number; failed: num
 }
 
 /**
+ * Les posts « manqués » : passés la marge, dans les 48 dernières heures seulement. Exporté pour
+ * être relu seul (essai local en lecture seule).
+ */
+export function sqlPostsManques(now: Date) {
+  const limite = new Date(now.getTime() - GRACE_MIN() * 60_000);
+  const debut = new Date(now.getTime() - FENETRE_RATTRAPAGE_H * 3_600_000);
+  return and(eq(content.autoPost, true), eq(content.postStatus, 'pending'), isNull(content.publishedAt),
+    isNull(content.supprimeLe), lt(content.scheduledFor, limite), gte(content.scheduledFor, debut),
+    // « À finir sur le téléphone » : il attend la main de l'utilisatrice, jamais un échec du worker.
+    sql`coalesce(${content.finirSurTelephone}, false) = false`,
+    // Un article se copie à la main : jamais « manqué » par le worker.
+    sql`coalesce(${content.postFormat}, '') <> 'article'`,
+    // Un post écrit hors de Naya est publié par Metricool : jamais un « manqué » de Naya.
+    sql`coalesce(${content.origine}, '') <> 'metricool'`,
+    // Validation client : les posts en attente ont leur propre délai (3 h) et leur raison.
+    sql`not ${sqlBloqueParValidation}`, sql`not coalesce(${sqlValideDansLaGrace(now)}, false)`,
+    // Une story garde sa journée : jamais « manquée » avant minuit (Paris).
+    sql`not ${sqlStoryDuJour(now)}`);
+}
+
+/**
  * Jamais de post oublié en silence :
  *  - programmé mais plus vieux que la marge (Naya arrêtée, déploiement long) → échec + alerte ;
  *  - resté « en cours de publication » plus de 15 min (redémarrage pendant l'envoi) → échec
  *    « à vérifier » + alerte : il a pu partir, on ne le republie jamais tout seul.
  */
 async function rattraperOublies(now: Date): Promise<void> {
-  const limite = new Date(now.getTime() - GRACE_MIN() * 60_000);
-  const debut = new Date(now.getTime() - FENETRE_RATTRAPAGE_H * 3_600_000);
   const cols = { id: content.id, userId: content.userId, title: content.title, platform: content.platform, lastError: content.lastError };
-  // Manqués : passés la marge, dans les 48 dernières heures seulement. Un post qui attendait un
-  // réessai garde la vraie raison de son échec.
-  const manques = await db.select(cols).from(content)
-    .where(and(eq(content.autoPost, true), eq(content.postStatus, 'pending'), isNull(content.publishedAt),
-      isNull(content.supprimeLe), lt(content.scheduledFor, limite), gte(content.scheduledFor, debut),
-      // « À finir sur le téléphone » : il attend la main de l'utilisatrice, jamais un échec du worker.
-      sql`coalesce(${content.finirSurTelephone}, false) = false`,
-      // Un article se copie à la main : jamais « manqué » par le worker.
-      sql`coalesce(${content.postFormat}, '') <> 'article'`,
-      // Un post écrit hors de Naya est publié par Metricool : jamais un « manqué » de Naya.
-      sql`coalesce(${content.origine}, '') <> 'metricool'`,
-      // Validation client : les posts en attente ont leur propre délai (3 h) et leur raison.
-      sql`not ${sqlBloqueParValidation}`, sql`not coalesce(${sqlValideDansLaGrace(now)}, false)`));
+  // Un post qui attendait un réessai garde la vraie raison de son échec.
+  const manques = await db.select(cols).from(content).where(sqlPostsManques(now));
   let n = 0;
   for (const p of manques) {
     const raison = erreurDuReessai(p.lastError) ?? 'publication_manquee';

@@ -2,6 +2,8 @@
 // Ici, les règles pures : quel format part, et ce qui empêche de programmer. Rien ne
 // part sans que l'utilisatrice l'ait demandé (autoPost passe à true par son clic).
 
+import { estStory, finDuJourParis } from "./stories-du-jour";
+
 export const PLATEFORMES_PUBLIABLES = ["instagram", "linkedin", "facebook"] as const;
 /** Instagram refuse un carrousel de plus de 10 éléments. */
 export const MAX_CARROUSEL = 10;
@@ -60,7 +62,7 @@ export function compteDuPost<C extends CompteSocial>(
 }
 
 export function problemesProgrammation(args: {
-  post: { body?: string | null; platform: string; scheduledFor?: string | Date | null; postStatus?: string | null; publishedAt?: string | Date | null };
+  post: { body?: string | null; platform: string; postFormat?: string | null; scheduledFor?: string | Date | null; postStatus?: string | null; publishedAt?: string | Date | null };
   medias: GenreMedia[];
   compte: CompteSocial | null;
   maintenant: Date;
@@ -70,7 +72,9 @@ export function problemesProgrammation(args: {
   const problemes: ProblemeProgrammation[] = [];
   if (!(post.body ?? "").trim()) problemes.push("texte_vide");
   if (!post.scheduledFor) problemes.push("date_manquante");
-  else if (new Date(post.scheduledFor).getTime() < maintenant.getTime() + MARGE_MINUTES * 60_000) problemes.push("date_passee");
+  // Une story garde sa journée : Naya la publie dès la validation, jusqu'à minuit (Paris).
+  else if (!(estStory(post.postFormat) && maintenant.getTime() < finDuJourParis(post.scheduledFor).getTime())
+    && new Date(post.scheduledFor).getTime() < maintenant.getTime() + MARGE_MINUTES * 60_000) problemes.push("date_passee");
   const plateforme = plateformeDe(post.platform);
   if (!(PLATEFORMES_PUBLIABLES as readonly string[]).includes(plateforme)) {
     problemes.push("plateforme_non_supportee");

@@ -78,6 +78,13 @@ describe("decisionPublication", () => {
     expect(decisionPublication({ validationActive: true, statut: "a_valider", scheduledFor: heure, maintenant: apres(GRACE_VALIDATION_MIN) }))
       .toEqual({ action: "echec", raison: "validation_manquante" });
   });
+  it("une story attend la validation jusqu'à la fin de sa journée, puis échoue", () => {
+    // Story à 11 h à Paris (10 h UTC) le 23 nov. : attend encore à 23 h 59 ; échoue à minuit.
+    const story = { validationActive: true, statut: "a_valider", scheduledFor: heure, postFormat: "story" };
+    expect(decisionPublication({ ...story, maintenant: apres(GRACE_VALIDATION_MIN + 60) }).action).toBe("attendre");
+    expect(decisionPublication({ ...story, maintenant: new Date("2026-11-23T22:59:00Z") }).action).toBe("attendre");
+    expect(decisionPublication({ ...story, maintenant: new Date("2026-11-23T23:00:00Z") })).toEqual({ action: "echec", raison: "validation_manquante" });
+  });
   it("refusé : jamais publié, échec « validation_refusee » après la grâce", () => {
     expect(decisionPublication({ validationActive: true, statut: "refusee", scheduledFor: heure, maintenant: apres(10) }).action).toBe("attendre");
     expect(decisionPublication({ validationActive: true, statut: "refusee", scheduledFor: heure, maintenant: apres(200) }))

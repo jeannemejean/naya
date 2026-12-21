@@ -4117,6 +4117,7 @@ const fr = {
   format: "Format",
   formats: { feed_image: "Image", text: "Texte seul", article: "Article", carousel: "Carrousel", reel: "Vidéo courte (reel)", story: "Story", feed_video: "Vidéo", short: "Vidéo courte" },
   date: "Publication",
+  storyDuJour: "À sortir aujourd'hui, quand tu veux : une story garde sa journée.",
   manquesTitre: "Ce post ne peut pas encore partir",
   manques: {
    texte: "Le texte est vide.",
@@ -4538,6 +4539,8 @@ const fr = {
    etape: { fait: "fait", prevu: "à venir", a_toi: "en cours" },
   },
   reste: { ecrire: "à écrire", relire: "à relire", tourner: "à tourner", monter: "à monter" },
+  duJour: "à sortir aujourd'hui, quand tu veux",
+  duJourReste: "{{reste}}, à sortir aujourd'hui",
   etapes: { campagneDebut: "Début de « {{campagne}} »", campagneFin: "Fin de « {{campagne}} »" },
   resume: {
    fait_one: "{{count}} sorti", fait_other: "{{count}} sortis",

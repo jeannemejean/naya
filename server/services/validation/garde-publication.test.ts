@@ -8,7 +8,7 @@ const { PgDialect } = await import("drizzle-orm/pg-core");
 
 const MAINTENANT = new Date("2026-11-23T12:00:00Z");
 const ilYa = (min: number) => new Date(MAINTENANT.getTime() - min * 60_000);
-const post = (id: number, min: number, statut = "a_valider") => ({ id, userId: "u1", title: `Post ${id}`, platform: "instagram", scheduledFor: ilYa(min), validationStatut: statut });
+const post = (id: number, min: number, statut = "a_valider", postFormat: string | null = "feed_image") => ({ id, userId: "u1", title: `Post ${id}`, platform: "instagram", postFormat, scheduledFor: ilYa(min), validationStatut: statut });
 
 function fauxDeps(posts: any[], echoue = true) {
   return {
@@ -32,6 +32,12 @@ describe("traiterAttentesValidation", () => {
     expect(deps.echouer).toHaveBeenCalledWith(2, "validation_manquante", MAINTENANT);
     expect(deps.journaliser).toHaveBeenCalledWith("u1", 2, "echec", { raison: "validation_manquante" });
     expect(deps.signalerEchec).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }), "validation_manquante");
+  });
+  it("une story attend le client jusqu'à la fin de sa journée, au-delà des 3 h", async () => {
+    // MAINTENANT = 13 h à Paris : une story de 9 h (240 min) attend encore ; une photo de 9 h échoue.
+    const deps = fauxDeps([post(5, 240, "a_valider", "story"), post(6, 240)]);
+    expect(await traiterAttentesValidation(MAINTENANT, deps)).toEqual({ attente: 1, echecs: 1 });
+    expect(deps.echouer).toHaveBeenCalledWith(6, "validation_manquante", MAINTENANT);
   });
   it("refusé : « validation_refusee »", async () => {
     const deps = fauxDeps([post(3, 240, "refusee")]);
@@ -61,5 +67,10 @@ describe("sqlValideDansLaGrace", () => {
     expect(q).toContain("'validee'");
     expect(q).toContain("validation_projet");
     expect(q).toContain("vp.actif = true");
+  });
+  it("une story validée par le client part encore jusqu'à la fin de sa journée", () => {
+    const q = new PgDialect().sqlToQuery(sqlValideDansLaGrace(MAINTENANT));
+    expect(q.sql).toContain(`coalesce("content"."post_format", '') = 'story'`);
+    expect(q.params).toContainEqual(new Date("2026-11-22T23:00:00.000Z"));
   });
 });

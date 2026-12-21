@@ -2,6 +2,8 @@
 // marque, décisions des relecteurs, relance après modification, garde de publication.
 // Règles pures, sans base.
 
+import { limiteDeRetard } from "./stories-du-jour";
+
 export const REGLES_VALIDATION = ["un", "tous"] as const;
 export type RegleValidation = typeof REGLES_VALIDATION[number];
 export const STATUTS_VALIDATION = ["a_valider", "validee", "refusee"] as const;
@@ -161,13 +163,16 @@ export type DecisionPublication = { action: "publier" } | { action: "attendre" }
  *  - validation inactive pour sa marque, ou post validé / hors validation → publier ;
  *  - à valider ou refusé → attendre, jusqu'à 3 h après l'heure prévue ;
  *  - au-delà → échec (« validation_manquante » ou « validation_refusee ») et alerte.
+ * Une story attend jusqu'à la fin de sa journée (Paris), si c'est plus tard que les 3 h.
  */
 export function decisionPublication(p: {
   validationActive: boolean; statut: unknown; scheduledFor: Date | string | null | undefined; maintenant: Date;
+  postFormat?: string | null;
 }): DecisionPublication {
   if (!p.validationActive || !bloqueParValidation(p.statut)) return { action: "publier" };
   const t = instant(p.scheduledFor);
-  if (t != null && p.maintenant.getTime() - t >= GRACE_VALIDATION_MIN * 60_000) {
+  const limite = t == null ? null : limiteDeRetard({ postFormat: p.postFormat, scheduledFor: new Date(t) }, GRACE_VALIDATION_MIN * 60_000);
+  if (limite != null && p.maintenant.getTime() >= limite) {
     return { action: "echec", raison: p.statut === "refusee" ? "validation_refusee" : "validation_manquante" };
   }
   return { action: "attendre" };

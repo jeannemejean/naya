@@ -35,6 +35,8 @@ export function LignePoint({ point, avecProjet = false, compact = false, onOuvri
   const etat = etatEnMots(t as any, point);
   const reseau = point.genre === "post" ? (point.reseaux ?? [point.reseau ?? ""]).map(nomReseau).join(", ") : null;
   const grave = point.etat === "passe" ? "font-medium text-[#7A2433]" : "text-muted-foreground";
+  // Une story du jour : son heure passée ne compte plus, seule la journée.
+  const heure = point.duJour ? null : point.heure;
   const texteTitre = <span className={cn("block text-[14px] leading-snug text-foreground [overflow-wrap:anywhere]", compact ? "line-clamp-3" : "line-clamp-2")}>{titre}</span>;
   const pastilles = (avecProjet || point.externe) && (
     <span className="mt-1 flex flex-wrap gap-1">
@@ -49,7 +51,7 @@ export function LignePoint({ point, avecProjet = false, compact = false, onOuvri
     <>
       <span className="mb-1 flex items-center gap-1.5">
         <IconePoint point={point} />
-        <span className={cn("min-w-0 text-[12px] leading-tight", grave)}>{[etat, point.heure].filter(Boolean).join(" · ")}</span>
+        <span className={cn("min-w-0 text-[12px] leading-tight", grave)}>{[etat, heure].filter(Boolean).join(" · ")}</span>
       </span>
       {texteTitre}
       {reseau && <span className="mt-0.5 block text-[12px] leading-snug text-muted-foreground">{reseau}</span>}
@@ -60,7 +62,7 @@ export function LignePoint({ point, avecProjet = false, compact = false, onOuvri
       <IconePoint point={point} className="mt-0.5" />
       <span className="min-w-0 flex-1">
         {texteTitre}
-        <span className={cn("mt-0.5 block text-[12px] leading-snug", grave)}>{[point.heure, reseau, etat].filter(Boolean).join(" · ")}</span>
+        <span className={cn("mt-0.5 block text-[12px] leading-snug", grave)}>{[heure, reseau, etat].filter(Boolean).join(" · ")}</span>
         {pastilles}
       </span>
     </>

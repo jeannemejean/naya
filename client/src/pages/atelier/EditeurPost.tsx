@@ -19,6 +19,7 @@ import { peutAvoirScript, texteMax } from "@shared/articles";
 import { scriptAEnvoyer } from "../articles/article-logique";
 import { apiRequest } from "@/lib/queryClient";
 import { formatDePublication } from "@shared/programmation";
+import { storyDuJour } from "@shared/stories-du-jour";
 import { ALT_TEXTE_MAX, NOM_AUDIO_MAX, lireCollaborateurs } from "@shared/options-post";
 import { Switch } from "@/components/ui/switch";
 import TextesEnregistres from "@/components/content/TextesEnregistres";
@@ -486,6 +487,10 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
           <Label htmlFor={`date-${post.id}`} className="text-xs">{t("atelier.date")}</Label>
           <Input id={`date-${post.id}`} type="datetime-local" className="h-8 text-sm" disabled={!modifiable}
             key={date} defaultValue={versChampLocal(date)} onBlur={(e) => { if (e.target.value !== versChampLocal(date)) void changerDate(e.target.value); }} />
+          {/* Une story pas sortie garde sa journée : son heure passée n'est ni un retard ni un manqué. */}
+          {post.etat !== "publie" && storyDuJour({ postFormat: format, scheduledFor: date }, new Date()) && (
+            <p className="text-[11px] text-muted-foreground" data-testid="story-du-jour">{t("atelier.storyDuJour")}</p>
+          )}
         </div>
         {modifiable && (
           <div className="sm:col-span-2">

@@ -7,6 +7,7 @@ import { and, eq, gte, isNull, lte, sql, type SQL } from "drizzle-orm";
 import { db } from "../../db";
 import { content } from "@shared/schema";
 import { decisionPublication, GRACE_VALIDATION_MIN } from "@shared/validation-client";
+import { sqlStoryDuJour } from "../publication/story-du-jour";
 
 /** Vrai pour une ligne de `content` bloquée par la validation client de sa marque. */
 export const sqlBloqueParValidation: SQL = sql`(coalesce(${content.validationStatut}, '') in ('a_valider', 'refusee') and exists (select 1 from validation_projet vp where vp.project_id = ${content.projectId} and vp.actif = true))`;
@@ -17,12 +18,13 @@ const sqlValidationActive: SQL = sql`exists (select 1 from validation_projet vp 
 /**
  * Un post validé par le client pendant la grâce reste publiable jusqu'à 3 h après son heure —
  * seulement si la validation de sa marque est active ; sinon, les règles normales (120 min).
+ * Une story validée part encore jusqu'à la fin de sa journée (Paris).
  */
 export function sqlValideDansLaGrace(maintenant: Date): SQL {
-  return sql`(${content.validationStatut} = 'validee' and ${content.scheduledFor} >= ${new Date(maintenant.getTime() - GRACE_VALIDATION_MIN * 60_000)} and ${sqlValidationActive})`;
+  return sql`(${content.validationStatut} = 'validee' and (${content.scheduledFor} >= ${new Date(maintenant.getTime() - GRACE_VALIDATION_MIN * 60_000)} or ${sqlStoryDuJour(maintenant)}) and ${sqlValidationActive})`;
 }
 
-export interface PostEnAttente { id: number; userId: string; title: string | null; platform: string | null; scheduledFor: Date | null; validationStatut: string | null }
+export interface PostEnAttente { id: number; userId: string; title: string | null; platform: string | null; postFormat?: string | null; scheduledFor: Date | null; validationStatut: string | null }
 
 export interface DepsAttenteValidation {
   /** Posts programmés, arrivés à leur heure (48 h au plus), bloqués par la validation. */
@@ -35,7 +37,7 @@ export interface DepsAttenteValidation {
 
 export const depsAttenteDb: Pick<DepsAttenteValidation, "enAttente" | "echouer"> = {
   enAttente: (maintenant) => db.select({
-    id: content.id, userId: content.userId, title: content.title, platform: content.platform,
+    id: content.id, userId: content.userId, title: content.title, platform: content.platform, postFormat: content.postFormat,
     scheduledFor: content.scheduledFor, validationStatut: content.validationStatut,
   }).from(content).where(and(
     eq(content.autoPost, true), eq(content.postStatus, "pending"), isNull(content.publishedAt), isNull(content.supprimeLe),
@@ -55,7 +57,7 @@ export async function traiterAttentesValidation(maintenant: Date, deps: DepsAtte
   const posts = await deps.enAttente(maintenant);
   let attente = 0, echecs = 0;
   for (const p of posts) {
-    const d = decisionPublication({ validationActive: true, statut: p.validationStatut, scheduledFor: p.scheduledFor, maintenant });
+    const d = decisionPublication({ validationActive: true, statut: p.validationStatut, scheduledFor: p.scheduledFor, postFormat: p.postFormat, maintenant });
     if (d.action === "attendre") { attente++; continue; }
     if (d.action !== "echec") continue;
     if (!(await deps.echouer(p.id, d.raison, maintenant))) continue;

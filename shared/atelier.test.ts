@@ -142,6 +142,13 @@ describe("etatPost", () => {
 describe("manquesPourValider", () => {
   const maintenant = new Date("2026-10-19T08:00:00Z");
   const base = { body: "Un texte", scheduledFor: "2026-10-22T07:00:00Z", maintenant };
+  it("une story dont l'heure est passée se valide encore le jour même, jamais la veille", () => {
+    // 19 oct. 2026 : Paris à UTC+2. Story de 9 h (7 h UTC), validée à 14 h (12 h UTC).
+    const midi = new Date("2026-10-19T12:00:00Z");
+    expect(manquesPourValider({ ...base, genre: "story", scheduledFor: "2026-10-19T07:00:00Z", medias: ["image"], maintenant: midi })).toEqual([]);
+    expect(manquesPourValider({ ...base, genre: "story", scheduledFor: "2026-10-18T07:00:00Z", medias: ["image"], maintenant: midi })).toEqual(["date"]);
+    expect(manquesPourValider({ ...base, genre: "image", scheduledFor: "2026-10-19T07:00:00Z", medias: ["image"], maintenant: midi })).toEqual(["date"]);
+  });
   it("rien ne manque pour un texte seul", () => {
     expect(manquesPourValider({ ...base, genre: "texte", medias: [] })).toEqual([]);
   });

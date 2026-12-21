@@ -4113,6 +4113,7 @@ const en = {
   format: "Format",
   formats: { feed_image: "Image", text: "Text only", article: "Article", carousel: "Carousel", reel: "Short video (reel)", story: "Story", feed_video: "Video", short: "Short video" },
   date: "Publication",
+  storyDuJour: "To post today, whenever you like: a story keeps its whole day.",
   manquesTitre: "This post can't go out yet",
   manques: {
    texte: "The text is empty.",
@@ -4534,6 +4535,8 @@ const en = {
    etape: { fait: "done", prevu: "coming up", a_toi: "in progress" },
   },
   reste: { ecrire: "to write", relire: "to review", tourner: "to film", monter: "to edit" },
+  duJour: "to post today, whenever you like",
+  duJourReste: "{{reste}}, to post today",
   etapes: { campagneDebut: "“{{campagne}}” starts", campagneFin: "“{{campagne}}” ends" },
   resume: {
    fait_one: "{{count}} published", fait_other: "{{count}} published",

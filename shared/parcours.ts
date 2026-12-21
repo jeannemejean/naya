@@ -3,6 +3,7 @@
 // PUR : aucune base, aucune horloge implicite. Les textes sont des codes, l'écran les traduit.
 import { lundiDe, plusJours, lienAtelier, etatPost } from "./atelier";
 import { estExterne } from "./posts-externes";
+import { limiteDeRetard, storyDuJour } from "./stories-du-jour";
 
 export type GenrePoint = "post" | "message" | "reaction" | "reponse" | "etape";
 /** `passe` : la date est passée et rien n'est parti (un post ni publié ni validé à temps). */
@@ -25,6 +26,8 @@ export interface PointParcours {
   campagneId: number | null;
   reste: Reste | null;
   externe: boolean;
+  /** Une story dont l'heure est passée, pas sortie, encore dans sa journée : « à sortir aujourd'hui ». */
+  duJour?: boolean;
   /** Le même sujet repris sur un autre réseau : il ne compte pas dans le rythme. */
   decline: boolean;
   lien: string | null;
@@ -58,7 +61,8 @@ export function pointDePost(p: PostSource, maintenant: Date, projet: string | nu
   const tournage = p.tourner != null && !p.tourner.completed;
   const montage = p.monter != null && !p.monter.completed;
   const pret = externe || (etat === "valide" && !tournage && !montage);
-  const depasse = instant + (externe ? GRACE_EXTERNE : GRACE_NAYA) < maintenant.getTime();
+  // Une story garde sa journée (jusqu'à minuit, Paris) : elle n'est « pas sortie » qu'après.
+  const depasse = (limiteDeRetard({ postFormat: p.postFormat, scheduledFor: new Date(instant) }, externe ? GRACE_EXTERNE : GRACE_NAYA) ?? Infinity) <= maintenant.getTime();
   const e: EtatPoint = etat === "publie" ? "fait" : depasse ? "passe" : pret ? "prevu" : "a_toi";
   const jour = jourDe(quand);
   return {
@@ -68,6 +72,7 @@ export function pointDePost(p: PostSource, maintenant: Date, projet: string | nu
     projectId: p.projectId ?? null, projet, campagneId: p.campaignId ?? null,
     reste: e === "fait" || pret ? null : tournage ? "tourner" : montage ? "monter" : etat === "brouillon" ? "relire" : "ecrire",
     externe, decline: p.sourceId != null,
+    duJour: e !== "fait" && storyDuJour({ postFormat: p.postFormat, scheduledFor: p.scheduledFor, publishedAt: p.publishedAt, postStatus: p.postStatus }, maintenant),
     // Un post suivi depuis Metricool ne s'ouvre pas dans l'éditeur : sa semaine, sans le post.
     lien: p.scheduledFor ? `${lienAtelier(lundiDe(jourDe(p.scheduledFor)))}${externe ? "" : `&post=${p.id}`}` : null,
   };

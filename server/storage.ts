@@ -207,6 +207,7 @@ import { db, type DbExecutor } from "./db";
 import { memesChiffres } from "./services/mesure/calculs";
 import { eq, and, or, desc, gt, gte, lt, lte, isNull, isNotNull, inArray, notInArray, ne, sql, type SQL } from "drizzle-orm";
 import { sqlBloqueParValidation, sqlValideDansLaGrace } from "./services/validation/garde-publication";
+import { sqlStoryDuJour } from "./services/publication/story-du-jour";
 import { encryptToken, encryptNullable, decryptToken } from "./services/token-crypto";
 import { gardeSonHeurePassee, plusLonguePlage, repackEnCascade, type GesteRetassage } from "./services/schedule-repack";
 import { aRamener, contrainteDe, comparerRang, jourDeRamenee } from "./services/orchestre/contrainte";
@@ -1936,7 +1937,8 @@ export class DatabaseStorage implements IStorage {
   // la fenêtre (ex. programmé il y a plusieurs jours) n'est JAMAIS auto-publié
   // — sinon le worker « viderait » tout l'arriéré d'un coup. Ces posts restent
   // en attente et devront être republiés/replanifiés manuellement.
-  // Réglable via SOCIAL_PUBLISH_GRACE_MINUTES (défaut 120 min).
+  // Réglable via SOCIAL_PUBLISH_GRACE_MINUTES (défaut 120 min). Une story garde sa journée :
+  // en retard, elle part encore jusqu'à minuit (Paris), jamais au-delà.
   async getDueScheduledContent(now: Date): Promise<Content[]> {
     const graceMin = parseInt(process.env.SOCIAL_PUBLISH_GRACE_MINUTES || '120', 10);
     const earliest = new Date(now.getTime() - graceMin * 60 * 1000);
@@ -1956,7 +1958,7 @@ export class DatabaseStorage implements IStorage {
         isNotNull(content.scheduledFor),
         lte(content.scheduledFor, now),
         // Validé par le client pendant la grâce de validation (3 h) : il part quand même.
-        or(gte(content.scheduledFor, earliest), sqlValideDansLaGrace(now)),
+        or(gte(content.scheduledFor, earliest), sqlStoryDuJour(now), sqlValideDansLaGrace(now)),
         // Validation client (lot 8) : « à valider » ou « refusé » ne part jamais seul.
         sql`not ${sqlBloqueParValidation}`,
       ))
