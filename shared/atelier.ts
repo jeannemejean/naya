@@ -9,18 +9,18 @@ import { finDuJourParis } from "./stories-du-jour";
 
 export type GenreAtelier = "image" | "texte" | "carrousel" | "video" | "story" | "long";
 
-const VIDEO = ["feed_video", "reel", "short"];
+const VIDEO = ["feed_video", "reel", "trial_reel", "short"];
 const LONG = ["article", "email", "newsletter", "blog"];
 
 /** Genre de production d'un post, d'après son format (même lecture que la production historique). */
 export function genreDuPost(post: { postFormat?: string | null; contentType?: string | null }): GenreAtelier {
   const pf = (post.postFormat || "").trim().toLowerCase();
   const ct = (post.contentType || "").trim().toLowerCase();
-  if (pf === "carousel" || ct === "carousel") return "carrousel";
+  if (pf === "carousel" || pf === "document" || ct === "carousel") return "carrousel";
   if (VIDEO.includes(pf)) return "video";
   if (LONG.includes(ct)) return "long";
   if (pf === "story" || ct === "story") return "story";
-  if (pf === "text") return "texte";
+  if (pf === "text" || pf === "poll") return "texte";
   return "image";
 }
 

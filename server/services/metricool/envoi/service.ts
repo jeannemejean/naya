@@ -4,6 +4,8 @@
 import type { ConnexionMarquesMc, MarqueMc } from "../client";
 import { estEnvoyeParNaya, PREFIXE_UUID_MC, type EnvoiMetricool } from "@shared/envoi-metricool";
 import { etatPost } from "@shared/atelier";
+import { optionsRetirees, type ComptesMarque } from "@shared/envoi-metricool";
+import { nomReseau as nomDuReseau } from "@shared/formats-reseaux";
 import { chargeMetricool, empreinteEnvoi, problemesEnvoi, messageProbleme, reseauEnvoi, typeInstagram, RESEAUX_ENVOI, type MediaEnvoi } from "./charge";
 import { confirmerEnvoi } from "./confirmation";
 import { creerPostMc, modifierPostMc, supprimerPostMc, relirePostsMc, messageEchec, type CxEnvoi } from "./api";
@@ -19,6 +21,8 @@ export interface DepsEnvoi {
   connexion(userId: string): Promise<ConnexionMarquesMc | null>;
   /** blogId → réseaux connectés ; null si Metricool n'a pas pu le dire. */
   profils(cx: ConnexionMarquesMc): Promise<Map<string, string[]> | null>;
+  /** blogId → type de chaque compte (spec § 8) ; null si Metricool n'a pas pu le dire. */
+  comptes(cx: { jeton: string; mcUserId: string }): Promise<Map<string, ComptesMarque> | null>;
   fichiers(userId: string, post: any): Promise<MediaEnvoi[]>;
   lirePost(id: number, userId: string): Promise<any | undefined>;
   majPost(id: number, userId: string, patch: Record<string, unknown>): Promise<any>;
@@ -44,11 +48,7 @@ export type ResultatEnvoi =
   | { envoi: "programme" | "brouillon" | "attente_client" }
   | { envoi: "incomplet" | "echec"; message: string };
 
-const NOMS: Record<string, string> = {
-  instagram: "Instagram", facebook: "Facebook", linkedin: "LinkedIn", tiktok: "TikTok", youtube: "YouTube",
-  bluesky: "Bluesky", threads: "Threads", pinterest: "Pinterest", substack: "Substack", twitter: "X",
-};
-const nomReseau = (r: string) => NOMS[r] ?? (r || "Ce réseau");
+const nomReseau = (r: string) => nomDuReseau(r) || "Ce réseau";
 const JOUR_MS = 24 * 3600_000;
 export const MARGE_ENVOI_MS = 5 * 60_000;
 const EN_COURS = ["uploading", "posting", "processing"];
@@ -89,7 +89,7 @@ export async function routageMetricool(deps: DepsEnvoi, userId: string, post: an
 /** Ce que Metricool refuserait, en phrases : dit à la validation, avant tout envoi. */
 export async function problemesAvantEnvoi(deps: DepsEnvoi, userId: string, post: any): Promise<string[]> {
   const medias = await deps.fichiers(userId, post);
-  return problemesEnvoi(post, medias, deps.maintenant(), MARGE_ENVOI_MS).map(messageProbleme);
+  return problemesEnvoi(post, medias, deps.maintenant(), MARGE_ENVOI_MS).map((x) => messageProbleme(x, reseauEnvoi(post.platform), post.postFormat));
 }
 
 async function echouer(deps: DepsEnvoi, userId: string, post: any, message: string, patch: Record<string, unknown> = {}): Promise<void> {
@@ -97,9 +97,33 @@ async function echouer(deps: DepsEnvoi, userId: string, post: any, message: stri
   await deps.signaler(userId, post, message);
 }
 
-/** Le Reel sans musique choisie reçoit la proposition du jour (le mieux classé pas encore utilisé). */
-async function avecMusique(deps: DepsEnvoi, userId: string, post: any, medias: MediaEnvoi[], e: EnvoiMetricool): Promise<EnvoiMetricool> {
+/** Le type des comptes de la marque ; inconnu si Metricool ne le dit pas (rien n'est alors retiré). */
+async function compteDe(deps: DepsEnvoi, cx: CxEnvoi): Promise<ComptesMarque | null> {
+  const comptes = await deps.comptes(cx).catch(() => null);
+  return comptes?.get(cx.blogId) ?? null;
+}
+
+/**
+ * Le type du compte de la marque d'un post (spec § 8) : la marque de son dernier envoi, sinon celle
+ * que le routage choisirait. null hors Metricool, ou si Metricool ne le dit pas.
+ */
+export async function compteDuPost(deps: DepsEnvoi, userId: string, post: any): Promise<ComptesMarque | null> {
+  const blogId = envoiDe(post).blogId;
+  if (blogId) {
+    const cx = deps.actif(userId) ? await deps.connexion(userId) : null;
+    return cx ? compteDe(deps, cxDe(cx, blogId)) : null;
+  }
+  const r = await routageMetricool(deps, userId, post);
+  return r.par === "metricool" ? compteDe(deps, cxDe(r.cx, r.marque.blogId)) : null;
+}
+
+/**
+ * Le Reel sans musique choisie reçoit la proposition du jour (le mieux classé pas encore utilisé),
+ * sauf sur un compte qui n'a pas la musique (Instagram en connexion seule).
+ */
+async function avecMusique(deps: DepsEnvoi, userId: string, post: any, medias: MediaEnvoi[], e: EnvoiMetricool, compte: ComptesMarque | null): Promise<EnvoiMetricool> {
   if (reseauEnvoi(post.platform) !== "instagram" || e.musique !== undefined) return e;
+  if (optionsRetirees("instagram", compte).includes("musique")) return e;
   const type = typeInstagram({ ...post, envoiMetricool: e }, medias);
   if (type !== "REEL" && type !== "TRIAL_REEL") return e;
   const top = await deps.top().catch((): TopInstagram => ({ jour: null, morceaux: [] }));
@@ -109,10 +133,16 @@ async function avecMusique(deps: DepsEnvoi, userId: string, post: any, medias: M
 }
 
 /** Relit Metricool autour de la date du post et enregistre ce qui y est vraiment. */
-async function confirmer(deps: DepsEnvoi, userId: string, post: any, cx: CxEnvoi, charge: Record<string, any>, cree: { id: string; uuid: string | null }, e: EnvoiMetricool): Promise<ResultatEnvoi> {
+/**
+ * L'empreinte de ce que Naya veut envoyer, avant ce que le compte retire : une option retirée
+ * (musique d'un Instagram seul) n'est jamais lue comme un changement à renvoyer.
+ */
+const empreinteDe = (post: any, medias: MediaEnvoi[], brouillon: boolean) => empreinteEnvoi(chargeMetricool(post, medias, { brouillon }));
+
+async function confirmer(deps: DepsEnvoi, userId: string, post: any, cx: CxEnvoi, charge: Record<string, any>, cree: { id: string; uuid: string | null }, e: EnvoiMetricool, empreinte: string): Promise<ResultatEnvoi> {
   const reseau = reseauEnvoi(post.platform);
   const quand = new Date(post.scheduledFor);
-  const trace: EnvoiMetricool = { ...e, blogId: cx.blogId, empreinte: empreinteEnvoi(charge), envoyeLe: deps.maintenant().toISOString() };
+  const trace: EnvoiMetricool = { ...e, blogId: cx.blogId, empreinte, envoyeLe: deps.maintenant().toISOString() };
   const base = { metricoolRef: `${cree.id}:${reseau}`, providerContainerId: cree.uuid ? `${PREFIXE_UUID_MC}${cree.uuid}` : null, envoiMetricool: trace };
   const lus = await relirePostsMc(cx, new Date(quand.getTime() - JOUR_MS), new Date(quand.getTime() + JOUR_MS), deps.f);
   if (!lus.ok) {
@@ -149,19 +179,20 @@ export async function envoyerPost(deps: DepsEnvoi, userId: string, post: any, r:
   }
   const medias = await deps.fichiers(userId, post);
   const brouillon = deps.brouillon(userId);
-  const e = await avecMusique(deps, userId, post, medias, { ...envoiDe(post), blogId: r.marque.blogId, brouillon, attendClient: false });
-  const charge = chargeMetricool({ ...post, envoiMetricool: e }, medias, { brouillon });
+  const cx = cxDe(r.cx, r.marque.blogId);
+  const compte = await compteDe(deps, cx);
+  const e = await avecMusique(deps, userId, post, medias, { ...envoiDe(post), blogId: r.marque.blogId, brouillon, attendClient: false }, compte);
+  const charge = chargeMetricool({ ...post, envoiMetricool: e }, medias, { brouillon, compte });
   // Le verrou d'abord : la musique proposée est enregistrée avec lui (elle part telle quelle).
   const verrouille = await deps.verrouiller(post.id, userId, { ...valider, autoPost: false, postStatus: "uploading", lastError: null, envoiMetricool: e });
   if (!verrouille) return { envoi: "echec", message: "Un envoi de ce post est déjà en cours." };
-  const cx = cxDe(r.cx, r.marque.blogId);
   const cree = await creerPostMc(cx, charge, deps.f);
   if (!cree.ok) {
     const message = messageEchec(cree);
     await echouer(deps, userId, verrouille, message);
     return { envoi: "echec", message };
   }
-  return confirmer(deps, userId, verrouille, cx, charge, cree, e);
+  return confirmer(deps, userId, verrouille, cx, charge, cree, e, empreinteDe({ ...post, envoiMetricool: e }, medias, brouillon));
 }
 
 /** La connexion de la marque du dernier envoi (ou null si Metricool n'est plus relié). */
@@ -230,8 +261,8 @@ export async function mettreAJourPost(deps: DepsEnvoi, userId: string, post: any
   const e = envoiDe(post);
   const medias = await deps.fichiers(userId, post);
   const brouillon = e.brouillon ?? deps.brouillon(userId);
-  const charge = chargeMetricool(post, medias, { brouillon });
-  if (e.empreinte && empreinteEnvoi(charge) === e.empreinte && post.postStatus !== "failed") return { rien: true };
+  const empreinte = empreinteDe(post, medias, brouillon);
+  if (e.empreinte && empreinte === e.empreinte && post.postStatus !== "failed") return { rien: true };
   const cx = await connexionDuPost(deps, userId, post);
   const ancienne = "L'ancienne version est toujours programmée dans Metricool.";
   if (!cx) {
@@ -239,12 +270,13 @@ export async function mettreAJourPost(deps: DepsEnvoi, userId: string, post: any
     await echouer(deps, userId, post, message);
     return { envoi: "echec", message };
   }
-  const problemes = problemesEnvoi(post, medias, deps.maintenant(), 0).map(messageProbleme);
+  const problemes = problemesEnvoi(post, medias, deps.maintenant(), 0).map((x) => messageProbleme(x, reseauEnvoi(post.platform), post.postFormat));
   if (problemes.length) {
     const message = `${problemes.join(" ")} ${ancienne}`;
     await echouer(deps, userId, post, message);
     return { envoi: "echec", message };
   }
+  const charge = chargeMetricool(post, medias, { brouillon, compte: await compteDe(deps, cx) });
   const verrouille = await deps.verrouiller(post.id, userId, { postStatus: "uploading", lastError: null });
   if (!verrouille) return { envoi: "echec", message: "Un envoi de ce post est déjà en cours." };
   const r = await modifierPostMc(cx, idMc(post), charge, deps.f);
@@ -253,7 +285,7 @@ export async function mettreAJourPost(deps: DepsEnvoi, userId: string, post: any
     await echouer(deps, userId, verrouille, message);
     return { envoi: "echec", message };
   }
-  return confirmer(deps, userId, verrouille, cx, charge, r, { ...e, brouillon });
+  return confirmer(deps, userId, verrouille, cx, charge, r, { ...e, brouillon }, empreinte);
 }
 
 /** « Renvoyer » : un envoi en échec. Ce qui en est arrivé dans Metricool est retiré d'abord. */

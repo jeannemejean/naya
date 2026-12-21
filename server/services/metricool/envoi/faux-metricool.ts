@@ -4,7 +4,7 @@
 
 export interface OptionsFaux {
   /** blogId → réseaux connectés (ce que rend /admin/simpleProfiles). */
-  marques?: Record<string, { nom: string; reseaux: string[] }>;
+  marques?: Record<string, { nom: string; reseaux: string[]; champs?: Record<string, unknown> }>;
   /** Refuse toute création avec ce message (400). */
   refuse?: string | null;
   /** Ne garde pas la musique (compte non relié à une page Facebook, par exemple). */
@@ -29,6 +29,7 @@ export interface FauxMetricool {
 const CHAMPS_RESEAU: Record<string, string> = {
   instagram: "instagram", facebook: "facebook", linkedin: "inUserId", tiktok: "tiktok",
   youtube: "youtube", bluesky: "blueskyHandle", threads: "threadsAccountName",
+  twitter: "twitter", pinterest: "pinterest", gmb: "gmb",
 };
 
 export function fauxMetricool(options: OptionsFaux = {}): FauxMetricool {
@@ -57,7 +58,7 @@ export function fauxMetricool(options: OptionsFaux = {}): FauxMetricool {
       return {
         statut: 200,
         corps: Object.entries(options.marques ?? {}).map(([id, m]) => ({
-          id: Number(id), label: m.nom, ...Object.fromEntries(m.reseaux.map((r) => [CHAMPS_RESEAU[r] ?? r, `${r}-${id}`])),
+          id: Number(id), label: m.nom, ...Object.fromEntries(m.reseaux.map((r) => [CHAMPS_RESEAU[r] ?? r, `${r}-${id}`])), ...(m.champs ?? {}),
         })),
       };
     }

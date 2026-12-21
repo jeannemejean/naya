@@ -2,6 +2,7 @@
 // 2026-12-21-claude-modifie-tout-etape-1 et -etape-2). Module pur : la liste des éléments, de leurs
 // champs ouverts et de ce qui reste fermé, et la vérification d'un appel AVANT toute écriture.
 import { FORMATS_POST } from "../atelier/validation";
+import { RESEAUX, formatsDu } from "@shared/formats-reseaux";
 import { texteMax } from "@shared/articles";
 import { lienValide } from "@shared/livrables";
 
@@ -196,7 +197,7 @@ const CATALOGUE: Record<NomElement, Element> = {
       { nom: "texte", aide: "Le texte (légende, post, article).", type: texte(texteMax("article")), modifier: true },
       { nom: "jour", aide: "Jour de publication, AAAA-MM-JJ.", type: JOUR, modifier: true },
       { nom: "heure", aide: "Heure de publication à Paris, HH:MM.", type: HEURE, modifier: true },
-      { nom: "format", aide: `Un de : ${FORMATS_POST.join(", ")}.`, type: choix(...FORMATS_POST), modifier: true },
+      { nom: "format", aide: `Un de ceux que le réseau du post propose : ${RESEAUX.map((r) => `${r} : ${formatsDu(r).join(", ")}`).join(" ; ")}.`, type: choix(...FORMATS_POST), modifier: true },
       { nom: "premier_commentaire", aide: "Le premier commentaire.", type: texte(2200), modifier: true, effacable: true },
       { nom: "campagne", aide: "Identifiant d'une de ses campagnes de contenu (null : aucune).", type: ref("campagne"), modifier: true, effacable: true },
     ],

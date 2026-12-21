@@ -186,6 +186,12 @@ describe("connecteur — routes", () => {
       expect(nc.result.isError).toBe(true);
       expect(nc.result.content[0].text).toContain("pas de story sur linkedin");
       expect(contenusCrees).toHaveLength(3);
+      // Tous les réseaux de Metricool, avec les options du réseau (spec Metricool § 8).
+      const yt = await (await mcp({ jsonrpc: "2.0", id: 91, method: "tools/call", params: { name: "naya_ajouter_contenus", arguments: { projet: "Agence JMD", contenus: [
+        { reseau: "youtube", format: "short", jour: "2099-01-08", titre: "Short", options: { titre: "3 erreurs de vitrine", pourEnfants: false } },
+      ] } } })).json();
+      expect(yt.result.isError).toBeFalsy();
+      expect(contenusCrees[3]).toMatchObject({ reseau: "youtube", format: "short", options: { titre: "3 erreurs de vitrine", pourEnfants: false } });
 
       // Gestes : catalogue, lecture, modification journalisée, refus sans rien écrire.
       const ca = await (await mcp({ jsonrpc: "2.0", id: 11, method: "tools/call", params: { name: "naya_catalogue", arguments: {} } })).json();

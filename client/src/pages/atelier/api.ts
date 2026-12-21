@@ -3,7 +3,8 @@ import type { EtatPost, GenreAtelier, Manque } from "@shared/atelier";
 import type { GenreMedia } from "@shared/programmation";
 import type { OptionsPost } from "@shared/options-post";
 import type { PropositionVue } from "@shared/agent";
-import type { CarteMetricool, EnvoiMetricool, MorceauMc } from "@shared/envoi-metricool";
+import type { CarteMetricool, ComptesMarque, EnvoiMetricool, MorceauMc, OptionCompte } from "@shared/envoi-metricool";
+import type { OptionsReseau } from "@shared/options-reseau";
 
 /** Options de publication modifiables depuis l'éditeur. */
 export type OptionsPostPatch = Partial<OptionsPost>;
@@ -37,6 +38,8 @@ export interface PostAtelier {
   reelDansLeFil: boolean | null;
   nomAudio: string | null;
   linkedinDocument: boolean | null;
+  /** Les options du réseau (spec Metricool § 8) : titre, sondage, tableau Pinterest… */
+  optionsReseau: OptionsReseau | null;
   /** « À finir sur le téléphone » (lot 10) : jamais publié par Naya, une tâche « Publier » le porte. */
   finirSurTelephone: boolean;
   medias: MediaAtelier[];
@@ -110,7 +113,7 @@ export async function refaire(id: number, consigne: string): Promise<string> {
   return data.body as string;
 }
 
-export async function enregistrer(id: number, patch: { body?: string; scheduledFor?: string; postFormat?: string; premierCommentaire?: string | null; couvertureOffsetMs?: number | null; finirSurTelephone?: boolean } & OptionsPostPatch): Promise<void> {
+export async function enregistrer(id: number, patch: { body?: string; scheduledFor?: string; postFormat?: string; premierCommentaire?: string | null; couvertureOffsetMs?: number | null; finirSurTelephone?: boolean; optionsReseau?: OptionsReseau | null } & OptionsPostPatch): Promise<void> {
   const { status, data } = await envoyer("PATCH", `/api/atelier/posts/${id}`, patch);
   if (status >= 400) throw echec(status, data);
 }
@@ -140,10 +143,17 @@ export async function lireMusique(id: number): Promise<MusiqueDuJour> {
   return data as MusiqueDuJour;
 }
 
-export async function choisirMetricool(id: number, choix: Pick<EnvoiMetricool, "musique" | "essai" | "identifications">): Promise<CarteMetricool | null> {
+export async function choisirMetricool(id: number, choix: Pick<EnvoiMetricool, "musique" | "identifications">): Promise<CarteMetricool | null> {
   const { status, data } = await envoyer("PUT", `/api/atelier/posts/${id}/metricool`, choix);
   if (status >= 400) throw echec(status, data);
   return data.metricool ?? null;
+}
+
+/** Le type du compte de la marque (spec § 8) et les options qu'il n'a pas. */
+export async function lireCompte(id: number): Promise<{ compte: ComptesMarque | null; retirees: OptionCompte[] }> {
+  const { status, data } = await envoyer("GET", `/api/atelier/posts/${id}/metricool/compte`);
+  if (status >= 400) throw echec(status, data);
+  return data;
 }
 
 export async function renvoyerMetricool(id: number): Promise<{ envoi: string; message?: string }> {

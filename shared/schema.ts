@@ -23,6 +23,7 @@ import { relations, sql } from "drizzle-orm";
 import { APPARENCE_DEFAUT, type Apparence } from "./saisons";
 import type { ProfilJournee } from "./profil-journee";
 import type { EnvoiMetricool } from "./envoi-metricool";
+import { lireOptionsReseau, type OptionsReseau } from "./options-reseau";
 
 // Session storage table.
 // (IMPORTANT) This table is mandatory for Replit Auth, don't drop it.
@@ -766,6 +767,10 @@ export const content = pgTable("content", {
   // (musique, Reel d'essai, comptes identifiés) et la trace du dernier envoi (marque, empreinte).
   // null = jamais concerné. Jamais recopié par une duplication (voir `sansEnvoiMetricool`).
   envoiMetricool: jsonb("envoi_metricool").$type<EnvoiMetricool | null>(),
+  // Les options du réseau choisies sur la carte (spec 2026-12-21-metricool-envoi § 8) : titre
+  // YouTube ou du document, sondage, tableau Pinterest, audience YouTube, partenariat Instagram.
+  // C'est le contenu du post : une copie les garde. null = aucune.
+  optionsReseau: jsonb("options_reseau").$type<OptionsReseau | null>(),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 }, (t) => ({
@@ -1987,6 +1992,17 @@ export const insertContentSchema = createInsertSchema(content).omit({
   reglesAppliquees: true,
   // Posé par l'envoi à Metricool seulement : jamais par un formulaire, jamais recopié.
   envoiMetricool: true,
+}).extend({
+  // Les options du réseau (spec Metricool § 8) : lues et nettoyées comme à l'atelier, ou refusées.
+  optionsReseau: z.unknown().transform((v, ctx): OptionsReseau | null | undefined => {
+    if (v === undefined) return undefined;
+    const o = lireOptionsReseau(v);
+    if (o === undefined) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "options_reseau" });
+      return z.NEVER;
+    }
+    return o;
+  }).optional(),
 });
 
 export const insertLeadSchema = createInsertSchema(leads).omit({

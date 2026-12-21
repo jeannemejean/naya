@@ -3,7 +3,7 @@
 // les cartes, jamais programmées ni publiées avant « Valider » dans l'atelier.
 import { storage } from "../../../storage";
 import { creerCarteContenu } from "../../contenus/ajout-deps";
-import { CONTENUS_MAX, FORMATS_PAR_RESEAU, etiquette, verifierContenus } from "../../contenus/ajout";
+import { AIDE_OPTIONS, CONTENUS_MAX, FORMATS_PAR_RESEAU, LISTE_RESEAUX, etiquette, verifierContenus } from "../../contenus/ajout";
 import { FORMATS_POST } from "../../atelier/validation";
 import { outilAValider, type BilanExecution } from "../propositions";
 import { heureCourte, jourCourt } from "./directs";
@@ -27,13 +27,14 @@ export const OUTIL_AJOUTER_CONTENUS = outilAValider<Args>({
         items: {
           type: "object",
           properties: {
-            reseau: { type: "string", description: "instagram, facebook, linkedin, tiktok ou substack (un article va sur substack)." },
+            reseau: { type: "string", description: `${LISTE_RESEAUX} (un article va sur substack).` },
             format: { type: "string", enum: [...FORMATS_POST] },
             jour: { type: "string", description: "Jour de publication, YYYY-MM-DD, pas dans le passé." },
             heure: { type: "string", description: "Heure de Paris, HH:MM (défaut 10:00)." },
             titre: { type: "string", description: "Le titre de la carte, en une ligne." },
             texte: { type: "string", description: "Le texte déjà écrit, tel quel. Sans texte, la carte est à écrire." },
             script: { type: "string", description: "Vidéo seulement : un script qu'elle a déjà validé." },
+            options: { type: "object", description: AIDE_OPTIONS },
           },
           required: ["format", "jour", "titre"],
         },

@@ -12,9 +12,12 @@ import { contenuTelephone, raisonsTelephone, type RaisonTelephone } from "@share
 import { estEtapeEcran, estTachePublier, jourDuPost, postAProduire } from "../campagne/production";
 import { texteMax } from "@shared/articles";
 import { estEnvoyeParNaya } from "@shared/envoi-metricool";
+import { FORMATS_POST, formatPermis, reseauDe } from "@shared/formats-reseaux";
+import { lireOptionsReseau } from "@shared/options-reseau";
 
 const EN_COURS = ["posting", "uploading", "processing"];
-export const FORMATS_POST = ["feed_image", "text", "carousel", "feed_video", "reel", "short", "story", "article"] as const;
+// Les formats de tous les réseaux : une seule table (shared/formats-reseaux.ts, spec Metricool § 8).
+export { FORMATS_POST } from "@shared/formats-reseaux";
 const DUREE_PUBLIER = 5;
 /** Deux copier-coller (Substack, puis LinkedIn). */
 const DUREE_ARTICLE = 10;
@@ -56,7 +59,7 @@ export interface PasserelleMetricool {
 
 export type ResultatValidation =
   | { statut: "programme" | "a_publier_soi_meme" }
-  | { statut: "manques"; manques: Array<Manque | "trop_de_visuels"> }
+  | { statut: "manques"; manques: Array<Manque | "trop_de_visuels" | "format_reseau"> }
   | { statut: "introuvable" | "en_cours" | "deja_publie" | "deja_valide" | "invalide" }
   /** Envoyé à Metricool : programmé, en brouillon, arrivé à moitié ou en échec (avec le message). */
   | { statut: "metricool"; envoi: string; message?: string }
@@ -65,6 +68,8 @@ export type ResultatValidation =
 
 export interface Modifications { body?: unknown; title?: unknown; scheduledFor?: unknown; postFormat?: unknown; premierCommentaire?: unknown; couvertureOffsetMs?: unknown;
   texteAlternatif?: unknown; collaborateurs?: unknown; reelDansLeFil?: unknown; nomAudio?: unknown; linkedinDocument?: unknown;
+  /** Options du réseau (titre, sondage, tableau…), shared/options-reseau.ts. */
+  optionsReseau?: unknown;
   /** « À finir sur le téléphone » (lot 10). */
   finirSurTelephone?: unknown }
 
@@ -89,6 +94,10 @@ export function lireModifications(m: Modifications, postFormat?: string | null):
   if (m.postFormat !== undefined) {
     if (!(FORMATS_POST as readonly unknown[]).includes(m.postFormat)) return null;
     patch.postFormat = m.postFormat;
+    // Le document PDF est un format sur la carte ; l'ancien publicateur lit linkedin_document
+    // (sur un carrousel seulement) : « Document » l'allume, « Multi-images » l'éteint.
+    if (m.postFormat === "document") patch.linkedinDocument = true;
+    if (m.postFormat === "carousel") patch.linkedinDocument = false;
   }
   if (m.premierCommentaire !== undefined) {
     if (m.premierCommentaire !== null && typeof m.premierCommentaire !== "string") return null;
@@ -108,6 +117,11 @@ export function lireModifications(m: Modifications, postFormat?: string | null):
   });
   if (!options) return null;
   Object.assign(patch, options);
+  if (m.optionsReseau !== undefined) {
+    const o = lireOptionsReseau(m.optionsReseau);
+    if (o === undefined) return null;
+    patch.optionsReseau = o;
+  }
   if (m.finirSurTelephone !== undefined) {
     if (typeof m.finirSurTelephone !== "boolean") return null;
     patch.finirSurTelephone = m.finirSurTelephone;
@@ -134,7 +148,7 @@ export function descriptionPublier(raisons: RaisonTelephone[]): string {
   const pourquoi = raisons.includes("demande")
     ? "À finir sur le téléphone : ce post utilise ce que les API ne permettent pas (stickers, mentions, musique…)."
     : raisons.includes("sans_publication_auto")
-      ? "Naya ne publie pas encore seule sur ce réseau : publie ce post depuis l'application."
+      ? "Naya ne publie pas encore seule ce format ou ce réseau : publie ce post depuis l'application."
       : raisons.includes("compte_expire")
         ? "Le compte de ce réseau doit être reconnecté : publie ce post toi-même."
         : "Publie ce post toi-même : aucun compte n'est connecté pour ce réseau.";
@@ -188,9 +202,11 @@ export async function validerPost(deps: DepsValidation, userId: string, id: numb
 
   const maintenant = deps.maintenant();
   const medias = await deps.mediasDuPost(userId, post);
-  const manques: Array<Manque | "trop_de_visuels"> = manquesPourValider({
+  const manques: Array<Manque | "trop_de_visuels" | "format_reseau"> = manquesPourValider({
     genre: genreDuPost(post), body: post.body, scheduledFor: post.scheduledFor, medias, maintenant,
   });
+  // Un format que son réseau n'a pas (une story LinkedIn) : à changer d'abord.
+  if (reseauDe(post.platform) && !formatPermis(post.platform, post.postFormat)) manques.push("format_reseau");
   const compte = await deps.compteDuPost(userId, post);
   const problemes = problemesProgrammation({ post, medias, compte, maintenant });
   // Ce que le réseau lui-même refuserait : Instagram sans visuel, carrousel trop long.

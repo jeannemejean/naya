@@ -8,11 +8,12 @@ import type { CarteBoard as Carte, ColonneBoard, PostBoard } from "@shared/ateli
 import { cn } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
 import { estStory } from "@shared/stories-du-jour";
+import { nomReseau as nomDuReseau } from "@shared/formats-reseaux";
 import { teintePastilleProjet } from "./projet-pastille";
 import { PointRaison } from "./PointRaison";
 
 const RESEAUX: Record<string, string> = { instagram: "Instagram", linkedin: "LinkedIn", tiktok: "TikTok", facebook: "Facebook", pinterest: "Pinterest", substack: "Substack", "instagram-dm": "Instagram (DM)" };
-export const nomReseau = (p: string) => RESEAUX[p.toLowerCase()] ?? p;
+export const nomReseau = (p: string) => RESEAUX[p.toLowerCase()] ?? (nomDuReseau(p) || p);
 
 /** Le planificateur de Metricool : Naya ne garde pas l'adresse de chaque post. */
 const LIEN_METRICOOL = "https://app.metricool.com/planner";

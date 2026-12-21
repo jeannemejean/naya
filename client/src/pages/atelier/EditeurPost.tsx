@@ -27,16 +27,21 @@ import TextesEnregistres from "@/components/content/TextesEnregistres";
 import { MeilleursCreneaux } from "@/components/content/MeilleuresHeures";
 import DerouleReel from "@/components/connexions/DerouleReel";
 import { ChoixMetricool, EtatMetricool } from "@/components/connexions/EnvoiMetricool";
+import { ChoixFormat, OptionsDuReseau } from "@/components/atelier/FormatsReseau";
+import { useQuery } from "@tanstack/react-query";
+import { texteMaxReseau } from "@shared/formats-reseaux";
+import { formatAPoser, formatMontre } from "@shared/options-reseau";
 import ValidationPost, { confirmerMalgreValidation, useEtatValidation } from "@/components/validation/ValidationPost";
 import type { MotifNote, OptionsPostPatch, PostAtelier } from "./api";
+import type { OptionsReseau } from "@shared/options-reseau";
 import { nomReseau } from "./v2/CarteBoard";
 import { champsEnAttente, poserEnAttente, retirerEnAttente, type EnAttente } from "./champs-en-attente";
-import { devalider, enregistrer, joindreVisuel, marquerStoryPubliee, noterPost, refaire, retirerVisuel, supprimerPost, valider } from "./api";
+import { devalider, enregistrer, joindreVisuel, lireCompte, marquerStoryPubliee, noterPost, refaire, retirerVisuel, supprimerPost, valider } from "./api";
 
-const FORMATS = ["feed_image", "text", "carousel", "reel", "story"] as const;
 const RETOUCHES = ["court", "percutant", "personnel", "angle"] as const;
 const MOTIFS: MotifNote[] = ["deja_programme", "plus_actuel"];
-const LIMITES: Record<string, number> = { linkedin: 3000, instagram: 2200, facebook: 5000 };
+/** Réseaux où la couverture d'une vidéo part par Metricool (spec § 8) ; Instagram aussi sans Metricool. */
+const RESEAUX_COUVERTURE = new Set(["instagram", "facebook", "tiktok", "youtube", "linkedin"]);
 /** Réseaux où Naya poste le premier commentaire juste après la publication. */
 const RESEAUX_COMMENTAIRE = new Set(["instagram", "linkedin", "facebook"]);
 
@@ -98,7 +103,8 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
   const { t, i18n } = useTranslation();
   const { toast } = useToast();
   const [texte, setTexte] = useState(post.body ?? "");
-  const [format, setFormat] = useState(post.postFormat ?? "feed_image");
+  // Le format montré : un carrousel LinkedIn en PDF est un « Document » (spec Metricool § 8).
+  const [format, setFormat] = useState(formatMontre(post.platform, post.postFormat, post.linkedinDocument) ?? "feed_image");
   const [date, setDate] = useState(post.scheduledFor);
   const [retouche, setRetouche] = useState("");
   const [enregistre, setEnregistre] = useState<"rien" | "encours" | "ok" | "erreur">("rien");
@@ -116,7 +122,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
 
   // Le texte arrive du serveur (rédaction de Naya, « Refaire ») : on le reprend s'il n'y a rien en attente.
   useEffect(() => { if (aEnvoyer.current === null) setTexte(post.body ?? ""); }, [post.body]);
-  useEffect(() => { setFormat(post.postFormat ?? "feed_image"); }, [post.postFormat]);
+  useEffect(() => { setFormat(formatMontre(post.platform, post.postFormat, post.linkedinDocument) ?? "feed_image"); }, [post.platform, post.postFormat, post.linkedinDocument]);
   useEffect(() => { setCommentaire(post.premierCommentaire ?? ""); }, [post.premierCommentaire]);
   useEffect(() => { setDate(post.scheduledFor); }, [post.scheduledFor]);
 
@@ -149,7 +155,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
   // Un réglage change tout de suite à l'écran ; la valeur demandée reste affichée jusqu'à la semaine relue.
   const [enAttente, setEnAttente] = useState<EnAttente>(null);
   const vu = { ...post, ...champsEnAttente(enAttente, post.id) } as PostAtelier;
-  const changerChamp = async (patch: { premierCommentaire?: string | null; couvertureOffsetMs?: number | null; finirSurTelephone?: boolean } & OptionsPostPatch) => {
+  const changerChamp = async (patch: { premierCommentaire?: string | null; couvertureOffsetMs?: number | null; finirSurTelephone?: boolean; optionsReseau?: OptionsReseau | null } & OptionsPostPatch) => {
     const id = post.id;
     setEnAttente((e) => poserEnAttente(e, id, patch));
     try { await enregistrer(id, patch); await onChange(); } catch (e) { erreur(e); }
@@ -175,7 +181,21 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
   // Format réellement publié (plusieurs visuels → carrousel), comme le worker.
   const formatPublie = formatDePublication(format, genresMedias);
   const reseau = post.platform.toLowerCase();
-  const estReel = formatPublie === "reel" || formatPublie === "feed_video";
+  const estReel = formatPublie === "reel" || formatPublie === "trial_reel" || formatPublie === "feed_video";
+  // Naya choisit le format par défaut quand celui de la carte n'existe pas sur son réseau (une photo
+  // TikTok) ; un clic suffit ensuite pour en changer.
+  const aPoser = modifiable ? formatAPoser(post.platform, post.postFormat, genresMedias) : null;
+  useEffect(() => { if (aPoser) void changerFormat(aPoser); }, [post.id, aPoser]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Le type du compte de la marque : ce qu'il n'a pas est retiré de la carte, avec la raison.
+  const { data: compte } = useQuery({
+    queryKey: ["/api/atelier/posts", post.id, "compte"],
+    queryFn: () => lireCompte(post.id),
+    enabled: !!post.metricool && (reseau === "instagram" || reseau === "tiktok"),
+    staleTime: 10 * 60_000,
+  });
+  const retirees = compte?.retirees ?? [];
+  const avecCouverture = genresMedias.length === 1 && genresMedias[0] === "video" && formatPublie !== "story"
+    && (reseau === "instagram" ? estReel : !!post.metricool && RESEAUX_COUVERTURE.has(reseau));
   const changerCollaborateurs = (v: string) => {
     const noms = lireCollaborateurs(v.split(/[\s,;]+/));
     if (noms === undefined) { toast({ title: t("atelier.collaborateursInvalides"), variant: "destructive" }); return; }
@@ -313,7 +333,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
     } catch (e) { erreur(e); setOccupe(null); }
   };
 
-  const limite = LIMITES[(post.platform || "").toLowerCase()];
+  const limite = texteMaxReseau(post.platform);
   const quandPublie = new Date(date).toLocaleString(i18n.language, { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 
   return (
@@ -518,17 +538,9 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
         {modifiable && <p className="text-[11px] text-muted-foreground">{t("atelier.visuelsAide")}</p>}
       </section>
 
+      <ChoixFormat reseau={post.platform} format={format} modifiable={modifiable} onChoisir={(f) => { void changerFormat(f); }} />
+
       <section className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1">
-          <Label className="text-xs">{t("atelier.format")}</Label>
-          <Select value={format} onValueChange={changerFormat} disabled={!modifiable}>
-            <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              {FORMATS.map((f) => <SelectItem key={f} value={f}>{t(`atelier.formats.${f}`)}</SelectItem>)}
-              {!FORMATS.includes(format as any) && <SelectItem value={format}>{t(`atelier.formats.${format}`, { defaultValue: format })}</SelectItem>}
-            </SelectContent>
-          </Select>
-        </div>
         <div className="space-y-1">
           <Label htmlFor={`date-${post.id}`} className="text-xs">{t("atelier.date")}</Label>
           <Input id={`date-${post.id}`} type="datetime-local" className="h-8 text-sm" disabled={!modifiable}
@@ -565,9 +577,12 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
         </section>
       )}
 
-      {(format === "reel" || format === "feed_video") && genresMedias.includes("video") && post.platform.toLowerCase() === "instagram" && (
+      {avecCouverture && retirees.includes("couverture") && (
+        <p className="text-[11px] text-muted-foreground" data-testid="compte-sans-couverture">{t("atelier.compte.couverture")}</p>
+      )}
+      {avecCouverture && !retirees.includes("couverture") && (
         <section className="space-y-1">
-          <Label htmlFor={`couverture-${post.id}`} className="text-xs">{t("atelier.couverture")}</Label>
+          <Label htmlFor={`couverture-${post.id}`} className="text-xs">{t(reseau === "instagram" ? "atelier.couverture" : "atelier.couvertureVideo")}</Label>
           <div className="flex items-center gap-2">
             <Input id={`couverture-${post.id}`} type="number" min={0} step={0.5} className="h-8 w-24 text-sm" disabled={!modifiable}
               key={`v-${post.couvertureOffsetMs ?? ""}`} defaultValue={post.couvertureOffsetMs != null ? post.couvertureOffsetMs / 1000 : ""}
@@ -577,7 +592,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
                 if (ms !== null && (!Number.isFinite(ms) || ms < 0)) return;
                 if (ms !== (post.couvertureOffsetMs ?? null)) void changerChamp({ couvertureOffsetMs: ms });
               }} />
-            <span className="text-[11px] text-muted-foreground">{t("atelier.couvertureAide")}</span>
+            <span className="text-[11px] text-muted-foreground">{t(reseau === "instagram" ? "atelier.couvertureAide" : "atelier.couvertureVideoAide")}</span>
           </div>
         </section>
       )}
@@ -625,19 +640,11 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
         </section>
       )}
 
-      {post.metricool && post.etat !== "publie" && reseau === "instagram" && formatPublie !== "story" && (
-        <ChoixMetricool postId={post.id} carte={post.metricool} estReel={estReel} onChange={onChange} />
-      )}
+      <OptionsDuReseau postId={post.id} reseau={post.platform} format={format} titreCarte={post.title} options={post.optionsReseau}
+        retirees={retirees} parMetricool={!!post.metricool} modifiable={modifiable} onEnregistrer={(o) => void changerChamp({ optionsReseau: o })} />
 
-      {reseau === "linkedin" && (formatPublie === "carousel" || format === "carousel") && !genresMedias.includes("video") && (
-        <section className="space-y-1">
-          <label className="flex items-center gap-2 text-xs">
-            <Switch disabled={!modifiable} checked={vu.linkedinDocument === true}
-              onCheckedChange={(v) => void changerChamp({ linkedinDocument: v })} />
-            {t("atelier.linkedinDocument")}
-          </label>
-          <p className="text-[11px] text-muted-foreground">{t("atelier.linkedinDocumentAide")}</p>
-        </section>
+      {post.metricool && post.etat !== "publie" && reseau === "instagram" && formatPublie !== "story" && (
+        <ChoixMetricool postId={post.id} carte={post.metricool} estReel={estReel} sansMusique={retirees.includes("musique")} onChange={onChange} />
       )}
 
       <section className="space-y-1">

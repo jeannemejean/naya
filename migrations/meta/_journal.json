@@ -547,6 +547,13 @@
       "when": 1797850985332,
       "tag": "0077_even_doctor_doom",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1797855244264,
+      "tag": "0078_legal_mentallo",
+      "breakpoints": true
     }
   ]
 }

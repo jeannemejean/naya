@@ -162,7 +162,7 @@ describe("connecteur — outils", () => {
     const bon = { reseau: "instagram", format: "feed_image", jour: "2026-12-15", titre: "Bon" };
     const story = { reseau: "linkedin", format: "story", jour: "2026-12-15", titre: "Story" };
     const r = await ajouterContenus(f.deps, "u1", { projet: "Agence JMD", contenus: [bon, story] }, T0);
-    expect(r).toEqual({ ok: false, message: "Contenu 2 : pas de story sur linkedin. Formats possibles : text, feed_image, feed_video, carousel. Rien n'a été ajouté." });
+    expect(r).toEqual({ ok: false, message: "Contenu 2 : pas de story sur linkedin. Formats possibles : text, feed_image, carousel, document, feed_video, poll. Rien n'a été ajouté." });
     expect((await ajouterContenus(f.deps, "u1", { projet: "Boulangerie", contenus: [bon] }, T0)).message)
       .toBe("Projet « Boulangerie » introuvable. Ses projets : Jeanne, Agence JMD. Rien n'a été ajouté.");
     expect((await ajouterContenus(f.deps, "u1", { projet: " ", contenus: [bon] }, T0)).message)

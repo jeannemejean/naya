@@ -4,10 +4,11 @@ import { db } from "../../../db";
 import { content, tasks } from "@shared/schema";
 import { storage } from "../../../storage";
 import { etatPost, genreDuMedia } from "@shared/atelier";
-import { plateformeDe } from "@shared/programmation";
 import { lireConnexionMetricool } from "../store";
 import type { ConnexionMarquesMc } from "../client";
 import { reseauxDesMarques } from "./api";
+import type { ComptesMarque } from "@shared/envoi-metricool";
+import { nomReseau } from "@shared/formats-reseaux";
 import { brouillonMetricoolPour, envoiMetricoolActifPour, utilisatricesEnvoiMetricool } from "./interrupteur";
 import { passageRattrapage, type DepsRattrapage } from "./rattrapage";
 import type { DepsAllumage } from "./allumage";
@@ -21,7 +22,19 @@ import type { PasserelleMetricool } from "../../atelier/validation";
 export const SOURCE_ALERTE_ENVOI = "metricool_envoi";
 const BLOQUANTS = ["uploading", "posting", "processing", "posted"];
 const PROFILS_MS = 10 * 60_000;
-const profilsEnCache = new Map<string, { lu: number; parMarque: Map<string, string[]> }>();
+const profilsEnCache = new Map<string, { lu: number; parMarque: Map<string, string[]>; comptes: Map<string, ComptesMarque> }>();
+
+/** Les marques Metricool (réseaux et types de comptes), lues au plus toutes les 10 minutes. */
+async function marquesLues(cx: { jeton: string; mcUserId: string }) {
+  const cle = `${cx.mcUserId}`;
+  const c = profilsEnCache.get(cle);
+  if (c && Date.now() - c.lu < PROFILS_MS) return c;
+  const r = await reseauxDesMarques(cx.jeton, cx.mcUserId, depsEnvoi.f);
+  if (!r.ok) return null;
+  const lu = { lu: Date.now(), parMarque: r.parMarque, comptes: r.comptes };
+  profilsEnCache.set(cle, lu);
+  return lu;
+}
 
 const jourParis = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 const heureProche = (): string | null => {
@@ -30,7 +43,7 @@ const heureProche = (): string | null => {
   const min = Math.ceil((h * 60 + m + 1) / 15) * 15;
   return min >= 8 * 60 && min <= 18 * 60 ? `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}` : null;
 };
-const NOMS: Record<string, string> = { instagram: "Instagram", facebook: "Facebook", linkedin: "LinkedIn", tiktok: "TikTok", youtube: "YouTube", bluesky: "Bluesky", threads: "Threads" };
+const nomDe = (platform: string | null | undefined) => nomReseau(platform) || "Réseau";
 
 export const depsEnvoi: DepsEnvoi = {
   f: (...a) => fetch(...a),
@@ -39,13 +52,10 @@ export const depsEnvoi: DepsEnvoi = {
   brouillon: (userId) => brouillonMetricoolPour(userId),
   connexion: (userId) => lireConnexionMetricool(userId),
   async profils(cx: ConnexionMarquesMc) {
-    const cle = `${cx.mcUserId}`;
-    const c = profilsEnCache.get(cle);
-    if (c && Date.now() - c.lu < PROFILS_MS) return c.parMarque;
-    const r = await reseauxDesMarques(cx.jeton, cx.mcUserId, depsEnvoi.f);
-    if (!r.ok) return null;
-    profilsEnCache.set(cle, { lu: Date.now(), parMarque: r.parMarque });
-    return r.parMarque;
+    return (await marquesLues(cx))?.parMarque ?? null;
+  },
+  async comptes(cx) {
+    return (await marquesLues(cx))?.comptes ?? null;
   },
   async fichiers(userId, post) {
     const ids = Array.isArray(post?.mediaIds) ? (post.mediaIds as unknown[]).map(Number).filter(Number.isInteger) : [];
@@ -73,14 +83,14 @@ export const depsEnvoi: DepsEnvoi = {
         eq(tasks.userId, userId), eq(tasks.contentId, post.id), eq(tasks.source, SOURCE_ALERTE_ENVOI), eq(tasks.completed, false), isNull(tasks.archivedAt),
       ));
       if (deja) {
-        await db.update(tasks).set({ description: `${NOMS[plateformeDe(post.platform)] ?? "Réseau"} : ${message}` } as any).where(eq(tasks.id, deja.id));
+        await db.update(tasks).set({ description: `${nomDe(post.platform)} : ${message}` } as any).where(eq(tasks.id, deja.id));
         return;
       }
       const heure = heureProche();
       await storage.createTask({
         userId, projectId: post.projectId ?? undefined, contentId: post.id,
         title: `Metricool : ${(post.title || "post").slice(0, 80)}`,
-        description: `${NOMS[plateformeDe(post.platform)] ?? "Réseau"} : ${message}`,
+        description: `${nomDe(post.platform)} : ${message}`,
         type: "content", category: "planning", priority: 1, source: SOURCE_ALERTE_ENVOI,
         scheduledDate: jourParis(new Date()), estimatedDuration: 10, ...(heure ? { scheduledTime: heure } : {}),
       } as any);

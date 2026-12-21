@@ -1,9 +1,10 @@
-// Envoi à Metricool (spec 2026-12-21-metricool-envoi) : les choix de la carte (musique, Reel
-// d'essai, identifications), le top Instagram du jour, « Renvoyer », et le premier allumage
+// Envoi à Metricool (spec 2026-12-21-metricool-envoi) : les choix de la carte (musique,
+// identifications), le type du compte, le top Instagram du jour, « Renvoyer », et le premier allumage
 // (la liste des posts validés qui partiraient, puis leur envoi). Rien ne part sans un geste.
 import type { Express } from "express";
 import { isAuthenticated } from "./auth";
-import { estEnvoyeParNaya, etatCarteMetricool, lireChoixMetricool, type EnvoiMetricool } from "@shared/envoi-metricool";
+import { estEnvoyeParNaya, etatCarteMetricool, lireChoixMetricool, optionsRetirees, type ComptesMarque, type EnvoiMetricool } from "@shared/envoi-metricool";
+import { reseauDe } from "@shared/formats-reseaux";
 import type { TopInstagram } from "./services/metricool/envoi/musique";
 import type { LigneAllumage } from "./services/metricool/envoi/allumage";
 import { envoiMetricoolActifPour } from "./services/metricool/envoi/interrupteur";
@@ -23,6 +24,8 @@ export interface DepsRoutesEnvoi {
   recents(userId: string, projectId: number | null): Promise<Set<string>>;
   liste(userId: string): Promise<LigneAllumage[]>;
   envoyerListe(userId: string, ids: number[]): Promise<{ envoyes: number; attenteClient: number; echecs: Array<{ id: number; titre: string; message: string }> }>;
+  /** Le type du compte de la marque du post ; null si inconnu. */
+  compte(userId: string, post: any): Promise<ComptesMarque | null>;
 }
 
 const idPositif = (v: unknown) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : null; };
@@ -56,6 +59,10 @@ export const depsRoutesEnvoi: DepsRoutesEnvoi = {
     const [{ envoyerAllumage }, { depsAllumage }] = await Promise.all([import("./services/metricool/envoi/allumage"), import("./services/metricool/envoi/deps")]);
     return envoyerAllumage(depsAllumage, u, ids);
   },
+  compte: async (u, post) => {
+    const [{ compteDuPost }, { depsEnvoi }] = await Promise.all([import("./services/metricool/envoi/service"), import("./services/metricool/envoi/deps")]);
+    return compteDuPost(depsEnvoi, u, post);
+  },
 };
 
 export function registerMetricoolEnvoiRoutes(app: Express, deps: DepsRoutesEnvoi = depsRoutesEnvoi): void {
@@ -78,7 +85,21 @@ export function registerMetricoolEnvoiRoutes(app: Express, deps: DepsRoutesEnvoi
     }
   });
 
-  // Musique, Reel d'essai, identifications. Un post déjà envoyé est mis à jour dans Metricool.
+  // Le type du compte de la marque (spec § 8) : la carte retire ce qu'il n'a pas, et dit pourquoi.
+  app.get("/api/atelier/posts/:id/metricool/compte", isAuthenticated, async (req: any, res) => {
+    try {
+      const id = idPositif(req.params.id);
+      const post = id == null ? undefined : await deps.lirePost(id, req.userId);
+      if (!post) return res.status(404).json({ message: "not_found" });
+      const compte = await deps.compte(req.userId, post).catch(() => null);
+      res.json({ compte, retirees: optionsRetirees(reseauDe(post.platform) ?? "", compte) });
+    } catch (e: any) {
+      console.error("[metricool/envoi] type du compte :", e?.message);
+      res.status(500).json({ message: "erreur" });
+    }
+  });
+
+  // Musique et identifications. Un post déjà envoyé est mis à jour dans Metricool.
   app.put("/api/atelier/posts/:id/metricool", isAuthenticated, async (req: any, res) => {
     try {
       const id = idPositif(req.params.id);

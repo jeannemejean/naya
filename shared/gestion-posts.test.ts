@@ -150,6 +150,16 @@ describe("notes et verrou", () => {
   });
 });
 
+describe("copiePourDuplication — options du réseau", () => {
+  it("la copie garde les options du réseau (titre, sondage…), copiées et non partagées", () => {
+    const options = { titre: "Mon Short", sondage: { question: "Q ?", choix: ["a", "b"], jours: 7 } };
+    const c = copiePourDuplication({ ...base, optionsReseau: options }, { projectId: 2 });
+    expect(c.optionsReseau).toEqual(options);
+    expect(c.optionsReseau).not.toBe(options);
+    expect(copiePourDuplication(base, { projectId: 2 }).optionsReseau).toBeNull();
+  });
+});
+
 describe("copiePourDuplication — téléphone", () => {
   it("« à finir sur le téléphone » suit la copie", () => {
     expect(copiePourDuplication({ ...base, finirSurTelephone: true }, { projectId: 2 }).finirSurTelephone).toBe(true);

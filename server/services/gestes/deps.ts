@@ -10,6 +10,7 @@ import { etatPost } from "@shared/atelier";
 import { postModifiable } from "@shared/livrables";
 import { estExterne } from "@shared/posts-externes";
 import { texteMax } from "@shared/articles";
+import { formatsDu, nomReseau, reseauDe, texteMaxReseau } from "@shared/formats-reseaux";
 import { dateCorbeilleLimite } from "@shared/gestion-posts";
 import { estTachePerso } from "@shared/vie-perso";
 import { parisTodayString, parisWallClockToInstant } from "../../utils/timezone";
@@ -477,7 +478,18 @@ const contenu: Adaptateur = {
     if (EN_COURS.includes(String(p.postStatus ?? "")) || !postModifiable(p.postStatus)) return "en cours de publication : il est en lecture seule.";
     if ((v.heure != null) !== (v.jour != null) && !p.scheduledFor) return "il n'a pas encore de date : donne le jour et l'heure.";
     const format = (v.format as string) ?? p.postFormat;
-    if (typeof v.texte === "string" && v.texte.length > texteMax(format)) return `le texte dépasse ${texteMax(format)} caractères pour ce format.`;
+    // Les règles de l'atelier et de l'envoi (spec Metricool § 8) : un format que le réseau propose,
+    // un texte qui tient dans le format et dans le réseau.
+    const reseau = reseauDe(p.platform);
+    if (typeof v.format === "string" && reseau && !(formatsDu(reseau) as string[]).includes(v.format)) {
+      return `pas de ${v.format} sur ${nomReseau(reseau)}. Formats possibles : ${formatsDu(reseau).join(", ")}.`;
+    }
+    if (typeof v.texte === "string") {
+      const signes = Array.from(v.texte).length;
+      const duReseau = texteMaxReseau(reseau);
+      if (duReseau !== null && duReseau < texteMax(format) && signes > duReseau) return `le texte dépasse ${duReseau} caractères sur ${nomReseau(reseau)}.`;
+      if (signes > texteMax(format)) return `le texte dépasse ${texteMax(format)} caractères pour ce format.`;
+    }
     if (v.campagne != null && !(await storage.getCampaign(v.campagne as number, userId))) return `campagne #${v.campagne} introuvable.`;
     return null;
   },

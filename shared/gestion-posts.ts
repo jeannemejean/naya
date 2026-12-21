@@ -99,6 +99,8 @@ export function copiePourDuplication(
     reelDansLeFil: post.reelDansLeFil ?? null,
     nomAudio: post.nomAudio ?? null,
     linkedinDocument: post.linkedinDocument ?? null,
+    // Les options du réseau (titre, sondage, tableau…) sont le contenu du post : elles suivent.
+    optionsReseau: post.optionsReseau ? structuredClone(post.optionsReseau) : null,
     // « À finir sur le téléphone » (lot 10) suit le post : la copie ne partira pas seule non plus.
     finirSurTelephone: post.finirSurTelephone === true,
     scheduledFor: cible.scheduledFor !== undefined ? cible.scheduledFor : (post.scheduledFor ?? null),

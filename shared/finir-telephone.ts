@@ -62,7 +62,7 @@ export function raisonsTelephone(post: Pick<PostTelephone, "finirSurTelephone"> 
   // Chantier D : un article (Substack, article LinkedIn) se colle toujours à la main, même avec un compte.
   if (post.postFormat === "article") r.push("article");
   if (post.finirSurTelephone === true) r.push("demande");
-  if (problemes.includes("plateforme_non_supportee")) r.push("sans_publication_auto");
+  if (problemes.includes("plateforme_non_supportee") || problemes.includes("format_non_supporte")) r.push("sans_publication_auto");
   if (problemes.includes("compte_absent")) r.push("sans_compte");
   if (problemes.includes("compte_expire")) r.push("compte_expire");
   return r;

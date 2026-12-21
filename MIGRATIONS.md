@@ -942,3 +942,21 @@ Vérification après application :
 select column_name, data_type, is_nullable from information_schema.columns
  where table_name = 'content' and column_name = 'envoi_metricool';  -- 1 ligne : jsonb, YES
 ```
+
+## 28. Options de chaque réseau — `0078` à appliquer en prod à la main, après `0077`
+
+Fichier : `migrations/0078_legal_mentallo.sql` (branche `feat/metricool-envoi`, spec § 8). Un seul
+`ADD COLUMN` nullable sur `content` (`options_reseau` jsonb, sans valeur par défaut, sans réécriture
+de la table). Aucun `DROP`, aucune donnée touchée. Migration AVANT le push, comme `0077` : l'atelier,
+la validation et l'envoi lisent la colonne.
+
+```sql
+ALTER TABLE "content" ADD COLUMN "options_reseau" jsonb;
+```
+
+Vérification après application :
+
+```sql
+select column_name, data_type, is_nullable from information_schema.columns
+ where table_name = 'content' and column_name = 'options_reseau';  -- 1 ligne : jsonb, YES
+```

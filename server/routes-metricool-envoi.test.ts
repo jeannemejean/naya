@@ -22,6 +22,7 @@ function fausses() {
     recents: vi.fn(async () => new Set(["111"])),
     liste: vi.fn(async () => [{ id: 7, titre: "Le Reel", reseau: "instagram", date: "2026-12-23T09:00:00.000Z", partira: true }]),
     envoyerListe: vi.fn(async () => ({ envoyes: 1, attenteClient: 0, echecs: [] })),
+    compte: vi.fn(async () => ({ instagram: "seul" as const })),
   };
 }
 let d: ReturnType<typeof fausses>;
@@ -62,17 +63,30 @@ describe("choix de la carte", () => {
     expect(d.ecrireChoix).toHaveBeenCalledWith(7, "u1", choix);
     expect(d.suivre).not.toHaveBeenCalled();
     d.lirePost.mockResolvedValueOnce({ ...REEL, contentStatus: "ready", metricoolRef: "901:instagram" });
-    await req("PUT", "/api/atelier/posts/7/metricool", { essai: true });
+    await req("PUT", "/api/atelier/posts/7/metricool", { identifications: ["salomon"] });
     expect(d.suivre).toHaveBeenCalledWith("u1", 7);
   });
 
   it("invalide : 400 ; post écrit hors de Naya : 409 ; envoi en cours : 409, rien d'écrit", async () => {
-    expect((await req("PUT", "/api/atelier/posts/7/metricool", { essai: "oui" })).status).toBe(400);
+    expect((await req("PUT", "/api/atelier/posts/7/metricool", { identifications: "salomon" })).status).toBe(400);
     d.lirePost.mockResolvedValueOnce({ ...REEL, origine: "metricool", metricoolRef: "5:instagram" });
-    expect((await req("PUT", "/api/atelier/posts/7/metricool", { essai: true })).status).toBe(409);
+    expect((await req("PUT", "/api/atelier/posts/7/metricool", { musique: null })).status).toBe(409);
     d.ecrireChoix.mockResolvedValueOnce(null as any);
-    const r = await req("PUT", "/api/atelier/posts/7/metricool", { essai: true });
+    const r = await req("PUT", "/api/atelier/posts/7/metricool", { musique: null });
     expect(r).toEqual({ status: 409, data: { message: "Un envoi de ce post est en cours : réessaie dans un instant." } });
+  });
+});
+
+describe("type du compte (spec § 8)", () => {
+  it("le type du compte de la marque, et les options qu'il n'a pas", async () => {
+    const r = await req("GET", "/api/atelier/posts/7/metricool/compte");
+    expect(r).toEqual({ status: 200, data: { compte: { instagram: "seul" }, retirees: ["musique", "partenariat"] } });
+    expect(d.compte).toHaveBeenCalledWith("u1", expect.objectContaining({ id: 7 }));
+  });
+  it("Metricool ne dit rien : rien n'est retiré ; post inconnu : 404", async () => {
+    d.compte.mockResolvedValueOnce(null as any);
+    expect((await req("GET", "/api/atelier/posts/7/metricool/compte")).data).toEqual({ compte: null, retirees: [] });
+    expect((await req("GET", "/api/atelier/posts/8/metricool/compte")).status).toBe(404);
   });
 });
 

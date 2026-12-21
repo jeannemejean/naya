@@ -1,5 +1,6 @@
 // Envoi à Metricool (spec § 2 et § 4) : les appels d'écriture du planificateur (créer, modifier,
 // retirer) et la relecture. `fetch` est injecté : les tests passent un faux, jamais le réseau.
+import type { ComptesMarque } from "@shared/envoi-metricool";
 import { heureMurale, urlApiMetricool } from "../client";
 
 export interface CxEnvoi { jeton: string; mcUserId: string; blogId: string }
@@ -75,11 +76,31 @@ export function reseauxDeMarque(b: Record<string, any>): string[] {
   if (rempli(b.youtube)) r.push("youtube");
   if (rempli(b.bluesky) || rempli(b.blueskyHandle)) r.push("bluesky");
   if (rempli(b.threads) || rempli(b.threadsAccountName)) r.push("threads");
+  if (rempli(b.twitter)) r.push("twitter");
+  if (rempli(b.pinterest)) r.push("pinterest");
+  if (rempli(b.gmb)) r.push("gmb");
   return r;
 }
 
+/**
+ * Le type des comptes d'une marque (spec § 8). `instagramConnectionType` : FACEBOOK_LOGIN (relié à
+ * une page Facebook) ou BUSINESS (connexion Instagram seule) ; `tiktokAccountType` : BUSINESS ou
+ * PERSONAL ; LinkedIn : l'URN du compte dit `organization` (page) ou `person` (profil). Jamais deviné.
+ */
+export function comptesDeMarque(b: Record<string, any>): ComptesMarque {
+  const c: ComptesMarque = {};
+  if (b.instagramConnectionType === "FACEBOOK_LOGIN") c.instagram = "relie";
+  else if (b.instagramConnectionType === "BUSINESS") c.instagram = "seul";
+  if (b.tiktokAccountType === "BUSINESS") c.tiktok = "pro";
+  else if (b.tiktokAccountType === "PERSONAL") c.tiktok = "perso";
+  const urn = [b.linkedinCompany, b.inUserId].find((v) => typeof v === "string" && v.startsWith("urn:li:")) as string | undefined;
+  if (urn?.startsWith("urn:li:organization:")) c.linkedin = "page";
+  else if (urn?.startsWith("urn:li:person:")) c.linkedin = "profil";
+  return c;
+}
+
 /** Les marques du compte et leurs réseaux (blogId → réseaux). */
-export async function reseauxDesMarques(jeton: string, mcUserId: string, f: typeof fetch = fetch): Promise<{ ok: true; parMarque: Map<string, string[]> } | EchecMc> {
+export async function reseauxDesMarques(jeton: string, mcUserId: string, f: typeof fetch = fetch): Promise<{ ok: true; parMarque: Map<string, string[]>; comptes: Map<string, ComptesMarque> } | EchecMc> {
   let res: Response;
   try {
     res = await f(`${urlApiMetricool()}/admin/simpleProfiles?${new URLSearchParams({ userId: mcUserId })}`, { headers: { "X-Mc-Auth": jeton, Accept: "application/json" } });
@@ -91,7 +112,12 @@ export async function reseauxDesMarques(jeton: string, mcUserId: string, f: type
   const corps: any = await res.json().catch(() => null);
   const liste = Array.isArray(corps) ? corps : Array.isArray(corps?.data) ? corps.data : null;
   if (!liste) return { ok: false, raison: "erreur", message: "réponse illisible" };
-  return { ok: true, parMarque: new Map(liste.filter((b: any) => b?.id != null).map((b: any) => [String(b.id), reseauxDeMarque(b)])) };
+  const marques = liste.filter((b: any) => b?.id != null);
+  return {
+    ok: true,
+    parMarque: new Map(marques.map((b: any) => [String(b.id), reseauxDeMarque(b)])),
+    comptes: new Map(marques.map((b: any) => [String(b.id), comptesDeMarque(b)])),
+  };
 }
 
 /** Pourquoi l'appel n'a pas abouti, en clair. */

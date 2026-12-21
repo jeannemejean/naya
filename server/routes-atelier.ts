@@ -15,6 +15,7 @@ import { postModifiable } from "@shared/livrables";
 import { jourDuPost } from "./services/campagne/production";
 import { redigerPost, refairePost } from "./services/atelier/redaction";
 import { validerPost, devaliderPost, lireModifications, marquerStoryPubliee } from "./services/atelier/validation";
+import { formatPermis, reseauDe } from "@shared/formats-reseaux";
 import { compteDuPost, depsNote, depsRedaction, depsValidation, mediasDuPost } from "./services/atelier/deps";
 import { lireNote, supprimerPostAtelier, traiterNote, type ResultatNote } from "./services/atelier/note";
 import { creerLivrable } from "./services/livrables/service";
@@ -86,6 +87,7 @@ async function vuePost(userId: string, p: any, noms: Map<number, string>, compte
     reelDansLeFil: p.reelDansLeFil ?? null,
     nomAudio: p.nomAudio ?? null,
     linkedinDocument: p.linkedinDocument ?? null,
+    optionsReseau: p.optionsReseau ?? null,
     finirSurTelephone: p.finirSurTelephone === true,
     medias: medias.map(({ id, url, mimeType, genre }) => ({ id, url, mimeType, genre })),
     manques: etat === "valide" || etat === "publie" ? [] : manquesPourValider({
@@ -263,6 +265,10 @@ export function registerAtelierRoutes(app: Express): void {
       }
       const patch = lireModifications(req.body ?? {}, post.postFormat);
       if (!patch) return res.status(400).json({ message: "invalide" });
+      // Un format que le réseau du post n'a pas (une story LinkedIn) : jamais enregistré.
+      if (patch.postFormat !== undefined && reseauDe(post.platform) && !formatPermis(post.platform, patch.postFormat as string)) {
+        return res.status(400).json({ message: "format_reseau" });
+      }
       if (Object.keys(patch).length === 0) return res.json({ ok: true });
       // Même chemin que les gestes de Claude (services/atelier/enregistrer.ts).
       const { enregistrerPost } = await import("./services/atelier/enregistrer");

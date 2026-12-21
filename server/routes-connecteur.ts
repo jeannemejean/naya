@@ -12,7 +12,7 @@ import {
 import { delivrerCode, echangerCode, enregistrerClient, renouveler, revoquer, verifierAcces, type DepsJetons } from "./services/connecteur/jetons";
 import { ajouterContenus, ajouterReels, contexte, listerReels, proposerRegles, rangerReel, SOURCES, type DepsOutils } from "./services/connecteur/outils";
 import { REELS_MAX, SCRIPT_MAX, TITRE_MAX } from "./services/reels/ajout";
-import { CONTENUS_MAX, FORMATS_PAR_RESEAU } from "./services/contenus/ajout";
+import { AIDE_OPTIONS, CONTENUS_MAX, FORMATS_PAR_RESEAU, LISTE_RESEAUX } from "./services/contenus/ajout";
 import { FORMATS_POST } from "./services/atelier/validation";
 import { texteMax } from "@shared/articles";
 import { confirmerFichier, demanderANaya, envoyerFichier, lienDepot, type DepsTout } from "./services/connecteur/tout";
@@ -152,13 +152,15 @@ function serveurMcp(d: DepsConnecteur, userId: string): McpServer {
     inputSchema: {
       projet: z.string().max(120).describe("Le nom du projet, tel qu'elle le dit."),
       contenus: z.array(z.object({
-        reseau: z.string().max(20).optional().describe("instagram, facebook, linkedin, tiktok ou substack (facultatif pour un article : substack)."),
+        reseau: z.string().max(30).optional().describe(`${LISTE_RESEAUX} (facultatif pour un article : substack).`),
         format: z.string().max(20).describe(`Un de : ${FORMATS_POST.join(", ")}.`),
         jour: z.string().max(10).describe("Jour de publication, AAAA-MM-JJ, pas dans le passé."),
         heure: z.string().max(5).optional().describe("Heure de publication à Paris, HH:MM (défaut 10:00)."),
         titre: z.string().max(TITRE_MAX).describe("Le titre de la carte, en une ligne."),
         texte: z.string().max(texteMax("article")).optional().describe("Le texte déjà écrit (légende, post, article), tel quel."),
         script: z.string().max(SCRIPT_MAX).optional().describe("Pour une vidéo (reel, short, feed_video) seulement : un script qu'elle a validé."),
+        // Lues et vérifiées par lireOptionsReseau (comme à l'atelier) : ici, seulement leur forme.
+        options: z.record(z.unknown()).optional().describe(AIDE_OPTIONS),
       })).min(1).max(CONTENUS_MAX),
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },

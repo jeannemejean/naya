@@ -84,13 +84,15 @@ describe("validerPost", () => {
   });
 
   it("vidéo : sans vidéo, jamais programmée (même avec une image)", async () => {
-    const deps = fabrique(post({ postFormat: "reel" }), { mediasDuPost: vi.fn(async () => ["image"]) });
+    const deps = fabrique(post({ platform: "instagram", postFormat: "reel" }), {
+      mediasDuPost: vi.fn(async () => ["image"]), compteDuPost: vi.fn(async () => ({ ...compte, platform: "instagram" })),
+    });
     expect(await validerPost(deps, "u", 5, {})).toEqual({ statut: "manques", manques: ["video", "format_incoherent"] });
   });
 
-  it("Instagram en texte seul : Instagram exige un visuel", async () => {
+  it("Instagram en texte seul : Instagram exige un visuel (et n'a pas de format texte)", async () => {
     const deps = fabrique(post({ platform: "instagram" }), { compteDuPost: vi.fn(async () => ({ ...compte, platform: "instagram" })) });
-    expect(await validerPost(deps, "u", 5, {})).toEqual({ statut: "manques", manques: ["visuel"] });
+    expect(await validerPost(deps, "u", 5, {})).toEqual({ statut: "manques", manques: ["format_reseau", "visuel"] });
   });
 
   it("date passée ou texte vide : manques", async () => {
@@ -492,5 +494,36 @@ describe("marquerStoryPubliee — « faite et publiée », cochée sur la story"
     const deps = fabrique(story({ contentStatus: "ready" }));
     expect(await marquerStoryPubliee(deps as any, "u", 5, false)).toEqual({ statut: "a_publier" });
     expect(deps.majPost).not.toHaveBeenCalled();
+  });
+});
+
+describe("tous les formats, tous les réseaux (spec 2026-12-21-metricool-envoi § 8)", () => {
+  it("lireModifications : les nouveaux formats, et le document PDF qui pose linkedinDocument", () => {
+    expect(lireModifications({ postFormat: "trial_reel" })).toEqual({ postFormat: "trial_reel" });
+    expect(lireModifications({ postFormat: "document" })).toEqual({ postFormat: "document", linkedinDocument: true });
+    expect(lireModifications({ postFormat: "carousel" })).toEqual({ postFormat: "carousel", linkedinDocument: false });
+    expect(lireModifications({ postFormat: "poll" })).toEqual({ postFormat: "poll" });
+    expect(lireModifications({ postFormat: "pin" })).toBeNull();
+  });
+
+  it("lireModifications : les options du réseau, nettoyées ; une option non valable refuse tout", () => {
+    expect(lireModifications({ optionsReseau: { titre: "  Mon Short " } })).toEqual({ optionsReseau: { titre: "Mon Short" } });
+    expect(lireModifications({ optionsReseau: null })).toEqual({ optionsReseau: null });
+    expect(lireModifications({ optionsReseau: { lien: "ftp://x" } })).toBeNull();
+  });
+
+  it("validerPost : un format que le réseau n'a pas est un manque", async () => {
+    const deps = fabrique(post({ platform: "linkedin", postFormat: "story" }));
+    deps.mediasDuPost = vi.fn(async () => ["image"] as Array<"image" | "video">);
+    expect(await validerPost(deps, "u", 5, {})).toEqual({ statut: "manques", manques: ["format_reseau"] });
+  });
+
+  it("validerPost : un Reel d'essai hors Metricool part en tâche « Publier », jamais en Reel normal", async () => {
+    const deps = fabrique(post({ platform: "instagram", postFormat: "trial_reel", mediaIds: [3] }), {
+      compteDuPost: vi.fn(async () => ({ id: 41, platform: "instagram", isActive: true, expiresAt: null })),
+    });
+    deps.mediasDuPost = vi.fn(async () => ["video"] as Array<"image" | "video">);
+    expect(await validerPost(deps, "u", 5, {})).toEqual({ statut: "a_publier_soi_meme" });
+    expect(deps.ecrits.some((e: any) => e.autoPost === true)).toBe(false);
   });
 });

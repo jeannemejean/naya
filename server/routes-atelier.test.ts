@@ -172,6 +172,13 @@ describe("routes de l'atelier", () => {
     h.storage.getContentById.mockResolvedValue({ id: 9, contentStatus: "draft", postStatus: "pending" });
     expect((await req("PATCH", "/api/atelier/posts/9", { postFormat: "hologramme" })).status).toBe(400);
   });
+
+  it("un format que le réseau du post n'a pas : 400 format_reseau", async () => {
+    h.storage.getContentById.mockResolvedValue({ id: 9, platform: "linkedin", contentStatus: "draft", postStatus: "pending" });
+    const r = await req("PATCH", "/api/atelier/posts/9", { postFormat: "story" });
+    expect(r.status).toBe(400);
+    expect(await r.json()).toEqual({ message: "format_reseau" });
+  });
 });
 
 describe("atelier v2 (interrupteur ATELIER_V2_USERS)", () => {
@@ -225,6 +232,14 @@ describe("posts écrits hors de Naya (Metricool)", () => {
     expect(json.posts.find((p: any) => p.id === 40).aConfirmer).toBeUndefined();
     expect(json.posts.find((p: any) => p.id === 41)).toMatchObject({ externe: false });
     expect(mc.postsNaya).not.toHaveBeenCalled();
+  });
+
+  it("la semaine donne les options du réseau de chaque post (null sans options)", async () => {
+    h.storage.getPostsEntre.mockResolvedValueOnce([{ ...externe, id: 41, origine: null, metricoolRef: null, rapprochement: null, platform: "youtube", optionsReseau: { titre: "Mon tuto" } }]);
+    const json: any = await (await req("GET", "/api/atelier/2026-10-19")).json();
+    expect(json.posts[0].optionsReseau).toEqual({ titre: "Mon tuto" });
+    h.storage.getPostsEntre.mockResolvedValueOnce([{ ...externe, id: 41, origine: null, metricoolRef: null, rapprochement: null }]);
+    expect((await (await req("GET", "/api/atelier/2026-10-19")).json() as any).posts[0].optionsReseau).toBeNull();
   });
 
   it("un post « à confirmer » porte ses candidats recalculés (titre, jour de Paris)", async () => {

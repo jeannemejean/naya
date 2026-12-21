@@ -8,7 +8,7 @@ const ENVOYE = {
   id: 7, userId: "u1", projectId: 15, title: "Le Reel", body: "Le texte", platform: "instagram", postFormat: "reel",
   contentType: "post", pillar: "general", goal: "visibility", contentStatus: "ready", mediaIds: [3],
   metricoolRef: "901:instagram", providerContainerId: "mc:uuid-901", postStatus: "pending",
-  envoiMetricool: { blogId: "6238443", empreinte: "abc", musique: { audioId: "1", titre: "t", artiste: "a" }, essai: true },
+  envoiMetricool: { blogId: "6238443", empreinte: "abc", musique: { audioId: "1", titre: "t", artiste: "a" } },
 };
 
 describe("aucune copie n'hérite de l'envoi à Metricool", () => {
@@ -74,29 +74,46 @@ describe("etatCarteMetricool (ce que la carte de l'atelier dit)", () => {
     expect(etatCarteMetricool({ ...valide, metricoolRef: "5:instagram", origine: "metricool" }, true)).toBeNull();
   });
 
-  it("le choix de musique, le Reel d'essai et les identifications suivent, même avant l'envoi", async () => {
+  it("le choix de musique et les identifications suivent, même avant l'envoi (le Reel d'essai est un format)", async () => {
     const { etatCarteMetricool } = await import("./envoi-metricool");
     const musique = { audioId: "1", titre: "silly cat", artiste: "Carpe", rang: 3, jour: "2026-12-21" };
-    expect(etatCarteMetricool({ contentStatus: "draft", envoiMetricool: { musique, essai: true, identifications: ["salomon"] } }, true))
-      .toEqual({ etat: null, message: null, musique, essai: true, identifications: ["salomon"] });
-    expect(etatCarteMetricool({ contentStatus: "draft" }, true)).toEqual({ etat: null, message: null, musique: undefined, essai: false, identifications: [] });
+    expect(etatCarteMetricool({ contentStatus: "draft", envoiMetricool: { musique, identifications: ["salomon"] } }, true))
+      .toEqual({ etat: null, message: null, musique, identifications: ["salomon"] });
+    expect(etatCarteMetricool({ contentStatus: "draft" }, true)).toEqual({ etat: null, message: null, musique: undefined, identifications: [] });
   });
 });
 
 describe("lireChoixMetricool (ce que la carte peut changer)", () => {
-  it("musique du top, « Sans musique », Reel d'essai, identifications ; tout le reste est refusé", async () => {
+  it("musique du top, « Sans musique », identifications ; tout le reste est refusé ou ignoré", async () => {
     const { lireChoixMetricool } = await import("./envoi-metricool");
     const m = { audioId: "1234567890", titre: " silly cat ", artiste: "Carpe, sakuracloud", rang: 3, jour: "2026-12-21" };
     expect(lireChoixMetricool({ musique: m })).toEqual({ musique: { ...m, titre: "silly cat" } });
-    expect(lireChoixMetricool({ musique: null, essai: true })).toEqual({ musique: null, essai: true });
+    expect(lireChoixMetricool({ musique: null })).toEqual({ musique: null });
+    // Le Reel d'essai se choisit par le format (trial_reel), plus ici.
+    expect(lireChoixMetricool({ essai: true })).toEqual({});
     expect(lireChoixMetricool({ identifications: ["@Salomon"] })).toEqual({ identifications: ["salomon"] });
     expect(lireChoixMetricool({})).toEqual({});
     expect(lireChoixMetricool({ musique: { ...m, audioId: "abc" } })).toBeNull();
     expect(lireChoixMetricool({ musique: { ...m, titre: "" } })).toBeNull();
-    expect(lireChoixMetricool({ essai: "oui" })).toBeNull();
     expect(lireChoixMetricool({ identifications: ["pas valide !"] })).toBeNull();
     expect(lireChoixMetricool(null)).toBeNull();
     // Jamais la trace d'envoi (référence, empreinte, brouillon) depuis l'écran.
     expect(lireChoixMetricool({ empreinte: "x", brouillon: false, blogId: "1", attendClient: false })).toEqual({});
+  });
+});
+
+describe("les types de comptes (spec § 8)", () => {
+  it("Instagram en connexion seule : ni musique ni partenariat ; TikTok personnel : pas de couverture", async () => {
+    const { optionsRetirees } = await import("./envoi-metricool");
+    expect(optionsRetirees("instagram", { instagram: "seul" })).toEqual(["musique", "partenariat"]);
+    expect(optionsRetirees("instagram", { instagram: "relie" })).toEqual([]);
+    expect(optionsRetirees("tiktok", { tiktok: "perso" })).toEqual(["couverture"]);
+    expect(optionsRetirees("tiktok", { tiktok: "pro" })).toEqual([]);
+    expect(optionsRetirees("linkedin", { linkedin: "profil" })).toEqual([]);
+  });
+  it("un type inconnu ne retire rien", async () => {
+    const { optionsRetirees } = await import("./envoi-metricool");
+    expect(optionsRetirees("instagram", {})).toEqual([]);
+    expect(optionsRetirees("tiktok", null)).toEqual([]);
   });
 });

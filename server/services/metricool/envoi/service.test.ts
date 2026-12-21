@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fauxMetricool, type OptionsFaux } from "./faux-metricool";
 import { reseauxDesMarques } from "./api";
-import { routageMetricool, envoyerPost, retirerPost, mettreAJourPost, renvoyerPost, type DepsEnvoi } from "./service";
+import { routageMetricool, envoyerPost, retirerPost, mettreAJourPost, renvoyerPost, compteDuPost, type DepsEnvoi } from "./service";
 
 const MAINTENANT = new Date("2026-12-21T10:00:00.000Z");
 const DEMAIN_14H = "2026-12-22T13:00:00.000Z";
@@ -23,6 +23,7 @@ function monde(o: { faux?: OptionsFaux; actif?: boolean; brouillon?: boolean; ma
     brouillon: () => o.brouillon === true,
     connexion: async () => ({ jeton: "jeton-factice", mcUserId: "42", marques: o.marques ?? [{ blogId: "6238443", nom: "jeanne__md", projectId: 15 }] }),
     profils: async (cx) => { const r = await reseauxDesMarques(cx.jeton, cx.mcUserId, faux.f); return r.ok ? r.parMarque : null; },
+    comptes: async (cx) => { const r = await reseauxDesMarques(cx.jeton, cx.mcUserId, faux.f); return r.ok ? r.comptes : null; },
     fichiers: async (_u, post) => medias.get(post.id) ?? [],
     lirePost: async (id) => posts.get(id),
     majPost: async (id, _u, patch) => { const p = { ...posts.get(id), ...patch }; posts.set(id, p); return p; },
@@ -74,7 +75,9 @@ describe("routageMetricool", () => {
     expect(await routageMetricool(m.deps, "u1", m.ajouter({ platform: "youtube" })))
       .toEqual({ par: "refus", message: "YouTube n'est pas connecté à la marque Metricool jeanne__md : connecte-le dans Metricool, ou coche « À finir sur le téléphone »." });
     expect(await routageMetricool(m.deps, "u1", m.ajouter({ id: 8, platform: "pinterest" })))
-      .toEqual({ par: "refus", message: "Pinterest ne part pas par Metricool : coche « À finir sur le téléphone » pour le publier toi-même." });
+      .toEqual({ par: "refus", message: "Pinterest n'est pas connecté à la marque Metricool jeanne__md : connecte-le dans Metricool, ou coche « À finir sur le téléphone »." });
+    expect(await routageMetricool(m.deps, "u1", m.ajouter({ id: 9, platform: "snapchat" })))
+      .toEqual({ par: "refus", message: "snapchat ne part pas par Metricool : coche « À finir sur le téléphone » pour le publier toi-même." });
   });
 
   it("deux marques sur le projet : celle qui a le réseau ; les deux l'ont : refus", async () => {
@@ -273,5 +276,53 @@ describe("validation client (lot 8) : un post qui attend le client ne part jamai
     m.faux.options.refuseSuppression = true;
     expect(await mettreAJourPost(m.deps, "u1", m.posts.get(7))).toEqual({ envoi: "echec", message: "Retire ce post de Metricool à la main : il partirait quand même." });
     expect(m.posts.get(7).metricoolRef).toBe("901:instagram");
+  });
+});
+
+describe("tous les réseaux, tous les formats, chaque type de compte (spec § 8)", () => {
+  const TOUT = { nom: "Agence JMD", reseaux: ["instagram", "linkedin", "tiktok", "youtube", "twitter", "pinterest", "gmb"] };
+
+  it("Instagram en connexion seule : aucune musique proposée, la musique choisie ne part pas", async () => {
+    const m = monde({ faux: { marques: { "6238443": { ...TOUT, champs: { instagramConnectionType: "BUSINESS" } } } } });
+    expect(await envoyerSur(m, m.ajouter({}))).toEqual({ envoi: "programme" });
+    expect(m.posts.get(7).envoiMetricool).not.toHaveProperty("musique");
+    const m2 = monde({ faux: { marques: { "6238443": { ...TOUT, champs: { instagramConnectionType: "BUSINESS" } } } } });
+    await envoyerSur(m2, m2.ajouter({ envoiMetricool: { musique: { audioId: "1", titre: "t", artiste: "a" } } }));
+    expect(m2.faux.appels.find((a) => a.methode === "POST")!.corps.instagramData).not.toHaveProperty("audioConfiguration");
+    // Rien n'a changé dans Naya : le rattrapage ne renvoie rien (la musique retirée n'est pas un changement).
+    expect(await mettreAJourPost(m2.deps, "u1", m2.posts.get(7))).toEqual({ rien: true });
+    // La mise à jour retire aussi ce que le compte n'a pas.
+    m2.posts.set(7, { ...m2.posts.get(7), body: "Nouveau texte" });
+    expect(await mettreAJourPost(m2.deps, "u1", m2.posts.get(7))).toEqual({ envoi: "programme" });
+    expect(m2.faux.appels.find((a) => a.methode === "PUT")!.corps.instagramData).not.toHaveProperty("audioConfiguration");
+  });
+
+  it("un carrousel TikTok de photos, un Short YouTube avec son titre, un document LinkedIn : programmés", async () => {
+    const m = monde({ faux: { marques: { "6238443": TOUT } } });
+    expect(await envoyerSur(m, m.ajouter({ id: 1, platform: "tiktok", postFormat: "carousel" }, [IMAGE, IMAGE]))).toEqual({ envoi: "programme" });
+    expect(await envoyerSur(m, m.ajouter({ id: 2, platform: "youtube", postFormat: "short", optionsReseau: { titre: "3 erreurs de vitrine" } }))).toEqual({ envoi: "programme" });
+    expect(await envoyerSur(m, m.ajouter({ id: 3, platform: "linkedin", postFormat: "document", optionsReseau: { titre: "Le guide" } }, [IMAGE, IMAGE]))).toEqual({ envoi: "programme" });
+    const crees = m.faux.appels.filter((a) => a.methode === "POST").map((a) => a.corps);
+    expect(crees[0]).toMatchObject({ providers: [{ network: "tiktok" }], tiktokData: { photoCoverIndex: 0 } });
+    expect(crees[1]).toMatchObject({ providers: [{ network: "youtube" }], youtubeData: { type: "short", title: "3 erreurs de vitrine" } });
+    expect(crees[2]).toMatchObject({ providers: [{ network: "linkedin" }], linkedinData: { publishImagesAsPDF: true, documentTitle: "Le guide" } });
+  });
+
+  it("TikTok personnel : la couverture choisie ne part pas", async () => {
+    const m = monde({ faux: { marques: { "6238443": { ...TOUT, champs: { tiktokAccountType: "PERSONAL" } } } } });
+    await envoyerSur(m, m.ajouter({ platform: "tiktok", postFormat: "short", couvertureOffsetMs: 800 }));
+    expect(m.faux.appels.find((a) => a.methode === "POST")!.corps).not.toHaveProperty("videoCoverMilliseconds");
+  });
+});
+
+describe("compteDuPost", () => {
+  it("le type du compte de la marque du post : celle de son envoi, sinon celle que le routage choisit", async () => {
+    const m = monde({ faux: { marques: { "6238443": { nom: "jeanne__md", reseaux: ["instagram", "tiktok"], champs: { instagramConnectionType: "FACEBOOK_LOGIN", tiktokAccountType: "PERSONAL" } } } } });
+    expect(await compteDuPost(m.deps, "u1", m.ajouter({}))).toEqual({ instagram: "relie", tiktok: "perso" });
+    expect(await compteDuPost(m.deps, "u1", m.ajouter({ id: 8, envoiMetricool: { blogId: "6238443" } }))).toEqual({ instagram: "relie", tiktok: "perso" });
+  });
+  it("hors Metricool : rien", async () => {
+    const m = monde({ actif: false });
+    expect(await compteDuPost(m.deps, "u1", m.ajouter({}))).toBeNull();
   });
 });

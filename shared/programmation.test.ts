@@ -16,6 +16,11 @@ describe("formatDePublication", () => {
     expect(formatDePublication("reel", ["video"])).toBe("reel");
     expect(formatDePublication("story", ["image", "image"])).toBe("story");
   });
+  it("respecte le Reel d'essai et le sondage ; un document part en carrousel", () => {
+    expect(formatDePublication("trial_reel", ["video"])).toBe("trial_reel");
+    expect(formatDePublication("poll", [])).toBe("poll");
+    expect(formatDePublication("document", ["image", "image"])).toBe("carousel");
+  });
 });
 
 describe("compteDuPost", () => {
@@ -50,6 +55,13 @@ describe("problemesProgrammation", () => {
   it("LinkedIn accepte un post sans visuel ; une plateforme non publiable bloque", () => {
     expect(problemesProgrammation({ post: { ...post, platform: "linkedin" }, medias: [], compte: { id: 3, platform: "linkedin" }, maintenant })).toEqual([]);
     expect(problemesProgrammation({ post: { ...post, platform: "TikTok" }, medias: ["video"], compte: null, maintenant })).toEqual(["plateforme_non_supportee"]);
+  });
+  it("un format que l'ancien publicateur ne sait pas publier part à la main", () => {
+    expect(problemesProgrammation({ post: { ...post, postFormat: "trial_reel" }, medias: ["video"], compte: ig, maintenant })).toEqual(["format_non_supporte"]);
+    expect(problemesProgrammation({ post: { ...post, platform: "linkedin", postFormat: "poll" }, medias: [], compte: { id: 3, platform: "linkedin" }, maintenant }))
+      .toEqual(["format_non_supporte"]);
+    expect(problemesProgrammation({ post: { ...post, platform: "linkedin", postFormat: "document" }, medias: ["image", "image"], compte: { id: 3, platform: "linkedin" }, maintenant }))
+      .toEqual([]);
   });
   it("un post publié ne se programme plus ; pas plus de 10 visuels", () => {
     expect(problemesProgrammation({ post: { ...post, postStatus: "posted" }, medias: ["image"], compte: ig, maintenant })).toEqual(["deja_publie"]);

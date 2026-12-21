@@ -25,9 +25,37 @@ describe("verifierContenus", () => {
       { reseau: "instagram", format: "reel", jour: "2026-12-22", titre: "Reel" },
       { reseau: "tiktok", format: "short", jour: "2026-12-22", titre: "Short" },
       { reseau: "instagram", format: "story", jour: "2026-12-22", titre: "Story" },
+      { reseau: "instagram", format: "trial_reel", jour: "2026-12-22", titre: "Reel d'essai" },
+      { reseau: "linkedin", format: "document", jour: "2026-12-22", titre: "Document" },
+      { reseau: "linkedin", format: "poll", jour: "2026-12-22", titre: "Sondage", options: { sondage: { question: "Ton outil ?", choix: ["Notion", "Naya"], jours: 7 } } },
       { reseau: "substack", format: "article", jour: "2026-12-22", titre: "Article" },
     ]);
     expect(tous.map((c) => c.format).sort()).toEqual([...FORMATS_POST].sort());
+  });
+
+  it("tous les réseaux de Metricool, avec leurs formats ; « x » est X", () => {
+    const tous = ok([
+      { reseau: "youtube", format: "feed_video", jour: "2026-12-22", titre: "Tuto", options: { titre: "Mon tuto", visibilite: "unlisted" } },
+      { reseau: "tiktok", format: "carousel", jour: "2026-12-22", titre: "Photos" },
+      { reseau: "bluesky", format: "text", jour: "2026-12-22", titre: "B" },
+      { reseau: "threads", format: "text", jour: "2026-12-22", titre: "T" },
+      { reseau: "x", format: "poll", jour: "2026-12-22", titre: "X", options: { sondage: { choix: ["Oui", "Non"], jours: 1 } } },
+      { reseau: "pinterest", format: "feed_image", jour: "2026-12-22", titre: "P", options: { tableau: "Idées déco" } },
+      { reseau: "gmb", format: "text", jour: "2026-12-22", titre: "G" },
+    ]);
+    expect(tous.map((c) => c.reseau)).toEqual(["youtube", "tiktok", "bluesky", "threads", "twitter", "pinterest", "gmb"]);
+    expect(tous[0].options).toEqual({ titre: "Mon tuto", visibilite: "unlisted" });
+    expect(tous[2].options).toBeNull();
+  });
+
+  it("les options du réseau : lues comme à l'atelier ; une valeur que le réseau refuse est dite tout de suite", () => {
+    const yt = { reseau: "youtube", format: "short", jour: "2026-12-22", titre: "S" };
+    expect(erreur([{ ...yt, options: { lien: "pas un lien" } }])).toBe("Contenu 1 : options du réseau invalides.");
+    expect(erreur([{ ...yt, options: { titre: "x".repeat(101) } }])).toBe("Contenu 1 : Le titre dépasse 100 signes.");
+    expect(erreur([{ reseau: "twitter", format: "poll", jour: "2026-12-22", titre: "X", options: { sondage: { choix: ["x".repeat(26), "b"], jours: 1 } } }]))
+      .toBe("Contenu 1 : Sur X, un choix de sondage fait 25 signes au plus.");
+    // Ce qui manque encore (le tableau Pinterest) se complète sur la carte, avant « Valider ».
+    expect(erreur([{ reseau: "pinterest", format: "feed_image", jour: "2026-12-22", titre: "P" }])).toBeNull();
   });
 
   it("nettoie : réseau en minuscules, 10 h par défaut, heure complétée, texte et script vides à null", () => {
@@ -35,8 +63,8 @@ describe("verifierContenus", () => {
       { reseau: " LinkedIn ", format: "text", jour: "2026-12-22", titre: "  Bilan  ", texte: "  Mon texte  " },
       { reseau: "instagram", format: "reel", jour: "2026-12-23", heure: "9:30", titre: "Reel", texte: " ", script: "" },
     ])).toEqual([
-      { reseau: "linkedin", format: "text", jour: "2026-12-22", heure: "10:00", titre: "Bilan", texte: "Mon texte", script: null },
-      { reseau: "instagram", format: "reel", jour: "2026-12-23", heure: "09:30", titre: "Reel", texte: null, script: null },
+      { reseau: "linkedin", format: "text", jour: "2026-12-22", heure: "10:00", titre: "Bilan", texte: "Mon texte", script: null, options: null },
+      { reseau: "instagram", format: "reel", jour: "2026-12-23", heure: "09:30", titre: "Reel", texte: null, script: null, options: null },
     ]);
   });
 
@@ -48,11 +76,11 @@ describe("verifierContenus", () => {
 
   it("refuse un couple réseau × format que l'atelier ne sait pas publier, en donnant les formats possibles", () => {
     expect(erreur([{ reseau: "linkedin", format: "story", jour: "2026-12-22", titre: "S" }]))
-      .toBe("Contenu 1 : pas de story sur linkedin. Formats possibles : text, feed_image, feed_video, carousel.");
+      .toBe("Contenu 1 : pas de story sur linkedin. Formats possibles : text, feed_image, carousel, document, feed_video, poll.");
     expect(erreur([{ reseau: "instagram", format: "text", jour: "2026-12-22", titre: "T" }]))
       .toMatch(/^Contenu 1 : pas de text sur instagram\./);
     expect(erreur([{ reseau: "tiktok", format: "reel", jour: "2026-12-22", titre: "R" }]))
-      .toBe("Contenu 1 : pas de reel sur tiktok. Formats possibles : short.");
+      .toBe("Contenu 1 : pas de reel sur tiktok. Formats possibles : short, carousel.");
     expect(erreur([{ reseau: "substack", format: "text", jour: "2026-12-22", titre: "T" }]))
       .toBe("Contenu 1 : pas de text sur substack. Formats possibles : article.");
   });
@@ -63,10 +91,11 @@ describe("verifierContenus", () => {
     expect(erreur(Array(CONTENUS_MAX + 1).fill(bon))).toBe("50 contenus au plus par demande.");
     expect(erreur([bon, { ...bon, titre: " " }])).toBe("Contenu 2 : le titre est vide.");
     expect(erreur([{ ...bon, titre: "x".repeat(201) }])).toBe("Contenu 1 : le titre dépasse 200 caractères.");
-    expect(erreur([{ ...bon, reseau: "" }])).toBe("Contenu 1 : le réseau manque (instagram, facebook, linkedin, tiktok ou substack).");
-    expect(erreur([{ ...bon, reseau: "twitter" }])).toBe("Contenu 1 : réseau « twitter » inconnu (instagram, facebook, linkedin, tiktok ou substack).");
+    const tous = "instagram, facebook, linkedin, tiktok, youtube, bluesky, threads, twitter, pinterest, gmb ou substack";
+    expect(erreur([{ ...bon, reseau: "" }])).toBe(`Contenu 1 : le réseau manque (${tous}).`);
+    expect(erreur([{ ...bon, reseau: "myspace" }])).toBe(`Contenu 1 : réseau « myspace » inconnu (${tous}).`);
     expect(erreur([{ ...bon, format: "newsletter" }]))
-      .toBe("Contenu 1 : format « newsletter » inconnu (feed_image, text, carousel, feed_video, reel, short, story, article).");
+      .toBe("Contenu 1 : format « newsletter » inconnu (feed_image, text, carousel, feed_video, reel, trial_reel, short, story, document, poll, article).");
     expect(erreur([{ ...bon, jour: "22/12/2026" }])).toBe("Contenu 1 : le jour doit être au format AAAA-MM-JJ.");
     expect(erreur([{ ...bon, heure: "10h" }])).toBe("Contenu 1 : l'heure doit être au format HH:MM.");
     expect(erreur([{ ...bon, heure: "24:00" }])).toBe("Contenu 1 : l'heure doit être au format HH:MM.");
@@ -82,6 +111,8 @@ describe("verifierContenus", () => {
     expect(erreur([{ ...li, texte: "x".repeat(3001) }])).toBe("Contenu 1 : le texte dépasse 3000 caractères, la limite de linkedin.");
     expect(erreur([{ reseau: "instagram", format: "story", jour: "2026-12-22", titre: "S", texte: "x".repeat(2201) }]))
       .toBe("Contenu 1 : le texte dépasse 2200 caractères, la limite de instagram.");
+    expect(erreur([{ reseau: "bluesky", format: "text", jour: "2026-12-22", titre: "B", texte: "x".repeat(301) }]))
+      .toBe("Contenu 1 : le texte dépasse 300 caractères, la limite de bluesky.");
     expect(erreur([{ format: "article", jour: "2026-12-22", titre: "A", texte: "x".repeat(30000) }])).toBeNull();
     expect(erreur([{ format: "article", jour: "2026-12-22", titre: "A", texte: "x".repeat(30001) }]))
       .toBe("Contenu 1 : le texte dépasse 30000 caractères, la limite de substack.");
@@ -133,6 +164,16 @@ describe("ligneCarteContenu", () => {
     expect(genreDuPost(a)).toBe("long");
   });
 
+  it("un document LinkedIn est un carrousel PDF ; les options du réseau sont gardées sur la carte", () => {
+    const [doc, yt] = ok([
+      { reseau: "linkedin", format: "document", jour: "2026-12-22", titre: "Le guide", options: { titre: "Guide PDF" } },
+      { reseau: "youtube", format: "short", jour: "2026-12-22", titre: "S" },
+    ]);
+    expect(ligneCarteContenu("u1", 12, doc, "agent")).toMatchObject({ platform: "linkedin", postFormat: "document", linkedinDocument: true, optionsReseau: { titre: "Guide PDF" } });
+    expect(genreDuPost(ligneCarteContenu("u1", 12, doc, "agent"))).toBe("carrousel");
+    expect(ligneCarteContenu("u1", 12, yt, "agent")).toMatchObject({ optionsReseau: null });
+  });
+
   it("un Reel ajouté ainsi est la même carte que par l'ajout de Reels", () => {
     const [reel] = ok([{ reseau: "instagram", format: "reel", jour: "2026-12-22", titre: "R" }]);
     expect(ligneCarteContenu("u1", 12, reel, "agent")).toMatchObject({
@@ -149,5 +190,8 @@ describe("etiquette", () => {
       { format: "article", jour: "2026-12-22", titre: "A" },
     ]);
     expect([etiquette(a), etiquette(b), etiquette(c)]).toEqual(["post texte LinkedIn", "carrousel Instagram", "article Substack"]);
+    expect(etiquette({ format: "trial_reel", reseau: "instagram" })).toBe("Reel d'essai Instagram");
+    expect(etiquette({ format: "document", reseau: "linkedin" })).toBe("document PDF LinkedIn");
+    expect(etiquette({ format: "poll", reseau: "twitter" })).toBe("sondage X");
   });
 });

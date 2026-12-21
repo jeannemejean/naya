@@ -1,6 +1,6 @@
 // Envoi à Metricool (spec 2026-12-21-metricool-envoi) : ce que la carte de l'atelier montre
 // d'un post d'un projet relié à une marque (son état dans Metricool, « Renvoyer », la musique du
-// top Instagram du jour, le Reel d'essai, les comptes identifiés), et le panneau de mise en route
+// top Instagram du jour, les comptes identifiés), et le panneau de mise en route
 // des Réglages : la liste des posts validés qui partiraient, relue avant tout envoi.
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,14 +9,11 @@ import { CheckCircle2, Loader2, Music, RotateCcw, Send, TriangleAlert } from "lu
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { lireIdentifications, type CarteMetricool, type MorceauMc } from "@shared/envoi-metricool";
+import { nomReseau } from "@shared/formats-reseaux";
 import { choisirMetricool, lireMusique, renvoyerMetricool, type MorceauTop } from "@/pages/atelier/api";
 
-const NOMS_RESEAUX: Record<string, string> = {
-  instagram: "Instagram", facebook: "Facebook", linkedin: "LinkedIn", tiktok: "TikTok", youtube: "YouTube", bluesky: "Bluesky", threads: "Threads",
-};
 
 const jourCourt = (jour: string, langue: string) =>
   new Date(`${jour}T12:00:00Z`).toLocaleDateString(langue, { day: "numeric", month: "long" });
@@ -65,8 +62,11 @@ function libelleMorceau(m: MorceauMc, t: (k: string, o?: any) => string, langue:
   return m.rang && m.jour ? `${base} (${t("atelier.envoiMetricool.rangTop", { rang: m.rang, jour: jourCourt(m.jour, langue) })})` : base;
 }
 
-/** Musique (Reel Instagram), Reel d'essai et comptes identifiés : modifiables même après l'envoi (mis à jour dans Metricool). */
-export function ChoixMetricool({ postId, carte, estReel, onChange }: { postId: number; carte: CarteMetricool; estReel: boolean; onChange: () => void }) {
+/**
+ * Musique (Reel Instagram) et comptes identifiés : modifiables même après l'envoi (mis à jour dans
+ * Metricool). `sansMusique` : le compte n'a pas la musique (Instagram non relié à une page Facebook).
+ */
+export function ChoixMetricool({ postId, carte, estReel, sansMusique = false, onChange }: { postId: number; carte: CarteMetricool; estReel: boolean; sansMusique?: boolean; onChange: () => void }) {
   const { t, i18n } = useTranslation();
   const { toast } = useToast();
   const [ouvert, setOuvert] = useState(false);
@@ -75,7 +75,7 @@ export function ChoixMetricool({ postId, carte, estReel, onChange }: { postId: n
   const { data: top, isLoading } = useQuery({
     queryKey: ["/api/atelier/posts", postId, "musique"],
     queryFn: () => lireMusique(postId),
-    enabled: estReel,
+    enabled: estReel && !sansMusique,
     staleTime: 10 * 60_000,
   });
   const choisir = async (choix: Parameters<typeof choisirMetricool>[1]) => {
@@ -105,7 +105,10 @@ export function ChoixMetricool({ postId, carte, estReel, onChange }: { postId: n
 
   return (
     <section className="space-y-3 rounded-lg border border-border px-3 py-3" data-testid="metricool-choix">
-      {estReel && (
+      {estReel && sansMusique && (
+        <p className="text-[11px] text-muted-foreground" data-testid="compte-sans-musique">{t("atelier.compte.musique")}</p>
+      )}
+      {estReel && !sansMusique && (
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
             <Music className="w-3.5 h-3.5 text-muted-foreground" />
@@ -137,16 +140,6 @@ export function ChoixMetricool({ postId, carte, estReel, onChange }: { postId: n
               {!isLoading && !(top?.morceaux ?? []).length && <p className="text-[11px] text-muted-foreground">{t("atelier.envoiMetricool.topIllisible")}</p>}
             </div>
           )}
-        </div>
-      )}
-      {estReel && (
-        <div className="space-y-1">
-          <label className="flex items-center gap-2 text-xs">
-            <Switch disabled={fige || occupe} checked={carte.essai} data-testid="metricool-essai"
-              onCheckedChange={(v) => { void choisir({ essai: v }); }} />
-            {t("atelier.envoiMetricool.essai")}
-          </label>
-          <p className="text-[11px] text-muted-foreground">{t("atelier.envoiMetricool.essaiAide")}</p>
         </div>
       )}
       <div className="space-y-1">
@@ -202,7 +195,7 @@ export function AllumageMetricool() {
   const quand = (iso: string | null) => (iso ? new Date(iso).toLocaleString(i18n.language, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
   const ligne = (p: LigneAllumage) => (
     <li key={p.id} className="text-sm">
-      <span className="text-muted-foreground">{quand(p.date)} · {NOMS_RESEAUX[p.reseau] ?? p.reseau}</span> — {p.titre}
+      <span className="text-muted-foreground">{quand(p.date)} · {nomReseau(p.reseau) || p.reseau}</span> — {p.titre}
       {!p.partira && p.raison && <span className="block text-[11px] text-naya-mauve">{p.raison}</span>}
     </li>
   );

@@ -30,6 +30,9 @@ describe("libelleSemaine", () => {
 describe("genreDuPost et durées", () => {
   it("reconnaît les formats", () => {
     expect(genreDuPost({ postFormat: "carousel" })).toBe("carrousel");
+    expect(genreDuPost({ postFormat: "trial_reel" })).toBe("video");
+    expect(genreDuPost({ postFormat: "document" })).toBe("carrousel");
+    expect(genreDuPost({ postFormat: "poll" })).toBe("texte");
     expect(genreDuPost({ postFormat: "reel" })).toBe("video");
     expect(genreDuPost({ postFormat: "text" })).toBe("texte");
     expect(genreDuPost({ contentType: "newsletter" })).toBe("long");

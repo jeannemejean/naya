@@ -71,9 +71,22 @@ describe("contenu", () => {
     expect(await A.contenu.controlerModification!("u1", 8, { texte: "x" }, MAINTENANT)).toMatch(/Metricool/);
   });
 
-  it("texte trop long pour le format : refusé (jamais tronqué en silence)", async () => {
+  it("texte trop long pour le format ou le réseau : refusé (jamais tronqué en silence)", async () => {
     s.getContentByIdMemeSupprime.mockResolvedValue(programme);
-    expect(await A.contenu.controlerModification!("u1", 8, { texte: "a".repeat(5001) }, MAINTENANT)).toMatch(/5000/);
+    expect(await A.contenu.controlerModification!("u1", 8, { texte: "a".repeat(3001) }, MAINTENANT)).toBe("le texte dépasse 3000 caractères sur LinkedIn.");
+    expect(await A.contenu.controlerModification!("u1", 8, { texte: "a".repeat(3000) }, MAINTENANT)).toBeNull();
+    s.getContentByIdMemeSupprime.mockResolvedValue({ ...programme, platform: "bluesky" });
+    expect(await A.contenu.controlerModification!("u1", 8, { texte: "a".repeat(301) }, MAINTENANT)).toBe("le texte dépasse 300 caractères sur Bluesky.");
+  });
+
+  it("un format que le réseau du post n'a pas : refusé, avec ceux qu'il a (spec Metricool § 8)", async () => {
+    s.getContentByIdMemeSupprime.mockResolvedValue(programme);
+    expect(await A.contenu.controlerModification!("u1", 8, { format: "story" }, MAINTENANT))
+      .toBe("pas de story sur LinkedIn. Formats possibles : text, feed_image, carousel, document, feed_video, poll.");
+    expect(await A.contenu.controlerModification!("u1", 8, { format: "document" }, MAINTENANT)).toBeNull();
+    // Un ancien format déjà sur la carte (un Reel TikTok) : son texte se modifie toujours.
+    s.getContentByIdMemeSupprime.mockResolvedValue({ ...programme, platform: "tiktok", postFormat: "reel" });
+    expect(await A.contenu.controlerModification!("u1", 8, { texte: "Nouveau" }, MAINTENANT)).toBeNull();
   });
 
   it("ranger un post programmé : corbeille de l'atelier, il ne partira pas", async () => {

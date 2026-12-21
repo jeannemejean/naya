@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { creerPostMc, modifierPostMc, supprimerPostMc, relirePostsMc, reseauxDeMarque, messageEchec } from "./api";
+import { creerPostMc, modifierPostMc, supprimerPostMc, relirePostsMc, reseauxDeMarque, reseauxDesMarques, comptesDeMarque, messageEchec } from "./api";
 import { urlApiMetricool } from "../client";
 
 const CX = { jeton: "jeton-factice", mcUserId: "42", blogId: "6238443" };
@@ -66,6 +66,27 @@ describe("reseauxDeMarque", () => {
     expect(reseauxDeMarque({ id: 1, instagram: "jeanne__md", facebook: "Jeanne", inUserId: "abc", tiktok: "jeanne", youtube: null, bluesky: "" }))
       .toEqual(["instagram", "facebook", "linkedin", "tiktok"]);
     expect(reseauxDeMarque({ id: 2, linkedinCompany: "123", blueskyHandle: "imetik.bsky.social", youtube: "UC1" })).toEqual(["linkedin", "youtube", "bluesky"]);
+  });
+  it("X, Pinterest et Google Business Profile aussi", () => {
+    expect(reseauxDeMarque({ id: 3, twitter: "agencejmd", pinterest: "jmd", gmb: "accounts/1/locations/2" })).toEqual(["twitter", "pinterest", "gmb"]);
+  });
+});
+
+describe("comptesDeMarque (spec § 8)", () => {
+  it("lit le type de chaque compte : Instagram relié ou seul, TikTok pro ou perso, LinkedIn page ou profil", () => {
+    expect(comptesDeMarque({ instagram: "a", instagramConnectionType: "FACEBOOK_LOGIN", tiktok: "b", tiktokAccountType: "PERSONAL", linkedinCompany: "urn:li:organization:83981714" }))
+      .toEqual({ instagram: "relie", tiktok: "perso", linkedin: "page" });
+    expect(comptesDeMarque({ instagram: "a", instagramConnectionType: "BUSINESS", tiktok: "b", tiktokAccountType: "BUSINESS", inUserId: "urn:li:person:j82cbI29wt" }))
+      .toEqual({ instagram: "seul", tiktok: "pro", linkedin: "profil" });
+  });
+  it("ne devine jamais : un champ absent ou inconnu ne dit rien", () => {
+    expect(comptesDeMarque({ instagram: "a", linkedinCompany: "123" })).toEqual({});
+    expect(comptesDeMarque({ instagramConnectionType: "AUTRE" })).toEqual({});
+  });
+  it("reseauxDesMarques rend aussi les comptes de chaque marque", async () => {
+    const { f } = faux([{ statut: 200, corps: [{ id: 6238443, instagram: "jeanne", instagramConnectionType: "BUSINESS" }] }]);
+    const r = await reseauxDesMarques("jeton-factice", "42", f);
+    expect(r.ok && r.comptes.get("6238443")).toEqual({ instagram: "seul" });
   });
 });
 

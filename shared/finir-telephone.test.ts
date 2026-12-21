@@ -15,6 +15,7 @@ describe("raisonsTelephone", () => {
     expect(raisonsTelephone({ finirSurTelephone: false }, ["compte_absent"])).toEqual(["sans_compte"]);
     expect(raisonsTelephone({ finirSurTelephone: null }, ["compte_expire", "date_passee"])).toEqual(["compte_expire"]);
     expect(raisonsTelephone({}, ["visuel_requis"])).toEqual([]);
+    expect(raisonsTelephone({}, ["format_non_supporte"])).toEqual(["sans_publication_auto"]);
   });
 });
 

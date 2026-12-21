@@ -166,9 +166,11 @@ Avec chaque post partent aussi :
 **Reel d'essai : choix par défaut proposé.**
 
 - Par défaut, un Reel est un Reel classique, montré aux abonnés.
-- Sur la carte d'un Reel Instagram, un interrupteur « Reel d'essai » le montre d'abord aux
-  seuls non-abonnés. Le partage aux abonnés reste désactivé : c'est Jeanne qui le décide dans
-  Instagram.
+- Le Reel d'essai le montre d'abord aux seuls non-abonnés. Le partage aux abonnés reste
+  désactivé : c'est Jeanne qui le décide dans Instagram. (Partie 8 : c'est un format,
+  `trial_reel`, parmi les boutons de la carte, et non plus un interrupteur.)
+- **Ce tableau est remplacé par celui de la partie 8**, qui couvre tous les réseaux et tous
+  les formats.
 - La règle de lecture `estReelEssaiNews` reste celle du suivi : elle ne sert qu'aux Reels
   d'essai « Reading Room » programmés hors de Naya.
 
@@ -288,6 +290,123 @@ deux choses : il a un `metricool_ref` et son `origine` n'est pas `metricool`.
   test le prouve.
 - **Mise en ligne : la migration `0077` est appliquée en production AVANT le code** (voir
   `MIGRATIONS.md` §27), après une sauvegarde Neon.
+- La partie 8 ajoute `content.options_reseau` (jsonb nullable, migration `0078`, `MIGRATIONS.md`
+  §28), elle aussi appliquée **avant** le code.
+
+## 8. Tous les formats, sur tous les réseaux — ajouté le 21 déc. après le oui de Jeanne
+
+Jeanne a dit oui à toute la spec, puis : « il faut avoir la possibilité de tout faire ». Reel
+d'essai, photo, carrousel, story, sur tous les réseaux et tous les types de comptes.
+
+### Ce qui a été vérifié
+
+- **Le schéma de `createScheduledPost`** (description de l'outil du connecteur, lue sans
+  l'appeler) et le Swagger (`ScheduledPost*Data`). Réseaux acceptés : `instagram`, `facebook`,
+  `linkedin`, `tiktok`, `youtube`, `bluesky`, `threads`, `twitter` (X), `pinterest`, `gmb`
+  (Google Business Profile). Les types de chaque réseau sont dans le tableau plus bas.
+- **Les marques de Jeanne** (`getBrandSettings` du connecteur, en lecture seule) :
+  - jeanne__md : Instagram, Facebook, LinkedIn (`urn:li:person:…`, un profil), TikTok ;
+  - Agence JMD : Instagram, Facebook, LinkedIn (`urn:li:organization:…`, une page) ;
+  - IMETIK : Instagram, Bluesky, LinkedIn (page) ;
+  - Encore Merci : Instagram, YouTube.
+- **Les types de comptes** dans `GET /admin/simpleProfiles` (`PublicBlog`) :
+  - `instagramConnectionType` vaut `FACEBOOK_LOGIN` (relié à une page Facebook) ou `BUSINESS`
+    (connexion Instagram seule). La musique et le partenariat rémunéré n'existent que sur le
+    compte relié ; ailleurs, Metricool refuse tout le post.
+  - `tiktokAccountType` vaut `BUSINESS` ou `PERSONAL`. Metricool ignore sans rien dire la
+    couverture d'une vidéo sur un compte personnel.
+  - LinkedIn : l'URN du compte dit `person` (profil) ou `organization` (page). Le schéma ne
+    donne aucune option qui diffère entre les deux : la carte nomme le compte et ne retire rien.
+- **Substack** : Metricool ne publie pas sur Substack, et Substack n'a pas d'API officielle de
+  publication. L'article garde la tâche « Publier » de 5 minutes. Vérifié dans le code : la
+  tâche copie le texte en un clic (« Copier la légende ») et mène à la page de l'article
+  (« Copier pour Substack », mise en forme comprise). La carte de l'atelier n'a pas de bouton
+  de copie : c'est signalé, pas construit.
+
+### Une seule table, partagée : `shared/formats-reseaux.ts`
+
+Une table pure dit, pour chaque réseau : son nom, la longueur de texte qu'il accepte, ses
+formats, les médias de chaque format et son format par défaut. L'atelier, la validation, l'envoi
+à Metricool, `naya_ajouter_contenus` et les gestes de Claude la lisent tous : un réseau ou un
+format ajouté l'est partout à la fois. (`shared/social-capabilities.ts` reste celui de l'ancien
+compositeur, qui ne publie que par OAuth.)
+
+Trois formats s'ajoutent à `post_format` : `trial_reel` (Reel d'essai), `document`
+(carrousel en document PDF sur LinkedIn) et `poll` (sondage).
+
+| Réseau | Formats (médias) | Metricool |
+|---|---|---|
+| Instagram (texte ≤ 2 200) | Photo `feed_image` (1 image) · Carrousel `carousel` (2–10) · Story `story` (1 image ou vidéo) · Reel `reel` (1 vidéo) · Reel d'essai `trial_reel` (1 vidéo) | `type` POST, POST, STORY (sans texte), REEL, TRIAL_REEL (`shareTrialAutomatically: false`) |
+| Facebook (≤ 63 206) | Texte `text` · Photo · Carrousel (2–10 images) · Vidéo `feed_video` · Reel · Story | `type` POST, POST, POST, POST (+ `title` de la vidéo), REEL, STORY |
+| LinkedIn (≤ 3 000) | Texte · Photo · Multi-images `carousel` (2–20 images) · Document PDF `document` (2–20 images, un titre) · Vidéo · Sondage `poll` (sans média) | `type` post ; `publishImagesAsPDF` + `documentTitle` ; `type` poll + `poll { question, options, settings.duration }` |
+| TikTok (≤ 2 200) | Vidéo `short` (1 vidéo) · Carrousel de photos `carousel` (2–35 images) | `tiktokData` (public, couverture de photo : la première) |
+| YouTube (description ≤ 5 000) | Short `short` · Vidéo `feed_video` (1 vidéo, un titre ≤ 100) | `youtubeData { type: short ou video, title, privacy, madeForKids }` |
+| Bluesky (≤ 300) | Texte · Photo · Images `carousel` (2–4) | `blueskyData {}` |
+| Threads (≤ 500) | Texte · Photo · Vidéo · Carrousel (2–20) | `threadsData {}` |
+| X (pas de limite imposée par Naya : elle dépend de l'abonnement X) | Texte · Photo · Images (2–4) · Vidéo · Sondage (2–4 choix, sans média) | `twitterData { type, poll { options, settings.durationMinutes } }` |
+| Pinterest (≤ 500) | Épingle `feed_image` · Épingle vidéo `feed_video` (1 média, un tableau) | `pinterestData { boardId: le nom du tableau, pinTitle, pinLink }` |
+| Google Business Profile (≤ 1 500) | Actualité `text` (0 ou 1 image) · Photo de la fiche `feed_image` · Vidéo de la fiche `feed_video` (sans texte) | `gmbData.type` publication ou photo |
+| Substack | Article `article` | jamais par Metricool (tâche « Publier ») |
+
+- **Le format par défaut** : Naya le choisit d'après les médias (une vidéo : Reel, Vidéo ou
+  Short selon le réseau ; plusieurs images : carrousel ; une image : photo ; rien : texte).
+  Sur une carte dont le format n'existe pas sur son réseau, l'atelier pose ce défaut.
+- **La carte montre tous les formats du réseau en boutons**, et Jeanne change d'un clic. Le
+  Reel d'essai est un de ces boutons. L'interrupteur « Reel d'essai » de la première partie
+  disparaît, ainsi que `envoi_metricool.essai` : c'est le format qui décide.
+- **Le document PDF** pose aussi `linkedin_document = true`, que l'ancien publicateur sait déjà
+  publier. L'interrupteur « Publier en document » disparaît de la carte : le bouton « Document
+  PDF » le remplace.
+- **Hors Metricool** (projet non relié, interrupteur éteint), l'ancien publicateur ne connaît
+  ni le Reel d'essai ni le sondage. Ces formats, comme tout réseau qu'il ne publie pas, donnent
+  la tâche « Publier » à faire à la main au lieu d'un post publié de travers
+  (`format_non_supporte`).
+
+### Les options de chaque réseau : une colonne `options_reseau` (migration `0078`)
+
+Ce que le post contient sur un réseau, et que Jeanne choisit sur la carte. C'est son contenu,
+pas la trace d'un envoi : une copie du post le garde (contrairement à `envoi_metricool`).
+
+| Option | Réseaux | Par défaut |
+|---|---|---|
+| `titre` (≤ 100 pour YouTube et Pinterest, ≤ 200 sinon) | YouTube (requis), document LinkedIn, Pinterest, vidéo Facebook | le titre de la carte |
+| `sondage { question, choix[2–4], duree }` | Sondage LinkedIn (question ≤ 140, choix ≤ 30, durée 1, 3, 7 ou 14 jours) et X (choix ≤ 25, durée 1, 3 ou 7 jours) | 7 jours sur LinkedIn, 1 jour sur X |
+| `tableau`, `lien` | Pinterest (tableau requis : son nom, que Metricool résout) | — |
+| `pourEnfants`, `visibilite` | YouTube | non ; public |
+| `partenariat { marques[0–2] }` | Instagram relié à une page Facebook | absent (pas de mention) |
+
+- La couverture d'une vidéo, déjà réglable sur un Reel Instagram, l'est aussi sur la vidéo et
+  le Reel Facebook, la vidéo TikTok d'un compte professionnel, YouTube et la vidéo LinkedIn.
+  Ce sont les cas où Metricool l'accepte.
+- **Refusé à la validation**, avec un message, avant tout envoi :
+  - un format que le réseau n'a pas ;
+  - trop de médias, ou une vidéo là où le format ne prend que des images ;
+  - un texte plus long que ce que le réseau accepte ;
+  - un titre YouTube absent ;
+  - un sondage sans question (LinkedIn), avec moins de 2 choix, ou des choix trop longs ;
+  - une épingle sans tableau.
+
+### Les types de comptes
+
+`reseauxDesMarques` lit aussi les types de comptes de chaque marque (même appel, même cache de
+10 minutes). Une route `GET /api/atelier/posts/:id/metricool/compte` les donne à la carte.
+
+| Compte | Ce que la carte dit, et retire |
+|---|---|
+| Instagram en connexion seule (`BUSINESS`) | « La musique et le partenariat rémunéré ne se choisissent que sur un compte Instagram relié à une page Facebook. » Pas de musique proposée, pas de partenariat. |
+| TikTok personnel (`PERSONAL`) | « La couverture n'existe que sur un compte TikTok professionnel. » Pas de champ couverture. |
+| LinkedIn | « Page LinkedIn » ou « Profil LinkedIn ». Rien de retiré. |
+| Type inconnu (champ absent) | Rien de retiré. Si Metricool refuse, c'est l'échec habituel avec son message et une tâche. |
+
+Le corps envoyé suit la même règle, au cas où la carte serait ouverte depuis longtemps : rien
+de retiré n'est envoyé.
+
+### Les ajouts et les gestes de Claude
+
+- `naya_ajouter_contenus` accepte tous les réseaux et tous les formats de la table, avec ses
+  contrôles (format du réseau, longueur de texte du réseau). `x` est lu comme `twitter`.
+- Le geste « modifier un contenu » refuse un format que le réseau du contenu n'a pas, et un
+  texte trop long pour ce réseau. Les options d'un réseau se règlent sur la carte.
 
 ## Essais
 

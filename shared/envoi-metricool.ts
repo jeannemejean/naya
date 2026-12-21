@@ -15,8 +15,6 @@ export interface MorceauMc {
 export interface EnvoiMetricool {
   /** Absent : pas encore choisi (la proposition du jour s'applique) ; null : « Sans musique ». */
   musique?: MorceauMc | null;
-  /** Reel d'essai Instagram (montré d'abord aux non-abonnés). Absent : Reel classique. */
-  essai?: boolean;
   /** Comptes identifiés sur le visuel (noms Instagram, sans @). */
   identifications?: string[];
   /** Marque Metricool du dernier envoi (blogId) : la même sert à la mise à jour et au retrait. */
@@ -71,14 +69,13 @@ export interface CarteMetricool {
   etat: "programme" | "brouillon" | "envoi" | "echec" | "attente_client" | "a_envoyer" | null;
   message: string | null;
   musique: MorceauMc | null | undefined;
-  essai: boolean;
   identifications: string[];
 }
 
 export function etatCarteMetricool(p: Record<string, any>, parMetricool: boolean): CarteMetricool | null {
   if (!parMetricool || (p.origine ?? "").startsWith("metricool")) return null;
   const e: EnvoiMetricool = p.envoiMetricool ?? {};
-  const base = { message: null, musique: e.musique, essai: e.essai === true, identifications: e.identifications ?? [] };
+  const base = { message: null, musique: e.musique, identifications: e.identifications ?? [] };
   const publie = p.publishedAt != null || p.postStatus === "posted";
   const valide = p.contentStatus === "ready" || p.autoPost === true;
   if (publie || !valide) return { ...base, etat: null };
@@ -104,11 +101,14 @@ function lireMorceau(v: unknown): MorceauMc | null {
   return { audioId, titre, artiste, rang, jour };
 }
 
-/** Ce que la carte peut changer : la musique (ou « Sans musique »), le Reel d'essai, les identifications. null si invalide. */
-export function lireChoixMetricool(v: unknown): Pick<EnvoiMetricool, "musique" | "essai" | "identifications"> | null {
+/**
+ * Ce que la carte peut changer : la musique (ou « Sans musique ») et les identifications. null si
+ * invalide. (Le Reel d'essai se choisit par le format, `trial_reel` : spec § 8.)
+ */
+export function lireChoixMetricool(v: unknown): Pick<EnvoiMetricool, "musique" | "identifications"> | null {
   if (!v || typeof v !== "object") return null;
   const b = v as Record<string, unknown>;
-  const sortie: Pick<EnvoiMetricool, "musique" | "essai" | "identifications"> = {};
+  const sortie: Pick<EnvoiMetricool, "musique" | "identifications"> = {};
   if ("musique" in b) {
     if (b.musique === null) sortie.musique = null;
     else {
@@ -117,14 +117,33 @@ export function lireChoixMetricool(v: unknown): Pick<EnvoiMetricool, "musique" |
       sortie.musique = m;
     }
   }
-  if ("essai" in b) {
-    if (typeof b.essai !== "boolean") return null;
-    sortie.essai = b.essai;
-  }
   if ("identifications" in b) {
     const ids = lireIdentifications(b.identifications);
     if (!ids) return null;
     sortie.identifications = ids;
   }
   return sortie;
+}
+
+/**
+ * Le type des comptes d'une marque Metricool (spec § 8), lu dans /admin/simpleProfiles. Absent :
+ * Metricool ne l'a pas dit.
+ */
+export interface ComptesMarque {
+  /** relie : relié à une page Facebook ; seul : connexion Instagram seule. */
+  instagram?: "relie" | "seul";
+  tiktok?: "pro" | "perso";
+  linkedin?: "page" | "profil";
+}
+
+export type OptionCompte = "musique" | "partenariat" | "couverture";
+
+/**
+ * Les options que le compte n'a pas : la carte les retire et dit pourquoi, et l'envoi ne les
+ * envoie jamais (Metricool refuserait tout le post, ou les ignorerait sans le dire).
+ */
+export function optionsRetirees(reseau: string, c: ComptesMarque | null | undefined): OptionCompte[] {
+  if (reseau === "instagram" && c?.instagram === "seul") return ["musique", "partenariat"];
+  if (reseau === "tiktok" && c?.tiktok === "perso") return ["couverture"];
+  return [];
 }

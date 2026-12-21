@@ -5,6 +5,8 @@
 import { estStory, finDuJourParis } from "./stories-du-jour";
 
 export const PLATEFORMES_PUBLIABLES = ["instagram", "linkedin", "facebook"] as const;
+/** Formats que le publicateur (worker OAuth) ne sait pas publier. */
+const FORMATS_MANUELS = ["trial_reel", "poll"];
 /** Instagram refuse un carrousel de plus de 10 éléments. */
 export const MAX_CARROUSEL = 10;
 /** Marge minimale avant l'heure de publication, pour que le worker (chaque minute) la voie. */
@@ -22,7 +24,7 @@ export function plateformeDe(platform: string | null | undefined): string {
  * il se déduit des visuels : plusieurs → carrousel, une vidéo → vidéo, sinon image, aucun → texte.
  */
 export function formatDePublication(postFormat: string | null | undefined, medias: GenreMedia[]): string {
-  if (postFormat && ["story", "reel", "short"].includes(postFormat)) return postFormat;
+  if (postFormat && ["story", "reel", "trial_reel", "short", "poll"].includes(postFormat)) return postFormat;
   if (medias.length === 0) return "text";
   if (medias.length > 1) return "carousel";
   return medias[0] === "video" ? "feed_video" : "feed_image";
@@ -34,6 +36,8 @@ export type ProblemeProgrammation =
   | "date_manquante"
   | "date_passee"
   | "plateforme_non_supportee"
+  /** Un format que le publicateur ne sait pas publier (Reel d'essai, sondage) : à la main. */
+  | "format_non_supporte"
   | "compte_absent"
   | "compte_expire"
   | "visuel_requis"
@@ -78,6 +82,11 @@ export function problemesProgrammation(args: {
   const plateforme = plateformeDe(post.platform);
   if (!(PLATEFORMES_PUBLIABLES as readonly string[]).includes(plateforme)) {
     problemes.push("plateforme_non_supportee");
+    return problemes;
+  }
+  // Ces formats ne partent que par Metricool : sinon, publiés de travers (un Reel normal, un post texte).
+  if (FORMATS_MANUELS.includes(post.postFormat ?? "")) {
+    problemes.push("format_non_supporte");
     return problemes;
   }
   if (!compte) problemes.push("compte_absent");

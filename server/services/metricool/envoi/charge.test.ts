@@ -34,8 +34,8 @@ describe("chargeMetricool", () => {
 
   it("un Reel d'essai avec sa musique : TRIAL_REEL, jamais partagé seul aux abonnés, couverture à l'instant choisi", () => {
     const c = chargeMetricool(base({
-      postFormat: "reel", couvertureOffsetMs: 1500, nomAudio: "son original",
-      envoiMetricool: { essai: true, musique: { audioId: "2111814179306968", titre: "silly cat", artiste: "Carpe, sakuracloud", rang: 3 } },
+      postFormat: "trial_reel", couvertureOffsetMs: 1500, nomAudio: "son original",
+      envoiMetricool: { musique: { audioId: "2111814179306968", titre: "silly cat", artiste: "Carpe, sakuracloud", rang: 3 } },
     }), [VID], { brouillon: false });
     expect(c.instagramData).toEqual({
       type: "TRIAL_REEL", shareTrialAutomatically: false, isAiGenerated: false, audioName: "son original",
@@ -73,22 +73,113 @@ describe("chargeMetricool", () => {
   });
 });
 
+describe("chargeMetricool — tous les réseaux (spec § 8)", () => {
+  const c = (o: Partial<PostEnvoi>, m: Array<{ url: string; genre: "image" | "video" }>, compte?: any) =>
+    chargeMetricool(base(o), m, { brouillon: false, ...(compte ? { compte } : {}) });
+
+  it("Facebook : texte, vidéo avec son titre, story sans texte", () => {
+    expect(c({ platform: "facebook", postFormat: "text" }, []).facebookData).toEqual({ type: "POST" });
+    expect(c({ platform: "facebook", postFormat: "feed_video", optionsReseau: { titre: "Coulisses" } }, [VID]).facebookData).toEqual({ type: "POST", title: "Coulisses" });
+    const story = c({ platform: "facebook", postFormat: "story" }, [IMG(1)]);
+    expect(story.facebookData).toEqual({ type: "STORY" });
+    expect(story.text).toBe("");
+  });
+
+  it("LinkedIn : document PDF avec son titre, sondage avec sa question, ses choix et sa durée", () => {
+    expect(c({ platform: "linkedin", postFormat: "document", optionsReseau: { titre: "5 erreurs" } }, [IMG(1), IMG(2)]).linkedinData)
+      .toEqual({ type: "post", previewIncluded: true, publishImagesAsPDF: true, documentTitle: "5 erreurs" });
+    expect(c({ platform: "linkedin", postFormat: "poll", optionsReseau: { sondage: { question: "Votre outil ?", choix: ["Notion", "Naya"], jours: 3 } } }, []).linkedinData)
+      .toEqual({ type: "poll", previewIncluded: true, publishImagesAsPDF: false, poll: { question: "Votre outil ?", options: [{ text: "Notion" }, { text: "Naya" }], settings: { duration: "THREE_DAYS" } } });
+  });
+
+  it("TikTok : carrousel de photos (couverture : la première), vidéo", () => {
+    const photos = c({ platform: "tiktok", postFormat: "carousel" }, [IMG(1), IMG(2)]);
+    expect(photos.tiktokData).toMatchObject({ privacyOption: "PUBLIC_TO_EVERYONE", photoCoverIndex: 0 });
+    expect(photos.media).toEqual([IMG(1).url, IMG(2).url]);
+    expect(c({ platform: "tiktok", postFormat: "short" }, [VID]).tiktokData).not.toHaveProperty("photoCoverIndex");
+  });
+
+  it("YouTube : vidéo avec titre, audience et visibilité choisis ; Short par défaut public, pas pour enfants", () => {
+    expect(c({ platform: "youtube", postFormat: "feed_video", optionsReseau: { titre: "Mon tuto", pourEnfants: true, visibilite: "unlisted" } }, [VID]).youtubeData)
+      .toEqual({ title: "Mon tuto", type: "video", privacy: "unlisted", madeForKids: true });
+    expect(c({ platform: "youtube", postFormat: "short" }, [VID]).youtubeData).toEqual({ title: "Le titre", type: "short", privacy: "public", madeForKids: false });
+  });
+
+  it("X : texte, puis sondage avec sa durée en minutes", () => {
+    expect(c({ platform: "twitter", postFormat: "text" }, []).twitterData).toEqual({});
+    expect(c({ platform: "twitter", postFormat: "poll", optionsReseau: { sondage: { choix: ["Oui", "Non"], jours: 1 } } }, []).twitterData)
+      .toEqual({ poll: { options: [{ text: "Oui" }, { text: "Non" }], settings: { durationMinutes: 1440 } } });
+    expect(c({ platform: "twitter", postFormat: "text" }, []).providers).toEqual([{ network: "twitter" }]);
+  });
+
+  it("Pinterest : tableau, titre et lien ; Google Business : actualité ou photo de la fiche sans texte", () => {
+    expect(c({ platform: "pinterest", postFormat: "feed_image", optionsReseau: { tableau: "Idées déco", lien: "https://agencejmd.com" } }, [IMG(1)]).pinterestData)
+      .toEqual({ boardId: "Idées déco", pinTitle: "Le titre", pinLink: "https://agencejmd.com" });
+    expect(c({ platform: "gmb", postFormat: "text" }, []).gmbData).toEqual({ type: "publication" });
+    const photo = c({ platform: "gmb", postFormat: "feed_image" }, [IMG(1)]);
+    expect(photo.gmbData).toEqual({ type: "photo" });
+    expect(photo.text).toBe("");
+  });
+
+  it("Bluesky, Threads : texte et images", () => {
+    expect(c({ platform: "bluesky", postFormat: "carousel" }, [IMG(1), IMG(2)])).toMatchObject({ blueskyData: {}, media: [IMG(1).url, IMG(2).url] });
+    expect(c({ platform: "threads", postFormat: "text" }, [])).toMatchObject({ threadsData: {}, text: "Le texte du post" });
+  });
+
+  it("Instagram : le partenariat rémunéré, avec ses marques", () => {
+    expect(c({ postFormat: "feed_image", optionsReseau: { partenariat: { marques: ["marque.un"] } } }, [IMG(1)]).instagramData)
+      .toMatchObject({ type: "POST", isPaidPartnership: true, paidPartnershipBrands: ["marque.un"] });
+  });
+
+  it("le compte décide : jamais de musique ni de partenariat sur un Instagram seul, jamais de couverture sur un TikTok personnel", () => {
+    const reel = c({ postFormat: "reel", optionsReseau: { partenariat: { marques: [] } },
+      envoiMetricool: { musique: { audioId: "1", titre: "t", artiste: "a" } } }, [VID], { instagram: "seul" });
+    expect(reel.instagramData).not.toHaveProperty("audioConfiguration");
+    expect(reel.instagramData).not.toHaveProperty("isPaidPartnership");
+    const relie = c({ postFormat: "reel", envoiMetricool: { musique: { audioId: "1", titre: "t", artiste: "a" } } }, [VID], { instagram: "relie" });
+    expect(relie.instagramData).toHaveProperty("audioConfiguration");
+    expect(c({ platform: "tiktok", postFormat: "short", couvertureOffsetMs: 500 }, [VID], { tiktok: "perso" })).not.toHaveProperty("videoCoverMilliseconds");
+    expect(c({ platform: "tiktok", postFormat: "short", couvertureOffsetMs: 500 }, [VID], { tiktok: "pro" }).videoCoverMilliseconds).toBe(500);
+  });
+});
+
 describe("problemesEnvoi", () => {
   const maintenant = new Date("2026-12-22T12:00:00.000Z");
   it("rien à redire sur un post complet", () => {
     expect(problemesEnvoi(base(), [IMG(1)], maintenant, 5 * 60_000)).toEqual([]);
   });
   it("ce que Metricool refuserait, dit avant l'envoi", () => {
-    expect(problemesEnvoi(base({ platform: "pinterest" }), [IMG(1)], maintenant, 0)).toEqual(["reseau_non_pris"]);
+    expect(problemesEnvoi(base({ platform: "myspace" }), [IMG(1)], maintenant, 0)).toEqual(["reseau_non_pris"]);
     expect(problemesEnvoi(base({ postFormat: "reel" }), [IMG(1)], maintenant, 0)).toEqual(["video_requise"]);
     expect(problemesEnvoi(base(), [], maintenant, 0)).toEqual(["media_requis"]);
-    expect(problemesEnvoi(base({ platform: "bluesky", body: "x".repeat(301) }), [], maintenant, 0)).toEqual(["bluesky_300"]);
-    expect(problemesEnvoi(base({ platform: "youtube", postFormat: "short", title: " " }), [VID], maintenant, 0)).toEqual(["titre_youtube"]);
+    expect(problemesEnvoi(base({ platform: "bluesky", postFormat: "text", body: "x".repeat(301) }), [], maintenant, 0)).toEqual(["texte_trop_long"]);
+    expect(problemesEnvoi(base({ platform: "youtube", postFormat: "short", title: " " }), [VID], maintenant, 0)).toEqual(["titre_requis"]);
     expect(problemesEnvoi(base({ platform: "linkedin", postFormat: "text", body: " " }), [], maintenant, 0)).toEqual(["texte_requis"]);
     expect(problemesEnvoi(base({ scheduledFor: "2026-12-22T12:04:00.000Z" }), [IMG(1)], maintenant, 5 * 60_000)).toEqual(["date_trop_proche"]);
   });
-  it("chaque problème a sa phrase", () => {
+  it("chaque problème a sa phrase, avec le réseau quand il compte", () => {
     expect(messageProbleme("video_requise")).toMatch(/vidéo/);
+    expect(messageProbleme("texte_trop_long", "bluesky")).toBe("Bluesky limite le texte à 300 signes.");
+    expect(messageProbleme("trop_de_medias", "bluesky", "carousel")).toBe("4 médias au plus pour ce format sur Bluesky.");
+    expect(messageProbleme("format_reseau", "linkedin")).toBe("Ce format n'existe pas sur LinkedIn : choisis-en un autre sur la carte.");
+  });
+
+  it("tous les formats de tous les réseaux : médias, texte, options", () => {
+    const p = (o: Partial<PostEnvoi>) => problemesEnvoi(base(o), [], maintenant, 0);
+    const avec = (o: Partial<PostEnvoi>, m: Array<{ url: string; genre: "image" | "video" }>) => problemesEnvoi(base(o), m, maintenant, 0);
+    expect(avec({ platform: "linkedin", postFormat: "story" }, [IMG(1)])).toEqual(["format_reseau"]);
+    expect(avec({ platform: "bluesky", postFormat: "carousel" }, [1, 2, 3, 4, 5].map(IMG))).toEqual(["trop_de_medias"]);
+    expect(avec({ platform: "linkedin", postFormat: "document" }, [IMG(1), VID])).toEqual(["images_seulement"]);
+    expect(avec({ platform: "linkedin", postFormat: "poll", optionsReseau: { sondage: { question: "Q ?", choix: ["a", "b"], jours: 7 } } }, [IMG(1)])).toEqual(["sans_media"]);
+    expect(p({ platform: "threads", postFormat: "text", body: "x".repeat(501) })).toEqual(["texte_trop_long"]);
+    expect(p({ platform: "linkedin", postFormat: "poll" })).toEqual(["question_requise", "choix_requis"]);
+    expect(avec({ platform: "pinterest", postFormat: "feed_image" }, [IMG(1)])).toEqual(["tableau_requis"]);
+    expect(avec({ platform: "tiktok", postFormat: "carousel" }, [IMG(1), IMG(2)])).toEqual([]);
+    // Google Business : la photo de la fiche n'a pas de texte ; l'actualité en demande un.
+    expect(avec({ platform: "gmb", postFormat: "feed_image", body: "" }, [IMG(1)])).toEqual([]);
+    expect(p({ platform: "gmb", postFormat: "text", body: " " })).toEqual(["texte_requis"]);
+    // Un post sans aucun média là où il en faut : la phrase habituelle.
+    expect(p({ platform: "instagram", postFormat: "feed_image" })).toEqual(["media_requis"]);
   });
 });
 
