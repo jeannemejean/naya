@@ -2,7 +2,9 @@ import { storage } from "../storage";
 import { callClaude, CLAUDE_MODELS } from "./claude";
 import { passage } from "../arret-propre";
 import { energieDuJour } from "./equipe/signaux";
-import { dernierMoment, passageUnique } from "./passage-unique";
+import { passageUnique } from "./passage-unique";
+import { parisWallClockToInstant } from "../utils/timezone";
+import { plusJours } from "@shared/atelier";
 
 // ════════════════════════════════════════════════════════════════════════════════
 // BILAN DE FIN DE JOURNÉE (Part 4)
@@ -152,31 +154,42 @@ export async function runEndOfDayReflectionForUser(
   }
 }
 
-export async function runEndOfDayReflection(): Promise<void> {
-  const today = parisToday();
+/** 23 h 45 à Paris : la journée va jusqu'à minuit (séance du soir, arbitrage de Jeanne du 21 déc.
+ *  2026), et la reprise de minuit n'a pas encore déplacé les tâches du jour. Avant : 18 h 45. */
+const HEURE_QUESTION = "23:45";
+
+/** Le dernier 23 h 45 à Paris, au plus tard `maintenant`. */
+export function dernierSoirParis(maintenant: Date): Date {
+  const jour = parisToday(maintenant);
+  const ceSoir = parisWallClockToInstant(jour, HEURE_QUESTION);
+  return ceSoir <= maintenant ? ceSoir : parisWallClockToInstant(plusJours(jour, -1), HEURE_QUESTION);
+}
+
+/** `moment` : le 23 h 45 du passage ; c'est sa journée qui est regardée, même lancée en retard. */
+export async function runEndOfDayReflection(moment: Date = dernierSoirParis(new Date())): Promise<void> {
+  const today = parisToday(moment);
   const userIds = await storage.getActiveUserIds().catch(() => [] as string[]);
   console.log(`[EoD] Running end-of-day reflection for ${userIds.length} users (${today})`);
   for (const userId of userIds) {
     // Deux serveurs pendant un déploiement : une seule question (et un seul appel à l'IA).
-    await passageUnique(`reflexion_soir:${userId}`, dernierMoment(16, new Date()), () => runEndOfDayReflectionForUser(userId, today))
+    await passageUnique(`reflexion_soir:${userId}`, moment, () => runEndOfDayReflectionForUser(userId, today))
       .catch((e: any) => console.error(`[EoD] ${userId}:`, e?.message));
   }
   console.log("[EoD] Done");
 }
 
-// Planifié à 16:45 UTC (18:45 Paris) — AVANT le rollover de fin de journée (17:00 UTC),
-// pour que les tâches du jour soient encore datées aujourd'hui au moment de l'analyse.
+// Planifié à 23 h 45 à Paris, AVANT la reprise de minuit : les tâches du jour sont encore datées
+// aujourd'hui au moment de l'analyse, et celles faites le soir comptent comme faites.
 export function scheduleEndOfDayReflection(): void {
-  const TARGET_H = 16, TARGET_M = 45;
   const scheduleNext = () => {
     const now = new Date();
-    const next = new Date(now);
-    next.setUTCHours(TARGET_H, TARGET_M, 0, 0);
-    if (next <= now) next.setUTCDate(next.getUTCDate() + 1);
+    const jour = parisToday(now);
+    let next = parisWallClockToInstant(jour, HEURE_QUESTION);
+    if (next <= now) next = parisWallClockToInstant(plusJours(jour, 1), HEURE_QUESTION);
     const ms = next.getTime() - now.getTime();
     console.log(`[EoD] Next reflection at ${next.toISOString()} (in ${Math.round(ms / 60000)}min)`);
     setTimeout(async () => {
-      await passage("EoD", () => runEndOfDayReflection())();
+      await passage("EoD", () => runEndOfDayReflection(next))();
       scheduleNext();
     }, ms);
   };

@@ -30,7 +30,7 @@ export async function calculerBilanSemaine(userId: string, semaine: string, main
 
 /**
  * La revue : jalons d'AO, re-tassage depuis lundi, puis le bilan journalisé. Le tri du vivier
- * (reprise) et les ateliers n'y sont pas : la reprise de 17 h UTC tourne aussi le dimanche, et le
+ * (reprise) et les ateliers n'y sont pas : la reprise de minuit tourne aussi le dimanche, et le
  * passage du lundi matin pose les ateliers. Deux reprises en parallèle prendraient deux décisions
  * IA sur les mêmes tâches. Tout ce qui reste est idempotent : relancée (redémarrage), la revue ne
  * refait rien de travers.

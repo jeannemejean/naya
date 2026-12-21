@@ -48,9 +48,9 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
-describe("fin de journée", () => {
+describe("reprise de minuit", () => {
   it("deux serveurs pendant un déploiement : une seule reprise (14 déc. 2026)", async () => {
-    vi.useFakeTimers({ now: new Date("2026-12-14T17:00:00Z") });
+    vi.useFakeTimers({ now: new Date("2026-12-14T23:00:00Z") }); // minuit le 15 à Paris
     const [a, b] = [await serveur(), await serveur()];
     let finir!: (b: unknown) => void;
     h.reprendre.mockImplementation(() => new Promise((r) => { finir = r; }));
@@ -62,25 +62,56 @@ describe("fin de journée", () => {
     expect(h.reprendre).toHaveBeenCalledTimes(1);
   });
 
-  it("redémarrages de la soirée : la reprise déjà faite n'est pas refaite", async () => {
-    vi.useFakeTimers({ now: new Date("2026-12-14T17:00:00Z") });
+  it("redémarrages dans la journée : la reprise de la nuit déjà faite n'est pas refaite", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-14T23:00:00Z") });
     await (await serveur()).runEndOfDayRollover();
-    vi.setSystemTime(new Date("2026-12-14T19:44:00Z"));
+    vi.setSystemTime(new Date("2026-12-15T09:44:00Z"));
     (await serveur()).scheduleEndOfDayRollover();
     await vi.advanceTimersByTimeAsync(1000);
     expect(h.reprendre).toHaveBeenCalledTimes(1);
   });
 
-  it("rattrapée après minuit à Paris : c'est la journée d'hier qui est reprise, pas celle qui commence", async () => {
-    vi.useFakeTimers({ now: new Date("2026-12-14T23:30:00Z") }); // 0 h 30 le 15 à Paris
+  it("rien ne bouge le soir : la journée est reprise à minuit, pas avant (21 déc. 2026)", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-13T23:00:00Z") }); // minuit le 14 : déjà repris
+    await (await serveur()).runEndOfDayRollover();
+    vi.setSystemTime(new Date("2026-12-14T17:30:00Z")); // 18 h 30 à Paris : séance du soir
+    (await serveur()).scheduleEndOfDayRollover();
+    await vi.advanceTimersByTimeAsync((5 * 60 + 29) * 60_000); // 23 h 59
+    expect(h.reprendre).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(2 * 60_000); // minuit passé
+    expect(h.reprendre).toHaveBeenCalledTimes(2);
+    // Le jour qui commence : tout ce qui précède, la journée finie comprise, est en retard.
+    expect(h.reprendre.mock.calls[1][1]).toMatchObject({ aujourdhui: "2026-12-15", cible: "2026-12-15", inclureAujourdhui: false });
+  });
+
+  it("l'été aussi, à minuit à Paris (22 h UTC)", async () => {
+    vi.useFakeTimers({ now: new Date("2026-07-13T22:00:00Z") }); // minuit le 14 juillet : déjà repris
+    await (await serveur()).runEndOfDayRollover();
+    vi.setSystemTime(new Date("2026-07-14T21:30:00Z")); // 23 h 30 à Paris
+    (await serveur()).scheduleEndOfDayRollover();
+    await vi.advanceTimersByTimeAsync(29 * 60_000);
+    expect(h.reprendre).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    expect(h.reprendre).toHaveBeenCalledTimes(2);
+    expect(h.reprendre.mock.calls[1][1]).toMatchObject({ aujourdhui: "2026-07-15", cible: "2026-07-15", inclureAujourdhui: false });
+  });
+
+  it("le vendredi à minuit, la journée part au lundi", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-18T23:00:00Z") }); // minuit, du vendredi 18 au samedi 19
+    await (await serveur()).runEndOfDayRollover();
+    expect(h.reprendre.mock.calls[0][1]).toMatchObject({ aujourdhui: "2026-12-19", cible: "2026-12-21", inclureAujourdhui: false });
+  });
+
+  it("serveur arrêté à minuit, relancé à 15 h : rattrapée, et rien n'est replacé avant l'heure qu'il est", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-15T14:00:00Z") }); // 15 h à Paris
     (await serveur()).scheduleEndOfDayRollover();
     await vi.advanceTimersByTimeAsync(1000);
     expect(h.reprendre).toHaveBeenCalledTimes(1);
-    expect(h.reprendre.mock.calls[0][1]).toMatchObject({ aujourdhui: "2026-12-14", cible: "2026-12-15", inclureAujourdhui: true });
+    expect(h.reprendre.mock.calls[0][1]).toMatchObject({ aujourdhui: "2026-12-15", cible: "2026-12-15", inclureAujourdhui: false, maintenantMin: 15 * 60 });
   });
 
-  it("une reprise en échec est retentée le soir même", async () => {
-    vi.useFakeTimers({ now: new Date("2026-12-14T17:30:00Z") });
+  it("une reprise en échec est retentée dans la nuit", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-14T23:30:00Z") });
     h.reprendre.mockRejectedValueOnce(new Error("base coupée"));
     (await serveur()).scheduleEndOfDayRollover();
     await vi.advanceTimersByTimeAsync(17 * 60_000);

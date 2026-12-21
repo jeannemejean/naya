@@ -239,7 +239,7 @@ function scheduleReadingRoom() {
 function demarrerTachesDeFond() {
   // Start the daily auto-planner (generates tasks at 06:00 UTC for all users)
   scheduleAutoPlanner();
-  // End-of-day rollover: moves incomplete tasks to next work day at 17:00 UTC (19:00 Paris)
+  // Reprise de minuit (Paris) : ce qui n'est pas fait de la journée repart, jamais avant minuit.
   scheduleEndOfDayRollover();
   // Chef d'orchestre, étape 5 : la revue de la semaine, le dimanche à partir de 20 h (Paris).
   import("./services/orchestre/revue-semaine-run")
@@ -257,10 +257,10 @@ function demarrerTachesDeFond() {
   // et le moment reel.
   //
   // Une tache reste desormais a son heure toute la journee, meme depassee. Le report a lieu
-  // une fois, a 19h Paris. L'evaluation de pertinence que ce worker portait a ete DEPLACEE
+  // une fois, a minuit (Paris). L'evaluation de pertinence que ce worker portait a ete DEPLACEE
   // dans rolloverStaleTasks, pas supprimee.
   // End-of-day reflection: comprend pourquoi des tâches ont glissé et prépare une question
-  // Companion pour le lendemain (16:45 UTC, avant le rollover).
+  // Companion pour le lendemain (23 h 45 à Paris, avant la reprise de minuit).
   scheduleEndOfDayReflection();
 
   // ─── Cron hebdomadaire : intelligence analytics (dimanche ~23h UTC) ───────────

@@ -45,7 +45,7 @@ import { plusJours } from "@shared/atelier";
 import { donneesEquipe, etapesDuPlan } from "./equipe/plan";
 import { DUREE_MAX_PLACE, choisirObjectif, objectifTravaillable, placeARemplir, quiCedeSaPlace } from "./equipe/place-objectif";
 import { cederLaPlace, jourSuivant, tachesGenereesPour, tachesLiees } from "./equipe/place-objectif-deps";
-import { parisTodayString } from "../utils/timezone";
+import { parisTodayString, parisWallClockToInstant } from "../utils/timezone";
 import { atelierV2ActifPour, budgetProductionActifPour, filActifPour, mailsActifsPour, miseEnRoute, planReboursActifPour } from "./fil/interrupteur";
 import { proposerPostsPresence } from "./fil/presence";
 import { synchroniserMailsEnAttente } from "./fil/mails-attente";
@@ -1111,20 +1111,32 @@ Réponds UNIQUEMENT avec ce JSON valide, sans texte autour :
 }
 
 /**
- * Fin de journée (17:00 UTC, 18 h ou 19 h à Paris) : ce qui n'a pas été fait aujourd'hui est
- * repris par Naya (services/reprise) et replacé à partir du prochain jour ouvré.
+ * Reprise de minuit (Paris) : ce qui n'a pas été fait de la journée qui se termine est repris par
+ * Naya (services/reprise) et replacé à partir du jour qui commence (ou du prochain jour ouvré).
+ * Jamais avant minuit : la soirée reste à elle, une séance du soir peut encore faire et cocher les
+ * tâches du jour (arbitrage de Jeanne, 21 déc. 2026 ; avant : 17 h UTC, 18 h ou 19 h à Paris).
  */
-const HEURE_SOIR_UTC = 17;
+
+/** Le dernier minuit à Paris, au plus tard `maintenant` (23 h UTC l'hiver, 22 h l'été). */
+export function dernierMinuitParis(maintenant: Date): Date {
+  return parisWallClockToInstant(parisTodayString(maintenant), "00:00");
+}
+
+/** Le prochain minuit à Paris, strictement après `maintenant`. */
+export function prochainMinuitParis(maintenant: Date): Date {
+  return parisWallClockToInstant(plusJours(parisTodayString(maintenant), 1), "00:00");
+}
 
 /**
- * `moment` : l'instant prévu du passage. Le jour repris est CE jour-là : rattrapé après minuit
- * (redémarrage entre 23 h et 24 h UTC l'hiver), le passage ne juge pas « en retard » la journée qui
- * commence. Rend le nombre d'utilisatrices à revoir (échec, ou passage tenu par un autre serveur).
+ * `moment` : le minuit du passage. Le jour du passage est celui qui commence à ce minuit : tout ce
+ * qui précède, la journée finie comprise, est en retard ; rien de ce jour-là ne l'est. Rattrapé plus
+ * tard (serveur arrêté à minuit), rien n'est replacé avant l'heure qu'il est. Rend le nombre
+ * d'utilisatrices à revoir (échec, ou passage tenu par un autre serveur).
  */
-export async function runEndOfDayRollover(moment: Date = dernierMoment(HEURE_SOIR_UTC, new Date())): Promise<number> {
+export async function runEndOfDayRollover(moment: Date = dernierMinuitParis(new Date())): Promise<number> {
   const today = parisTodayString(moment);
   const userIds = await storage.getActiveUserIds(); // base coupée : l'erreur remonte, on y revient
-  console.log(`[Reprise] Fin de journée pour ${userIds.length} utilisatrice(s)`);
+  console.log(`[Reprise] Reprise de minuit pour ${userIds.length} utilisatrice(s)`);
   const deps = await depsReprise();
   let aReprendre = 0;
 
@@ -1134,16 +1146,18 @@ export async function runEndOfDayRollover(moment: Date = dernierMoment(HEURE_SOI
       const prefs = await storage.getUserPreferences(userId);
       if (prefs?.planningStatus === 'paused') continue;
       if (prefs?.planningStartDate && prefs.planningStartDate > today) continue;
-      const cible = nextWorkDay(today, parseWorkDays(prefs?.workDays));
+      const workDays = parseWorkDays(prefs?.workDays);
+      const cible = workDays.has(dayOfWeekName(today)) ? today : nextWorkDay(today, workDays);
+      // Même nom de réservation qu'à 17 h UTC : la reprise du soir faite avant ce changement compte.
       const r = await passageUnique(`reprise_soir:${userId}`, moment, async () => {
         const reprise = await passageUnique(`reprise:${userId}`, null, () =>
-          reprendreTaches(deps, { userId, aujourdhui: today, cible, inclureAujourdhui: true }));
+          reprendreTaches(deps, { userId, aujourdhui: today, cible, inclureAujourdhui: false, maintenantMin: currentParisTimeMin() }));
         if (reprise.etat !== "fait") throw new Error("une autre reprise est en cours");
       });
-      if (r.etat !== "fait") console.log(`[Reprise] Fin de journée ${r.etat === "deja_fait" ? "déjà faite" : "en cours sur un autre serveur"} user=${userId}`);
+      if (r.etat !== "fait") console.log(`[Reprise] Reprise de minuit ${r.etat === "deja_fait" ? "déjà faite" : "en cours sur un autre serveur"} user=${userId}`);
       if (r.etat === "en_cours") aReprendre++;
     } catch (err: any) {
-      console.error(`[Reprise] Fin de journée user=${userId} :`, err?.message ?? err);
+      console.error(`[Reprise] Reprise de minuit user=${userId} :`, err?.message ?? err);
       aReprendre++;
     }
   }
@@ -1151,41 +1165,26 @@ export async function runEndOfDayRollover(moment: Date = dernierMoment(HEURE_SOI
 }
 
 export function scheduleEndOfDayRollover(): void {
-  const passageDuSoir = async (moment: Date, essai = 0): Promise<void> => {
+  const passageDeMinuit = async (moment: Date, essai = 0): Promise<void> => {
     let aReprendre = 1;
     await enFond("Rollover", async () => { aReprendre = await runEndOfDayRollover(moment); })();
-    if (aReprendre > 0) revenirPlusTard(essai, (n) => passageDuSoir(moment, n));
+    if (aReprendre > 0) revenirPlusTard(essai, (n) => passageDeMinuit(moment, n));
   };
 
   const scheduleNextRun = () => {
-    const now = new Date();
-    const next17utc = new Date(now);
-    next17utc.setUTCHours(HEURE_SOIR_UTC, 0, 0, 0);
-
-    if (next17utc <= now) {
-      next17utc.setDate(next17utc.getDate() + 1);
-    }
-
-    const msUntil = next17utc.getTime() - now.getTime();
-    console.log(`[Rollover] Next end-of-day run at ${next17utc.toISOString()} (in ${Math.round(msUntil / 60000)}min)`);
+    const minuit = prochainMinuitParis(new Date());
+    const msUntil = minuit.getTime() - Date.now();
+    console.log(`[Rollover] Prochaine reprise à minuit (Paris) : ${minuit.toISOString()} (dans ${Math.round(msUntil / 60000)} min)`);
 
     setTimeout(async () => {
-      await passageDuSoir(next17utc);
+      await passageDeMinuit(minuit);
       scheduleNextRun();
     }, msUntil);
   };
 
-  // Catch-up: if server (re)started after 17:00 UTC today, run immediately
-  // This handles Railway restarts / deployments that happen after the scheduled time
-  // (déjà fait ce soir : la réservation le dit, rien n'est refait).
-  const now = new Date();
-  const todayRolloverTime = new Date(now);
-  todayRolloverTime.setUTCHours(HEURE_SOIR_UTC, 0, 0, 0);
-
-  if (now >= todayRolloverTime) {
-    console.log(`[Rollover] Server started after 17:00 UTC — running catch-up rollover now`);
-    void passageDuSoir(todayRolloverTime);
-  }
+  // Rattrapage au démarrage (déploiement, serveur arrêté à minuit) : la reprise du dernier minuit,
+  // si elle n'est pas faite. Déjà faite : la réservation le dit, rien n'est refait.
+  void passageDeMinuit(dernierMinuitParis(new Date()));
 
   scheduleNextRun();
 }
@@ -1355,5 +1354,5 @@ async function runIntraDayReschedule(): Promise<void> {
  * accidentelle qui attend.
  */
 export function scheduleIntraDayReschedule(): void {
-  console.log('[IntraDay] Re-tassage automatique DESACTIVE — report unique a 19h Paris.');
+  console.log('[IntraDay] Re-tassage automatique DESACTIVE — reprise unique a minuit (Paris).');
 }
