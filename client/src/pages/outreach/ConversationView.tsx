@@ -2,7 +2,7 @@
 // réponse (préremplie par « Proposer une réponse ») et actions. Rien ne part sans « Envoyer ».
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, CalendarClock, ExternalLink, Linkedin, Loader2, Mail, Send, Sparkles } from 'lucide-react';
+import { ArrowLeft, CalendarClock, ExternalLink, Linkedin, Loader2, Mail, Send, Sparkles, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
@@ -20,6 +20,21 @@ import type { SensChoisi } from '@shared/suites';
 import EtiquetteCampagne from './EtiquetteCampagne';
 import { CarteSuiteReponse } from './suites/CarteSuiteReponse';
 import { brouillonAPreparer, sensClair, texteAvecBrouillon } from './suites/suites-logique';
+import SupprimerProspectsDialog from './dialogs/SupprimerProspectsDialog';
+
+/**
+ * « Supprimer ce prospect », en haut de la conversation (loin d'« Envoyer ») : ouvre la même
+ * confirmation que la fiche. Utile pour un prospect test ou une conversation sans objet.
+ */
+export function BoutonSupprimerProspect({ onClick }: { onClick: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <Button type="button" variant="ghost" size="sm" onClick={onClick}
+      className="ml-auto h-8 gap-1.5 text-destructive hover:text-destructive">
+      <Trash2 className="h-3.5 w-3.5" aria-hidden />{t('outreach.suppression.boutonFiche')}
+    </Button>
+  );
+}
 
 /** Une bulle : le texte nouveau seulement, l'original complet à un clic (rien n'est perdu). */
 function Bulle({ m, type, auteur, date }: {
@@ -295,6 +310,7 @@ export default function ConversationView({ id, onRetour, onFermee }: { id: numbe
   const reformuler = useReformulerRelance(id);
   const [texte, setTexte] = useState('');
   const [erreur, setErreur] = useState<string | null>(null);
+  const [confirmerSuppression, setConfirmerSuppression] = useState(false);
   const zoneFil = useRef<HTMLDivElement>(null);
   const nbMessages = data?.messages.length ?? 0;
   // Le plus récent en bas, visible à l'ouverture et à chaque nouveau message, et quand « Ta réponse »
@@ -397,7 +413,15 @@ export default function ConversationView({ id, onRetour, onFermee }: { id: numbe
               <ExternalLink className="h-3 w-3" />{t('outreach.reponses.ouvrirLinkedin')}
             </a>
           )}
+          <BoutonSupprimerProspect onClick={() => setConfirmerSuppression(true)} />
         </div>
+        {/* La conversation part avec le prospect : on la ferme, la liste et le compteur se rafraîchissent. */}
+        <SupprimerProspectsDialog
+          ids={[lead.id]}
+          open={confirmerSuppression}
+          onOpenChange={setConfirmerSuppression}
+          onDone={(ids) => { if (ids.includes(lead.id)) onFermee(); }}
+        />
         {(lead.role || campagne) && (
           <div className="flex items-center gap-2 flex-wrap mt-1 min-w-0">
             {campagne && <EtiquetteCampagne id={campagne.id} nom={campagne.name} />}
