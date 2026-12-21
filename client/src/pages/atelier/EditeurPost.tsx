@@ -19,16 +19,18 @@ import { peutAvoirScript, texteMax } from "@shared/articles";
 import { scriptAEnvoyer } from "../articles/article-logique";
 import { apiRequest } from "@/lib/queryClient";
 import { formatDePublication } from "@shared/programmation";
-import { storyDuJour } from "@shared/stories-du-jour";
+import { estStory, storyDuJour } from "@shared/stories-du-jour";
 import { ALT_TEXTE_MAX, NOM_AUDIO_MAX, lireCollaborateurs } from "@shared/options-post";
 import { Switch } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
 import TextesEnregistres from "@/components/content/TextesEnregistres";
 import { MeilleursCreneaux } from "@/components/content/MeilleuresHeures";
 import DerouleReel from "@/components/connexions/DerouleReel";
 import ValidationPost, { confirmerMalgreValidation, useEtatValidation } from "@/components/validation/ValidationPost";
 import type { MotifNote, OptionsPostPatch, PostAtelier } from "./api";
 import { nomReseau } from "./v2/CarteBoard";
-import { devalider, enregistrer, joindreVisuel, noterPost, refaire, retirerVisuel, supprimerPost, valider } from "./api";
+import { champsEnAttente, poserEnAttente, retirerEnAttente, type EnAttente } from "./champs-en-attente";
+import { devalider, enregistrer, joindreVisuel, marquerStoryPubliee, noterPost, refaire, retirerVisuel, supprimerPost, valider } from "./api";
 
 const FORMATS = ["feed_image", "text", "carousel", "reel", "story"] as const;
 const RETOUCHES = ["court", "percutant", "personnel", "angle"] as const;
@@ -83,8 +85,8 @@ function ChampScript({ postId, initial }: { postId: number; initial: string }) {
 export default function EditeurPost({ post, enRedaction, onChange, onValide, onRetire, onRegleProposee }: {
   post: PostAtelier;
   enRedaction: boolean;
-  /** Le serveur a changé quelque chose : relire la semaine. */
-  onChange: () => void;
+  /** Le serveur a changé quelque chose : relire la semaine (la promesse se tient jusqu'à la relecture faite). */
+  onChange: () => void | Promise<unknown>;
   /** Le post vient d'être validé : passer au suivant. */
   onValide: () => void;
   /** Le post a quitté l'atelier (supprimé, ou remplacé par `remplacant`). */
@@ -143,8 +145,23 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
     setFormat(f);
     try { await enregistrer(post.id, { postFormat: f }); onChange(); } catch (e) { erreur(e); }
   };
+  // Un réglage change tout de suite à l'écran ; la valeur demandée reste affichée jusqu'à la semaine relue.
+  const [enAttente, setEnAttente] = useState<EnAttente>(null);
+  const vu = { ...post, ...champsEnAttente(enAttente, post.id) } as PostAtelier;
   const changerChamp = async (patch: { premierCommentaire?: string | null; couvertureOffsetMs?: number | null; finirSurTelephone?: boolean } & OptionsPostPatch) => {
-    try { await enregistrer(post.id, patch); onChange(); } catch (e) { erreur(e); }
+    const id = post.id;
+    setEnAttente((e) => poserEnAttente(e, id, patch));
+    try { await enregistrer(id, patch); await onChange(); } catch (e) { erreur(e); }
+    finally { setEnAttente((e) => retirerEnAttente(e, id, patch)); }
+  };
+  // « Faite et publiée » : une story publiée à la main (même case que sur la carte du board).
+  const marquerPubliee = async (publiee: boolean) => {
+    const id = post.id;
+    const patch = { etat: publiee ? "publie" : "brouillon" };
+    setEnAttente((e) => poserEnAttente(e, id, patch));
+    try { await marquerStoryPubliee(id, publiee); await onChange(); }
+    catch (e: any) { toast({ title: t(`atelierV2.board.storyPublieeErreurs.${e?.message}`, { defaultValue: t("atelierV2.board.storyPublieeErreur") }), variant: "destructive" }); }
+    finally { setEnAttente((e) => retirerEnAttente(e, id, patch)); }
   };
   const changerDate = async (v: string | Date) => {
     const d = new Date(v);
@@ -491,6 +508,12 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
           {post.etat !== "publie" && storyDuJour({ postFormat: format, scheduledFor: date }, new Date()) && (
             <p className="text-[11px] text-muted-foreground" data-testid="story-du-jour">{t("atelier.storyDuJour")}</p>
           )}
+          {estStory(format) && (
+            <label title={t("atelierV2.board.storyPublieeAide")} className="flex min-h-[44px] cursor-pointer items-center gap-2 text-xs">
+              <Checkbox checked={vu.etat === "publie"} onCheckedChange={(v) => void marquerPubliee(v === true)} data-testid="story-publiee-editeur" />
+              {t("atelierV2.board.storyPubliee")}
+            </label>
+          )}
         </div>
         {modifiable && (
           <div className="sm:col-span-2">
@@ -551,7 +574,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
             <>
               <div className="space-y-1">
                 <Label className="text-xs">{t("atelier.reelDansLeFil")}</Label>
-                <Select disabled={!modifiable} value={post.reelDansLeFil == null ? "defaut" : post.reelDansLeFil ? "oui" : "non"}
+                <Select disabled={!modifiable} value={vu.reelDansLeFil == null ? "defaut" : vu.reelDansLeFil ? "oui" : "non"}
                   onValueChange={(v) => void changerChamp({ reelDansLeFil: v === "defaut" ? null : v === "oui" })}>
                   <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -575,7 +598,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
       {reseau === "linkedin" && (formatPublie === "carousel" || format === "carousel") && !genresMedias.includes("video") && (
         <section className="space-y-1">
           <label className="flex items-center gap-2 text-xs">
-            <Switch disabled={!modifiable} checked={post.linkedinDocument === true}
+            <Switch disabled={!modifiable} checked={vu.linkedinDocument === true}
               onCheckedChange={(v) => void changerChamp({ linkedinDocument: v })} />
             {t("atelier.linkedinDocument")}
           </label>
@@ -585,7 +608,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
 
       <section className="space-y-1">
         <label className="flex items-center gap-2 text-xs">
-          <Switch disabled={!modifiable} checked={post.finirSurTelephone === true} data-testid="finir-sur-telephone"
+          <Switch disabled={!modifiable} checked={vu.finirSurTelephone === true} data-testid="finir-sur-telephone"
             onCheckedChange={(v) => void changerChamp({ finirSurTelephone: v })} />
           {t("atelier.finirSurTelephone")}
         </label>
@@ -601,7 +624,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
               {manques.map((m) => <li key={m}>{t(`atelier.manques.${m}`)}</li>)}
             </ul>
           )}
-          {!post.compteConnecte && !post.finirSurTelephone && <p className="text-[11px] text-muted-foreground">{t("atelier.sansCompte", { reseau: nomReseau(post.platform) })}</p>}
+          {!post.compteConnecte && !vu.finirSurTelephone && <p className="text-[11px] text-muted-foreground">{t("atelier.sansCompte", { reseau: nomReseau(post.platform) })}</p>}
           <div className="flex items-center gap-3">
             <Button onClick={() => { void lancerValidation(); }} disabled={occupe !== null || enRedaction || manques.length > 0}>
               {occupe === "valider" ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <CheckCircle2 className="w-4 h-4 mr-1.5" />}

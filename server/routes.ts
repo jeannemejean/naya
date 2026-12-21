@@ -106,6 +106,7 @@ import { chargerCarteMemo } from "./services/fil/carte";
 import { rattachementTacheGeneree } from "./services/fil/rattachement";
 import type { ProjectGoal } from "@shared/schema";
 import { archiverTache, creerTache, modifierTache } from "./services/taches/ecrire-tache";
+import { basculerVers } from "./services/taches/bascule";
 import { referencesAMoi } from "./middleware/references-a-moi";
 import { idPositif, jalonDe, objectifDe, sansChampsProteges, tacheDe } from "./services/appartenance";
 import { confirmerJalon, creerChaineJalons, creerProjet, modifierProjet } from "./services/projets/ecrire-projet";
@@ -4457,6 +4458,8 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       if (!taskBefore || (taskBefore as any).userId !== userId) {
         return res.status(404).json({ message: 'task_not_found' });
       }
+      // Une cible explicite (glisser-déposer de l'atelier) déjà atteinte : rien ne bascule.
+      if (!basculerVers(req.body?.completed, (taskBefore as any).completed)) return res.json(taskBefore);
 
       // VERROU DE SEQUENCE, dans le sens COCHER uniquement. Decocher reste toujours
       // possible : sans cela, une coche donnee par erreur deviendrait definitive, et

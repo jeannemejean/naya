@@ -1,10 +1,13 @@
 // Atelier v2 : une carte du board. Clic → l'éditeur s'ouvre ; « Tourné » / « Monté » cochent la tâche.
 // Un post écrit hors de Naya (Metricool) est en lecture seule : ni éditeur ni publication, un lien
 // vers Metricool, et « Remplace un de mes posts ? » quand Naya doute (déclinaison imbriquée comprise).
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, ExternalLink, Upload } from "lucide-react";
 import type { CarteBoard as Carte, ColonneBoard, PostBoard } from "@shared/atelier-board";
 import { cn } from "@/lib/utils";
+import { Checkbox } from "@/components/ui/checkbox";
+import { estStory } from "@shared/stories-du-jour";
 import { teintePastilleProjet } from "./projet-pastille";
 import { PointRaison } from "./PointRaison";
 
@@ -20,10 +23,13 @@ export function jourCourt(iso: string, langue: string, avecHeure = false) {
   return avecHeure ? `${jour}, ${d.toLocaleTimeString(langue, { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" })}` : jour;
 }
 
-export function CarteBoard({ carte, colonne, actif, occupe = false, avecProjet = false, choixEnCours = false, onOuvrir, onCocherVideo, onChoisirRemplacement }: {
+// Mémorisée : prendre ou lâcher une carte ne redessine pas tout le board (21 déc. 2026, à-coups au glisser).
+export const CarteBoard = memo(function CarteBoard({ carte, colonne, actif, occupe = false, avecProjet = false, choixEnCours = false, onOuvrir, onCocherVideo, onChoisirRemplacement, onMarquerPubliee }: {
   carte: Carte; colonne: ColonneBoard | "publie"; actif: boolean; occupe?: boolean; avecProjet?: boolean; choixEnCours?: boolean;
   onOuvrir: (id: number) => void; onCocherVideo: (p: PostBoard, etape: "tourner" | "monter") => void;
   onChoisirRemplacement?: (idExterne: number, contentId: number | null) => void;
+  /** « Faite et publiée » : une story publiée à la main se coche ici (décochée : à publier de nouveau). */
+  onMarquerPubliee?: (p: PostBoard, publiee: boolean) => void;
 }) {
   const { t, i18n } = useTranslation();
   const p = carte.post;
@@ -97,9 +103,16 @@ export function CarteBoard({ carte, colonne, actif, occupe = false, avecProjet =
           <Check className="h-3.5 w-3.5" aria-hidden="true" />{t(colonne === "a_tourner" ? "atelierV2.board.tourne" : "atelierV2.board.monte")}
         </button>
       )}
+      {!externe && estStory(p.postFormat) && onMarquerPubliee && (
+        <label title={t("atelierV2.board.storyPublieeAide")}
+          className="mt-2 flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg px-1 text-[12px] text-foreground">
+          <Checkbox checked={p.etat === "publie"} onCheckedChange={(v) => onMarquerPubliee(p, v === true)} data-testid="story-publiee" />
+          {t("atelierV2.board.storyPubliee")}
+        </label>
+      )}
     </div>
   );
-}
+});
 
 /** « Remplace un de mes posts ? » : les candidats et « Aucun », pour un post externe en doute (carte ou déclinaison). */
 function ChoixRemplacement({ post, choixEnCours, onChoisir }: {

@@ -257,3 +257,32 @@ export function publicationManuelle(
   if (!tache.completed && post.publishedAt && !publieParLeReseau) return { publishedAt: null, status: "draft", contentStatus: "ready" };
   return null;
 }
+
+export type ResultatStoryPubliee = { statut: "publiee" | "a_publier" | "introuvable" | "pas_une_story" | "en_cours" | "publiee_par_le_reseau" };
+
+/**
+ * « Faite et publiée » (21 déc. 2026) : une story publiée à la main se coche sur sa carte, validée ou
+ * non (faite directement sur le téléphone). Elle passe publiée, sa tâche « Publier » est cochée avec, et
+ * le publieur ne l'envoie plus. Décochée : elle redevient un brouillon ; sa « Publier » cochée est mise
+ * de côté, sinon la revalider la croirait déjà publiée.
+ */
+export async function marquerStoryPubliee(deps: DepsValidation, userId: string, id: number, publiee: boolean): Promise<ResultatStoryPubliee> {
+  const post = await deps.lirePost(id, userId);
+  if (!post) return { statut: "introuvable" };
+  if (genreDuPost(post) !== "story") return { statut: "pas_une_story" };
+  const dejaPubliee = etatPost(post) === "publie";
+  if (publiee) {
+    if (dejaPubliee) return { statut: "publiee" };
+    if (EN_COURS.includes(post.postStatus)) return { statut: "en_cours" };
+    await deps.majPost(id, userId, { publishedAt: deps.maintenant(), status: "published", contentStatus: "published", autoPost: false });
+    const publier = nonFaites(await deps.tachesDuPost(userId, id)).filter((t) => estTachePublier(t.title)).map((t) => t.id);
+    if (publier.length) await deps.cocherTaches(userId, publier);
+    return { statut: "publiee" };
+  }
+  if (!dejaPubliee) return { statut: "a_publier" };
+  if (post.postStatus === "posted" || post.platformPostId) return { statut: "publiee_par_le_reseau" };
+  await deps.majPost(id, userId, { publishedAt: null, status: "draft", contentStatus: "draft", autoPost: false });
+  const faites = (await deps.tachesDuPost(userId, id)).filter((t) => t.completed && !t.archivedAt && estTachePublier(t.title)).map((t) => t.id);
+  if (faites.length) await deps.archiverTaches(userId, faites);
+  return { statut: "a_publier" };
+}

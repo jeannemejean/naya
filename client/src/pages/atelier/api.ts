@@ -121,6 +121,12 @@ export async function devalider(id: number): Promise<void> {
   if (status >= 400) throw echec(status, data);
 }
 
+/** « Faite et publiée » : une story publiée à la main (décochée : à publier de nouveau). */
+export async function marquerStoryPubliee(id: number, publiee: boolean): Promise<void> {
+  const { status, data } = await envoyer("POST", `/api/atelier/posts/${id}/publiee`, { publiee });
+  if (status >= 400) throw echec(status, data);
+}
+
 export async function joindreVisuel(id: number, fichier: { url: string; name: string; type: string; size: number }): Promise<void> {
   const { status, data } = await envoyer("POST", `/api/atelier/posts/${id}/visuels`, {
     url: fichier.url, fileName: fichier.name, mimeType: fichier.type, size: fichier.size,

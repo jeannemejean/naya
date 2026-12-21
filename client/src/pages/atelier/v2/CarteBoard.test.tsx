@@ -37,3 +37,33 @@ describe("CarteBoard : posts écrits hors de Naya", () => {
     expect(html).not.toContain("Remplace un de mes posts ?");
   });
 });
+
+describe("CarteBoard : « Faite et publiée » sur une story", () => {
+  const rendreCarte = (p: PostBoard, colonne: "a_ecrire" | "pret" | "publie", avecCase = true) =>
+    renderToStaticMarkup(createElement(I18nextProvider, { i18n },
+      createElement(CarteBoard, { carte: { post: p, declinaisons: [], pastille: null }, colonne, actif: false, onOuvrir: () => {}, onCocherVideo: () => {},
+        ...(avecCase ? { onMarquerPubliee: () => {} } : {}) })));
+  const story = (o: Partial<PostBoard> = {}) => post({ id: 50, platform: "instagram", postFormat: "story", etat: "valide", ...o });
+
+  it("une story pas encore sortie : la case, décochée", () => {
+    const html = rendreCarte(story(), "pret");
+    expect(html).toContain("Faite et publiée");
+    expect(html).toContain('aria-checked="false"');
+  });
+
+  it("une story encore en brouillon se coche aussi (faite directement sur le téléphone)", () => {
+    expect(rendreCarte(story({ etat: "brouillon" }), "a_ecrire")).toContain("Faite et publiée");
+  });
+
+  it("une story publiée : la case cochée, pour revenir en arrière", () => {
+    const html = rendreCarte(story({ etat: "publie" }), "publie");
+    expect(html).toContain("Faite et publiée");
+    expect(html).toContain('aria-checked="true"');
+  });
+
+  it("jamais sur un autre format, un post écrit hors de Naya, ou sans l'action", () => {
+    expect(rendreCarte(story({ postFormat: "feed_image" }), "pret")).not.toContain("Faite et publiée");
+    expect(rendreCarte(story({ externe: true }), "pret")).not.toContain("Faite et publiée");
+    expect(rendreCarte(story(), "pret", false)).not.toContain("Faite et publiée");
+  });
+});

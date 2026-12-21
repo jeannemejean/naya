@@ -5251,6 +5251,15 @@ const fr = {
     manques: "Il manque encore quelque chose pour valider : ouvre le post pour le voir.",
    },
    erreurDepot: "Le déplacement n'a pas pu être enregistré. La carte revient à sa place.",
+   storyPubliee: "Faite et publiée",
+   storyPublieeAide: "Coche quand tu l'as publiée toi-même : elle passe dans les publiés.",
+   storyPublieeToast: "Story notée publiée.",
+   storyRepriseToast: "Story remise à publier.",
+   storyPublieeErreur: "Impossible de noter cette story pour l'instant : réessaie.",
+   storyPublieeErreurs: {
+    en_cours: "Naya est en train de l'envoyer : attends la fin.",
+    publiee_par_le_reseau: "Le réseau l'a vraiment publiée : elle reste publiée.",
+   },
   },
   sansDate: {
    titre_one: "{{count}} post sans date",

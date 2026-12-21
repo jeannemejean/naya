@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { validerPost, devaliderPost, publicationManuelle, lireModifications } from "./validation";
+import { validerPost, devaliderPost, publicationManuelle, lireModifications, marquerStoryPubliee } from "./validation";
 
 const maintenant = new Date("2026-10-19T08:00:00Z");
 const post = (over: any = {}) => ({
@@ -352,5 +352,71 @@ describe("lireModifications — options de post", () => {
     expect(lireModifications({ nomAudio: " Son original " })).toEqual({ nomAudio: "Son original" });
     expect(lireModifications({ nomAudio: "" })).toEqual({ nomAudio: null });
     expect(lireModifications({ nomAudio: "x".repeat(101) })).toBeNull();
+  });
+});
+
+describe("marquerStoryPubliee — « faite et publiée », cochée sur la story", () => {
+  const story = (over: any = {}) => post({ platform: "instagram", postFormat: "story", contentType: "post", ...over });
+  const publier = { id: 61, title: "Publier — Mon post", completed: false, archivedAt: null };
+
+  it("cochée : la story passe publiée maintenant, et Naya ne l'envoie plus", async () => {
+    const deps = fabrique(story({ contentStatus: "ready", autoPost: true }));
+    expect(await marquerStoryPubliee(deps as any, "u", 5, true)).toEqual({ statut: "publiee" });
+    expect(deps.ecrits).toEqual([{ publishedAt: maintenant, status: "published", contentStatus: "published", autoPost: false }]);
+  });
+
+  it("sa tâche « Publier » encore ouverte est cochée avec", async () => {
+    const deps = fabrique(story({ contentStatus: "ready" }), { tachesDuPost: vi.fn(async () => [publier, { id: 62, title: "Tourner — Mon post", completed: false }]) });
+    await marquerStoryPubliee(deps as any, "u", 5, true);
+    expect(deps.cocherTaches).toHaveBeenCalledWith("u", [61]);
+  });
+
+  it("une story encore en brouillon se coche aussi (faite directement sur le téléphone)", async () => {
+    const deps = fabrique(story({ contentStatus: "draft" }));
+    expect(await marquerStoryPubliee(deps as any, "u", 5, true)).toEqual({ statut: "publiee" });
+    expect(deps.ecrits[0].status).toBe("published");
+  });
+
+  it("déjà publiée : rien ne change", async () => {
+    const deps = fabrique(story({ publishedAt: maintenant, status: "published" }));
+    expect(await marquerStoryPubliee(deps as any, "u", 5, true)).toEqual({ statut: "publiee" });
+    expect(deps.majPost).not.toHaveBeenCalled();
+  });
+
+  it("en cours d'envoi par Naya : on ne touche à rien", async () => {
+    const deps = fabrique(story({ contentStatus: "ready", autoPost: true, postStatus: "posting" }));
+    expect(await marquerStoryPubliee(deps as any, "u", 5, true)).toEqual({ statut: "en_cours" });
+    expect(deps.majPost).not.toHaveBeenCalled();
+  });
+
+  it("seulement une story", async () => {
+    const deps = fabrique(post({ platform: "instagram", postFormat: "feed_image" }));
+    expect(await marquerStoryPubliee(deps as any, "u", 5, true)).toEqual({ statut: "pas_une_story" });
+    expect(deps.majPost).not.toHaveBeenCalled();
+  });
+
+  it("introuvable", async () => {
+    const deps = fabrique(undefined as any, { lirePost: vi.fn(async () => undefined) });
+    expect(await marquerStoryPubliee(deps as any, "u", 5, true)).toEqual({ statut: "introuvable" });
+  });
+
+  it("décochée : la story redevient un brouillon, sa tâche « Publier » cochée est mise de côté (revalider la recrée)", async () => {
+    const faite = { ...publier, completed: true };
+    const deps = fabrique(story({ publishedAt: maintenant, status: "published", contentStatus: "published" }), { tachesDuPost: vi.fn(async () => [faite]) });
+    expect(await marquerStoryPubliee(deps as any, "u", 5, false)).toEqual({ statut: "a_publier" });
+    expect(deps.ecrits).toEqual([{ publishedAt: null, status: "draft", contentStatus: "draft", autoPost: false }]);
+    expect(deps.archiverTaches).toHaveBeenCalledWith("u", [61]);
+  });
+
+  it("décochée alors que le réseau l'a vraiment publiée : impossible", async () => {
+    const deps = fabrique(story({ publishedAt: maintenant, postStatus: "posted" }));
+    expect(await marquerStoryPubliee(deps as any, "u", 5, false)).toEqual({ statut: "publiee_par_le_reseau" });
+    expect(deps.majPost).not.toHaveBeenCalled();
+  });
+
+  it("décochée alors qu'elle n'est pas publiée : rien ne change", async () => {
+    const deps = fabrique(story({ contentStatus: "ready" }));
+    expect(await marquerStoryPubliee(deps as any, "u", 5, false)).toEqual({ statut: "a_publier" });
+    expect(deps.majPost).not.toHaveBeenCalled();
   });
 });

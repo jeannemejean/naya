@@ -71,6 +71,13 @@ const req = (method: string, path: string, body?: any) => fetch(`http://127.0.0.
 });
 
 describe("routes de l'atelier", () => {
+  it("« faite et publiée » : il faut dire oui ou non, sur un identifiant lisible", async () => {
+    expect((await req("POST", "/api/atelier/posts/5/publiee", {})).status).toBe(400);
+    expect((await req("POST", "/api/atelier/posts/5/publiee", { publiee: "oui" })).status).toBe(400);
+    expect((await req("POST", "/api/atelier/posts/abc/publiee", { publiee: true })).status).toBe(404);
+    expect(h.historique.journaliser).not.toHaveBeenCalled();
+  });
+
   it("une semaine qui n'est pas un lundi, ou illisible : 400", async () => {
     expect((await req("GET", "/api/atelier/2026-10-20")).status).toBe(400);
     expect((await req("GET", "/api/atelier/semaine")).status).toBe(400);

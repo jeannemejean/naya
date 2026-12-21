@@ -1,7 +1,7 @@
 // Atelier v2 (spec 2026-12-06-atelier-board) : la semaine sur un seul écran — quatre chiffres
 // expliqués, le board par étape, et à droite ce qui marche, ce que Naya a retenu, tes envies.
 // Clic sur une carte : l'éditeur actuel s'ouvre sur le côté, toutes ses fonctions intactes.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -19,11 +19,12 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
-import { choisirRemplacement, cleAtelier, devalider, valider, type DonneesAtelier, type PostAtelier } from "../api";
+import { choisirRemplacement, cleAtelier, devalider, marquerStoryPubliee, valider, type DonneesAtelier, type PostAtelier } from "../api";
 import { aujourdhuiParis, postSuivant, semaineDepuisRecherche, postDepuisRecherche } from "../navigation";
 import { useRedactionAuto } from "../useRedactionAuto";
 import EditeurPost from "../EditeurPost";
 import { Board } from "./Board";
+import { executerDepot } from "./depot";
 import { SansDate } from "./SansDate";
 import { CeQuiMarche } from "./CeQuiMarche";
 import { TesEnvies } from "./TesEnvies";
@@ -68,12 +69,20 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
   const [confirmeTout, setConfirmeTout] = useState(false);
   const [toutEnCours, setToutEnCours] = useState(false);
 
-  const postsBoard = useMemo(() => posts.map((p) => versBoard(p, enRedaction)), [posts, enRedaction]);
+  // « Faite et publiée » (stories) : la carte passe tout de suite dans les publiés, Naya enregistre derrière.
+  const [publieesEnCours, setPublieesEnCours] = useState<Map<number, boolean>>(() => new Map());
+  const postsBoard = useMemo(() => posts.map((p) => {
+    const b = versBoard(p, enRedaction);
+    const publiee = publieesEnCours.get(p.id);
+    return publiee === undefined ? b : { ...b, etat: publiee ? "publie" as const : "brouillon" as const };
+  }), [posts, enRedaction, publieesEnCours]);
   // Glisser-déposer : la carte est affichée tout de suite dans sa nouvelle colonne, le temps que Naya enregistre.
   const [deplaces, setDeplaces] = useState<Map<number, ColonneBoard>>(() => new Map());
+  // En deux temps : un dépôt ne refait que la carte déplacée (les autres, mémorisées, ne se redessinent pas).
+  const boardServeur = useMemo(() => boardDeLaSemaine(postsBoard, filtre), [postsBoard, filtre]);
   const board = useMemo(
-    () => Array.from(deplaces).reduce((b, [id, vers]) => deplacerCarte(b, id, vers), boardDeLaSemaine(postsBoard, filtre)),
-    [postsBoard, filtre, deplaces],
+    () => Array.from(deplaces).reduce((b, [id, vers]) => deplacerCarte(b, id, vers), boardServeur),
+    [boardServeur, deplaces],
   );
   const ordre = useMemo(() => ordreDuBoard(board), [board]);
   const chiffres = chiffresDuBoard(postsBoard, filtre);
@@ -146,23 +155,13 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
     }
     setDeplaces((m) => new Map(m).set(p.id, vers));
     try {
-      // Décidé sur l'état FRAIS (une tâche a pu être cochée ailleurs entre-temps).
-      const frais = await qc.fetchQuery<DonneesAtelier>({ queryKey: cleAtelier(semaine), staleTime: 0 });
-      const f = frais.posts.find((x) => x.id === p.id);
-      const plan = f ? depotVers(versBoard(f, enRedaction), vers) : null;
-      if (!plan || !plan.ok) {
-        if (plan && plan.raison !== "meme_colonne") toast({ title: t(`atelierV2.board.refus.${plan.raison}`) });
-        return;
-      }
-      for (const a of plan.actions) {
-        if (a.type === "valider") {
-          const r = await valider(p.id);
-          if (r.statut === "manques") {
-            toast({ title: t("atelier.manquesTitre"), description: r.manques.map((m) => t(`atelier.manques.${m}`)).join(" "), variant: "destructive" });
-            return;
-          }
-        } else if (a.type === "devalider") await devalider(p.id);
-        else await apiRequest("POST", `/api/tasks/${a.tacheId}/toggle`);
+      // Sans relire la semaine avant : la coche vise un état, Naya revérifie le reste (./depot).
+      const r = await executerDepot(p.id, d.actions, {
+        valider: (id) => valider(id), devalider,
+        cocher: (tacheId, completed) => apiRequest("POST", `/api/tasks/${tacheId}/toggle`, { completed }),
+      });
+      if (r.statut === "manques") {
+        toast({ title: t("atelier.manquesTitre"), description: r.manques.map((m) => t(`atelier.manques.${m}`)).join(" "), variant: "destructive" });
       }
     } catch {
       toast({ title: t("atelierV2.board.erreurDepot"), variant: "destructive" });
@@ -192,6 +191,27 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
     toast({ title: t("atelier.toutValideToast", { count: ok }) });
     void rafraichir();
   };
+
+  const marquerPubliee = async (p: PostBoard, publiee: boolean) => {
+    setPublieesEnCours((m) => new Map(m).set(p.id, publiee));
+    try {
+      await marquerStoryPubliee(p.id, publiee);
+      toast({ title: t(publiee ? "atelierV2.board.storyPublieeToast" : "atelierV2.board.storyRepriseToast") });
+    } catch (e: any) {
+      toast({ title: t(`atelierV2.board.storyPublieeErreurs.${e?.message}`, { defaultValue: t("atelierV2.board.storyPublieeErreur") }), variant: "destructive" });
+    } finally {
+      await rafraichir();
+      setPublieesEnCours((m) => { const n = new Map(m); n.delete(p.id); return n; });
+      void qc.invalidateQueries({ queryKey: ["/api/tasks"] });
+    }
+  };
+
+  // Les cartes du board sont mémorisées : leurs fonctions gardent la même identité d'un rendu à l'autre.
+  const recentes = useRef({ cocherVideo, choisir, marquerPubliee });
+  recentes.current = { cocherVideo, choisir, marquerPubliee };
+  const marquerPublieeStable = useCallback((p: PostBoard, publiee: boolean) => recentes.current.marquerPubliee(p, publiee), []);
+  const cocherVideoStable = useCallback((p: PostBoard, etape: "tourner" | "monter") => recentes.current.cocherVideo(p, etape), []);
+  const choisirStable = useCallback((idExterne: number, contentId: number | null) => recentes.current.choisir(idExterne, contentId), []);
 
   const essais = filtre === "tout" ? data?.essaisParJour : data?.essaisParProjet?.[filtre];
   const jourAValider = chiffres.aValiderAvant
@@ -263,8 +283,8 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
                       )}
                     </div>
                     <p className="hidden text-[12px] text-muted-foreground sm:block">{t("atelierV2.board.glisser")}</p>
-                    <Board key={`${semaine}-${filtre}`} board={board} avecProjet={filtre === "tout"} actif={actif} occupe={cocheEnCours} onOuvrir={setActif} onCocherVideo={cocherVideo}
-                      essaisParJour={essais} choixEnCours={choixEnCours} onChoisirRemplacement={choisir} onDeposer={deposer} />
+                    <Board key={`${semaine}-${filtre}`} board={board} avecProjet={filtre === "tout"} actif={actif} occupe={cocheEnCours} onOuvrir={setActif} onCocherVideo={cocherVideoStable}
+                      essaisParJour={essais} choixEnCours={choixEnCours} onChoisirRemplacement={choisirStable} onDeposer={deposer} onMarquerPubliee={marquerPublieeStable} />
                     <SansDate filtre={filtre} ouvertDabord={new URLSearchParams(recherche).has("sansDate")} onPose={(lundi) => { if (lundi !== semaine) aller(lundi); }} />
                   </section>
                   <aside className="min-w-0 space-y-4">
@@ -286,7 +306,7 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
               key={postActif.id}
               post={postActif}
               enRedaction={enRedaction.has(postActif.id)}
-              onChange={() => { void rafraichir(); }}
+              onChange={rafraichir}
               onRegleProposee={setRegleProposee}
               onValide={() => { const s = postSuivant(posts, postActif.id); if (s != null) setActif(s); }}
               onRetire={(remplacant) => { const s = postSuivant(posts, postActif.id); void rafraichir().then(() => setActif(remplacant ?? s)); }}

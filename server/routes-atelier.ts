@@ -14,7 +14,7 @@ import { etatPost, genreDuPost, lundiDe, manquesPourValider, plusJours } from "@
 import { postModifiable } from "@shared/livrables";
 import { jourDuPost } from "./services/campagne/production";
 import { redigerPost, refairePost } from "./services/atelier/redaction";
-import { validerPost, devaliderPost, lireModifications } from "./services/atelier/validation";
+import { validerPost, devaliderPost, lireModifications, marquerStoryPubliee } from "./services/atelier/validation";
 import { compteDuPost, depsNote, depsRedaction, depsValidation, mediasDuPost } from "./services/atelier/deps";
 import { lireNote, supprimerPostAtelier, traiterNote, type ResultatNote } from "./services/atelier/note";
 import { creerLivrable } from "./services/livrables/service";
@@ -314,6 +314,25 @@ export function registerAtelierRoutes(app: Express): void {
     } catch (e: any) {
       console.error("[Atelier] dévalidation:", e?.message);
       res.status(500).json({ message: "devalidation_failed" });
+    }
+  });
+
+  // « Faite et publiée » : une story publiée à la main, cochée (ou décochée) sur sa carte.
+  app.post("/api/atelier/posts/:id/publiee", isAuthenticated, async (req: any, res) => {
+    try {
+      const id = idPositif(req.params.id);
+      if (id == null) return res.status(404).json({ message: "not_found" });
+      const publiee = req.body?.publiee;
+      if (typeof publiee !== "boolean") return res.status(400).json({ message: "invalide" });
+      const r = await marquerStoryPubliee(depsValidation, req.userId, id, publiee);
+      if (r.statut === "introuvable") return res.status(404).json({ message: "not_found" });
+      if (r.statut === "pas_une_story") return res.status(400).json({ message: r.statut });
+      if (r.statut === "en_cours" || r.statut === "publiee_par_le_reseau") return res.status(409).json({ message: r.statut });
+      if (publiee) await journaliser(req.userId, id, "publie", { aLaMain: true });
+      res.json(r);
+    } catch (e: any) {
+      console.error("[Atelier] story publiée à la main:", e?.message);
+      res.status(500).json({ message: "publiee_failed" });
     }
   });
 
