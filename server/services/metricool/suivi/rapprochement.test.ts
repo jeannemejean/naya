@@ -13,6 +13,10 @@ const EXTERNE = { projectId: 16, reseau: "linkedin", prevuLe: "2026-12-16T09:00:
 const ids = (ps: PostNaya[]) => ps.map(p => p.id);
 
 describe("candidats", () => {
+  it("jamais un post déjà envoyé par Naya à Metricool : il y est, un post écrit à côté ne le remplace pas", () => {
+    expect(ids(candidats(EXTERNE, [naya({ id: 1 }), naya({ id: 2, envoyeParNaya: true } as any)]))).toEqual([1]);
+  });
+
   it("garde le même projet, le même réseau, à 48 h au plus", () => {
     const posts = [
       naya({ id: 1 }),                                              // 24 h avant

@@ -11,6 +11,14 @@
 // Statistiques par post : statsPostsMetricool (Swagger public, voir plus bas).
 
 export const URL_API_METRICOOL = "https://app.metricool.com/api";
+/**
+ * L'adresse de l'API. `METRICOOL_API_URL` ne sert qu'aux essais locaux, avec un faux serveur sur
+ * cette machine : toute autre adresse est ignorée (jamais un tiers ne reçoit le jeton).
+ */
+export function urlApiMetricool(env: Record<string, string | undefined> = process.env): string {
+  const u = (env.METRICOOL_API_URL ?? "").trim();
+  return /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/[^\s]*)?$/.test(u) ? u.replace(/\/+$/, "") : URL_API_METRICOOL;
+}
 export interface ConnexionMc { jeton: string; mcUserId: string; blogId: string }
 export type RefusMc = { ok: false; raison: "refuse" | "indisponible" | "erreur" };
 export interface MarqueMc { blogId: string; nom: string; /** Projet Naya de la marque (null : aucun). */ projectId?: number | null }
@@ -22,7 +30,7 @@ import { wallClockToInstant } from "../../utils/timezone";
 
 const FUSEAU = "Europe/Paris";
 // Heure murale de Paris sans fuseau, comme l'attend le planificateur (AAAA-MM-JJTHH:MM:SS).
-const local = (d: Date, fuseau = FUSEAU) =>
+export const heureMurale = (d: Date, fuseau = FUSEAU) =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: fuseau, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })
     .format(d).replace(" ", "T");
 
@@ -45,11 +53,11 @@ export function estReelEssaiNews(p: any): boolean {
 /** Lecture brute de GET /v2/scheduler/posts : la liste des posts, ou le refus. */
 async function listePostsMc(cx: ConnexionMc, debut: Date, fin: Date, f: typeof fetch): Promise<{ ok: true; liste: any[] } | RefusMc> {
   const q = new URLSearchParams({
-    userId: cx.mcUserId, blogId: cx.blogId, start: local(debut), end: local(fin), timezone: FUSEAU,
+    userId: cx.mcUserId, blogId: cx.blogId, start: heureMurale(debut), end: heureMurale(fin), timezone: FUSEAU,
   });
   let res: Response;
   try {
-    res = await f(`${URL_API_METRICOOL}/v2/scheduler/posts?${q}`, { headers: { "X-Mc-Auth": cx.jeton, Accept: "application/json" } });
+    res = await f(`${urlApiMetricool()}/v2/scheduler/posts?${q}`, { headers: { "X-Mc-Auth": cx.jeton, Accept: "application/json" } });
   } catch {
     return { ok: false, raison: "erreur" };
   }
@@ -93,6 +101,10 @@ export interface PostPlanifieMc {
   essaiNews: boolean;
   /** LinkedIn seulement : null si le post ne le dit pas (la marque le complète). */
   typeLinkedin: "organisation" | "personne" | null;
+  /** Identifiant stable du post (l'id change à chaque modification, l'uuid reste). */
+  uuid: string | null;
+  /** Le détail de l'état donné par Metricool (une erreur de publication, surtout). */
+  detail: string | null;
 }
 
 const EXT_VIDEO = /\.(mp4|mov|m4v|webm)(\?|#|$)/i;
@@ -133,6 +145,8 @@ export function lirePostsPlanifies(corps: unknown): PostPlanifieMc[] {
         // Tout le post est un essai : chaque réseau où il part est marqué (jamais compté, jamais rapproché).
         essaiNews,
         typeLinkedin: reseau === "linkedin" ? typeLinkedinMc(p) : null,
+        uuid: p?.uuid != null && p.uuid !== "" ? String(p.uuid) : null,
+        detail: typeof prov.detailedStatus === "string" && prov.detailedStatus.trim() ? prov.detailedStatus.trim().slice(0, 300) : null,
       });
     }
   }
@@ -152,7 +166,7 @@ export async function postsPlanifiesMetricool(cx: ConnexionMc, debut: Date, fin:
 export async function marquesMetricool(jeton: string, mcUserId: string, f: typeof fetch = fetch): Promise<{ ok: true; marques: MarqueMc[] } | RefusMc> {
   let res: Response;
   try {
-    res = await f(`${URL_API_METRICOOL}/admin/simpleProfiles?${new URLSearchParams({ userId: mcUserId })}`, { headers: { "X-Mc-Auth": jeton, Accept: "application/json" } });
+    res = await f(`${urlApiMetricool()}/admin/simpleProfiles?${new URLSearchParams({ userId: mcUserId })}`, { headers: { "X-Mc-Auth": jeton, Accept: "application/json" } });
   } catch {
     return { ok: false, raison: "erreur" };
   }
@@ -192,10 +206,10 @@ const somme = (...v: unknown[]): number | null => {
 const dateMc = (d: any): string => typeof d === "string" ? instantMc(d, undefined) : instantMc(String(d?.dateTime ?? ""), d?.timezone);
 
 export async function statsPostsMetricool(cx: ConnexionMc, reseau: ReseauStatsMc, debut: Date, fin: Date, f: typeof fetch = fetch): Promise<{ ok: true; posts: StatPostMc[] } | RefusMc> {
-  const q = new URLSearchParams({ userId: cx.mcUserId, blogId: cx.blogId, from: local(debut), to: local(fin), timezone: FUSEAU });
+  const q = new URLSearchParams({ userId: cx.mcUserId, blogId: cx.blogId, from: heureMurale(debut), to: heureMurale(fin), timezone: FUSEAU });
   let res: Response;
   try {
-    res = await f(`${URL_API_METRICOOL}${CHEMINS_STATS[reseau]}?${q}`, { headers: { "X-Mc-Auth": cx.jeton, Accept: "application/json" } });
+    res = await f(`${urlApiMetricool()}${CHEMINS_STATS[reseau]}?${q}`, { headers: { "X-Mc-Auth": cx.jeton, Accept: "application/json" } });
   } catch {
     return { ok: false, raison: "erreur" };
   }

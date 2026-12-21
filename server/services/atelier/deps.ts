@@ -25,6 +25,7 @@ import { refusPostDeps } from "../refus-post/deps";
 import { basculerVersAteliers, preRediger, rappelVeille, type DepsQuotidien } from "./quotidien";
 import { jourHeureParis } from "./validation";
 import { cochee } from "../taches/jour-fait";
+import { passerelleMetricool } from "../metricool/envoi/deps";
 
 /** Les visuels d'un post (dans l'ordre de publication), avec leur nature. */
 export async function mediasDuPost(userId: string, post: any): Promise<Array<{ id: number; url: string; mimeType: string | null; genre: GenreMedia; nom: string | null }>> {
@@ -147,6 +148,8 @@ export const depsValidation: DepsValidation = {
       .where(and(eq(tasks.userId, userId), inArray(tasks.id, ids), eq(tasks.completed, false)));
   },
   maintenant: () => new Date(),
+  // Projet relié à une marque Metricool (sous interrupteur) : valider, c'est envoyer.
+  metricool: passerelleMetricool,
 };
 
 // ─── Le passage du matin ─────────────────────────────────────────────────────

@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
+import { AllumageMetricool } from "./EnvoiMetricool";
 
 interface MarqueMc { blogId: string; nom: string; projectId?: number | null }
 interface ProjetNom { id: number; name: string }
@@ -139,6 +140,7 @@ export default function MetricoolConnexion() {
                 ))}
               </div>
             )}
+            {!trouvees && <AllumageMetricool />}
           </>
         ) : (
           <>

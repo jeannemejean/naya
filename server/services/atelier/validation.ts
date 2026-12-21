@@ -11,6 +11,7 @@ import { lireOptionsPost } from "@shared/options-post";
 import { contenuTelephone, raisonsTelephone, type RaisonTelephone } from "@shared/finir-telephone";
 import { estEtapeEcran, estTachePublier, jourDuPost, postAProduire } from "../campagne/production";
 import { texteMax } from "@shared/articles";
+import { estEnvoyeParNaya } from "@shared/envoi-metricool";
 
 const EN_COURS = ["posting", "uploading", "processing"];
 export const FORMATS_POST = ["feed_image", "text", "carousel", "feed_video", "reel", "short", "story", "article"] as const;
@@ -39,12 +40,28 @@ export interface DepsValidation {
   tachesAtelier(userId: string, semaine: string): Promise<any[]>;
   cocherTaches(userId: string, ids: number[]): Promise<void>;
   maintenant(): Date;
+  /** Envoi à Metricool (spec 2026-12-21-metricool-envoi). Absent : le chemin actuel, toujours. */
+  metricool?: PasserelleMetricool;
+}
+
+/** Ce que la validation demande à l'envoi Metricool (service : metricool/envoi/service.ts). */
+export interface PasserelleMetricool {
+  routage(userId: string, post: any): Promise<{ par: "actuel" } | { par: "refus"; message: string } | { par: "metricool" }>;
+  /** Ce que Metricool refuserait, en phrases. */
+  problemes(userId: string, post: any): Promise<string[]>;
+  /** Envoie ; `valider` part dans la même écriture que le verrou d'envoi. */
+  envoyer(userId: string, post: any, routage: any, valider: Record<string, unknown>): Promise<{ envoi: string; message?: string }>;
+  retirer(userId: string, post: any): Promise<{ ok: boolean; message?: string }>;
 }
 
 export type ResultatValidation =
   | { statut: "programme" | "a_publier_soi_meme" }
   | { statut: "manques"; manques: Array<Manque | "trop_de_visuels"> }
-  | { statut: "introuvable" | "en_cours" | "deja_publie" | "deja_valide" | "invalide" };
+  | { statut: "introuvable" | "en_cours" | "deja_publie" | "deja_valide" | "invalide" }
+  /** Envoyé à Metricool : programmé, en brouillon, arrivé à moitié ou en échec (avec le message). */
+  | { statut: "metricool"; envoi: string; message?: string }
+  /** Metricool refuserait ce post : rien n'est validé, la raison est dite. */
+  | { statut: "refus_metricool"; message: string };
 
 export interface Modifications { body?: unknown; title?: unknown; scheduledFor?: unknown; postFormat?: unknown; premierCommentaire?: unknown; couvertureOffsetMs?: unknown;
   texteAlternatif?: unknown; collaborateurs?: unknown; reelDansLeFil?: unknown; nomAudio?: unknown; linkedinDocument?: unknown;
@@ -181,6 +198,14 @@ export async function validerPost(deps: DepsValidation, userId: string, id: numb
   if (problemes.includes("trop_de_visuels")) manques.push("trop_de_visuels");
   if (manques.length) return { statut: "manques", manques };
 
+  // Projet relié à une marque Metricool : valider, c'est envoyer (un seul chemin, jamais le worker).
+  // Un article et « À finir sur le téléphone » restent à publier à la main.
+  if (deps.metricool && raisonsTelephone(post, []).length === 0) {
+    const routage = await deps.metricool.routage(userId, post);
+    if (routage.par === "refus") return { statut: "refus_metricool", message: routage.message };
+    if (routage.par === "metricool") return validerParMetricool(deps, deps.metricool, userId, post, routage);
+  }
+
   // À finir sur le téléphone (lot 10) : demandé sur le post, ou Naya ne peut pas le publier seule
   // (TikTok, compte absent ou expiré). Le post n'est alors jamais programmé, même avec un compte.
   const raisons = raisonsTelephone(post, problemes);
@@ -224,8 +249,20 @@ export async function validerPost(deps: DepsValidation, userId: string, id: numb
   return { statut: sansCompte ? "a_publier_soi_meme" : "programme" };
 }
 
+async function validerParMetricool(deps: DepsValidation, mc: PasserelleMetricool, userId: string, post: any, routage: unknown): Promise<ResultatValidation> {
+  const problemes = await mc.problemes(userId, post);
+  if (problemes.length) return { statut: "refus_metricool", message: problemes.join(" ") };
+  // Les étapes d'écran et une « Publier » de secours n'ont plus d'objet : Metricool publie.
+  const ouvertes = nonFaites(await deps.tachesDuPost(userId, post.id)).filter((t) => estEtapeEcran(t.title) || estTachePublier(t.title));
+  if (ouvertes.length) await deps.archiverTaches(userId, ouvertes.map((t) => t.id));
+  const r = await mc.envoyer(userId, post, routage, { contentStatus: "ready", platform: plateformeDe(post.platform) });
+  await cocherSiSemainePrete(deps, userId, { ...post, contentStatus: "ready" }).catch((e) =>
+    console.error("[atelier] coche des tâches d'atelier :", e?.message ?? e));
+  return { statut: "metricool", envoi: r.envoi, ...(r.message ? { message: r.message } : {}) };
+}
+
 /** Annule la validation : le post redevient un brouillon, il ne part plus seul. */
-export async function devaliderPost(deps: DepsValidation, userId: string, id: number): Promise<ResultatValidation | { statut: "brouillon" }> {
+export async function devaliderPost(deps: DepsValidation, userId: string, id: number): Promise<ResultatValidation | { statut: "brouillon"; message?: string }> {
   const post = await deps.lirePost(id, userId);
   if (!post) return { statut: "introuvable" };
   if (EN_COURS.includes(post.postStatus)) return { statut: "en_cours" };
@@ -233,6 +270,11 @@ export async function devaliderPost(deps: DepsValidation, userId: string, id: nu
   await deps.majPost(id, userId, { autoPost: false, postStatus: "pending", contentStatus: "draft" });
   const publier = nonFaites(await deps.tachesDuPost(userId, id)).filter((t) => estTachePublier(t.title)).map((t) => t.id);
   if (publier.length) await deps.archiverTaches(userId, publier);
+  // Envoyé par Naya à Metricool : retiré de son planificateur (sinon il partirait quand même).
+  if (deps.metricool && estEnvoyeParNaya(post)) {
+    const r = await deps.metricool.retirer(userId, { ...post, autoPost: false, postStatus: "pending", contentStatus: "draft" });
+    if (!r.ok) return { statut: "brouillon", ...(r.message ? { message: r.message } : {}) };
+  }
   return { statut: "brouillon" };
 }
 

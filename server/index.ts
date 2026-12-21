@@ -289,6 +289,11 @@ function demarrerTachesDeFond() {
   // ─── Posts programmés hors de Naya : suivi Metricool à 8 h, 13 h, 19 h Paris (METRICOOL_SUIVI_USERS) ──
   scheduleSuiviMetricool();
 
+  // ─── Envoi des posts validés à Metricool : rattrapage toutes les 2 min (METRICOOL_ENVOI_USERS) ──
+  import("./services/metricool/envoi/deps")
+    .then(({ scheduleEnvoiMetricool }) => scheduleEnvoiMetricool())
+    .catch((e) => console.error("[metricool/envoi] démarrage :", e?.message ?? e));
+
   // ─── Worker d'envoi des séquences de prospection (inerte tant que non activé) ──
   scheduleProspectionSender();
 

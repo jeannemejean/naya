@@ -79,6 +79,9 @@ export function registerProgrammationRoutes(app: Express): void {
       // « À finir sur le téléphone » (lot 10) : jamais programmé ; il se valide dans l'atelier,
       // qui pose la tâche « Publier » avec la légende et les médias.
       if (post.finirSurTelephone === true) return res.status(409).json({ message: "a_finir_sur_telephone" });
+      // Projet qui publie par Metricool : il part en le validant dans l'atelier, jamais par le worker.
+      const { projetParMetricool } = await import("./services/metricool/envoi/deps");
+      if (await projetParMetricool(req.userId, post.projectId)) return res.status(409).json({ message: "par_metricool", texte: "Ce projet publie par Metricool : valide le post dans l'atelier, il y partira." });
 
       const { body, title, scheduledFor } = req.body ?? {};
       const maj: Record<string, unknown> = {};

@@ -924,3 +924,21 @@ n'appelle jamais l'API des commentaires Instagram : après la publication, une t
 premier commentaire » porte le texte à coller, et le post est marqué traité
 (`premier_commentaire_at`). Après avoir mis la variable, chaque compte Instagram doit être
 reconnecté pour que son jeton porte la portée ; d'ici là, l'échec de l'appel crée la même tâche.
+
+## 27. Envoi des posts à Metricool — `0077` à appliquer en prod à la main
+
+Fichier : `migrations/0077_even_doctor_doom.sql` (branche `feat/metricool-envoi`). Un seul `ADD COLUMN`
+nullable sur `content` (`envoi_metricool` jsonb, sans valeur par défaut, sans réécriture de la table).
+Aucun `DROP`, aucune donnée touchée. Migration AVANT le push : la validation de l'atelier, le
+rattrapage de l'envoi et le worker de publication lisent la colonne (sans elle, ces lectures échouent).
+
+```sql
+ALTER TABLE "content" ADD COLUMN "envoi_metricool" jsonb;
+```
+
+Vérification après application :
+
+```sql
+select column_name, data_type, is_nullable from information_schema.columns
+ where table_name = 'content' and column_name = 'envoi_metricool';  -- 1 ligne : jsonb, YES
+```

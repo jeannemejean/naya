@@ -6,7 +6,9 @@
 import { jourParis } from "../../communaute/pur";
 import { lundiDe } from "../../campagne/budget/budget";
 
-export interface PostNaya { id: number; projectId: number | null; platform: string; scheduledFor: string; postStatus: string | null; publishedAt: string | null; supprimeLe: string | null; origine: string | null; texte: string; compteType: "organisation" | "personne" | null }
+export interface PostNaya { id: number; projectId: number | null; platform: string; scheduledFor: string; postStatus: string | null; publishedAt: string | null; supprimeLe: string | null; origine: string | null; texte: string; compteType: "organisation" | "personne" | null;
+  /** Déjà envoyé par Naya à Metricool (spec 2026-12-21-metricool-envoi) : jamais candidat. */
+  envoyeParNaya?: boolean }
 
 export type Verdict = { remplace: number } | { aConfirmer: number[] } | { aucun: true };
 
@@ -48,6 +50,7 @@ export function candidats(
     if (p.publishedAt != null || p.postStatus === "posted") return false;
     if (p.postStatus != null && EN_PUBLICATION.has(p.postStatus)) return false;
     if ((p.origine ?? "").startsWith("metricool")) return false;
+    if (p.envoyeParNaya) return false;
     // Type de compte inconnu d'un côté ou de l'autre : on n'exclut pas.
     if (externe.typeLinkedin != null && p.compteType != null && p.compteType !== externe.typeLinkedin) return false;
     const ecart = Math.abs(new Date(p.scheduledFor).getTime() - instant);

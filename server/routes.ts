@@ -4,6 +4,7 @@ import { lignesReponsesBrief } from './services/reponses/point-du-jour';
 import type { Express } from "express";
 import { saisonEffective, normaliserApparence } from "@shared/saisons";
 import { estExterne } from "@shared/posts-externes";
+import { estEnvoyeParNaya } from "@shared/envoi-metricool";
 import { consigneMotDuMatin, phraseDeSecours, LONGUEUR_MAX_MOT } from "./services/brief-saison";
 import { createServer, type Server } from "http";
 import crypto from "node:crypto";
@@ -6988,6 +6989,12 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const content = await storage.updateContent(parseInt(id), { ...updates, ...champsRelanceValidation(existing, updates) });
       await journaliserChangement(userId, existing, content);
       await journaliserRelanceSiEdite(userId, existing, updates);
+      // Envoyé par Naya à Metricool : la modification y est reportée (ou le post retiré s'il n'est
+      // plus validé). Un raté est dit sur la carte et par une tâche ; le geste, lui, reste fait.
+      if (estEnvoyeParNaya(existing as any)) {
+        const { suivreChangement } = await import('./services/metricool/envoi/deps');
+        await suivreChangement(userId, existing.id);
+      }
 
       // Alerte de collision : informative, jamais bloquante — même garantie que sur
       // la création (voir POST /api/content). On relit l'état final (`content`,
@@ -7029,6 +7036,11 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
         return res.status(409).json({ message: 'publication_en_cours' });
       }
       await journaliser(userId, existing.id, 'supprime', { etaitProgramme: (existing as any).autoPost === true });
+      // Envoyé par Naya à Metricool : retiré de son planificateur (sinon il partirait quand même).
+      if (estEnvoyeParNaya(existing as any)) {
+        const { suivreChangement } = await import('./services/metricool/envoi/deps');
+        await suivreChangement(userId, existing.id);
+      }
       res.json({ message: "Content deleted successfully", corbeille: true });
     } catch (error) {
       console.error("Error deleting content:", error);
@@ -10066,6 +10078,11 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       if (content.status === 'published') {
         return res.status(400).json({ error: "content_already_published", message: "Content is already published" });
       }
+      // Projet qui publie par Metricool : un seul chemin, jamais le worker de Naya.
+      const { projetParMetricool } = await import('./services/metricool/envoi/deps');
+      if (await projetParMetricool(userId, content.projectId)) {
+        return res.status(409).json({ error: "par_metricool", message: "Ce projet publie par Metricool : valide le post, il y partira." });
+      }
 
       // Compte du périmètre du post (projet client → ses comptes seulement ; compte lié respecté).
       const choix = await compteDePublication(content as any);
@@ -11628,6 +11645,9 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
   registerLivrablesRoutes(app);
   registerProgrammationRoutes(app);
   registerAtelierRoutes(app);
+  // Envoi à Metricool : choix de la carte, « Renvoyer », premier allumage (METRICOOL_ENVOI_USERS).
+  const { registerMetricoolEnvoiRoutes } = await import("./routes-metricool-envoi");
+  registerMetricoolEnvoiRoutes(app);
   registerGestionPostsRoutes(app);
   registerBibliothequeRoutes(app);
   registerRechercheRoutes(app);

@@ -1,6 +1,7 @@
 // shared/gestion-posts.ts — gestion des posts (lot 2 Metricool) : historique, duplication vers
 // une autre marque, corbeille et actions groupées du calendrier. Règles pures, sans base.
 import { estExterne } from "./posts-externes";
+import { sansEnvoiMetricool } from "./envoi-metricool";
 
 /** Événements de l'historique d'un post (journal en ajout seul). */
 export const EVENEMENTS_POST = [
@@ -70,7 +71,9 @@ export function copiePourDuplication(
   cible: { projectId: number | null; scheduledFor?: Date | null },
 ): Record<string, any> {
   const statut = norme(post.contentStatus) === "idea" ? "idea" : "draft";
-  return {
+  // Jamais la trace d'un envoi à Metricool (référence, uuid « mc: », choix) : la copie se ferait
+  // passer pour le post envoyé (spec 2026-12-21-metricool-envoi § 7).
+  return sansEnvoiMetricool({
     userId: post.userId,
     projectId: cible.projectId,
     title: post.title,
@@ -111,7 +114,7 @@ export function copiePourDuplication(
     campaignId: null,
     crossPostGroupId: null,
     sourceTaskId: null,
-  };
+  });
 }
 
 export type ActionGroupee =

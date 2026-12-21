@@ -3,6 +3,7 @@ import type { EtatPost, GenreAtelier, Manque } from "@shared/atelier";
 import type { GenreMedia } from "@shared/programmation";
 import type { OptionsPost } from "@shared/options-post";
 import type { PropositionVue } from "@shared/agent";
+import type { CarteMetricool, EnvoiMetricool, MorceauMc } from "@shared/envoi-metricool";
 
 /** Options de publication modifiables depuis l'éditeur. */
 export type OptionsPostPatch = Partial<OptionsPost>;
@@ -52,6 +53,8 @@ export interface PostAtelier {
   externe?: boolean;
   /** Post externe dont Naya doute : les posts Naya qu'il remplace peut-être. */
   aConfirmer?: Array<{ id: number; titre: string; jour: string }>;
+  /** Envoi à Metricool : null hors d'un projet relié à une marque (le chemin habituel). */
+  metricool?: CarteMetricool | null;
 }
 
 /** Atelier v2 : le contexte de la semaine (budget par projet, publiés du mois, projets du filtre). */
@@ -79,7 +82,10 @@ export const estCleAtelier = (cle: readonly unknown[]) => String(cle[0]).startsW
 
 export type ResultatValider =
   | { statut: "programme" | "a_publier_soi_meme" }
-  | { statut: "manques"; manques: Array<Manque | "trop_de_visuels"> };
+  | { statut: "manques"; manques: Array<Manque | "trop_de_visuels"> }
+  /** Projet relié à une marque Metricool : valider, c'est envoyer. */
+  | { statut: "metricool"; envoi: "programme" | "brouillon" | "attente_client" | "incomplet" | "echec"; message?: string }
+  | { statut: "refus_metricool"; message: string };
 
 async function envoyer(method: string, url: string, body?: unknown): Promise<{ status: number; data: any }> {
   const res = await fetch(url, {
@@ -116,9 +122,34 @@ export async function valider(id: number, patch: { body?: string } = {}): Promis
   return data as ResultatValider;
 }
 
-export async function devalider(id: number): Promise<void> {
+/** Le message, quand le retrait de Metricool n'a pas pu se faire (le post est quand même dévalidé). */
+export async function devalider(id: number): Promise<string | null> {
   const { status, data } = await envoyer("DELETE", `/api/atelier/posts/${id}/valider`);
   if (status >= 400) throw echec(status, data);
+  return typeof data?.message === "string" ? data.message : null;
+}
+
+// ─── Envoi à Metricool ───────────────────────────────────────────────────────────
+
+export interface MorceauTop { rang: number; audioId: string; titre: string; artiste: string; explicite: boolean }
+export interface MusiqueDuJour { jour: string | null; morceaux: MorceauTop[]; proposition: MorceauMc | null; choisi?: MorceauMc | null }
+
+export async function lireMusique(id: number): Promise<MusiqueDuJour> {
+  const { status, data } = await envoyer("GET", `/api/atelier/posts/${id}/musique`);
+  if (status >= 400) throw echec(status, data);
+  return data as MusiqueDuJour;
+}
+
+export async function choisirMetricool(id: number, choix: Pick<EnvoiMetricool, "musique" | "essai" | "identifications">): Promise<CarteMetricool | null> {
+  const { status, data } = await envoyer("PUT", `/api/atelier/posts/${id}/metricool`, choix);
+  if (status >= 400) throw echec(status, data);
+  return data.metricool ?? null;
+}
+
+export async function renvoyerMetricool(id: number): Promise<{ envoi: string; message?: string }> {
+  const { status, data } = await envoyer("POST", `/api/atelier/posts/${id}/metricool/renvoyer`);
+  if (status >= 400) throw echec(status, data);
+  return data;
 }
 
 /** « Faite et publiée » : une story publiée à la main (décochée : à publier de nouveau). */

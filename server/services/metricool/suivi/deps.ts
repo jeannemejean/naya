@@ -2,10 +2,12 @@
 // callClaude). Aucune décision ici : le planificateur décide, ces fonctions lisent et écrivent.
 // Chaque écriture sur une ligne est bornée à l'utilisatrice (et aux lignes Metricool quand il
 // s'agit d'elles).
-import { and, eq, gte, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { db } from "../../../db";
 import { storage } from "../../../storage";
 import { content, reelsEssaiJour, socialAccounts } from "@shared/schema";
+import { PREFIXE_UUID_MC } from "@shared/envoi-metricool";
+import { depsEnvoi } from "../envoi/deps";
 import { postsPlanifiesMetricool } from "../client";
 import { lireConnexionMetricool } from "../store";
 import { callClaude } from "../../claude";
@@ -20,6 +22,10 @@ import type { LigneExterne } from "./synchro";
 import type { PostNaya } from "./rapprochement";
 
 const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
+/** Une ligne écrite hors de Naya (lue de Metricool) — jamais un post que Naya y a envoyé. */
+const externe = () => sql`coalesce(${content.origine}, '') like 'metricool%'`;
+/** Un post que Naya a envoyé à Metricool. */
+const envoyeParNaya = () => and(isNotNull(content.metricoolRef), sql`coalesce(${content.origine}, '') not like 'metricool%'`);
 
 /** Type de compte d'un post Naya, lu sur son compte social (page LinkedIn = organisation). */
 function compteTypeDe(platformCompte: string | null): PostNaya["compteType"] {
@@ -41,7 +47,7 @@ export const depsSuivi: DepsSuivi = {
       postStatus: content.postStatus, sourceId: content.sourceId, remplaceContentId: content.remplaceContentId,
       rapprochement: content.rapprochement, supprimeLe: content.supprimeLe,
     }).from(content).where(and(
-      eq(content.userId, userId), eq(content.projectId, projectId), isNotNull(content.metricoolRef),
+      eq(content.userId, userId), eq(content.projectId, projectId), isNotNull(content.metricoolRef), externe(),
       refs.length > 0
         ? or(and(gte(content.scheduledFor, debut), lte(content.scheduledFor, fin)), inArray(content.metricoolRef, refs))
         : and(gte(content.scheduledFor, debut), lte(content.scheduledFor, fin)),
@@ -76,13 +82,13 @@ export const depsSuivi: DepsSuivi = {
 
   async idDeRef(userId, ref) {
     const [l] = await db.select({ id: content.id }).from(content)
-      .where(and(eq(content.userId, userId), eq(content.metricoolRef, ref))).limit(1);
+      .where(and(eq(content.userId, userId), eq(content.metricoolRef, ref), externe())).limit(1);
     return l?.id ?? null;
   },
 
   async mettreAJour(userId, id, maj) {
     await db.update(content).set({ ...maj, updatedAt: new Date() })
-      .where(and(eq(content.id, id), eq(content.userId, userId), isNotNull(content.metricoolRef)));
+      .where(and(eq(content.id, id), eq(content.userId, userId), isNotNull(content.metricoolRef), externe()));
   },
 
   corbeille: (id, userId) => storage.mettreALaCorbeille(id, userId),
@@ -102,6 +108,7 @@ export const depsSuivi: DepsSuivi = {
       id: content.id, projectId: content.projectId, platform: content.platform, scheduledFor: content.scheduledFor,
       postStatus: content.postStatus, publishedAt: content.publishedAt, supprimeLe: content.supprimeLe, origine: content.origine,
       body: content.body, consigne: content.consigne, title: content.title, platformCompte: socialAccounts.platform,
+      metricoolRef: content.metricoolRef,
     }).from(content)
       .leftJoin(socialAccounts, eq(socialAccounts.id, content.socialAccountId))
       .where(and(eq(content.userId, userId), eq(content.projectId, projectId), isNull(content.supprimeLe),
@@ -110,20 +117,21 @@ export const depsSuivi: DepsSuivi = {
       id: l.id, projectId: l.projectId, platform: l.platform, scheduledFor: l.scheduledFor!.toISOString(),
       postStatus: l.postStatus, publishedAt: iso(l.publishedAt), supprimeLe: iso(l.supprimeLe), origine: l.origine,
       texte: l.body?.trim() || l.consigne?.trim() || l.title, compteType: compteTypeDe(l.platformCompte),
+      envoyeParNaya: !!l.metricoolRef && !(l.origine ?? "").startsWith("metricool"),
     }));
   },
 
   async reclamer(idExterne, userId) {
     // Atomique : seule la ligne encore jamais rapprochée passe ; un autre tour (autre processus) obtient faux.
     const [l] = await db.update(content).set({ rapprochement: "en_jugement", updatedAt: new Date() })
-      .where(and(eq(content.id, idExterne), eq(content.userId, userId), isNotNull(content.metricoolRef), isNull(content.rapprochement)))
+      .where(and(eq(content.id, idExterne), eq(content.userId, userId), isNotNull(content.metricoolRef), externe(), isNull(content.rapprochement)))
       .returning({ id: content.id });
     return l != null;
   },
 
   async poser(userId, idExterne, patch) {
     await db.update(content).set({ ...patch, updatedAt: new Date() })
-      .where(and(eq(content.id, idExterne), eq(content.userId, userId), isNotNull(content.metricoolRef)));
+      .where(and(eq(content.id, idExterne), eq(content.userId, userId), isNotNull(content.metricoolRef), externe()));
   },
 
   async message(userId, texte, lien) {
@@ -143,6 +151,30 @@ export const depsSuivi: DepsSuivi = {
     }),
     proposer: proposerHorsConversation,
   }),
+
+  async envoyes(userId, projectId) {
+    const lignes = await db.select({
+      id: content.id, metricoolRef: content.metricoolRef, providerContainerId: content.providerContainerId,
+      scheduledFor: content.scheduledFor, postStatus: content.postStatus, envoi: content.envoiMetricool,
+    }).from(content).where(and(eq(content.userId, userId), eq(content.projectId, projectId), envoyeParNaya(),
+      isNull(content.publishedAt), sql`coalesce(${content.postStatus}, '') <> 'posted'`));
+    return lignes.map((l) => ({
+      id: l.id, metricoolRef: l.metricoolRef!, scheduledFor: iso(l.scheduledFor), postStatus: l.postStatus,
+      uuid: l.providerContainerId?.startsWith(PREFIXE_UUID_MC) ? l.providerContainerId.slice(PREFIXE_UUID_MC.length) : null,
+      envoyeLe: typeof l.envoi?.envoyeLe === "string" ? l.envoi.envoyeLe : null,
+    }));
+  },
+
+  async majEnvoye(userId, id, patch) {
+    // Jamais un post en cours d'envoi : l'envoi pose lui-même sa référence et son état.
+    await db.update(content).set({ ...(patch as any), updatedAt: new Date() })
+      .where(and(eq(content.id, id), eq(content.userId, userId), envoyeParNaya(), sql`coalesce(${content.postStatus}, '') <> 'uploading'`));
+  },
+
+  async signalerEnvoye(userId, id, message) {
+    const post = await storage.getContentById(id, userId);
+    if (post) await depsEnvoi.signaler(userId, post, message);
+  },
 };
 
 /** L'atelier : le même câblage que le tour (posts Naya, geste du remplacement, apprentissage), plus deux lectures. */
@@ -155,7 +187,7 @@ export const depsAtelierExterne: DepsAtelierExterne = {
     const [l] = await db.select({
       id: content.id, projectId: content.projectId, origine: content.origine, metricoolRef: content.metricoolRef,
       scheduledFor: content.scheduledFor, body: content.body, rapprochement: content.rapprochement,
-    }).from(content).where(and(eq(content.id, id), eq(content.userId, userId), isNotNull(content.metricoolRef), isNull(content.supprimeLe))).limit(1);
+    }).from(content).where(and(eq(content.id, id), eq(content.userId, userId), isNotNull(content.metricoolRef), externe(), isNull(content.supprimeLe))).limit(1);
     if (!l) return null;
     return { id: l.id, projectId: l.projectId, origine: l.origine, metricoolRef: l.metricoolRef, scheduledFor: iso(l.scheduledFor), texte: l.body ?? "", rapprochement: l.rapprochement };
   },
@@ -176,7 +208,7 @@ export const depsAtelierExterne: DepsAtelierExterne = {
   async aucun(userId, id) {
     // Atomique : « à confirmer » → « aucun », sinon rien (déjà traité).
     const [l] = await db.update(content).set({ rapprochement: "aucun", updatedAt: new Date() })
-      .where(and(eq(content.id, id), eq(content.userId, userId), isNotNull(content.metricoolRef), eq(content.rapprochement, "a_confirmer")))
+      .where(and(eq(content.id, id), eq(content.userId, userId), isNotNull(content.metricoolRef), externe(), eq(content.rapprochement, "a_confirmer")))
       .returning({ id: content.id });
     return l != null;
   },

@@ -26,6 +26,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import TextesEnregistres from "@/components/content/TextesEnregistres";
 import { MeilleursCreneaux } from "@/components/content/MeilleuresHeures";
 import DerouleReel from "@/components/connexions/DerouleReel";
+import { ChoixMetricool, EtatMetricool } from "@/components/connexions/EnvoiMetricool";
 import ValidationPost, { confirmerMalgreValidation, useEtatValidation } from "@/components/validation/ValidationPost";
 import type { MotifNote, OptionsPostPatch, PostAtelier } from "./api";
 import { nomReseau } from "./v2/CarteBoard";
@@ -200,7 +201,25 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
         toast({ title: t("atelier.manquesTitre"), description: r.manques.map((m) => t(`atelier.manques.${m}`)).join(" "), variant: "destructive" });
         return;
       }
+      // Projet relié à une marque Metricool : rien n'est validé, la raison est dite en clair.
+      if (r.statut === "refus_metricool") {
+        toast({ title: t("atelier.envoiMetricool.refus"), description: r.message, variant: "destructive" });
+        return;
+      }
       const quand = new Date(date).toLocaleString(i18n.language, { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+      if (r.statut === "metricool") {
+        onChange();
+        // Validé mais pas (bien) parti : la carte reste ouverte, avec le message et « Renvoyer ».
+        if (r.envoi === "incomplet" || r.envoi === "echec") {
+          toast({ title: t("atelier.envoiMetricool.toastEchec"), description: r.message, variant: "destructive" });
+          return;
+        }
+        toast({ title: r.envoi === "brouillon" ? t("atelier.envoiMetricool.toastBrouillon")
+          : r.envoi === "attente_client" ? t("atelier.envoiMetricool.toastAttenteClient")
+          : t("atelier.envoiMetricool.toastProgramme", { quand }) });
+        onValide();
+        return;
+      }
       toast({ title: r.statut === "programme" ? t("atelier.programmeToast", { quand }) : t("atelier.aPublierToast", { quand }) });
       onChange();
       onValide();
@@ -246,7 +265,12 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
   };
   const annulerValidation = async () => {
     setOccupe("devalider");
-    try { await devalider(post.id); onChange(); } catch (e) { erreur(e); }
+    try {
+      const message = await devalider(post.id);
+      // Dévalidé, mais Metricool a refusé le retrait : une tâche le porte, la carte le dit.
+      if (message) toast({ title: t("atelier.envoiMetricool.retraitEchec"), description: message, variant: "destructive" });
+      onChange();
+    } catch (e) { erreur(e); }
     finally { setOccupe(null); }
   };
 
@@ -379,16 +403,21 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
       {post.etat === "valide" && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg bg-naya-olive-06 border border-naya-olive-18 px-3 py-2.5">
           <CheckCircle2 className="w-4 h-4 text-naya-salvia" />
-          <p className="text-sm text-foreground flex-1">
-            {post.programme ? t("atelier.valideProgramme", { quand: quandPublie }) : t("atelier.valideAPublier", { quand: quandPublie })}
-          </p>
+          {post.metricool && post.metricool.etat && post.metricool.etat !== "echec" ? (
+            <div className="flex-1"><EtatMetricool postId={post.id} carte={post.metricool} quand={quandPublie} onChange={onChange} /></div>
+          ) : (
+            <p className="text-sm text-foreground flex-1">
+              {post.metricool ? t("atelier.etat.valide") : post.programme ? t("atelier.valideProgramme", { quand: quandPublie }) : t("atelier.valideAPublier", { quand: quandPublie })}
+            </p>
+          )}
           <Button size="sm" variant="outline" disabled={occupe !== null} onClick={annulerValidation}>
             <Undo2 className="w-3.5 h-3.5 mr-1" />{t("atelier.modifier")}
           </Button>
         </div>
       )}
       {post.etat === "publie" && <p className="text-sm text-muted-foreground">{t("atelier.dejaPublie")}</p>}
-      {post.erreurPublication && <p className="text-sm text-destructive">{t("atelier.erreurPublication", { erreur: post.erreurPublication })}</p>}
+      {post.metricool?.etat === "echec" && <EtatMetricool postId={post.id} carte={post.metricool} quand={quandPublie} onChange={onChange} />}
+      {post.erreurPublication && !post.metricool && <p className="text-sm text-destructive">{t("atelier.erreurPublication", { erreur: post.erreurPublication })}</p>}
 
       <section className="space-y-2">
         <div className="flex items-center justify-between">
@@ -584,15 +613,20 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-1">
+              {/* Par Metricool, la musique se choisit dans le top du jour (plus bas). */}
+              {!post.metricool && <div className="space-y-1">
                 <Label htmlFor={`audio-${post.id}`} className="text-xs">{t("atelier.nomAudio")}</Label>
                 <Input id={`audio-${post.id}`} className="h-8 text-sm" disabled={!modifiable} maxLength={NOM_AUDIO_MAX}
                   key={`n-${post.nomAudio ?? ""}`} defaultValue={post.nomAudio ?? ""} placeholder={t("atelier.nomAudioAide")}
                   onBlur={(e) => { if (e.target.value.trim() !== (post.nomAudio ?? "")) void changerChamp({ nomAudio: e.target.value }); }} />
-              </div>
+              </div>}
             </>
           )}
         </section>
+      )}
+
+      {post.metricool && post.etat !== "publie" && reseau === "instagram" && formatPublie !== "story" && (
+        <ChoixMetricool postId={post.id} carte={post.metricool} estReel={estReel} onChange={onChange} />
       )}
 
       {reseau === "linkedin" && (formatPublie === "carousel" || format === "carousel") && !genresMedias.includes("video") && (
@@ -624,7 +658,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
               {manques.map((m) => <li key={m}>{t(`atelier.manques.${m}`)}</li>)}
             </ul>
           )}
-          {!post.compteConnecte && !vu.finirSurTelephone && <p className="text-[11px] text-muted-foreground">{t("atelier.sansCompte", { reseau: nomReseau(post.platform) })}</p>}
+          {!post.compteConnecte && !vu.finirSurTelephone && !post.metricool && <p className="text-[11px] text-muted-foreground">{t("atelier.sansCompte", { reseau: nomReseau(post.platform) })}</p>}
           <div className="flex items-center gap-3">
             <Button onClick={() => { void lancerValidation(); }} disabled={occupe !== null || enRedaction || manques.length > 0}>
               {occupe === "valider" ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <CheckCircle2 className="w-4 h-4 mr-1.5" />}

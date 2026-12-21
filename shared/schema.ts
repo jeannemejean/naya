@@ -22,6 +22,7 @@ import { z } from "zod";
 import { relations, sql } from "drizzle-orm";
 import { APPARENCE_DEFAUT, type Apparence } from "./saisons";
 import type { ProfilJournee } from "./profil-journee";
+import type { EnvoiMetricool } from "./envoi-metricool";
 
 // Session storage table.
 // (IMPORTANT) This table is mandatory for Replit Auth, don't drop it.
@@ -761,6 +762,10 @@ export const content = pgTable("content", {
   // État du rapprochement : "fait" | "a_confirmer" | "aucun" ; transitoires (réservations) :
   // "en_jugement" (le tour juge) | "en_choix" (le choix de Jeanne s'applique) ; null = jamais jugé.
   rapprochement: text("rapprochement"),
+  // Envoi à Metricool (spec 2026-12-21-metricool-envoi) : les choix du post pour Metricool
+  // (musique, Reel d'essai, comptes identifiés) et la trace du dernier envoi (marque, empreinte).
+  // null = jamais concerné. Jamais recopié par une duplication (voir `sansEnvoiMetricool`).
+  envoiMetricool: jsonb("envoi_metricool").$type<EnvoiMetricool | null>(),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 }, (t) => ({
@@ -1980,6 +1985,8 @@ export const insertContentSchema = createInsertSchema(content).omit({
   autolistePostId: true,
   autolisteCreneau: true,
   reglesAppliquees: true,
+  // Posé par l'envoi à Metricool seulement : jamais par un formulaire, jamais recopié.
+  envoiMetricool: true,
 });
 
 export const insertLeadSchema = createInsertSchema(leads).omit({

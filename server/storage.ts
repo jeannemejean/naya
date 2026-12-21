@@ -246,6 +246,7 @@ import {
   bloquerDesinscritsAvantSuppression, desinscrireProspect, type RaisonRefus, type IssueDesinscription,
 } from "./services/prospection-suppression";
 import { archiverTachesDuProspect } from "./services/suites/taches";
+import { sqlParMetricool } from "./services/metricool/envoi/interrupteur";
 
 /**
  * « Aujourd'hui » (YYYY-MM-DD) et « maintenant » (minutes depuis minuit) en heure de Paris —
@@ -1830,6 +1831,16 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteContent(id: number): Promise<void> {
+    // Envoyé par Naya à Metricool, pas encore publié : jamais supprimé avant d'être retiré de
+    // Metricool (sinon il partirait quand même). Il va à la corbeille ; le rattrapage de l'envoi
+    // le retire (spec 2026-12-21-metricool-envoi § 4).
+    const [envoye] = await db.select({ userId: content.userId }).from(content)
+      .where(and(eq(content.id, id), isNotNull(content.metricoolRef), sql`coalesce(${content.origine}, '') not like 'metricool%'`,
+        isNull(content.publishedAt), sql`coalesce(${content.postStatus}, '') <> 'posted'`));
+    if (envoye) {
+      await this.mettreALaCorbeille(id, envoye.userId);
+      return;
+    }
     await db.transaction(async (tx) => {
       await this.libererTachesDesContenus(tx, [id]);
       await tx.delete(content).where(eq(content.id, id));
@@ -1960,6 +1971,8 @@ export class DatabaseStorage implements IStorage {
         sql`coalesce(${content.finirSurTelephone}, false) = false`,
         // Un post écrit hors de Naya (Metricool) est publié par Metricool : jamais par Naya.
         sql`coalesce(${content.origine}, '') <> 'metricool'`,
+        // Projet qui publie par Metricool (spec 2026-12-21-metricool-envoi) : un seul chemin, jamais le worker.
+        sql`not ${sqlParMetricool()}`,
         isNotNull(content.scheduledFor),
         lte(content.scheduledFor, now),
         // Validé par le client pendant la grâce de validation (3 h) : il part quand même.
@@ -1997,6 +2010,8 @@ export class DatabaseStorage implements IStorage {
         sql`coalesce(${content.postFormat}, '') <> 'article'`,
         // Un post écrit hors de Naya (Metricool) : jamais réclamé, même sur « Publier maintenant ».
         sql`coalesce(${content.origine}, '') <> 'metricool'`,
+        // Projet qui publie par Metricool : jamais réclamé par le worker, même sur « Publier maintenant ».
+        sql`not ${sqlParMetricool()}`,
         opts?.malgreValidation ? undefined : sql`not ${sqlBloqueParValidation}`))
       .returning({ id: content.id });
     return claimed.length > 0;

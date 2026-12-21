@@ -1,0 +1,277 @@
+import { describe, expect, it } from "vitest";
+import { fauxMetricool, type OptionsFaux } from "./faux-metricool";
+import { reseauxDesMarques } from "./api";
+import { routageMetricool, envoyerPost, retirerPost, mettreAJourPost, renvoyerPost, type DepsEnvoi } from "./service";
+
+const MAINTENANT = new Date("2026-12-21T10:00:00.000Z");
+const DEMAIN_14H = "2026-12-22T13:00:00.000Z";
+const VIDEO = { url: "https://media.naya.test/reel.mp4", genre: "video" as const };
+const IMAGE = { url: "https://media.naya.test/i.jpg", genre: "image" as const };
+
+/** Une utilisatrice, ses posts en mémoire, sa connexion et un faux Metricool. */
+function monde(o: { faux?: OptionsFaux; actif?: boolean; brouillon?: boolean; marques?: Array<{ blogId: string; nom: string; projectId: number | null }>; top?: any } = {}) {
+  const faux = fauxMetricool({ marques: { "6238443": { nom: "jeanne__md", reseaux: ["instagram", "facebook", "linkedin", "tiktok"] } }, ...o.faux });
+  const posts = new Map<number, any>();
+  const taches: Array<{ postId: number; message: string }> = [];
+  const medias = new Map<number, Array<typeof VIDEO | typeof IMAGE>>();
+  /** Posts « à valider » ou « refusés » d'une marque dont la validation client est active. */
+  const bloques = new Set<number>();
+  const deps: DepsEnvoi = {
+    f: faux.f,
+    maintenant: () => MAINTENANT,
+    actif: () => o.actif !== false,
+    brouillon: () => o.brouillon === true,
+    connexion: async () => ({ jeton: "jeton-factice", mcUserId: "42", marques: o.marques ?? [{ blogId: "6238443", nom: "jeanne__md", projectId: 15 }] }),
+    profils: async (cx) => { const r = await reseauxDesMarques(cx.jeton, cx.mcUserId, faux.f); return r.ok ? r.parMarque : null; },
+    fichiers: async (_u, post) => medias.get(post.id) ?? [],
+    lirePost: async (id) => posts.get(id),
+    majPost: async (id, _u, patch) => { const p = { ...posts.get(id), ...patch }; posts.set(id, p); return p; },
+    async verrouiller(id, _u, patch) {
+      const p = posts.get(id);
+      if (!p || ["uploading", "posting", "processing", "posted"].includes(p.postStatus) || p.publishedAt) return null;
+      const n = { ...p, ...patch };
+      posts.set(id, n);
+      return n;
+    },
+    signaler: async (_u, post, message) => { if (!taches.some((t) => t.postId === post.id)) taches.push({ postId: post.id, message }); },
+    apaiser: async (_u, post) => { for (let i = taches.length - 1; i >= 0; i--) if (taches[i].postId === post.id) taches.splice(i, 1); },
+    top: async () => o.top ?? { jour: "2026-12-21", morceaux: [
+      { rang: 1, audioId: "980466651724974", titre: "Nicole Kidman", artiste: "ADÉLA", explicite: true },
+      { rang: 3, audioId: "2111814179306968", titre: "silly cat", artiste: "Carpe, sakuracloud", explicite: false },
+    ] },
+    musiquesRecentes: async () => new Set(["980466651724974"]),
+    attendClient: async (_u, post) => bloques.has(post.id),
+  };
+  const ajouter = (p: Record<string, any>, m: Array<typeof VIDEO | typeof IMAGE> = [VIDEO]) => {
+    const post = {
+      id: p.id ?? 7, userId: "u1", projectId: 15, title: "Le Reel", body: "Le texte", platform: "instagram", postFormat: "reel",
+      scheduledFor: DEMAIN_14H, contentStatus: "ready", autoPost: false, postStatus: "pending", publishedAt: null, supprimeLe: null,
+      origine: null, metricoolRef: null, providerContainerId: null, envoiMetricool: null, lastError: null, ...p,
+    };
+    posts.set(post.id, post);
+    medias.set(post.id, m);
+    return post;
+  };
+  return { faux, posts, taches, deps, ajouter, bloques };
+}
+
+describe("routageMetricool", () => {
+  it("interrupteur éteint, projet sans marque : le chemin actuel, sans rien lire", async () => {
+    const m = monde({ actif: false });
+    expect(await routageMetricool(m.deps, "u1", m.ajouter({}))).toEqual({ par: "actuel" });
+    const m2 = monde();
+    expect(await routageMetricool(m2.deps, "u1", m2.ajouter({ projectId: 99 }))).toEqual({ par: "actuel" });
+    expect(m.faux.appels.length + m2.faux.appels.length).toBe(0);
+  });
+
+  it("la marque du projet qui a le réseau du post", async () => {
+    const m = monde();
+    expect(await routageMetricool(m.deps, "u1", m.ajouter({}))).toMatchObject({ par: "metricool", marque: { blogId: "6238443" } });
+  });
+
+  it("refuse un réseau que la marque n'a pas, ou que Metricool ne publie pas, avec un message clair", async () => {
+    const m = monde();
+    expect(await routageMetricool(m.deps, "u1", m.ajouter({ platform: "youtube" })))
+      .toEqual({ par: "refus", message: "YouTube n'est pas connecté à la marque Metricool jeanne__md : connecte-le dans Metricool, ou coche « À finir sur le téléphone »." });
+    expect(await routageMetricool(m.deps, "u1", m.ajouter({ id: 8, platform: "pinterest" })))
+      .toEqual({ par: "refus", message: "Pinterest ne part pas par Metricool : coche « À finir sur le téléphone » pour le publier toi-même." });
+  });
+
+  it("deux marques sur le projet : celle qui a le réseau ; les deux l'ont : refus", async () => {
+    const m = monde({
+      faux: { marques: { "1": { nom: "A", reseaux: ["instagram"] }, "2": { nom: "B", reseaux: ["linkedin", "instagram"] } } },
+      marques: [{ blogId: "1", nom: "A", projectId: 15 }, { blogId: "2", nom: "B", projectId: 15 }],
+    });
+    expect(await routageMetricool(m.deps, "u1", m.ajouter({ platform: "linkedin" }))).toMatchObject({ par: "metricool", marque: { blogId: "2" } });
+    expect(await routageMetricool(m.deps, "u1", m.ajouter({ id: 8 }))).toEqual({
+      par: "refus", message: "Plusieurs marques Metricool du projet ont Instagram (A, B) : ne relie qu'une marque par réseau à ce projet.",
+    });
+  });
+});
+
+async function envoyerSur(m: ReturnType<typeof monde>, post: any, valider?: Record<string, unknown>) {
+  const r = await routageMetricool(m.deps, "u1", post);
+  if (r.par !== "metricool") throw new Error(`routage ${r.par}`);
+  return envoyerPost(m.deps, "u1", post, r, valider);
+}
+
+describe("envoyerPost", () => {
+  it("programmé : la musique proposée part avec le Reel, la référence et l'uuid sont gardés", async () => {
+    const m = monde();
+    const r = await envoyerSur(m, m.ajouter({}));
+    expect(r).toEqual({ envoi: "programme" });
+    const post = m.posts.get(7);
+    expect(post).toMatchObject({
+      postStatus: "pending", autoPost: false, lastError: null, metricoolRef: "901:instagram", providerContainerId: "mc:uuid-901",
+      envoiMetricool: {
+        blogId: "6238443", brouillon: false, envoyeLe: MAINTENANT.toISOString(),
+        // Le n° 1 du top a déjà servi au projet : le n° 3 est proposé.
+        musique: { audioId: "2111814179306968", titre: "silly cat", artiste: "Carpe, sakuracloud", rang: 3, jour: "2026-12-21" },
+      },
+    });
+    expect(post.envoiMetricool.empreinte).toMatch(/^[0-9a-f]{16}$/);
+    const cree = m.faux.appels.find((a) => a.methode === "POST")!.corps;
+    expect(cree).toMatchObject({ autoPublish: true, draft: false, instagramData: { type: "REEL", audioConfiguration: { audioId: "2111814179306968" } } });
+    expect(m.taches).toEqual([]);
+  });
+
+  it("la validation s'écrit avec le verrou : jamais un post validé sans envoi", async () => {
+    const m = monde({ faux: { jetonRefuse: true } });
+    const post = m.ajouter({ contentStatus: "draft" });
+    const ecrits: any[] = [];
+    const verrouiller = m.deps.verrouiller;
+    m.deps.verrouiller = async (id, u, patch) => { ecrits.push(patch); return verrouiller(id, u, patch); };
+    await envoyerPost(m.deps, "u1", post, { par: "metricool", cx: { jeton: "j", mcUserId: "42", marques: [] }, marque: { blogId: "6238443", nom: "jeanne__md" } }, { contentStatus: "ready" });
+    expect(ecrits[0]).toMatchObject({ contentStatus: "ready", postStatus: "uploading", autoPost: false });
+    expect(m.posts.get(7)).toMatchObject({ contentStatus: "ready", postStatus: "failed", lastError: "Metricool refuse la connexion : reconnecte Metricool dans les réglages." });
+  });
+
+  it("« Sans musique » choisi : rien n'est ajouté ; mode brouillon : draft", async () => {
+    const m = monde({ brouillon: true });
+    expect(await envoyerSur(m, m.ajouter({ envoiMetricool: { musique: null } }))).toEqual({ envoi: "brouillon" });
+    const cree = m.faux.appels.find((a) => a.methode === "POST")!.corps;
+    expect(cree.draft).toBe(true);
+    expect(cree.instagramData).not.toHaveProperty("audioConfiguration");
+    expect(m.posts.get(7).envoiMetricool).toMatchObject({ musique: null, brouillon: true });
+  });
+
+  it("le top illisible : le Reel part sans musique ajoutée", async () => {
+    const m = monde({ top: { jour: null, morceaux: [] } });
+    expect(await envoyerSur(m, m.ajouter({}))).toEqual({ envoi: "programme" });
+    expect(m.faux.appels.find((a) => a.methode === "POST")!.corps.instagramData).not.toHaveProperty("audioConfiguration");
+  });
+
+  it("refusé par Metricool : échec dit en clair, une tâche, aucune référence", async () => {
+    const m = monde({ faux: { refuse: "Instagram video must be between 3 and 90 seconds" } });
+    expect(await envoyerSur(m, m.ajouter({}))).toEqual({ envoi: "echec", message: "Metricool a refusé le post : Instagram video must be between 3 and 90 seconds" });
+    expect(m.posts.get(7)).toMatchObject({ postStatus: "failed", metricoolRef: null, lastError: "Metricool a refusé le post : Instagram video must be between 3 and 90 seconds" });
+    expect(m.taches).toEqual([{ postId: 7, message: "Metricool a refusé le post : Instagram video must be between 3 and 90 seconds" }]);
+  });
+
+  it("arrivé à moitié : la référence est gardée pour corriger ou retirer, l'échec dit ce qui manque", async () => {
+    const m = monde({ faux: { perdMusique: true } });
+    expect(await envoyerSur(m, m.ajouter({}))).toEqual({ envoi: "incomplet", message: "Metricool n'a pas gardé la musique." });
+    expect(m.posts.get(7)).toMatchObject({ postStatus: "failed", metricoolRef: "901:instagram", lastError: "Metricool n'a pas gardé la musique." });
+    expect(m.taches).toHaveLength(1);
+  });
+
+  it("un post déjà en cours d'envoi n'est jamais envoyé deux fois", async () => {
+    const m = monde();
+    const post = m.ajouter({ postStatus: "uploading" });
+    const r = await routageMetricool(m.deps, "u1", post);
+    expect(await envoyerPost(m.deps, "u1", post, r as any)).toEqual({ envoi: "echec", message: "Un envoi de ce post est déjà en cours." });
+    expect(m.faux.appels.some((a) => a.methode === "POST")).toBe(false);
+  });
+});
+
+describe("retirerPost", () => {
+  it("retiré de Metricool, vérifié, puis la référence est vidée", async () => {
+    const m = monde();
+    await envoyerSur(m, m.ajouter({}));
+    await m.deps.majPost(7, "u1", { contentStatus: "draft" });
+    expect(await retirerPost(m.deps, "u1", m.posts.get(7))).toEqual({ ok: true });
+    expect(m.faux.posts.size).toBe(0);
+    expect(m.posts.get(7)).toMatchObject({ metricoolRef: null, providerContainerId: null, postStatus: "pending", envoiMetricool: { empreinte: null, envoyeLe: null } });
+  });
+
+  it("retrait refusé : la référence reste et une tâche dit de le retirer à la main", async () => {
+    const m = monde();
+    await envoyerSur(m, m.ajouter({}));
+    m.faux.options.refuseSuppression = true;
+    expect(await retirerPost(m.deps, "u1", m.posts.get(7))).toEqual({ ok: false, message: "Retire ce post de Metricool à la main : il partirait quand même." });
+    expect(m.posts.get(7).metricoolRef).toBe("901:instagram");
+    expect(m.taches).toEqual([{ postId: 7, message: "Retire ce post de Metricool à la main : il partirait quand même." }]);
+  });
+
+  it("jamais sur un post écrit hors de Naya, ni sur un post publié", async () => {
+    const m = monde();
+    expect(await retirerPost(m.deps, "u1", m.ajouter({ metricoolRef: "5:instagram", origine: "metricool" }))).toEqual({ ok: true });
+    expect(await retirerPost(m.deps, "u1", m.ajouter({ id: 8, metricoolRef: "6:instagram", postStatus: "posted" }))).toEqual({ ok: true });
+    expect(m.faux.appels).toEqual([]);
+  });
+});
+
+describe("mettreAJourPost", () => {
+  it("modifié dans Naya : PUT, nouvel id gardé (même uuid) ; inchangé : aucun appel", async () => {
+    const m = monde();
+    await envoyerSur(m, m.ajouter({}));
+    const avant = m.faux.appels.length;
+    expect(await mettreAJourPost(m.deps, "u1", m.posts.get(7))).toEqual({ rien: true });
+    expect(m.faux.appels.length).toBe(avant);
+    await m.deps.majPost(7, "u1", { body: "Le texte corrigé" });
+    expect(await mettreAJourPost(m.deps, "u1", m.posts.get(7))).toEqual({ envoi: "programme" });
+    expect(m.posts.get(7)).toMatchObject({ metricoolRef: "902:instagram", providerContainerId: "mc:uuid-901", postStatus: "pending" });
+    expect(Array.from(m.faux.posts.values()).map((p) => p.text)).toEqual(["Le texte corrigé"]);
+  });
+
+  it("un brouillon reste un brouillon à la modification, même si le mode brouillon est éteint", async () => {
+    const m = monde({ brouillon: true });
+    await envoyerSur(m, m.ajouter({}));
+    m.deps.brouillon = () => false;
+    await m.deps.majPost(7, "u1", { body: "Autre" });
+    expect(await mettreAJourPost(m.deps, "u1", m.posts.get(7))).toEqual({ envoi: "brouillon" });
+    expect(m.faux.appels.filter((a) => a.methode === "PUT")[0].corps.draft).toBe(true);
+  });
+
+  it("modification refusée : l'échec prévient que l'ancienne version partirait", async () => {
+    const m = monde();
+    await envoyerSur(m, m.ajouter({}));
+    m.faux.options.refuse = "Bad request";
+    await m.deps.majPost(7, "u1", { body: "Autre" });
+    expect(await mettreAJourPost(m.deps, "u1", m.posts.get(7))).toEqual({
+      envoi: "echec", message: "Metricool a refusé le post : Bad request L'ancienne version est toujours programmée dans Metricool.",
+    });
+    expect(m.posts.get(7)).toMatchObject({ postStatus: "failed", metricoolRef: "901:instagram" });
+  });
+});
+
+describe("renvoyerPost", () => {
+  it("un envoi arrivé à moitié est retiré puis renvoyé entier", async () => {
+    const m = monde({ faux: { perdMusique: true } });
+    await envoyerSur(m, m.ajouter({}));
+    m.faux.options.perdMusique = false;
+    expect(await renvoyerPost(m.deps, "u1", m.posts.get(7))).toEqual({ envoi: "programme" });
+    expect(m.faux.appels.map((a) => a.methode).filter((x) => x !== "GET")).toEqual(["POST", "DELETE", "POST"]);
+    expect(Array.from(m.faux.posts.keys())).toEqual([902]);
+    expect(m.posts.get(7)).toMatchObject({ metricoolRef: "902:instagram", postStatus: "pending", lastError: null });
+    // Le raté est réparé : sa tâche du jour se ferme seule.
+    expect(m.taches).toEqual([]);
+  });
+});
+
+describe("validation client (lot 8) : un post qui attend le client ne part jamais seul", () => {
+  it("validé dans Naya, pas par le client : rien ne part, le post attend le client", async () => {
+    const m = monde();
+    const post = m.ajouter({ contentStatus: "draft" });
+    m.bloques.add(7);
+    expect(await envoyerSur(m, post, { contentStatus: "ready" })).toEqual({ envoi: "attente_client" });
+    expect(m.faux.appels.some((a) => a.methode === "POST")).toBe(false);
+    expect(m.posts.get(7)).toMatchObject({ contentStatus: "ready", postStatus: "pending", autoPost: false, metricoolRef: null, envoiMetricool: { attendClient: true } });
+    expect(m.taches).toEqual([]);
+  });
+
+  it("le client l'a validé : il part, et n'attend plus", async () => {
+    const m = monde();
+    const post = m.ajouter({ envoiMetricool: { attendClient: true } });
+    expect(await envoyerSur(m, post)).toEqual({ envoi: "programme" });
+    expect(m.posts.get(7).envoiMetricool.attendClient).toBe(false);
+  });
+
+  it("déjà dans Metricool et renvoyé au client (modifié, ou envoyé en validation) : retiré de Metricool jusqu'à son accord", async () => {
+    const m = monde();
+    await envoyerSur(m, m.ajouter({}));
+    m.bloques.add(7);
+    expect(await mettreAJourPost(m.deps, "u1", m.posts.get(7))).toEqual({ envoi: "attente_client" });
+    expect(m.faux.posts.size).toBe(0);
+    expect(m.posts.get(7)).toMatchObject({ metricoolRef: null, postStatus: "pending", envoiMetricool: { attendClient: true } });
+  });
+
+  it("retrait impossible : l'échec le dit, la référence reste", async () => {
+    const m = monde();
+    await envoyerSur(m, m.ajouter({}));
+    m.bloques.add(7);
+    m.faux.options.refuseSuppression = true;
+    expect(await mettreAJourPost(m.deps, "u1", m.posts.get(7))).toEqual({ envoi: "echec", message: "Retire ce post de Metricool à la main : il partirait quand même." });
+    expect(m.posts.get(7).metricoolRef).toBe("901:instagram");
+  });
+});

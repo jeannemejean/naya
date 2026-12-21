@@ -42,12 +42,15 @@ function deps(o: Partial<DepsSuivi> = {}): DepsSuivi & { [k: string]: any } {
     message: vi.fn(async () => {}),
     ia: vi.fn(async () => '{"remplace": null, "confiance": 0.9}'),
     apprendre: vi.fn(async () => {}),
+    envoyes: vi.fn(async () => []),
+    majEnvoye: vi.fn(async () => {}),
+    signalerEnvoye: vi.fn(async () => {}),
     ...o,
   } as any;
 }
 
 /** Les deps qui écrivent en base ou parlent à Jeanne. */
-const ECRITURES = ["inserer", "mettreAJour", "corbeille", "restaurer", "ecrireEssais", "reclamer", "poser", "message", "apprendre"] as const;
+const ECRITURES = ["inserer", "mettreAJour", "corbeille", "restaurer", "ecrireEssais", "reclamer", "poser", "message", "apprendre", "majEnvoye", "signalerEnvoye"] as const;
 
 describe("suiviMetricoolActifPour", () => {
   it("lit METRICOOL_SUIVI_USERS ; vide ou absente → faux", () => {
@@ -511,5 +514,51 @@ describe("tour du suivi Metricool", () => {
   it("connexion qui lève : utilisatrice passée, le tour ne plante pas", async () => {
     const d = deps({ connexion: vi.fn(async () => { throw new Error("base"); }) });
     await expect(tourSuiviMetricool(d, T)).resolves.toBeUndefined();
+  });
+});
+
+describe("executerTour — posts envoyés par Naya (spec 2026-12-21-metricool-envoi § 5)", () => {
+  const envoye = { id: 7, metricoolRef: "901:instagram", uuid: "uuid-901", scheduledFor: "2026-12-11T09:00:00.000Z", postStatus: "pending", envoyeLe: "2026-12-09T10:00:00.000Z" };
+
+  it("lu dans Metricool : jamais inséré comme post externe, jamais rapproché ; publié → le post Naya est publié", async () => {
+    const d = deps({
+      lire: vi.fn(async () => ({ ok: true as const, posts: [mc({ id: "901", statut: "PUBLISHED", uuid: "uuid-901" } as any)] })),
+      envoyes: vi.fn(async () => [envoye]),
+      postsNaya: vi.fn(async () => [postNaya({ id: 3 })]),
+    });
+    const r = await executerTour(d, T);
+    expect(d.inserer).not.toHaveBeenCalled();
+    expect(d.reclamer).not.toHaveBeenCalled();
+    expect(d.majEnvoye).toHaveBeenCalledWith("u1", 7, { postStatus: "posted", status: "published", contentStatus: "published", publishedAt: new Date("2026-12-11T09:00:00.000Z"), lastError: null });
+    expect(r.utilisatrices[0].projets[0]).toMatchObject({ inseres: 0, envoyes: { publies: 1, erreurs: 0, disparus: 0, disparusSuspendus: 0 } });
+  });
+
+  it("id changé dans Metricool : la référence suit ; en erreur : échec et tâche", async () => {
+    const d = deps({
+      lire: vi.fn(async () => ({ ok: true as const, posts: [mc({ id: "933", statut: "ERROR", uuid: "uuid-901", detail: "Media expired" } as any)] })),
+      envoyes: vi.fn(async () => [envoye]),
+    });
+    await executerTour(d, T);
+    expect(d.majEnvoye).toHaveBeenCalledWith("u1", 7, { metricoolRef: "933:instagram" });
+    const message = "Metricool n'a pas pu le publier : Media expired";
+    expect(d.majEnvoye).toHaveBeenCalledWith("u1", 7, { postStatus: "failed", lastError: message });
+    expect(d.signalerEnvoye).toHaveBeenCalledWith("u1", 7, message);
+  });
+
+  it("disparu de Metricool : échec et tâche", async () => {
+    const d = deps({ envoyes: vi.fn(async () => [envoye]) });
+    await executerTour(d, T);
+    expect(d.majEnvoye).toHaveBeenCalledWith("u1", 7, { postStatus: "failed", lastError: "Il n'est plus dans Metricool : il ne partira pas." });
+    expect(d.signalerEnvoye).toHaveBeenCalledWith("u1", 7, "Il n'est plus dans Metricool : il ne partira pas.");
+  });
+
+  it("lecture des posts envoyés impossible : rien n'est écrit pour le projet", async () => {
+    const d = deps({
+      lire: vi.fn(async () => ({ ok: true as const, posts: [mc({ id: "901" })] })),
+      envoyes: vi.fn(async () => { throw new Error("base"); }),
+    });
+    const r = await executerTour(d, T);
+    for (const k of ECRITURES) expect(d[k]).not.toHaveBeenCalled();
+    expect(r.utilisatrices[0].projets[0]).toMatchObject({ lu: false, erreurs: 1 });
   });
 });

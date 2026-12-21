@@ -112,21 +112,38 @@ describe("storage.deleteCampaignContentItems", () => {
 // ou erreur de clé étrangère `tasks.content_id`) ; les tâches faites restent, détachées.
 describe("suppression de posts : tâches de production reliées", () => {
   it("deleteContent : tâches non faites supprimées, faites détachées, puis le post, en une transaction", async () => {
-    h.resultats = [[{ id: 80 }]];
+    h.resultats = [[], [{ id: 80 }]];
     await storage.deleteContent(5);
     expect(h.transaction).toHaveBeenCalledTimes(1);
     const ops = h.appels.map((a) => `${a.op}:${a.table}`);
-    expect(ops[0]).toBe("tx:select:tasks");
-    expect(q(h.appels[0].where).params).toEqual(expect.arrayContaining([5, false]));
+    // D'abord : le post est-il encore dans Metricool (envoyé par Naya) ? Ici non.
+    expect(ops[0]).toBe("db:select:content");
+    expect(ops[1]).toBe("tx:select:tasks");
+    expect(q(h.appels[1].where).params).toEqual(expect.arrayContaining([5, false]));
     expect(ops).toContain("tx:delete:tasks");
     expect(ops.slice(-2)).toEqual(["tx:update:tasks", "tx:delete:content"]);
     expect(h.appels[h.appels.length - 2].set).toEqual({ contentId: null });
   });
 
   it("deleteContent sans tâche reliée : ni suppression de tâches ni références touchées", async () => {
-    h.resultats = [[]];
+    h.resultats = [[], []];
     await storage.deleteContent(5);
-    expect(h.appels.map((a) => `${a.op}:${a.table}`)).toEqual(["tx:select:tasks", "tx:update:tasks", "tx:delete:content"]);
+    expect(h.appels.map((a) => `${a.op}:${a.table}`)).toEqual(["db:select:content", "tx:select:tasks", "tx:update:tasks", "tx:delete:content"]);
+  });
+
+  it("deleteContent d'un post envoyé par Naya à Metricool, pas encore publié : à la corbeille, jamais supprimé (spec 2026-12-21-metricool-envoi § 4)", async () => {
+    h.resultats = [[{ userId: "u1" }], [{ id: 5 }], []];
+    await storage.deleteContent(5);
+    const ops = h.appels.map((a) => `${a.op}:${a.table}`);
+    expect(ops).toEqual(["db:select:content", "tx:update:content", "tx:update:tasks"]);
+    expect(ops).not.toContain("tx:delete:content");
+    expect(h.appels[1].set).toMatchObject({ autoPost: false });
+    expect(h.appels[1].set.supprimeLe).toBeInstanceOf(Date);
+    // La garde : une référence Metricool, jamais d'origine Metricool, jamais publié.
+    const garde = q(h.appels[0].where).sql;
+    expect(garde).toContain(`"metricool_ref" is not null`);
+    expect(garde).toContain(`not like 'metricool%'`);
+    expect(garde).toContain(`"published_at" is null`);
   });
 
   it("getTasksForContents : tâches de l'utilisatrice reliées à ces posts ; liste vide → aucune requête", async () => {

@@ -27,6 +27,8 @@ import { journaliser } from "./services/gestion-posts/historique";
 import { estExterne } from "@shared/posts-externes";
 import { raisonLisible } from "./services/publication/fiabilite";
 import { suiviMetricoolActifPour } from "./services/metricool/suivi/interrupteur";
+import { envoiMetricoolActifPour } from "./services/metricool/envoi/interrupteur";
+import { etatCarteMetricool } from "@shared/envoi-metricool";
 import type { CandidatAConfirmer } from "./services/metricool/suivi/atelier";
 
 const JOUR = /^\d{4}-\d{2}-\d{2}$/;
@@ -49,7 +51,7 @@ function idPositif(v: unknown): number | null {
 
 /** Un post de la semaine, tel que l'écran de l'atelier le montre. */
 type Video = { tourner: { id: number; completed: boolean } | null; monter: { id: number; completed: boolean } | null };
-async function vuePost(userId: string, p: any, noms: Map<number, string>, comptes: DepsComptes, regles: Map<number, string> = new Map(), video: Video | null = null, aConfirmer?: CandidatAConfirmer[]) {
+async function vuePost(userId: string, p: any, noms: Map<number, string>, comptes: DepsComptes, regles: Map<number, string> = new Map(), video: Video | null = null, aConfirmer?: CandidatAConfirmer[], parMetricool: ReadonlySet<number> = new Set()) {
   const [medias, compte] = await Promise.all([
     mediasDuPost(userId, p),
     compteDuPost(userId, p, comptes).catch(() => null),
@@ -72,7 +74,10 @@ async function vuePost(userId: string, p: any, noms: Map<number, string>, compte
     script: p.script ?? null,
     etat,
     // Naya publiera seule ce post (programmé) ; sinon, validé, il attend une publication à la main.
-    programme: p.autoPost === true && etat === "valide" && p.finirSurTelephone !== true,
+    // Un projet qui publie par Metricool : jamais Naya (la carte dit l'état Metricool).
+    programme: p.autoPost === true && etat === "valide" && p.finirSurTelephone !== true && !parMetricool.has(p.projectId),
+    // Envoi à Metricool (spec 2026-12-21-metricool-envoi) : null hors d'un projet relié à une marque.
+    metricool: etatCarteMetricool(p, p.projectId != null && parMetricool.has(p.projectId) && p.postFormat !== "article" && p.finirSurTelephone !== true),
     erreurPublication: p.postStatus === "failed" && p.lastError ? raisonLisible(p.lastError) : null,
     premierCommentaire: p.premierCommentaire ?? null,
     couvertureOffsetMs: p.couvertureOffsetMs ?? null,
@@ -183,7 +188,11 @@ export function registerAtelierRoutes(app: Express): void {
           ? mc.essaisDeLaSemaine(mcDeps, userId, semaine, plusJours(semaine, 6)).catch((e: any) => { console.warn("[Atelier] Reels d'essai:", e?.message); return null; })
           : null,
       ]);
-      const vues = await Promise.all(posts.map((p) => vuePost(userId, p, noms, comptes, regles, videos.get(p.id) ?? null, aConfirmer.get(p.id))));
+      // Envoi à Metricool : les projets reliés à une marque (interrupteur METRICOOL_ENVOI_USERS).
+      const parMetricool = envoiMetricoolActifPour(userId)
+        ? await (await import("./services/metricool/envoi/deps")).projetsParMetricool(userId).catch(() => new Set<number>())
+        : new Set<number>();
+      const vues = await Promise.all(posts.map((p) => vuePost(userId, p, noms, comptes, regles, videos.get(p.id) ?? null, aConfirmer.get(p.id), parMetricool)));
       res.json({
         semaine,
         posts: vues,
@@ -293,7 +302,7 @@ export function registerAtelierRoutes(app: Express): void {
       if (r.statut === "introuvable") return res.status(404).json({ message: "not_found" });
       if (r.statut === "invalide") return res.status(400).json({ message: "invalide" });
       if (r.statut === "en_cours" || r.statut === "deja_publie" || r.statut === "deja_valide") return res.status(409).json({ message: r.statut });
-      if (r.statut === "manques") return res.status(422).json(r);
+      if (r.statut === "manques" || r.statut === "refus_metricool") return res.status(422).json(r);
       await journaliser(req.userId, id, "valide", null);
       res.json(r);
     } catch (e: any) {

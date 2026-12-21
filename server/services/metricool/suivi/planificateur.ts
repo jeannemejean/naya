@@ -12,6 +12,7 @@ import { lundiDe } from "../../campagne/budget/budget";
 import { parisDayBoundsUTC } from "../../../utils/timezone";
 import { utilisatricesSuiviMetricool } from "./interrupteur";
 import { passage } from "../../../arret-propre";
+import { MESSAGE_DISPARU, trierEnvoyes, type EnvoyeNaya } from "./envoyes";
 
 const MIN = 60_000;
 const JOUR_MS = 86_400_000;
@@ -53,6 +54,11 @@ export interface DepsSuivi {
   message(userId: string, texte: string, lien: string): Promise<void>;
   ia(prompt: string, userId: string, projectId: number): Promise<string>;
   apprendre(userId: string, projetId: number, naya: { texte: string }, jeanne: { texte: string; ref: string }): Promise<unknown>;
+  /** Posts du projet envoyés par Naya à Metricool, non publiés (spec 2026-12-21-metricool-envoi). */
+  envoyes(userId: string, projectId: number): Promise<EnvoyeNaya[]>;
+  majEnvoye(userId: string, id: number, patch: Record<string, unknown>): Promise<void>;
+  /** Une tâche du jour sur le post (une seule ouverte par post). */
+  signalerEnvoye(userId: string, id: number, message: string): Promise<void>;
 }
 
 export interface RapportProjet {
@@ -62,6 +68,8 @@ export interface RapportProjet {
   corbeilleSuspendue: number;
   essais: PlanSynchro["essais"];
   rapprochements: { fait: number; a_confirmer: number; aucun: number };
+  /** Posts envoyés par Naya : leur état revenu de Metricool. */
+  envoyes: { publies: number; erreurs: number; disparus: number; disparusSuspendus: number };
   erreurs: number;
 }
 export interface RapportTour {
@@ -123,7 +131,8 @@ async function suivreProjet(deps: DepsSuivi, userId: string, cx: ConnexionMarque
   const rp: RapportProjet = {
     projectId, marques: marques.map((m) => m.nom), lu: false, refus: null,
     inseres: 0, dejaLa: 0, misAJour: 0, corbeille: 0, restaures: 0, revenus: 0, recorbeille: 0, corbeilleSuspendue: 0,
-    essais: [], rapprochements: { fait: 0, a_confirmer: 0, aucun: 0 }, erreurs: 0,
+    essais: [], rapprochements: { fait: 0, a_confirmer: 0, aucun: 0 },
+    envoyes: { publies: 0, erreurs: 0, disparus: 0, disparusSuspendus: 0 }, erreurs: 0,
   };
   const essayer = async <T>(quoi: string, f: () => Promise<T>): Promise<T | undefined> => {
     try {
@@ -137,7 +146,7 @@ async function suivreProjet(deps: DepsSuivi, userId: string, cx: ConnexionMarque
   const { debut, fin } = fenetreDe(maintenant);
 
   // 1. Lecture : toutes les marques du projet, ou rien (jamais de plan sur une lecture partielle).
-  const lus: PostPlanifieMc[] = [];
+  let lus: PostPlanifieMc[] = [];
   for (const m of marques) {
     let r: Awaited<ReturnType<DepsSuivi["lire"]>>;
     try {
@@ -150,6 +159,29 @@ async function suivreProjet(deps: DepsSuivi, userId: string, cx: ConnexionMarque
       return rp;
     }
     lus.push(...r.posts);
+  }
+
+  // 1 bis. Les posts envoyés par Naya : retirés de la lecture (jamais pris pour des posts écrits
+  // hors de Naya), leur état Metricool revient sur le post Naya. Sans eux, rien n'est écrit.
+  const envoyes = await essayer("posts envoyés", () => deps.envoyes(userId, projectId));
+  if (!envoyes) return rp;
+  const tri = trierEnvoyes(lus, envoyes, { debut, fin }, maintenant);
+  lus = tri.externes;
+  for (const { id, ref } of tri.references) await essayer(`référence ${id}`, () => deps.majEnvoye(userId, id, { metricoolRef: ref }));
+  for (const { id, le } of tri.publies) {
+    const patch = { postStatus: "posted", status: "published", contentStatus: "published", publishedAt: new Date(le), lastError: null };
+    if (await essayer(`publié ${id}`, () => deps.majEnvoye(userId, id, patch).then(() => true))) rp.envoyes.publies++;
+  }
+  const echec = async (id: number, message: string) => {
+    if (!(await essayer(`échec ${id}`, () => deps.majEnvoye(userId, id, { postStatus: "failed", lastError: message }).then(() => true)))) return false;
+    await essayer(`tâche ${id}`, () => deps.signalerEnvoye(userId, id, message));
+    return true;
+  };
+  for (const { id, message } of tri.erreurs) if (await echec(id, message)) rp.envoyes.erreurs++;
+  for (const id of tri.disparus) if (await echec(id, MESSAGE_DISPARU)) rp.envoyes.disparus++;
+  if (tri.disparusSuspendus) {
+    rp.envoyes.disparusSuspendus = tri.disparusSuspendus;
+    console.warn(`[metricool/suivi] projet ${projectId} : ${tri.disparusSuspendus} posts envoyés par Naya disparus d'un coup, rien de marqué ce tour (lecture tronquée ?)`);
   }
 
   // 2. État en base. Une lecture de base en échec → rien n'est écrit.
@@ -342,7 +374,7 @@ export async function tourSuiviMetricool(deps: DepsSuivi, maintenant: Date = new
   if (r.verrouille) return console.log("[metricool/suivi] un tour est déjà en cours : passage sauté");
   for (const u of r.utilisatrices) for (const p of u.projets) {
     if (p.refus) console.warn(`[metricool/suivi] projet ${p.projectId} non lu (${p.refus}) : rien n'a changé`);
-    else console.log(`[metricool/suivi] projet ${p.projectId} : ${p.inseres} nouveau(x), ${p.misAJour} mis à jour, ${p.corbeille} à la corbeille${p.corbeilleSuspendue ? ` (corbeille suspendue : ${p.corbeilleSuspendue})` : ""}, ${p.restaures} restauré(s), ${p.revenus} revenu(s) ; rapprochements ${JSON.stringify(p.rapprochements)}${p.erreurs ? `, ${p.erreurs} erreur(s)` : ""}`);
+    else console.log(`[metricool/suivi] projet ${p.projectId} : ${p.inseres} nouveau(x), ${p.misAJour} mis à jour, ${p.corbeille} à la corbeille${p.corbeilleSuspendue ? ` (corbeille suspendue : ${p.corbeilleSuspendue})` : ""}, ${p.restaures} restauré(s), ${p.revenus} revenu(s) ; rapprochements ${JSON.stringify(p.rapprochements)} ; envoyés par Naya ${JSON.stringify(p.envoyes)}${p.erreurs ? `, ${p.erreurs} erreur(s)` : ""}`);
   }
 }
 

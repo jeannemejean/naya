@@ -28,6 +28,7 @@ import { sqlStoryDuJour } from './publication/story-du-jour';
 import { apresEchec, DELAI_BLOQUE_MIN, erreurDuReessai, raisonLisible, reessaiDu } from './publication/fiabilite';
 import { cochee } from './taches/jour-fait';
 import { passage } from "../arret-propre";
+import { sqlParMetricool } from "./metricool/envoi/interrupteur";
 
 /** États où un envoi est peut-être déjà parti : on n'y touche jamais. */
 export const EN_COURS_OU_PUBLIE = ['posting', 'processing', 'uploading', 'posted'];
@@ -250,6 +251,8 @@ export async function publierMaintenant(contentId: number, userId: string):
       // « À finir sur le téléphone » (lot 10) : Naya ne le publie pas, même sur demande.
       sql`coalesce(${content.finirSurTelephone}, false) = false`,
       sql`coalesce(${content.origine}, '') <> 'metricool'`,
+      // Projet qui publie par Metricool : jamais publié par Naya, même sur demande.
+      sql`not ${sqlParMetricool()}`,
       or(isNull(content.postStatus), notInArray(content.postStatus, EN_COURS_OU_PUBLIE))))
     .returning({ id: content.id });
   if (!pris) return (await storage.getContentById(contentId, userId)) ? 'occupe' : 'introuvable';

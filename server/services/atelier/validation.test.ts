@@ -268,6 +268,80 @@ describe("validerPost — à finir sur le téléphone (lot 10)", () => {
   });
 });
 
+describe("validerPost — par Metricool (spec 2026-12-21-metricool-envoi)", () => {
+  const reel = (over: any = {}) => post({ platform: "instagram", postFormat: "reel", mediaIds: [3], body: "Le Reel", ...over });
+  /** La passerelle Metricool, simulée : le service lui-même est testé à part. */
+  const passerelle = (over: any = {}) => ({
+    routage: vi.fn(async () => ({ par: "metricool", marque: { blogId: "6238443" } })),
+    problemes: vi.fn(async () => [] as string[]),
+    envoyer: vi.fn(async () => ({ envoi: "programme" })),
+    retirer: vi.fn(async () => ({ ok: true })),
+    ...over,
+  });
+  const parMetricool = (p: any, mc: any = passerelle(), over: any = {}) =>
+    fabrique(p, { compteDuPost: vi.fn(async () => null), mediasDuPost: vi.fn(async () => ["video"]), metricool: mc, ...over });
+
+  it("valider, c'est envoyer : validé dans la même écriture que le verrou d'envoi, jamais programmé pour le worker", async () => {
+    const mc = passerelle();
+    const deps = parMetricool(reel(), mc);
+    expect(await validerPost(deps, "u", 5, {})).toEqual({ statut: "metricool", envoi: "programme" });
+    expect(mc.envoyer).toHaveBeenCalledWith("u", expect.objectContaining({ id: 5 }), { par: "metricool", marque: { blogId: "6238443" } },
+      { contentStatus: "ready", platform: "instagram" });
+    expect(deps.ecrits.some((e: any) => e.autoPost === true || e.contentStatus === "ready")).toBe(false);
+    // Aucun compte connecté, et pourtant aucune tâche « Publier » : Metricool publie.
+    expect(deps.creerTache).not.toHaveBeenCalled();
+  });
+
+  it("un échec d'envoi est rendu tel quel, avec son message", async () => {
+    const mc = passerelle({ envoyer: vi.fn(async () => ({ envoi: "echec", message: "Metricool a refusé le post : trop long" })) });
+    expect(await validerPost(parMetricool(reel(), mc), "u", 5, {})).toEqual({ statut: "metricool", envoi: "echec", message: "Metricool a refusé le post : trop long" });
+  });
+
+  it("refus du routage ou problème de format : rien n'est validé, la raison est dite", async () => {
+    const refus = passerelle({ routage: vi.fn(async () => ({ par: "refus", message: "YouTube n'est pas connecté à la marque." })) });
+    const d1 = parMetricool(reel(), refus);
+    expect(await validerPost(d1, "u", 5, {})).toEqual({ statut: "refus_metricool", message: "YouTube n'est pas connecté à la marque." });
+    expect(refus.envoyer).not.toHaveBeenCalled();
+    const pb = passerelle({ problemes: vi.fn(async () => ["Bluesky limite le texte à 300 caractères."]) });
+    const d2 = parMetricool(reel(), pb);
+    expect(await validerPost(d2, "u", 5, {})).toEqual({ statut: "refus_metricool", message: "Bluesky limite le texte à 300 caractères." });
+    expect(pb.envoyer).not.toHaveBeenCalled();
+    expect([...d1.ecrits, ...d2.ecrits].some((e: any) => e.contentStatus === "ready")).toBe(false);
+  });
+
+  it("chemin actuel : un article, « À finir sur le téléphone », ou un projet sans marque", async () => {
+    const mc = passerelle();
+    expect(await validerPost(parMetricool(reel({ finirSurTelephone: true }), mc), "u", 5, {})).toEqual({ statut: "a_publier_soi_meme" });
+    expect(await validerPost(fabrique(post({ platform: "substack", postFormat: "article", contentType: "article" }), { metricool: mc }), "u", 5, {})).toEqual({ statut: "a_publier_soi_meme" });
+    expect(mc.routage).not.toHaveBeenCalled();
+    const actuel = passerelle({ routage: vi.fn(async () => ({ par: "actuel" })) });
+    const d = fabrique(post(), { metricool: actuel });
+    expect(await validerPost(d, "u", 5, {})).toEqual({ statut: "programme" });
+    expect(actuel.envoyer).not.toHaveBeenCalled();
+  });
+
+  it("une tâche « Publier » restée ouverte est archivée : elle ne servirait plus", async () => {
+    const deps = parMetricool(reel(), passerelle(), {
+      tachesDuPost: vi.fn(async () => [{ id: 31, title: "Publier — Mon post", completed: false, archivedAt: null }]),
+    });
+    await validerPost(deps, "u", 5, {});
+    expect(deps.archiverTaches).toHaveBeenCalledWith("u", [31]);
+  });
+
+  it("dévalider un post envoyé par Naya le retire de Metricool ; un retrait raté est dit", async () => {
+    const mc = passerelle();
+    const envoye = fabrique(reel({ contentStatus: "ready", metricoolRef: "901:instagram" }), { metricool: mc });
+    expect(await devaliderPost(envoye, "u", 5)).toEqual({ statut: "brouillon" });
+    expect(mc.retirer).toHaveBeenCalledWith("u", expect.objectContaining({ id: 5, contentStatus: "draft", metricoolRef: "901:instagram" }));
+    const rate = passerelle({ retirer: vi.fn(async () => ({ ok: false, message: "Retire ce post de Metricool à la main : il partirait quand même." })) });
+    expect(await devaliderPost(fabrique(reel({ contentStatus: "ready", metricoolRef: "901:instagram" }), { metricool: rate }), "u", 5))
+      .toEqual({ statut: "brouillon", message: "Retire ce post de Metricool à la main : il partirait quand même." });
+    const jamaisEnvoye = passerelle();
+    await devaliderPost(fabrique(reel({ contentStatus: "ready" }), { metricool: jamaisEnvoye }), "u", 5);
+    expect(jamaisEnvoye.retirer).not.toHaveBeenCalled();
+  });
+});
+
 describe("devaliderPost", () => {
   it("remet le post en brouillon, annule la programmation et archive la tâche « Publier » de secours", async () => {
     const deps = fabrique(post({ contentStatus: "ready", autoPost: true }), {
