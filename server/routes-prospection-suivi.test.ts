@@ -12,6 +12,12 @@ const STEPS = [
   { id: 11, campaignId: 5, stepOrder: 1, channel: "linkedin", delayDays: 0, condition: "always", role: "invitation" },
   { id: 12, campaignId: 5, stepOrder: 2, channel: "linkedin", delayDays: 1, condition: "if_invite_accepted", role: "premier_message" },
 ];
+const LEADS = [
+  { id: 1, prospectionCampaignId: 5, stage: "messages_ready", validatedAt: null, archivedAt: null },
+  { id: 2, prospectionCampaignId: 6, stage: "messages_ready", validatedAt: null, archivedAt: null },
+  { id: 3, prospectionCampaignId: 5, stage: "messages_ready", validatedAt: new Date("2026-12-09T09:00:00Z"), archivedAt: null },
+  { id: 4, prospectionCampaignId: null, stage: "identified", validatedAt: null, archivedAt: null },
+] as any[];
 const storageMock = {
   getLead: vi.fn(),
   getProspectionCampaign: vi.fn(async (id: number) => (id === 5 ? { id: 5, userId: "user-1", projectId: 7 } : null)),
@@ -26,12 +32,10 @@ const storageMock = {
     { id: 5, userId: "user-1", name: "Angleterre", status: "active" },
     { id: 6, userId: "user-1", name: "Lyon", status: "paused" },
   ]),
-  getLeads: vi.fn(async () => [
-    { id: 1, prospectionCampaignId: 5, stage: "messages_ready", validatedAt: null, archivedAt: null },
-    { id: 2, prospectionCampaignId: 6, stage: "messages_ready", validatedAt: null, archivedAt: null },
-    { id: 3, prospectionCampaignId: 5, stage: "messages_ready", validatedAt: new Date("2026-12-09T09:00:00Z"), archivedAt: null },
-    { id: 4, prospectionCampaignId: null, stage: "identified", validatedAt: null, archivedAt: null },
-  ]),
+  getLeads: vi.fn(async () => LEADS),
+  // Lecture légère : l'état seul, filtré par campagne quand elle est donnée.
+  getEtatsProspects: vi.fn(async (_u: string, campagneId?: number) =>
+    LEADS.filter((l) => campagneId === undefined || l.prospectionCampaignId === campagneId)),
   getEnrollmentsByCampaign: vi.fn(async () => [] as any[]),
   getLinkedInDraftsForCampaign: vi.fn(async () => [] as any[]),
   listerConversationsInbox: vi.fn(async () => [] as any[]),
@@ -128,6 +132,29 @@ describe("GET /api/prospection/a-faire", () => {
     const a = await (await lire("/api/prospection/a-faire?campagneId=6")).json();
     expect(a.lignes.map((l: any) => l.campagneId)).toEqual([6]);
     expect(Object.keys(a.etats)).toEqual(["2"]);
+  });
+  // 21 déc. 2026 : 8,7 s pour une campagne de 32 prospects. La route lisait les 312 fiches du compte
+  // en entier (≈ 2,5 Mo, profils LinkedIn compris) pour n'en garder que l'étape.
+  it("ne lit que l'état des prospects de la campagne, jamais leurs fiches entières", async () => {
+    await lire("/api/prospection/a-faire?campagneId=6");
+    expect(storageMock.getLeads).not.toHaveBeenCalled();
+    expect(storageMock.getEtatsProspects).toHaveBeenCalledWith("user-1", 6);
+  });
+  it("toutes les campagnes : l'état de tous ses prospects, sans fiches entières", async () => {
+    await lire("/api/prospection/a-faire");
+    expect(storageMock.getLeads).not.toHaveBeenCalled();
+    expect(storageMock.getEtatsProspects).toHaveBeenCalledWith("user-1", undefined);
+  });
+  // 21 déc. 2026 : 15,1 s sur la page Prospection. Dix campagnes lues l'une après l'autre, trois
+  // requêtes chacune, à 250 ms l'aller-retour vers la base.
+  it("les campagnes sont lues en même temps, pas l'une après l'autre", async () => {
+    let enVol = 0, maxEnVol = 0;
+    const lent = async () => { enVol++; maxEnVol = Math.max(maxEnVol, enVol); await new Promise((r) => setTimeout(r, 5)); enVol--; return [] as any[]; };
+    storageMock.getEnrollmentsByCampaign.mockImplementation(lent);
+    storageMock.getLinkedInDraftsForCampaign.mockImplementation(lent);
+    storageMock.salvesDeCampagne.mockImplementation(lent);
+    expect((await lire("/api/prospection/a-faire")).status).toBe(200);
+    expect(maxEnVol).toBe(6); // 2 campagnes × 3 lectures
   });
   it("campagne d'une autre utilisatrice ou inconnue : 404", async () => {
     expect((await lire("/api/prospection/a-faire?campagneId=99")).status).toBe(404);

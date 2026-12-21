@@ -1,0 +1,54 @@
+// Lectures légères des prospects (21 déc. 2026). La page d'une campagne lançait trois lectures de
+// TOUTES les fiches du compte en entier (312 lignes, ≈ 2,5 Mo dont 1,6 Mo de profils LinkedIn bruts) :
+// 7,7 s pour /api/leads, 8,7 s pour /api/prospection/a-faire, 7,9 s pour /api/suites.
+// SQL seulement, sur une base factice qui refuse toute requête.
+import { describe, it, expect, vi } from "vitest";
+
+vi.mock("./db", async () => await import("./services/fil/__fixtures__/db-factice"));
+
+const { requeteEtatsProspects, requeteFichesSuites, requeteListeProspects } = await import("./lectures-prospects");
+
+const LOURDES = ['"enriched_profile"', '"audit_notes"', '"prospect_brief"', '"strategic_notes"', '"message1"'];
+
+describe("état des prospects (À toi de jouer)", () => {
+  it("ne lit que ce qui décide de l'état : aucune colonne lourde", () => {
+    const { sql } = requeteEtatsProspects("u1").toSQL();
+    for (const c of LOURDES) expect(sql).not.toContain(c);
+    expect(sql).toContain('"stage"');
+    expect(sql).toContain('"validated_at"');
+    expect(sql).toContain('"tags"');
+  });
+
+  it("une campagne : filtrée en base, archivées exclues, scopée à l'utilisatrice", () => {
+    const { sql, params } = requeteEtatsProspects("u1", 15).toSQL();
+    expect(sql).toMatch(/"leads"\."prospection_campaign_id" = \$\d/);
+    expect(sql).toMatch(/"leads"\."archived_at" is null/);
+    expect(params).toEqual(expect.arrayContaining(["u1", 15]));
+  });
+
+  it("toutes les campagnes : aucun filtre de campagne", () => {
+    const { sql } = requeteEtatsProspects("u1").toSQL();
+    expect(sql).not.toContain('"prospection_campaign_id" =');
+  });
+});
+
+describe("fiches des suites", () => {
+  it("seulement les champs que lisent les règles des suites, archivées comprises", () => {
+    const { sql, params } = requeteFichesSuites("u1").toSQL();
+    for (const c of LOURDES) expect(sql).not.toContain(c);
+    expect(sql).toContain('"linkedin_provider_id"');
+    expect(sql).toContain('"email"');
+    expect(sql).not.toContain('"archived_at" is null');
+    expect(params).toEqual(["u1"]);
+  });
+});
+
+describe("liste des prospects (/api/leads)", () => {
+  it("garde toutes les colonnes mais pas le profil LinkedIn brut, que la page ne lit pas", () => {
+    const { sql } = requeteListeProspects("u1").toSQL();
+    expect(sql).toMatch(/"enriched_profile" - 'linkedin'/);
+    expect(sql).toContain('"audit_notes"');
+    expect(sql).toContain('"prospect_brief"');
+    expect(sql).toMatch(/"leads"\."archived_at" is null/);
+  });
+});

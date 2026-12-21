@@ -8178,7 +8178,8 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       if (status) {
         leads = await storage.getLeadsByStatus(userId, status as string);
       } else {
-        leads = await storage.getLeads(userId);
+        // Sans le profil LinkedIn brut (1,6 Mo sur 2,5) : ni la page ni le connecteur ne le lisent ici.
+        leads = await storage.getLeadsListe(userId);
       }
       
       res.json(leads);

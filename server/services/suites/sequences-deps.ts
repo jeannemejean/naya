@@ -1,9 +1,10 @@
 // Branchement réel des suites de séquence (sequences.ts). Une requête par table, toujours bornée à
 // l'utilisatrice.
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
-import { inboxConversations, inboxMessages, leads, leadSequenceState, outreachMessages, outreachStepSends } from "@shared/schema";
+import { inboxConversations, inboxMessages, leadSequenceState, outreachMessages, outreachStepSends } from "@shared/schema";
 import { db } from "../../db";
 import { storage } from "../../storage";
+import { requeteFichesSuites } from "../../lectures-prospects";
 import { filActifPour } from "../fil/interrupteur";
 import { MESSAGE_SUITE } from "../prospection/suivi";
 import { creerTache } from "../taches/ecrire-tache";
@@ -25,7 +26,7 @@ export const depsSequences: DepsSequences = {
 
   async prospects(userId, filtre) {
     const [fiches, etats, bloques] = await Promise.all([
-      db.select().from(leads).where(eq(leads.userId, userId)), // archivées comprises : voir lecture.ts
+      requeteFichesSuites(userId), // archivées comprises : voir lecture.ts ; les seuls champs lus (7,9 s en fiches entières)
       db.select({ leadId: leadSequenceState.leadId, status: leadSequenceState.status }).from(leadSequenceState).where(eq(leadSequenceState.userId, userId)),
       storage.getProspectsBloques(userId),
     ]);

@@ -204,6 +204,7 @@ import {
   type InboxMessage,
 } from "@shared/schema";
 import { db, type DbExecutor } from "./db";
+import { requeteEtatsProspects, requeteListeProspects } from "./lectures-prospects";
 import { memesChiffres } from "./services/mesure/calculs";
 import { eq, and, or, desc, gt, gte, lt, lte, isNull, isNotNull, inArray, notInArray, ne, sql, type SQL } from "drizzle-orm";
 import { sqlBloqueParValidation, sqlValideDansLaGrace } from "./services/validation/garde-publication";
@@ -672,6 +673,10 @@ export interface IStorage {
 
   // Lead operations
   getLeads(userId: string): Promise<Lead[]>;
+  /** La liste affichée (/api/leads) : sans le profil LinkedIn brut (lectures-prospects.ts). */
+  getLeadsListe(userId: string): Promise<Lead[]>;
+  /** L'état seul des prospects actifs, d'une campagne ou de toutes (« À toi de jouer »). */
+  getEtatsProspects(userId: string, campagneId?: number): Promise<Pick<Lead, "id" | "prospectionCampaignId" | "stage" | "validatedAt" | "archivedAt" | "tags">[]>;
   getLead(id: number, userId: string): Promise<Lead | undefined>;
   getLeadsByCampaign(campaignId: number, userId: string): Promise<Lead[]>;
   createLead(lead: InsertLead): Promise<Lead>;
@@ -2810,6 +2815,14 @@ export class DatabaseStorage implements IStorage {
     return await db.select().from(leads)
       .where(and(eq(leads.userId, userId), isNull(leads.archivedAt)))
       .orderBy(desc(leads.updatedAt));
+  }
+
+  async getLeadsListe(userId: string): Promise<Lead[]> {
+    return await requeteListeProspects(userId);
+  }
+
+  async getEtatsProspects(userId: string, campagneId?: number) {
+    return await requeteEtatsProspects(userId, campagneId);
   }
 
   async getLead(id: number, userId: string): Promise<Lead | undefined> {

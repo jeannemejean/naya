@@ -71,24 +71,36 @@ export function registerSuiviRoutes(app: Express) {
         campagnes = campagnes.filter((c) => c.id === id);
         if (!campagnes.length) return res.status(404).json({ message: "not_found" });
       }
-      const ids = new Set(campagnes.map((c) => c.id));
-      const leads: any[] = (await storage.getLeads(req.userId))
-        .filter((l: any) => (filtre === undefined ? true : ids.has(l.prospectionCampaignId)));
+      // Tout part en même temps : un aller-retour vers la base coûte ≈ 250 ms, et dix campagnes lues
+      // l'une après l'autre, trois requêtes chacune, faisaient 15 s. L'état seul des prospects, filtré
+      // en base : la fiche entière (profil LinkedIn compris) en coûtait 8,7 pour une campagne.
+      const [leads, parCampagne, conversations] = await Promise.all([
+        storage.getEtatsProspects(req.userId, filtre === undefined ? undefined : campagnes[0].id) as Promise<any[]>,
+        Promise.all(campagnes.map(async (c) => {
+          const [inscrits, brouillons, sesSalves] = await Promise.all([
+            storage.getEnrollmentsByCampaign(c.id),
+            storage.getLinkedInDraftsForCampaign(c.id, req.userId),
+            storage.salvesDeCampagne(c.id, req.userId),
+          ]);
+          return { c, inscrits, brouillons, sesSalves };
+        })),
+        storage.listerConversationsInbox(req.userId, { statut: "a_traiter" }),
+      ]);
       const sequences = new Map<number, string>();
       const linkedinAEnvoyer: { leadId: number; campagneId: number; bloquant: boolean }[] = [];
       const salves: { id: number; campagneId: number; parJour: number; enAttente: number; prochainEnvoi: Date | null }[] = [];
-      for (const c of campagnes) {
-        for (const e of await storage.getEnrollmentsByCampaign(c.id)) sequences.set(e.leadId, e.status);
-        for (const d of await storage.getLinkedInDraftsForCampaign(c.id, req.userId)) {
+      for (const { c, inscrits, brouillons, sesSalves } of parCampagne) {
+        for (const e of inscrits) sequences.set(e.leadId, e.status);
+        for (const d of brouillons) {
           const rang = stepOrderFromMessageType(d.message.messageType);
           linkedinAEnvoyer.push({ leadId: d.lead.id, campagneId: c.id, bloquant: d.sequenceStatus === "awaiting_linkedin" && rang === d.currentStep + 1 });
         }
-        for (const { salve, etats } of await storage.salvesDeCampagne(c.id, req.userId)) {
+        for (const { salve, etats } of sesSalves) {
           const b = bilanDeSalve(etats);
           salves.push({ id: salve.id, campagneId: c.id, parJour: salve.parJour, enAttente: b.enAttente, prochainEnvoi: b.prochainEnvoi });
         }
       }
-      const aTraiter = new Set((await storage.listerConversationsInbox(req.userId, { statut: "a_traiter" })).map((c: any) => c.leadId));
+      const aTraiter = new Set(conversations.map((c: any) => c.leadId));
       res.json(construireAFaire({
         campagnes: campagnes.map((c) => ({ id: c.id, nom: c.name, active: c.status === "active" })),
         prospects: leads.map((l) => ({
