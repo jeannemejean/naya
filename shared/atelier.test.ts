@@ -218,6 +218,21 @@ describe("doitRedigerAutomatiquement", () => {
     expect(doitRedigerAutomatiquement({ campaignId: null, tendanceProjetId: null })).toBe(false);
     expect(doitRedigerAutomatiquement({})).toBe(false);
   });
+  it("vidéo avec un script et sans légende : Naya écrit la légende ; un texte déjà là, une story ou un article : jamais", () => {
+    const reel = { campaignId: null, postFormat: "reel", body: "", script: "Le human washing, c'est…" };
+    expect(doitRedigerAutomatiquement(reel)).toBe(true);
+    expect(doitRedigerAutomatiquement({ ...reel, postFormat: "trial_reel", body: null })).toBe(true);
+    expect(doitRedigerAutomatiquement({ ...reel, body: "ma légende" })).toBe(false);
+    expect(doitRedigerAutomatiquement({ ...reel, script: "  " })).toBe(false);
+    expect(doitRedigerAutomatiquement({ ...reel, postFormat: "story" })).toBe(false);
+    expect(doitRedigerAutomatiquement({ ...reel, postFormat: "article", contentType: "article" })).toBe(false);
+  });
+  it("légende vidée par elle : le post reste un brouillon, Naya ne la réécrit pas dans son dos", () => {
+    expect(etatPost({ campaignId: null, postFormat: "reel", body: "", script: "s", consigne: "titre", contentStatus: "draft" })).toBe("brouillon");
+  });
+  it("rédaction d'une légende coupée en route : à reprendre", () => {
+    expect(etatPost({ campaignId: null, postFormat: "reel", body: "", script: "s", consigne: "titre", contentStatus: "idea" })).toBe("a_rediger");
+  });
 });
 
 describe("posts d'essai (atelier v2)", () => {

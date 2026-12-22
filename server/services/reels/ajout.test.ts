@@ -68,10 +68,11 @@ describe("ajout de Reels — la carte", () => {
     expect(genreDuPost(ligne)).toBe("video");
   });
 
-  it("n'est ni programmée ni publiée : une idée à rédiger, que Naya n'écrit pas d'elle-même", () => {
+  it("n'est ni programmée ni publiée : Naya écrit sa légende d'après le script, jamais sans script", () => {
     expect(ligne.autoPost).toBe(false);
     expect(ligne.contentStatus).toBe("idea");
     expect(etatPost(ligne)).toBe("a_rediger");
-    expect(doitRedigerAutomatiquement(ligne)).toBe(false);
+    expect(doitRedigerAutomatiquement(ligne)).toBe(true);
+    expect(doitRedigerAutomatiquement({ ...ligne, script: null })).toBe(false);
   });
 });

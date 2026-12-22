@@ -134,10 +134,20 @@ export function planAtelier({ joursPosts, durees, aujourdhui, estTravaille }: {
 
 // ─── État d'un post et ce qui manque pour le valider ────────────────────────────────────
 
-/** Naya rédige d'elle-même les posts de campagne et ceux issus d'une tendance ; jamais un post manuel. */
-export function doitRedigerAutomatiquement(p: { campaignId?: number | null; tendanceProjetId?: number | null; essaiId?: number | null }): boolean {
+type ARediger = {
+  campaignId?: number | null; tendanceProjetId?: number | null; essaiId?: number | null;
+  script?: string | null; body?: string | null; postFormat?: string | null; contentType?: string | null;
+};
+
+/**
+ * Naya rédige d'elle-même les posts de campagne et ceux issus d'une tendance, et la légende d'une
+ * vidéo dont elle a le script (demande de Jeanne, 22 déc. 2026) ; jamais un autre post manuel, ni
+ * par-dessus un texte déjà là.
+ */
+export function doitRedigerAutomatiquement(p: ARediger): boolean {
   // Un post d'essai (atelier v2, « Tes envies ») est écrit par Naya comme un post de campagne.
-  return p.campaignId != null || p.tendanceProjetId != null || p.essaiId != null;
+  if (p.campaignId != null || p.tendanceProjetId != null || p.essaiId != null) return true;
+  return !!p.script?.trim() && !(p.body ?? "").trim() && genreDuPost(p) === "video";
 }
 
 export type EtatPost = "publie" | "valide" | "brouillon" | "a_rediger";
@@ -147,7 +157,7 @@ export type EtatPost = "publie" | "valide" | "brouillon" | "a_rediger";
  * mise de côté, mais le texte est encore cette consigne. Sans ça, le post passe pour un brouillon :
  * jamais rédigé, et validable tel quel.
  */
-function redactionInterrompue(p: { contentStatus?: string | null; consigne?: string | null; body?: string | null; campaignId?: number | null; tendanceProjetId?: number | null; essaiId?: number | null }): boolean {
+function redactionInterrompue(p: ARediger & { contentStatus?: string | null; consigne?: string | null }): boolean {
   if (!p.consigne || p.contentStatus === "draft" || typeof p.body !== "string" || !doitRedigerAutomatiquement(p)) return false;
   const texte = p.body.trim();
   return texte === "" || texte === p.consigne.trim();
@@ -155,9 +165,8 @@ function redactionInterrompue(p: { contentStatus?: string | null; consigne?: str
 
 export function etatPost(p: {
   publishedAt?: unknown; postStatus?: string | null; contentStatus?: string | null;
-  autoPost?: boolean | null; consigne?: string | null; campaignId?: number | null; body?: string | null; tendanceProjetId?: number | null;
-  essaiId?: number | null;
-}): EtatPost {
+  autoPost?: boolean | null; consigne?: string | null;
+} & ARediger): EtatPost {
   if ((p.publishedAt !== null && p.publishedAt !== undefined) || p.postStatus === "posted") return "publie";
   if (p.contentStatus === "ready" || p.autoPost === true) return "valide";
   if (redactionInterrompue(p)) return "a_rediger";
