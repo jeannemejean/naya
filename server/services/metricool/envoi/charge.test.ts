@@ -44,6 +44,12 @@ describe("chargeMetricool", () => {
     expect(c.videoCoverMilliseconds).toBe(1500);
   });
 
+  it("un Reel d'essai part sans collaborateur (Instagram les refuse), même si la carte en garde de son ancien format", () => {
+    const post = base({ postFormat: "trial_reel", collaborateurs: ["agencejmd"] });
+    expect(chargeMetricool(post, [VID], { brouillon: false }).instagramData).not.toHaveProperty("collaborators");
+    expect(chargeMetricool({ ...post, postFormat: "reel" }, [VID], { brouillon: false }).instagramData).toHaveProperty("collaborators");
+  });
+
   it("un Reel classique : REEL, affiché dans le fil par défaut ; « Sans musique » n'envoie aucun audio", () => {
     const c = chargeMetricool(base({ postFormat: "reel", envoiMetricool: { musique: null }, couvertureUrl: "https://media.naya.test/c.png" }), [VID], { brouillon: true });
     expect(c.instagramData).toEqual({ type: "REEL", showReelOnFeed: true, isAiGenerated: false });

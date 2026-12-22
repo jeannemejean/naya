@@ -179,6 +179,13 @@ describe("validerPost", () => {
 });
 
 describe("validerPost — jamais la consigne, jamais un post déjà programmé", () => {
+  it("une story neuve, avec son visuel et sans texte, se valide ; un autre post sans texte, non", async () => {
+    const vide = { contentStatus: "idea", consigne: null, body: "", platform: "instagram", campaignId: null };
+    const avecVideo = { mediasDuPost: vi.fn(async () => ["video"]), compteDuPost: vi.fn(async () => ({ ...compte, platform: "instagram" })) };
+    expect(await validerPost(fabrique(post({ ...vide, postFormat: "story" }), avecVideo), "u", 5, { body: "" })).toEqual({ statut: "programme" });
+    expect(await validerPost(fabrique(post({ ...vide, postFormat: "story" })), "u", 5, { body: "" })).toEqual({ statut: "manques", manques: ["visuel"] });
+    expect(await validerPost(fabrique(post({ ...vide, postFormat: "reel" }), avecVideo), "u", 5, { body: "" })).toEqual({ statut: "manques", manques: ["redaction"] });
+  });
   it("un post encore « à rédiger » (son texte est la consigne) n'est jamais validé, même avec ce texte renvoyé", async () => {
     const p = post({ contentStatus: "idea", consigne: null, body: "Raconter le retour d'un client" });
     const deps = fabrique(p);

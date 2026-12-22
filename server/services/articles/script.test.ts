@@ -5,7 +5,7 @@ const deps = (post: any) => ({ lirePost: vi.fn(async () => post), majScript: vi.
 
 describe("script du Reel", () => {
   it("seuls les formats vidéo ont un script", () => {
-    for (const f of ["reel", "short", "feed_video"]) expect(peutAvoirScript(f)).toBe(true);
+    for (const f of ["reel", "trial_reel", "short", "feed_video"]) expect(peutAvoirScript(f)).toBe(true);
     for (const f of ["carousel", "feed_image", "text", "story", "article", null]) expect(peutAvoirScript(f)).toBe(false);
   });
   it("le script se colle même sur un Reel publié", async () => {

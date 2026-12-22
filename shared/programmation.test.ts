@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { compteDuPost, formatDePublication, problemesProgrammation } from "./programmation";
+import { compteDuPost, formatDePublication, formatPublieParNaya, problemesProgrammation } from "./programmation";
 
 const maintenant = new Date("2026-10-09T16:00:00Z");
 const ig = { id: 4, platform: "instagram", accountName: "jeanne", isActive: true, expiresAt: "2026-12-01T00:00:00Z" };
@@ -51,6 +51,13 @@ describe("problemesProgrammation", () => {
       post: { ...post, body: " ", scheduledFor: "2026-10-09T16:01:00Z" },
       medias: [], compte: { ...ig, expiresAt: "2026-08-22T18:17:40Z" }, maintenant,
     })).toEqual(["texte_vide", "date_passee", "compte_expire", "visuel_requis"]);
+  });
+  it("une story sans texte peut partir", () => {
+    expect(problemesProgrammation({ post: { ...post, postFormat: "story", body: "" }, medias: ["image"], compte: ig, maintenant })).toEqual([]);
+  });
+  it("Naya ne publie seule ni un Reel d'essai, ni un sondage, ni un article, ni TikTok", () => {
+    expect(formatPublieParNaya("instagram", "reel")).toBe(true);
+    for (const [r, f] of [["instagram", "trial_reel"], ["linkedin", "poll"], ["linkedin", "article"], ["tiktok", "short"]]) expect(formatPublieParNaya(r, f)).toBe(false);
   });
   it("LinkedIn accepte un post sans visuel ; une plateforme non publiable bloque", () => {
     expect(problemesProgrammation({ post: { ...post, platform: "linkedin" }, medias: [], compte: { id: 3, platform: "linkedin" }, maintenant })).toEqual([]);

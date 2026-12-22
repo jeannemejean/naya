@@ -195,7 +195,9 @@ export async function validerPost(deps: DepsValidation, userId: string, id: numb
     // Son texte est encore la CONSIGNE du plan : jamais publiée. Un texte différent envoyé ici
     // est celui de l'utilisatrice : le post devient un brouillon (la consigne est mise de côté).
     const ecrit = typeof patch.body === "string" && patch.body.trim() && patch.body.trim() !== (post.body ?? "").trim();
-    if (!ecrit) return { statut: "manques", manques: ["redaction"] };
+    // Une story n'a pas de légende : sans texte ni consigne, il n'y a rien à rédiger.
+    const storySansTexte = genreDuPost(post) === "story" && !(post.body ?? "").trim() && post.consigne == null;
+    if (!ecrit && !storySansTexte) return { statut: "manques", manques: ["redaction"] };
     patch.contentStatus = "draft";
     if (post.consigne == null) patch.consigne = (post.body ?? "").trim() || post.title || "—";
   }

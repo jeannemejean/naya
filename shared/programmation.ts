@@ -12,6 +12,10 @@ export const MAX_CARROUSEL = 10;
 /** Marge minimale avant l'heure de publication, pour que le worker (chaque minute) la voie. */
 export const MARGE_MINUTES = 2;
 
+/** Naya sait-elle publier seule ce format sur ce réseau (avec un compte relié) ? Sinon : Metricool, ou à la main. */
+export const formatPublieParNaya = (platform: string | null | undefined, postFormat: string | null | undefined): boolean =>
+  (PLATEFORMES_PUBLIABLES as readonly string[]).includes(plateformeDe(platform)) && ![...FORMATS_MANUELS, "article"].includes(postFormat ?? "");
+
 export type GenreMedia = "image" | "video";
 
 /** Plateforme normalisée (« Instagram » → « instagram »). */
@@ -74,7 +78,7 @@ export function problemesProgrammation(args: {
   const { post, medias, compte, maintenant } = args;
   if (post.publishedAt || post.postStatus === "posted") return ["deja_publie"];
   const problemes: ProblemeProgrammation[] = [];
-  if (!(post.body ?? "").trim()) problemes.push("texte_vide");
+  if (!estStory(post.postFormat) && !(post.body ?? "").trim()) problemes.push("texte_vide");
   if (!post.scheduledFor) problemes.push("date_manquante");
   // Une story garde sa journée : Naya la publie dès la validation, jusqu'à minuit (Paris).
   else if (!(estStory(post.postFormat) && maintenant.getTime() < finDuJourParis(post.scheduledFor).getTime())

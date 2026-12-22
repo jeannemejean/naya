@@ -81,7 +81,8 @@ function donneesInstagram(post: PostEnvoi, medias: MediaEnvoi[], type: ReturnTyp
   if (type === "TRIAL_REEL") d.shareTrialAutomatically = false;
   d.isAiGenerated = false;
   const collab = (post.collaborateurs ?? []).map((u) => u.trim().replace(/^@/, "")).filter(Boolean);
-  if (collab.length && type !== "STORY") d.collaborators = collab.map((username) => ({ username }));
+  // Instagram refuse les collaborateurs sur un Reel d'essai.
+  if (collab.length && type !== "STORY" && type !== "TRIAL_REEL") d.collaborators = collab.map((username) => ({ username }));
   // Comptes identifiés : sur la première image (jamais sur une vidéo de carrousel), « 0 » pour un Reel.
   const noms = post.envoiMetricool?.identifications ?? [];
   if (noms.length && type !== "STORY") {

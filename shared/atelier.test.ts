@@ -36,6 +36,8 @@ describe("genreDuPost et durées", () => {
     expect(genreDuPost({ postFormat: "reel" })).toBe("video");
     expect(genreDuPost({ postFormat: "text" })).toBe("texte");
     expect(genreDuPost({ contentType: "newsletter" })).toBe("long");
+    // La carte ne connaît que le format : un article reste un texte long (sinon « Ajoute un visuel » le bloque).
+    expect(genreDuPost({ postFormat: "article" })).toBe("long");
     expect(genreDuPost({ postFormat: "story" })).toBe("story");
     expect(genreDuPost({})).toBe("image");
   });
@@ -143,6 +145,12 @@ describe("etatPost", () => {
 });
 
 describe("manquesPourValider", () => {
+  it("une story se valide sans texte (Instagram n'affiche pas de légende), jamais sans visuel", () => {
+    const a = { genre: "story" as const, body: "", scheduledFor: "2027-01-05T09:00:00Z", maintenant: new Date("2027-01-04T09:00:00Z") };
+    expect(manquesPourValider({ ...a, medias: ["video"] })).toEqual([]);
+    expect(manquesPourValider({ ...a, medias: [] })).toEqual(["visuel"]);
+    expect(manquesPourValider({ ...a, genre: "video", medias: ["video"] })).toEqual(["texte"]);
+  });
   const maintenant = new Date("2026-10-19T08:00:00Z");
   const base = { body: "Un texte", scheduledFor: "2026-10-22T07:00:00Z", maintenant };
   it("une story dont l'heure est passée se valide encore le jour même, jamais la veille", () => {

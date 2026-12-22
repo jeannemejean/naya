@@ -18,7 +18,7 @@ export function genreDuPost(post: { postFormat?: string | null; contentType?: st
   const ct = (post.contentType || "").trim().toLowerCase();
   if (pf === "carousel" || pf === "document" || ct === "carousel") return "carrousel";
   if (VIDEO.includes(pf)) return "video";
-  if (LONG.includes(ct)) return "long";
+  if (LONG.includes(ct) || pf === "article") return "long";
   if (pf === "story" || ct === "story") return "story";
   if (pf === "text" || pf === "poll") return "texte";
   return "image";
@@ -188,7 +188,8 @@ export function manquesPourValider({ genre, body, scheduledFor, medias, maintena
   medias: GenreMedia[]; maintenant: Date;
 }): Manque[] {
   const manques: Manque[] = [];
-  if (!(body ?? "").trim()) manques.push("texte");
+  // Une story n'a pas de légende : son texte est posé sur l'image, ou il n'y en a pas.
+  if (genre !== "story" && !(body ?? "").trim()) manques.push("texte");
   // Une story garde sa journée : son heure passée, elle se valide encore jusqu'à minuit (Paris).
   const storyDuJour = genre === "story" && !!scheduledFor && maintenant.getTime() < finDuJourParis(scheduledFor).getTime();
   if (!scheduledFor || (!storyDuJour && new Date(scheduledFor).getTime() < maintenant.getTime() + MARGE_MINUTES * 60_000)) manques.push("date");
