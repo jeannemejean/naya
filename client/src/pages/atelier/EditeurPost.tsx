@@ -1,10 +1,10 @@
-// Atelier de contenu — un post à la fois : l'idée, le texte (modifiable sur place, enregistré
-// au fil de la frappe), « Refaire » avec une consigne courte, les visuels, le format, la date,
-// et « Valider » (⌘/Ctrl + Entrée). Ce qui empêche de valider est dit en clair.
-// En haut, une barre : Modifier, Note à Naya (elle réécrit, remplace ou retire le post), Supprimer.
+// La carte de création (spec 2026-12-22-carte-creation) : elle se remplit de haut en bas. 1 le format,
+// 2 le visuel (la zone suit le format), 3 la légende (déjà écrite par Naya, retouches dessous), puis
+// les options du format, repliées. À droite l'aperçu ; en bas, toujours visible, ce qui manque, la date
+// et « Programmer » (⌘/Ctrl + Entrée). « … » : Note à Naya, Supprimer. Les règles : ./carte/regles.ts.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { CheckCircle2, ImagePlus, Loader2, MessageSquareText, PenLine, RotateCcw, Sparkles, Trash2, Undo2, X } from "lucide-react";
+import { ArrowUp, CalendarClock, CheckCircle2, FileText, Loader2, MessageCircle, MessageSquareText, MoreHorizontal, Music, Settings2, SlidersHorizontal, Sparkles, Trash2, Undo2, UserPlus, Wallpaper } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { PropositionVue } from "@shared/agent";
@@ -15,9 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { televerser } from "@/lib/livrables-api";
 import { genreDuPost, manquesPourValider } from "@shared/atelier";
-import { peutAvoirScript, texteMax } from "@shared/articles";
-import { scriptAEnvoyer } from "../articles/article-logique";
-import { apiRequest } from "@/lib/queryClient";
+import { texteMax } from "@shared/articles";
 import { formatDePublication } from "@shared/programmation";
 import { estStory, storyDuJour } from "@shared/stories-du-jour";
 import { ALT_TEXTE_MAX, NOM_AUDIO_MAX, lireCollaborateurs } from "@shared/options-post";
@@ -28,8 +26,17 @@ import { MeilleursCreneaux } from "@/components/content/MeilleuresHeures";
 import DerouleReel from "@/components/connexions/DerouleReel";
 import { ChoixMetricool, EtatMetricool } from "@/components/connexions/EnvoiMetricool";
 import { ChoixFormat, OptionsDuReseau } from "@/components/atelier/FormatsReseau";
+import { ApercuPost } from "./carte/ApercuPost";
+import { Etape, LigneOption } from "./carte/Blocs";
+import { ChampScript } from "./carte/ChampScript";
+import { Couverture, secondes } from "./carte/Couverture";
+import { ZoneDepot } from "./carte/ZoneDepot";
+import { depotDe, genreTexte, ideeAMontrer, lignesOptions, partiraSeul, trierDepot } from "./carte/regles";
 import { useQuery } from "@tanstack/react-query";
-import { texteMaxReseau } from "@shared/formats-reseaux";
+import { regleFormat, texteMaxReseau } from "@shared/formats-reseaux";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
 import { formatAPoser, formatMontre } from "@shared/options-reseau";
 import ValidationPost, { confirmerMalgreValidation, useEtatValidation } from "@/components/validation/ValidationPost";
 import type { MotifNote, OptionsPostPatch, PostAtelier } from "./api";
@@ -40,11 +47,6 @@ import { devalider, enregistrer, joindreVisuel, lireCompte, marquerStoryPubliee,
 
 const RETOUCHES = ["court", "percutant", "personnel", "angle"] as const;
 const MOTIFS: MotifNote[] = ["deja_programme", "plus_actuel"];
-/** Réseaux où la couverture d'une vidéo part par Metricool (spec § 8) ; Instagram aussi sans Metricool. */
-const RESEAUX_COUVERTURE = new Set(["instagram", "facebook", "tiktok", "youtube", "linkedin"]);
-/** Réseaux où Naya poste le premier commentaire juste après la publication. */
-const RESEAUX_COMMENTAIRE = new Set(["instagram", "linkedin", "facebook"]);
-
 /** « 2026-10-22T07:00:00.000Z » → valeur d'un champ datetime-local, à l'heure de l'appareil. */
 function versChampLocal(iso: string): string {
   const d = new Date(iso);
@@ -52,43 +54,7 @@ function versChampLocal(iso: string): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-/** Chantier D : le script tourné, collé à tout moment (même après publication). */
-function ChampScript({ postId, initial }: { postId: number; initial: string }) {
-  const { t } = useTranslation();
-  const [script, setScript] = useState(initial);
-  const [etat, setEtat] = useState<"" | "ok" | "erreur">("");
-  // Le dernier texte envoyé (et non la valeur de départ) : vider le champ après un envoi part bien.
-  const envoye = useRef(initial);
-  const courant = useRef(initial);
-  const minuterie = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => { setScript(initial); envoye.current = initial; courant.current = initial; }, [postId, initial]);
-  const sauver = useCallback(async () => {
-    if (minuterie.current) { clearTimeout(minuterie.current); minuterie.current = null; }
-    const a = scriptAEnvoyer(courant.current, envoye.current);
-    if (a === null) return;
-    try { await apiRequest("PUT", `/api/atelier/posts/${postId}/script`, { script: a }); envoye.current = a; setEtat("ok"); } catch { setEtat("erreur"); }
-  }, [postId]);
-  // Fermer l'éditeur pendant la frappe n'efface jamais un script collé : il part au démontage.
-  useEffect(() => () => { void sauver(); }, [sauver]);
-  const changer = (v: string) => {
-    setScript(v); courant.current = v; setEtat("");
-    if (minuterie.current) clearTimeout(minuterie.current);
-    minuterie.current = setTimeout(() => { void sauver(); }, 1200);
-  };
-  return (
-    <section className="space-y-1.5">
-      <div className="flex items-center justify-between">
-        <Label htmlFor={`script-${postId}`} className="text-sm font-medium">{t("articles.script.titre")}</Label>
-        <span className="text-[11px] text-muted-foreground" aria-live="polite">{etat === "ok" ? t("atelier.enregistre") : etat === "erreur" ? t("atelier.nonEnregistre") : ""}</span>
-      </div>
-      <p className="text-[12px] text-muted-foreground">{t("articles.script.aide")}</p>
-      <Textarea id={`script-${postId}`} value={script} onChange={(e) => changer(e.target.value)} onBlur={() => { void sauver(); }}
-        rows={6} maxLength={20000} className="text-sm leading-relaxed resize-y" />
-    </section>
-  );
-}
-
-export default function EditeurPost({ post, enRedaction, onChange, onValide, onRetire, onRegleProposee }: {
+export default function EditeurPost({ post, enRedaction, onChange, onValide, onRetire, onRegleProposee, enPanneau = false }: {
   post: PostAtelier;
   enRedaction: boolean;
   /** Le serveur a changé quelque chose : relire la semaine (la promesse se tient jusqu'à la relecture faite). */
@@ -99,6 +65,8 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
   onRetire: (remplacant: number | null) => void;
   /** Naya t'écoute : après une note, la règle que Naya propose de retenir. */
   onRegleProposee?: (p: PropositionVue) => void;
+  /** Ouverte dans le grand panneau de l'atelier : pleine hauteur, aperçu à droite dès 1024 px. */
+  enPanneau?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const { toast } = useToast();
@@ -117,7 +85,11 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
   const [commentaire, setCommentaire] = useState(post.premierCommentaire ?? "");
   const minuterie = useRef<ReturnType<typeof setTimeout> | null>(null);
   const aEnvoyer = useRef<string | null>(null);
-  const fichiers = useRef<HTMLInputElement>(null);
+  // La couverture montrée dans l'aperçu pendant qu'elle la choisit.
+  const [apercuMs, setApercuMs] = useState(post.couvertureOffsetMs);
+  useEffect(() => { setApercuMs(post.couvertureOffsetMs); }, [post.couvertureOffsetMs]);
+  const [envoi, setEnvoi] = useState<{ fait: number; total: number } | null>(null);
+  const [dateOuverte, setDateOuverte] = useState(false);
   const modifiable = post.etat === "a_rediger" || post.etat === "brouillon";
 
   // Le texte arrive du serveur (rédaction de Naya, « Refaire ») : on le reprend s'il n'y a rien en attente.
@@ -204,8 +176,6 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
     staleTime: 10 * 60_000,
   });
   const retirees = compte?.retirees ?? [];
-  const avecCouverture = genresMedias.length === 1 && genresMedias[0] === "video" && formatPublie !== "story"
-    && (reseau === "instagram" ? estReel : !!post.metricool && RESEAUX_COUVERTURE.has(reseau));
   const changerCollaborateurs = (v: string) => {
     const noms = lireCollaborateurs(v.split(/[\s,;]+/));
     if (noms === undefined) { toast({ title: t("atelier.collaborateursInvalides"), variant: "destructive" }); return; }
@@ -278,17 +248,26 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
     finally { setOccupe(null); }
   };
 
-  const ajouterVisuels = async (liste: FileList | null) => {
-    if (!liste?.length) return;
+  const deposer = async (fichiers: File[]) => {
+    if (!fichiers.length || !modifiable || occupe) return;
+    const { gardes, refus, remplace } = trierDepot(fichiers, regleFormat(post.platform, format), post.medias.length);
+    if (refus) toast({ title: t(`atelier.carte.refus.${refus}`), variant: "destructive" });
+    if (!gardes.length) return;
     setOccupe("visuel");
     try {
-      for (const f of Array.from(liste)) {
+      for (const [n, f] of gardes.entries()) {
+        setEnvoi({ fait: n, total: gardes.length });
         const { url } = await televerser("media", f);
         await joindreVisuel(post.id, { url, name: f.name, type: f.type, size: f.size });
       }
-      onChange();
+      // L'ancien visuel ne part qu'une fois le nouveau en place.
+      if (remplace) {
+        for (const m of post.medias) await retirerVisuel(post.id, m.id);
+        if (post.couvertureOffsetMs != null) await enregistrer(post.id, { couvertureOffsetMs: null });
+      }
     } catch (e) { erreur(e); }
-    finally { setOccupe(null); }
+    // Ce qui est déjà joint se voit, même si la suite a échoué.
+    finally { await onChange(); setEnvoi(null); setOccupe(null); }
   };
   const retirer = async (mediaId: number) => {
     try { await retirerVisuel(post.id, mediaId); onChange(); } catch (e) { erreur(e); }
@@ -302,13 +281,6 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
       onChange();
     } catch (e) { erreur(e); }
     finally { setOccupe(null); }
-  };
-
-  // « Modifier » : un post validé redevient brouillon ; le curseur va dans le texte.
-  const modifier = async () => {
-    setPanneau(null);
-    if (post.etat === "valide") await annulerValidation();
-    setTimeout(() => { zoneTexte.current?.focus(); zoneTexte.current?.scrollIntoView({ block: "center", behavior: "smooth" }); }, 50);
   };
 
   const envoyerNote = async () => {
@@ -343,351 +315,353 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
     } catch (e) { erreur(e); setOccupe(null); }
   };
 
+
   const limite = texteMaxReseau(post.platform);
   const quandPublie = new Date(date).toLocaleString(i18n.language, { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+  const quandCourt = new Date(date).toLocaleString(i18n.language, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const parMetricool = !!post.metricool;
+  const regle = regleFormat(post.platform, format);
+  const avecZone = depotDe(regle) !== null || post.medias.length > 0;
+  const lignes = lignesOptions({ reseau, format, formatPublie, medias: genresMedias, parMetricool, publie: post.etat === "publie" });
+  const texteDe = genreTexte(format);
+  const seul = partiraSeul({ reseau, format, parMetricool, compteConnecte: post.compteConnecte, finirSurTelephone: vu.finirSurTelephone === true });
+  const idee = ideeAMontrer(post);
+  const vide = !texte.trim();
+  const script = (post.script ?? "").trim();
+  const court = (v: string | null | undefined) => (v ?? "").trim() || t("atelier.carte.aucun");
+  const suite = seul ? t(parMetricool ? "atelier.carte.partMetricool" : "atelier.carte.partNaya", { quand: quandPublie })
+    : vu.finirSurTelephone ? t("atelier.carte.aLaMain")
+    : post.compteConnecte ? t("atelier.carte.formatALaMain")
+    : t("atelier.sansCompte", { reseau: nomReseau(post.platform) });
 
   return (
-    <article className="rounded-xl border border-border bg-card p-4 sm:p-6 space-y-5" aria-labelledby={`post-${post.id}`}>
-      <header className="space-y-1">
-        <div className="flex items-start gap-2">
-          <p className="text-xs text-muted-foreground first-letter:uppercase pt-1.5 min-w-0">
-            {post.projet
-              ? t("atelier.enTeteProjet", { quand: quandPublie, reseau: nomReseau(post.platform), projet: post.projet })
-              : t("atelier.enTete", { quand: quandPublie, reseau: nomReseau(post.platform) })}
-          </p>
+    <article className={cn("bg-card", enPanneau ? "flex min-h-full flex-col" : "rounded-2xl border border-border")} aria-labelledby={`post-${post.id}`}>
+      <header className={cn("space-y-1 px-5 pb-4 pt-5 sm:px-7", enPanneau && "pr-14 sm:pr-16")}>
+        <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
+          <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[12px] font-medium text-primary">{nomReseau(post.platform)}</span>
+          {post.projet && <span className="min-w-0 truncate">{post.projet}</span>}
+          {!modifiable && <span className="min-w-0 truncate first-letter:uppercase">· {quandPublie}</span>}
           {post.etat !== "publie" && (
-            <div role="toolbar" aria-label={t("atelier.actions.barre")} className="ml-auto flex flex-shrink-0 items-center gap-0.5 -mr-2 -mt-0.5">
-              <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={occupe !== null || enRedaction} onClick={() => { void modifier(); }} aria-label={t("atelier.actions.modifier")}>
-                <PenLine className="w-3.5 h-3.5 sm:mr-1" /><span className="hidden sm:inline">{t("atelier.actions.modifier")}</span>
-              </Button>
-              <Button size="sm" variant={panneau === "note" ? "secondary" : "ghost"} className="h-7 px-2 text-xs" disabled={occupe !== null || enRedaction}
-                aria-expanded={panneau === "note"} onClick={() => setPanneau(panneau === "note" ? null : "note")} aria-label={t("atelier.actions.note")}>
-                <MessageSquareText className="w-3.5 h-3.5 sm:mr-1" /><span className="hidden sm:inline">{t("atelier.actions.note")}</span>
-              </Button>
-              {/* Écrit hors de Naya : il se supprime dans Metricool, pas d'ici. */}
-              {!post.externe && (
-                <Button size="sm" variant={panneau === "supprimer" ? "secondary" : "ghost"} className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive" disabled={occupe !== null || enRedaction}
-                  aria-expanded={panneau === "supprimer"} onClick={() => setPanneau(panneau === "supprimer" ? null : "supprimer")} aria-label={t("atelier.actions.supprimer")}>
-                  <Trash2 className="w-3.5 h-3.5 sm:mr-1" /><span className="hidden sm:inline">{t("atelier.actions.supprimer")}</span>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="icon" variant="ghost" className="ml-auto h-10 w-10 flex-shrink-0" disabled={occupe !== null || enRedaction} aria-label={t("atelier.actions.barre")} data-testid="menu-carte">
+                  <MoreHorizontal className="h-5 w-5" />
                 </Button>
-              )}
-            </div>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem className="min-h-10" onSelect={() => setPanneau("note")}><MessageSquareText className="mr-2 h-4 w-4" />{t("atelier.actions.note")}</DropdownMenuItem>
+                {/* Écrit hors de Naya : il se supprime dans Metricool, pas d'ici. */}
+                {!post.externe && <DropdownMenuItem className="min-h-10 text-destructive" onSelect={() => setPanneau("supprimer")}><Trash2 className="mr-2 h-4 w-4" />{t("atelier.actions.supprimer")}</DropdownMenuItem>}
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
         </div>
-        <h2 id={`post-${post.id}`} className="text-lg font-semibold text-foreground">{post.title}</h2>
-        {(post.consigne || post.etat === "a_rediger") && (
-          <p className="text-xs text-muted-foreground whitespace-pre-line max-h-48 overflow-y-auto">
-            <span className="font-medium">{t("atelier.idee")}</span> {post.consigne ?? post.body}
+        <h2 id={`post-${post.id}`} className="text-xl font-semibold leading-snug text-foreground">{post.title}</h2>
+        {idee && (
+          <p className="max-h-32 overflow-y-auto whitespace-pre-line pt-1 text-[13px] leading-relaxed text-muted-foreground">
+            <span className="font-medium">{t("atelier.idee")}</span> {idee}
           </p>
         )}
       </header>
 
-      {panneau === "note" && (
-        <form className="space-y-2.5 rounded-lg border border-border bg-muted/40 p-3" aria-busy={occupe === "note"}
-          onSubmit={(e) => { e.preventDefault(); void envoyerNote(); }}>
-          <div>
-            <p className="text-sm font-medium text-foreground">{t("atelier.actions.noteTitre")}</p>
-            <p className="text-xs text-muted-foreground">{t("atelier.actions.noteAide")}</p>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {MOTIFS.map((m) => (
-              <Button key={m} type="button" size="sm" variant={motif === m ? "default" : "outline"} className="h-7 text-xs" aria-pressed={motif === m}
-                disabled={occupe !== null} onClick={() => setMotif(motif === m ? null : m)}>
-                {t(`atelier.actions.motifs.${m}`)}
-              </Button>
-            ))}
-          </div>
-          <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={1000} disabled={occupe !== null}
-            placeholder={t("atelier.actions.notePlaceholder")} aria-label={t("atelier.actions.noteTitre")} className="text-sm bg-card"
-            // ⌘/Ctrl + Entrée envoie la note (et ne valide pas le post).
-            onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); void envoyerNote(); } }} />
-          <div className="flex items-center gap-2">
-            <Button type="submit" size="sm" disabled={occupe !== null || (!motif && !note.trim())}>
-              {occupe === "note" ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 mr-1.5" />}
-              {occupe === "note" ? t("atelier.actions.nayaLit") : t("atelier.actions.envoyer")}
-            </Button>
-            <Button type="button" size="sm" variant="ghost" disabled={occupe !== null} onClick={() => setPanneau(null)}>{t("atelier.actions.annuler")}</Button>
-          </div>
-        </form>
-      )}
-
-      {panneau === "supprimer" && (
-        <div className="space-y-2.5 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
-          <div>
-            <p className="text-sm font-medium text-foreground">{t("atelier.actions.supprimerTitre")}</p>
-            <p className="text-xs text-muted-foreground">{t("atelier.actions.supprimerAide")}</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="destructive" disabled={occupe !== null} onClick={() => { void confirmerSuppression(); }}>
-              {occupe === "supprimer" ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5 mr-1.5" />}
-              {t("atelier.actions.supprimerConfirmer")}
-            </Button>
-            <Button size="sm" variant="ghost" disabled={occupe !== null} onClick={() => setPanneau("note")}>
-              <MessageSquareText className="w-3.5 h-3.5 mr-1.5" />{t("atelier.actions.note")}
-            </Button>
-            <Button size="sm" variant="ghost" disabled={occupe !== null} onClick={() => setPanneau(null)}>{t("atelier.actions.annuler")}</Button>
-          </div>
-        </div>
-      )}
-
-      {post.etat === "valide" && (
-        <div className="flex flex-wrap items-center gap-3 rounded-lg bg-naya-olive-06 border border-naya-olive-18 px-3 py-2.5">
-          <CheckCircle2 className="w-4 h-4 text-naya-salvia" />
-          {post.metricool && post.metricool.etat && post.metricool.etat !== "echec" ? (
-            <div className="flex-1"><EtatMetricool postId={post.id} carte={post.metricool} quand={quandPublie} onChange={onChange} /></div>
-          ) : (
-            <p className="text-sm text-foreground flex-1">
-              {post.metricool ? t("atelier.etat.valide") : post.programme ? t("atelier.valideProgramme", { quand: quandPublie }) : t("atelier.valideAPublier", { quand: quandPublie })}
-            </p>
+      <div className={cn("grid flex-1 gap-8 px-5 pb-8 sm:px-7", enPanneau ? "lg:grid-cols-[minmax(0,1fr)_270px]" : "xl:grid-cols-[minmax(0,1fr)_270px]")}>
+        <div className="min-w-0 space-y-8">
+          {panneau === "note" && (
+            <form className="space-y-2.5 rounded-2xl border border-border bg-muted/40 p-4" aria-busy={occupe === "note"}
+              onSubmit={(e) => { e.preventDefault(); void envoyerNote(); }}>
+              <div>
+                <p className="text-sm font-medium text-foreground">{t("atelier.actions.noteTitre")}</p>
+                <p className="text-xs text-muted-foreground">{t("atelier.actions.noteAide")}</p>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {MOTIFS.map((m) => (
+                  <Button key={m} type="button" size="sm" variant={motif === m ? "default" : "outline"} className="min-h-10 rounded-full text-xs" aria-pressed={motif === m}
+                    disabled={occupe !== null} onClick={() => setMotif(motif === m ? null : m)}>
+                    {t(`atelier.actions.motifs.${m}`)}
+                  </Button>
+                ))}
+              </div>
+              <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={1000} disabled={occupe !== null}
+                placeholder={t("atelier.actions.notePlaceholder")} aria-label={t("atelier.actions.noteTitre")} className="bg-card text-sm"
+                // ⌘/Ctrl + Entrée envoie la note (et ne valide pas le post).
+                onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); void envoyerNote(); } }} />
+              <div className="flex items-center gap-2">
+                <Button type="submit" size="sm" className="min-h-10" disabled={occupe !== null || (!motif && !note.trim())}>
+                  {occupe === "note" ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Sparkles className="mr-1.5 h-3.5 w-3.5" />}
+                  {occupe === "note" ? t("atelier.actions.nayaLit") : t("atelier.actions.envoyer")}
+                </Button>
+                <Button type="button" size="sm" variant="ghost" className="min-h-10" disabled={occupe !== null} onClick={() => setPanneau(null)}>{t("atelier.actions.annuler")}</Button>
+              </div>
+            </form>
           )}
-          <Button size="sm" variant="outline" disabled={occupe !== null} onClick={annulerValidation}>
-            <Undo2 className="w-3.5 h-3.5 mr-1" />{t("atelier.modifier")}
-          </Button>
-        </div>
-      )}
-      {post.etat === "publie" && <p className="text-sm text-muted-foreground">{t("atelier.dejaPublie")}</p>}
-      {post.metricool?.etat === "echec" && <EtatMetricool postId={post.id} carte={post.metricool} quand={quandPublie} onChange={onChange} />}
-      {post.erreurPublication && !post.metricool && <p className="text-sm text-destructive">{t("atelier.erreurPublication", { erreur: post.erreurPublication })}</p>}
 
-      <section className="space-y-2">
-        <div className="flex items-center justify-between">
-          <Label htmlFor={`texte-${post.id}`} className="text-sm font-medium">{t("atelier.texte")}</Label>
-          <span className="text-[11px] text-muted-foreground" aria-live="polite">
-            {enregistre === "encours" ? t("atelier.enregistrement") : enregistre === "ok" ? t("atelier.enregistre") : enregistre === "erreur" ? t("atelier.nonEnregistre") : ""}
-          </span>
-        </div>
-        {enRedaction ? (
-          <div className="space-y-2 rounded-md border border-dashed border-border p-4" aria-busy="true">
-            <p className="text-sm text-muted-foreground flex items-center gap-2"><Sparkles className="w-4 h-4 animate-pulse motion-reduce:animate-none" />{t("atelier.nayaRedige")}</p>
-            {/* Pendant la rédaction (10 à 30 s), l'idée du post reste lisible au lieu d'un écran vide. */}
-            {(post.consigne || post.body)?.trim() ? (
-              <p className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground">{(post.consigne || post.body).trim()}</p>
-            ) : (
-              <><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-11/12" /><Skeleton className="h-4 w-4/5" /></>
-            )}
-          </div>
-        ) : (
-          <Textarea
-            ref={zoneTexte}
-            id={`texte-${post.id}`}
-            value={texte}
-            onChange={(e) => taper(e.target.value)}
-            onBlur={() => { void vider(); }}
-            readOnly={!modifiable}
-            rows={12}
-            maxLength={texteMax(format)}
-            placeholder={t("atelier.textePlaceholder")}
-            className="text-sm leading-relaxed resize-y"
-          />
-        )}
-        {!enRedaction && (post.reglesAppliquees ?? []).map((r) => (
-          <p key={r.id} className="text-[12px] italic text-muted-foreground">{t("regles.appliquee", { texte: r.texte })}</p>
-        ))}
-        {!enRedaction && modifiable && (
-          <TextesEnregistres zone={zoneTexte} valeur={texte} onChange={(v) => taper(v.slice(0, texteMax(format)))} projectId={post.projectId} reseau={post.platform} testId="textes-atelier" />
-        )}
-        {limite && !enRedaction && (
-          <p className={`text-[11px] text-right ${texte.length > limite ? "text-destructive" : "text-muted-foreground"}`}>
-            {t("atelier.caracteres", { n: texte.length, max: limite })}
-          </p>
-        )}
-      </section>
+          {panneau === "supprimer" && (
+            <div className="space-y-2.5 rounded-2xl border border-destructive/30 bg-destructive/5 p-4">
+              <div>
+                <p className="text-sm font-medium text-foreground">{t("atelier.actions.supprimerTitre")}</p>
+                <p className="text-xs text-muted-foreground">{t("atelier.actions.supprimerAide")}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm" variant="destructive" className="min-h-10" disabled={occupe !== null} onClick={() => { void confirmerSuppression(); }}>
+                  {occupe === "supprimer" ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Trash2 className="mr-1.5 h-3.5 w-3.5" />}
+                  {t("atelier.actions.supprimerConfirmer")}
+                </Button>
+                <Button size="sm" variant="ghost" className="min-h-10" disabled={occupe !== null} onClick={() => setPanneau("note")}>
+                  <MessageSquareText className="mr-1.5 h-3.5 w-3.5" />{t("atelier.actions.note")}
+                </Button>
+                <Button size="sm" variant="ghost" className="min-h-10" disabled={occupe !== null} onClick={() => setPanneau(null)}>{t("atelier.actions.annuler")}</Button>
+              </div>
+            </div>
+          )}
 
-      {peutAvoirScript(format) && <ChampScript postId={post.id} initial={post.script ?? ""} />}
-      {peutAvoirScript(format) && <DerouleReel postId={post.id} />}
-
-      {modifiable && !enRedaction && format !== "article" && (
-        <section className="space-y-2">
-          <p className="text-sm font-medium">{t("atelier.refaireTitre")}</p>
-          <div className="flex flex-wrap gap-1.5">
-            {RETOUCHES.map((r) => (
-              <Button key={r} size="sm" variant="outline" className="h-7 text-xs" disabled={occupe !== null} onClick={() => lancerRefaire(t(`atelier.retouches.${r}`))}>
-                {t(`atelier.retouches.${r}`)}
+          {post.etat === "valide" && (
+            <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-naya-olive-18 bg-naya-olive-06 px-4 py-3">
+              <CheckCircle2 className="h-4 w-4 text-naya-salvia" />
+              {post.metricool && post.metricool.etat && post.metricool.etat !== "echec" ? (
+                <div className="flex-1"><EtatMetricool postId={post.id} carte={post.metricool} quand={quandPublie} onChange={onChange} /></div>
+              ) : (
+                <p className="flex-1 text-sm text-foreground">
+                  {post.metricool ? t("atelier.etat.valide") : post.programme ? t("atelier.valideProgramme", { quand: quandPublie }) : t("atelier.valideAPublier", { quand: quandPublie })}
+                </p>
+              )}
+              <Button size="sm" variant="outline" className="min-h-10" disabled={occupe !== null} onClick={annulerValidation}>
+                <Undo2 className="mr-1 h-3.5 w-3.5" />{t("atelier.modifier")}
               </Button>
-            ))}
-          </div>
-          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void lancerRefaire(retouche); }}>
-            <Input value={retouche} onChange={(e) => setRetouche(e.target.value)} maxLength={300} placeholder={t("atelier.retouchePlaceholder")} className="h-8 text-sm" aria-label={t("atelier.retouchePlaceholder")} />
-            <Button type="submit" size="sm" variant="secondary" disabled={occupe !== null}>
-              {occupe === "refaire" ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5 mr-1" />}
-              {t("atelier.refaire")}
-            </Button>
-          </form>
-        </section>
-      )}
+            </div>
+          )}
+          {post.etat === "publie" && <p className="text-sm text-muted-foreground">{t("atelier.dejaPublie")}</p>}
+          {post.metricool?.etat === "echec" && <EtatMetricool postId={post.id} carte={post.metricool} quand={quandPublie} onChange={onChange} />}
+          {post.erreurPublication && !post.metricool && <p className="text-sm text-destructive">{t("atelier.erreurPublication", { erreur: post.erreurPublication })}</p>}
 
-      <section className="space-y-2">
-        <p className="text-sm font-medium">{t("atelier.visuels")}</p>
-        <div
-          className="flex flex-wrap gap-2"
-          onDragOver={(e) => { if (modifiable) e.preventDefault(); }}
-          onDrop={(e) => { if (!modifiable) return; e.preventDefault(); void ajouterVisuels(e.dataTransfer.files); }}
-        >
-          {post.medias.map((m) => (
-            <div key={m.id} className="relative h-24 w-24 overflow-hidden rounded-md border border-border bg-muted">
-              {m.genre === "video"
-                ? <video src={m.url} className="h-full w-full object-cover" muted />
-                : <img src={m.url} alt="" className="h-full w-full object-cover" />}
-              {modifiable && (
-                <button type="button" onClick={() => retirer(m.id)} aria-label={t("atelier.retirerVisuel")}
-                  className="absolute right-1 top-1 rounded-full bg-black/60 p-0.5 text-white hover:bg-black/80">
-                  <X className="w-3 h-3" />
-                </button>
+          <Etape n={1} titre={t("atelier.carte.etapeFormat")} testId="etape-format">
+            <ChoixFormat reseau={post.platform} format={format} modifiable={modifiable && occupe !== "visuel"} onChoisir={(f) => { void changerFormat(f); }} />
+          </Etape>
+
+          {avecZone && (
+            <Etape n={2} titre={t(`atelier.carte.etapeVisuel.${depotDe(regle)?.accept === "video/*" ? "video" : depotDe(regle)?.plusieurs ? "plusieurs" : "un"}`)} testId="etape-visuel">
+              <ZoneDepot medias={post.medias} regle={regle} modifiable={modifiable} envoi={envoi} onDeposer={(f) => { void deposer(f); }} onRetirer={(id) => { void retirer(id); }} />
+            </Etape>
+          )}
+
+          <Etape n={avecZone ? 3 : 2} titre={t(`atelier.carte.etapeTexte.${texteDe}`)} testId="etape-texte"
+            droite={enregistre === "encours" ? t("atelier.enregistrement") : enregistre === "ok" ? t("atelier.enregistre") : enregistre === "erreur" ? t("atelier.nonEnregistre") : ""}>
+            {texteDe === "story" && <p className="-mt-1 text-[13px] text-muted-foreground">{t("atelier.carte.storyTexteAide")}</p>}
+            {enRedaction ? (
+              <div className="space-y-2.5 rounded-2xl border border-border p-4" aria-busy="true">
+                <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Sparkles className="h-4 w-4 animate-pulse motion-reduce:animate-none" />{t(script && texteDe === "legende" ? "atelier.carte.nayaEcritLegende" : "atelier.nayaRedige")}
+                </p>
+                {/* Pendant la rédaction (10 à 30 s), l'idée du post reste lisible au lieu d'un écran vide. */}
+                {(post.consigne || post.body)?.trim() ? (
+                  <p className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground">{(post.consigne || post.body).trim()}</p>
+                ) : (
+                  <><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-11/12" /><Skeleton className="h-4 w-4/5" /></>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <Textarea
+                  ref={zoneTexte}
+                  id={`texte-${post.id}`}
+                  aria-label={t(`atelier.carte.etapeTexte.${texteDe}`)}
+                  value={texte}
+                  onChange={(e) => taper(e.target.value)}
+                  onBlur={() => { void vider(); }}
+                  readOnly={!modifiable || occupe === "refaire"}
+                  rows={texteDe === "story" ? 4 : format === "article" ? 16 : 8}
+                  maxLength={texteMax(format)}
+                  placeholder={t(texteDe === "story" ? "atelier.carte.storyPlaceholder" : lignes.includes("script") && !script ? "atelier.carte.legendePlaceholder" : "atelier.textePlaceholder")}
+                  className={cn("resize-y rounded-2xl px-4 py-3 text-[15px] leading-relaxed", occupe === "refaire" && "opacity-50")}
+                />
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    {modifiable && <TextesEnregistres zone={zoneTexte} valeur={texte} onChange={(v) => taper(v.slice(0, texteMax(format)))} projectId={post.projectId} reseau={post.platform} testId="textes-atelier" />}
+                  </div>
+                  {limite && texteDe !== "story" && (
+                    <p className={cn("ml-auto text-[12px] tabular-nums", texte.length > limite ? "text-destructive" : "text-muted-foreground")}>{t("atelier.caracteres", { n: texte.length, max: limite })}</p>
+                  )}
+                </div>
+                {(post.reglesAppliquees ?? []).map((r) => (
+                  <p key={r.id} className="text-[12px] italic text-muted-foreground">{t("regles.appliquee", { texte: r.texte })}</p>
+                ))}
+              </div>
+            )}
+            {modifiable && !enRedaction && format !== "article" && (
+              <div className="space-y-2.5 rounded-2xl bg-muted/60 p-3" data-testid="aide-naya">
+                {!vide && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {RETOUCHES.map((r) => (
+                      <Button key={r} size="sm" variant="outline" className="min-h-10 rounded-full bg-card px-3.5 text-[13px] font-normal" disabled={occupe !== null} onClick={() => lancerRefaire(t(`atelier.retouches.${r}`))}>
+                        {t(`atelier.retouches.${r}`)}
+                      </Button>
+                    ))}
+                  </div>
+                )}
+                <form className="relative" onSubmit={(e) => { e.preventDefault(); if (retouche.trim()) void lancerRefaire(retouche); }}>
+                  <Sparkles className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-primary" />
+                  <Input value={retouche} onChange={(e) => setRetouche(e.target.value)} maxLength={300} disabled={occupe === "refaire"} className="h-11 rounded-full bg-card pl-10 pr-12 text-sm"
+                    placeholder={occupe === "refaire" ? t("atelier.carte.nayaReecrit") : t(vide ? "atelier.carte.demanderVide" : "atelier.carte.demander")} aria-label={t(vide ? "atelier.carte.demanderVide" : "atelier.carte.demander")} />
+                  <Button type="submit" size="icon" className="absolute right-1 top-1 h-9 w-9 rounded-full" disabled={occupe !== null || !retouche.trim()} aria-label={t("atelier.actions.envoyer")}>
+                    {occupe === "refaire" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUp className="h-4 w-4" />}
+                  </Button>
+                </form>
+              </div>
+            )}
+          </Etape>
+
+          {estStory(format) && (
+            <div>
+              <label title={t("atelierV2.board.storyPublieeAide")} className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm">
+                <Checkbox checked={vu.etat === "publie"} onCheckedChange={(v) => void marquerPubliee(v === true)} data-testid="story-publiee-editeur" />
+                {t("atelierV2.board.storyPubliee")}
+              </label>
+              {refusPubliee?.postId === post.id && (
+                <p role="alert" className="text-[12px] text-destructive" data-testid="story-publiee-refus-editeur">{refusPubliee.raison}</p>
               )}
             </div>
-          ))}
-          {modifiable && (
-            <button type="button" onClick={() => fichiers.current?.click()} disabled={occupe !== null}
-              className="flex h-24 w-24 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-border text-[11px] text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              {occupe === "visuel" ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />}
-              {t("atelier.ajouterVisuel")}
-            </button>
           )}
-          <input ref={fichiers} type="file" accept="image/*,video/*" multiple hidden onChange={(e) => { void ajouterVisuels(e.target.files); e.target.value = ""; }} />
+
+          <section className="divide-y divide-border overflow-hidden rounded-2xl border border-border" aria-label={t("atelier.carte.options")} data-testid="options-carte">
+            {lignes.map((l) => {
+              if (l === "couverture") return retirees.includes("couverture") ? (
+                <p key={l} className="px-4 py-3 text-[12px] text-muted-foreground" data-testid="compte-sans-couverture">{t("atelier.compte.couverture")}</p>
+              ) : (
+                <LigneOption key={l} icone={Wallpaper} titre={t("atelier.carte.couverture")} testId="ligne-couverture"
+                  valeur={vu.couvertureOffsetMs != null ? t("atelier.carte.aSecondes", { s: secondes(vu.couvertureOffsetMs, i18n.language) }) : t("atelier.carte.automatique")}>
+                  <Couverture url={post.medias[0].url} instantMs={vu.couvertureOffsetMs} modifiable={modifiable} onApercu={setApercuMs} onChoisir={(ms) => void changerChamp({ couvertureOffsetMs: ms })} />
+                </LigneOption>
+              );
+              if (l === "musique") return (
+                <LigneOption key={l} icone={estReel ? Music : UserPlus} titre={t(estReel ? "atelier.carte.musique" : "atelier.carte.identifies")} testId="ligne-musique"
+                  valeur={!estReel ? court(post.metricool!.identifications.join(", ")) : post.metricool!.musique === null ? t("atelier.envoiMetricool.sansMusique") : post.metricool!.musique?.titre ?? t("atelier.envoiMetricool.proposee")}>
+                  <ChoixMetricool postId={post.id} carte={post.metricool!} estReel={estReel} sansMusique={retirees.includes("musique")} onChange={onChange} />
+                </LigneOption>
+              );
+              if (l === "script") return (
+                <LigneOption key={l} icone={FileText} titre={t("articles.script.titre")} valeur={script ? script.slice(0, 60) : t("atelier.carte.aucun")} testId="ligne-script">
+                  {/* Script collé et légende vide : la semaine se relit, Naya écrit la légende. */}
+                  <ChampScript postId={post.id} initial={post.script ?? ""} onFini={() => { void onChange(); }} />
+                  <DerouleReel postId={post.id} />
+                </LigneOption>
+              );
+              if (l === "commentaire") return (
+                <LigneOption key={l} icone={MessageCircle} titre={t("atelier.premierCommentaire")} valeur={court(commentaire)} testId="ligne-commentaire">
+                  <Textarea ref={zoneCommentaire} id={`commentaire-${post.id}`} aria-label={t("atelier.premierCommentaire")} rows={3} className="text-sm" disabled={!modifiable} maxLength={2200}
+                    value={commentaire} onChange={(e) => setCommentaire(e.target.value)}
+                    placeholder={t("atelier.premierCommentaireAide")}
+                    onBlur={(e) => { if (e.target.value.trim() !== (post.premierCommentaire ?? "")) void changerChamp({ premierCommentaire: e.target.value }); }} />
+                  {modifiable && (
+                    <TextesEnregistres zone={zoneCommentaire} valeur={commentaire} projectId={post.projectId} reseau={post.platform} testId="textes-commentaire-atelier"
+                      onChange={(v) => { const c = v.slice(0, 2200); setCommentaire(c); void changerChamp({ premierCommentaire: c }); }} />
+                  )}
+                </LigneOption>
+              );
+              if (l === "collaborateurs") return (
+                <LigneOption key={l} icone={UserPlus} titre={t("atelier.collaborateurs")} valeur={court((post.collaborateurs ?? []).join(", "))} testId="ligne-collaborateurs">
+                  <Input id={`collab-${post.id}`} aria-label={t("atelier.collaborateurs")} className="h-10 text-sm" disabled={!modifiable}
+                    key={`k-${(post.collaborateurs ?? []).join(",")}`} defaultValue={(post.collaborateurs ?? []).join(", ")}
+                    placeholder={t("atelier.collaborateursAide")} onBlur={(e) => changerCollaborateurs(e.target.value)} />
+                </LigneOption>
+              );
+              if (l === "reseau") return (
+                // Un sondage sans ses choix, une épingle sans tableau ne partent pas : ouverts d'emblée.
+                <LigneOption key={`${l}-${format}`} icone={SlidersHorizontal} titre={t("atelier.carte.optionsReseau", { reseau: nomReseau(post.platform) })} ouverteDabord={format === "poll" || reseau === "pinterest"} testId="ligne-reseau">
+                  <OptionsDuReseau postId={post.id} reseau={post.platform} format={format} titreCarte={post.title} options={post.optionsReseau}
+                    retirees={retirees} parMetricool={parMetricool} modifiable={modifiable} onEnregistrer={(o) => void changerChamp({ optionsReseau: o })} />
+                </LigneOption>
+              );
+              return (
+                <LigneOption key={l} icone={Settings2} titre={t("atelier.carte.plus")} testId="ligne-plus">
+                  {reseau === "instagram" && formatPublie !== "story" && genresMedias.includes("image") && (
+                    <div className="space-y-1">
+                      <Label htmlFor={`alt-${post.id}`} className="text-xs">{t("atelier.texteAlternatif")}</Label>
+                      <Textarea id={`alt-${post.id}`} rows={2} className="text-sm" disabled={!modifiable} maxLength={ALT_TEXTE_MAX}
+                        key={`a-${post.texteAlternatif ?? ""}`} defaultValue={post.texteAlternatif ?? ""}
+                        placeholder={t("atelier.texteAlternatifAide")}
+                        onBlur={(e) => { if (e.target.value.trim() !== (post.texteAlternatif ?? "")) void changerChamp({ texteAlternatif: e.target.value }); }} />
+                    </div>
+                  )}
+                  {/* Un Reel d'essai n'est pas dans le fil : la question ne se pose pas. */}
+                  {reseau === "instagram" && estReel && formatPublie !== "trial_reel" && (
+                    <div className="space-y-1">
+                      <Label className="text-xs">{t("atelier.reelDansLeFil")}</Label>
+                      <Select disabled={!modifiable} value={vu.reelDansLeFil == null ? "defaut" : vu.reelDansLeFil ? "oui" : "non"}
+                        onValueChange={(v) => void changerChamp({ reelDansLeFil: v === "defaut" ? null : v === "oui" })}>
+                        <SelectTrigger className="h-10 text-sm"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="defaut">{t("atelier.reelDansLeFilDefaut")}</SelectItem>
+                          <SelectItem value="oui">{t("atelier.reelDansLeFilOui")}</SelectItem>
+                          <SelectItem value="non">{t("atelier.reelDansLeFilNon")}</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+                  {/* Par Metricool, la musique se choisit dans le top du jour (plus haut). */}
+                  {reseau === "instagram" && estReel && !post.metricool && (
+                    <div className="space-y-1">
+                      <Label htmlFor={`audio-${post.id}`} className="text-xs">{t("atelier.nomAudio")}</Label>
+                      <Input id={`audio-${post.id}`} className="h-10 text-sm" disabled={!modifiable} maxLength={NOM_AUDIO_MAX}
+                        key={`n-${post.nomAudio ?? ""}`} defaultValue={post.nomAudio ?? ""} placeholder={t("atelier.nomAudioAide")}
+                        onBlur={(e) => { if (e.target.value.trim() !== (post.nomAudio ?? "")) void changerChamp({ nomAudio: e.target.value }); }} />
+                    </div>
+                  )}
+                  <div className="space-y-1">
+                    <label className="flex min-h-10 items-center gap-2.5 text-sm">
+                      <Switch disabled={!modifiable} checked={vu.finirSurTelephone === true} data-testid="finir-sur-telephone"
+                        onCheckedChange={(v) => void changerChamp({ finirSurTelephone: v })} />
+                      {t("atelier.finirSurTelephone")}
+                    </label>
+                    <p className="text-[12px] text-muted-foreground">{t("atelier.finirSurTelephoneAide")}</p>
+                  </div>
+                </LigneOption>
+              );
+            })}
+          </section>
+
+          <ValidationPost postId={post.id} />
         </div>
-        {modifiable && <p className="text-[11px] text-muted-foreground">{t("atelier.visuelsAide")}</p>}
-      </section>
 
-      <ChoixFormat reseau={post.platform} format={format} modifiable={modifiable} onChoisir={(f) => { void changerFormat(f); }} />
-
-      <section className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1">
-          <Label htmlFor={`date-${post.id}`} className="text-xs">{t("atelier.date")}</Label>
-          <Input id={`date-${post.id}`} type="datetime-local" className="h-8 text-sm" disabled={!modifiable}
-            key={date} defaultValue={versChampLocal(date)} onBlur={(e) => { if (e.target.value !== versChampLocal(date)) void changerDate(e.target.value); }} />
-          {/* Une story pas sortie garde sa journée : son heure passée n'est ni un retard ni un manqué. */}
-          {post.etat !== "publie" && storyDuJour({ postFormat: format, scheduledFor: date }, new Date()) && (
-            <p className="text-[11px] text-muted-foreground" data-testid="story-du-jour">
-              {/* Pas encore validée sur un projet Metricool : elle se publiera à la main. */}
-              {t(post.metricool && post.metricool.etat === null ? "atelier.storyDuJourMetricool" : "atelier.storyDuJour")}
-            </p>
-          )}
-          {estStory(format) && (
-            <label title={t("atelierV2.board.storyPublieeAide")} className="flex min-h-[44px] cursor-pointer items-center gap-2 text-xs">
-              <Checkbox checked={vu.etat === "publie"} onCheckedChange={(v) => void marquerPubliee(v === true)} data-testid="story-publiee-editeur" />
-              {t("atelierV2.board.storyPubliee")}
-            </label>
-          )}
-          {estStory(format) && refusPubliee?.postId === post.id && (
-            <p role="alert" className="text-[11px] text-destructive" data-testid="story-publiee-refus-editeur">{refusPubliee.raison}</p>
-          )}
-        </div>
-        {modifiable && (
-          <div className="sm:col-span-2">
-            <MeilleursCreneaux projectId={post.projectId} reseau={post.platform} disabled={occupe !== null} onChoisir={(d) => { void changerDate(d); }} />
-          </div>
-        )}
-      </section>
-
-      {RESEAUX_COMMENTAIRE.has(post.platform.toLowerCase()) && (
-        <section className="space-y-1">
-          <Label htmlFor={`commentaire-${post.id}`} className="text-xs">{t("atelier.premierCommentaire")}</Label>
-          <Textarea ref={zoneCommentaire} id={`commentaire-${post.id}`} rows={2} className="text-sm" disabled={!modifiable} maxLength={2200}
-            value={commentaire} onChange={(e) => setCommentaire(e.target.value)}
-            placeholder={t("atelier.premierCommentaireAide")}
-            onBlur={(e) => { if (e.target.value.trim() !== (post.premierCommentaire ?? "")) void changerChamp({ premierCommentaire: e.target.value }); }} />
-          {modifiable && (
-            <TextesEnregistres zone={zoneCommentaire} valeur={commentaire} projectId={post.projectId} reseau={post.platform} testId="textes-commentaire-atelier"
-              onChange={(v) => { const c = v.slice(0, 2200); setCommentaire(c); void changerChamp({ premierCommentaire: c }); }} />
-          )}
-        </section>
-      )}
-
-      {avecCouverture && retirees.includes("couverture") && (
-        <p className="text-[11px] text-muted-foreground" data-testid="compte-sans-couverture">{t("atelier.compte.couverture")}</p>
-      )}
-      {avecCouverture && !retirees.includes("couverture") && (
-        <section className="space-y-1">
-          <Label htmlFor={`couverture-${post.id}`} className="text-xs">{t(reseau === "instagram" ? "atelier.couverture" : "atelier.couvertureVideo")}</Label>
-          <div className="flex items-center gap-2">
-            <Input id={`couverture-${post.id}`} type="number" min={0} step={0.5} className="h-8 w-24 text-sm" disabled={!modifiable}
-              key={`v-${post.couvertureOffsetMs ?? ""}`} defaultValue={post.couvertureOffsetMs != null ? post.couvertureOffsetMs / 1000 : ""}
-              onBlur={(e) => {
-                const v = e.target.value.trim();
-                const ms = v === "" ? null : Math.round(Number(v) * 1000);
-                if (ms !== null && (!Number.isFinite(ms) || ms < 0)) return;
-                if (ms !== (post.couvertureOffsetMs ?? null)) void changerChamp({ couvertureOffsetMs: ms });
-              }} />
-            <span className="text-[11px] text-muted-foreground">{t(reseau === "instagram" ? "atelier.couvertureAide" : "atelier.couvertureVideoAide")}</span>
-          </div>
-        </section>
-      )}
-
-      {reseau === "instagram" && formatPublie !== "story" && (
-        <section className="space-y-3">
-          {genresMedias.includes("image") && (
-            <div className="space-y-1">
-              <Label htmlFor={`alt-${post.id}`} className="text-xs">{t("atelier.texteAlternatif")}</Label>
-              <Textarea id={`alt-${post.id}`} rows={2} className="text-sm" disabled={!modifiable} maxLength={ALT_TEXTE_MAX}
-                key={`a-${post.texteAlternatif ?? ""}`} defaultValue={post.texteAlternatif ?? ""}
-                placeholder={t("atelier.texteAlternatifAide")}
-                onBlur={(e) => { if (e.target.value.trim() !== (post.texteAlternatif ?? "")) void changerChamp({ texteAlternatif: e.target.value }); }} />
-            </div>
-          )}
-          <div className="space-y-1">
-            <Label htmlFor={`collab-${post.id}`} className="text-xs">{t("atelier.collaborateurs")}</Label>
-            <Input id={`collab-${post.id}`} className="h-8 text-sm" disabled={!modifiable}
-              key={`k-${(post.collaborateurs ?? []).join(",")}`} defaultValue={(post.collaborateurs ?? []).join(", ")}
-              placeholder={t("atelier.collaborateursAide")} onBlur={(e) => changerCollaborateurs(e.target.value)} />
-          </div>
-          {estReel && (
-            <>
-              <div className="space-y-1">
-                <Label className="text-xs">{t("atelier.reelDansLeFil")}</Label>
-                <Select disabled={!modifiable} value={vu.reelDansLeFil == null ? "defaut" : vu.reelDansLeFil ? "oui" : "non"}
-                  onValueChange={(v) => void changerChamp({ reelDansLeFil: v === "defaut" ? null : v === "oui" })}>
-                  <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="defaut">{t("atelier.reelDansLeFilDefaut")}</SelectItem>
-                    <SelectItem value="oui">{t("atelier.reelDansLeFilOui")}</SelectItem>
-                    <SelectItem value="non">{t("atelier.reelDansLeFilNon")}</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              {/* Par Metricool, la musique se choisit dans le top du jour (plus bas). */}
-              {!post.metricool && <div className="space-y-1">
-                <Label htmlFor={`audio-${post.id}`} className="text-xs">{t("atelier.nomAudio")}</Label>
-                <Input id={`audio-${post.id}`} className="h-8 text-sm" disabled={!modifiable} maxLength={NOM_AUDIO_MAX}
-                  key={`n-${post.nomAudio ?? ""}`} defaultValue={post.nomAudio ?? ""} placeholder={t("atelier.nomAudioAide")}
-                  onBlur={(e) => { if (e.target.value.trim() !== (post.nomAudio ?? "")) void changerChamp({ nomAudio: e.target.value }); }} />
-              </div>}
-            </>
-          )}
-        </section>
-      )}
-
-      <OptionsDuReseau postId={post.id} reseau={post.platform} format={format} titreCarte={post.title} options={post.optionsReseau}
-        retirees={retirees} parMetricool={!!post.metricool} modifiable={modifiable} onEnregistrer={(o) => void changerChamp({ optionsReseau: o })} />
-
-      {post.metricool && post.etat !== "publie" && reseau === "instagram" && formatPublie !== "story" && (
-        <ChoixMetricool postId={post.id} carte={post.metricool} estReel={estReel} sansMusique={retirees.includes("musique")} onChange={onChange} />
-      )}
-
-      <section className="space-y-1">
-        <label className="flex items-center gap-2 text-xs">
-          <Switch disabled={!modifiable} checked={vu.finirSurTelephone === true} data-testid="finir-sur-telephone"
-            onCheckedChange={(v) => void changerChamp({ finirSurTelephone: v })} />
-          {t("atelier.finirSurTelephone")}
-        </label>
-        <p className="text-[11px] text-muted-foreground">{t("atelier.finirSurTelephoneAide")}</p>
-      </section>
-
-      <ValidationPost postId={post.id} />
+        <aside className={cn("min-w-0", enPanneau ? "lg:sticky lg:top-6 lg:self-start" : "xl:sticky xl:top-6 xl:self-start")}>
+          <ApercuPost key={format} reseau={reseau} format={format} medias={post.medias} texte={post.etat === "a_rediger" && texte === post.body ? "" : texte} nom={post.projet ?? nomReseau(post.platform)}
+            instantMs={apercuMs} redaction={enRedaction || occupe === "refaire"} />
+        </aside>
+      </div>
 
       {modifiable && (
-        <footer className="space-y-2 border-t border-border pt-4">
-          {manques.length > 0 && !enRedaction && (
-            <ul className="text-xs text-naya-mauve space-y-0.5">
-              {manques.map((m) => <li key={m}>{t(`atelier.manques.${m}`)}</li>)}
-            </ul>
-          )}
-          {!post.compteConnecte && !vu.finirSurTelephone && !post.metricool && <p className="text-[11px] text-muted-foreground">{t("atelier.sansCompte", { reseau: nomReseau(post.platform) })}</p>}
-          <div className="flex items-center gap-3">
-            <Button onClick={() => { void lancerValidation(); }} disabled={occupe !== null || enRedaction || manques.length > 0}>
-              {occupe === "valider" ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <CheckCircle2 className="w-4 h-4 mr-1.5" />}
-              {t("atelier.valider")}
+        <footer className={cn("sticky bottom-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-border bg-card px-5 py-3.5 sm:px-7", !enPanneau && "rounded-b-2xl")} data-testid="pied-carte">
+          <div className="min-w-0 flex-1 basis-56 text-[13px] leading-snug text-muted-foreground" aria-live="polite">
+            {manques.length > 0 && !enRedaction ? (
+              <ul className="space-y-0.5 text-naya-mauve">{manques.map((m) => <li key={m}>{t(`atelier.manques.${m}`)}</li>)}</ul>
+            ) : <p>{suite}</p>}
+            {/* Une story pas sortie garde sa journée : son heure passée n'est ni un retard ni un manqué. */}
+            {storyDuJour({ postFormat: format, scheduledFor: date }, new Date()) && (
+              <p data-testid="story-du-jour">
+                {/* Pas encore validée sur un projet Metricool : elle se publiera à la main. */}
+                {t(post.metricool && post.metricool.etat === null ? "atelier.storyDuJourMetricool" : "atelier.storyDuJour")}
+              </p>
+            )}
+          </div>
+          <div className="flex w-full items-center gap-2 sm:w-auto">
+            <Popover open={dateOuverte} onOpenChange={setDateOuverte}>
+              <PopoverTrigger asChild>
+                <Button type="button" variant="outline" aria-label={t("atelier.carte.changerDate", { quand: quandPublie })} data-testid="date-carte"
+                  className={cn("min-h-11 flex-1 rounded-full px-4 font-normal sm:flex-none", manques.includes("date") && "border-naya-mauve text-naya-mauve")}>
+                  <CalendarClock className="mr-2 h-4 w-4" /><span className="first-letter:uppercase">{quandCourt}</span>
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-[min(92vw,360px)] space-y-3">
+                <div className="space-y-1">
+                  <Label htmlFor={`date-${post.id}`} className="text-xs">{t("atelier.date")}</Label>
+                  <Input id={`date-${post.id}`} type="datetime-local" className="h-10 text-sm"
+                    key={date} defaultValue={versChampLocal(date)} onBlur={(e) => { if (e.target.value !== versChampLocal(date)) void changerDate(e.target.value); }} />
+                </div>
+                <MeilleursCreneaux projectId={post.projectId} reseau={post.platform} disabled={occupe !== null} onChoisir={(d) => { void changerDate(d); setDateOuverte(false); }} />
+              </PopoverContent>
+            </Popover>
+            <Button className="min-h-11 flex-1 rounded-full px-6 sm:flex-none" title={t("atelier.raccourciValider")} onClick={() => { void lancerValidation(); }} disabled={occupe !== null || enRedaction || manques.length > 0} data-testid="valider-carte">
+              {occupe === "valider" && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+              {t(seul ? "atelier.carte.programmer" : "atelier.valider")}
             </Button>
-            <span className="text-[11px] text-muted-foreground">{t("atelier.raccourciValider")}</span>
           </div>
         </footer>
       )}

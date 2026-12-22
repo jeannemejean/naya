@@ -2,6 +2,7 @@
 // choix d'un clic), les options de ce réseau (titre, sondage, tableau Pinterest, audience YouTube,
 // partenariat Instagram), et ce que le type du compte retire, dit en clair.
 import { useTranslation } from "react-i18next";
+import { AlignLeft, CircleDashed, Clapperboard, FileText, FlaskConical, Image, Images, ListChecks, Newspaper, Video, type LucideIcon } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -19,32 +20,46 @@ export function useNomFormat() {
     t(`atelier.formatsReseau.${reseauDe(reseau) ?? reseau}.${f}`, { defaultValue: t(`atelier.formats.${f}`, { defaultValue: f }) });
 }
 
-/** Les formats du réseau, en boutons : celui de la carte est marqué ; un ancien format gardé reste montré. */
+const ICONES: Record<string, LucideIcon> = {
+  feed_image: Image, carousel: Images, story: CircleDashed, reel: Clapperboard, trial_reel: FlaskConical, short: Clapperboard,
+  feed_video: Video, text: AlignLeft, document: FileText, poll: ListChecks, article: Newspaper,
+};
+
+/**
+ * Les formats du réseau, en boutons : une icône, un nom, une ligne qui dit à quoi il sert. Celui de la
+ * carte est marqué ; un ancien format gardé reste montré. Post validé ou publié : le sien seulement.
+ */
 export function ChoixFormat({ reseau, format, modifiable, onChoisir }: {
   reseau: string; format: string | null; modifiable: boolean; onChoisir: (f: string) => void;
 }) {
   const { t } = useTranslation();
   const nom = useNomFormat();
   const possibles: string[] = formatsDu(reseau);
-  const liste = format && !possibles.includes(format) ? [...possibles, format] : possibles;
+  const tous = format && !possibles.includes(format) ? [...possibles, format] : possibles;
+  const liste = modifiable ? tous : tous.filter((f) => f === format);
   if (!liste.length) return null;
+  const precision = t(`atelier.formatPrecision.${format}`, { defaultValue: "" });
   return (
-    <div className="space-y-1">
-      <Label className="text-xs">{t("atelier.format")}</Label>
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("atelier.format")} data-testid="choix-format">
-        {liste.map((f) => (
-          <button key={f} type="button" disabled={!modifiable || f === format} aria-pressed={f === format} data-testid={`format-${f}`}
-            onClick={() => onChoisir(f)}
-            className={cn(
-              "rounded-full border px-2.5 py-1 text-xs transition-colors",
-              f === format ? "border-foreground bg-foreground text-background" : "border-border hover:bg-muted",
-              !modifiable && f !== format && "opacity-50",
-            )}>
-            {nom(reseau, f)}
-          </button>
-        ))}
+    <div className="space-y-2">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label={t("atelier.format")} data-testid="choix-format">
+        {liste.map((f) => {
+          const Icone = ICONES[f] ?? Image;
+          const choisi = f === format;
+          return (
+            <button key={f} type="button" disabled={!modifiable} aria-pressed={choisi} data-testid={`format-${f}`} onClick={() => { if (!choisi) onChoisir(f); }}
+              className={cn(
+                "flex min-h-[76px] flex-col items-start gap-0.5 rounded-2xl border px-3.5 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                choisi ? "border-primary bg-primary/[0.07] ring-1 ring-primary" : "border-border hover:border-foreground/25 hover:bg-muted/50",
+              )}>
+              <span className={cn("flex items-center gap-2 text-sm font-medium", choisi ? "text-primary" : "text-foreground")}>
+                <Icone className="h-4 w-4 flex-shrink-0" strokeWidth={1.75} />{nom(reseau, f)}
+              </span>
+              <span className="text-[12px] leading-snug text-muted-foreground">{t(`atelier.formatAideCourte.${f}`, { defaultValue: "" })}</span>
+            </button>
+          );
+        })}
       </div>
-      {modifiable && <p className="text-[11px] text-muted-foreground">{t("atelier.formatAide")}</p>}
+      {precision && modifiable && <p className="text-[12px] text-muted-foreground" data-testid="format-precision">{precision}</p>}
     </div>
   );
 }

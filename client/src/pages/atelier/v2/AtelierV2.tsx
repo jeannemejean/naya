@@ -311,12 +311,13 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
         </main>
       </div>
       <Sheet open={postActif != null} onOpenChange={(o) => { if (!o) fermerPost(); }}>
-        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-2xl">
+        <SheetContent side="right" className="w-full overflow-y-auto p-0 sm:max-w-3xl lg:max-w-5xl">
           <SheetHeader><SheetTitle className="sr-only">{postActif?.title ?? ""}</SheetTitle></SheetHeader>
           {postActif && (
             <EditeurPost
               key={postActif.id}
               post={postActif}
+              enPanneau
               enRedaction={enRedaction.has(postActif.id)}
               onChange={rafraichir}
               onRegleProposee={setRegleProposee}
