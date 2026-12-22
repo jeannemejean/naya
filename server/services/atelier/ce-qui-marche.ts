@@ -5,7 +5,7 @@
 import type { StatPostMc } from "../metricool/client";
 
 export type StatType = StatPostMc & { type: "reel" | "post" };
-export type PostNaya = { id: number; platform: string; postFormat: string | null; pillar: string | null; essaiId: number | null; scheduledFor: string; body: string };
+export type PostNaya = { id: number; platform: string; postFormat: string | null; pillar: string | null; essaiId: number | null; scheduledFor: string; /** Son jour prévu, s'il a été publié un autre jour. */ prevuLe?: string; body: string };
 export type Mesure = { reseau: string; format: string; pilier: string | null; essaiId: number | null; engagement: number; publieLe: string };
 export type GroupeConstat = { dimension: "format" | "pilier" | "reseau" | "essai"; valeur: string };
 export type Constat = {
@@ -46,13 +46,14 @@ const FORMATS: Record<string, string> = {
 const reseauDe = (platform: string) => (platform.toLowerCase().startsWith("instagram") ? "instagram" : platform.toLowerCase());
 
 export function rapprocher(stats: StatType[], posts: PostNaya[]): Mesure[] {
-  const naya = posts.map((p) => ({ p, jour: jourParis(p.scheduledFor), reseau: reseauDe(p.platform), debut: normaliserDebut(p.body) }));
+  // Un post publié à la main est daté du moment où il a été coché : son jour prévu compte aussi.
+  const naya = posts.map((p) => ({ p, jours: [p.scheduledFor, p.prevuLe ?? p.scheduledFor].map(jourParis), reseau: reseauDe(p.platform), debut: normaliserDebut(p.body) }));
   const mesures: Mesure[] = [];
   for (const s of stats) {
     if (!s.portee || s.interactions == null) continue;
     const jour = jourParis(s.publieLe);
     const debut = normaliserDebut(s.texte);
-    const trouve = naya.find((n) => n.jour === jour && n.reseau === s.reseau && memeTexte(n.debut, debut))?.p;
+    const trouve = naya.find((n) => n.jours.includes(jour) && n.reseau === s.reseau && memeTexte(n.debut, debut))?.p;
     mesures.push({
       reseau: s.reseau,
       format: trouve ? FORMATS[trouve.postFormat ?? ""] ?? s.type : s.type,

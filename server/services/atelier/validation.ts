@@ -9,11 +9,14 @@ import { problemesProgrammation, plateformeDe } from "@shared/programmation";
 import { etatPost, genreDuPost, lundiDe, manquesPourValider, plusJours, type Manque } from "@shared/atelier";
 import { lireOptionsPost } from "@shared/options-post";
 import { contenuTelephone, raisonsTelephone, type RaisonTelephone } from "@shared/finir-telephone";
-import { estEtapeEcran, estTachePublier, jourDuPost, postAProduire } from "../campagne/production";
+import { estEtapeDuPost, estEtapeEcran, estTachePublier, jourDuPost, postAProduire } from "../campagne/production";
 import { texteMax } from "@shared/articles";
 import { estEnvoyeParNaya, storyALaMain } from "@shared/envoi-metricool";
 import { FORMATS_POST, formatPermis, reseauDe } from "@shared/formats-reseaux";
 import { lireOptionsReseau } from "@shared/options-reseau";
+import { COUVERTURE_IMAGE } from "@shared/couverture";
+import { estExterne } from "@shared/posts-externes";
+import { estUrlMediaDe } from "../livrables/urls";
 
 const EN_COURS = ["posting", "uploading", "processing"];
 // Les formats de tous les réseaux : une seule table (shared/formats-reseaux.ts, spec Metricool § 8).
@@ -42,6 +45,8 @@ export interface DepsValidation {
   postsEntre(userId: string, debut: Date, fin: Date): Promise<any[]>;
   tachesAtelier(userId: string, semaine: string): Promise<any[]>;
   cocherTaches(userId: string, ids: number[]): Promise<void>;
+  /** Rouvre des étapes cochées par erreur : elles retrouvent leur jour prévu. */
+  decocherTaches(userId: string, ids: number[]): Promise<void>;
   maintenant(): Date;
   /** Envoi à Metricool (spec 2026-12-21-metricool-envoi). Absent : le chemin actuel, toujours. */
   metricool?: PasserelleMetricool;
@@ -55,8 +60,8 @@ export interface PasserelleMetricool {
   /** Envoie ; `valider` part dans la même écriture que le verrou d'envoi. */
   envoyer(userId: string, post: any, routage: any, valider: Record<string, unknown>): Promise<{ envoi: string; message?: string }>;
   retirer(userId: string, post: any): Promise<{ ok: boolean; message?: string }>;
-  /** « Faite et publiée » : retirée du planificateur, sauf si Metricool l'a publiée (ou la publie). */
-  retirerStoryPubliee(userId: string, post: any): Promise<
+  /** « Déjà publié » : retiré du planificateur, sauf si Metricool l'a publié (ou le publie). */
+  retirerPostPublie(userId: string, post: any): Promise<
     { etat: "retire" } | { etat: "publiee_par_metricool"; le: Date } | { etat: "echec"; message: string }>;
 }
 
@@ -69,7 +74,7 @@ export type ResultatValidation =
   /** Metricool refuserait ce post : rien n'est validé, la raison est dite. */
   | { statut: "refus_metricool"; message: string };
 
-export interface Modifications { body?: unknown; title?: unknown; scheduledFor?: unknown; postFormat?: unknown; premierCommentaire?: unknown; couvertureOffsetMs?: unknown;
+export interface Modifications { body?: unknown; title?: unknown; scheduledFor?: unknown; postFormat?: unknown; premierCommentaire?: unknown; couvertureOffsetMs?: unknown; couvertureUrl?: unknown;
   texteAlternatif?: unknown; collaborateurs?: unknown; reelDansLeFil?: unknown; nomAudio?: unknown; linkedinDocument?: unknown;
   /** Options du réseau (titre, sondage, tableau…), shared/options-reseau.ts. */
   optionsReseau?: unknown;
@@ -82,7 +87,8 @@ export const COMMENTAIRE_MAX = 2200;
 /** Modifications acceptées, ou null si l'une est invalide. */
 export { texteMax } from "@shared/articles";
 
-export function lireModifications(m: Modifications, postFormat?: string | null): Record<string, unknown> | null {
+/** `userId` : pour une image de couverture, acceptée seulement si elle vient de ses propres fichiers. */
+export function lireModifications(m: Modifications, postFormat?: string | null, userId?: string): Record<string, unknown> | null {
   const patch: Record<string, unknown> = {};
   if (typeof m.body === "string") patch.body = m.body.slice(0, texteMax(postFormat));
   if (typeof m.title === "string" && m.title.trim()) patch.title = m.title.trim().slice(0, 300);
@@ -112,6 +118,14 @@ export function lireModifications(m: Modifications, postFormat?: string | null):
     const n = m.couvertureOffsetMs;
     if (n !== null && (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > 15 * 60_000)) return null;
     patch.couvertureOffsetMs = n;
+    // Une seule couverture : un instant choisi dans la vidéo remplace l'image importée, et l'inverse.
+    if (n !== null) patch.couvertureUrl = null;
+  }
+  if (m.couvertureUrl !== undefined) {
+    const u = typeof m.couvertureUrl === "string" ? m.couvertureUrl.trim() : m.couvertureUrl;
+    if (u !== null && (typeof u !== "string" || !userId || !estUrlMediaDe(userId, u) || !COUVERTURE_IMAGE.test(u))) return null;
+    patch.couvertureUrl = u;
+    if (u !== null) patch.couvertureOffsetMs = null;
   }
   // Options de publication (alt, collaborateurs, Reel, document LinkedIn).
   const options = lireOptionsPost({
@@ -189,7 +203,7 @@ export async function validerPost(deps: DepsValidation, userId: string, id: numb
     });
     return { statut: "deja_publie" };
   }
-  const patch = lireModifications(modifs, (post as any).postFormat);
+  const patch = lireModifications(modifs, (post as any).postFormat, userId);
   if (!patch) return { statut: "invalide" };
   if (etatPost(post) === "a_rediger") {
     // Son texte est encore la CONSIGNE du plan : jamais publiée. Un texte différent envoyé ici
@@ -343,61 +357,76 @@ export function publicationManuelle(
   return null;
 }
 
-export type ResultatStoryPubliee =
-  | { statut: "publiee" | "a_publier" | "introuvable" | "pas_une_story" | "en_cours" | "publiee_par_le_reseau" | "publiee_par_metricool" }
-  /** Envoyée à Metricool, qui n'a pas pu la retirer : rien n'est coché (elle partirait une seconde fois). */
+export type ResultatPublie =
+  | { statut: "publiee" | "a_publier" | "introuvable" | "externe" | "en_cours" | "publiee_par_le_reseau" | "publiee_par_metricool" }
+  /** Envoyé à Metricool, qui n'a pas pu le retirer : rien n'est coché (il partirait une seconde fois). */
   | { statut: "retrait_impossible"; message: string };
 
 /**
- * « Faite et publiée » (21 déc. 2026) : une story publiée à la main se coche sur sa carte, validée ou
- * non (faite directement sur le téléphone). Elle passe publiée, sa tâche « Publier » est cochée avec, et
- * le publieur ne l'envoie plus. Décochée : elle redevient un brouillon ; sa « Publier » cochée est mise
- * de côté, sinon la revalider la croirait déjà publiée.
+ * « Déjà publié » (stories le 21 déc. 2026, tous les formats le 22) : un post publié
+ * directement dans l'app se coche sur sa carte, validé ou non, rédigé ou non. Il passe publié, ses
+ * étapes encore ouvertes (tourner, monter, publier) sont cochées avec, et rien ne l'envoie plus.
+ * Décoché : il redevient un brouillon (ou « à écrire » s'il n'était pas rédigé), les étapes cochées
+ * par ce geste se rouvrent, et sa « Publier » cochée est mise de côté, sinon le revalider le
+ * croirait déjà publié.
  */
-export async function marquerStoryPubliee(deps: DepsValidation, userId: string, id: number, publiee: boolean): Promise<ResultatStoryPubliee> {
+export async function marquerPublie(deps: DepsValidation, userId: string, id: number, publie: boolean): Promise<ResultatPublie> {
   const post = await deps.lirePost(id, userId);
   if (!post) return { statut: "introuvable" };
-  if (genreDuPost(post) !== "story") return { statut: "pas_une_story" };
-  const dejaPubliee = etatPost(post) === "publie";
-  if (publiee) {
-    if (dejaPubliee) return { statut: "publiee" };
+  // Écrit hors de Naya : c'est Metricool qui dit s'il est publié.
+  if (estExterne(post)) return { statut: "externe" };
+  const etat = etatPost(post);
+  if (publie) {
+    if (etat === "publie") return { statut: "publiee" };
     if (EN_COURS.includes(post.postStatus)) return { statut: "en_cours" };
-    const cocherPublier = async () => {
-      const publier = nonFaites(await deps.tachesDuPost(userId, id)).filter((t) => estTachePublier(t.title)).map((t) => t.id);
-      if (publier.length) await deps.cocherTaches(userId, publier);
+    const cocherEtapes = async () => {
+      const etapes = nonFaites(await deps.tachesDuPost(userId, id)).filter((t) => estEtapeDuPost(t.title)).map((t) => t.id);
+      if (etapes.length) await deps.cocherTaches(userId, etapes);
+      // C'était peut-être le dernier post à préparer de sa semaine.
+      if (post.scheduledFor) await cocherSiSemainePrete(deps, userId, post).catch((e) =>
+        console.error("[atelier] coche des tâches d'atelier :", e?.message ?? e));
     };
-    // Envoyée à Metricool : retirée de son planificateur d'abord, sinon elle partirait une seconde fois.
+    // Envoyé à Metricool : retiré de son planificateur d'abord, sinon il partirait une seconde fois.
     if (deps.metricool && estEnvoyeParNaya(post)) {
-      const r = await deps.metricool.retirerStoryPubliee(userId, post);
+      const r = await deps.metricool.retirerPostPublie(userId, post);
       if (r.etat === "echec") return { statut: "retrait_impossible", message: r.message };
       if (r.etat === "publiee_par_metricool") {
         await deps.majPost(id, userId, { publishedAt: r.le, postStatus: "posted", status: "published", contentStatus: "published", autoPost: false, lastError: null });
-        await cocherPublier();
+        await cocherEtapes();
         return { statut: "publiee_par_metricool" };
       }
     }
-    await deps.majPost(id, userId, { publishedAt: deps.maintenant(), status: "published", contentStatus: "published", autoPost: false });
-    await cocherPublier();
+    await deps.majPost(id, userId, {
+      publishedAt: deps.maintenant(), status: "published", autoPost: false,
+      // Pas encore rédigé : son étape est gardée, pour y revenir si elle décoche (son texte est encore la consigne).
+      ...(etat === "a_rediger" ? {} : { contentStatus: "published" }),
+    });
+    await cocherEtapes();
     return { statut: "publiee" };
   }
-  if (!dejaPubliee) return { statut: "a_publier" };
+  if (etat !== "publie") return { statut: "a_publier" };
   if (post.postStatus === "posted" || post.platformPostId) return { statut: "publiee_par_le_reseau" };
-  // Rien ne repart seul dans Metricool : la revalider l'enverra (comme après une dévalidation).
+  const publieLe = new Date(post.publishedAt).getTime();
+  // Rien ne repart seul dans Metricool : le revalider l'enverra (comme après une dévalidation).
   await deps.majPost(id, userId, {
-    publishedAt: null, status: "draft", contentStatus: "draft", autoPost: false,
+    publishedAt: null, status: "draft", autoPost: false,
+    ...(etatPost({ ...post, publishedAt: null }) === "a_rediger" ? {} : { contentStatus: "draft" }),
     ...(post.envoiMetricool?.aLaMain ? { envoiMetricool: { ...post.envoiMetricool, aLaMain: false } } : {}),
   });
-  const faites = (await deps.tachesDuPost(userId, id)).filter((t) => t.completed && !t.archivedAt && estTachePublier(t.title)).map((t) => t.id);
-  if (faites.length) await deps.archiverTaches(userId, faites);
+  const faites = (await deps.tachesDuPost(userId, id)).filter((t) => t.completed && !t.archivedAt);
+  const publier = faites.filter((t) => estTachePublier(t.title)).map((t) => t.id);
+  if (publier.length) await deps.archiverTaches(userId, publier);
+  // Cochées avec le post, pas avant : un tournage déjà fait le reste.
+  const avecLui = faites.filter((t) => estEtapeDuPost(t.title) && !estTachePublier(t.title) && t.completedAt && new Date(t.completedAt).getTime() >= publieLe);
+  if (avecLui.length) await deps.decocherTaches(userId, avecLui.map((t) => t.id));
   return { statut: "a_publier" };
 }
 
-/** La réponse de la route « Faite et publiée » : le code, et la phrase de Metricool quand il y en a une. */
-export function reponseStoryPubliee(r: ResultatStoryPubliee): { code: number; corps: Record<string, unknown> } {
+/** La réponse de la route « Déjà publié » : le code, et la phrase de Metricool quand il y en a une. */
+export function reponsePublie(r: ResultatPublie): { code: number; corps: Record<string, unknown> } {
   switch (r.statut) {
     case "introuvable": return { code: 404, corps: { message: "not_found" } };
-    case "pas_une_story": return { code: 400, corps: { message: r.statut } };
-    case "en_cours": case "publiee_par_le_reseau": return { code: 409, corps: { message: r.statut } };
+    case "externe": case "en_cours": case "publiee_par_le_reseau": return { code: 409, corps: { message: r.statut } };
     case "retrait_impossible": return { code: 409, corps: { message: r.statut, detail: r.message } };
     default: return { code: 200, corps: { statut: r.statut } };
   }

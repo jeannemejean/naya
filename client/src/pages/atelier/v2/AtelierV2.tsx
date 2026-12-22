@@ -19,10 +19,11 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
-import { choisirRemplacement, cleAtelier, devalider, marquerStoryPubliee, valider, type DonneesAtelier, type PostAtelier } from "../api";
+import { choisirRemplacement, cleAtelier, devalider, marquerPublie, valider, type DonneesAtelier, type PostAtelier } from "../api";
 import { aujourdhuiParis, postSuivant, semaineDepuisRecherche, postDepuisRecherche } from "../navigation";
 import { useRedactionAuto } from "../useRedactionAuto";
 import EditeurPost from "../EditeurPost";
+import { motsPublie } from "../publie-a-la-main";
 import { Board } from "./Board";
 import { executerDepot } from "./depot";
 import { SansDate } from "./SansDate";
@@ -39,7 +40,7 @@ const versBoard = (p: PostAtelier, enRedaction: Set<number>): PostBoard => ({
   id: p.id, titre: p.title || p.consigne || "", platform: p.platform, postFormat: p.postFormat, scheduledFor: p.scheduledFor,
   projectId: p.projectId, etat: p.etat, manques: p.manques, sourceId: p.sourceId ?? null, essaiId: p.essaiId ?? null,
   tourner: p.tourner ?? null, monter: p.monter ?? null, regle: p.reglesAppliquees?.[0]?.texte ?? null, enRedaction: enRedaction.has(p.id), projet: p.projet, raison: p.raison ?? null,
-  externe: p.externe === true, ...(p.aConfirmer ? { aConfirmer: p.aConfirmer } : {}),
+  externe: p.externe === true, publieParReseau: p.publieParReseau === true, ...(p.aConfirmer ? { aConfirmer: p.aConfirmer } : {}),
 });
 
 /** Ce que Naya signale ici : seulement ce qui se règle depuis les contenus (le reste est sur Semaine). */
@@ -69,7 +70,7 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
   const [confirmeTout, setConfirmeTout] = useState(false);
   const [toutEnCours, setToutEnCours] = useState(false);
 
-  // « Faite et publiée » (stories) : la carte passe tout de suite dans les publiés, Naya enregistre derrière.
+  // « Déjà publié » : la carte passe tout de suite dans les publiés, Naya enregistre derrière.
   const [publieesEnCours, setPublieesEnCours] = useState<Map<number, boolean>>(() => new Map());
   // Refusée (Metricool n'a pas pu la retirer) : la carte garde la raison jusqu'au prochain essai.
   const [refusPubliees, setRefusPubliees] = useState<Map<number, string>>(() => new Map());
@@ -201,15 +202,15 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
   };
 
   const marquerPubliee = async (p: PostBoard, publiee: boolean) => {
+    const cle = `atelierV2.board.publie.${motsPublie(p.postFormat)}`;
     setPublieesEnCours((m) => new Map(m).set(p.id, publiee));
     setRefusPubliees((m) => { if (!m.has(p.id)) return m; const n = new Map(m); n.delete(p.id); return n; });
     try {
-      const statut = await marquerStoryPubliee(p.id, publiee);
-      toast({ title: t(statut === "publiee_par_metricool" ? "atelierV2.board.storyPublieeParMetricool"
-        : publiee ? "atelierV2.board.storyPublieeToast" : "atelierV2.board.storyRepriseToast") });
+      const statut = await marquerPublie(p.id, publiee);
+      toast({ title: t(`${cle}.${statut === "publiee_par_metricool" ? "parMetricool" : publiee ? "toast" : "reprise"}`) });
     } catch (e: any) {
       if (e?.detail) setRefusPubliees((m) => new Map(m).set(p.id, e.detail));
-      toast({ title: t(`atelierV2.board.storyPublieeErreurs.${e?.message}`, { defaultValue: t("atelierV2.board.storyPublieeErreur") }),
+      toast({ title: t(`${cle}.erreurs.${e?.message}`, { defaultValue: t(`${cle}.erreur`) }),
         description: e?.detail ?? undefined, variant: "destructive" });
     } finally {
       await rafraichir();

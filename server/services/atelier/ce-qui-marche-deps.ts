@@ -20,7 +20,7 @@ export async function postsNaya(userId: string, projectId: number, maintenant = 
   ));
   return lignes.filter((l) => l.scheduledFor).map((l) => ({
     id: l.id, platform: l.platform ?? "", postFormat: l.postFormat ?? null, pillar: l.pillar ?? null, essaiId: l.essaiId ?? null,
-    scheduledFor: new Date(l.publishedAt ?? l.scheduledFor!).toISOString(), body: l.body ?? "",
+    scheduledFor: new Date(l.publishedAt ?? l.scheduledFor!).toISOString(), prevuLe: new Date(l.scheduledFor!).toISOString(), body: l.body ?? "",
   }));
 }
 

@@ -48,6 +48,9 @@ describe("rapprocher", () => {
   it("même jour, même réseau, même début de texte → format, pilier, essai du post Naya", () => {
     expect(rapprocher([stat({})], [naya])).toEqual([{ reseau: "instagram", format: "carrousel", pilier: "Décryptage", essaiId: 2, engagement: 0.05, publieLe: "2026-12-02" }]);
   });
+  it("publié à la main et coché le lendemain : retrouvé par son jour prévu", () => {
+    expect(rapprocher([stat({})], [{ ...naya, scheduledFor: "2026-12-03T20:00:00.000Z", prevuLe: "2026-12-02T09:30:00.000Z" }])[0]).toMatchObject({ format: "carrousel", essaiId: 2 });
+  });
   it("autre jour → type Metricool seul", () => {
     expect(rapprocher([stat({ publieLe: "2026-12-05T10:00:00.000Z", type: "reel" })], [naya])[0]).toMatchObject({ format: "reel", pilier: null, essaiId: null });
   });

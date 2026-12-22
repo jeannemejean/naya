@@ -24,7 +24,7 @@ import { refuserPost } from "../refus-post/service";
 import { refusPostDeps } from "../refus-post/deps";
 import { basculerVersAteliers, preRediger, rappelVeille, type DepsQuotidien } from "./quotidien";
 import { jourHeureParis } from "./validation";
-import { cochee } from "../taches/jour-fait";
+import { cochee, decochee, memoireDeCoche } from "../taches/jour-fait";
 import { passerelleMetricool } from "../metricool/envoi/deps";
 
 /** Les visuels d'un post (dans l'ordre de publication), avec leur nature. */
@@ -144,8 +144,15 @@ export const depsValidation: DepsValidation = {
   tachesAtelier: (userId, semaine) => storage.getTachesAtelier(userId, semaine),
   async cocherTaches(userId, ids) {
     if (!ids.length) return;
-    await db.update(tasks).set(cochee() as any)
-      .where(and(eq(tasks.userId, userId), inArray(tasks.id, ids), eq(tasks.completed, false)));
+    const ouvertes = await db.select().from(tasks).where(and(eq(tasks.userId, userId), inArray(tasks.id, ids), eq(tasks.completed, false)));
+    // Comme à la main : une tâche cochée en avance retient le jour où elle était prévue.
+    await Promise.all(ouvertes.map((t) => db.update(tasks).set({ ...cochee(), ...memoireDeCoche(t) } as any)
+      .where(and(eq(tasks.userId, userId), eq(tasks.id, t.id), eq(tasks.completed, false)))));
+  },
+  async decocherTaches(userId, ids) {
+    if (!ids.length) return;
+    const faites = await db.select().from(tasks).where(and(eq(tasks.userId, userId), inArray(tasks.id, ids), eq(tasks.completed, true)));
+    await Promise.all(faites.map((t) => db.update(tasks).set(decochee(t) as any).where(and(eq(tasks.userId, userId), eq(tasks.id, t.id)))));
   },
   maintenant: () => new Date(),
   // Projet relié à une marque Metricool (sous interrupteur) : valider, c'est envoyer.

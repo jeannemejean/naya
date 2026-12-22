@@ -48,6 +48,15 @@ describe("confirmerEnvoi", () => {
     });
   });
 
+  it("le volume de la musique : dit s'il revient changé ; absent de la réponse, ou gardé, rien à dire", () => {
+    const avec = (o: object) => ({ type: "REEL", audioConfiguration: { audioId: "2111814179306968", audioType: "music", ...o } });
+    const envoye = { ...ENVOYE, instagramData: avec({ audioVolume: 35, videoVolume: 100 }) };
+    const lu = (o: object) => confirmerEnvoi(envoye, "901", [LU({ instagramData: avec(o) })]);
+    expect(lu({ audioVolume: 100, videoVolume: 100 })).toMatchObject({ ok: false, manques: ["Metricool n'a pas gardé le volume de la musique."] });
+    expect(lu({ audioVolume: 35, videoVolume: 100 }).ok).toBe(true);
+    expect(lu({}).ok).toBe(true);
+  });
+
   it("même heure écrite dans un autre fuseau : pas d'écart", () => {
     expect(confirmerEnvoi(ENVOYE, "901", [LU({ publicationDate: { dateTime: "2026-12-22T13:00:00", timezone: "UTC" } })]).ok).toBe(true);
   });

@@ -5,6 +5,7 @@ import { createHash } from "crypto";
 import { optionsRetirees, type ComptesMarque, type EnvoiMetricool } from "@shared/envoi-metricool";
 import { nomReseau, problemesFormat, regleFormat, texteMaxReseau } from "@shared/formats-reseaux";
 import { problemesOptions, titreEffectif, type OptionsReseau, type ProblemeOptions } from "@shared/options-reseau";
+import { COUVERTURE_IMAGE } from "@shared/couverture";
 import { heureMurale } from "../client";
 
 export interface MediaEnvoi { url: string; genre: "image" | "video" }
@@ -58,7 +59,6 @@ export function typeInstagram(post: PostEnvoi, medias: MediaEnvoi[]): "POST" | "
 }
 
 const texte = (s: string | null | undefined) => (s ?? "").trim();
-const COUVERTURE_IMAGE = /\.(jpe?g|png)(\?|#|$)/i;
 const DUREES_LINKEDIN: Record<number, string> = { 1: "ONE_DAY", 3: "THREE_DAYS", 7: "SEVEN_DAYS", 14: "FOURTEEN_DAYS" };
 
 /** La couverture choisie, seulement là où Metricool l'accepte (sinon il refuse tout le post). */
@@ -91,7 +91,12 @@ function donneesInstagram(post: PostEnvoi, medias: MediaEnvoi[], type: ReturnTyp
   }
   if (reel && texte(post.nomAudio)) d.audioName = texte(post.nomAudio);
   const m = post.envoiMetricool?.musique;
-  if (reel && m && !retirees.includes("musique")) d.audioConfiguration = { audioId: m.audioId, audioType: "music", title: m.titre, displayArtist: m.artiste };
+  if (reel && m && !retirees.includes("musique")) {
+    // Pleins volumes : rien à dire à Metricool (c'est son réglage d'origine).
+    const v = post.envoiMetricool?.volumes;
+    const volumes = v && (v.musique !== 100 || v.video !== 100) ? { audioVolume: v.musique, videoVolume: v.video } : {};
+    d.audioConfiguration = { audioId: m.audioId, audioType: "music", title: m.titre, displayArtist: m.artiste, ...volumes };
+  }
   const partenariat = post.optionsReseau?.partenariat;
   if (partenariat && !retirees.includes("partenariat")) {
     d.isPaidPartnership = true;

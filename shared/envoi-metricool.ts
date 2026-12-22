@@ -23,9 +23,15 @@ export interface MorceauMc {
   jour?: string | null;
 }
 
+/** De 0 à 100 : la musique ajoutée, et le son de la vidéo (la voix). */
+export interface VolumesReel { musique: number; video: number }
+export const VOLUMES_PLEINS: VolumesReel = { musique: 100, video: 100 };
+
 export interface EnvoiMetricool {
   /** Absent : pas encore choisi (la proposition du jour s'applique) ; null : « Sans musique ». */
   musique?: MorceauMc | null;
+  /** Volumes du Reel ; absent : 100 % chacun. Ils restent quand la musique change. */
+  volumes?: VolumesReel | null;
   /** Comptes identifiés sur le visuel (noms Instagram, sans @). */
   identifications?: string[];
   /** Marque Metricool du dernier envoi (blogId) : la même sert à la mise à jour et au retrait. */
@@ -85,13 +91,17 @@ export interface CarteMetricool {
   etat: "programme" | "brouillon" | "envoi" | "echec" | "attente_client" | "a_envoyer" | "a_la_main" | null;
   message: string | null;
   musique: MorceauMc | null | undefined;
+  /** Absents : 100 % chacun. */
+  volumes?: VolumesReel;
   identifications: string[];
+  /** Le post partira en brouillon : c'est dans Metricool qu'il se programme. */
+  enBrouillon?: boolean;
 }
 
 export function etatCarteMetricool(p: Record<string, any>, parMetricool: boolean): CarteMetricool | null {
   if (!parMetricool || (p.origine ?? "").startsWith("metricool")) return null;
   const e: EnvoiMetricool = p.envoiMetricool ?? {};
-  const base = { message: null, musique: e.musique, identifications: e.identifications ?? [] };
+  const base = { message: null, musique: e.musique, ...(e.volumes ? { volumes: e.volumes } : {}), identifications: e.identifications ?? [] };
   const publie = p.publishedAt != null || p.postStatus === "posted";
   const valide = p.contentStatus === "ready" || p.autoPost === true;
   if (publie || !valide) return { ...base, etat: null };
@@ -119,14 +129,21 @@ function lireMorceau(v: unknown): MorceauMc | null {
   return { audioId, titre, artiste, rang, jour };
 }
 
+function lireVolumes(v: unknown): VolumesReel | null {
+  const { musique, video } = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const juste = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 100;
+  return juste(musique) && juste(video) ? { musique, video } : null;
+}
+
 /**
- * Ce que la carte peut changer : la musique (ou « Sans musique ») et les identifications. null si
- * invalide. (Le Reel d'essai se choisit par le format, `trial_reel` : spec § 8.)
+ * Ce que la carte peut changer : la musique (ou « Sans musique »), les volumes et les identifications.
+ * null si invalide. (Le Reel d'essai se choisit par le format, `trial_reel` : spec § 8.)
  */
-export function lireChoixMetricool(v: unknown): Pick<EnvoiMetricool, "musique" | "identifications"> | null {
+export type ChoixMc = Pick<EnvoiMetricool, "musique" | "volumes" | "identifications">;
+export function lireChoixMetricool(v: unknown): ChoixMc | null {
   if (!v || typeof v !== "object") return null;
   const b = v as Record<string, unknown>;
-  const sortie: Pick<EnvoiMetricool, "musique" | "identifications"> = {};
+  const sortie: ChoixMc = {};
   if ("musique" in b) {
     if (b.musique === null) sortie.musique = null;
     else {
@@ -134,6 +151,11 @@ export function lireChoixMetricool(v: unknown): Pick<EnvoiMetricool, "musique" |
       if (!m) return null;
       sortie.musique = m;
     }
+  }
+  if ("volumes" in b) {
+    const volumes = lireVolumes(b.volumes);
+    if (!volumes) return null;
+    sortie.volumes = volumes;
   }
   if ("identifications" in b) {
     const ids = lireIdentifications(b.identifications);

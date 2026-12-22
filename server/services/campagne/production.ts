@@ -329,3 +329,7 @@ export function estEtapeEcran(titre: string | null | undefined): boolean {
   if (HORS_ATELIER.includes(cle)) return false;
   return cle === "Publier" || Object.values(MODELES).some((ms) => ms.some((m) => m.cle === cle));
 }
+
+/** Toute étape de production d'un post (tourner et monter compris) : faite, dès que le post est publié. */
+export const estEtapeDuPost = (titre: string | null | undefined) =>
+  estEtapeEcran(titre) || HORS_ATELIER.some((cle) => (titre ?? "").startsWith(`${cle} — `));

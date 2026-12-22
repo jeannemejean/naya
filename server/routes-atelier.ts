@@ -14,7 +14,7 @@ import { etatPost, genreDuPost, lundiDe, manquesPourValider, plusJours } from "@
 import { postModifiable } from "@shared/livrables";
 import { jourDuPost } from "./services/campagne/production";
 import { redigerPost, refairePost } from "./services/atelier/redaction";
-import { validerPost, devaliderPost, lireModifications, marquerStoryPubliee, reponseStoryPubliee } from "./services/atelier/validation";
+import { validerPost, devaliderPost, lireModifications, marquerPublie, reponsePublie } from "./services/atelier/validation";
 import { formatPermis, reseauDe } from "@shared/formats-reseaux";
 import { compteDuPost, depsNote, depsRedaction, depsValidation, mediasDuPost } from "./services/atelier/deps";
 import { lireNote, supprimerPostAtelier, traiterNote, type ResultatNote } from "./services/atelier/note";
@@ -27,7 +27,7 @@ import { journaliser } from "./services/gestion-posts/historique";
 import { estExterne } from "@shared/posts-externes";
 import { raisonLisible } from "./services/publication/fiabilite";
 import { suiviMetricoolActifPour } from "./services/metricool/suivi/interrupteur";
-import { envoiMetricoolActifPour } from "./services/metricool/envoi/interrupteur";
+import { brouillonMetricoolPour, envoiMetricoolActifPour } from "./services/metricool/envoi/interrupteur";
 import { etatCarteMetricool } from "@shared/envoi-metricool";
 import type { CandidatAConfirmer } from "./services/metricool/suivi/atelier";
 
@@ -57,6 +57,7 @@ async function vuePost(userId: string, p: any, noms: Map<number, string>, compte
     compteDuPost(userId, p, comptes).catch(() => null),
   ]);
   const etat = etatPost(p);
+  const carteMetricool = etatCarteMetricool(p, p.projectId != null && parMetricool.has(p.projectId) && p.postFormat !== "article" && p.finirSurTelephone !== true);
   return {
     id: p.id,
     title: p.title,
@@ -73,14 +74,18 @@ async function vuePost(userId: string, p: any, noms: Map<number, string>, compte
     raison: p.raison ?? null,
     script: p.script ?? null,
     etat,
+    // Publié par le réseau (Naya ou Metricool l'ont envoyé), et non à la main : ça ne se décoche pas.
+    publieParReseau: etat === "publie" && (p.postStatus === "posted" || !!p.platformPostId),
     // Naya publiera seule ce post (programmé) ; sinon, validé, il attend une publication à la main.
     // Un projet qui publie par Metricool : jamais Naya (la carte dit l'état Metricool).
     programme: p.autoPost === true && etat === "valide" && p.finirSurTelephone !== true && !parMetricool.has(p.projectId),
     // Envoi à Metricool (spec 2026-12-21-metricool-envoi) : null hors d'un projet relié à une marque.
-    metricool: etatCarteMetricool(p, p.projectId != null && parMetricool.has(p.projectId) && p.postFormat !== "article" && p.finirSurTelephone !== true),
+    // Le même réglage que l'envoi, jamais la trace d'un ancien envoi : le bouton dit ce qui va partir.
+    metricool: carteMetricool && { ...carteMetricool, enBrouillon: brouillonMetricoolPour(userId) },
     erreurPublication: p.postStatus === "failed" && p.lastError ? raisonLisible(p.lastError) : null,
     premierCommentaire: p.premierCommentaire ?? null,
     couvertureOffsetMs: p.couvertureOffsetMs ?? null,
+    couvertureUrl: p.couvertureUrl ?? null,
     texteAlternatif: p.texteAlternatif ?? null,
     collaborateurs: Array.isArray(p.collaborateurs) ? p.collaborateurs : null,
     reelDansLeFil: p.reelDansLeFil ?? null,
@@ -262,7 +267,7 @@ export function registerAtelierRoutes(app: Express): void {
       if (!postModifiable(post.postStatus) || ["valide", "publie"].includes(etatPost(post as any))) {
         return res.status(409).json({ message: "post_valide" });
       }
-      const patch = lireModifications(req.body ?? {}, post.postFormat);
+      const patch = lireModifications(req.body ?? {}, post.postFormat, req.userId);
       if (!patch) return res.status(400).json({ message: "invalide" });
       // Un format que le réseau du post n'a pas (une story LinkedIn) : jamais enregistré.
       if (patch.postFormat !== undefined && reseauDe(post.platform) && !formatPermis(post.platform, patch.postFormat as string)) {
@@ -331,20 +336,20 @@ export function registerAtelierRoutes(app: Express): void {
     }
   });
 
-  // « Faite et publiée » : une story publiée à la main, cochée (ou décochée) sur sa carte.
+  // « Déjà publié » : un post publié directement dans l'app, coché (ou décoché) sur sa carte.
   app.post("/api/atelier/posts/:id/publiee", isAuthenticated, async (req: any, res) => {
     try {
       const id = idPositif(req.params.id);
       if (id == null) return res.status(404).json({ message: "not_found" });
       const publiee = req.body?.publiee;
       if (typeof publiee !== "boolean") return res.status(400).json({ message: "invalide" });
-      const r = await marquerStoryPubliee(depsValidation, req.userId, id, publiee);
-      const { code, corps } = reponseStoryPubliee(r);
+      const r = await marquerPublie(depsValidation, req.userId, id, publiee);
+      const { code, corps } = reponsePublie(r);
       if (code !== 200) return res.status(code).json(corps);
       if (publiee) await journaliser(req.userId, id, "publie", r.statut === "publiee_par_metricool" ? { parMetricool: true } : { aLaMain: true });
       res.json(corps);
     } catch (e: any) {
-      console.error("[Atelier] story publiée à la main:", e?.message);
+      console.error("[Atelier] post publié à la main:", e?.message);
       res.status(500).json({ message: "publiee_failed" });
     }
   });

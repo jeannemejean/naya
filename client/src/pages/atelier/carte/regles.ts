@@ -15,6 +15,10 @@ export const aUneCouverture = (a: { reseau: string; formatPublie: string; medias
   && (a.reseau === "instagram" ? ["reel", "trial_reel", "feed_video"].includes(a.formatPublie)
     : a.parMetricool && ["facebook", "tiktok", "youtube", "linkedin"].includes(a.reseau));
 
+/** Le réseau montre-t-il la couverture en 9:16 ? (Une vidéo Instagram part toujours en Reel.) */
+export const couvertureVerticale = (reseau: string, format: string): boolean =>
+  ["instagram", "tiktok"].includes(reseau) || ["reel", "short"].includes(format);
+
 /** Les lignes repliées sous la légende : seulement celles qui servent à ce format, dans l'ordre. */
 export function lignesOptions(a: { reseau: string; format: string; formatPublie: string; medias: GenreMedia[]; parMetricool: boolean; publie: boolean }): LigneOption[] {
   const l: LigneOption[] = [];

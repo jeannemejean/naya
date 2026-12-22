@@ -17,7 +17,7 @@ import { televerser } from "@/lib/livrables-api";
 import { genreDuPost, manquesPourValider } from "@shared/atelier";
 import { texteMax } from "@shared/articles";
 import { formatDePublication } from "@shared/programmation";
-import { estStory, storyDuJour } from "@shared/stories-du-jour";
+import { storyDuJour } from "@shared/stories-du-jour";
 import { ALT_TEXTE_MAX, NOM_AUDIO_MAX, lireCollaborateurs } from "@shared/options-post";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -31,7 +31,8 @@ import { Etape, LigneOption } from "./carte/Blocs";
 import { ChampScript } from "./carte/ChampScript";
 import { Couverture, secondes } from "./carte/Couverture";
 import { ZoneDepot } from "./carte/ZoneDepot";
-import { depotDe, genreTexte, ideeAMontrer, lignesOptions, partiraSeul, trierDepot } from "./carte/regles";
+import { preparerCouverture } from "./carte/image-couverture";
+import { couvertureVerticale, depotDe, genreTexte, ideeAMontrer, lignesOptions, partiraSeul, trierDepot } from "./carte/regles";
 import { useQuery } from "@tanstack/react-query";
 import { formatsDu, regleFormat, texteMaxReseau } from "@shared/formats-reseaux";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -43,7 +44,8 @@ import type { MotifNote, OptionsPostPatch, PostAtelier } from "./api";
 import type { OptionsReseau } from "@shared/options-reseau";
 import { nomReseau } from "./v2/CarteBoard";
 import { champsEnAttente, poserEnAttente, retirerEnAttente, type EnAttente } from "./champs-en-attente";
-import { devalider, enregistrer, joindreVisuel, lireCompte, marquerStoryPubliee, noterPost, refaire, retirerVisuel, supprimerPost, valider } from "./api";
+import { devalider, enregistrer, joindreVisuel, lireCompte, marquerPublie, noterPost, refaire, retirerVisuel, supprimerPost, valider } from "./api";
+import { caseAMontrer, motsPublie } from "./publie-a-la-main";
 
 const RETOUCHES = ["court", "percutant", "personnel", "angle"] as const;
 const MOTIFS: MotifNote[] = ["deja_programme", "plus_actuel"];
@@ -76,7 +78,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
   const [date, setDate] = useState(post.scheduledFor);
   const [retouche, setRetouche] = useState("");
   const [enregistre, setEnregistre] = useState<"rien" | "encours" | "ok" | "erreur">("rien");
-  const [occupe, setOccupe] = useState<null | "valider" | "refaire" | "visuel" | "devalider" | "note" | "supprimer">(null);
+  const [occupe, setOccupe] = useState<null | "valider" | "refaire" | "visuel" | "couverture" | "devalider" | "note" | "supprimer">(null);
   const [panneau, setPanneau] = useState<null | "note" | "supprimer">(null);
   const [motif, setMotif] = useState<MotifNote | null>(null);
   const [note, setNote] = useState("");
@@ -127,13 +129,14 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
   // Un réglage change tout de suite à l'écran ; la valeur demandée reste affichée jusqu'à la semaine relue.
   const [enAttente, setEnAttente] = useState<EnAttente>(null);
   const vu = { ...post, ...champsEnAttente(enAttente, post.id) } as PostAtelier;
-  const changerChamp = async (patch: { premierCommentaire?: string | null; couvertureOffsetMs?: number | null; finirSurTelephone?: boolean; optionsReseau?: OptionsReseau | null } & OptionsPostPatch) => {
+  const changerChamp = async (patch: { premierCommentaire?: string | null; couvertureOffsetMs?: number | null; couvertureUrl?: string | null; finirSurTelephone?: boolean; optionsReseau?: OptionsReseau | null } & OptionsPostPatch) => {
     const id = post.id;
     setEnAttente((e) => poserEnAttente(e, id, patch));
     try { await enregistrer(id, patch); await onChange(); } catch (e) { erreur(e); }
     finally { setEnAttente((e) => retirerEnAttente(e, id, patch)); }
   };
-  // « Faite et publiée » : une story publiée à la main (même case que sur la carte du board).
+  // « Déjà publié » : publié directement dans l'app (même case que sur la carte du board).
+  const clePublie = `atelierV2.board.publie.${motsPublie(post.postFormat)}`;
   const [refusPubliee, setRefusPubliee] = useState<{ postId: number; raison: string } | null>(null);
   const marquerPubliee = async (publiee: boolean) => {
     const id = post.id;
@@ -141,13 +144,13 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
     setEnAttente((e) => poserEnAttente(e, id, patch));
     setRefusPubliee(null);
     try {
-      const statut = await marquerStoryPubliee(id, publiee);
-      if (statut === "publiee_par_metricool") toast({ title: t("atelierV2.board.storyPublieeParMetricool") });
+      const statut = await marquerPublie(id, publiee);
+      if (statut === "publiee_par_metricool") toast({ title: t(`${clePublie}.parMetricool`) });
       await onChange();
     } catch (e: any) {
-      // Metricool n'a pas pu la retirer : la case reste décochée, la raison reste sous la case.
+      // Metricool n'a pas pu le retirer : la case reste décochée, la raison reste sous la case.
       if (e?.detail) setRefusPubliee({ postId: id, raison: e.detail });
-      toast({ title: t(`atelierV2.board.storyPublieeErreurs.${e?.message}`, { defaultValue: t("atelierV2.board.storyPublieeErreur") }),
+      toast({ title: t(`${clePublie}.erreurs.${e?.message}`, { defaultValue: t(`${clePublie}.erreur`) }),
         description: e?.detail ?? undefined, variant: "destructive" });
     }
     finally { setEnAttente((e) => retirerEnAttente(e, id, patch)); }
@@ -269,6 +272,15 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
     // Ce qui est déjà joint se voit, même si la suite a échoué.
     finally { await onChange(); setEnvoi(null); setOccupe(null); }
   };
+  const importerCouverture = async (fichier: File) => {
+    if (!modifiable || occupe) return;
+    setOccupe("couverture");
+    try {
+      const { url } = await televerser("media", await preparerCouverture(fichier));
+      await changerChamp({ couvertureUrl: url, couvertureOffsetMs: null });
+    } catch (e) { erreur(e); }
+    finally { setOccupe(null); }
+  };
   const retirer = async (mediaId: number) => {
     try { await retirerVisuel(post.id, mediaId); onChange(); } catch (e) { erreur(e); }
   };
@@ -322,6 +334,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
   const parMetricool = !!post.metricool;
   const regle = regleFormat(post.platform, format);
   const avecZone = depotDe(regle) !== null || post.medias.length > 0;
+  const volumeMusique = post.metricool?.volumes?.musique ?? 100;
   const lignes = lignesOptions({ reseau, format, formatPublie, medias: genresMedias, parMetricool, publie: post.etat === "publie" });
   const texteDe = genreTexte(format);
   const seul = partiraSeul({ reseau, format, parMetricool, compteConnecte: post.compteConnecte, finirSurTelephone: vu.finirSurTelephone === true });
@@ -329,7 +342,8 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
   const vide = !texte.trim();
   const script = (post.script ?? "").trim();
   const court = (v: string | null | undefined) => (v ?? "").trim() || t("atelier.carte.aucun");
-  const suite = seul ? t(parMetricool ? "atelier.carte.partMetricool" : "atelier.carte.partNaya", { quand: quandPublie })
+  const enBrouillon = parMetricool && post.metricool?.enBrouillon === true;
+  const suite = seul ? t(enBrouillon ? "atelier.carte.partBrouillon" : parMetricool ? "atelier.carte.partMetricool" : "atelier.carte.partNaya", { quand: quandPublie })
     : vu.finirSurTelephone ? t("atelier.carte.aLaMain")
     : post.compteConnecte ? t("atelier.carte.formatALaMain")
     : t("atelier.sansCompte", { reseau: nomReseau(post.platform) });
@@ -509,14 +523,15 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
             )}
           </Etape>
 
-          {estStory(format) && (
+          {!post.externe && caseAMontrer(post) && (
             <div>
-              <label title={t("atelierV2.board.storyPublieeAide")} className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm">
-                <Checkbox checked={vu.etat === "publie"} onCheckedChange={(v) => void marquerPubliee(v === true)} data-testid="story-publiee-editeur" />
-                {t("atelierV2.board.storyPubliee")}
+              <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm">
+                <Checkbox checked={vu.etat === "publie"} aria-describedby={`publie-aide-${post.id}`} onCheckedChange={(v) => void marquerPubliee(v === true)} data-testid="post-publie-editeur" />
+                {t(`${clePublie}.case`)}
               </label>
+              <p id={`publie-aide-${post.id}`} className="pl-[26px] text-[12px] text-muted-foreground">{t(`${clePublie}.aide`)}</p>
               {refusPubliee?.postId === post.id && (
-                <p role="alert" className="text-[12px] text-destructive" data-testid="story-publiee-refus-editeur">{refusPubliee.raison}</p>
+                <p role="alert" className="text-[12px] text-destructive" data-testid="post-publie-refus-editeur">{refusPubliee.raison}</p>
               )}
             </div>
           )}
@@ -527,13 +542,14 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
                 <p key={l} className="px-4 py-3 text-[12px] text-muted-foreground" data-testid="compte-sans-couverture">{t("atelier.compte.couverture")}</p>
               ) : (
                 <LigneOption key={l} icone={Wallpaper} titre={t("atelier.carte.couverture")} testId="ligne-couverture"
-                  valeur={vu.couvertureOffsetMs != null ? t("atelier.carte.aSecondes", { s: secondes(vu.couvertureOffsetMs, i18n.language) }) : t("atelier.carte.automatique")}>
-                  <Couverture url={post.medias[0].url} instantMs={vu.couvertureOffsetMs} modifiable={modifiable} onApercu={setApercuMs} onChoisir={(ms) => void changerChamp({ couvertureOffsetMs: ms })} />
+                  valeur={vu.couvertureUrl ? t("atelier.carte.couvertureTonImage") : vu.couvertureOffsetMs != null ? t("atelier.carte.aSecondes", { s: secondes(vu.couvertureOffsetMs, i18n.language) }) : t("atelier.carte.automatique")}>
+                  <Couverture url={post.medias[0].url} imageUrl={vu.couvertureUrl} instantMs={vu.couvertureOffsetMs} verticale={couvertureVerticale(reseau, format)} modifiable={modifiable} envoi={occupe === "couverture"}
+                    onApercu={setApercuMs} onChoisir={(ms) => void changerChamp({ couvertureOffsetMs: ms })} onImporter={(f) => void importerCouverture(f)} onRetirer={() => void changerChamp({ couvertureUrl: null })} />
                 </LigneOption>
               );
               if (l === "musique") return (
                 <LigneOption key={l} icone={estReel ? Music : UserPlus} titre={t(estReel ? "atelier.carte.musique" : "atelier.carte.identifies")} testId="ligne-musique"
-                  valeur={!estReel ? court(post.metricool!.identifications.join(", ")) : post.metricool!.musique === null ? t("atelier.envoiMetricool.sansMusique") : post.metricool!.musique?.titre ?? t("atelier.envoiMetricool.proposee")}>
+                  valeur={!estReel ? court(post.metricool!.identifications.join(", ")) : post.metricool!.musique === null ? t("atelier.envoiMetricool.sansMusique") : `${post.metricool!.musique?.titre ?? t("atelier.envoiMetricool.proposee")}${volumeMusique === 100 ? "" : ` · ${volumeMusique} %`}`}>
                   <ChoixMetricool postId={post.id} carte={post.metricool!} estReel={estReel} sansMusique={retirees.includes("musique")} onChange={onChange} />
                 </LigneOption>
               );
@@ -623,7 +639,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
 
         <aside className={cn("min-w-0", enPanneau ? "lg:sticky lg:top-6 lg:self-start" : "xl:sticky xl:top-6 xl:self-start")}>
           <ApercuPost key={format} reseau={reseau} format={format} medias={post.medias} texte={post.etat === "a_rediger" && texte === post.body ? "" : texte} nom={post.projet ?? nomReseau(post.platform)}
-            instantMs={apercuMs} redaction={enRedaction || occupe === "refaire"} />
+            instantMs={apercuMs} couvertureUrl={lignes.includes("couverture") && !retirees.includes("couverture") ? vu.couvertureUrl : null} redaction={enRedaction || occupe === "refaire"} />
         </aside>
       </div>
 
@@ -660,7 +676,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
             </Popover>
             <Button className="min-h-11 flex-1 rounded-full px-6 sm:flex-none" title={t("atelier.raccourciValider")} onClick={() => { void lancerValidation(); }} disabled={occupe !== null || enRedaction || manques.length > 0} data-testid="valider-carte">
               {occupe === "valider" && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
-              {t(seul ? "atelier.carte.programmer" : "atelier.valider")}
+              {t(!seul ? "atelier.valider" : enBrouillon ? "atelier.carte.envoyerBrouillon" : "atelier.carte.programmer")}
             </Button>
           </div>
         </footer>

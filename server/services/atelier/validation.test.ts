@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { validerPost, devaliderPost, publicationManuelle, lireModifications, marquerStoryPubliee, publierALaMain, reponseStoryPubliee } from "./validation";
+import { etatPost } from "@shared/atelier";
+import { validerPost, devaliderPost, publicationManuelle, lireModifications, marquerPublie, publierALaMain, reponsePublie } from "./validation";
 
 const maintenant = new Date("2026-10-19T08:00:00Z");
 const post = (over: any = {}) => ({
@@ -24,6 +25,7 @@ function fabrique(p: any = post(), over: any = {}) {
     postsEntre: vi.fn(async () => [p]),
     tachesAtelier: vi.fn(async () => [] as any[]),
     cocherTaches: vi.fn(async () => {}),
+    decocherTaches: vi.fn(async () => {}),
     maintenant: () => maintenant,
     ...over,
   };
@@ -439,10 +441,26 @@ describe("lireModifications — premier commentaire et couverture", () => {
     expect(lireModifications({ premierCommentaire: "  Lien en bio  " })).toEqual({ premierCommentaire: "Lien en bio" });
     expect(lireModifications({ premierCommentaire: "  " })).toEqual({ premierCommentaire: null });
     expect(lireModifications({ premierCommentaire: "x".repeat(COMMENTAIRE_MAX + 1) })).toBeNull();
-    expect(lireModifications({ couvertureOffsetMs: 2500 })).toEqual({ couvertureOffsetMs: 2500 });
+    expect(lireModifications({ couvertureOffsetMs: 2500 })).toEqual({ couvertureOffsetMs: 2500, couvertureUrl: null });
     expect(lireModifications({ couvertureOffsetMs: null })).toEqual({ couvertureOffsetMs: null });
     expect(lireModifications({ couvertureOffsetMs: -1 })).toBeNull();
     expect(lireModifications({ couvertureOffsetMs: 1.5 })).toBeNull();
+  });
+  it("image de couverture importée : la sienne, en jpg ou png ; elle remplace l'instant, null la retire", async () => {
+    const { lireModifications } = await import("./validation");
+    const avant = process.env.R2_PUBLIC_BASE_URL;
+    process.env.R2_PUBLIC_BASE_URL = "https://media.naya.test";
+    try {
+      const u = (compte: string, ext: string) => `https://media.naya.test/uploads/${compte}/images/11111111-1111-4111-8111-111111111111.${ext}`;
+      const lire = (couvertureUrl: unknown) => lireModifications({ couvertureUrl }, "reel", "moi");
+      expect(lire(u("moi", "jpg"))).toEqual({ couvertureUrl: u("moi", "jpg"), couvertureOffsetMs: null });
+      expect(lire(null)).toEqual({ couvertureUrl: null });
+      for (const refusee of [u("autre", "jpg"), u("moi", "webp"), "https://ailleurs.test/a.jpg", 12, ""]) expect(lire(refusee)).toBeNull();
+      // Sans compte connu (gestes de Claude) : jamais acceptée.
+      expect(lireModifications({ couvertureUrl: u("moi", "jpg") }, "reel")).toBeNull();
+    } finally {
+      if (avant === undefined) delete process.env.R2_PUBLIC_BASE_URL; else process.env.R2_PUBLIC_BASE_URL = avant;
+    }
   });
 });
 
@@ -480,20 +498,20 @@ describe("lireModifications — options de post", () => {
   });
 });
 
-describe("marquerStoryPubliee sur un projet Metricool : jamais publiée deux fois", () => {
+describe("marquerPublie sur un projet Metricool : jamais publié deux fois", () => {
   const storyEnvoyee = (over: any = {}) => post({ platform: "instagram", postFormat: "story", contentType: "post", contentStatus: "ready", metricoolRef: "901:instagram", ...over });
   const publier = { id: 61, title: "Publier — Mon post", completed: false, archivedAt: null };
   const passerelle = (r: any) => ({
     routage: vi.fn(), problemes: vi.fn(), envoyer: vi.fn(), retirer: vi.fn(),
-    retirerStoryPubliee: vi.fn(async () => r),
+    retirerPostPublie: vi.fn(async () => r),
   });
 
   it("envoyée à Metricool : retirée de son planificateur d'abord, puis publiée", async () => {
     const mc = passerelle({ etat: "retire" });
     const deps = fabrique(storyEnvoyee(), { metricool: mc });
-    expect(await marquerStoryPubliee(deps as any, "u", 5, true)).toEqual({ statut: "publiee" });
-    expect(mc.retirerStoryPubliee).toHaveBeenCalledWith("u", expect.objectContaining({ id: 5, metricoolRef: "901:instagram" }));
-    expect(mc.retirerStoryPubliee.mock.invocationCallOrder[0]).toBeLessThan(deps.majPost.mock.invocationCallOrder[0]);
+    expect(await marquerPublie(deps as any, "u", 5, true)).toEqual({ statut: "publiee" });
+    expect(mc.retirerPostPublie).toHaveBeenCalledWith("u", expect.objectContaining({ id: 5, metricoolRef: "901:instagram" }));
+    expect(mc.retirerPostPublie.mock.invocationCallOrder[0]).toBeLessThan(deps.majPost.mock.invocationCallOrder[0]);
     expect(deps.ecrits).toEqual([{ publishedAt: maintenant, status: "published", contentStatus: "published", autoPost: false }]);
   });
 
@@ -501,7 +519,7 @@ describe("marquerStoryPubliee sur un projet Metricool : jamais publiée deux foi
     const le = new Date("2026-10-19T07:00:00Z");
     const mc = passerelle({ etat: "publiee_par_metricool", le });
     const deps = fabrique(storyEnvoyee(), { metricool: mc, tachesDuPost: vi.fn(async () => [publier]) });
-    expect(await marquerStoryPubliee(deps as any, "u", 5, true)).toEqual({ statut: "publiee_par_metricool" });
+    expect(await marquerPublie(deps as any, "u", 5, true)).toEqual({ statut: "publiee_par_metricool" });
     expect(deps.ecrits).toEqual([{ publishedAt: le, postStatus: "posted", status: "published", contentStatus: "published", autoPost: false, lastError: null }]);
     expect(deps.cocherTaches).toHaveBeenCalledWith("u", [61]);
   });
@@ -509,7 +527,7 @@ describe("marquerStoryPubliee sur un projet Metricool : jamais publiée deux foi
   it("le retrait échoue : rien n'est coché ni écrit, la raison remonte", async () => {
     const mc = passerelle({ etat: "echec", message: "Metricool n'a pas voulu la retirer." });
     const deps = fabrique(storyEnvoyee(), { metricool: mc, tachesDuPost: vi.fn(async () => [publier]) });
-    expect(await marquerStoryPubliee(deps as any, "u", 5, true)).toEqual({ statut: "retrait_impossible", message: "Metricool n'a pas voulu la retirer." });
+    expect(await marquerPublie(deps as any, "u", 5, true)).toEqual({ statut: "retrait_impossible", message: "Metricool n'a pas voulu la retirer." });
     expect(deps.majPost).not.toHaveBeenCalled();
     expect(deps.cocherTaches).not.toHaveBeenCalled();
   });
@@ -517,81 +535,117 @@ describe("marquerStoryPubliee sur un projet Metricool : jamais publiée deux foi
   it("jamais envoyée (story passée à la main) : Metricool n'est pas appelé", async () => {
     const mc = passerelle({ etat: "retire" });
     const deps = fabrique(storyEnvoyee({ metricoolRef: null, envoiMetricool: { aLaMain: true } }), { metricool: mc });
-    expect(await marquerStoryPubliee(deps as any, "u", 5, true)).toEqual({ statut: "publiee" });
-    expect(mc.retirerStoryPubliee).not.toHaveBeenCalled();
+    expect(await marquerPublie(deps as any, "u", 5, true)).toEqual({ statut: "publiee" });
+    expect(mc.retirerPostPublie).not.toHaveBeenCalled();
   });
 
   it("décochée : rien ne repart dans Metricool (il faut la revalider), sa trace « à la main » est effacée", async () => {
     const mc = passerelle({ etat: "retire" });
     const deps = fabrique(storyEnvoyee({ metricoolRef: null, publishedAt: maintenant, status: "published", contentStatus: "published", envoiMetricool: { aLaMain: true, blogId: "6238443" } }), { metricool: mc });
-    expect(await marquerStoryPubliee(deps as any, "u", 5, false)).toEqual({ statut: "a_publier" });
+    expect(await marquerPublie(deps as any, "u", 5, false)).toEqual({ statut: "a_publier" });
     expect(deps.ecrits).toEqual([{ publishedAt: null, status: "draft", contentStatus: "draft", autoPost: false, envoiMetricool: { aLaMain: false, blogId: "6238443" } }]);
     for (const f of Object.values(mc)) expect(f).not.toHaveBeenCalled();
   });
 });
 
-describe("marquerStoryPubliee — « faite et publiée », cochée sur la story", () => {
+describe("marquerPublie — publié directement dans l'app, coché sur la carte", () => {
   const story = (over: any = {}) => post({ platform: "instagram", postFormat: "story", contentType: "post", ...over });
   const publier = { id: 61, title: "Publier — Mon post", completed: false, archivedAt: null };
 
   it("cochée : la story passe publiée maintenant, et Naya ne l'envoie plus", async () => {
     const deps = fabrique(story({ contentStatus: "ready", autoPost: true }));
-    expect(await marquerStoryPubliee(deps as any, "u", 5, true)).toEqual({ statut: "publiee" });
+    expect(await marquerPublie(deps as any, "u", 5, true)).toEqual({ statut: "publiee" });
     expect(deps.ecrits).toEqual([{ publishedAt: maintenant, status: "published", contentStatus: "published", autoPost: false }]);
   });
 
-  it("sa tâche « Publier » encore ouverte est cochée avec", async () => {
-    const deps = fabrique(story({ contentStatus: "ready" }), { tachesDuPost: vi.fn(async () => [publier, { id: 62, title: "Tourner — Mon post", completed: false }]) });
-    await marquerStoryPubliee(deps as any, "u", 5, true);
-    expect(deps.cocherTaches).toHaveBeenCalledWith("u", [61]);
+  it("ses étapes encore ouvertes (tourner, publier) sont cochées avec ; ce qui était fait et une autre tâche ne bougent pas", async () => {
+    const deps = fabrique(story({ contentStatus: "ready" }), { tachesDuPost: vi.fn(async () => [
+      publier, { id: 62, title: "Tourner — Mon post", completed: false }, { id: 63, title: "Monter — Mon post", completed: true },
+      { id: 64, title: "Répondre à Léa", completed: false }, { id: 65, title: "Relire et valider le post — Mon post", completed: false, archivedAt: maintenant },
+    ]) });
+    await marquerPublie(deps as any, "u", 5, true);
+    expect(deps.cocherTaches).toHaveBeenCalledTimes(1);
+    expect(deps.cocherTaches).toHaveBeenCalledWith("u", [61, 62]);
   });
 
   it("une story encore en brouillon se coche aussi (faite directement sur le téléphone)", async () => {
     const deps = fabrique(story({ contentStatus: "draft" }));
-    expect(await marquerStoryPubliee(deps as any, "u", 5, true)).toEqual({ statut: "publiee" });
+    expect(await marquerPublie(deps as any, "u", 5, true)).toEqual({ statut: "publiee" });
     expect(deps.ecrits[0].status).toBe("published");
   });
 
   it("déjà publiée : rien ne change", async () => {
     const deps = fabrique(story({ publishedAt: maintenant, status: "published" }));
-    expect(await marquerStoryPubliee(deps as any, "u", 5, true)).toEqual({ statut: "publiee" });
+    expect(await marquerPublie(deps as any, "u", 5, true)).toEqual({ statut: "publiee" });
     expect(deps.majPost).not.toHaveBeenCalled();
   });
 
   it("en cours d'envoi par Naya : on ne touche à rien", async () => {
     const deps = fabrique(story({ contentStatus: "ready", autoPost: true, postStatus: "posting" }));
-    expect(await marquerStoryPubliee(deps as any, "u", 5, true)).toEqual({ statut: "en_cours" });
+    expect(await marquerPublie(deps as any, "u", 5, true)).toEqual({ statut: "en_cours" });
     expect(deps.majPost).not.toHaveBeenCalled();
   });
 
-  it("seulement une story", async () => {
-    const deps = fabrique(post({ platform: "instagram", postFormat: "feed_image" }));
-    expect(await marquerStoryPubliee(deps as any, "u", 5, true)).toEqual({ statut: "pas_une_story" });
+  it.each(["reel", "trial_reel", "feed_image", "carousel", "text", "article"])("tous les formats : %s", async (postFormat) => {
+    const deps = fabrique(post({ platform: "instagram", postFormat, contentStatus: "ready", autoPost: true }));
+    expect(await marquerPublie(deps as any, "u", 5, true)).toEqual({ statut: "publiee" });
+    expect(deps.ecrits).toEqual([{ publishedAt: maintenant, status: "published", contentStatus: "published", autoPost: false }]);
+  });
+
+  it("écrit hors de Naya (Metricool) : jamais marqué d'ici", async () => {
+    const deps = fabrique(post({ platform: "instagram", postFormat: "reel", origine: "metricool" }));
+    expect(await marquerPublie(deps as any, "u", 5, true)).toEqual({ statut: "externe" });
     expect(deps.majPost).not.toHaveBeenCalled();
+  });
+
+  it("pas encore rédigé : publié quand même ; décoché, il redevient « à écrire » (son texte est encore la consigne)", async () => {
+    const p = post({ platform: "instagram", postFormat: "reel", contentStatus: "idea", campaignId: 3, consigne: null, body: "Montrer les coulisses" });
+    const deps = fabrique(p);
+    expect(await marquerPublie(deps as any, "u", 5, true)).toEqual({ statut: "publiee" });
+    expect(etatPost(p)).toBe("publie");
+    expect(await marquerPublie(deps as any, "u", 5, false)).toEqual({ statut: "a_publier" });
+    expect(etatPost(p)).toBe("a_rediger");
+  });
+
+  it("le dernier post à préparer de sa semaine : l'atelier de la semaine est coché aussi", async () => {
+    const deps = fabrique(post({ platform: "instagram", postFormat: "reel", contentStatus: "draft" }), { tachesAtelier: vi.fn(async () => [{ id: 70, title: "Atelier contenu", completed: false }]) });
+    await marquerPublie(deps as any, "u", 5, true);
+    expect(deps.cocherTaches).toHaveBeenCalledWith("u", [70]);
+  });
+
+  it("décoché : les étapes cochées avec lui se rouvrent, un tournage fait avant reste fait", async () => {
+    const deps = fabrique(post({ platform: "instagram", postFormat: "reel", publishedAt: maintenant, status: "published", contentStatus: "published" }), { tachesDuPost: vi.fn(async () => [
+      { id: 61, title: "Publier — Mon post", completed: true, completedAt: new Date(maintenant.getTime() + 40) },
+      { id: 62, title: "Tourner — Mon post", completed: true, completedAt: new Date(maintenant.getTime() - 86400000) },
+      { id: 63, title: "Monter — Mon post", completed: true, completedAt: new Date(maintenant.getTime() + 40) },
+    ]) });
+    await marquerPublie(deps as any, "u", 5, false);
+    expect(deps.archiverTaches).toHaveBeenCalledWith("u", [61]);
+    expect(deps.decocherTaches).toHaveBeenCalledWith("u", [63]);
   });
 
   it("introuvable", async () => {
     const deps = fabrique(undefined as any, { lirePost: vi.fn(async () => undefined) });
-    expect(await marquerStoryPubliee(deps as any, "u", 5, true)).toEqual({ statut: "introuvable" });
+    expect(await marquerPublie(deps as any, "u", 5, true)).toEqual({ statut: "introuvable" });
   });
 
   it("décochée : la story redevient un brouillon, sa tâche « Publier » cochée est mise de côté (revalider la recrée)", async () => {
     const faite = { ...publier, completed: true };
     const deps = fabrique(story({ publishedAt: maintenant, status: "published", contentStatus: "published" }), { tachesDuPost: vi.fn(async () => [faite]) });
-    expect(await marquerStoryPubliee(deps as any, "u", 5, false)).toEqual({ statut: "a_publier" });
+    expect(await marquerPublie(deps as any, "u", 5, false)).toEqual({ statut: "a_publier" });
     expect(deps.ecrits).toEqual([{ publishedAt: null, status: "draft", contentStatus: "draft", autoPost: false }]);
     expect(deps.archiverTaches).toHaveBeenCalledWith("u", [61]);
   });
 
   it("décochée alors que le réseau l'a vraiment publiée : impossible", async () => {
     const deps = fabrique(story({ publishedAt: maintenant, postStatus: "posted" }));
-    expect(await marquerStoryPubliee(deps as any, "u", 5, false)).toEqual({ statut: "publiee_par_le_reseau" });
+    expect(await marquerPublie(deps as any, "u", 5, false)).toEqual({ statut: "publiee_par_le_reseau" });
     expect(deps.majPost).not.toHaveBeenCalled();
   });
 
   it("décochée alors qu'elle n'est pas publiée : rien ne change", async () => {
     const deps = fabrique(story({ contentStatus: "ready" }));
-    expect(await marquerStoryPubliee(deps as any, "u", 5, false)).toEqual({ statut: "a_publier" });
+    expect(await marquerPublie(deps as any, "u", 5, false)).toEqual({ statut: "a_publier" });
     expect(deps.majPost).not.toHaveBeenCalled();
   });
 });
@@ -627,19 +681,19 @@ describe("tous les formats, tous les réseaux (spec 2026-12-21-metricool-envoi �
   });
 });
 
-describe("reponseStoryPubliee : ce que la route rend, et toujours une raison lisible", () => {
+describe("reponsePublie : ce que la route rend, et toujours une raison lisible", () => {
   it("cochée ou décochée : 200", () => {
-    expect(reponseStoryPubliee({ statut: "publiee" })).toEqual({ code: 200, corps: { statut: "publiee" } });
-    expect(reponseStoryPubliee({ statut: "a_publier" })).toEqual({ code: 200, corps: { statut: "a_publier" } });
-    expect(reponseStoryPubliee({ statut: "publiee_par_metricool" })).toEqual({ code: 200, corps: { statut: "publiee_par_metricool" } });
+    expect(reponsePublie({ statut: "publiee" })).toEqual({ code: 200, corps: { statut: "publiee" } });
+    expect(reponsePublie({ statut: "a_publier" })).toEqual({ code: 200, corps: { statut: "a_publier" } });
+    expect(reponsePublie({ statut: "publiee_par_metricool" })).toEqual({ code: 200, corps: { statut: "publiee_par_metricool" } });
   });
 
   it("refusée : le code, et la phrase de Metricool quand il y en a une", () => {
-    expect(reponseStoryPubliee({ statut: "introuvable" })).toEqual({ code: 404, corps: { message: "not_found" } });
-    expect(reponseStoryPubliee({ statut: "pas_une_story" })).toEqual({ code: 400, corps: { message: "pas_une_story" } });
-    expect(reponseStoryPubliee({ statut: "en_cours" })).toEqual({ code: 409, corps: { message: "en_cours" } });
-    expect(reponseStoryPubliee({ statut: "publiee_par_le_reseau" })).toEqual({ code: 409, corps: { message: "publiee_par_le_reseau" } });
-    expect(reponseStoryPubliee({ statut: "retrait_impossible", message: "Retire-la dans Metricool." }))
+    expect(reponsePublie({ statut: "introuvable" })).toEqual({ code: 404, corps: { message: "not_found" } });
+    expect(reponsePublie({ statut: "externe" })).toEqual({ code: 409, corps: { message: "externe" } });
+    expect(reponsePublie({ statut: "en_cours" })).toEqual({ code: 409, corps: { message: "en_cours" } });
+    expect(reponsePublie({ statut: "publiee_par_le_reseau" })).toEqual({ code: 409, corps: { message: "publiee_par_le_reseau" } });
+    expect(reponsePublie({ statut: "retrait_impossible", message: "Retire-la dans Metricool." }))
       .toEqual({ code: 409, corps: { message: "retrait_impossible", detail: "Retire-la dans Metricool." } });
   });
 });

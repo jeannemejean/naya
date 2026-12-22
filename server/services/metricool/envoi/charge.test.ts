@@ -137,6 +137,18 @@ describe("chargeMetricool — tous les réseaux (spec § 8)", () => {
       .toMatchObject({ type: "POST", isPaidPartnership: true, paidPartnershipBrands: ["marque.un"] });
   });
 
+  it("les volumes du Reel partent avec sa musique ; pleins, ou sans musique, rien n'est envoyé", () => {
+    const musique = { audioId: "1", titre: "t", artiste: "a" };
+    const reel = (envoiMetricool: object) => c({ postFormat: "trial_reel", envoiMetricool }, [VID]);
+    expect(reel({ musique, volumes: { musique: 35, video: 100 } }).instagramData.audioConfiguration).toMatchObject({ audioId: "1", audioVolume: 35, videoVolume: 100 });
+    // 0 est un vrai choix : la vidéo muette sous la musique.
+    expect(reel({ musique, volumes: { musique: 100, video: 0 } }).instagramData.audioConfiguration).toMatchObject({ audioVolume: 100, videoVolume: 0 });
+    expect(reel({ musique, volumes: { musique: 100, video: 100 } }).instagramData.audioConfiguration).not.toHaveProperty("audioVolume");
+    expect(reel({ musique: null, volumes: { musique: 35, video: 100 } }).instagramData).not.toHaveProperty("audioConfiguration");
+    // Changer le volume d'un Reel déjà envoyé le met à jour dans Metricool.
+    expect(empreinteEnvoi(reel({ musique, volumes: { musique: 35, video: 100 } }))).not.toBe(empreinteEnvoi(reel({ musique })));
+  });
+
   it("le compte décide : jamais de musique ni de partenariat sur un Instagram seul, jamais de couverture sur un TikTok personnel", () => {
     const reel = c({ postFormat: "reel", optionsReseau: { partenariat: { marques: [] } },
       envoiMetricool: { musique: { audioId: "1", titre: "t", artiste: "a" } } }, [VID], { instagram: "seul" });

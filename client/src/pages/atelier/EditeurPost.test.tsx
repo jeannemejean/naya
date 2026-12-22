@@ -14,7 +14,7 @@ await i18n.use(initReactI18next).init({ lng: "fr", resources: { fr: { translatio
 const post = (o: Partial<PostAtelier> = {}): PostAtelier => ({
   id: 379, title: "Le humanwashing", body: "", consigne: null, platform: "instagram", postFormat: "trial_reel", genre: "video",
   scheduledFor: "2099-12-22T17:30:00.000Z", projectId: 16, projet: "Jeanne MD", script: null, campaignId: null, tendanceProjetId: null, etat: "a_rediger",
-  programme: false, erreurPublication: null, premierCommentaire: null, couvertureOffsetMs: null, texteAlternatif: null, collaborateurs: null,
+  programme: false, erreurPublication: null, premierCommentaire: null, couvertureOffsetMs: null, couvertureUrl: null, texteAlternatif: null, collaborateurs: null,
   reelDansLeFil: null, nomAudio: null, linkedinDocument: null, optionsReseau: null, finirSurTelephone: false, medias: [], manques: [], compteConnecte: true, metricool: null, ...o,
 });
 const VIDEO = { id: 1, url: "https://media.naya.test/v.mp4", mimeType: "video/mp4", genre: "video" as const };
@@ -59,7 +59,22 @@ describe("la carte de création", () => {
     const html = rendre({ body: "ma légende", etat: "brouillon", medias: [VIDEO], metricool: { etat: null, identifications: [] } as any });
     expect(html).toContain("Programmer</button>");
     expect(html).toContain("il partira par Metricool");
+    // En mode brouillon, rien ne part seul : la carte le dit, bouton compris.
+    const brouillon = rendre({ body: "ma légende", etat: "brouillon", medias: [VIDEO], metricool: { etat: null, identifications: [], enBrouillon: true } as any });
+    expect(brouillon).toContain("Envoyer en brouillon</button>");
+    expect(brouillon).toContain("il arrivera en brouillon dans Metricool");
+    expect(brouillon).not.toContain("il partira par Metricool");
     expect(html).toContain('data-testid="ligne-musique"');
+    expect(rendre({ medias: [VIDEO], metricool: { etat: null, identifications: [], musique: { audioId: "1", titre: "silly cat", artiste: "Carpe" }, volumes: { musique: 35, video: 100 } } as any }))
+      .toContain("silly cat · 35 %");
+  });
+  it("l'image de couverture importée se voit : dans l'aperçu, et sur la ligne repliée", () => {
+    const image = "https://media.naya.test/c.jpg";
+    const html = rendre({ medias: [VIDEO], couvertureUrl: image });
+    expect(html).toContain("Ton image</span>");
+    expect(html).toMatch(new RegExp(`<img src="${image}"[^>]*data-testid="apercu-couverture"`));
+    // Une story n'a pas de couverture, même si l'image est restée sur le post.
+    expect(rendre({ postFormat: "story", medias: [VIDEO], couvertureUrl: image })).not.toContain(image);
   });
   it("les retouches n'apparaissent qu'avec un texte ; un article n'en a pas et se valide sans visuel", () => {
     expect(rendre()).not.toContain("Plus percutant");
@@ -67,6 +82,16 @@ describe("la carte de création", () => {
     const article = rendre({ platform: "substack", postFormat: "article", genre: "long", body: "Mon article", etat: "brouillon" });
     expect(article).not.toContain("Plus percutant");
     expect(article).not.toMatch(/<button[^>]*disabled=""[^>]*data-testid="valider-carte"/);
+  });
+  it("« Déjà publié » : sur tous les formats, à chaque étape ; jamais si le réseau l'a publié", () => {
+    for (const o of [{ postFormat: "reel" }, { etat: "brouillon" as const, body: "ma légende" }, { etat: "valide" as const }, { platform: "linkedin", postFormat: "text" }]) {
+      const html = rendre(o);
+      expect(html).toContain("Déjà publié");
+      expect(html).toMatch(/aria-checked="false"[^>]*data-testid="post-publie-editeur"/);
+    }
+    expect(rendre({ etat: "publie" })).toMatch(/aria-checked="true"[^>]*data-testid="post-publie-editeur"/);
+    expect(rendre({ etat: "publie", publieParReseau: true })).not.toContain("post-publie-editeur");
+    expect(rendre({ postFormat: "story" })).toContain("Faite et publiée");
   });
   it("post validé : son format seulement, aucun champ d'envoi, « Modifier » dans le bandeau", () => {
     const html = rendre({ body: "ma légende", etat: "valide", medias: [VIDEO], programme: true });

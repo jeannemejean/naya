@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { regleFormat } from "@shared/formats-reseaux";
-import { aUneCouverture, depotDe, genreTexte, ideeAMontrer, lignesOptions, partiraSeul, trierDepot } from "./regles";
+import { aUneCouverture, couvertureVerticale, depotDe, genreTexte, ideeAMontrer, lignesOptions, partiraSeul, trierDepot } from "./regles";
 
 const V = { type: "video/mp4" }, I = { type: "image/jpeg" }, P = { type: "application/pdf" };
 const lignes = (o: any) => lignesOptions({ reseau: "instagram", format: "reel", formatPublie: o.format ?? "reel", medias: ["video"], parMetricool: true, publie: false, ...o });
@@ -22,6 +22,10 @@ describe("la carte : les options du format, et rien d'autre", () => {
     const a = { reseau: "tiktok", formatPublie: "short", medias: ["video" as const] };
     expect(aUneCouverture({ ...a, parMetricool: true })).toBe(true);
     expect(aUneCouverture({ ...a, parMetricool: false })).toBe(false);
+  });
+  it("la couverture est verticale sur Instagram, TikTok, et pour un Reel ou un Short ; pas pour une vidéo YouTube ou LinkedIn", () => {
+    expect([["instagram", "feed_video"], ["tiktok", "short"], ["facebook", "reel"], ["youtube", "short"]].every(([r, f]) => couvertureVerticale(r, f))).toBe(true);
+    expect([["youtube", "feed_video"], ["linkedin", "feed_video"]].some(([r, f]) => couvertureVerticale(r, f))).toBe(false);
   });
 });
 

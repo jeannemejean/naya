@@ -64,6 +64,11 @@ export function confirmerEnvoi(envoye: Record<string, any>, cle: string | { uuid
   }
   const audio = envoye.instagramData?.audioConfiguration?.audioId;
   if (audio && String(lu.instagramData?.audioConfiguration?.audioId ?? "") !== String(audio)) manques.push("Metricool n'a pas gardé la musique.");
+  // Un volume que Metricool rend différent ; absent de sa réponse, on ne peut rien en dire.
+  else if (["audioVolume", "videoVolume"].some((k) => {
+    const [voulu, garde] = [envoye, lu].map((p) => p.instagramData?.audioConfiguration?.[k]);
+    return voulu != null && garde != null && Number(garde) !== voulu;
+  })) manques.push("Metricool n'a pas gardé le volume de la musique.");
 
   if (envoye.draft !== undefined && lu.draft !== undefined && !!lu.draft !== !!envoye.draft) {
     manques.push(envoye.draft ? "Metricool l'a programmé au lieu de le garder en brouillon." : "Metricool l'a gardé en brouillon.");

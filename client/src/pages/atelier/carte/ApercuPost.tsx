@@ -8,24 +8,28 @@ import { nomReseau } from "@shared/formats-reseaux";
 import type { MediaAtelier } from "../api";
 import { useNomFormat } from "@/components/atelier/FormatsReseau";
 
-function Media({ m, instantMs, className }: { m: MediaAtelier; instantMs: number | null; className?: string }) {
+function Media({ m, instantMs, couvertureUrl, className }: { m: MediaAtelier; instantMs: number | null; couvertureUrl?: string | null; className?: string }) {
   const { t } = useTranslation();
   const ref = useRef<HTMLVideoElement>(null);
   const [lit, setLit] = useState(false);
+  // L'image importée couvre la vidéo jusqu'à la première lecture, comme dans le fil.
+  const [vue, setVue] = useState(false);
+  useEffect(() => { setVue(false); }, [couvertureUrl]);
   useEffect(() => { if (ref.current && ref.current.paused) ref.current.currentTime = (instantMs ?? 0) / 1000; }, [instantMs, m.url]);
   if (m.genre !== "video") return <img src={m.url} alt="" className={cn("h-full w-full object-cover", className)} />;
   const basculer = () => { const v = ref.current; if (v) void (v.paused ? v.play().catch(() => {}) : v.pause()); };
   return (
     <button type="button" onClick={basculer} aria-label={t(lit ? "atelier.carte.pause" : "atelier.carte.lire")} className={cn("relative block h-full w-full", className)}>
-      <video ref={ref} src={m.url} playsInline loop preload="metadata" className="h-full w-full object-cover" onPlay={() => setLit(true)} onPause={() => setLit(false)}
+      <video ref={ref} src={m.url} playsInline loop preload="metadata" className="h-full w-full object-cover" onPlay={() => { setLit(true); setVue(true); }} onPause={() => setLit(false)}
         onLoadedMetadata={(e) => { if (instantMs) e.currentTarget.currentTime = instantMs / 1000; }} />
+      {couvertureUrl && !vue && <img src={couvertureUrl} alt="" className="absolute inset-0 h-full w-full object-cover" data-testid="apercu-couverture" />}
       {!lit && <span className="absolute inset-0 m-auto flex h-12 w-12 items-center justify-center rounded-full bg-black/45 text-white"><Play className="ml-0.5 h-5 w-5 fill-current" /></span>}
     </button>
   );
 }
 
-export function ApercuPost({ reseau, format, medias, texte, nom, instantMs, redaction }: {
-  reseau: string; format: string; medias: MediaAtelier[]; texte: string; nom: string; instantMs: number | null; redaction: boolean;
+export function ApercuPost({ reseau, format, medias, texte, nom, instantMs, couvertureUrl = null, redaction }: {
+  reseau: string; format: string; medias: MediaAtelier[]; texte: string; nom: string; instantMs: number | null; couvertureUrl?: string | null; redaction: boolean;
 }) {
   const { t } = useTranslation();
   const nomFormat = useNomFormat();
@@ -46,7 +50,7 @@ export function ApercuPost({ reseau, format, medias, texte, nom, instantMs, reda
         {plein ? (
           <div className="relative aspect-[9/16]">
             {/* Le texte d'une story se pose au milieu : sans visuel, il remplace l'icône. */}
-            {m ? <Media m={m} instantMs={instantMs} /> : format === "story" && legende ? <div className="h-full w-full bg-muted" /> : vide}
+            {m ? <Media m={m} instantMs={instantMs} couvertureUrl={couvertureUrl} /> : format === "story" && legende ? <div className="h-full w-full bg-muted" /> : vide}
             {format === "story" ? (
               <>
                 <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 bg-gradient-to-b from-black/55 to-transparent px-3 pb-8 pt-4 text-[12px] font-medium text-white">{pastille}{nom}</div>
@@ -71,7 +75,7 @@ export function ApercuPost({ reseau, format, medias, texte, nom, instantMs, reda
             <div className="flex items-center gap-2 px-3 py-3 text-[12px] font-semibold text-foreground">{pastille}{nom}</div>
             {(medias.length > 0 || !["text", "poll", "article"].includes(format)) && (
               <div className="relative aspect-[4/5]">
-                {m ? <Media key={m.id} m={m} instantMs={instantMs} /> : vide}
+                {m ? <Media key={m.id} m={m} instantMs={instantMs} couvertureUrl={couvertureUrl} /> : vide}
                 {medias.length > 1 && (
                   <>
                     <span className="absolute right-2 top-2 rounded-full bg-black/60 px-2 py-0.5 text-[11px] text-white">{Math.min(i, medias.length - 1) + 1}/{medias.length}</span>

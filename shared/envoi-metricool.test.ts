@@ -102,6 +102,10 @@ describe("lireChoixMetricool (ce que la carte peut changer)", () => {
     expect(lireChoixMetricool({ essai: true })).toEqual({});
     expect(lireChoixMetricool({ identifications: ["@Salomon"] })).toEqual({ identifications: ["salomon"] });
     expect(lireChoixMetricool({})).toEqual({});
+    expect(lireChoixMetricool({ volumes: { musique: 35, video: 0 } })).toEqual({ volumes: { musique: 35, video: 0 } });
+    for (const volumes of [null, {}, { musique: 35 }, { musique: 101, video: 50 }, { musique: -1, video: 50 }, { musique: 3.5, video: 50 }, { musique: "35", video: 50 }]) {
+      expect(lireChoixMetricool({ volumes })).toBeNull();
+    }
     expect(lireChoixMetricool({ musique: { ...m, audioId: "abc" } })).toBeNull();
     expect(lireChoixMetricool({ musique: { ...m, titre: "" } })).toBeNull();
     expect(lireChoixMetricool({ identifications: ["pas valide !"] })).toBeNull();

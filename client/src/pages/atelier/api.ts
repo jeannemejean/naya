@@ -3,7 +3,7 @@ import type { EtatPost, GenreAtelier, Manque } from "@shared/atelier";
 import type { GenreMedia } from "@shared/programmation";
 import type { OptionsPost } from "@shared/options-post";
 import type { PropositionVue } from "@shared/agent";
-import type { CarteMetricool, ComptesMarque, EnvoiMetricool, MorceauMc, OptionCompte } from "@shared/envoi-metricool";
+import type { CarteMetricool, ComptesMarque, ChoixMc, MorceauMc, OptionCompte } from "@shared/envoi-metricool";
 import type { OptionsReseau } from "@shared/options-reseau";
 
 /** Options de publication modifiables depuis l'éditeur. */
@@ -29,10 +29,14 @@ export interface PostAtelier {
   campaignId: number | null;
   tendanceProjetId: number | null;
   etat: EtatPost;
+  /** Publié par le réseau, et non à la main : « Déjà publié » n'a pas d'objet. */
+  publieParReseau?: boolean;
   programme: boolean;
   erreurPublication: string | null;
   premierCommentaire: string | null;
   couvertureOffsetMs: number | null;
+  /** L'image de couverture importée (elle passe avant l'instant). */
+  couvertureUrl: string | null;
   texteAlternatif: string | null;
   collaborateurs: string[] | null;
   reelDansLeFil: boolean | null;
@@ -113,7 +117,7 @@ export async function refaire(id: number, consigne: string): Promise<string> {
   return data.body as string;
 }
 
-export async function enregistrer(id: number, patch: { body?: string; scheduledFor?: string; postFormat?: string; premierCommentaire?: string | null; couvertureOffsetMs?: number | null; finirSurTelephone?: boolean; optionsReseau?: OptionsReseau | null } & OptionsPostPatch): Promise<void> {
+export async function enregistrer(id: number, patch: { body?: string; scheduledFor?: string; postFormat?: string; premierCommentaire?: string | null; couvertureOffsetMs?: number | null; couvertureUrl?: string | null; finirSurTelephone?: boolean; optionsReseau?: OptionsReseau | null } & OptionsPostPatch): Promise<void> {
   const { status, data } = await envoyer("PATCH", `/api/atelier/posts/${id}`, patch);
   if (status >= 400) throw echec(status, data);
 }
@@ -143,7 +147,7 @@ export async function lireMusique(id: number): Promise<MusiqueDuJour> {
   return data as MusiqueDuJour;
 }
 
-export async function choisirMetricool(id: number, choix: Pick<EnvoiMetricool, "musique" | "identifications">): Promise<CarteMetricool | null> {
+export async function choisirMetricool(id: number, choix: ChoixMc): Promise<CarteMetricool | null> {
   const { status, data } = await envoyer("PUT", `/api/atelier/posts/${id}/metricool`, choix);
   if (status >= 400) throw echec(status, data);
   return data.metricool ?? null;
@@ -162,9 +166,11 @@ export async function renvoyerMetricool(id: number): Promise<{ envoi: string; me
   return data;
 }
 
-/** « Faite et publiée » : une story publiée à la main (décochée : à publier de nouveau). */
-/** Refusée, l'erreur porte `detail` : la phrase à montrer (Metricool n'a pas pu la retirer). */
-export async function marquerStoryPubliee(id: number, publiee: boolean): Promise<"publiee" | "a_publier" | "publiee_par_metricool"> {
+/**
+ * « Déjà publié » (« Faite et publiée » pour une story). Décoché : à publier de nouveau.
+ * Refusé, l'erreur porte `detail` : la phrase à montrer (Metricool n'a pas pu le retirer).
+ */
+export async function marquerPublie(id: number, publiee: boolean): Promise<"publiee" | "a_publier" | "publiee_par_metricool"> {
   const { status, data } = await envoyer("POST", `/api/atelier/posts/${id}/publiee`, { publiee });
   if (status >= 400) throw Object.assign(echec(status, data), { detail: typeof data?.detail === "string" ? data.detail : null });
   return data?.statut;

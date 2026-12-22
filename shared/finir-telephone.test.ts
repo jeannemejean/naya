@@ -32,6 +32,16 @@ describe("contenuTelephone", () => {
     });
   });
 
+  it("l'image de couverture importée se télécharge avec la vidéo ; jamais avec une story ou un carrousel", () => {
+    const V = { url: "https://cdn/film.mp4", genre: "video" as const };
+    const noms = (postFormat: string, medias: any[]) => contenuTelephone({ post: { body: "x", platform: "instagram", postFormat, couvertureUrl: "https://cdn/c.jpg" }, medias, raisons: [] });
+    expect(noms("trial_reel", [V]).medias).toEqual([
+      { ordre: 1, url: V.url, nom: "film.mp4", genre: "video" }, { ordre: 2, url: "https://cdn/c.jpg", nom: "couverture.jpg", genre: "image" },
+    ]);
+    expect(noms("story", [V]).medias).toHaveLength(1);
+    expect(noms("carousel", [V, V]).medias).toHaveLength(2);
+  });
+
   it("format déduit des médias quand il n'est pas explicite ; média sans nom lisible : media-N", () => {
     const c = contenuTelephone({
       post: { body: "x", platform: "tiktok", postFormat: null },

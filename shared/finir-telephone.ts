@@ -35,6 +35,8 @@ export interface PostTelephone {
   postFormat?: string | null;
   premierCommentaire?: string | null;
   finirSurTelephone?: boolean | null;
+  /** L'image de couverture importée pour la vidéo. */
+  couvertureUrl?: string | null;
 }
 
 const HASHTAG = /(^|[^\p{L}\p{N}_&/#])#([\p{L}\p{N}_]+)/gu;
@@ -88,14 +90,18 @@ export function contenuTelephone(args: {
   const { post, medias, raisons } = args;
   const legende = (post.body ?? "").trim();
   const premierCommentaire = (post.premierCommentaire ?? "").trim() || null;
+  const format = formatDePublication(post.postFormat, medias.map((m) => m.genre));
+  // Publiée à la main, une vidéo a besoin de son image de couverture : elle se télécharge avec elle.
+  const couverture = post.couvertureUrl && medias.length === 1 && medias[0].genre === "video" && format !== "story"
+    ? [{ url: post.couvertureUrl, nom: "couverture.jpg", genre: "image" as const }] : [];
   return {
     version: 1,
     reseau: plateformeDe(post.platform),
-    format: formatDePublication(post.postFormat, medias.map((m) => m.genre)),
+    format,
     legende,
     premierCommentaire,
     hashtags: extraireHashtags(legende, premierCommentaire),
-    medias: medias.filter((m) => !!m.url).map((m, i) => ({ ordre: i + 1, url: m.url, nom: nomDe(m, i + 1), genre: m.genre })),
+    medias: [...medias, ...couverture].filter((m) => !!m.url).map((m, i) => ({ ordre: i + 1, url: m.url, nom: nomDe(m, i + 1), genre: m.genre })),
     raisons,
   };
 }

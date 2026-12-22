@@ -7,7 +7,7 @@ import { Check, ExternalLink, Upload } from "lucide-react";
 import type { CarteBoard as Carte, ColonneBoard, PostBoard } from "@shared/atelier-board";
 import { cn } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
-import { estStory } from "@shared/stories-du-jour";
+import { caseAMontrer, motsPublie } from "../publie-a-la-main";
 import { nomReseau as nomDuReseau } from "@shared/formats-reseaux";
 import { teintePastilleProjet } from "./projet-pastille";
 import { PointRaison } from "./PointRaison";
@@ -29,12 +29,14 @@ export const CarteBoard = memo(function CarteBoard({ carte, colonne, actif, occu
   carte: Carte; colonne: ColonneBoard | "publie"; actif: boolean; occupe?: boolean; avecProjet?: boolean; choixEnCours?: boolean;
   onOuvrir: (id: number) => void; onCocherVideo: (p: PostBoard, etape: "tourner" | "monter") => void;
   onChoisirRemplacement?: (idExterne: number, contentId: number | null) => void;
-  /** « Faite et publiée » : une story publiée à la main se coche ici (décochée : à publier de nouveau). */
+  /** Un post publié directement dans l'app se coche ici (décoché : à publier de nouveau). */
   onMarquerPubliee?: (p: PostBoard, publiee: boolean) => void;
 }) {
   const { t, i18n } = useTranslation();
   const p = carte.post;
   const externe = p.externe === true;
+  const cochable = !externe && caseAMontrer(p);
+  const mots = motsPublie(p.postFormat);
   const format = t(`atelierV2.formats.${p.postFormat ?? "feed_image"}`, { defaultValue: p.postFormat ?? "" });
   // Un post externe ne s'ouvre pas dans l'éditeur : son contenu se lit, sans bouton.
   const Entete = externe ? "div" : "button";
@@ -104,15 +106,15 @@ export const CarteBoard = memo(function CarteBoard({ carte, colonne, actif, occu
           <Check className="h-3.5 w-3.5" aria-hidden="true" />{t(colonne === "a_tourner" ? "atelierV2.board.tourne" : "atelierV2.board.monte")}
         </button>
       )}
-      {!externe && estStory(p.postFormat) && onMarquerPubliee && (
-        <label title={t("atelierV2.board.storyPublieeAide")}
+      {cochable && onMarquerPubliee && (
+        <label title={t(`atelierV2.board.publie.${mots}.aide`)}
           className="mt-2 flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg px-1 text-[12px] text-foreground">
-          <Checkbox checked={p.etat === "publie"} onCheckedChange={(v) => onMarquerPubliee(p, v === true)} data-testid="story-publiee" />
-          {t("atelierV2.board.storyPubliee")}
+          <Checkbox checked={p.etat === "publie"} onCheckedChange={(v) => onMarquerPubliee(p, v === true)} data-testid="post-publie" />
+          {t(`atelierV2.board.publie.${mots}.case`)}
         </label>
       )}
-      {!externe && estStory(p.postFormat) && onMarquerPubliee && p.refusPubliee && (
-        <p role="alert" className="mt-1 text-[11px] text-destructive" data-testid="story-publiee-refus">{p.refusPubliee}</p>
+      {cochable && onMarquerPubliee && p.refusPubliee && (
+        <p role="alert" className="mt-1 text-[11px] text-destructive" data-testid="post-publie-refus">{p.refusPubliee}</p>
       )}
     </div>
   );

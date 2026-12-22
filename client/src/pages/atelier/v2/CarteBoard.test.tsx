@@ -68,8 +68,19 @@ describe("CarteBoard : « Faite et publiée » sur une story", () => {
     expect(html).toContain('role="alert"');
   });
 
-  it("jamais sur un autre format, un post écrit hors de Naya, ou sans l'action", () => {
-    expect(rendreCarte(story({ postFormat: "feed_image" }), "pret")).not.toContain("Faite et publiée");
+  it.each(["reel", "trial_reel", "feed_image", "carousel", "text"])("un autre format (%s) : « Déjà publié »", (postFormat) => {
+    const html = rendreCarte(story({ postFormat }), "pret");
+    expect(html).toContain("Déjà publié");
+    expect(html).not.toContain("Faite et publiée");
+  });
+
+  it("publié par le réseau : rien à cocher ; publié à la main : la case cochée, pour revenir en arrière", () => {
+    expect(rendreCarte(story({ postFormat: "reel", etat: "publie", publieParReseau: true }), "publie")).not.toContain('role="checkbox"');
+    expect(rendreCarte(story({ postFormat: "reel", etat: "publie" }), "publie")).toContain('aria-checked="true"');
+  });
+
+  it("jamais sur un post écrit hors de Naya, ou sans l'action", () => {
+    expect(rendreCarte(story({ postFormat: "reel", externe: true }), "pret")).not.toContain("Déjà publié");
     expect(rendreCarte(story({ externe: true }), "pret")).not.toContain("Faite et publiée");
     expect(rendreCarte(story(), "pret", false)).not.toContain("Faite et publiée");
   });

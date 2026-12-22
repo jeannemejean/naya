@@ -2,15 +2,17 @@
 // d'un post d'un projet relié à une marque (son état dans Metricool, « Renvoyer », la musique du
 // top Instagram du jour, les comptes identifiés), et le panneau de mise en route
 // des Réglages : la liste des posts validés qui partiraient, relue avant tout envoi.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Loader2, Music, RotateCcw, Send, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Slider } from "@/components/ui/slider";
+import { useDiffere } from "@/hooks/useDiffere";
 import { useToast } from "@/hooks/use-toast";
-import { lireIdentifications, type CarteMetricool, type MorceauMc } from "@shared/envoi-metricool";
+import { lireIdentifications, VOLUMES_PLEINS, type CarteMetricool, type MorceauMc, type VolumesReel } from "@shared/envoi-metricool";
 import { nomReseau } from "@shared/formats-reseaux";
 import { choisirMetricool, lireMusique, renvoyerMetricool, type MorceauTop } from "@/pages/atelier/api";
 
@@ -62,6 +64,28 @@ function libelleMorceau(m: MorceauMc, t: (k: string, o?: any) => string, langue:
   return m.rang && m.jour ? `${base} (${t("atelier.envoiMetricool.rangTop", { rang: m.rang, jour: jourCourt(m.jour, langue) })})` : base;
 }
 
+/** La musique ajoutée face au son de la vidéo (la voix) : deux curseurs, enregistrés ensemble. */
+function VolumesDuReel({ volumes, fige, onChoisir }: { volumes: VolumesReel; fige: boolean; onChoisir: (v: VolumesReel) => Promise<boolean> }) {
+  const { t } = useTranslation();
+  const [v, setV] = useState(volumes);
+  useEffect(() => { setV({ musique: volumes.musique, video: volumes.video }); }, [volumes.musique, volumes.video]);
+  // Refusé : les curseurs reviennent à ce qui est vraiment enregistré.
+  const { differer } = useDiffere<VolumesReel>((x) => { void onChoisir(x).then((ok) => { if (!ok) setV(volumes); }); });
+  return (
+    <div className="space-y-1 pt-1" data-testid="volumes-reel">
+      {(["musique", "video"] as const).map((k) => (
+        <div key={k} className="flex min-h-10 flex-wrap items-center gap-x-3 text-[13px] sm:flex-nowrap">
+          {/* Au téléphone, le curseur prend toute la largeur, sous son nom. */}
+          <span className="flex-1 text-foreground sm:w-28 sm:flex-none">{t(`atelier.envoiMetricool.volume.${k}`)}</span>
+          <Slider aria-label={t(`atelier.envoiMetricool.volume.${k}Aria`)} className="order-last min-h-9 basis-full sm:order-none sm:min-h-0 sm:flex-1 sm:basis-0" min={0} max={100} step={5} value={[v[k]]} disabled={fige}
+            onValueChange={([n]) => setV((x) => ({ ...x, [k]: n }))} onValueCommit={([n]) => differer({ ...v, [k]: n })} />
+          <span className="w-11 flex-shrink-0 text-right tabular-nums text-muted-foreground">{v[k]} %</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /**
  * Musique (Reel Instagram) et comptes identifiés : modifiables même après l'envoi (mis à jour dans
  * Metricool). `sansMusique` : le compte n'a pas la musique (Instagram non relié à une page Facebook).
@@ -82,11 +106,13 @@ export function ChoixMetricool({ postId, carte, estReel, sansMusique = false, on
     setOccupe(true);
     try {
       await choisirMetricool(postId, choix);
-      toast({ title: t("atelier.envoiMetricool.enregistre") });
+      // Pas de message « Enregistré » : le choix se voit, et le message couvrirait « Programmer ».
       setOuvert(false);
       onChange();
+      return true;
     } catch (e: any) {
       toast({ title: e?.message || t("atelier.erreurs.inconnue"), variant: "destructive" });
+      return false;
     } finally {
       setOccupe(false);
     }
@@ -104,7 +130,7 @@ export function ChoixMetricool({ postId, carte, estReel, sansMusique = false, on
         : null;
 
   return (
-    <section className="space-y-3 rounded-lg border border-border px-3 py-3" data-testid="metricool-choix">
+    <section className="space-y-3 rounded-lg border-border py-1 sm:border sm:px-3 sm:py-3" data-testid="metricool-choix">
       {estReel && sansMusique && (
         <p className="text-[11px] text-muted-foreground" data-testid="compte-sans-musique">{t("atelier.compte.musique")}</p>
       )}
@@ -113,10 +139,10 @@ export function ChoixMetricool({ postId, carte, estReel, sansMusique = false, on
           <div className="flex flex-wrap items-center gap-2">
             <Music className="w-3.5 h-3.5 text-muted-foreground" />
             <span className="text-xs font-medium">{t("atelier.envoiMetricool.musique")} :</span>
-            <span className="text-sm flex-1" data-testid="metricool-musique">
+            <span className="order-last basis-full text-sm sm:order-none sm:flex-1 sm:basis-0" data-testid="metricool-musique">
               {isLoading && choisie === undefined ? t("atelier.envoiMetricool.chargement") : ligne ?? t("atelier.envoiMetricool.topIllisible")}
             </span>
-            <Button size="sm" variant="outline" disabled={fige || occupe} onClick={() => setOuvert((o) => !o)}>{t("atelier.envoiMetricool.changer")}</Button>
+            <Button size="sm" variant="outline" className="ml-auto" disabled={fige || occupe} onClick={() => setOuvert((o) => !o)}>{t("atelier.envoiMetricool.changer")}</Button>
           </div>
           {ouvert && (
             <div className="space-y-1">
@@ -139,6 +165,10 @@ export function ChoixMetricool({ postId, carte, estReel, sansMusique = false, on
               </ul>
               {!isLoading && !(top?.morceaux ?? []).length && <p className="text-[11px] text-muted-foreground">{t("atelier.envoiMetricool.topIllisible")}</p>}
             </div>
+          )}
+          {/* Sans musique ajoutée, il n'y a rien à doser : Metricool ne règle le son qu'avec elle. */}
+          {(choisie || (choisie === undefined && top?.proposition)) && (
+            <VolumesDuReel volumes={carte.volumes ?? VOLUMES_PLEINS} fige={fige || occupe} onChoisir={(volumes) => choisir({ volumes })} />
           )}
         </div>
       )}
