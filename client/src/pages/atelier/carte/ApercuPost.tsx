@@ -42,10 +42,11 @@ export function ApercuPost({ reseau, format, medias, texte, nom, instantMs, reda
   );
   return (
     <figure className="mx-auto w-full max-w-[270px] space-y-2.5" aria-label={t("atelier.carte.apercu")} data-testid="apercu-post">
-      <div className="overflow-hidden rounded-[28px] border-[6px] border-foreground/90 bg-card">
+      <div className="overflow-hidden rounded-[28px] border-[6px] border-foreground bg-card">
         {plein ? (
           <div className="relative aspect-[9/16]">
-            {m ? <Media m={m} instantMs={instantMs} /> : vide}
+            {/* Le texte d'une story se pose au milieu : sans visuel, il remplace l'icône. */}
+            {m ? <Media m={m} instantMs={instantMs} /> : format === "story" && legende ? <div className="h-full w-full bg-muted" /> : vide}
             {format === "story" ? (
               <>
                 <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 bg-gradient-to-b from-black/55 to-transparent px-3 pb-8 pt-4 text-[12px] font-medium text-white">{pastille}{nom}</div>
@@ -58,7 +59,7 @@ export function ApercuPost({ reseau, format, medias, texte, nom, instantMs, reda
                   <p className="flex items-center gap-2 text-[12px] font-semibold">{pastille}{nom}</p>
                   {legende && (
                     <button type="button" onClick={() => setEntier((e) => !e)} aria-expanded={entier}
-                      className={cn("pointer-events-auto block w-[86%] whitespace-pre-line text-left text-[12px] leading-snug", entier ? "max-h-44 overflow-y-auto" : "line-clamp-2")}>{legende}</button>
+                      className={cn("pointer-events-auto block w-[86%] whitespace-pre-line text-left text-[12px] leading-snug", entier ? "max-h-44 overflow-y-auto" : "line-clamp-2")}>{entier ? legende : legende.replace(/\s*\n+\s*/g, " ")}</button>
                   )}
                   <p className="flex items-center gap-1.5 text-[11px] opacity-85"><Music2 className="h-3 w-3" />{t("atelier.carte.audio")}</p>
                 </div>
@@ -74,8 +75,8 @@ export function ApercuPost({ reseau, format, medias, texte, nom, instantMs, reda
                 {medias.length > 1 && (
                   <>
                     <span className="absolute right-2 top-2 rounded-full bg-black/60 px-2 py-0.5 text-[11px] text-white">{Math.min(i, medias.length - 1) + 1}/{medias.length}</span>
-                    {i > 0 && <button type="button" aria-label={t("atelier.carte.precedent")} onClick={() => setI(i - 1)} className="absolute left-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center"><span className="rounded-full bg-background/90 p-1"><ChevronLeft className="h-4 w-4" /></span></button>}
-                    {i < medias.length - 1 && <button type="button" aria-label={t("atelier.carte.suivant")} onClick={() => setI(i + 1)} className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center"><span className="rounded-full bg-background/90 p-1"><ChevronRight className="h-4 w-4" /></span></button>}
+                    {i > 0 && <button type="button" aria-label={t("atelier.carte.precedent")} onClick={() => setI(i - 1)} className="absolute left-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center"><span className="rounded-full bg-background p-1"><ChevronLeft className="h-4 w-4" /></span></button>}
+                    {i < medias.length - 1 && <button type="button" aria-label={t("atelier.carte.suivant")} onClick={() => setI(i + 1)} className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center"><span className="rounded-full bg-background p-1"><ChevronRight className="h-4 w-4" /></span></button>}
                   </>
                 )}
               </div>

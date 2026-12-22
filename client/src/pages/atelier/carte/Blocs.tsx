@@ -27,13 +27,13 @@ export function LigneOption({ icone: Icone, titre, valeur, ouverteDabord = false
   return (
     <div data-testid={testId}>
       <button type="button" aria-expanded={ouverte} aria-controls={id} onClick={() => setOuverte((o) => !o)}
-        className="flex min-h-12 w-full items-center gap-3 px-4 text-left hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+        className="flex min-h-12 w-full items-center gap-3 px-4 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
         <Icone className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
         <span className="flex-shrink-0 text-sm text-foreground">{titre}</span>
         <span className="ml-auto min-w-0 truncate text-[13px] text-muted-foreground">{valeur}</span>
         <ChevronDown className={cn("h-4 w-4 flex-shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none", ouverte && "rotate-180")} />
       </button>
-      {ouverte && <div id={id} className="space-y-3 px-4 pb-4 pt-1">{children}</div>}
+      {ouverte && <div id={id} className="mx-3 mb-3 space-y-3 rounded-2xl bg-muted p-4">{children}</div>}
     </div>
   );
 }

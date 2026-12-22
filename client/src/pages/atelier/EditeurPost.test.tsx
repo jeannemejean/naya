@@ -55,6 +55,12 @@ describe("la carte de création", () => {
     expect(essai).toContain("Valider</button>");
     expect(essai).toContain("Naya ne publie pas encore ce format seule");
   });
+  it("par Metricool, un Reel d'essai se programme, avec sa musique", () => {
+    const html = rendre({ body: "ma légende", etat: "brouillon", medias: [VIDEO], metricool: { etat: null, identifications: [] } as any });
+    expect(html).toContain("Programmer</button>");
+    expect(html).toContain("il partira par Metricool");
+    expect(html).toContain('data-testid="ligne-musique"');
+  });
   it("les retouches n'apparaissent qu'avec un texte ; un article n'en a pas et se valide sans visuel", () => {
     expect(rendre()).not.toContain("Plus percutant");
     expect(rendre({ body: "ma légende", etat: "brouillon" })).toContain("Plus percutant");

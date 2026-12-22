@@ -4198,6 +4198,7 @@ const fr = {
    poids: "25 Mo au plus par image, 200 Mo par vidéo",
    envoi: "Envoi en cours…",
    envoiN: "Envoi en cours, {{n}} sur {{total}}…",
+   visuelManque: "Ajoute une photo ou une vidéo.",
    videoPrete: "Ta vidéo est là.",
    photoPrete: "Ta photo est là.",
    remplacer: "Remplacer",
@@ -5443,7 +5444,7 @@ const fr = {
    plus: "Seuls les 50 plus récents sont affichés.",
    erreur: "Le changement n'a pas pu être enregistré. Réessaie.",
   },
-  formats: { reel: "Reel", carousel: "Carrousel", feed_image: "Image", feed_video: "Vidéo", story: "Story", short: "Short", text: "Texte", article: "Article" },
+  formats: { reel: "Reel", carousel: "Carrousel", feed_image: "Image", feed_video: "Vidéo", story: "Story", short: "Short", text: "Texte", article: "Article", trial_reel: "Reel d'essai", document: "Document PDF", poll: "Sondage" },
   ceQuiMarche: {
    titre: "Ce qui marche",
    periode: "30 jours",

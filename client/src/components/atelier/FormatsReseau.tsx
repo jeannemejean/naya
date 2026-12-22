@@ -49,7 +49,7 @@ export function ChoixFormat({ reseau, format, modifiable, onChoisir }: {
             <button key={f} type="button" disabled={!modifiable} aria-pressed={choisi} data-testid={`format-${f}`} onClick={() => { if (!choisi) onChoisir(f); }}
               className={cn(
                 "flex min-h-[76px] flex-col items-start gap-0.5 rounded-2xl border px-3.5 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                choisi ? "border-primary bg-primary/[0.07] ring-1 ring-primary" : "border-border hover:border-foreground/25 hover:bg-muted/50",
+                choisi ? "border-primary bg-[rgba(57,87,163,0.07)] ring-1 ring-primary" : "border-border hover:border-[rgba(34,39,58,0.28)] hover:bg-muted",
               )}>
               <span className={cn("flex items-center gap-2 text-sm font-medium", choisi ? "text-primary" : "text-foreground")}>
                 <Icone className="h-4 w-4 flex-shrink-0" strokeWidth={1.75} />{nom(reseau, f)}

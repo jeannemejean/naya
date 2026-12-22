@@ -4194,6 +4194,7 @@ const en = {
    poids: "25 MB at most per image, 200 MB per video",
    envoi: "Uploading…",
    envoiN: "Uploading, {{n}} of {{total}}…",
+   visuelManque: "Add a photo or a video.",
    videoPrete: "Your video is here.",
    photoPrete: "Your photo is here.",
    remplacer: "Replace",
@@ -5439,7 +5440,7 @@ const en = {
    plus: "Only the 50 most recent are shown.",
    erreur: "The change couldn't be saved. Try again.",
   },
-  formats: { reel: "Reel", carousel: "Carousel", feed_image: "Image", feed_video: "Video", story: "Story", short: "Short", text: "Text", article: "Article" },
+  formats: { reel: "Reel", carousel: "Carousel", feed_image: "Image", feed_video: "Video", story: "Story", short: "Short", text: "Text", article: "Article", trial_reel: "Trial Reel", document: "PDF document", poll: "Poll" },
   ceQuiMarche: {
    titre: "What works",
    periode: "30 days",

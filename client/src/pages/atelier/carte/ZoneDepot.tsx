@@ -27,7 +27,7 @@ export function ZoneDepot({ medias, regle, modifiable, envoi, onDeposer, onRetir
     onDragLeave: () => setSurvol(false),
     onDrop: (e: React.DragEvent) => { e.preventDefault(); setSurvol(false); onDeposer(Array.from(e.dataTransfer.files)); },
   } : {};
-  const cadre = cn("rounded-2xl border border-dashed transition-colors", survol ? "border-primary bg-primary/5" : "border-foreground/20");
+  const cadre = cn("rounded-2xl border border-dashed transition-colors", survol ? "border-primary bg-[rgba(57,87,163,0.06)]" : "border-[rgba(34,39,58,0.24)]");
   const Icone = genre === "video" ? Film : Images;
   const etat = envoi && (
     <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
@@ -88,7 +88,7 @@ export function ZoneDepot({ medias, regle, modifiable, envoi, onDeposer, onRetir
             {actif && zone!.plusieurs && medias.length < zone!.max && (
               <li>
                 <button type="button" onClick={ouvrir}
-                  className="flex aspect-[4/5] w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-foreground/20 text-[12px] text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  className="flex aspect-[4/5] w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-[rgba(34,39,58,0.24)] text-[12px] text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                   <Plus className="h-5 w-5" />{t("atelier.ajouterVisuel")}
                 </button>
               </li>

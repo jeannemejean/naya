@@ -49,7 +49,8 @@ export function useEtatValidation(postId: number | null | undefined) {
   });
 }
 
-export default function ValidationPost({ postId }: { postId: number }) {
+/** `siActive` : rien si la validation client n'est pas activée pour cette marque (carte de l'atelier). */
+export default function ValidationPost({ postId, siActive = false }: { postId: number; siActive?: boolean }) {
   const { t } = useTranslation();
   const { toast } = useToast();
   const qc = useQueryClient();
@@ -76,6 +77,7 @@ export default function ValidationPost({ postId }: { postId: number }) {
 
   if (isLoading || !data) return null;
   if (!data.actif && !data.statut) {
+    if (siActive) return null;
     return <p className="text-[11px] text-naya-olive-35" data-testid="validation-post-inactif">{t("validationClient.post.inactif")}</p>;
   }
   const occupe = envoyer.isPending || retirer.isPending;

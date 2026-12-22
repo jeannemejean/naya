@@ -33,7 +33,7 @@ import { Couverture, secondes } from "./carte/Couverture";
 import { ZoneDepot } from "./carte/ZoneDepot";
 import { depotDe, genreTexte, ideeAMontrer, lignesOptions, partiraSeul, trierDepot } from "./carte/regles";
 import { useQuery } from "@tanstack/react-query";
-import { regleFormat, texteMaxReseau } from "@shared/formats-reseaux";
+import { formatsDu, regleFormat, texteMaxReseau } from "@shared/formats-reseaux";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
@@ -338,7 +338,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
     <article className={cn("bg-card", enPanneau ? "flex min-h-full flex-col" : "rounded-2xl border border-border")} aria-labelledby={`post-${post.id}`}>
       <header className={cn("space-y-1 px-5 pb-4 pt-5 sm:px-7", enPanneau && "pr-14 sm:pr-16")}>
         <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-          <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[12px] font-medium text-primary">{nomReseau(post.platform)}</span>
+          <span className="rounded-full bg-[rgba(57,87,163,0.1)] px-2.5 py-0.5 text-[12px] font-medium text-primary">{nomReseau(post.platform)}</span>
           {post.projet && <span className="min-w-0 truncate">{post.projet}</span>}
           {!modifiable && <span className="min-w-0 truncate first-letter:uppercase">· {quandPublie}</span>}
           {post.etat !== "publie" && (
@@ -367,7 +367,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
       <div className={cn("grid flex-1 gap-8 px-5 pb-8 sm:px-7", enPanneau ? "lg:grid-cols-[minmax(0,1fr)_270px]" : "xl:grid-cols-[minmax(0,1fr)_270px]")}>
         <div className="min-w-0 space-y-8">
           {panneau === "note" && (
-            <form className="space-y-2.5 rounded-2xl border border-border bg-muted/40 p-4" aria-busy={occupe === "note"}
+            <form className="space-y-2.5 rounded-2xl border border-border bg-muted p-4" aria-busy={occupe === "note"}
               onSubmit={(e) => { e.preventDefault(); void envoyerNote(); }}>
               <div>
                 <p className="text-sm font-medium text-foreground">{t("atelier.actions.noteTitre")}</p>
@@ -471,7 +471,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
                   rows={texteDe === "story" ? 4 : format === "article" ? 16 : 8}
                   maxLength={texteMax(format)}
                   placeholder={t(texteDe === "story" ? "atelier.carte.storyPlaceholder" : lignes.includes("script") && !script ? "atelier.carte.legendePlaceholder" : "atelier.textePlaceholder")}
-                  className={cn("resize-y rounded-2xl px-4 py-3 text-[15px] leading-relaxed", occupe === "refaire" && "opacity-50")}
+                  className={cn("resize-y rounded-2xl border border-[rgba(34,39,58,0.18)] px-4 py-3 text-base leading-relaxed shadow-none sm:text-[15px]", occupe === "refaire" && "opacity-50")}
                 />
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -487,7 +487,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
               </div>
             )}
             {modifiable && !enRedaction && format !== "article" && (
-              <div className="space-y-2.5 rounded-2xl bg-muted/60 p-3" data-testid="aide-naya">
+              <div className="space-y-2.5 rounded-2xl bg-muted p-3" data-testid="aide-naya">
                 {!vide && (
                   <div className="flex flex-wrap gap-1.5">
                     {RETOUCHES.map((r) => (
@@ -499,7 +499,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
                 )}
                 <form className="relative" onSubmit={(e) => { e.preventDefault(); if (retouche.trim()) void lancerRefaire(retouche); }}>
                   <Sparkles className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-primary" />
-                  <Input value={retouche} onChange={(e) => setRetouche(e.target.value)} maxLength={300} disabled={occupe === "refaire"} className="h-11 rounded-full bg-card pl-10 pr-12 text-sm"
+                  <Input value={retouche} onChange={(e) => setRetouche(e.target.value)} maxLength={300} disabled={occupe === "refaire"} className="h-11 rounded-full border border-[rgba(34,39,58,0.12)] bg-card pl-10 pr-12 text-base shadow-none sm:text-sm"
                     placeholder={occupe === "refaire" ? t("atelier.carte.nayaReecrit") : t(vide ? "atelier.carte.demanderVide" : "atelier.carte.demander")} aria-label={t(vide ? "atelier.carte.demanderVide" : "atelier.carte.demander")} />
                   <Button type="submit" size="icon" className="absolute right-1 top-1 h-9 w-9 rounded-full" disabled={occupe !== null || !retouche.trim()} aria-label={t("atelier.actions.envoyer")}>
                     {occupe === "refaire" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUp className="h-4 w-4" />}
@@ -618,7 +618,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
             })}
           </section>
 
-          <ValidationPost postId={post.id} />
+          <ValidationPost postId={post.id} siActive />
         </div>
 
         <aside className={cn("min-w-0", enPanneau ? "lg:sticky lg:top-6 lg:self-start" : "xl:sticky xl:top-6 xl:self-start")}>
@@ -631,7 +631,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
         <footer className={cn("sticky bottom-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-border bg-card px-5 py-3.5 sm:px-7", !enPanneau && "rounded-b-2xl")} data-testid="pied-carte">
           <div className="min-w-0 flex-1 basis-56 text-[13px] leading-snug text-muted-foreground" aria-live="polite">
             {manques.length > 0 && !enRedaction ? (
-              <ul className="space-y-0.5 text-naya-mauve">{manques.map((m) => <li key={m}>{t(`atelier.manques.${m}`)}</li>)}</ul>
+              <ul className="space-y-0.5 text-naya-mauve">{manques.map((m) => <li key={m}>{t(m === "visuel" && !formatsDu(post.platform).includes("text") ? "atelier.carte.visuelManque" : `atelier.manques.${m}`)}</li>)}</ul>
             ) : <p>{suite}</p>}
             {/* Une story pas sortie garde sa journée : son heure passée n'est ni un retard ni un manqué. */}
             {storyDuJour({ postFormat: format, scheduledFor: date }, new Date()) && (
@@ -645,7 +645,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
             <Popover open={dateOuverte} onOpenChange={setDateOuverte}>
               <PopoverTrigger asChild>
                 <Button type="button" variant="outline" aria-label={t("atelier.carte.changerDate", { quand: quandPublie })} data-testid="date-carte"
-                  className={cn("min-h-11 flex-1 rounded-full px-4 font-normal sm:flex-none", manques.includes("date") && "border-naya-mauve text-naya-mauve")}>
+                  className={cn("min-h-11 flex-1 whitespace-nowrap rounded-full px-3 text-[13px] font-normal sm:flex-none sm:px-4 sm:text-sm", manques.includes("date") && "border-naya-mauve text-naya-mauve")}>
                   <CalendarClock className="mr-2 h-4 w-4" /><span className="first-letter:uppercase">{quandCourt}</span>
                 </Button>
               </PopoverTrigger>
