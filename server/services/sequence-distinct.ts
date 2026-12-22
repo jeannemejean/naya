@@ -107,6 +107,12 @@ export interface ContexteComparaison {
    * expression entière ET mot à mot (« Lumen Concept Store » retire aussi « concept »).
    */
   neutres?: string[];
+  /**
+   * Nom de la structure de l'expéditrice. La phrase qui la nomme (« je dirige l'Agence JMD, studio
+   * éditorial et créatif ») est demandée par la doctrine dans plusieurs messages : elle ne compte
+   * pas comme une tournure reprise.
+   */
+  structure?: string | null;
 }
 
 function motsPorteurs(t: string): string[] {
@@ -149,6 +155,13 @@ export function texteSignifiant(s: string, ctx?: ContexteComparaison): string {
   return t.replace(/\s+/g, " ").trim();
 }
 
+/** Le texte sans les phrases qui nomment la structure de l'expéditrice. */
+function sansPresentation(s: string, structure?: string | null): string {
+  const nom = normaliserTexte(structure || "");
+  if (!nom) return s;
+  return s.split(/(?<=[.!?])\s+|\n+/).filter((p) => !` ${normaliserTexte(p)} `.includes(` ${nom} `)).join("\n");
+}
+
 /**
  * Deux textes adressés au même prospect sont-ils trop proches pour partir tous les deux ?
  * Comparaison faite sur `texteSignifiant` (normalisé, sans formules de politesse, dates ni noms
@@ -162,7 +175,8 @@ export function texteSignifiant(s: string, ctx?: ContexteComparaison): string {
  *  - ≥ SEUIL_INCLUSION_TRIGRAMMES (50 %) des trigrammes du plus court
  *    retrouvés dans le plus long (note d'invitation recopiée)          → oui ;
  *  - une même tournure de LONGUEUR_TOURNURE (5) mots consécutifs, dont au moins
- *    3 mots de 4 lettres ou plus, dans les deux textes (même accroche)  → oui.
+ *    3 mots de 4 lettres ou plus, dans les deux textes (même accroche)  → oui,
+ *    sauf dans la phrase où l'expéditrice se présente (`ctx.structure`).
  * Un texte vide n'est jamais « proche ».
  */
 export function tropProche(a: string, b: string, ctx?: ContexteComparaison): boolean {
@@ -196,7 +210,8 @@ export function tropProche(a: string, b: string, ctx?: ContexteComparaison): boo
     tc.forEach((g) => { if (tl.has(g)) communs++; });
     if (communs / tc.size >= SEUIL_INCLUSION_TRIGRAMMES) return true;
   }
-  return tournureCommune(na, nb) != null;
+  const accroche = (t: string) => texteSignifiant(sansPresentation(t, ctx?.structure), ctx);
+  return tournureCommune(accroche(a), accroche(b)) != null;
 }
 
 /** Première tournure de LONGUEUR_TOURNURE mots porteurs présente dans les deux textes signifiants, ou null. Pure. */

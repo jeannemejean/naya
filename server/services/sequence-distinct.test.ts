@@ -188,3 +188,34 @@ describe("tropProche — une date est un fait, pas une tournure", () => {
     expect(texteSignifiant("You may like the Mars collection")).toBe("you may like the mars collection");
   });
 });
+
+// 22 déc. 2026 : la doctrine demande « en une ligne qui tu es » dans l'invitation, l'email ET le message
+// d'après. Cette ligne se répète forcément : 11 refus sur 12 ce matin-là ne tenaient qu'à elle.
+describe("tropProche — se présenter n'est pas se répéter", () => {
+  const structure = "Agence JMD";
+  const hamideh = { neutres: ["Hamideh Amiri", "Viva La Gentil", "Jeanne", "Mejean"], structure };
+  const invitation = "Dear Hamideh, the name Viva La Gentil already does something interesting in French: it lands as an invitation before anyone has seen the collection. I work for the Agence JMD, a creative studio for fashion brands entering new markets. I will be at Who's Next on Saturday 16 January.";
+  const suite = "Dear Hamideh,\n\nI run Agence JMD, a creative studio for fashion brands entering new markets.\n\nI will be at Who's Next on Saturday 16 January. Before I come, I would like to send you one idea: how to introduce Viva La Gentil to a French buyer or editor by using the London origin as the angle, not as something to explain away.\n\nWho is the right person to speak to on the stand that day?\n\nJeanne.";
+
+  it("la même phrase de présentation ne suffit pas à refuser un message (vrais textes)", () => {
+    expect(tropProche(suite, invitation, hamideh)).toBe(false);
+    expect(tropProche(
+      "Bonjour Marina,\n\nVotre publication du 20 décembre pose un problème que je connais bien : une fois la direction claire, il faut tenir le rythme.\n\nJe dirige l'Agence JMD, studio éditorial et créatif. Nous travaillons en back-office pour des marques qui ont une stratégie mais pas la capacité de la produire.",
+      "Votre post sur le marketing construit par accumulation m'a interpellée : vous nommez exactement le problème que je vois de mon côté. Je dirige l'Agence JMD, studio éditorial et créatif. Jeanne.",
+      { neutres: ["Marina Benkirane", "Jeanne", "Mejean"], structure },
+    )).toBe(false);
+  });
+  it("la même accroche ou la même idée reste une redite, présentation ou pas", () => {
+    const email = "I run Agence JMD, a creative studio. I have built one idea for this context: how to tell the story to a Parisian buyer. Would it be useful to share it before you arrive?";
+    const redite = "I run Agence JMD, a creative studio. I have built one idea for a first appearance on the French market. Who is the right person to speak to on the stand that day?";
+    expect(tropProche(redite, email, hamideh)).toBe(true);
+  });
+  it("un message recopié reste une redite, même s'il tient dans la phrase de présentation", () => {
+    const a = "Je dirige l'Agence JMD, studio éditorial et créatif, et je voulais vous proposer une série de portraits d'artisans pour votre collection.";
+    expect(tropProche(a, a.replace("je voulais", "j'aimerais"), { neutres: [], structure })).toBe(true);
+  });
+  it("sans nom de structure connu, rien ne change", () => {
+    expect(tropProche(suite, invitation, { neutres: hamideh.neutres })).toBe(true);
+    expect(tropProche(suite, invitation, { neutres: hamideh.neutres, structure: "  " })).toBe(true);
+  });
+});

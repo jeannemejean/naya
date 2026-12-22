@@ -730,3 +730,42 @@ describe("redigerTouche — qui dirige la structure", () => {
     expect(await ecrire(undefined, { projectName: "Agence JMD" })).not.toContain("dirige");
   });
 });
+
+describe("generateStepMessage — la phrase de présentation revient d'un message à l'autre", () => {
+  const lead = { id: 268, name: "Hamideh Amiri", role: "Founder", company: "Viva La Gentil", prospectBrief: BRIEF };
+  const campaign = { name: "Salons", founderName: "Jeanne", projectId: 15 };
+  const steps = [
+    { id: 80, channel: "linkedin", intention: "Invitation", condition: "always", role: "invitation" },
+    { id: 81, channel: "linkedin", intention: null, condition: "if_invite_accepted", role: "premier_message" },
+  ];
+  const invitation = "Hamideh, le nom Viva La Gentil se lit déjà comme une invitation. Je dirige l'Agence JMD, studio éditorial et créatif. Jeanne";
+  const suite = "Merci Hamideh. Je dirige l'Agence JMD, studio éditorial et créatif. J'ai une piste pour présenter votre collection aux acheteurs parisiens. Je vous l'envoie ? Jeanne";
+  const enBase = (textes: Record<number, string>) => (storage.getLeadStepMessage as any).mockImplementation(async (_l: number, id: number) =>
+    textes[id] ? { body: textes[id], subject: null, edited: false, qualite: "ok" } : undefined);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    (storage as any).getProject = vi.fn(async () => ({ id: 15, name: "Agence JMD", projectKind: "personal" }));
+    (storage.getOutreachMessages as any).mockResolvedValue([]);
+    (relecture.relire as any).mockResolvedValue([]);
+    (claude.callClaudeWithContext as any).mockResolvedValue(JSON.stringify({ body: suite }));
+  });
+
+  it("le message est gardé du premier coup", async () => {
+    enBase({ 80: invitation });
+    const r = await generateStepMessage("u1", { lead, campaign, step: steps[1], steps });
+    expect(claude.callClaudeWithContext).toHaveBeenCalledTimes(1);
+    expect(r).toEqual({ subject: null, body: suite, redige: true });
+  });
+  it("une fois gardé, il n'est jamais réécrit au passage suivant", async () => {
+    enBase({ 80: invitation, 81: suite });
+    const r = await generateStepMessage("u1", { lead, campaign, step: steps[1], steps });
+    expect(claude.callClaudeWithContext).not.toHaveBeenCalled();
+    expect(r).toEqual({ subject: null, body: suite });
+  });
+  it("aucune lecture du projet quand le texte gardé ne ressemble à aucun autre (page rapide)", async () => {
+    enBase({ 80: invitation, 81: "Merci Hamideh. Une piste pour présenter votre collection aux acheteurs parisiens. Je vous l'envoie ? Jeanne" });
+    await generateStepMessage("u1", { lead, campaign, step: steps[1], steps });
+    expect((storage as any).getProject).not.toHaveBeenCalled();
+  });
+});

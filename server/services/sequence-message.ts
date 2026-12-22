@@ -315,6 +315,16 @@ export function neutresDuProspect(lead: any, expeditrice: Array<string | null | 
   return out.map((x) => (typeof x === "string" ? x.trim() : "")).filter((x) => x.length >= 2);
 }
 
+/** Nom du PROJET réel (jamais celui de la campagne, libellé interne : « Test »…), et si l'utilisatrice le dirige. */
+async function structureDe(userId: string, campaign: any): Promise<{ nom: string; dirige: boolean }> {
+  const nom: string = campaign?.projectName || "";
+  if (campaign?.projectId == null) return { nom, dirige: false };
+  try {
+    const p: any = await storage.getProject(campaign.projectId, userId);
+    return { nom: nom || p?.name || "", dirige: !!p && porteeDe(p) == null };
+  } catch { return { nom, dirige: false }; } // projet illisible : rien n'est affirmé
+}
+
 export async function generateStepMessage(
   userId: string,
   opts: {
@@ -349,7 +359,10 @@ export async function generateStepMessage(
 
   // Un texte généré trop proche d'un message antérieur est régénéré. Un texte « à revoir » est
   // resservi avec son drapeau (aucun nouvel appel tant que l'utilisatrice n'a pas tranché).
-  if (cached && !premierConflit(cached.body, anterieurs, ctx)) {
+  // Le projet n'est lu que si un texte gardé semble trop proche : l'aperçu reste rapide.
+  const gardable = async () => !premierConflit(cached.body, anterieurs, ctx)
+    || !premierConflit(cached.body, anterieurs, { ...ctx, structure: (await structureDe(userId, opts.campaign)).nom });
+  if (cached && (await gardable())) {
     const aRevoir = cached.qualite === "a_revoir";
     return {
       subject: cached.subject ?? null, body: cached.body,
@@ -439,16 +452,7 @@ export async function redigerTouche(userId: string, a: {
   const langue = langueDeCampagne(a.campaign);
   const brief: BriefProspect = langue ? { ...a.brief, langue } : a.brief;
   const langueMessage = langue ? { langueMessage: langue } : {};
-  // Nom du PROJET réel, jamais celui de la campagne (libellé interne : « Test »…).
-  let projectName: string = a.campaign?.projectName || "";
-  let dirige = false;
-  if (projectId != null) {
-    try {
-      const p: any = await storage.getProject(projectId, userId);
-      projectName = projectName || p?.name || "";
-      dirige = !!p && porteeDe(p) == null;
-    } catch { /* projet illisible : ni nom de projet, ni place dans la structure */ }
-  }
+  const { nom: projectName, dirige } = await structureDe(userId, a.campaign);
   const audit = safeAudit(a.lead?.auditNotes);
 
   // Preuve : uniquement une preuve VALIDÉE du même projet.
@@ -504,7 +508,7 @@ export async function redigerTouche(userId: string, a: {
     return relire({ userId, projectId, role: a.role, body: m.body, subject: m.subject, brief, premiereTouche, langue });
   };
 
-  const ctx = a.conflitCtx ?? { neutres: [] };
+  const ctx = { ...(a.conflitCtx ?? { neutres: [] }), structure: projectName };
   let m = await ecrire(null, []);
   let conflit = premierConflit(m.body, a.previousTexts, ctx);
   if (conflit) {
