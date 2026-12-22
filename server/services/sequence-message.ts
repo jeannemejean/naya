@@ -13,7 +13,7 @@
 import { bilanAccroches, blocCeQuiMarche } from "./prospection/ce-qui-marche";
 import { storage } from "../storage";
 import { callClaudeWithContext, CLAUDE_MODELS } from "./claude";
-import { sanitizeMessage, sanitizeEmailBody, enforceLinkedInLimit } from "./prospection-audit";
+import { sanitizeMessage, sanitizeEmailBody } from "./prospection-audit";
 import { parseJsonObject, enrichmentText, noteUtilisatrice } from "./prospection/textes";
 import { roleEtapeLinkedin, premierConflit, normaliserTexte, branchesExclusives } from "./sequence-distinct";
 import { blocDoctrine, limitePour, type RoleTouche, type Canal } from "./prospection/doctrine";
@@ -22,10 +22,9 @@ import { relire } from "./prospection/relecture";
 import { lireBrief, briefActionnable, briefPerime, angleDeTouche, genererBrief, appliquerEditionBrief, type BriefProspect } from "./prospection/brief";
 import { texteDePreuve, liensDePreuve } from "./prospection/preuves";
 import { choisirExemples } from "./prospection/exemples";
+import { porteeDe } from "./connexions/portee";
 import { langueDeCampagne, messageHorsLangue } from "@shared/language";
 
-/** Limite LinkedIn d'une note d'invitation (caractères). */
-export const LIMITE_NOTE_INVITATION = 300;
 /** Limite des autres messages LinkedIn (inchangée). */
 export const LIMITE_MESSAGE_LINKEDIN = 200;
 
@@ -119,6 +118,18 @@ export function articleDeStructure(nom: string | null | undefined): string {
   return articles[premier] ?? "";
 }
 
+/**
+ * Comment nommer la structure dans une phrase. L'utilisatrice DIRIGE la sienne : « je travaille
+ * pour l'Agence JMD » ressortait « I work for the Agence JMD » (22 déc. 2026). Projet client : le
+ * nom seul, on ne sait pas quelle place y occupe la personne qui signe. Pure.
+ */
+function formuleStructure(nom: string, dirige: boolean, langue: string): string {
+  const article = articleDeStructure(nom);
+  if (!article) return "";
+  if (langue === "en") return dirige ? `, sans article (« I run ${nom} », jamais « I work for »)` : "";
+  return dirige ? `, avec l'article (« je dirige ${article}${nom} », jamais « je travaille pour »)` : `, avec l'article (« ${article}${nom} »)`;
+}
+
 export function buildStepPrompt(args: {
   founderName: string; projectName: string; channel: string; intention: string;
   lead: any; audit: Record<string, string>; instructions?: string;
@@ -126,6 +137,10 @@ export function buildStepPrompt(args: {
   preuveTexte?: string | null; exemples?: string[];
   bodyTemplate?: string | null; previousTexts?: string[]; conflit?: string | null;
   defautsACorriger?: Defaut[];
+  /** Version précédente trop longue : l'IA la raccourcit au lieu d'en écrire une autre. */
+  aRaccourcir?: string | null;
+  /** true = la structure est celle de l'expéditrice (projet de l'utilisatrice, pas d'un client). */
+  dirige?: boolean;
   /** Date du jour (défaut : maintenant), donnée au modèle pour qu'il parle du présent. */
   aujourdhui?: Date;
 }): string {
@@ -151,15 +166,19 @@ export function buildStepPrompt(args: {
   const defautsBlock = args.defautsACorriger?.length
     ? `\nÀ CORRIGER : ta version précédente avait ces défauts. Réécris en les supprimant :\n${args.defautsACorriger.map((d) => `- ${d.raison}`).join("\n")}\n`
     : "";
+  const limite = limitePour(args.role, canal).maxCaracteres;
+  const raccourcirBlock = args.aRaccourcir?.trim() && limite
+    ? `\nVERSION À RACCOURCIR (${args.aRaccourcir.trim().length} caractères, trop long) :\n« ${args.aRaccourcir.trim()} »\nGarde l'idée principale et la demande, retire le reste. Vise ${Math.round(limite * 0.85)} caractères, signature comprise, en phrases entières.\n`
+    : "";
   const preuveBlock = args.preuveTexte?.trim()
     ? `PREUVE À UTILISER (réelle, validée ; n'en change aucun fait) :\n${args.preuveTexte.trim()}\n`
     : "PREUVE : aucune preuve pour ce prospect. N'évoque aucun client, chiffre, cas ou lien.\n";
   // Nom du projet réel uniquement : jamais le nom interne d'une campagne (« Test »).
   const projet = args.projectName?.trim() ? ` (${args.projectName.trim()})` : "";
   const jour = (args.aujourdhui ?? new Date()).toISOString().slice(0, 10);
-  // Le nom de la structure s'écrit en entier : « je travaille pour l'Agence JMD », jamais « JMD ».
+  // Le nom de la structure s'écrit en entier : « l'Agence JMD », jamais « JMD ».
   const nomStructure = args.projectName?.trim()
-    ? `NOM DE LA STRUCTURE : « ${args.projectName.trim()} ». Quand tu la nommes, écris ce nom en entier, exactement ainsi${articleDeStructure(args.projectName) ? `, avec l'article (« je travaille pour ${articleDeStructure(args.projectName)}${args.projectName.trim()} »)` : ""}, jamais abrégé ni en minuscules.\n`
+    ? `NOM DE LA STRUCTURE : « ${args.projectName.trim()} ». Quand tu la nommes, écris ce nom en entier, exactement ainsi${formuleStructure(args.projectName.trim(), !!args.dirige, b.langue)}, jamais abrégé ni en minuscules.\n`
     : "";
   // LinkedIn : signé du prénom comme avant. Email : jamais signé par le modèle, le pied de
   // mail ajouté à l'envoi porte déjà le nom de l'expéditrice (sinon signature doublée).
@@ -184,7 +203,7 @@ Proposition : ${b.proposition.type} : ${b.proposition.contenu}
 ANGLE DE CETTE TOUCHE : ${args.angle}
 Registre : ${b.registre === "tu" ? "tutoiement" : "vouvoiement"} · Langue : ${b.langue}
 ${preuveBlock}
-${contexte ? `CE QU'ON SAIT DE LA PERSONNE :\n${contexte}\n` : ""}${instructionsBlock}${exemplesBlock}${precedentsBlock}${conflitBlock}${defautsBlock}
+${contexte ? `CE QU'ON SAIT DE LA PERSONNE :\n${contexte}\n` : ""}${instructionsBlock}${exemplesBlock}${precedentsBlock}${conflitBlock}${defautsBlock}${raccourcirBlock}
 ${blocDoctrine(args.role, canal)}
 
 ${forme}
@@ -422,11 +441,13 @@ export async function redigerTouche(userId: string, a: {
   const langueMessage = langue ? { langueMessage: langue } : {};
   // Nom du PROJET réel, jamais celui de la campagne (libellé interne : « Test »…).
   let projectName: string = a.campaign?.projectName || "";
-  if (!projectName && projectId != null) {
+  let dirige = false;
+  if (projectId != null) {
     try {
       const p: any = await storage.getProject(projectId, userId);
-      projectName = p?.name || "";
-    } catch { /* projet illisible : pas de nom de projet, rien de plus */ }
+      projectName = projectName || p?.name || "";
+      dirige = !!p && porteeDe(p) == null;
+    } catch { /* projet illisible : ni nom de projet, ni place dans la structure */ }
   }
   const audit = safeAudit(a.lead?.auditNotes);
 
@@ -450,14 +471,16 @@ export async function redigerTouche(userId: string, a: {
   const instructions = [a.instructions, ...(regles as any[]).map((r) => `- ${r.texte}`), ceQuiMarche].filter((x) => x && x.trim()).join("\n");
   const liensAutorises = [...liensDePreuve(preuve), ...((instructions.match(/https?:\/\/\S+/g)) || [])];
   const premiereTouche = a.rang === 0;
-  const limite = limitePour(a.role, a.canal).maxCaracteres ?? LIMITE_NOTE_INVITATION;
+  // Un message LinkedIn trop long n'est jamais coupé : le contrôle qualité le signale, l'IA le raccourcit.
+  const tropLong = (d: Defaut[]) => a.canal === "linkedin" && d.some((x) => x.code === "trop_long");
 
-  const ecrire = async (conflit: string | null, defauts: Defaut[]) => {
+  const ecrire = async (conflit: string | null, defauts: Defaut[], aRaccourcir: string | null = null) => {
     const prompt = buildStepPrompt({
       founderName: a.founderName, projectName, channel: a.canal, intention: a.intention,
       lead: a.lead, audit, instructions, role: a.role, brief, angle: angleDeTouche(brief, a.rang),
       preuveTexte: preuve ? texteDePreuve(preuve) : null, exemples, bodyTemplate: a.bodyTemplate ?? null,
       previousTexts: a.previousTexts, conflit, defautsACorriger: defauts,
+      aRaccourcir, dirige,
     });
     const raw = await callClaudeWithContext({
       userId, projectId, userMessage: prompt, model: CLAUDE_MODELS.smart, max_tokens: 900, temperature: 0.6,
@@ -465,7 +488,7 @@ export async function redigerTouche(userId: string, a: {
     });
     const p = parseJsonObject(raw);
     const body = a.canal === "linkedin"
-      ? enforceLinkedInLimit(typeof p.body === "string" ? p.body : "", limite)
+      ? sanitizeMessage(typeof p.body === "string" ? p.body : "")
       : sanitizeEmailBody(typeof p.body === "string" ? p.body : "");
     if (!body.trim()) {
       throw new Error(`redigerTouche: corps vide pour lead ${a.lead?.id} (réponse IA non parsable) — non mis en cache`);
@@ -489,8 +512,9 @@ export async function redigerTouche(userId: string, a: {
     if (premierConflit(m.body, a.previousTexts, ctx)) return { ...m, defauts: [], aRevoir: false, tropProche: true };
   }
   let defauts = await controler(m);
-  if (defauts.length) {
-    m = await ecrire(null, defauts);
+  // Une réécriture avec les raisons ; une seconde seulement si le message LinkedIn reste trop long.
+  for (let essai = 0; defauts.length && (essai === 0 || (essai === 1 && tropLong(defauts))); essai++) {
+    m = await ecrire(null, defauts, tropLong(defauts) ? m.body : null);
     if (premierConflit(m.body, a.previousTexts, ctx)) return { ...m, defauts: [], aRevoir: false, tropProche: true };
     defauts = await controler(m);
   }

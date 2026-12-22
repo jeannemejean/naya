@@ -21,6 +21,7 @@ import { synchroniserValidationsProspection } from "../prospection-verification"
 import { estLeadTest } from "@shared/mode-test";
 import type { EtatEnrichissement } from "../routines/sourcing-resume";
 import { arretDemande, passage } from "../../arret-propre";
+import { MAX_TROP_PROCHE_CONSECUTIFS } from "../sequence-distinct";
 
 const DELAI_REESSAI_MS = 24 * 3600_000;
 /** Rédaction ratée (IA indisponible) : nouvel essai après une heure, sans nouvelle collecte. */
@@ -35,10 +36,12 @@ const essais = new Map<number, number>();
 const completes = new Set<number>();
 /** Dernière écriture de séquence essayée par prospect. */
 const ecritures = new Map<number, number>();
+/** Essais où un message restait trop proche d'un précédent (il n'est alors pas gardé). */
+const tropProches = new Map<number, number>();
 const enCours = new Set<number>();
 
 export function _reinitialiser() {
-  essais.clear(); completes.clear(); ecritures.clear(); enCours.clear();
+  essais.clear(); completes.clear(); ecritures.clear(); tropProches.clear(); enCours.clear();
 }
 
 type LeadMin = {
@@ -116,7 +119,16 @@ export async function preparerCampagne(userId: string, campaign: any, maintenant
       ecritures.set(l.id, maintenant.getTime());
       try {
         const { steps, etapes } = await ecrireSequence(userId, campaign, l, false);
-        if (!etapes.some((e) => e.erreur)) completes.add(l.id);
+        if (!etapes.some((e) => e.erreur)) {
+          // Un message trop proche n'est pas gardé : la séquence n'est pas complète. Il est réécrit
+          // une heure après, trois essais au plus (pas de dépense en boucle).
+          const n = etapes.some((e) => e.tropProche) ? (tropProches.get(l.id) ?? 0) + 1 : 0;
+          tropProches.set(l.id, n);
+          if (n === 0 || n >= MAX_TROP_PROCHE_CONSECUTIFS) completes.add(l.id);
+          if (n >= MAX_TROP_PROCHE_CONSECUTIFS) {
+            console.warn(`[prospection/preparation] prospect ${l.id} : un message reste trop proche d'un précédent après ${n} essais, à écrire à la main`);
+          }
+        }
         if (!aRefaire) continue;
         const premier = (canal: string) => etapes[steps.findIndex((s) => s.channel === canal)]?.body ?? null;
         const linkedinMessage = premier("linkedin"), emailMessage = premier("email");

@@ -124,12 +124,22 @@ function retirerExpression(t: string, expr: string): string {
   return ` ${t} `.split(` ${expr} `).join(" ").replace(/\s+/g, " ").trim();
 }
 
+// Dates, sur un texte NORMALISÉ (sans accents ni ponctuation) : « samedi 16 janvier 2027 »,
+// « 1er mars », « january 16th », ou un jour seul. Un mois seul est gardé (« mars », « may »).
+const JOURS = "lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|monday|tuesday|wednesday|thursday|friday|saturday|sunday";
+const MOIS = "janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre|january|february|march|april|may|june|july|august|september|october|november|december";
+const DATES = new RegExp(
+  `\\b(?:(?:${JOURS})\\s+)?(?:(?:the\\s+)?\\d{1,2}(?:er|st|nd|rd|th)?\\s+(?:of\\s+)?(?:${MOIS})|(?:${MOIS})\\s+\\d{1,2}(?:st|nd|rd|th)?)(?:\\s+20\\d{2})?\\b|\\b(?:${JOURS})(?:\\s+\\d{1,2})?\\b`,
+  "g",
+);
+
 /**
- * Texte normalisé, débarrassé des formules neutres et des noms propres du contexte.
- * Pure, exportée pour les tests.
+ * Texte normalisé, débarrassé des formules neutres, des noms propres du contexte et des dates :
+ * un rendez-vous se rappelle dans les mêmes mots (« Saturday 16 January »), c'est un fait, pas
+ * une tournure reprise. Pure, exportée pour les tests.
  */
 export function texteSignifiant(s: string, ctx?: ContexteComparaison): string {
-  let t = normaliserTexte(s);
+  let t = normaliserTexte(s).replace(DATES, " ").replace(/\s+/g, " ").trim();
   const expressions = (ctx?.neutres || []).map(normaliserTexte).filter(Boolean)
     .sort((a, b) => b.length - a.length);
   for (const e of expressions) t = retirerExpression(t, e);
@@ -141,7 +151,7 @@ export function texteSignifiant(s: string, ctx?: ContexteComparaison): string {
 
 /**
  * Deux textes adressés au même prospect sont-ils trop proches pour partir tous les deux ?
- * Comparaison faite sur `texteSignifiant` (normalisé, sans formules de politesse ni noms
+ * Comparaison faite sur `texteSignifiant` (normalisé, sans formules de politesse, dates ni noms
  * propres du contexte : nom du prospect, entreprise, ville, expéditrice), sinon deux
  * messages courts différents se ressemblent par leurs seuls noms propres.
  *  - textes signifiants identiques (ou textes bruts identiques)       → oui ;

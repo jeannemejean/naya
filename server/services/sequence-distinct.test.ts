@@ -163,3 +163,28 @@ describe("tropProche — même accroche reprise (cas Sneha, oct. 2026)", () => {
     expect(tropProche(note, message, { neutres })).toBe(false);
   });
 });
+
+// 22 déc. 2026, Hamideh Amiri : le message d'après acceptation doit confirmer le rendez-vous annoncé
+// dans l'invitation. « next on saturday 16 january » (cinq mots de suite) le faisait refuser à chaque fois.
+describe("tropProche — une date est un fait, pas une tournure", () => {
+  const neutres = ["Hamideh Amiri", "Hamideh", "Amiri", "Viva La Gentil", "Jeanne", "Mejean"];
+  const invitation = "Dear Hamideh, the name Viva La Gentil already does something interesting in French: it lands as an invitation before anyone has seen the collection. I will be at Who's Next on Saturday 16 January and would like to meet. Jeanne";
+  it("le message qui confirme le rendez-vous de l'invitation n'est pas une redite", () => {
+    const suite = "Thank you for connecting, Hamideh. I will come by the Viva La Gentil stand at Who's Next on Saturday 16 January. Who should I ask for on the day? Jeanne";
+    expect(tropProche(suite, invitation, { neutres })).toBe(false);
+  });
+  it("de même en français", () => {
+    expect(tropProche(
+      "Merci pour la connexion. Je passerai bien vous voir à Maison&Objet le vendredi 15 janvier. Qui dois-je demander sur place ?",
+      "Je serai à Maison&Objet le vendredi 15 janvier et j'aimerais passer voir votre stand avec une idée de campagne.",
+    )).toBe(false);
+  });
+  it("le même message avec une autre date reste une redite", () => {
+    expect(tropProche(invitation, invitation.replace("Saturday 16 January", "Friday 15 January"), { neutres })).toBe(true);
+  });
+  it("texteSignifiant retire les dates, pas les autres nombres ni « mars » ou « may » seuls", () => {
+    expect(texteSignifiant("Rendez-vous le samedi 16 janvier 2027 au stand 12")).toBe("rendez vous le au stand 12");
+    expect(texteSignifiant("See you on January 16th, or Friday")).toBe("see you on or");
+    expect(texteSignifiant("You may like the Mars collection")).toBe("you may like the mars collection");
+  });
+});

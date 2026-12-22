@@ -153,6 +153,30 @@ describe("preparerCampagne", () => {
       expect(ecrireSequence).toHaveBeenCalledTimes(2);
     });
 
+    // 22 déc. 2026, prospect 268 : son troisième message, jugé trop proche de l'invitation, n'était
+    // pas gardé ; la séquence passait pour complète et personne ne le réécrivait.
+    it("un message écarté car trop proche est réécrit une heure après, puis la séquence est complète", async () => {
+      (storage.getLeadsByCampaign as any).mockResolvedValue([neuf(7, { stage: "messages_ready", enriched: true })]);
+      (ecrireSequence as any).mockResolvedValueOnce(ecrit({ etapes: [{ stepId: 1, body: "Bonjour", erreur: false }, { stepId: 2, body: "Bonjour", erreur: false, tropProche: true }] }));
+      await preparerCampagne("u1", campagne, MAINTENANT);
+      await preparerCampagne("u1", campagne, new Date(MAINTENANT.getTime() + 5 * 60_000));
+      expect(ecrireSequence).toHaveBeenCalledTimes(1);
+      await preparerCampagne("u1", campagne, PLUS_TARD);
+      await preparerCampagne("u1", campagne, new Date(PLUS_TARD.getTime() + 2 * 3600_000));
+      expect(ecrireSequence).toHaveBeenCalledTimes(2);
+    });
+
+    it("toujours trop proche : trois essais au plus, puis c'est signalé dans les journaux", async () => {
+      const avertir = vi.spyOn(console, "warn").mockImplementation(() => {});
+      (storage.getLeadsByCampaign as any).mockResolvedValue([neuf(7, { stage: "messages_ready", enriched: true })]);
+      (ecrireSequence as any).mockResolvedValue(ecrit({ etapes: [{ stepId: 1, body: "Bonjour", erreur: false }, { stepId: 2, body: "Bonjour", erreur: false, tropProche: true }] }));
+      for (let h = 0; h < 6; h++) await preparerCampagne("u1", campagne, new Date(MAINTENANT.getTime() + h * 2 * 3600_000));
+      expect(ecrireSequence).toHaveBeenCalledTimes(3);
+      expect(avertir).toHaveBeenCalledTimes(1);
+      expect(avertir.mock.calls[0].join(" ")).toMatch(/prospect 7.*trop proche/);
+      avertir.mockRestore();
+    });
+
     it("sans déclencheur (à compléter par l'utilisatrice), archivé, ou enrichi il y a longtemps : pas de reprise", async () => {
       (storage.getLeadsByCampaign as any).mockResolvedValue([
         sansMessage({ prospectBrief: { declencheur: null, angles: [] } }), sansMessage({ id: 10, archivedAt: MAINTENANT }),

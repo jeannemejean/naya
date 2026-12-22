@@ -538,7 +538,26 @@ describe("nom de la structure et date du jour dans le prompt (30 nov. 2026)", ()
   it("donne la date du jour et le nom complet avec son article", () => {
     const p = buildStepPrompt(base);
     expect(p).toContain("AUJOURD'HUI : 2026-11-30");
-    expect(p).toContain("« je travaille pour l'Agence JMD »");
+    expect(p).toContain("« l'Agence JMD »");
+  });
+  // 22 déc. 2026 : « je travaille pour l'Agence JMD » ressortait « I work for the Agence JMD »,
+  // alors que Jeanne dirige son agence et l'écrit ainsi (« I run Agence JMD »).
+  it("structure de l'utilisatrice : elle la dirige, elle n'y travaille pas", () => {
+    const p = buildStepPrompt({ ...base, dirige: true });
+    expect(p).toContain("« je dirige l'Agence JMD »");
+    expect(p).toContain("jamais « je travaille pour »");
+  });
+  it("message en anglais : la formule est donnée en anglais, sans article français", () => {
+    const p = buildStepPrompt({ ...base, dirige: true, brief: { ...base.brief, langue: "en" } });
+    expect(p).toContain("« I run Agence JMD »");
+    expect(p).toContain("jamais « I work for »");
+    expect(p).not.toContain("l'Agence JMD");
+  });
+  it("projet client : on ne dit jamais que l'expéditrice dirige la structure", () => {
+    for (const langue of ["fr", "en"]) {
+      const p = buildStepPrompt({ ...base, dirige: false, brief: { ...base.brief, langue } });
+      expect(p).not.toMatch(/dirige|I run|travaille pour|I work for/);
+    }
   });
   it("articleDeStructure : l'Agence, la Maison, rien pour un nom propre", () => {
     expect(articleDeStructure("Agence JMD")).toBe("l'");
@@ -629,5 +648,85 @@ describe("generateStepMessage — langue de la campagne", () => {
     expect(appel.userMessage).toContain("Langue : fr");
     expect(appel.langueMessage ?? null).toBeNull();
     expect(appel.additionalSystemContext ?? "").not.toMatch(/Language of this message|Langue de ce message/);
+  });
+});
+
+// 22 déc. 2026 : la note d'Hamideh s'arrêtait sur « and would like to ». Le texte trop long était
+// coupé AVANT le contrôle qualité : l'IA n'apprenait jamais qu'elle avait dépassé la limite.
+describe("generateStepMessage — message LinkedIn trop long", () => {
+  const lead = { id: 268, name: "Hamideh Amiri", role: "Founder", company: "Viva La Gentil", prospectBrief: BRIEF };
+  const campaign = { name: "Salons", founderName: "Jeanne", projectId: 15, projectName: "Agence JMD" };
+  const steps = [{ id: 80, channel: "linkedin", intention: "Invitation", condition: "always", role: "invitation" }];
+  const long = (n: number) => `Hamideh, Viva La Gentil expose en janvier, version ${n}. ${"Votre collection arrive devant des acheteurs qui la découvrent. ".repeat(5)}Je peux passer vous voir ? Jeanne`;
+  const court = "Hamideh, Viva La Gentil expose en janvier et j'ai une idée pour la présenter aux acheteurs. Je passe vous la montrer ? Jeanne";
+  const appels = () => (claude.callClaudeWithContext as any).mock.calls.map((c: any[]) => c[0].userMessage as string);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    (storage.getOutreachMessages as any).mockResolvedValue([]);
+    (storage.getLeadStepMessage as any).mockResolvedValue(undefined);
+    (storage.getMessageFeedback as any).mockResolvedValue([]);
+    (relecture.relire as any).mockResolvedValue([]);
+  });
+
+  it("n'est pas coupé : l'IA le raccourcit elle-même, à partir de sa version", async () => {
+    (claude.callClaudeWithContext as any)
+      .mockResolvedValueOnce(JSON.stringify({ body: long(1) }))
+      .mockResolvedValueOnce(JSON.stringify({ body: court }));
+    const r = await generateStepMessage("u1", { lead, campaign, step: steps[0], steps });
+    expect(appels()).toHaveLength(2);
+    expect(appels()[0]).not.toContain("VERSION À RACCOURCIR");
+    expect(appels()[1]).toContain("VERSION À RACCOURCIR");
+    expect(appels()[1]).toContain(long(1));
+    expect(r).toEqual({ subject: null, body: court, redige: true });
+  });
+
+  it("une réécriture pour une autre raison qui devient trop longue est raccourcie à son tour", async () => {
+    (relecture.relire as any).mockResolvedValueOnce([{ code: "relecture", raison: "Ton trop lyrique." }]).mockResolvedValue([]);
+    (claude.callClaudeWithContext as any)
+      .mockResolvedValueOnce(JSON.stringify({ body: court }))
+      .mockResolvedValueOnce(JSON.stringify({ body: long(2) }))
+      .mockResolvedValueOnce(JSON.stringify({ body: court }));
+    const r = await generateStepMessage("u1", { lead, campaign, step: steps[0], steps });
+    expect(appels()).toHaveLength(3);
+    expect(appels()[1]).not.toContain("VERSION À RACCOURCIR");
+    expect(appels()[2]).toContain(long(2));
+    expect(r.body).toBe(court);
+    expect(r.aRevoir).toBeUndefined();
+  });
+
+  it("toujours trop long : gardé entier et « à revoir », jamais coupé en pleine phrase", async () => {
+    (claude.callClaudeWithContext as any).mockImplementation(async () =>
+      JSON.stringify({ body: long((claude.callClaudeWithContext as any).mock.calls.length) }));
+    const r = await generateStepMessage("u1", { lead, campaign, step: steps[0], steps });
+    expect(appels()).toHaveLength(3);
+    expect(r.body).toBe(long(3));
+    expect(r.aRevoir).toBe(true);
+    expect(storage.upsertLeadStepMessage).toHaveBeenCalledWith(expect.objectContaining({
+      body: long(3), qualite: "a_revoir", defauts: [expect.objectContaining({ code: "trop_long" })],
+    }));
+  });
+});
+
+describe("redigerTouche — qui dirige la structure", () => {
+  const lead = { id: 268, name: "Hamideh Amiri", role: "Founder", company: "Viva La Gentil", prospectBrief: BRIEF };
+  const steps = [{ id: 80, channel: "linkedin", intention: "Invitation", condition: "always", role: "invitation" }];
+  const ecrire = async (projet: any, campagne: any = {}) => {
+    vi.clearAllMocks();
+    (storage as any).getProject = vi.fn(async () => projet);
+    (storage.getOutreachMessages as any).mockResolvedValue([]);
+    (storage.getLeadStepMessage as any).mockResolvedValue(undefined);
+    (relecture.relire as any).mockResolvedValue([]);
+    (claude.callClaudeWithContext as any).mockResolvedValue(JSON.stringify({ body: "Hamideh, une idée pour Viva La Gentil en janvier. Je passe vous la montrer ? Jeanne" }));
+    await generateStepMessage("u1", { lead, campaign: { name: "Salons", founderName: "Jeanne", projectId: 15, ...campagne }, step: steps[0], steps });
+    return (claude.callClaudeWithContext as any).mock.calls[0][0].userMessage as string;
+  };
+  it("projet de l'utilisatrice : elle dirige, même quand l'appelant donne déjà le nom du projet", async () => {
+    expect(await ecrire({ id: 15, name: "Agence JMD", projectKind: null })).toContain("« je dirige l'Agence JMD »");
+    expect(await ecrire({ id: 15, name: "Agence JMD", projectKind: null }, { projectName: "Agence JMD" })).toContain("« je dirige l'Agence JMD »");
+  });
+  it("projet client, ou projet illisible : rien n'est affirmé", async () => {
+    expect(await ecrire({ id: 15, name: "Agence JMD", projectKind: "client" })).not.toContain("dirige");
+    expect(await ecrire(undefined, { projectName: "Agence JMD" })).not.toContain("dirige");
   });
 });
