@@ -237,3 +237,141 @@ describe("l'article de la semaine dans l'atelier (chantier D)", () => {
     expect(dureeAtelierDuPost({ origine: "article", sourceId: 5, postFormat: "article" } as any)).toBe(20);
   });
 });
+
+// Le 22 déc. 2026, le passage du matin a posé « Tourner » et « Monter » pour chaque Reel (deux fois
+// quand il part sur deux réseaux) au lieu de l'atelier de la semaine : les posts étaient hors campagne.
+describe("poserAteliersUniques — le passage du matin pose l'atelier d'une semaine, et rien d'autre", () => {
+  const manuel = (id: number, jour: string, over: any = {}) => post(id, jour, { campaignId: null, ...over });
+  /** La trace durable d'une création (voir passage-unique.ts), gardée en mémoire le temps du test. */
+  const traces = (horloge: () => Date = () => new Date("2026-10-14T07:00:00Z")) => {
+    const succes = new Map<string, Date>();
+    return async (semaine: string, moment: Date, creer: () => Promise<void>) => {
+      const deja = succes.get(semaine);
+      if (deja && deja >= moment) return false;
+      await creer();
+      succes.set(semaine, horloge());
+      return true;
+    };
+  };
+  const poser = async (deps: any, over: any = {}) => {
+    const { poserAteliersUniques } = await import("./placement");
+    return poserAteliersUniques(deps, {
+      userId: "u", semaines: ["2026-10-19"], aujourdhui: "2026-10-14", apres: new Date("2026-10-17T07:00:00Z"), uneFois: traces(), ...over,
+    });
+  };
+
+  it("des posts manuels : un seul atelier, sans tâche de validation", async () => {
+    const deps = fabrique([manuel(1, "2026-10-22"), manuel(2, "2026-10-23", { postFormat: "text" })]);
+    const r = await poser(deps);
+    expect(resume(deps)).toEqual(["2026-10-19 25 Atelier contenu — semaine du 19 oct."]);
+    expect(creees(deps)[0]).toMatchObject({
+      taskType: "atelier_contenu", completed: false,
+      actionData: { semaine: "2026-10-19", partie: 1, parties: 1, echeance: "2026-10-21", unique: true, lien: "/atelier?semaine=2026-10-19" },
+    });
+    expect(r.creees).toBe(1);
+  });
+
+  it("le même Reel sur Instagram et TikTok : ni « Tourner » ni « Monter », juste l'atelier", async () => {
+    const deps = fabrique([
+      manuel(1, "2026-10-22", { postFormat: "trial_reel", platform: "instagram" }),
+      manuel(2, "2026-10-22", { postFormat: "reel", platform: "tiktok" }),
+    ]);
+    await poser(deps);
+    expect(resume(deps)).toEqual(["2026-10-19 30 Atelier contenu — semaine du 19 oct."]);
+  });
+
+  it("plus de 90 minutes de posts : une seule tâche de 90 minutes, pas cinq parties", async () => {
+    const deps = fabrique([1, 2, 3, 4, 5].map((i) => manuel(i, "2026-10-22", { postFormat: "carousel" })));
+    await poser(deps);
+    expect(resume(deps)).toEqual(["2026-10-19 90 Atelier contenu — semaine du 19 oct."]);
+  });
+
+  it("deux semaines : un atelier chacune", async () => {
+    const deps = fabrique([manuel(1, "2026-10-22"), manuel(2, "2026-10-28")]);
+    const r = await poser(deps, { semaines: ["2026-10-19", "2026-10-26"] });
+    expect(creees(deps).map((t: any) => t.actionData.semaine)).toEqual(["2026-10-19", "2026-10-26"]);
+    expect(r.creees).toBe(2);
+  });
+
+  it("les posts des 3 prochains jours ont leur propre « Valider » : ils n'avancent pas l'atelier et n'y comptent pas", async () => {
+    const deps = fabrique([manuel(1, "2026-10-15"), manuel(2, "2026-10-18")]);
+    await poser(deps, { semaines: ["2026-10-12"] });
+    expect(resume(deps)).toEqual(["2026-10-14 15 Atelier contenu — semaine du 12 oct."]);
+    expect(creees(deps)[0].actionData.echeance).toBe("2026-10-16");
+  });
+
+  it("rien à faire après ces 3 jours, ou posts déjà validés : pas d'atelier", async () => {
+    const deps = fabrique([manuel(1, "2026-10-15"), manuel(2, "2026-10-18", { contentStatus: "ready" })]);
+    expect(await poser(deps, { semaines: ["2026-10-12"] })).toEqual({ creees: 0 });
+    expect(deps.createTask).not.toHaveBeenCalled();
+  });
+
+  it("un atelier encore ouvert : rien n'est créé ni modifié", async () => {
+    const ouvert = { id: 7, taskType: "atelier_contenu", completed: false, estimatedDuration: 15, scheduledDate: "2026-10-19", actionData: { semaine: "2026-10-19", partie: 1, parties: 1 } };
+    const deps = fabrique([manuel(1, "2026-10-22"), manuel(2, "2026-10-23")], { getTachesAtelier: vi.fn(async () => [ouvert]) });
+    expect(await poser(deps)).toEqual({ creees: 0 });
+    expect(deps.createTask).not.toHaveBeenCalled();
+    expect(deps.updateTask).not.toHaveBeenCalled();
+  });
+
+  it("l'atelier archivé ou supprimé n'est pas recréé le lendemain", async () => {
+    // `getTachesAtelier` ne rend ni les tâches archivées ni, bien sûr, les supprimées.
+    const deps = fabrique([manuel(1, "2026-10-22")]);
+    const uneFois = traces();
+    expect(await poser(deps, { uneFois })).toEqual({ creees: 1 });
+    expect(await poser(deps, { uneFois, aujourdhui: "2026-10-15" })).toEqual({ creees: 0 });
+    expect(deps.createTask).toHaveBeenCalledTimes(1);
+  });
+
+  it("une création en échec ne laisse pas de trace : elle est retentée le lendemain", async () => {
+    const createTask = vi.fn(async (t: any) => ({ id: 1, ...t })).mockRejectedValueOnce(new Error("base coupée"));
+    const deps = fabrique([manuel(1, "2026-10-22")], { createTask });
+    const uneFois = traces();
+    await expect(poser(deps, { uneFois })).rejects.toThrow("base coupée");
+    expect(await poser(deps, { uneFois, aujourdhui: "2026-10-15" })).toEqual({ creees: 1 });
+  });
+
+  it("atelier fait : un post créé après lui ouvre un rattrapage ; archivé, il ne revient que pour un post plus récent encore", async () => {
+    const fait = { id: 7, taskType: "atelier_contenu", completed: true, completedAt: new Date("2026-10-19T11:00:00Z"), actionData: { semaine: "2026-10-19", partie: 1, parties: 1, unique: true } };
+    const posts = [manuel(1, "2026-10-24"), manuel(2, "2026-10-25", { createdAt: new Date("2026-10-19T15:00:00Z") })];
+    const deps = fabrique(posts, { getTachesAtelier: vi.fn(async () => [fait]) });
+    let maintenant = new Date("2026-10-20T07:00:00Z");
+    const args = { uneFois: traces(() => maintenant), aujourdhui: "2026-10-20", apres: new Date("2026-10-23T07:00:00Z") };
+    await poser(deps, args);
+    expect(resume(deps)).toEqual(["2026-10-21 15 Atelier contenu — semaine du 19 oct. (rattrapage)"]);
+    expect(creees(deps)[0].actionData).toMatchObject({ rattrapage: true, unique: true });
+
+    // Archivé par l'utilisatrice : le lendemain, rien.
+    maintenant = new Date("2026-10-21T07:00:00Z");
+    expect(await poser(deps, { ...args, aujourdhui: "2026-10-21" })).toEqual({ creees: 0 });
+    // Un nouveau post, plus récent que ce rattrapage : un autre peut s'ouvrir.
+    posts.push(manuel(3, "2026-10-25", { createdAt: new Date("2026-10-21T15:00:00Z") }));
+    expect(await poser(deps, { ...args, aujourdhui: "2026-10-22" })).toEqual({ creees: 1 });
+  });
+
+  it("atelier fait et aucun post créé depuis : rien", async () => {
+    const fait = { id: 7, taskType: "atelier_contenu", completed: true, completedAt: new Date("2026-10-19T11:00:00Z"), actionData: { semaine: "2026-10-19" } };
+    const deps = fabrique([manuel(1, "2026-10-25")], { getTachesAtelier: vi.fn(async () => [fait]) });
+    expect(await poser(deps, { aujourdhui: "2026-10-20" })).toEqual({ creees: 0 });
+  });
+
+  it("une campagne arrive dans la semaine d'un atelier unique : il reste en une partie, 90 minutes au plus", async () => {
+    const posts = [1, 2, 3, 4].map((i) => post(i, "2026-10-23", { postFormat: "carousel" }));
+    const unique = { id: 7, taskType: "atelier_contenu", completed: false, estimatedDuration: 30, scheduledDate: "2026-10-20", scheduledTime: "09:00", title: "Atelier contenu — semaine du 19 oct.", actionData: { semaine: "2026-10-19", partie: 1, parties: 1, echeance: "2026-10-22", unique: true, lien: "/atelier?semaine=2026-10-19" } };
+    const deps = fabrique(posts, { getTachesAtelier: vi.fn(async () => [unique]) });
+    await placerTachesProductionPosts(deps, { userId: "u", posts, aujourdhui: "2026-10-14" });
+    expect(deps.createTask).not.toHaveBeenCalled();
+    expect(deps.updateTask.mock.calls).toEqual([[7, { estimatedDuration: 90, scheduledEndTime: "10:30" }]]);
+  });
+
+  it("le passage du matin et le lancement d'une campagne en même temps : un seul atelier", async () => {
+    const posts = [post(1, "2026-10-22")];
+    const base: any[] = [];
+    const deps = fabrique(posts, {
+      getTachesAtelier: vi.fn(async () => { await new Promise((r) => setTimeout(r, 5)); return [...base]; }),
+      createTask: vi.fn(async (t: any) => { await new Promise((r) => setTimeout(r, 5)); const c = { id: base.length + 1, ...t }; base.push(c); return c; }),
+    });
+    await Promise.all([poser(deps), placerTachesProductionPosts(deps, { userId: "u", posts, aujourdhui: "2026-10-14" })]);
+    expect(base.filter((t) => t.taskType === "atelier_contenu")).toHaveLength(1);
+  });
+});

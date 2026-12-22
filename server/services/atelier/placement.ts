@@ -9,13 +9,16 @@
 // Idempotent : relancé à chaque lancement, reprise, redéploiement, remplacement de post ou
 // bascule, il ne crée qu'un atelier par semaine. Il en ajuste la durée tant qu'il n'est pas
 // fait ; une fois fait, seul un post CRÉÉ APRÈS lui ouvre un petit atelier de rattrapage.
+//
+// Le passage du matin (fil/suites.ts) couvre aussi les semaines sans campagne, mais plus légèrement :
+// un atelier « unique », en une seule tâche (`poserAteliersUniques`).
 import {
   requis, joursTravailles, grilleCreneaux, heureDansLaJournee, hhmmToMin, minToHHMM,
   type PlacementDeps, type PostPlacable, type Grille,
 } from "../campagne/placement";
 import { estEtapeEcran, etapesHorsAtelier, jourDeProduction, jourDuPost, postAProduire } from "../campagne/production";
 import {
-  DUREE_ATELIER, DUREE_DECLINAISON, TYPE_ATELIER, TYPE_VALIDATION, decouperAtelier, dureeValidation, etatPost,
+  DUREE_ATELIER, DUREE_DECLINAISON, PLAFOND_ATELIER, TYPE_ATELIER, TYPE_VALIDATION, decouperAtelier, dureeValidation, etatPost,
   genreDuPost, libelleSemaine, lienAtelier, lundiDe, planAtelier, plusJours,
 } from "@shared/atelier";
 import { rattacheurDuPassage, type BrouillonTache, type Rattachement } from "../fil/rattachement";
@@ -31,6 +34,8 @@ const titreValidation = (lundi: string) => `Valider la semaine — ${libelleSema
 
 const DESCRIPTION_ATELIER =
   "Naya a pré-rédigé les posts de la semaine : relis, corrige, ajoute les visuels et valide. Un post validé part tout seul à son heure.";
+const DESCRIPTION_UNIQUE =
+  "Les posts de la semaine qui attendent encore : relis, complète, ajoute les visuels et valide.";
 const DESCRIPTION_VALIDATION =
   "Dernier regard à froid sur les posts de la semaine avant qu'ils partent.";
 
@@ -133,12 +138,8 @@ export function dureeAtelierDuPost(p: PostPlacable): number {
   return (p as any).sourceId != null ? DUREE_DECLINAISON : DUREE_ATELIER[genreDuPost(p)];
 }
 
-/**
- * Pose (ou ajuste) l'atelier d'une semaine. Renvoie le nombre de tâches créées et le jour de
- * la première partie d'atelier non faite (plancher des étapes vidéo), ou null.
- */
-async function assurerAtelierSemaine(ctx: Contexte, lundi: string): Promise<{ creees: number; jourAtelier: string | null }> {
-  const { deps, userId, aujourdhui } = ctx;
+/** Les posts de la semaine qui restent à faire (du plus proche au plus lointain) et ses tâches d'atelier. */
+async function lireSemaine({ deps, userId, aujourdhui }: Contexte, lundi: string) {
   const posts = await postsDeLaSemaine(deps, userId, lundi, aujourdhui);
   const anciens = anciensParcours(await lireTachesLiees(deps, userId, posts.map((p) => p.id)));
   const aFaire = posts
@@ -146,7 +147,24 @@ async function assurerAtelierSemaine(ctx: Contexte, lundi: string): Promise<{ cr
     .sort((a, b) => new Date(a.scheduledFor!).getTime() - new Date(b.scheduledFor!).getTime());
   const existants = (await requis(deps, "getTachesAtelier")(userId, lundi)) as Tache[];
   const ateliers = existants.filter((t) => t.taskType === TYPE_ATELIER).sort((a, b) => (a.actionData?.partie ?? 0) - (b.actionData?.partie ?? 0));
-  const validations = existants.filter((t) => t.taskType === TYPE_VALIDATION);
+  return { aFaire, ateliers, validations: existants.filter((t) => t.taskType === TYPE_VALIDATION) };
+}
+
+/** Les posts créés après la fin de l'atelier (tous faits) : eux seuls ouvrent un rattrapage. */
+function postsApresAtelier(aFaire: PostPlacable[], ateliers: Tache[]): PostPlacable[] {
+  const fin = Math.max(...ateliers.map((t) => (t.completedAt ? new Date(t.completedAt).getTime() : 0)));
+  return aFaire.filter((p: any) => p.createdAt && new Date(p.createdAt).getTime() > fin);
+}
+
+const totalMinutes = (posts: PostPlacable[]) => posts.reduce((somme, p) => somme + dureeAtelierDuPost(p), 0);
+
+/**
+ * Pose (ou ajuste) l'atelier d'une semaine. Renvoie le nombre de tâches créées et le jour de
+ * la première partie d'atelier non faite (plancher des étapes vidéo), ou null.
+ */
+async function assurerAtelierSemaine(ctx: Contexte, lundi: string): Promise<{ creees: number; jourAtelier: string | null }> {
+  const { deps, aujourdhui } = ctx;
+  const { aFaire, ateliers, validations } = await lireSemaine(ctx, lundi);
   const premierNonFait = ateliers.find((t) => !t.completed)?.scheduledDate ?? null;
 
   // Un post manuel ne crée pas d'atelier à lui seul (spec : arbitrage) ; il compte dans un atelier qui existe.
@@ -191,7 +209,9 @@ async function assurerAtelierSemaine(ctx: Contexte, lundi: string): Promise<{ cr
   //    prennent les durées recalculées ; celles en trop sont archivées (jamais supprimées),
   //    celles qui manquent sont ajoutées après la dernière.
   if (nonFaits.length > 0) {
-    const durees = decouperAtelier(aFaire.map(duree));
+    // Un atelier unique (passage du matin) reste une seule tâche, même si une campagne arrive dans sa semaine.
+    const unique = nonFaits.some((t) => t.actionData?.unique);
+    const durees = unique ? [Math.min(totalMinutes(aFaire), PLAFOND_ATELIER)] : decouperAtelier(aFaire.map(duree));
     const faits = ateliers.length - nonFaits.length;
     const total = faits + durees.length;
     for (let i = 0; i < nonFaits.length; i++) {
@@ -228,16 +248,14 @@ async function assurerAtelierSemaine(ctx: Contexte, lundi: string): Promise<{ cr
   }
 
   // 3. Tout l'atelier est fait : seuls les posts créés APRÈS lui ouvrent un rattrapage.
-  const finAtelier = Math.max(...ateliers.map((t) => (t.completedAt ? new Date(t.completedAt).getTime() : 0)));
-  const nouveaux = aFaire.filter((p: any) => p.createdAt && new Date(p.createdAt).getTime() > finAtelier);
+  const nouveaux = postsApresAtelier(aFaire, ateliers);
   if (nouveaux.length === 0) return { creees: 0, jourAtelier: null };
   const planR = planAtelier({
     joursPosts: nouveaux.map((p) => jourDuPost(p.scheduledFor!)), durees: nouveaux.map(duree), aujourdhui, estTravaille: ctx.isWorkDay,
   });
-  const dureeR = nouveaux.map(duree).reduce((a, b) => a + b, 0);
   await creer(ctx, {
     titre: titreRattrapage(lundi), description: DESCRIPTION_ATELIER, taskType: TYPE_ATELIER,
-    jour: planR.parties[0].jour, echeance: planR.echeance, duree: dureeR, energie: "creative",
+    jour: planR.parties[0].jour, echeance: planR.echeance, duree: totalMinutes(nouveaux), energie: "creative",
     actionData: { semaine: lundi, partie: ateliers.length + 1, parties: ateliers.length + 1, echeance: planR.echeance, rattrapage: true },
     projetPosts: projetCommun(nouveaux),
   });
@@ -245,26 +263,96 @@ async function assurerAtelierSemaine(ctx: Contexte, lundi: string): Promise<{ cr
 }
 
 /**
- * Production des posts : l'atelier de chaque semaine concernée, puis les étapes qui restent
- * des tâches du post (tourner, monter une vidéo), jamais avant l'atelier.
+ * Crée une tâche si elle ne l'a pas déjà été, et en garde la trace. `moment` : une création depuis
+ * cet instant suffit. Rend false si rien n'est créé. Une création en échec ne laisse pas de trace.
  */
+export type UneFois = (semaine: string, moment: Date, creer: () => Promise<void>) => Promise<boolean>;
+
+/**
+ * L'atelier « unique » d'une semaine : UNE tâche de 90 min au plus, sans validation à part, sans
+ * « Tourner » ni « Monter ». Un atelier encore ouvert suffit ; un atelier fait n'est complété que
+ * pour les posts créés après lui.
+ */
+async function assurerAtelierUnique(ctx: Contexte, lundi: string, apres: Date, uneFois: UneFois): Promise<number> {
+  const { aFaire, ateliers } = await lireSemaine(ctx, lundi);
+  if (ateliers.some((t) => !t.completed)) return 0;
+  const rattrapage = ateliers.length > 0;
+  const posts = (rattrapage ? postsApresAtelier(aFaire, ateliers) : aFaire)
+    .filter((p) => new Date(p.scheduledFor!).getTime() > apres.getTime());
+  if (posts.length === 0) return 0;
+
+  const duree = Math.min(totalMinutes(posts), PLAFOND_ATELIER);
+  const plan = planAtelier({
+    joursPosts: posts.map((p) => jourDuPost(p.scheduledFor!)), durees: [duree], aujourdhui: ctx.aujourdhui, estTravaille: ctx.isWorkDay,
+  });
+  const partie = ateliers.length + 1;
+  // Archivé ou supprimé, l'atelier ne revient pas : une seule création par semaine. Un rattrapage ne
+  // revient que pour un post créé après le précédent.
+  const moment = new Date(rattrapage ? Math.max(...posts.map((p: any) => new Date(p.createdAt).getTime())) : 0);
+  const cree = await uneFois(lundi, moment, async () => {
+    await creer(ctx, {
+      titre: rattrapage ? titreRattrapage(lundi) : titreAtelier(lundi, 1, 1), description: DESCRIPTION_UNIQUE, taskType: TYPE_ATELIER,
+      jour: plan.parties[0].jour, echeance: plan.echeance, duree, energie: "creative",
+      actionData: { semaine: lundi, partie, parties: partie, echeance: plan.echeance, unique: true, ...(rattrapage ? { rattrapage: true } : {}) },
+      projetPosts: projetCommun(posts),
+    });
+  });
+  return cree ? 1 : 0;
+}
+
 // Un placement à la fois par utilisatrice : deux placements simultanés (double clic sur
 // « lancer », remplacement d'un post pendant le passage du matin) liraient tous deux « pas
 // d'atelier » et en créeraient deux. Le serveur tourne en une seule instance (Railway).
 const enCours = new Map<string, Promise<unknown>>();
 
+async function chacunSonTour<T>(userId: string, placer: () => Promise<T>): Promise<T> {
+  const precedent = enCours.get(userId) ?? Promise.resolve();
+  const courant = precedent.catch(() => {}).then(placer);
+  enCours.set(userId, courant);
+  try {
+    return await courant;
+  } finally {
+    if (enCours.get(userId) === courant) enCours.delete(userId);
+  }
+}
+
+/** Ce qu'il faut pour placer des tâches entre aujourd'hui et `dernierJour`. */
+async function ouvrirContexte(deps: PlacementDeps, userId: string, aujourdhui: string, dernierJour: string, controleCreneaux: boolean): Promise<Contexte> {
+  const existantes = await requis(deps, "getTasksInRange")(userId, aujourdhui, dernierJour);
+  const { prefs, isWorkDay } = await joursTravailles(deps, userId, aujourdhui, dernierJour);
+  return {
+    deps, userId, aujourdhui, controleCreneaux, grille: grilleCreneaux(prefs, existantes), isWorkDay,
+    rattacher: rattacheurDuPassage(userId),
+  };
+}
+
+/**
+ * Le passage du matin : l'atelier unique de chacune de ces semaines (lundis), posts manuels compris.
+ * `apres` : les posts prévus avant cet instant ont déjà leur propre « Valider », ils ne comptent pas.
+ */
+export function poserAteliersUniques(
+  deps: PlacementDeps,
+  { userId, semaines, aujourdhui, apres, uneFois }: { userId: string; semaines: string[]; aujourdhui: string; apres: Date; uneFois: UneFois },
+): Promise<{ creees: number }> {
+  return chacunSonTour(userId, async () => {
+    if (semaines.length === 0) return { creees: 0 };
+    const lundis = [...semaines].sort();
+    const ctx = await ouvrirContexte(deps, userId, aujourdhui, plusJours(lundis[lundis.length - 1], 6), true);
+    let creees = 0;
+    for (const lundi of lundis) creees += await assurerAtelierUnique(ctx, lundi, apres, uneFois);
+    return { creees };
+  });
+}
+
+/**
+ * Production des posts : l'atelier de chaque semaine concernée, puis les étapes qui restent
+ * des tâches du post (tourner, monter une vidéo), jamais avant l'atelier.
+ */
 export async function placerAteliers(
   deps: PlacementDeps,
   args: { userId: string; posts: PostPlacable[]; aujourdhui: string; controleCreneaux?: boolean },
 ): Promise<{ creees: number }> {
-  const precedent = enCours.get(args.userId) ?? Promise.resolve();
-  const courant = precedent.catch(() => {}).then(() => placerAteliersSeul(deps, args));
-  enCours.set(args.userId, courant);
-  try {
-    return await courant;
-  } finally {
-    if (enCours.get(args.userId) === courant) enCours.delete(args.userId);
-  }
+  return chacunSonTour(args.userId, () => placerAteliersSeul(deps, args));
 }
 
 async function placerAteliersSeul(
@@ -279,12 +367,7 @@ async function placerAteliersSeul(
   if (aProduire.length === 0) return { creees: 0 };
 
   const dernierJour = jourDuPost(aProduire[aProduire.length - 1].scheduledFor!);
-  const existantes = await requis(deps, "getTasksInRange")(userId, aujourdhui, dernierJour);
-  const { prefs, isWorkDay } = await joursTravailles(deps, userId, aujourdhui, dernierJour);
-  const ctx: Contexte = {
-    deps, userId, aujourdhui, controleCreneaux, grille: grilleCreneaux(prefs, existantes), isWorkDay,
-    rattacher: rattacheurDuPassage(userId),
-  };
+  const ctx = await ouvrirContexte(deps, userId, aujourdhui, dernierJour, controleCreneaux);
 
   let creees = 0;
   const jourAtelier = new Map<string, string | null>();
@@ -305,7 +388,7 @@ async function placerAteliersSeul(
     const atelier = jourAtelier.get(lundiDe(jourPost));
     let plancher = atelier && atelier > aujourdhui ? atelier : aujourdhui;
     for (const etape of etapesHorsAtelier(post)) {
-      const jour = jourDeProduction({ cible: plusJours(jourPost, -etape.joursAvant), jourPost, aujourdhui, estTravaille: isWorkDay, plancher });
+      const jour = jourDeProduction({ cible: plusJours(jourPost, -etape.joursAvant), jourPost, aujourdhui, estTravaille: ctx.isWorkDay, plancher });
       plancher = jour;
       if (liees.some((t) => t.contentId === post.id && (t.title ?? "").startsWith(`${etape.cle} — `))) continue;
       const heure = await heureDansLaJournee(deps, ctx.grille, userId, jour, etape.duree, controleCreneaux);

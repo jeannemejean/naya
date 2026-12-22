@@ -88,7 +88,7 @@ describe("reglerLesSuites", () => {
     err.mockRestore();
   });
 
-  it("posts à valider de J+4 à J+14 sans atelier ouvert (ni tâche du post) : l'atelier de leur semaine est posé", async () => {
+  it("posts à valider de J+4 à J+14 sans atelier ouvert (ni tâche du post) : l'atelier de leur semaine est posé, une fois par semaine", async () => {
     const post = (id: number, scheduledFor: string, extra: any = {}) => ({
       id, title: `Post ${id}`, platform: "instagram", scheduledFor: new Date(scheduledFor), publishedAt: null,
       postStatus: "scheduled", contentStatus: "draft", autoPost: false, consigne: null, campaignId: 1, body: null, tendanceProjetId: null, ...extra,
@@ -100,11 +100,13 @@ describe("reglerLesSuites", () => {
         post(3, "2026-11-19T09:00:00Z"),                             // tâche propre au post
         post(4, "2026-11-19T09:00:00Z", { contentStatus: "ready" }), // validé
         post(5, "2026-11-17T09:00:00Z"),                             // dans les 3 jours : « À valider » du matin
+        post(6, "2026-11-21T09:00:00Z"),                             // même semaine que le premier
       ]),
       tachesDeProduction: vi.fn(async () => [{ semaine: "2026-11-23", contentId: null }, { semaine: null, contentId: 3 }]),
     });
     expect(await reglerLesSuites("u1", LUNDI, d)).toEqual({ traitees: 0, taches: 0, ateliers: 1 });
-    expect(d.poserAteliers).toHaveBeenCalledWith("u1", [1], "2026-11-16");
+    // La semaine, pas les posts ; et l'instant à partir duquel un post n'est plus dans « À valider ».
+    expect(d.poserAteliers.mock.calls).toEqual([["u1", ["2026-11-16"], "2026-11-16", new Date("2026-11-19T07:00:00Z")]]);
     const [, debut, fin] = d.posts.mock.calls[0];
     expect(debut).toEqual(new Date("2026-11-15T23:00:00Z")); // minuit à Paris
     expect(fin.getTime() - LUNDI.getTime()).toBe(14 * 24 * 3600_000);

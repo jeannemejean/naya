@@ -10,9 +10,10 @@
 // - jamais eu de tâche : la tâche « Répondre à X » est posée aujourd'hui, comme à l'arrivée de la
 //   réponse, si elle a moins de 14 jours ; plus vieille (ou sans date), traitée : rien ne s'empile ;
 // - sa tâche est ouverte : rien.
-// Posts à valider de J+4 à J+14 sans tâche d'atelier ouverte pour leur semaine (ni tâche du post) :
-// l'atelier de leur semaine est posé (idempotent). Ceux des 3 prochains jours sont dans « À valider »
-// du matin.
+// Posts à valider de J+4 à J+14, de campagne ou non, sans tâche d'atelier ouverte pour leur semaine
+// (ni tâche du post) : l'atelier de leur semaine est posé. UNE tâche par semaine, 90 min au plus, et
+// une seule création : archivé ou supprimé, il ne revient pas. Ceux des 3 prochains jours sont dans
+// « À valider » du matin.
 // Mails dont la tâche « Répondre » a été supprimée : abandonnés, plus rien n'est signalé.
 //
 // Rien n'est envoyé à personne : tout se passe dans Naya. Ce module n'importe ni la base ni le
@@ -52,8 +53,8 @@ export interface DepsSuites {
   posts(userId: string, debut: Date, fin: Date): Promise<PostASuivre[]>;
   /** Tâches NON faites et NON archivées : d'atelier (ou de validation) de ces semaines, ou liées à ces posts. */
   tachesDeProduction(userId: string, semaines: string[], postIds: number[]): Promise<{ semaine: string | null; contentId: number | null }[]>;
-  /** Pose (idempotent) les ateliers des semaines de ces posts. */
-  poserAteliers(userId: string, postIds: number[], aujourdhui: string): Promise<{ creees: number }>;
+  /** Pose l'atelier de ces semaines (lundis), une fois chacune, pour leurs posts prévus après `apres`. */
+  poserAteliers(userId: string, semaines: string[], aujourdhui: string, apres: Date): Promise<{ creees: number }>;
 }
 
 export interface BilanSuites { traitees: number; taches: number; ateliers: number }
@@ -71,25 +72,28 @@ export function sortDeLaConversation(c: ConversationATraiter, maintenant: Date):
   return recente ? "tache" : "traitee";
 }
 
-/** Les posts à valider sans atelier ouvert pour leur semaine ni tâche propre, de J+4 à J+14. */
-export async function postsSansAtelier(userId: string, maintenant: Date, d: Pick<DepsSuites, "posts" | "tachesDeProduction">): Promise<number[]> {
+/** L'instant à partir duquel un post à valider n'est plus dans « À valider » du matin. */
+const finDesPostsDuMatin = (maintenant: Date) => new Date(maintenant.getTime() + FENETRE_VALIDATION_JOURS * JOUR_MS);
+
+/** Les semaines (lundis) des posts à valider de J+4 à J+14 sans atelier ouvert ni tâche propre. */
+export async function semainesSansAtelier(userId: string, maintenant: Date, d: Pick<DepsSuites, "posts" | "tachesDeProduction">): Promise<string[]> {
   const debut = debutJourParis(maintenant);
   const fin = new Date(maintenant.getTime() + FENETRE_POSTS_JOURS * JOUR_MS);
-  const finCreation = maintenant.getTime() + FENETRE_VALIDATION_JOURS * JOUR_MS;
+  const apres = finDesPostsDuMatin(maintenant);
   const aValider = (await d.posts(userId, debut, fin))
     .map((p) => ({ p, s: p.scheduledFor ? new Date(p.scheduledFor) : null }))
     .filter((x): x is { p: PostASuivre; s: Date } => x.s != null && x.s.getTime() >= debut.getTime() && x.s.getTime() <= fin.getTime())
     .map((x) => ({ ...x, semaine: lundiDe(jourParis(x.s)) }))
     .filter((x) => { const e = etatPost(x.p); return e === "brouillon" || e === "a_rediger"; })
     // Prévu dans les 3 jours : déjà dans « À valider » du même matin.
-    .filter((x) => x.s.getTime() > finCreation)
-    .sort((a, b) => a.s.getTime() - b.s.getTime() || a.p.id - b.p.id);
+    .filter((x) => x.s.getTime() > apres.getTime());
   if (aValider.length === 0) return [];
   const semaines = [...new Set(aValider.map((x) => x.semaine))].sort();
   const ouvertes = await d.tachesDeProduction(userId, semaines, aValider.map((x) => x.p.id).sort((a, b) => a - b));
   const semainesCouvertes = new Set(ouvertes.map((t) => t.semaine).filter(Boolean));
   const postsCouverts = new Set(ouvertes.map((t) => t.contentId).filter((x) => x != null));
-  return aValider.filter((x) => !semainesCouvertes.has(x.semaine) && !postsCouverts.has(x.p.id)).map((x) => x.p.id);
+  const aCouvrir = aValider.filter((x) => !semainesCouvertes.has(x.semaine) && !postsCouverts.has(x.p.id));
+  return [...new Set(aCouvrir.map((x) => x.semaine))].sort();
 }
 
 /** Chaque sujet est réglé à part : une panne n'empêche pas le reste, et rien ne remonte. */
@@ -113,8 +117,10 @@ export async function reglerLesSuites(userId: string, maintenant: Date, deps?: D
   }
 
   try {
-    const ids = await postsSansAtelier(userId, maintenant, d);
-    if (ids.length > 0) bilan.ateliers = (await d.poserAteliers(userId, ids, parisTodayString(maintenant))).creees;
+    const semaines = await semainesSansAtelier(userId, maintenant, d);
+    if (semaines.length > 0) {
+      bilan.ateliers = (await d.poserAteliers(userId, semaines, parisTodayString(maintenant), finDesPostsDuMatin(maintenant))).creees;
+    }
   } catch (e: any) {
     console.error(`[suites] ateliers des posts non posés user=${userId} :`, e?.message ?? e);
   }

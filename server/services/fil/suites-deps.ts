@@ -2,7 +2,7 @@
 // pour que ses tests n'importent pas la base. Rien n'y envoie de message à personne.
 import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "../../db";
-import { content, inboxConversations, inboxMessages, leads, tasks } from "@shared/schema";
+import { inboxConversations, inboxMessages, leads, tasks } from "@shared/schema";
 import { TYPE_ATELIER, TYPE_VALIDATION } from "@shared/atelier";
 import { storage } from "../../storage";
 import { depsCreation } from "./creation-deps";
@@ -65,10 +65,14 @@ export const depsSuites: DepsSuites = {
     }));
   },
 
-  async poserAteliers(userId, postIds, aujourdhui) {
-    const posts = await db.select().from(content).where(and(eq(content.userId, userId), inArray(content.id, postIds), isNull(content.supprimeLe)));
-    if (posts.length === 0) return { creees: 0 };
-    const { placerTachesProductionPosts } = await import("../campagne/placement");
-    return placerTachesProductionPosts(storage as any, { userId, posts: posts as any[], aujourdhui });
+  async poserAteliers(userId, semaines, aujourdhui, apres) {
+    const { poserAteliersUniques } = await import("../atelier/placement");
+    const { passageUnique } = await import("../passage-unique");
+    return poserAteliersUniques(storage as any, {
+      userId, semaines, aujourdhui, apres,
+      // La trace vit dans `etat_taches_fond`, que rien ne purge : une tâche supprimée n'en laisse pas d'autre.
+      uneFois: async (semaine, moment, creer) =>
+        (await passageUnique(`atelier_semaine:${userId}:${semaine}`, moment, creer)).etat === "fait",
+    });
   },
 };
