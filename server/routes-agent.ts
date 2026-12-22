@@ -54,7 +54,7 @@ export function registerAgentRoutes(app: Express): void {
     }
   });
 
-  // « Claude a changé » (accueil) : les gestes de Claude par le connecteur, 7 jours, « Annuler » 24 h.
+  // « Claude a changé » (accueil) : les gestes de Claude par le connecteur et ceux de Naya, 7 jours, « Annuler » 24 h.
   app.get("/api/agent/actions/connecteur", isAuthenticated, async (req: any, res) => {
     try {
       const depuis = new Date(Date.now() - 7 * 24 * 3600 * 1000);
@@ -62,7 +62,7 @@ export function registerAgentRoutes(app: Express): void {
       const vue: ChangementClaude[] = lignes.filter((l): l is typeof l & { createdAt: Date } => !!l.createdAt).map((l) => ({
         actionId: l.id, resume: l.resume, le: new Date(l.createdAt).toISOString(),
         annulableJusqua: new Date(new Date(l.createdAt).getTime() + FENETRE_ANNULATION_MS).toISOString(),
-        annulee: !!l.annuleeAt,
+        annulee: !!l.annuleeAt, par: l.outil.startsWith("naya:") ? "naya" : "claude",
       }));
       res.json(vue);
     } catch (error: any) {

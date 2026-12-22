@@ -1,5 +1,6 @@
 // « Claude a changé » (spec 2026-12-21-claude-modifie-tout-etape-1) : ce que Claude a fait dans
 // Naya par le connecteur, 7 jours, avec « Annuler » pendant 24 h. Rien tant qu'il n'a rien fait.
+// Les stories que Naya réécrit d'elle-même (spec 2026-12-22-stories-adaptees) s'y lisent aussi.
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -38,10 +39,11 @@ export function ChangementsClaude({ className }: { className?: string }) {
   };
 
   const maintenant = new Date();
+  const avecNaya = liste.some((c) => c.par === "naya");
   return (
     <section aria-labelledby="claude-a-change" className={cn("rounded-carte bg-card p-5 shadow-cocon sm:p-6", className)}>
-      <h2 id="claude-a-change" className="text-[22px] font-semibold leading-tight text-foreground">{t("accueilV2.claude.titre")}</h2>
-      <p className="mt-1 text-[14px] leading-[1.5] text-muted-foreground">{t("accueilV2.claude.aide")}</p>
+      <h2 id="claude-a-change" className="text-[22px] font-semibold leading-tight text-foreground">{t(avecNaya ? "accueilV2.claude.titreAvecNaya" : "accueilV2.claude.titre")}</h2>
+      <p className="mt-1 text-[14px] leading-[1.5] text-muted-foreground">{t(avecNaya ? "accueilV2.claude.aideAvecNaya" : "accueilV2.claude.aide")}</p>
       <ul className="mt-3 divide-y divide-border">
         {liste.map((c) => {
           const s = suivi[c.actionId];

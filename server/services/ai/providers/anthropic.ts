@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import type { NayaModelProvider, GenerateInput, GenerateResult, TaskKind } from "../types";
+import type { ChatMessage, NayaModelProvider, GenerateInput, GenerateResult, TaskKind } from "../types";
 import { accepteTemperature } from "../modeles";
 import { fetchCorpsSain } from "../texte-sain";
 
@@ -20,6 +20,18 @@ export const anthropic = new Anthropic({
  */
 export const delaiReponse = (maxTokens: number): number => Math.min(600_000, 90_000 + maxTokens * 25);
 
+/** PURE : un message tel quel, ou ses images (chacune après sa légende) suivies du texte. */
+export function contenuMessage(m: ChatMessage): Anthropic.MessageParam["content"] {
+  if (!m.images?.length) return m.content;
+  return [
+    ...m.images.flatMap((i): Anthropic.ContentBlockParam[] => [
+      { type: "text", text: i.legende },
+      { type: "image", source: { type: "base64", media_type: i.mediaType, data: i.base64 } },
+    ]),
+    { type: "text", text: m.content },
+  ];
+}
+
 export class AnthropicProvider implements NayaModelProvider {
   readonly name = "anthropic";
 
@@ -37,7 +49,7 @@ export class AnthropicProvider implements NayaModelProvider {
       ...(system ? { system } : {}),
       ...(temperature !== undefined && accepteTemperature(model) ? { temperature } : {}),
       ...(schema || effort ? { output_config: { ...(schema ? { format: { type: "json_schema" as const, schema } } : {}), ...(effort ? { effort } : {}) } } : {}),
-      messages: messages.map((m) => ({ role: m.role, content: m.content })),
+      messages: messages.map((m) => ({ role: m.role, content: contenuMessage(m) })),
     }, { timeout: input.delaiMs ?? delaiReponse(maxTokens), ...(input.reprises !== undefined ? { maxRetries: input.reprises } : {}) });
 
     const text = response.content

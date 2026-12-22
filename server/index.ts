@@ -26,6 +26,7 @@ import { scheduleVeilleAO } from "./services/veille-ao/planificateur";
 import { scheduleAutolistes } from "./services/autolistes/planificateur";
 import { scheduleCommunaute } from "./services/communaute/planificateur";
 import { scheduleSuiviMetricool } from "./services/metricool/suivi/planificateur";
+import { scheduleStoriesPubliees } from "./services/stories-publiees/passage";
 import { suivrePassage } from "./services/fil/etat-taches-fond";
 import { dernierMoment, passageUnique } from "./services/passage-unique";
 import { raisonSansTachesDeFond } from "./taches-de-fond-permises";
@@ -288,6 +289,9 @@ function demarrerTachesDeFond() {
 
   // ─── Posts programmés hors de Naya : suivi Metricool à 8 h, 13 h, 19 h Paris (METRICOOL_SUIVI_USERS) ──
   scheduleSuiviMetricool();
+
+  // ─── Stories publiées : à 6 h et 8 h Paris, celles du jour suivent ce qui est sorti (METRICOOL_SUIVI_USERS) ──
+  scheduleStoriesPubliees();
 
   // ─── Envoi des posts validés à Metricool : rattrapage toutes les 2 min (METRICOOL_ENVOI_USERS) ──
   import("./services/metricool/envoi/deps")

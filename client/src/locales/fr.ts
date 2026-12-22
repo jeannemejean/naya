@@ -4383,7 +4383,9 @@ const fr = {
   erreur: "Ça n'est pas passé. Réessaie.",
   claude: {
    titre: "Claude a changé",
+   titreAvecNaya: "Ce qui a changé",
    aide: "Ce que Claude a fait dans Naya par le connecteur ces 7 derniers jours. Tu peux annuler pendant 24 h.",
+   aideAvecNaya: "Ce que Naya et Claude ont changé pour toi ces 7 derniers jours. Tu peux annuler pendant 24 h.",
    annuler: "Annuler",
    annule: "annulé",
    fige: "plus annulable",

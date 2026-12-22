@@ -232,3 +232,36 @@ export async function statsPostsMetricool(cx: ConnexionMc, reseau: ReseauStatsMc
     });
   return { ok: true, posts };
 }
+
+// Stories publiées : GET /v2/analytics/stories/instagram (même Swagger public, relu le 22 déc. 2026).
+// Metricool garde le texte et l'image d'une story après ses 24 h ; ses chiffres arrivent plus tard.
+export interface StoryMc { id: string; publieeLe: string; texte: string; image: string | null; video: boolean; reponses: number | null }
+
+export async function storiesMetricool(cx: ConnexionMc, debut: Date, fin: Date, f: typeof fetch = fetch): Promise<{ ok: true; stories: StoryMc[] } | RefusMc> {
+  const q = new URLSearchParams({ userId: cx.mcUserId, blogId: cx.blogId, from: heureMurale(debut), to: heureMurale(fin), timezone: FUSEAU });
+  let res: Response;
+  try {
+    res = await f(`${urlApiMetricool()}/v2/analytics/stories/instagram?${q}`, { headers: { "X-Mc-Auth": cx.jeton, Accept: "application/json" } });
+  } catch {
+    return { ok: false, raison: "erreur" };
+  }
+  if (res.status === 401 || res.status === 403) return { ok: false, raison: "refuse" };
+  if (res.status === 400 || res.status === 404) return { ok: false, raison: "indisponible" };
+  if (!res.ok) return { ok: false, raison: "erreur" };
+  const corps: any = await res.json().catch(() => null);
+  const liste = Array.isArray(corps?.data) ? corps.data : null;
+  if (!liste) return { ok: false, raison: "indisponible" };
+  const stories: StoryMc[] = [];
+  for (const s of liste) {
+    const publieeLe = dateMc(s?.publishedAt);
+    if (s?.postId == null || Number.isNaN(Date.parse(publieeLe))) continue;
+    const image = [s?.thumbnailUrl, s?.mediaUrl].find((u) => typeof u === "string" && u !== "") ?? null;
+    stories.push({
+      id: String(s.postId), publieeLe, texte: String(s?.content ?? "").trim(), image,
+      video: String(s?.type ?? "").toUpperCase() === "VIDEO", reponses: nombre(s?.replies),
+    });
+  }
+  // Des stories reçues mais aucune lisible (format changé ?) : ce n'est pas « rien publié ».
+  if (liste.length > 0 && stories.length === 0) return { ok: false, raison: "indisponible" };
+  return { ok: true, stories: stories.sort((a, b) => Date.parse(a.publieeLe) - Date.parse(b.publieeLe)) };
+}

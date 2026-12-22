@@ -14,7 +14,7 @@ import { registry } from "./ai/registry";
 import { logInvocation } from "./ai/invocation-log";
 import { anthropic, delaiReponse } from "./ai/providers/anthropic";
 import { autreModelePossible, modeleInterdit, sansReflexion } from "./ai/modeles";
-import type { TaskKind } from "./ai/types";
+import type { ImageIa, TaskKind } from "./ai/types";
 
 // Client Anthropic ré-exporté (compat : certains modules historiques peuvent l'importer).
 export { anthropic };
@@ -140,7 +140,7 @@ async function piloter(
 interface CallClaudeOptions {
   model?: string;
   system?: string;
-  messages: Array<{ role: "user" | "assistant" | "system"; content: string }>;
+  messages: Array<{ role: "user" | "assistant" | "system"; content: string; images?: ImageIa[] }>;
   max_tokens?: number;
   temperature?: number;
   userId?: string; // si fourni, le coût (tokens) est imputé à cet utilisateur
@@ -160,7 +160,7 @@ export async function callClaudeDetailed(options: CallClaudeOptions): Promise<{ 
   const systemMsg = system ?? messages.find((m) => m.role === "system")?.content;
   const chatMessages = messages
     .filter((m) => m.role !== "system")
-    .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
+    .map((m) => ({ role: m.role as "user" | "assistant", content: m.content, ...(m.images?.length ? { images: m.images } : {}) }));
 
   const taskKind: TaskKind = options.taskKind ?? (model === CLAUDE_MODELS.fast ? "fast_generation" : "strategic_reasoning");
   // Le routeur choisit le PROVIDER ; le modèle explicite passé par l'appelant est honoré.

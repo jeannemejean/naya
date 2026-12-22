@@ -2,7 +2,7 @@
 // Schema envoyé au modèle ET valide la réponse. Jamais de JSON découpé à la main.
 import { z } from "zod/v4";
 import { callClaudeDetailed, assertNotTruncated } from "../claude";
-import type { TaskKind } from "./types";
+import type { ImageIa, TaskKind } from "./types";
 
 // Contraintes de bornes non prises en charge par les sorties structurées (zod les revérifie
 // de toute façon à la lecture) ; z.int() en émet par défaut (±2^53).
@@ -41,9 +41,10 @@ export function lireStructure<T>(s: z.ZodType<T>, texte: string): T {
 export async function genererStructure<T>(o: {
   schema: z.ZodType<T>; system: string; prompt: string; model: string; maxTokens: number;
   taskKind: TaskKind; etape: string; userId?: string; projectId?: number | null;
+  images?: ImageIa[];
 }): Promise<{ valeur: T; coutEur: number }> {
   const { text, stopReason, coutEur } = await callClaudeDetailed({
-    model: o.model, system: o.system, messages: [{ role: "user", content: o.prompt }],
+    model: o.model, system: o.system, messages: [{ role: "user", content: o.prompt, ...(o.images?.length ? { images: o.images } : {}) }],
     max_tokens: o.maxTokens, taskKind: o.taskKind, schema: schemaJson(o.schema),
     ...(o.userId ? { userId: o.userId } : {}), projectId: o.projectId ?? null,
   });

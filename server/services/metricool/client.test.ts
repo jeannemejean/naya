@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { lirePostsPlanifies, marquesMetricool, postsMetricool, postsPlanifiesMetricool, statsPostsMetricool, URL_API_METRICOOL } from "./client";
+import { lirePostsPlanifies, marquesMetricool, storiesMetricool, postsMetricool, postsPlanifiesMetricool, statsPostsMetricool, URL_API_METRICOOL } from "./client";
 
 const cx = { jeton: "tok", mcUserId: "11", blogId: "22" };
 const D = new Date("2026-11-10T00:00:00Z"); const F = new Date("2026-11-25T09:00:00Z");
@@ -152,5 +152,29 @@ describe("lirePostsPlanifies", () => {
       instagramData: { type: "TRIAL_REEL" }, text: "News #ReadingRoom",
     })]);
     expect(r.map((x) => [x.reseau, x.essaiNews])).toEqual([["instagram", true], ["facebook", true]]);
+  });
+});
+
+describe("storiesMetricool (Swagger public, 22 déc. 2026)", () => {
+  const story = { postId: "405", type: "VIDEO", content: "hier, au frigo", thumbnailUrl: "https://metricool-download.s3.eu-west-1.amazonaws.com/a.jpeg",
+    permalink: "https://www.instagram.com/stories/x/405", replies: 2, publishedAt: { dateTime: "2026-12-21T18:12:41", timezone: "Europe/Paris" } };
+  it("lit les stories publiées : texte, image, instant, de la plus ancienne à la plus récente", async () => {
+    const f = vi.fn(async () => rep(200, { data: [story, { ...story, postId: "404", replies: null, publishedAt: { dateTime: "2026-12-21T13:24:07", timezone: "Europe/Paris" } }] }));
+    const r: any = await storiesMetricool(cx, D, F, f as any);
+    const [url, init] = (f.mock.calls[0] as any);
+    expect(String(url)).toMatch(new RegExp(`^${URL_API_METRICOOL}/v2/analytics/stories/instagram\\?`));
+    expect(String(url)).toContain("blogId=22");
+    expect(init.headers["X-Mc-Auth"]).toBe("tok");
+    expect(r.stories.map((s: any) => s.id)).toEqual(["404", "405"]);
+    expect(r.stories[1]).toEqual({ id: "405", publieeLe: "2026-12-21T17:12:00.000Z", texte: "hier, au frigo", image: story.thumbnailUrl, video: true, reponses: 2 });
+    expect(r.stories[0].reponses).toBeNull();
+  });
+  it("refus, panne et réponse illisible ne passent jamais pour « aucune story »", async () => {
+    expect(await storiesMetricool(cx, D, F, (async () => rep(403, {})) as any)).toEqual({ ok: false, raison: "refuse" });
+    expect(await storiesMetricool(cx, D, F, (async () => rep(404, {})) as any)).toEqual({ ok: false, raison: "indisponible" });
+    expect(await storiesMetricool(cx, D, F, (async () => rep(200, { rien: 1 })) as any)).toEqual({ ok: false, raison: "indisponible" });
+    // Des stories reçues mais aucune datée : format changé, pas une journée sans story.
+    expect(await storiesMetricool(cx, D, F, (async () => rep(200, { data: [{ postId: "1", content: "x" }] })) as any)).toEqual({ ok: false, raison: "indisponible" });
+    expect(await storiesMetricool(cx, D, F, (async () => rep(200, { data: [] })) as any)).toEqual({ ok: true, stories: [] });
   });
 });

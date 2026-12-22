@@ -3,7 +3,7 @@ import { etatChangement, quandChangement } from "./changements-claude";
 
 const c = (x: Partial<{ annulee: boolean; annulableJusqua: string }> = {}) => ({
   actionId: 1, resume: "Claude a modifié le projet « A »", le: "2026-12-21T09:00:00.000Z",
-  annulableJusqua: "2026-12-22T09:00:00.000Z", annulee: false, ...x,
+  annulableJusqua: "2026-12-22T09:00:00.000Z", annulee: false, par: "claude" as const, ...x,
 });
 
 describe("« Claude a changé »", () => {

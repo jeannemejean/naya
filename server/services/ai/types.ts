@@ -11,9 +11,18 @@ export type TaskKind =
   | "classification"      // → fast
   | "embedding";          // → provider d'embeddings (OpenAI en Phase 1)
 
+/** Une image jointe à un message, annoncée par sa légende (« Story publiée n° 2 »). */
+export interface ImageIa {
+  mediaType: "image/jpeg" | "image/png" | "image/webp" | "image/gif";
+  base64: string;
+  legende: string;
+}
+
 export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
+  /** Jointes avant le texte. Seul Anthropic les prend en charge. */
+  images?: ImageIa[];
 }
 
 export interface GenerateInput {

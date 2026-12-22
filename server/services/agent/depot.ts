@@ -1,6 +1,6 @@
 // Accès en base de l'agent omniscient. Isolé dans un objet `depot` pour être mockable dans
 // les tests : aucune requête ici n'échappe au filtre sur user_id.
-import { and, desc, eq, gt, gte, inArray, isNotNull, like } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNotNull, like, or } from "drizzle-orm";
 import { db } from "../../db";
 import {
   agentActions,
@@ -57,11 +57,12 @@ export const depot = {
     return l.filter((x): x is { resume: string; annuleeAt: Date } => !!x.annuleeAt);
   },
 
-  // Gestes de Claude par le connecteur depuis `depuis` (bornée à l'utilisatrice), le plus récent d'abord.
-  async actionsDuConnecteur(userId: string, depuis: Date): Promise<{ id: number; resume: string; createdAt: Date | null; annuleeAt: Date | null }[]> {
-    return db.select({ id: agentActions.id, resume: agentActions.resume, createdAt: agentActions.createdAt, annuleeAt: agentActions.annuleeAt })
+  // Gestes de Claude par le connecteur, et ceux que Naya fait d'elle-même (« naya: », les stories
+  // réécrites), depuis `depuis` (bornée à l'utilisatrice), le plus récent d'abord.
+  async actionsDuConnecteur(userId: string, depuis: Date): Promise<{ id: number; outil: string; resume: string; createdAt: Date | null; annuleeAt: Date | null }[]> {
+    return db.select({ id: agentActions.id, outil: agentActions.outil, resume: agentActions.resume, createdAt: agentActions.createdAt, annuleeAt: agentActions.annuleeAt })
       .from(agentActions)
-      .where(and(eq(agentActions.userId, userId), like(agentActions.outil, "connecteur:%"), gte(agentActions.createdAt, depuis)))
+      .where(and(eq(agentActions.userId, userId), or(like(agentActions.outil, "connecteur:%"), like(agentActions.outil, "naya:%")), gte(agentActions.createdAt, depuis)))
       .orderBy(desc(agentActions.createdAt), desc(agentActions.id)).limit(30);
   },
 

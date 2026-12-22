@@ -354,15 +354,17 @@ describe("tourCompanion (connecteur)", () => {
 describe("GET /api/agent/actions/connecteur (« Claude a changé » sur l'accueil)", () => {
   it("rend les gestes de Claude des 7 derniers jours, annulables 24 h après leur création", async () => {
     h.actionsDuConnecteur.mockResolvedValueOnce([
-      { id: 12, resume: "Claude a modifié le projet « Atelier Lune » (statut)", createdAt: new Date("2026-12-21T09:00:00Z"), annuleeAt: null },
-      { id: 11, resume: "Claude a rangé la note « Idée »", createdAt: new Date("2026-12-20T08:00:00Z"), annuleeAt: new Date("2026-12-20T09:00:00Z") },
+      { id: 13, outil: "naya:stories", resume: "Naya a réécrit ta story de mardi", createdAt: new Date("2026-12-21T09:30:00Z"), annuleeAt: null },
+      { id: 12, outil: "connecteur:naya_modifier", resume: "Claude a modifié le projet « Atelier Lune » (statut)", createdAt: new Date("2026-12-21T09:00:00Z"), annuleeAt: null },
+      { id: 11, outil: "connecteur:naya_ranger", resume: "Claude a rangé la note « Idée »", createdAt: new Date("2026-12-20T08:00:00Z"), annuleeAt: new Date("2026-12-20T09:00:00Z") },
     ]);
     const avant = Date.now();
     const r = await fetch(`http://127.0.0.1:${port}/api/agent/actions/connecteur`);
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual([
-      { actionId: 12, resume: "Claude a modifié le projet « Atelier Lune » (statut)", le: "2026-12-21T09:00:00.000Z", annulableJusqua: "2026-12-22T09:00:00.000Z", annulee: false },
-      { actionId: 11, resume: "Claude a rangé la note « Idée »", le: "2026-12-20T08:00:00.000Z", annulableJusqua: "2026-12-21T08:00:00.000Z", annulee: true },
+      { actionId: 13, resume: "Naya a réécrit ta story de mardi", le: "2026-12-21T09:30:00.000Z", annulableJusqua: "2026-12-22T09:30:00.000Z", annulee: false, par: "naya" },
+      { actionId: 12, resume: "Claude a modifié le projet « Atelier Lune » (statut)", le: "2026-12-21T09:00:00.000Z", annulableJusqua: "2026-12-22T09:00:00.000Z", annulee: false, par: "claude" },
+      { actionId: 11, resume: "Claude a rangé la note « Idée »", le: "2026-12-20T08:00:00.000Z", annulableJusqua: "2026-12-21T08:00:00.000Z", annulee: true, par: "claude" },
     ]);
     const [userId, depuis] = h.actionsDuConnecteur.mock.calls.at(-1)!;
     expect(userId).toBe("user-1");

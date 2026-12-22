@@ -4379,7 +4379,9 @@ const en = {
   erreur: "That didn't go through. Try again.",
   claude: {
    titre: "Claude changed",
+   titreAvecNaya: "What changed",
    aide: "What Claude did in Naya through the connector over the last 7 days. You can undo for 24 hours.",
+   aideAvecNaya: "What Naya and Claude changed for you over the last 7 days. You can undo for 24 hours.",
    annuler: "Undo",
    annule: "undone",
    fige: "can no longer be undone",
