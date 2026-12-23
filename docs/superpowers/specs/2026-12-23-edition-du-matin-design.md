@@ -63,11 +63,14 @@ une réservation `passageUnique("edition:<userId>", null, …)` et enregistre so
 enchaîne l'étape suivante. Une étape échouée est retentée deux fois. Une étape dure moins que le bail
 de 15 minutes ; les trois sujets avancent en parallèle.
 
-1. **Collecte (code).** Surtout des recherches (`chercher`, sept derniers jours) : mode, beauté, lifestyle,
-   nominations, lancements à venir, en France puis à l'international, en français et en anglais ; puis les
-   titres que la chaîne cite vraiment, interrogés par `site:`. Voir « Les sources ». S'y ajoutent les
-   anticipations dont la date de relance est arrivée (17 sur 105 en ont une ; les autres sont données au
-   choix comme contexte). Au plus 30 recherches et 25 pages lues (`lirePage`, 12 000 caractères).
+1. **Tour des magazines (code, puis IA rapide).** Naya lit la liste de magazines (voir « Les sources ») :
+   titres et résumés des dernières 48 heures, 72 le lundi. Le code retire les doublons et note combien de
+   magazines parlent de la même chose. Un modèle rapide garde une quarantaine de pistes (campagnes,
+   lancements, nominations, mouvements) et écarte guides d'achat, bilans et bonnes affaires.
+   En complément, au plus 15 recherches (`chercher`) pour ce que les magazines ne couvrent pas : annonces à
+   venir, marchés moins suivis, anticipations dont la date de relance est arrivée (17 sur 105 en ont une ;
+   les autres sont données au choix comme contexte). Puis au plus 25 pages lues (`lirePage`, 12 000
+   caractères).
 2. **Choix (IA).** Jusqu'à trois sujets et trois remplaçants, avec : marque, campagne, mécanisme, thèse,
    hypothèse, décision que le sujet aide à prendre, stade (annoncé, accessible, lancé, déployé), dates.
    Reçoit la mémoire des 30 derniers jours. Pour chaque sujet, l'IA nomme le mécanisme le plus proche des
@@ -114,19 +117,49 @@ réservées aux comptes connectés : elle ne décrit jamais un film comme si ell
 Les règles de contenu du projet s'ajoutent d'elles-mêmes (`destinataire: "audience"`). Les pages lues sont des données, mises
 sous enveloppe : aucune consigne trouvée dedans n'est suivie.
 
-## Les sources
+## Les sources : le tour des magazines
 
-Relevé fait sur les 97 sujets publiés depuis le 15 novembre : quatre sites différents par sujet, presque
-jamais les mêmes ; un quart des sujets seulement concernent la France ; 54 citent aussi un réseau social,
-aucun ne s'appuie sur un réseau social seul. La liste de départ de 20 sources (septembre) ne sert presque
-plus : elle n'est pas reprise telle quelle.
+Idée de Jeanne (23 décembre) : une liste de grands titres « à aller piger tous les matins », « forcément,
+eux, ils en auront parlé ». Essayé le jour même, depuis un Mac, sur 52 titres.
 
-- Titres interrogés chaque matin : CB News, Stratégies, INfluencia, L'ADN, Journal du Luxe, Vogue France,
-  WWD, Designscene, The Impression, Wallpaper, PR Newswire, PR TIMES. La liste est une donnée du projet.
-- Instagram, YouTube, TikTok : la légende publique sert si la page lue la contient vraiment, en
-  complément d'une autre source. Jamais comme seule source.
-- **C'est le plus grand risque du projet** : Codex navigue plus librement que Naya. La collecte et le
-  choix sont donc construits et essayés en premier (voir « Essais »).
+**45 se lisent.** 36 par leur flux public (gratuit, daté), 8 par leur page d'accueil, Diet Prada par ses
+publications Instagram publiques (textes et dates obtenus). Les 36 flux donnent plus de 550 titres en 48 h.
+
+| Famille | Titres |
+|---|---|
+| Mode, luxe | Vogue Business, Business of Fashion, WWD, Vogue, Vogue France, FashionUnited, The Impression, Design Scene, MMSCENE, nss magazine, Numéro, TheIndustry.fashion |
+| Beauté | Allure, Glossy, Cosmetics Business, Beauty Independent, TheIndustry.beauty |
+| Publicité, marques | The Drum, Adweek, Creative Review, Muse by Clios, It's Nice That, Campaign Brief, Famous Campaigns, Marketing Dive, Modern Retail |
+| France | CB News, Stratégies, INfluencia, L'ADN, La Réclame, J'ai un pote dans la com, The Media Leader |
+| Culture, image | Diet Prada, Dazed, AnOther, i-D, Highsnobiety, Hypebeast, Hypebae, Wallpaper, Dezeen |
+| Asie, communiqués | Jing Daily, PR TIMES, PR Newswire |
+
+Non lus : Ad Age, Campaign UK, Little Black Book et Fashion Network refusent la lecture automatique ;
+Journal du Luxe, BeautyMatter et Premium Beauty News n'ont rien donné. Naya ne force pas un refus ; ces
+titres peuvent encore sortir dans une recherche. À refaire depuis le serveur, qui peut être traité autrement.
+
+**Ce que le croisement avec l'historique montre.** Sur les 97 sujets publiés depuis le 15 novembre, 64
+citent au moins un titre de la liste (complétée d'après ces mêmes sujets, donc un peu favorable). Sur les
+six sujets des 22 et 23 décembre, trois étaient dans les flux lus ce jour-là : Mixa, COS, Lacoste. Les
+autres (FIBREPLEX à Tokyo, Nike à Lagos, ONE/SIZE) venaient d'ailleurs. Donc : les magazines d'abord, et
+les recherches pour le tiers restant, souvent le plus singulier.
+
+**Règles**
+- Un magazine donne l'idée ; les faits se vérifient à la source (marque, communiqué) ou dans un second
+  titre. Naya ne reprend ni les phrases ni la thèse d'un article : elle écrit la lecture de JMD.
+- Articles payants : Naya n'en lit que la partie publique.
+- Beaucoup de magazines sur un sujet, c'est un signal, pas un critère : un sujet partout ne passe que si
+  JMD a autre chose à en dire.
+- Diet Prada publie des accusations. Naya n'en reprend aucune sur une personne sans deux sources de presse,
+  et préfère le mouvement culturel à l'affaire.
+- Instagram, YouTube, TikTok d'une marque : la légende publique sert si la page la contient vraiment, en
+  complément d'une autre source, jamais seule.
+- La liste appartient au projet. Sur la page de l'édition, « Tes magazines » (replié) montre les titres,
+  ceux qui n'ont pas répondu ce matin, et permet d'en ajouter ou d'en retirer. Une adresse ajoutée passe
+  par la même vérification que les photos (https, adresse publique).
+
+**Le risque qui reste** : le bruit. En fin d'année, les titres sont pleins de bilans et de guides d'achat.
+Le tour des magazines et le choix sont donc construits et essayés en premier (voir « Essais »).
 
 ## La mémoire des sujets
 
@@ -210,8 +243,8 @@ types partagés dans `shared/edition.ts`, l'écran dans `client/src/pages/editio
 ## Coût
 
 Estimation avant mesure : 3 à 4 € par matin avec Opus 5.5, soit 65 à 90 € par mois pour 22 matins.
-Presque tout vient de l'écriture et de la vérification ; recherches et pages lues comptent pour moins de
-0,10 €. Chaque appel est rattaché à l'édition ; le total est enregistré et donné à Jeanne après le premier matin.
+Presque tout vient de l'écriture et de la vérification ; les flux sont gratuits ; recherches, pages lues et
+Instagram comptent pour environ 0,10 €. Chaque appel est rattaché à l'édition ; le total est enregistré et donné à Jeanne après le premier matin.
 
 - Plafond : 5 € par édition.
 - Le compte de Jeanne n'est pas soumis aux 2 € par mois. Pour les autres, l'édition reste fermée jusqu'à
@@ -225,8 +258,8 @@ Presque tout vient de l'écriture et de la vérification ; recherches et pages l
    gabarit, reprise après coupure, interrupteur éteint. Une matinée entière avec une fausse IA.
 2. Rendu : l'édition du 23 décembre recréée et comparée aux images Canva.
 3. Migration, import de la mémoire, puis interrupteur : trois accords de Jeanne, un par un. Dans l'ordre
-   de construction, la migration, l'import, la collecte et le choix viennent avant tout le reste.
-4. **Deux matins pour les sujets seuls** (collecte et choix, quelques dizaines de centimes) : Jeanne voit
+   de construction, la migration, l'import, le tour des magazines et le choix viennent avant tout le reste.
+4. **Deux matins pour les sujets seuls** (tour des magazines et choix, quelques dizaines de centimes) : Jeanne voit
    les sujets proposés à côté de ceux de l'ancienne chaîne. S'ils ne tiennent pas, on s'arrête là, avant
    d'avoir construit la rédaction, les images et l'écran.
 5. **Premier matin complet** : Jeanne lit l'édition, je donne le coût réel. Elle décide de continuer ou non.
