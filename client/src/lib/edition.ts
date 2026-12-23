@@ -33,6 +33,9 @@ export const sujetsAffiches = (e: Pick<EditionVue, "sujets" | "ecartes">): Sujet
 export const nomSujet = (s: Pick<SujetVue, "marque" | "campagne">): string =>
   !s.marque || s.campagne.toLowerCase().includes(s.marque.toLowerCase()) ? s.campagne : `${s.marque}, ${s.campagne}`;
 
+/** « : », « ; », « ? » et les guillemets ne se retrouvent pas seuls en début ou en fin de ligne. */
+export const insecables = (t: string): string => t.replace(/ (?=[:;?!»])/g, "\u00a0").replace(/« /g, "«\u00a0");
+
 const ERREURS = ["adresse", "deja", "illisible"] as const;
 /** Le code d'erreur rendu par le serveur (« 422: {"erreur":"illisible"} »), ou null. */
 export function erreurMagazine(e: unknown): (typeof ERREURS)[number] | null {

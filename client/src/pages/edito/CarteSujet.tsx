@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { jourAffiche } from "@/lib/date-affichee";
-import { editionApi, nomSujet } from "@/lib/edition";
+import { editionApi, insecables, nomSujet } from "@/lib/edition";
 
 export const RESUME = "flex min-h-[44px] cursor-pointer items-center text-[15px] font-medium text-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
@@ -51,16 +51,16 @@ export default function CarteSujet({ sujet: s, onChange }: { sujet: SujetVue; on
         <p className="text-[14px] text-muted-foreground">
           {[nomSujet(s), s.stade ? t(`edito.stade.${s.stade}`) : null].filter(Boolean).join(" · ")}
         </p>
-        <h2 className="text-[20px] font-semibold leading-snug text-foreground sm:text-[22px]">{s.mecanisme}</h2>
-        {s.dates && <p className="text-[14px] text-muted-foreground">{s.dates}</p>}
+        <h2 className="text-[20px] font-semibold leading-snug text-foreground sm:text-[22px]">{insecables(s.mecanisme)}</h2>
+        {s.dates && <p className="text-[14px] text-muted-foreground">{insecables(s.dates)}</p>}
       </header>
-      {s.these && <p className="text-[16px] leading-relaxed text-foreground">{s.these}</p>}
+      {s.these && <p className="text-[16px] leading-relaxed text-foreground">{insecables(s.these)}</p>}
       {(s.decision || s.hypothese) && (
         <details>
           <summary className={RESUME}>{t("edito.pourquoi")}</summary>
           <div className="space-y-2 pb-2 text-[15px] leading-relaxed text-foreground">
-            {s.decision && <p>{s.decision}</p>}
-            {s.hypothese && <p><span className="font-semibold">{t("edito.aSurveiller")} : </span>{s.hypothese}</p>}
+            {s.decision && <p>{insecables(s.decision)}</p>}
+            {s.hypothese && <p><span className="font-semibold">{t("edito.aSurveiller")} : </span>{insecables(s.hypothese)}</p>}
           </div>
         </details>
       )}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleEdition, erreurMagazine, nomSujet, sujetsAffiches } from "./edition";
+import { cleEdition, erreurMagazine, insecables, nomSujet, sujetsAffiches } from "./edition";
 
 describe("lib/edition", () => {
   it("l'adresse du jour et celle d'un jour passé", () => {
@@ -11,6 +11,10 @@ describe("lib/edition", () => {
     expect(nomSujet({ marque: "Mixa", campagne: "Crème Niacinamide" })).toBe("Mixa, Crème Niacinamide");
     expect(nomSujet({ marque: "COS", campagne: "Cos × Cai Xukun" })).toBe("Cos × Cai Xukun");
     expect(nomSujet({ marque: "", campagne: "Re/Icons" })).toBe("Re/Icons");
+  });
+  it("la ponctuation française ne passe pas seule à la ligne", () => {
+    expect(insecables("Sa série : « une idée » ; vraiment ? Oui.")).toBe("Sa série\u00a0: «\u00a0une idée\u00a0»\u00a0; vraiment\u00a0? Oui.");
+    expect(insecables("The Crocodile: a story?")).toBe("The Crocodile: a story?");
   });
   it("un sujet écarté reste à sa place, le remplaçant arrive en dernier", () => {
     const s = (id: number, rang: number) => ({ id, rang }) as any;
