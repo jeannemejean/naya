@@ -66,7 +66,7 @@ export default function TesMagazines({ magazines, onChange }: { magazines: Editi
           <li key={m.url} className="flex min-h-[52px] items-center justify-between gap-3 py-2">
             <span className="min-w-0">
               <a href={m.url} target="_blank" rel="noopener noreferrer" className="break-words text-[15px] text-foreground hover:underline">{m.nom}</a>
-              {m.muet && <span className="block text-[14px] text-muted-foreground">{t("edito.magazines.muet")}</span>}
+              {(m.muet || m.type === "recherche") && <span className="block text-[14px] text-muted-foreground">{t(m.muet ? "edito.magazines.muet" : "edito.magazines.recherche")}</span>}
             </span>
             <Switch checked={m.actif} disabled={occupe !== null} aria-label={t("edito.magazines.lire", { nom: m.nom })} onCheckedChange={(v) => activer(m.url, v)} />
           </li>

@@ -25,6 +25,9 @@ describe("regrouper", () => {
   it("une même marque, deux sujets : deux pistes", () => {
     expect(regrouper([a("Burberry opens Shanghai flagship with teahouse"), a("Burberry names Daniel Lee successor")])).toHaveLength(2);
   });
+  it("les mots de la presse ne rapprochent pas deux sujets", () => {
+    expect(regrouper([a("H&M Sells Stake in Textile Startup"), a("Armani Sells Stake to L’Oréal"), a("The Deals That Shaped 2026"), a("The Trends That Shaped 2026")])).toHaveLength(4);
+  });
   it("garde l'origine : recherche seule, anticipation prioritaire", () => {
     const p = regrouper([{ ...a("QUEO bathware remember the name"), origine: "recherche" }, { ...a("Le Smoking Saint Laurent soixante"), origine: "recherche" }, { ...a("Saint Laurent Smoking icône", { magazine: "N" }), origine: "anticipation" }]);
     expect(p.map((x) => x.origine)).toEqual(["recherche", "anticipation"]);
@@ -40,18 +43,24 @@ describe("faireLeTour", () => {
       if (u.includes("panne")) throw new Error("réponse 403");
       return u.includes("vide") ? "<html>Access denied</html>" : rss("Lacoste et son crocodile") + rss("Trop vieux", "2026-12-01T00:00:00Z");
     });
-    const r = await faireLeTour({ telecharger, instagram: async () => [a("Diet Prada", { magazine: "Diet Prada" })] },
-      [mag("panne"), mag("vide"), mag("bon"), mag("off", { actif: false }), mag("ig", { type: "instagram" })], "2026-12-23", T);
+    const r = await faireLeTour({ telecharger, instagram: async () => [a("Diet Prada", { magazine: "Diet Prada" })], rechercher: async (m: Magazine) => [a(`Vu par la recherche : ${m.nom}`)] },
+      [mag("panne"), mag("vide"), mag("bon"), mag("off", { actif: false }), mag("ig", { type: "instagram" }), mag("refus", { type: "recherche" })], "2026-12-23", T);
     expect(r.muets).toEqual(["panne", "vide"]);
-    expect(r.articles.map((x) => x.titre)).toEqual(["Lacoste et son crocodile", "Diet Prada"]);
+    expect(r.articles.map((x) => x.titre)).toEqual(["Lacoste et son crocodile", "Diet Prada", "Vu par la recherche : refus"]);
     expect(telecharger).toHaveBeenCalledTimes(3);
   });
+  it("un titre très bavard est plafonné, sans compter ses vieux articles", async () => {
+    const xml = Array.from({ length: 90 }, (_, i) => rss(`Communiqué numéro ${i}`, i < 20 ? "2026-12-01T00:00:00Z" : undefined)).join("");
+    const r = await faireLeTour({ telecharger: async () => xml, instagram: async () => [], rechercher: async () => [] }, [mag("pr")], "2026-12-23", T);
+    expect(r.articles).toHaveLength(60);
+    expect(r.muets).toEqual([]);
+  });
   it("tous en panne : l'étape échoue, elle n'invente rien", async () => {
-    await expect(faireLeTour({ telecharger: async () => { throw new Error("réseau"); }, instagram: async () => [] }, [mag("a"), mag("b")], "2026-12-23", T)).rejects.toThrow("aucun magazine");
+    await expect(faireLeTour({ telecharger: async () => { throw new Error("réseau"); }, instagram: async () => [], rechercher: async () => [] }, [mag("a"), mag("b")], "2026-12-23", T)).rejects.toThrow("aucun magazine");
   });
   it("une page d'accueil ne ramène pas ce qui y était déjà hier", async () => {
     const html = `<a href="/hier">Un article déjà présent sur la page hier</a><a href="/neuf">Un article arrivé sur la page cette nuit</a>`;
-    const r = await faireLeTour({ telecharger: async () => html, instagram: async () => [] }, [mag("une", { type: "une" })], "2026-12-23", T, new Set(["une.fr/hier"]));
+    const r = await faireLeTour({ telecharger: async () => html, instagram: async () => [], rechercher: async () => [] }, [mag("une", { type: "une" })], "2026-12-23", T, new Set(["une.fr/hier"]));
     expect(r.articles.map((x) => x.url)).toEqual(["https://une.fr/neuf"]);
     expect(r.sansDate).toEqual(["une.fr/hier", "une.fr/neuf"]);
   });

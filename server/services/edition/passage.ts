@@ -66,6 +66,15 @@ export function dansLaFenetre(maintenant: Date, jours: number[] = [1, 2, 3, 4, 5
   return jours.includes(jour === 0 ? 7 : jour) && minuteOfDay >= DEBUT_MIN && minuteOfDay < FIN_MIN;
 }
 
+/** Les résultats d'une recherche, dans la forme des articles de magazine. */
+export const resultatsEnArticles = (l: SerpResult[], maintenant: Date): ArticleLu[] => l.flatMap((x) => {
+  const url = adresse(x.link);
+  return !url || !x.title ? [] : [{
+    titre: x.title, resume: x.description ?? "", url, magazine: x.source || new URL(url).hostname.replace(/^www\./, ""),
+    date: parseDateRelative(x.publishedAtRaw, maintenant)?.toISOString() ?? null,
+  }];
+});
+
 const RATE: Record<"collecte" | "choix", string> = {
   collecte: "La presse n'a pas pu être lue ce matin. Naya réessaiera au prochain matin de parution.",
   choix: "Le choix des sujets n'a pas abouti ce matin. Naya réessaiera au prochain matin de parution.",
@@ -80,13 +89,7 @@ async function collecter(d: DepsEdition, e: Edition, r: EditionReglages, mainten
       try {
         const l = await d.chercher(e.userId, q.requete, q.opts);
         await d.ajouterCout(e.id, d.coutRecherche);
-        return l.flatMap((x) => {
-          const url = adresse(x.link);
-          return !url || !x.title ? [] : [{
-            titre: x.title, resume: x.description ?? "", url, magazine: x.source || new URL(url).hostname.replace(/^www\./, ""),
-            date: parseDateRelative(x.publishedAtRaw, maintenant)?.toISOString() ?? null, origine: q.anticipation ? "anticipation" : "recherche",
-          }];
-        });
+        return resultatsEnArticles(l, maintenant).map((a) => ({ ...a, origine: q.anticipation ? "anticipation" : "recherche" }));
       } catch (err: any) {
         console.warn(`[edition] recherche « ${q.requete} » :`, err?.message ?? err);
         return [];

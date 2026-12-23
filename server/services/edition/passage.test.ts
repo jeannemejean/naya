@@ -19,7 +19,7 @@ function monde(o: { edition?: Partial<Edition>; reglages?: Partial<EditionReglag
   const d: DepsEdition = {
     actif: () => o.actif ?? true, reglages: async () => r, edition: vi.fn(async () => e), memoire: async () => [], dejaVus: async () => new Set(),
     depensePermise: async () => o.permis ?? true,
-    tour: () => ({ telecharger, instagram: async () => [] }), chercher: vi.fn(async () => [{ link: "https://x.fr/2", title: "Une marque dévoile autre chose", publishedAtRaw: "il y a 2 jours" }]),
+    tour: () => ({ telecharger, instagram: async () => [], rechercher: async () => [] }), chercher: vi.fn(async () => [{ link: "https://x.fr/2", title: "Une marque dévoile autre chose", publishedAtRaw: "il y a 2 jours" }]),
     lireArticle: vi.fn(async (_u: string, _m: number): Promise<string | null> => "Le texte."), ia: async () => ia, coutRecherche: 0.001,
     ajouterCout: vi.fn(async (_i, eur) => { e.coutEur += eur; }),
     enregistrerCollecte: vi.fn(async (_i, c) => { e.collecte = c; e.etape = "choix"; e.essais = 0; }),

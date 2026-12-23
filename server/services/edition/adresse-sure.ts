@@ -42,6 +42,12 @@ const reelles: DepsTelechargement = {
 };
 
 export class AdresseRefusee extends Error {}
+/** Le site a répondu, mais pas la page. */
+export class ReponseSansPage extends Error {
+  constructor(readonly statut: number) { super(`réponse ${statut}`); }
+  /** Il ne veut pas de lecture automatique (interdit, trop d'appels, ou épreuve anti-robot). */
+  get refus(): boolean { return [202, 401, 403, 429, 451, 503].includes(this.statut); }
+}
 const OCTETS_MAX = 4_000_000;
 const DELAI_MS = 15_000;
 const REDIRECTIONS_MAX = 4;
@@ -70,7 +76,7 @@ export async function telecharger(adresse: string, d: DepsTelechargement = reell
       url = new URL(String(vers), url);
       continue;
     }
-    if (r.statut !== 200) { r.corps.destroy(); throw new Error(`réponse ${r.statut}`); }
+    if (r.statut !== 200) { r.corps.destroy(); throw new ReponseSansPage(r.statut); }
     return { url: url.toString(), type: String(r.entetes["content-type"] ?? ""), octets: await lireCorps(r, max, signal) };
   }
   throw new Error("trop de redirections");

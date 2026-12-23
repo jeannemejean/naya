@@ -3578,7 +3578,7 @@ export const editionsReglages = pgTable("editions_reglages", {
   projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
   ligneEditoriale: text("ligne_editoriale").notNull().default(""),
   corrections: jsonb("corrections").$type<string[]>().notNull().default([]),
-  sources: jsonb("sources").$type<{ nom: string; url: string; type: "flux" | "une" | "instagram"; langue: string; actif: boolean }[]>().notNull().default([]),
+  sources: jsonb("sources").$type<{ nom: string; url: string; type: "flux" | "une" | "instagram" | "recherche"; langue: string; actif: boolean }[]>().notNull().default([]),
   gabarit: jsonb("gabarit"),
   jours: jsonb("jours").$type<number[]>().notNull().default([1, 2, 3, 4, 5]), // 1 = lundi
   plafondEur: doublePrecision("plafond_eur").notNull().default(5),

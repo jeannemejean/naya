@@ -2,6 +2,7 @@
 import type { Edition, EditionReglages, SujetEdition } from "@shared/schema";
 import type { EditionVue, EtatSujet, Magazine, Stade, StatutEdition, SujetVue } from "@shared/edition";
 import { SUJETS_MAX } from "./choisir";
+import { ReponseSansPage } from "./adresse-sure";
 import { adresse, lireFlux, lireUne } from "./flux";
 import { dansLaFenetre, ESSAIS_MAX, type Collecte } from "./passage";
 import { cleAdresse } from "./regrouper";
@@ -62,7 +63,14 @@ export async function reconnaitre(url: string, telecharger: (u: string) => Promi
     const compte = new URL(url).pathname.split("/").filter(Boolean)[0];
     return compte ? { url: `https://www.instagram.com/${compte}/`, type: "instagram", langue: "" } : null;
   }
-  const page = await telecharger(url);
+  let page: string;
+  try {
+    page = await telecharger(url);
+  } catch (e) {
+    // Il refuse les lectures automatiques : on n'insiste pas, ses titres viendront de la recherche.
+    if (e instanceof ReponseSansPage && e.refus) return { url, type: "recherche", langue: "" };
+    throw e;
+  }
   const langue = (page.match(/<language>\s*([a-z]{2})/i)?.[1] ?? page.match(/<html[^>]*\blang=["']?([a-z]{2})/i)?.[1] ?? "").toLowerCase();
   if (lireFlux(page, "").length) return { url, type: "flux", langue };
   const annonce = Array.from(page.matchAll(/<link\s[^>]*>/gi), (m) => m[0]).find((l) => /application\/(rss|atom)\+xml/i.test(l) && !/comment/i.test(l))?.match(/href=["']([^"']+)["']/i)?.[1];

@@ -40,12 +40,13 @@ export const MAGAZINES_DEPART: Magazine[] = [
   { nom: "PR TIMES", url: "https://prtimes.jp/index.rdf", type: "flux", langue: "ja", actif: true },
   { nom: "PR Newswire", url: "https://www.prnewswire.com/rss/consumer-products-retail-latest-news/consumer-products-retail-latest-news-list.rss", type: "flux", langue: "en", actif: true },
   { nom: "Vogue Business", url: "https://www.vogue.com/business", type: "une", langue: "en", actif: true },
-  { nom: "The Drum", url: "https://www.thedrum.com/", type: "une", langue: "en", actif: true },
+  // Ces deux-là refusent les lectures automatiques : leurs titres viennent de la recherche.
+  { nom: "The Drum", url: "https://www.thedrum.com/", type: "recherche", langue: "en", actif: true },
+  { nom: "Stratégies", url: "https://www.strategies.fr/", type: "recherche", langue: "fr", actif: true },
   { nom: "Creative Review", url: "https://www.creativereview.co.uk/", type: "une", langue: "en", actif: true },
   { nom: "The Impression", url: "https://theimpression.com/ad-campaigns/", type: "une", langue: "en", actif: true },
   { nom: "nss magazine", url: "https://www.nssmag.com/en/fashion", type: "une", langue: "en", actif: true },
   { nom: "Jing Daily", url: "https://jingdaily.com/", type: "une", langue: "en", actif: true },
-  { nom: "Stratégies", url: "https://www.strategies.fr/actualites", type: "une", langue: "fr", actif: true },
   { nom: "INfluencia", url: "https://www.influencia.net/", type: "une", langue: "fr", actif: true },
   { nom: "Diet Prada", url: "https://www.instagram.com/diet_prada/", type: "instagram", langue: "en", actif: true },
 ];

@@ -2,7 +2,7 @@ import express from "express";
 import http from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Magazine } from "@shared/edition";
-import { AdresseRefusee } from "./services/edition/adresse-sure";
+import { AdresseRefusee, ReponseSansPage } from "./services/edition/adresse-sure";
 
 vi.mock("./auth", () => ({ isAuthenticated: (req: any, _res: any, next: any) => { req.userId = "user-1"; next(); } }));
 const { registerEditionRoutes } = await import("./routes-edition");
@@ -135,8 +135,17 @@ describe("magazines", () => {
     expect(sources.at(-1)).toMatchObject({ type: "une", url: "https://une.fr/" });
     deps.telecharger.mockResolvedValue("<html></html>");
     expect((await req("POST", "/magazines", { url: "https://vide.fr/" })).corps.erreur).toBe("illisible");
-    deps.telecharger.mockRejectedValue(new Error("réponse 403"));
-    expect((await req("POST", "/magazines", { url: "https://refus.fr/" })).status).toBe(422);
+    deps.telecharger.mockRejectedValue(new Error("getaddrinfo ENOTFOUND"));
+    expect((await req("POST", "/magazines", { url: "https://faute-de-frappe.fr/" })).status).toBe(422);
+  });
+  it("un site qui refuse les lectures automatiques passe par la recherche ; une page absente, non", async () => {
+    for (const statut of [202, 403]) {
+      deps.telecharger.mockRejectedValue(new ReponseSansPage(statut));
+      expect((await req("POST", "/magazines", { url: `https://refus${statut}.fr/` })).status).toBe(200);
+      expect(sources.at(-1)).toMatchObject({ type: "recherche", url: `https://refus${statut}.fr/` });
+    }
+    deps.telecharger.mockRejectedValue(new ReponseSansPage(404));
+    expect((await req("POST", "/magazines", { url: "https://absente.fr/" })).corps.erreur).toBe("illisible");
   });
   it("un compte Instagram, sans rien télécharger", async () => {
     await req("POST", "/magazines", { url: "https://instagram.com/exemple?igsh=1" });

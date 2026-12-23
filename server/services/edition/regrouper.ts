@@ -24,6 +24,13 @@ export function cleAdresse(url: string): string {
   }
 }
 
+// Le vocabulaire des titres de presse : deux articles qui n'ont que ça en commun ne parlent pas de la
+// même chose (« H&M Sells Stake… » et « Armani Sells Stake… », 23 déc. 2026).
+const PRESSE = new Set(("how what why who when where will has have had can this that these those their his her they here there about into over after before most best top first last next now still just "
+  + "brand brands marque marques business marketing luxury luxe creative creativity world style culture people guide trend trends tendances age year years week month day time story stories news "
+  + "review awards award winners winner podcast interview report inside meet says said reveals revealed revealing shaped defined standout edition read reading viewed articles article picks "
+  + "ceo group groupe company startup retail industry strategy stake sells sell sale sales deal deals acquires buys impact growth market forecast target need needs take takes get gets make makes made look looks big change pace "
+  + "video ad ads advertising agency agence publicite spring winter summer couture show shows gift gifts gen alpha china chinese french france uk us usa european ai ia tech digital").split(" "));
 const TITRE_FREQUENT = 12; // un mot présent dans plus de 12 titres ne rapproche plus rien
 const SOURCES_MAX = 6;
 
@@ -36,7 +43,7 @@ export function regrouper(articles: (ArticleLu & { origine?: Origine })[]): Pist
   }
   const liste = Array.from(uniques.values());
   const frequence = new Map<string, number>();
-  const motsDe = liste.map((a) => distinctifs(a.titre));
+  const motsDe = liste.map((a) => distinctifs(a.titre).filter((m) => !PRESSE.has(m)));
   for (const l of motsDe) for (const m of l) frequence.set(m, (frequence.get(m) ?? 0) + 1);
 
   // Chaque article rejoint le premier groupe dont le TITRE DE TÊTE lui ressemble : comparer à toute
