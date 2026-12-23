@@ -961,7 +961,11 @@ select column_name, data_type, is_nullable from information_schema.columns
  where table_name = 'content' and column_name = 'options_reseau';  -- 1 ligne : jsonb, YES
 ```
 
-## 29. L'édito — `0079` à appliquer en prod à la main
+## 29. L'édito — `0079` APPLIQUÉE en prod le 23 déc. 2026
+
+Appliquée à la main à 10 h 57 (80 migrations, 139 tables, colonnes conformes), répétée avant sur la branche d'essai.
+Sauvegarde Neon : `sauvegarde-avant-0079-2026-12-23`. Historique importé (224 sujets, 105 campagnes suivies), puis
+`EDITION_USERS` posé.
 
 Fichier : `migrations/0079_naive_mongoose.sql` (branche `feat/edito`). Trois tables neuves, vides :
 `editions` (une par projet et par jour), `editions_reglages` (une par projet), `sujets_edition` (les
