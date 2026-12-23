@@ -75,6 +75,12 @@ export const resultatsEnArticles = (l: SerpResult[], maintenant: Date): ArticleL
   }];
 });
 
+/** Ce qui vient vraiment de ce site : la recherche ne respecte pas toujours « site: ». */
+export const duSite = (l: ArticleLu[], site: string): ArticleLu[] => l.filter((a) => {
+  const h = new URL(a.url).hostname;
+  return h === site || h.endsWith(`.${site}`);
+});
+
 const RATE: Record<"collecte" | "choix", string> = {
   collecte: "La presse n'a pas pu être lue ce matin. Naya réessaiera au prochain matin de parution.",
   choix: "Le choix des sujets n'a pas abouti ce matin. Naya réessaiera au prochain matin de parution.",

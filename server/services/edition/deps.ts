@@ -16,7 +16,7 @@ import { telechargerTexte } from "./adresse-sure";
 import { SCHEMA_CHOIX, SCHEMA_MEME_IDEE } from "./choisir";
 import { lireTexte, type ArticleLu } from "./flux";
 import { editionActivePour } from "./interrupteur";
-import { resultatsEnArticles, type DepsEdition, type DepsIa } from "./passage";
+import { duSite, resultatsEnArticles, type DepsEdition, type DepsIa } from "./passage";
 import * as s from "./stockage";
 import type { DepsTour } from "./tour";
 import { SCHEMA_TRI } from "./trier";
@@ -57,7 +57,7 @@ const depsTour = (e: Edition): DepsTour => ({
     const site = new URL(m.url).hostname.replace(/^www\./, "");
     const l = await chercher(e.userId, `site:${site}`, { vertical: "news", freshness: "week", ...(m.langue ? { langue: m.langue } : {}) });
     await s.ajouterCout(e.id, SERP_COST_EUR);
-    return resultatsEnArticles(l, new Date()).map((a) => ({ ...a, magazine: m.nom }));
+    return duSite(resultatsEnArticles(l, new Date()), site).map((a) => ({ ...a, magazine: m.nom }));
   },
 });
 

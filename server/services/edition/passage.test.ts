@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import type { Edition, EditionReglages } from "@shared/schema";
-import { avancer, dansLaFenetre, type Collecte, type DepsEdition } from "./passage";
+import { avancer, dansLaFenetre, duSite, resultatsEnArticles, type Collecte, type DepsEdition } from "./passage";
 import type { Choix } from "./choisir";
 
 const T = new Date("2026-12-23T05:30:00Z"); // mercredi, 6 h 30 à Paris
@@ -37,6 +37,15 @@ describe("dansLaFenetre", () => {
     ["2026-12-26T06:00:00Z", false], ["2026-12-27T06:00:00Z", false], ["2026-12-28T06:00:00Z", true],
   ])("%s → %s", (t, r) => expect(dansLaFenetre(new Date(t))).toBe(r));
   it("suit les jours choisis (7 = dimanche)", () => expect(dansLaFenetre(new Date("2026-12-27T06:00:00Z"), [7])).toBe(true));
+});
+
+describe("résultats de recherche", () => {
+  it("écarte les liens illisibles et ceux d'un autre site", () => {
+    const l = resultatsEnArticles([{ link: "https://www.thedrum.com/a", title: "A", source: "The Drum", publishedAtRaw: "2 days ago" }, { link: "/goto?url=x", title: "B" }, { link: "https://notthedrum.com/c", title: "C" }, { link: "https://youtube.com/thedrum.com", title: "D" }], T);
+    expect(l.map((a) => [a.titre, a.magazine])).toEqual([["A", "The Drum"], ["C", "notthedrum.com"], ["D", "youtube.com"]]);
+    expect(l[0].date).toBe("2026-12-21T05:30:00.000Z");
+    expect(duSite(l, "thedrum.com").map((a) => a.titre)).toEqual(["A"]);
+  });
 });
 
 describe("avancer", () => {
