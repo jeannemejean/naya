@@ -53,7 +53,7 @@ export function lireMemoireCodex(json: unknown): { sujets: LigneImport[]; antici
     });
   };
   return {
-    sujets: uniques((Array.isArray(d.entries) ? d.entries : []).map((e: any) => ligne(e, "importe", dateDe(e?.date), null))),
+    sujets: uniques((Array.isArray(d.entries) ? d.entries : []).map((e: any) => ligne(e, "importe", dateDe(e?.date) ?? dateDe(e?.assessed_on) ?? dateDe(e?.research_date), null))),
     anticipations: uniques((Array.isArray(d.upcoming_watchlist) ? d.upcoming_watchlist : [])
       .map((e: any) => ligne(e, "a_suivre", dateDe(e?.reviewed_on) ?? dateDe(e?.added_on) ?? dateDe(d.updated_at), dateDe(e?.next_check) ?? dateDe(e?.next_announced_date)))),
   };

@@ -76,8 +76,9 @@ de 15 minutes ; les trois sujets avancent en parallèle.
    magazines parlent de la même chose. Un modèle rapide garde une quarantaine de pistes (campagnes,
    lancements, nominations, mouvements) et écarte guides d'achat, bilans et bonnes affaires.
    En complément, au plus 15 recherches (`chercher`) pour ce que les magazines ne couvrent pas : annonces à
-   venir, marchés moins suivis, anticipations dont la date de relance est arrivée (17 sur 105 en ont une ;
-   les autres sont données au choix comme contexte). Puis au plus 25 articles lus
+   venir, marchés moins suivis, anticipations dont la date de relance est arrivée (44 sur 105 au 23 décembre) :
+   celles des trois derniers jours tout de suite, les plus anciennes à tour de rôle, quatre places par matin. Toute
+   campagne suivie dont la presse reparle est donnée au choix, avec la date où elle a été traitée. Puis au plus 25 articles lus
    directement chez le magazine (12 000 caractères) : un refus laisse le résumé, sans passer par un autre chemin.
 2. **Choix (IA).** Jusqu'à trois sujets et trois remplaçants, avec : marque, campagne, mécanisme, thèse,
    hypothèse, décision que le sujet aide à prendre, stade (annoncé, accessible, lancé, déployé), dates.
@@ -179,12 +180,15 @@ Le tour des magazines et le choix sont donc construits et essayés en premier (v
 ## La mémoire des sujets
 
 Chaque sujet garde marque, mécanisme, thèse, stade et dates. L'historique de Codex est repris une fois :
-232 sujets et 105 anticipations, champs utiles seulement (la marque se déduit de la campagne). Le script
+224 sujets et 105 anticipations, champs utiles seulement (la marque se déduit de la campagne). Le script
 d'import est lancé à la main, avec l'accord de Jeanne ; il peut être relancé sans doublon (jour + campagne),
 le jour où l'ancienne chaîne s'arrête. Le lundi, le choix reçoit aussi le résumé de la semaine passée.
 
 Ce qui empêche de reprendre un sujet : `valide` et `importe` bloquent la campagne et, 7 jours, l'idée ;
-`ecarte` bloque la campagne 30 jours, pas l'idée ; un sujet jamais relu ne bloque rien.
+`ecarte` bloque la campagne 30 jours, pas l'idée ; un sujet proposé et pas encore relu ne revient pas avant
+7 jours, son idée reste libre ; un remplaçant jamais montré ne bloque rien. Un même nom de campagne chez deux
+marques (« Holiday 2026 ») n'est pas une répétition ; la même saison d'une même marque, en français ou en
+anglais, en est une.
 
 ## La photo de couverture
 

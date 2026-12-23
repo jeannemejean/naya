@@ -39,4 +39,8 @@ describe("lireMemoireCodex", () => {
   it.each([null, {}, { entries: "x" }])("un fichier inattendu (%j) ne casse rien", (j) => {
     expect(lireMemoireCodex(j)).toEqual({ sujets: [], anticipations: [] });
   });
+  it("la date d'un sujet porte parfois un autre nom ; un essai de format sans campagne n'est pas repris", () => {
+    const { sujets } = lireMemoireCodex({ entries: [{ campaign: "Ralph Lauren — Pink Pony 2026", assessed_on: "2026-10-05" }, { campaign: "Davines — Plantons l'Avenir", research_date: "2026-10-05" }, { date: "2026-09-11", theme: "Un essai" }] });
+    expect(sujets.map((s) => [s.jour, s.marque])).toEqual([["2026-10-05", "Ralph Lauren"], ["2026-10-05", "Davines"]]);
+  });
 });
