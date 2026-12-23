@@ -42,11 +42,14 @@ export async function genererStructure<T>(o: {
   schema: z.ZodType<T>; system: string; prompt: string; model: string; maxTokens: number;
   taskKind: TaskKind; etape: string; userId?: string; projectId?: number | null;
   images?: ImageIa[]; effort?: "low" | "medium" | "high";
+  /** Attente bornée, quand l'appel tient dans un passage qui a lui-même une durée limitée. */
+  delaiMs?: number; reprises?: number;
 }): Promise<{ valeur: T; coutEur: number }> {
   const { text, stopReason, coutEur } = await callClaudeDetailed({
     model: o.model, system: o.system, messages: [{ role: "user", content: o.prompt, ...(o.images?.length ? { images: o.images } : {}) }],
     max_tokens: o.maxTokens, taskKind: o.taskKind, schema: schemaJson(o.schema),
     ...(o.effort ? { effort: o.effort } : {}),
+    ...(o.delaiMs !== undefined ? { delaiMs: o.delaiMs } : {}), ...(o.reprises !== undefined ? { reprises: o.reprises } : {}),
     ...(o.userId ? { userId: o.userId } : {}), projectId: o.projectId ?? null,
   });
   assertNotTruncated(stopReason, o.etape);

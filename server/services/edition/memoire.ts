@@ -14,6 +14,8 @@ export interface SujetMemoire {
   stade?: string | null;
   /** Titre de l'article déjà publié : il nomme souvent la marque quand la campagne ne la nomme pas. */
   titre?: string | null;
+  /** Pourquoi Jeanne l'a écarté, quand elle l'a dit. */
+  raison?: string | null;
   /** AAAA-MM-JJ : une anticipation à revoir ce jour-là. */
   relance?: string | null;
 }
