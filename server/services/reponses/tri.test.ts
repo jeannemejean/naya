@@ -75,6 +75,10 @@ describe("classerMessage", () => {
     expect(texteNouveau("Ok\n\nOn Mon, Nov 2, 2026 at 9:00 AM Jeanne <j@x.fr> wrote:\n> hi")).toBe("Ok");
   });
 
+  it("pied anglais cité en texte brut : ne désinscrit pas", () => {
+    expect(classerMessage({ body: "Sounds good, let's talk Thursday.\n\nJeanne Mejean\nLyon\n\nUnsubscribe: https://x.fr/u" }, now).desinscription).toBe(false);
+    expect(classerMessage({ body: "Please unsubscribe me" }, now).desinscription).toBe(true);
+  });
   it("attribution Gmail aplatie (sans retour à la ligne) : le pied « Se désinscrire » cité ne désinscrit pas", () => {
     const body = "Ça m'intéresse  Le jeu. 5 nov. 2026 à 19:10, jeanne.mejean@agencejmd.com <jeanne.mejean@agencejmd.com> a écrit : Bonjour Marc, je vous écris au sujet de… Se désinscrire : https://naya/desinscription/abc";
     expect(classerMessage({ body }, now)).toEqual({ nature: "reponse", retourLe: null, desinscription: false });

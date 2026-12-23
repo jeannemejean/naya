@@ -138,6 +138,12 @@ describe("le brouillon d'une suite — langue de la campagne", () => {
     expect(system).toContain(directiveDeMessage("en"));
     expect(system).not.toContain(languageDirective("fr"));
   });
+  it("campagne en français, prospect qui lit l'anglais : la suite est en anglais", async () => {
+    const d = { ...avecLangue("fr"), lead: vi.fn(async () => ({ id: 7, name: "Claire Martin", company: "Maison Martin", role: "Founder", projectId: 3, prospectionCampaignId: 5, enrichedProfile: { langueMessages: "en" } }) as any) };
+    await redigerSuite("u", 7, { type: "autre_canal", canal: "linkedin" }, d);
+    expect(d.contexte).toHaveBeenCalledWith("u", expect.anything(), expect.any(String), "en");
+    expect(appel(d).system).not.toContain("Écris dans la langue et le registre de tes messages du fil");
+  });
   it("campagne sans langue : comme avant, la langue du fil et aucune exception", async () => {
     const d = avecLangue(null);
     await redigerSuite("u", 7, { type: "autre_canal", canal: "linkedin" }, d);

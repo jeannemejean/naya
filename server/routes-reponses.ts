@@ -22,6 +22,7 @@ import { filActifPour } from "./services/fil/interrupteur";
 import { cloreProspect } from "./services/suites/clore";
 import { brouillonDeReponse, deciderSuiteReponse, vueSuiteReponse, type DemandeSuiteReponse, type DepsSuiteReponse } from "./services/suites/reponse";
 import { SENS_CHOISIS, type SensChoisi } from "@shared/suites";
+import type { Language } from "@shared/language";
 
 function memeSecret(recu: string | undefined, attendu: string): boolean {
   if (!recu) return false;
@@ -131,12 +132,42 @@ export function planRestauration(etat: EtatAvantReponse, now: Date): {
   };
 }
 
-const page = (titre: string, corps: string) => `<!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+const page = (titre: string, corps: string, langue: Language = "fr") => `<!doctype html>
+<html lang="${langue}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>${titre}</title>
 <style>body{font-family:system-ui,sans-serif;max-width:28rem;margin:4rem auto;padding:0 1rem;color:#222;line-height:1.5}
 button{font:inherit;padding:.6rem 1.2rem;border:0;border-radius:.5rem;background:#222;color:#fff;cursor:pointer}</style>
 </head><body>${corps}</body></html>`;
+
+/** Pages de désinscription : [titre, contenu], dans la langue du navigateur du destinataire (français à défaut). */
+const DESINSCRIPTION = {
+  fr: {
+    invalide: ["Lien invalide", "<h1>Lien invalide</h1><p>Ce lien de désinscription n'est pas valide.</p>"],
+    demande: ["Se désinscrire", `<h1>Se désinscrire</h1>
+<p>Vous ne recevrez plus de messages de cet expéditeur.</p>
+<form method="post"><button type="submit">Se désinscrire</button></form>`],
+    erreur: ["Erreur", "<h1>Une erreur est survenue</h1><p>Merci de réessayer dans un instant.</p>"],
+    inconnu: ["Désinscription impossible ici",
+      "<h1>Nous n'avons pas retrouvé votre adresse</h1><p>Cette demande n'a pas pu être enregistrée automatiquement. Répondez directement à l'email reçu en demandant à ne plus être contacté : l'expéditeur la verra.</p>"],
+    confirmee: ["Désinscription confirmée", "<h1>Vous êtes désinscrit</h1><p>Vous ne recevrez plus de messages.</p>"],
+  },
+  en: {
+    invalide: ["Invalid link", "<h1>Invalid link</h1><p>This unsubscribe link is not valid.</p>"],
+    demande: ["Unsubscribe", `<h1>Unsubscribe</h1>
+<p>You will no longer receive messages from this sender.</p>
+<form method="post"><button type="submit">Unsubscribe</button></form>`],
+    erreur: ["Error", "<h1>Something went wrong</h1><p>Please try again in a moment.</p>"],
+    inconnu: ["We could not unsubscribe you here",
+      "<h1>We could not find your address</h1><p>Your request could not be recorded automatically. Please reply to the email you received and ask not to be contacted again: the sender will see it.</p>"],
+    confirmee: ["Unsubscribed", "<h1>You are unsubscribed</h1><p>You will not receive any more messages.</p>"],
+  },
+} satisfies Record<Language, Record<string, [string, string]>>;
+
+function textesDesinscription(acceptLanguage: string | undefined) {
+  const premiere = (acceptLanguage ?? "").trim().slice(0, 2).toLowerCase();
+  const langue: Language = /^[a-z]{2}$/.test(premiere) && premiere !== "fr" ? "en" : "fr";
+  return { langue, t: DESINSCRIPTION[langue] };
+}
 
 export function registerReponsesRoutes(app: Express) {
   // ── Boîte « Réponses » (spec §6.8). Toutes filtrées par req.userId : la conversation d'un
@@ -491,19 +522,15 @@ export function registerReponsesRoutes(app: Express) {
   // Publiques : pas d'isAuthenticated (le destinataire n'a pas de compte).
   // Un GET ne désinscrit jamais (les antivirus et aperçus suivent les liens).
   app.get("/desinscription/:jeton", (req, res) => {
-    if (leadDuJeton(req.params.jeton) === null) {
-      return res.status(404).type("html").send(page("Lien invalide", "<h1>Lien invalide</h1><p>Ce lien de désinscription n'est pas valide.</p>"));
-    }
-    res.type("html").send(page("Se désinscrire", `<h1>Se désinscrire</h1>
-<p>Vous ne recevrez plus de messages de cet expéditeur.</p>
-<form method="post"><button type="submit">Se désinscrire</button></form>`));
+    const { langue, t } = textesDesinscription(req.get("accept-language"));
+    if (leadDuJeton(req.params.jeton) === null) return res.status(404).type("html").send(page(...t.invalide, langue));
+    res.type("html").send(page(...t.demande, langue));
   });
 
   app.post("/desinscription/:jeton", async (req, res) => {
+    const { langue, t } = textesDesinscription(req.get("accept-language"));
     const leadId = leadDuJeton(req.params.jeton);
-    if (leadId === null) {
-      return res.status(404).type("html").send(page("Lien invalide", "<h1>Lien invalide</h1><p>Ce lien de désinscription n'est pas valide.</p>"));
-    }
+    if (leadId === null) return res.status(404).type("html").send(page(...t.invalide, langue));
     let issue;
     try {
       // Même chemin que le webhook SendGrid : définitif, la séquence entière s'arrête. Prospect
@@ -511,16 +538,15 @@ export function registerReponsesRoutes(app: Express) {
       issue = await storage.desinscrireProspect(leadId);
     } catch (e: any) {
       console.error(`[Desinscription] échec lead ${leadId} : ${String(e?.message ?? e)}`);
-      return res.status(500).type("html").send(page("Erreur", "<h1>Une erreur est survenue</h1><p>Merci de réessayer dans un instant.</p>"));
+      return res.status(500).type("html").send(page(...t.erreur, langue));
     }
     if (issue === "inconnu") {
       // Ni fiche ni pierre tombale (supprimée il y a plus de 90 jours, ou jamais contactée) :
       // on ne prétend pas avoir enregistré ce qu'on n'a pas pu enregistrer.
       console.error(`[Desinscription] DÉSINSCRIPTION NON ENREGISTRÉE : lead ${leadId} introuvable (ni fiche ni trace de suppression)`);
-      return res.status(404).type("html").send(page("Désinscription impossible ici",
-        "<h1>Nous n'avons pas retrouvé votre adresse</h1><p>Cette demande n'a pas pu être enregistrée automatiquement. Répondez directement à l'email reçu en demandant à ne plus être contacté : l'expéditeur la verra.</p>"));
+      return res.status(404).type("html").send(page(...t.inconnu, langue));
     }
-    res.type("html").send(page("Désinscription confirmée", "<h1>Vous êtes désinscrit</h1><p>Vous ne recevrez plus de messages.</p>"));
+    res.type("html").send(page(...t.confirmee, langue));
   });
 
   // Webhook Unipile (réponses, acceptations, suivi email, statut des comptes). Public,

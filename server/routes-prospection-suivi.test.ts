@@ -87,6 +87,17 @@ describe("GET /api/leads/:id/suivi", () => {
     expect(storageMock.getOutreachMessages).toHaveBeenCalledWith("user-1", 1);
   });
 
+  it("dit dans quelle langue on lui écrit, pourquoi, et quels messages à venir ne la suivent pas", async () => {
+    storageMock.getLead.mockResolvedValueOnce({ id: 1, stage: "messages_ready", prospectionCampaignId: 5, enrichedProfile: { linkedin: { raw: { country_code: "GB" } } } });
+    storageMock.getLeadStepMessage.mockImplementation((async (_l: number, stepId: number) => stepId === 11
+      ? { body: "Hello Alistair, a quick idea for Givenchy.", edited: true }
+      : { body: "Bonjour Alistair, vous arrivez chez Givenchy et la maison a une idée à jouer.", edited: true }) as any);
+    storageMock.getLead.mockResolvedValueOnce({ id: 1, stage: "messages_ready", prospectionCampaignId: 5, enrichedProfile: { linkedin: { raw: { country_code: "GB" } } } });
+    const s = await (await lire("/api/leads/1/suivi")).json();
+    expect(s.langue).toEqual({ langue: "en", source: "pays", pays: "GB", autres: [12] });
+    storageMock.getLeadStepMessage.mockImplementation(async () => ({ body: "TEXTE DE NAYA", subject: null, edited: true }));
+  });
+
   it("prospect sans campagne : 200, hors séquence, fil vide", async () => {
     const r = await lire("/api/leads/3/suivi");
     expect(r.status).toBe(200);

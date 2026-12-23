@@ -125,8 +125,8 @@ export function messageHorsLangue(texte: string, langue: Language): boolean {
 /** Raison du défaut « langue », lue par l'utilisatrice et renvoyée au modèle pour la réécriture. */
 export function raisonHorsLangue(language: Language): string {
   return language === "en"
-    ? "Le message doit être entièrement en anglais, la langue de la campagne, salutation comprise (jamais « Bonjour »)."
-    : "Le message doit être entièrement en français, la langue de la campagne, salutation comprise.";
+    ? "Le message doit être entièrement en anglais, la langue du prospect, salutation comprise (jamais « Bonjour »)."
+    : "Le message doit être entièrement en français, la langue du prospect, salutation comprise.";
 }
 
 // ── Garde de sortie ──────────────────────────────────────────────────────────

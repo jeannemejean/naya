@@ -69,6 +69,13 @@ describe("lireProspects", () => {
     expect(appels.map((a) => `${a.methode} ${a.chemin}`)).toContain("GET /api/reponses/71");
   });
 
+  it("détail : la langue de ses messages et ce qui la fait retenir", async () => {
+    const { d } = faux({ "GET /api/leads/1/suivi": { statut: 200, corps: { etat: { code: "a_valider", phrase: "À valider" }, fil: [], action: null, langue: { langue: "en", source: "pays", pays: "GB", autres: [11] } } } });
+    const r = await lireProspects(d, "u1", { prospectId: 1 });
+    expect(r.message).toContain("on lui écrit en anglais (son pays : GB)");
+    expect(r.message).toContain("etapeId 11");
+  });
+
   it("prospect inconnu", async () => {
     const { d } = faux();
     const r = await lireProspects(d, "u1", { prospectId: 99 });
@@ -93,6 +100,15 @@ describe("modifierProspect", () => {
       { methode: "POST", chemin: "/api/leads/bulk-move", corps: { ids: [1], campaignId: 4 } },
       { methode: "POST", chemin: "/api/leads/bulk-archive", corps: { ids: [1] } },
     ]);
+  });
+
+  it("la langue du prospect par sa route ; les messages écrits avec elle sont signalés, pas remplacés", async () => {
+    const { d, ecritures } = faux({ "PATCH /api/leads/1/langue": { statut: 200, corps: { langue: { langue: "en", source: "choix" }, retires: 1, gardes: 3 } } });
+    const r = await modifierProspect(d, "u1", { prospectId: 1, langue: "en" });
+    expect(ecritures()).toEqual([{ methode: "PATCH", chemin: "/api/leads/1/langue", corps: { langue: "en" } }]);
+    expect(r.message).toContain("on lui écrit en anglais");
+    expect(r.message).toContain("3 messages écrits avec elle sont encore en français");
+    expect(r.message).toContain("naya_message_sequence");
   });
 
   it("changer l'e-mail d'un prospect validé : accord", async () => {

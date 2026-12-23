@@ -20,6 +20,7 @@ import { texteDePreuve } from "./preuves";
 import { noteUtilisatrice } from "./textes";
 import type { ProjectProof } from "@shared/schema";
 import { langueDeCampagne } from "@shared/language";
+import { langueDuProspect } from "@shared/langue-prospect";
 
 export interface Declencheur { fait: string; source: string; url?: string; date?: string }
 export type TypeProposition = "preuve" | "idee" | "echange";
@@ -227,11 +228,11 @@ export async function genererBrief(userId: string, args: {
   angleNotrePost?: string | null;
 }): Promise<BriefProspect> {
   const { lead, campaign } = args;
-  // Campagne en anglais pour des marques britanniques : leur actualité se cherche en anglais, au
-  // Royaume-Uni, et le brief porte la langue de la campagne, jamais celle que le modèle devine.
-  const langue = langueDeCampagne(campaign);
+  // Le brief porte la langue du prospect, jamais celle que le modèle devine. L'actualité de son
+  // entreprise, elle, se cherche dans la langue et le pays de la campagne (son marché).
+  const { langue } = langueDuProspect(lead, campaign);
   const pays = /^[a-z]{2}$/i.test(String(campaign?.marche ?? "")) ? String(campaign.marche).toLowerCase() : undefined;
-  const actu = await actualiteEntreprise(userId, lead?.company || "", campaign?.id, lead?.id, { langue: langue ?? "fr", ...(pays ? { pays } : {}) });
+  const actu = await actualiteEntreprise(userId, lead?.company || "", campaign?.id, lead?.id, { langue: langueDeCampagne(campaign) ?? "fr", ...(pays ? { pays } : {}) });
   const preuves = args.preuves.filter((p) => p.status === "validated");
   const note = noteUtilisatrice(lead?.notes);
   const aujourdhui = new Date();
@@ -270,7 +271,7 @@ RÈGLES
 - La raison tient en une phrase : pourquoi lui, pourquoi maintenant, pourquoi nous.
 - La proposition est concrète : "preuve" (si une preuve est choisie), "idee" (une idée précise pour SA marque), ou "echange".
 - Prévois ${args.nbTouches} angles DIFFÉRENTS, un par touche, dans l'ordre (le premier exploite le déclencheur).
-- ${langue ? `Langue : "${langue}", fixée par la campagne.` : "Langue : celle du prospect."} Registre : "vous" sauf indice clair de tutoiement.
+- ${langue ? `Langue : "${langue}", celle du prospect.` : "Langue : celle du prospect."} Registre : "vous" sauf indice clair de tutoiement.
 
 Réponds UNIQUEMENT avec ce JSON :
 {"declencheur":{"fait":"...","source":"actualite|post|site|profil|observation|note","url":"...","date":"AAAA-MM-JJ"},"preuveId":null,"raison":"...","proposition":{"type":"preuve|idee|echange","contenu":"..."},"angles":["..."],"langue":"${langue ?? "fr"}","registre":"vous"}`;

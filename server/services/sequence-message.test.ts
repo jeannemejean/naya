@@ -636,6 +636,46 @@ describe("generateStepMessage — langue de la campagne", () => {
     }));
   });
 
+  // 23 déc. 2026 : la langue suit la personne, dans toutes les campagnes.
+  const CAMPAGNE_FR = { name: "Nouveaux directeurs marketing", founderName: "Jeanne", projectId: 15, langue: "fr" };
+  const britannique = { ...lead, enrichedProfile: { langueMessages: "en", linkedin: { raw: { country_code: "FR" } } } };
+  const EN_FRANCAIS = "Bonjour Hamideh, vous exposez à Who's Next le 16 janvier et je serai là ce samedi-là. Je dirige l'Agence JMD.";
+
+  it("un prospect qui lit l'anglais reçoit de l'anglais dans une campagne en français", async () => {
+    await generateStepMessage("u1", { lead: britannique, campaign: CAMPAGNE_FR, step: steps[0], steps });
+    const appel = (claude.callClaudeWithContext as any).mock.calls[0][0];
+    expect(appel.langueMessage).toBe("en");
+    expect(appel.userMessage).toContain("Langue : en");
+    expect(relecture.relire).toHaveBeenCalledWith(expect.objectContaining({ langue: "en" }));
+  });
+
+  it("un texte de Naya gardé dans la mauvaise langue est réécrit, pas resservi", async () => {
+    (storage.getLeadStepMessage as any).mockResolvedValue({ subject: null, body: EN_FRANCAIS, edited: false, qualite: "ok" });
+    const r = await generateStepMessage("u1", { lead: britannique, campaign: CAMPAGNE_FR, step: steps[0], steps });
+    expect(r).toMatchObject({ body: enAnglais, redige: true });
+  });
+
+  it("un texte déjà signalé pour sa langue n'est pas réécrit en boucle", async () => {
+    (storage.getLeadStepMessage as any).mockResolvedValue({ subject: null, body: EN_FRANCAIS, edited: false, qualite: "a_revoir", defauts: [{ code: "langue", raison: "r" }] });
+    const r = await generateStepMessage("u1", { lead: britannique, campaign: CAMPAGNE_FR, step: steps[0], steps });
+    expect(r).toMatchObject({ body: EN_FRANCAIS, aRevoir: true });
+    expect(claude.callClaudeWithContext).not.toHaveBeenCalled();
+  });
+
+  it("prospect validé : le texte n'est pas remplacé par un autre qu'elle n'a pas lu, il est retenu", async () => {
+    (storage.getLeadStepMessage as any).mockResolvedValue({ subject: null, body: EN_FRANCAIS, edited: false, qualite: "ok" });
+    const r = await generateStepMessage("u1", { lead: { ...britannique, validatedAt: new Date() }, campaign: CAMPAGNE_FR, step: steps[0], steps });
+    expect(r).toMatchObject({ body: EN_FRANCAIS, aRevoir: true, defauts: [{ code: "langue", raison: raisonHorsLangue("en") }] });
+    expect(claude.callClaudeWithContext).not.toHaveBeenCalled();
+  });
+
+  it("un texte écrit à la main est gardé, même dans une autre langue", async () => {
+    (storage.getLeadStepMessage as any).mockResolvedValue({ subject: null, body: EN_FRANCAIS, edited: true });
+    const r = await generateStepMessage("u1", { lead: britannique, campaign: CAMPAGNE_FR, step: steps[0], steps });
+    expect(r.body).toBe(EN_FRANCAIS);
+    expect(claude.callClaudeWithContext).not.toHaveBeenCalled();
+  });
+
   it("la relecture sait que le message est en anglais", async () => {
     const campaign = { name: "January trade shows (UK brands)", founderName: "Jeanne", projectId: 15, langue: "en" };
     await generateStepMessage("u1", { lead, campaign, step: steps[0], steps });

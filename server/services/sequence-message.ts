@@ -24,7 +24,8 @@ import { lireBrief, briefActionnable, briefPerime, angleDeTouche, genererBrief, 
 import { texteDePreuve, liensDePreuve } from "./prospection/preuves";
 import { choisirExemples } from "./prospection/exemples";
 import { porteeDe } from "./connexions/portee";
-import { langueDeCampagne, messageHorsLangue } from "@shared/language";
+import { messageHorsLangue, raisonHorsLangue } from "@shared/language";
+import { aReecrirePourLangue, langueDuProspect } from "@shared/langue-prospect";
 
 /** Limite des autres messages LinkedIn (inchangée). */
 export const LIMITE_MESSAGE_LINKEDIN = 200;
@@ -350,6 +351,13 @@ export async function generateStepMessage(
   // au brief en reçoit un ici ; ses textes en cache, écrits sans brief, sont alors réécrits.
   const { brief, cree } = await assurerBrief(userId, opts.lead, opts.campaign, steps.length);
   if (cree) cached = undefined;
+  // Écrit dans une autre langue que la sienne (campagne en français, prospect britannique) : réécrit.
+  if (aReecrirePourLangue(cached, opts.lead, opts.campaign)) cached = undefined;
+  // Prospect déjà validé : un nouveau texte partirait sans avoir été lu. L'ancien est retenu, avec sa raison.
+  const { langue } = langueDuProspect(opts.lead, opts.campaign);
+  if (cached?.body && langue && cached.qualite !== "a_revoir" && messageHorsLangue(cached.body, langue)) {
+    return { subject: cached.subject ?? null, body: cached.body, aRevoir: true, defauts: [{ code: "langue", raison: raisonHorsLangue(langue) }] };
+  }
 
   // Un texte généré trop proche d'un message antérieur est régénéré. Un texte « à revoir » est
   // resservi avec son drapeau (aucun nouvel appel tant que l'utilisatrice n'a pas tranché).
@@ -439,11 +447,11 @@ export async function redigerTouche(userId: string, a: {
   founderName: string; conflitCtx?: { neutres: string[] };
 }): Promise<{ subject: string | null; body: string; defauts: Defaut[]; aRevoir: boolean; tropProche: boolean }> {
   const projectId: number | null = a.campaign?.projectId ?? null;
-  // Langue fixée par la campagne : elle passe avant celle du brief (deviné par le modèle) et avant
+  // Langue du prospect (à défaut, celle de la campagne) : elle passe avant celle du brief (deviné par le modèle) et avant
   // la langue de travail du compte, qui ne vaut que pour ce que Naya écrit à l'utilisatrice.
   // Elle REMPLACE la langue de travail dans le contexte (`langueMessage`) : ajoutée en face d'elle,
   // elle ne l'emportait pas toujours (première touche d'Hamideh ressortie en français, 21 déc. 2026).
-  const langue = langueDeCampagne(a.campaign);
+  const { langue } = langueDuProspect(a.lead, a.campaign);
   const brief: BriefProspect = langue ? { ...a.brief, langue } : a.brief;
   const langueMessage = langue ? { langueMessage: langue } : {};
   const { nom: projectName, dirige } = await structureDe(userId, a.campaign);

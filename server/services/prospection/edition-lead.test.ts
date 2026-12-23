@@ -3,12 +3,13 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const storageMock = {
   getProspectionCampaign: vi.fn(async () => ({ id: 5, userId: "u1", projectId: 7 })),
   getSequenceSteps: vi.fn(async () => [
-    { id: 11, channel: "linkedin", condition: "always", role: "invitation" },
-    { id: 12, channel: "email", condition: "if_invite_not_accepted", role: "email_ouverture" },
+    { id: 11, stepOrder: 1, channel: "linkedin", condition: "always", role: "invitation" },
+    { id: 12, stepOrder: 2, channel: "email", condition: "if_invite_not_accepted", role: "email_ouverture" },
   ]),
   getLeadStepMessage: vi.fn(async () => ({ subject: "Objet", body: "ancien", edited: false })),
   upsertLeadStepMessage: vi.fn(async () => {}),
   addMessageFeedback: vi.fn(async () => ({})),
+  getStepSendsForLead: vi.fn(async () => [] as any[]),
 };
 vi.mock("../../storage", () => ({ storage: storageMock }));
 vi.mock("./regles-apprises", () => ({ extraireSiPret: vi.fn(async () => 0) }));
@@ -62,6 +63,15 @@ describe("messages à revoir à la validation", () => {
   it("une touche éditée n'est jamais à revoir", async () => {
     storageMock.getLeadStepMessage.mockResolvedValue({ body: "x", edited: true, qualite: "a_revoir" } as any);
     expect(await messagesARevoir("u1", avant)).toEqual([]);
+  });
+  it("un message dans une autre langue que celle du prospect est à revoir, écrit à la main ou non, à toute étape", async () => {
+    const anglais = { ...avant, enrichedProfile: { langueMessages: "en" } };
+    storageMock.getLeadStepMessage.mockResolvedValue({ body: "Bonjour Alistair, vous arrivez chez Givenchy et la maison a une idée à jouer.", edited: true, qualite: "ok" } as any);
+    const r = await messagesARevoir("u1", anglais);
+    expect(r.map((x) => [x.stepId, x.defauts[0].code])).toEqual([[11, "langue"], [12, "langue"]]);
+    expect(await messagesARevoir("u1", { ...avant, enrichedProfile: { langueMessages: "fr" } })).toEqual([]);
+    storageMock.getStepSendsForLead.mockResolvedValueOnce([{ stepOrder: 1 }]); // déjà parti : plus rien à revoir
+    expect((await messagesARevoir("u1", anglais)).map((x) => x.stepId)).toEqual([12]);
   });
   it("valider quand même : la touche est acceptée telle quelle (éditée), sans devenir un exemple", async () => {
     storageMock.getLeadStepMessage.mockResolvedValue({ body: "x", subject: "o", edited: false, qualite: "a_revoir" } as any);

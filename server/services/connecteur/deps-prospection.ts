@@ -6,6 +6,7 @@ import { storage } from "../../storage";
 import { prospectsParJourDerive } from "../prospection-pipeline";
 import { routineSourcingPour } from "../routines/ordonnanceur";
 import { synchroniserValidationsProspection } from "../prospection-verification";
+import { CLE_LANGUE } from "@shared/langue-prospect";
 import type { DepsProspection, EtapeVue } from "./prospection";
 
 export const depsProspection: DepsProspection = {
@@ -34,6 +35,7 @@ export const depsProspection: DepsProspection = {
     return leads.map((l: any) => ({
       id: l.id, nom: l.name, entreprise: l.company ?? null, linkedin: l.linkedinUrl ?? null, email: l.email ?? null,
       campagneId: l.prospectionCampaignId ?? null, etape: l.stage ?? null, valide: !!l.validatedAt, enSequence: enSequence.has(l.id),
+      profil: l.enrichedProfile ?? null,
     }));
   },
   async consignesGlobales(userId) {
@@ -61,7 +63,9 @@ export const depsProspection: DepsProspection = {
       sector: p.secteur, platform: p.linkedin ? "linkedin" : "email", linkedinUrl: p.linkedin, profileUrl: p.linkedin, email: p.email,
       status: "discovered", stage: p.complet ? "messages_ready" : "identified", score: "cold", notes: p.notes, tags: ["claude"],
       // Le robot d'envoi lit le pays ici (heures ouvrées du prospect) ; à défaut, le marché de la campagne.
-      ...(p.pays ? { enrichedProfile: { linkedin: { raw: { country_code: p.pays } } } } : {}),
+      ...(p.pays || p.langue ? { enrichedProfile: {
+        ...(p.langue ? { [CLE_LANGUE]: p.langue } : {}), ...(p.pays ? { linkedin: { raw: { country_code: p.pays } } } : {}),
+      } } : {}),
     } as any);
     return { id: lead.id };
   },
@@ -76,7 +80,10 @@ export const depsProspection: DepsProspection = {
     await storage.updateLead(id, userId, {
       ...champs,
       ...(p.complet ? { stage: "messages_ready" } : {}),
-      ...(p.pays ? { enrichedProfile: { ...profil, linkedin: { ...(profil.linkedin ?? {}), raw: { ...(profil.linkedin?.raw ?? {}), country_code: p.pays } } } } : {}),
+      ...(p.pays || p.langue ? { enrichedProfile: {
+        ...profil, ...(p.langue ? { [CLE_LANGUE]: p.langue } : {}),
+        ...(p.pays ? { linkedin: { ...(profil.linkedin ?? {}), raw: { ...(profil.linkedin?.raw ?? {}), country_code: p.pays } } } : {}),
+      } } : {}),
     } as any);
   },
   async ecrireMessage(m) {

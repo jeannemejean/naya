@@ -132,6 +132,18 @@ describe("enrichProspects — projet client (mode agence)", () => {
   });
 });
 
+describe("enrichProspects — langue du prospect", () => {
+  it("le profil qui vient d'être lu décide : anglais de naissance, brief et message en anglais dans une campagne en français", async () => {
+    (bd.scrapeLinkedInProfile as any).mockResolvedValueOnce({
+      headline: "CMO", company: "Maison X", about: "", raw: { country_code: "FR", languages: [{ title: "English", subtitle: "Native or bilingual proficiency" }] },
+    });
+    await enrichProspects("u1", { ...campaign, langue: "fr" }, [10]);
+    const appels = (claude.callClaudeWithContext as any).mock.calls.map((c: any) => c[0]);
+    expect(appels.find((a: any) => a.userMessage.includes("BRIEF d'une prise de contact")).userMessage).toContain('Langue : "en"');
+    expect(appels.find((a: any) => a.userMessage.includes("DOCTRINE DE PROSPECTION")).langueMessage).toBe("en");
+  });
+});
+
 describe("enrichProspects — prospect écarté par la qualification", () => {
   it("écarté avec certitude : rien n'est rédigé, il quitte la campagne", async () => {
     const appels: string[] = [];

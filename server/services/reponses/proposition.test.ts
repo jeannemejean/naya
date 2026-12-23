@@ -248,6 +248,7 @@ describe("proposerReponse — langue de la campagne", () => {
     d.contexte = vi.fn(async (_u: string, _p: number | null, _f: string, l?: "fr" | "en" | null) =>
       `CONTEXTE\n\n${l ? directiveDeMessage(l) : languageDirective("fr")}`);
     d.appelIA = vi.fn(async () => "Thanks Marc, Tuesday 10am?");
+    d.getMessages = vi.fn(async () => [{ sens: "entrant", sentAt: new Date("2026-11-01T09:00:00Z"), subject: null, body: "Thanks!" }] as any);
     return d;
   };
   const systeme = (d: ReturnType<typeof deps>) => (d.appelIA.mock.calls[0][0] as any).system as string;
@@ -288,6 +289,21 @@ describe("proposerReponse — langue de la campagne", () => {
     expect(s).toContain("« Studio Lune »");
     expect(s).toContain(directiveDeMessage("en"));
     expect(s).not.toContain(languageDirective("fr"));
+  });
+  it("campagne en français, prospect qui lit l'anglais : la réponse est en anglais", async () => {
+    const d = avecLangue("fr");
+    d.getLead = vi.fn(async () => ({ id: 7, name: "Marc", company: "Acme", role: "CEO", prospectionCampaignId: 3, enrichedProfile: { langueMessages: "en" } }) as any);
+    await proposerReponse("u1", 11, d as any);
+    expect(d.contexte).toHaveBeenCalledWith("u1", null, expect.any(String), "en");
+  });
+  it("il répond en français dans une campagne en anglais : on lui répond en français", async () => {
+    const d = avecLangue("en");
+    d.getMessages = vi.fn(async () => [
+      { sens: "entrant", sentAt: new Date("2026-11-01T09:00:00Z"), subject: null, body: "Bonjour, merci pour votre message, pouvez-vous me rappeler en janvier ?" },
+      { sens: "sortant", sentAt: new Date("2026-11-02T09:00:00Z"), subject: null, body: "Hello Marc, of course, I will call you in January." },
+    ] as any);
+    await proposerReponse("u1", 11, d as any);
+    expect(d.contexte).toHaveBeenCalledWith("u1", null, expect.any(String), "fr");
   });
   it("campagne sans langue : comme avant, la langue du prospect et aucune exception", async () => {
     const d = avecLangue(null);

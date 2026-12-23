@@ -31,6 +31,8 @@ import { sendOnce } from "./prospection-idempotence";
 import { normaliserEmail } from "./reponses/rattachement";
 
 import { TAG_LEAD_TEST, estLeadTest } from "@shared/mode-test";
+import type { Language } from "@shared/language";
+import { langueDuProspect } from "@shared/langue-prospect";
 export { TAG_LEAD_TEST, estLeadTest };
 
 /** Retire les prospects test d'une liste (statistiques, taux observés). Pure. */
@@ -143,7 +145,7 @@ export interface DepsModeTest {
   roleTouche: (steps: any[], index: number) => RoleTouche;
   retirerSignature: (body: string, prenom: string) => string;
   envoyer: (sender: SenderConfig, o: {
-    to: string; toName: string; subject: string; body: string; leadId: number; stepOrder: number; lienDesinscription: string | null; userId?: string;
+    to: string; toName: string; subject: string; body: string; leadId: number; stepOrder: number; lienDesinscription: string | null; userId?: string; langue?: Language | null;
   }) => Promise<{ ok: boolean; providerId: string | null; threadId: string | null }>;
   claimStore: ClaimStore;
   journaliser: (row: any) => Promise<{ id: number }>;
@@ -268,6 +270,7 @@ export async function envoyerEmailTest(
     }, async () => {
       const envoi = await deps.envoyer(sender, {
         to: email, toName: nom, subject, body, leadId: lead.id, stepOrder: 1, lienDesinscription: lien, userId,
+        langue: langueDuProspect(lead, campagne).langue,
       });
       if (!envoi.ok) return { ok: false };
       // Parti : le journal (rattachement des réponses, plafond) est écrit au mieux.

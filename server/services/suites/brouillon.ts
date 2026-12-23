@@ -9,7 +9,8 @@ import { filEncadre, type ElementFil } from "../reponses/fil-encadre";
 import { identiteConversation, nettoyerProposition, voixClient } from "../reponses/proposition";
 import { avecSignature, controlerRelance, longueurRelance, nettoyerRelance, type CanalRelance } from "../reponses/relance-qualite";
 import { combineInstructions } from "../sequence-message";
-import { langueDeCampagne, type Language } from "@shared/language";
+import type { Language } from "@shared/language";
+import { langueDuProspect } from "@shared/langue-prospect";
 
 export interface DemandeSuite { type: "autre_canal" | "reposer"; canal: CanalSuite }
 
@@ -22,7 +23,7 @@ export class ProspectIntrouvableError extends Error {
   constructor() { super("introuvable"); }
 }
 
-type Fiche = Pick<Lead, "id" | "name" | "company" | "role" | "projectId" | "prospectionCampaignId">;
+type Fiche = Pick<Lead, "id" | "name" | "company" | "role" | "projectId" | "prospectionCampaignId"> & Partial<Pick<Lead, "linkedinUrl" | "enrichedProfile">>;
 type Campagne = Pick<ProspectionCampaign, "offer" | "messageAngle" | "campaignBrief" | "messageInstructions" | "projectId" | "langue">;
 
 export interface DepsBrouillon {
@@ -48,9 +49,9 @@ export function promptSuite(a: {
 }): { system: string; message: string } {
   const { demande, lead, campagne } = a;
   const format = formatDe(demande.canal);
-  // Langue fixée par la campagne : elle passe avant celle du fil (des premiers messages partis en
+  // Langue du prospect (à défaut, de la campagne) : elle passe avant celle du fil (des premiers messages partis en
   // français ne la fixent plus) ; le contexte la porte à la place de la langue de travail du compte.
-  const langue = langueDeCampagne(campagne);
+  const { langue } = langueDuProspect(lead, campagne);
   const system = [
     "## Tâche : réécrire une seule fois à un prospect qui n'a pas répondu",
     `${lead.name}${lead.role ? `, ${lead.role}` : ""}${lead.company ? ` chez ${lead.company}` : ""} n'a pas répondu à une séquence de prospection. L'expéditeur relira ce message et l'enverra lui-même.`,
@@ -130,7 +131,7 @@ export async function redigerSuite(
     instructions: combineInstructions(prefs?.messageInstructions, campagne?.messageInstructions),
   });
   const focus = [campagne?.offer, campagne?.messageAngle].filter(Boolean).join(" — ") || "relance d'un prospect";
-  const contexte = await deps.contexte(userId, projectId, focus, langueDeCampagne(campagne));
+  const contexte = await deps.contexte(userId, projectId, focus, langueDuProspect(lead, campagne).langue);
   const { systemPromptPour } = await import("../claude");
   const system = client
     ? `${voixClient(signature, "à une personne qui ne lui a pas encore répondu")}\n\n${contexte}\n\n${consignes}`

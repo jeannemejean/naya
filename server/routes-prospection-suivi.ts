@@ -5,6 +5,8 @@ import { isAuthenticated } from "./auth";
 import { storage } from "./storage";
 import { construireSuivi } from "./services/prospection/suivi";
 import { reactionsDuProspect } from "./services/prospection/reactions-deps";
+import { messageHorsLangue } from "@shared/language";
+import { langueDuProspect } from "@shared/langue-prospect";
 import { contexteLead, messagesEtapesAffichables } from "./routes-prospection-apprentissage";
 import { construireAFaire } from "./services/prospection/a-faire";
 import { bilanDeSalve } from "./services/prospection-salves";
@@ -51,10 +53,14 @@ export function registerSuiviRoutes(app: Express) {
         storage.getOutreachMessages(req.userId, lead.id),
         messagesEtapesAffichables(c),
       ]);
-      res.json(construireSuivi({
+      const suivi = construireSuivi({
         lead, steps: c.steps, etat: (etat as any) ?? null, envois: envois as any, messages: messages as any,
         aVenir: aVenir as any, conversations, reactions, maintenant: new Date(),
-      }));
+      });
+      // Dans quelle langue on lui écrit, pourquoi, et les messages à venir qui ne la suivent pas.
+      const l = langueDuProspect(c.lead, c.campaign);
+      const autres = l.langue ? suivi.fil.filter((e) => e.type === "a_venir" && e.stepId != null && messageHorsLangue(e.texte, l.langue!)).map((e) => e.stepId) : [];
+      res.json({ ...suivi, langue: { ...l, autres } });
     } catch (e: any) {
       res.status(500).json({ message: e.message });
     }

@@ -15,6 +15,7 @@ import {
 import { channelMeta } from './channels';
 import { urlReponses } from './reponses-logique';
 import { BriefPanel, MessageCarte } from './MessagesProspect';
+import LangueProspect from './LangueProspect';
 import { SuitesProspect } from './suites/SuitesProspect';
 import { gesteEnAttenteDeRelecture, grouperFil, libelleElement, messagesManquants, type CodeEtatSuivi, type ElementFil } from './suivi-affichage';
 
@@ -59,6 +60,8 @@ export default function SuiviProspect({ lead }: { lead: Lead }) {
       </div>
 
       <SuitesProspect lead={lead} />
+
+      {suivi.langue && <LangueProspect leadId={lead.id} langue={suivi.langue} onRetires={() => preparer.mutate(lead.id)} />}
 
       {(preparer.isPending || manquants > 0) && (
         <div className="rounded-lg border border-border bg-white px-3 py-2 flex items-center justify-between gap-2">

@@ -39,6 +39,7 @@ describe("contexteProspection", () => {
     expect(t).toContain("#9 · Offre JMD Angleterre");
     expect(t).toContain("Jamais de tiret long.");
     expect(t).toContain("300 caractères");
+    expect(t).toContain("la langue du prospect, pas celle de la campagne");
   });
   it("détaille une campagne, ou dit qu'elle est introuvable", async () => {
     const { deps } = fausses({ prospects: [{ id: 1, nom: "Lucy M", entreprise: "Aspiga", linkedin: null, email: null, campagneId: 9, etape: "messages_ready", valide: true, enSequence: false }] });
@@ -84,7 +85,8 @@ describe("creerCampagne", () => {
 });
 
 describe("ajouterProspects", () => {
-  const lucy = { nom: "Lucy Macnamara", entreprise: "Aspiga", linkedin: "https://www.linkedin.com/in/lucy-m/", pays: "gb", sources: ["https://www.aspiga.com/blogs/news"], messages: [
+  // Textes de test en français : `langue` le dit, sinon Naya attendrait de l'anglais (pays GB).
+  const lucy = { nom: "Lucy Macnamara", entreprise: "Aspiga", linkedin: "https://www.linkedin.com/in/lucy-m/", pays: "gb", langue: "fr" as const, sources: ["https://www.aspiga.com/blogs/news"], messages: [
     { etape: 1, texte: INVITATION }, { etape: 2, texte: EMAIL },
   ] };
   it("ajoute le prospect et range les messages contrôlés, sans le valider", async () => {
@@ -97,6 +99,24 @@ describe("ajouterProspects", () => {
     expect(ecrits[1].subject).toBe("Votre prochaine saison");
     expect(r.message).toContain("rien ne part avant");
     expect(deps.synchroValidation).toHaveBeenCalledWith("u", 9);
+  });
+  it("un message dans une autre langue que celle du prospect est refusé, et la langue est dite", async () => {
+    const { deps, crees, ecrits } = fausses();
+    const r = await ajouterProspects(deps, "u", { campagneId: 9, prospects: [{ ...lucy, langue: undefined }] });
+    expect(ecrits).toHaveLength(0);
+    expect(crees[0].langue).toBeNull();
+    expect(r.message).toContain("entièrement en anglais");
+    expect(r.message).toContain("on lui écrit en anglais (son pays : GB)");
+  });
+  it("la langue donnée par Claude est gardée ; à la mise à jour, celle déjà choisie tient", async () => {
+    const f = fausses();
+    const r = await ajouterProspects(f.deps, "u", { campagneId: 9, prospects: [lucy] });
+    expect(f.crees[0].langue).toBe("fr");
+    expect(r.message).toContain("on lui écrit en français (langue choisie)");
+    const vu: ProspectVue = { id: 40, nom: "Lucy", entreprise: "Aspiga", linkedin: "https://linkedin.com/in/lucy-m", email: null, campagneId: 9, etape: "identified", valide: false, enSequence: false, profil: { langueMessages: "fr" } };
+    const g = fausses({ prospects: [vu] });
+    await ajouterProspects(g.deps, "u", { campagneId: 9, prospects: [{ ...lucy, langue: undefined }] });
+    expect(g.ecrits).toHaveLength(2);
   });
   it("renvoie un message défectueux à corriger sans le ranger ; le reste est rangé", async () => {
     const { deps, crees, ecrits } = fausses();

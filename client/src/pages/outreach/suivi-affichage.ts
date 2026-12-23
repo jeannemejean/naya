@@ -1,6 +1,8 @@
 // Affichage du suivi d'un prospect (GET /api/leads/:id/suivi). Les types reprennent ceux du
 // serveur (server/services/prospection/suivi.ts) : les garder identiques.
 
+import type { LangueProspect } from "@shared/langue-prospect";
+
 export type CodeEtatSuivi = "hors_sequence" | "a_valider" | "retenu" | "pret" | "invitation_envoyee"
   | "en_cours" | "a_repondu" | "termine" | "ecarte";
 
@@ -28,7 +30,10 @@ export interface ElementFil {
   reaction?: Reaction;
 }
 
-export interface Suivi { etat: { code: CodeEtatSuivi; phrase: string }; fil: ElementFil[]; action: ActionSuivi | null }
+/** Langue de ses messages, ce qui la fait retenir, et les étapes à venir encore dans l'autre. Absente hors campagne. */
+export type LangueSuivi = LangueProspect & { autres: number[] };
+
+export interface Suivi { etat: { code: CodeEtatSuivi; phrase: string }; fil: ElementFil[]; action: ActionSuivi | null; langue?: LangueSuivi }
 
 export interface Libelle { cle: string; params: Record<string, string>; condition?: string }
 

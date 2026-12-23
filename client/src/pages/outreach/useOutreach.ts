@@ -45,6 +45,18 @@ export const usePreparerMessages = () =>
     },
   });
 
+/** Langue des messages d'un prospect. `remplacer` : les textes écrits à la main dans l'autre langue aussi. */
+export const useChoisirLangue = () =>
+  useMutation<{ retires: number; gardes: number }, Error, { leadId: number; langue: "fr" | "en"; remplacer: boolean }>({
+    meta: { erreurGeree: true },
+    mutationFn: ({ leadId, langue, remplacer }) =>
+      apiRequest("PATCH", `/api/leads/${leadId}/langue`, { langue, ...(remplacer ? { remplacer: true } : {}) }).then((r) => r.json()),
+    onSuccess: (_r, { leadId }) => {
+      queryClient.invalidateQueries({ queryKey: [`/api/leads/${leadId}/step-messages`] });
+      queryClient.invalidateQueries({ queryKey: ["/api/leads"] });
+    },
+  });
+
 export const useAFaire = (campagneId?: number | null) =>
   useQuery<AFaire>({
     queryKey: [campagneId ? `/api/prospection/a-faire?campagneId=${campagneId}` : "/api/prospection/a-faire"],

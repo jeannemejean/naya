@@ -40,6 +40,15 @@ describe("genererBrief — langue de la campagne", () => {
     expect(serp.serpSearch).toHaveBeenCalledWith('"Viva La Gentil"', "u1", expect.objectContaining({ langue: "en", pays: "gb" }));
   });
 
+  it("la langue du prospect passe avant celle de la campagne", async () => {
+    const a = args({ id: 14, name: "Nouveaux directeurs marketing", langue: "fr", marche: "FR" });
+    const b = await genererBrief("u1", { ...a, lead: { ...LEAD, enrichedProfile: { linkedin: { raw: { country_code: "GB" } } } } });
+    expect(b.langue).toBe("en");
+    expect((claude.callClaudeWithContext as any).mock.calls[0][0].userMessage).toContain('Langue : "en"');
+    // L'entreprise, elle, est sur le marché de la campagne : son actualité s'y cherche.
+    expect(serp.serpSearch).toHaveBeenCalledWith('"Viva La Gentil"', "u1", expect.objectContaining({ langue: "fr", pays: "fr" }));
+  });
+
   it("une campagne sans langue garde le choix du modèle et la recherche en français", async () => {
     const b = await genererBrief("u1", args({ id: 3, name: "Lyon" }));
     expect(b.langue).toBe("fr");

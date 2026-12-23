@@ -6,6 +6,8 @@
 // temps (aperçu puis code après son « oui », décision de Jeanne du 14 déc. 2026).
 import { controlerMessage, type Defaut } from "../prospection/qualite";
 import { LIMITES, OBJET_MOTS, type Canal, type RoleTouche } from "../prospection/doctrine";
+import { normalizeLanguage, type Language } from "@shared/language";
+import { CLE_LANGUE, langueDuProspect, phraseLangue } from "@shared/langue-prospect";
 
 export const ROLES: readonly RoleTouche[] = ["invitation", "premier_message", "email_ouverture", "relance", "cloture"];
 export const CONDITIONS = ["always", "if_opened", "if_not_opened", "if_clicked", "if_invite_accepted", "if_invite_not_accepted"] as const;
@@ -22,6 +24,8 @@ export interface CampagneVue {
 export interface ProspectVue {
   id: number; nom: string; entreprise: string | null; linkedin: string | null; email: string | null;
   campagneId: number | null; etape: string | null; valide: boolean; enSequence: boolean;
+  /** `enriched_profile` : ce que Naya sait déjà de lui (pays, langues, langue choisie). */
+  profil?: any;
 }
 export interface NouvelleCampagne {
   nom: string; projectId: number | null; offre: string; cible: string | null; canal: "linkedin" | "email" | "both";
@@ -31,6 +35,8 @@ export interface NouvelleCampagne {
 export interface NouveauProspect {
   userId: string; projectId: number | null; campagneId: number; nom: string; entreprise: string | null; poste: string | null;
   secteur: string | null; linkedin: string | null; email: string | null; pays: string | null; notes: string | null; complet: boolean;
+  /** Langue dans laquelle il lit ses messages, quand Claude la connaît ; null : Naya la déduit. */
+  langue: Language | null;
 }
 
 export interface DepsProspection {
@@ -69,6 +75,7 @@ const REGLES_ECRITURE = [
   `- LinkedIn (invitation, premier message, relance, clôture) : ${LIMITES.invitation.maxCaracteres} caractères au plus.`,
   `- E-mail d'ouverture : ${LIMITES.email_ouverture.motsMin} à ${LIMITES.email_ouverture.motsMax} mots ; relance e-mail ${LIMITES.relance.motsMax} mots au plus ; clôture ${LIMITES.cloture.motsMax} mots au plus.`,
   `- Objet d'e-mail : ${OBJET_MOTS.min} à ${OBJET_MOTS.max} mots, le nom de l'entreprise comptant pour un.`,
+  "- Chaque message est dans la langue du prospect, pas celle de la campagne : français ou anglais (anglais pour qui ne lit pas le français). Un Britannique ou un Américain installé à Paris reçoit de l'anglais.",
   "- La première touche nomme l'entreprise du prospect. Rien d'inventé : seulement des faits vérifiés, avec leur source dans les notes.",
   "- Aucun lien qui ne figure pas dans les sources ou les notes du prospect, aucun placeholder ({{…}}, [Prénom]), pas de tiret long.",
   "- Pas de formules de prospection de masse (« je me permets », « n'hésitez pas », « je reviens vers vous »…) ni de question qui demande une réflexion au lieu d'une réponse courte.",
@@ -171,7 +178,7 @@ export async function creerCampagne(deps: DepsProspection, userId: string, a: Ar
 export interface ArgsProspects {
   campagneId: number;
   prospects: Array<{
-    nom: string; entreprise?: string; poste?: string; secteur?: string; linkedin?: string; email?: string; pays?: string;
+    nom: string; entreprise?: string; poste?: string; secteur?: string; linkedin?: string; email?: string; pays?: string; langue?: "fr" | "en";
     notes?: string; sources?: string[]; messages?: Array<{ etape: number; objet?: string; texte: string }>;
   }>;
 }
@@ -200,6 +207,7 @@ export async function ajouterProspects(deps: DepsProspection, userId: string, a:
     const pays = brut.pays ? brut.pays.trim().toUpperCase() : null;
     if (pays && !PAYS.test(pays)) { lignes.push(`- ${nom} : ignoré, pays en code à 2 lettres (ex. GB)`); continue; }
     const entreprise = coupe(brut.entreprise, 200);
+    const langue = normalizeLanguage(brut.langue);
     const sources = (Array.isArray(brut.sources) ? brut.sources : []).map((s) => coupe(s, 500)).filter((s): s is string => !!s).slice(0, 10);
     const notes = [coupe(brut.notes, 4000), sources.length ? `Sources : ${sources.join(" ; ")}` : null, "Ajouté depuis une conversation avec Claude."].filter(Boolean).join("\n");
 
@@ -214,6 +222,15 @@ export async function ajouterProspects(deps: DepsProspection, userId: string, a:
     // Messages : contrôlés avant tout enregistrement ; un défaut renvoie le texte à corriger.
     const aEcrire: Array<{ stepId: number; subject: string | null; body: string }> = [];
     const refus: string[] = [];
+    // Ce que Naya sait déjà de lui, complété par ce que Claude donne : la même règle que l'écran.
+    const connu = deja && deja.profil && typeof deja.profil === "object" ? deja.profil : {};
+    const sienne = langueDuProspect({
+      linkedinUrl: linkedin ?? deja?.linkedin,
+      enrichedProfile: {
+        ...connu, ...(langue ? { [CLE_LANGUE]: langue } : {}),
+        linkedin: { ...(connu.linkedin ?? {}), raw: { ...(connu.linkedin?.raw ?? {}), ...(pays ? { country_code: pays } : {}) } },
+      },
+    }, c);
     for (const m of brut.messages ?? []) {
       const e = etapes.find((x) => x.ordre === m.etape);
       if (!e) { refus.push(`étape ${m.etape} inconnue`); continue; }
@@ -222,6 +239,7 @@ export async function ajouterProspects(deps: DepsProspection, userId: string, a:
       const role: RoleTouche = e.role ?? (e.canal === "linkedin" ? "premier_message" : "relance");
       const defauts: Defaut[] = body ? controlerMessage({ role, canal: e.canal, body, subject }, {
         entreprise, liensAutorises: liens(`${notes}\n${sources.join(" ")}`), premiereTouche: e.ordre === Math.min(...etapes.map((x) => x.ordre)), nomStructure,
+        langue: sienne.langue ?? undefined,
       }) : [{ code: "trop_court", raison: "Le message est vide." }];
       if (e.canal === "email" && !subject) defauts.push({ code: "objet", raison: "Il manque l'objet de l'e-mail." });
       if (defauts.length) { refus.push(`étape ${e.ordre} : ${defauts.map((d) => d.raison).join(" ")}`); continue; }
@@ -229,7 +247,7 @@ export async function ajouterProspects(deps: DepsProspection, userId: string, a:
     }
     const complet = etapes.every((e) => aEcrire.some((m) => m.stepId === e.id));
 
-    const fiche = { nom, entreprise, poste: coupe(brut.poste, 200), secteur: coupe(brut.secteur, 200), linkedin, email, pays, notes, complet };
+    const fiche = { nom, entreprise, poste: coupe(brut.poste, 200), secteur: coupe(brut.secteur, 200), linkedin, email, pays, notes, complet, langue };
     if (deja) { await deps.majProspect(userId, deja.id, fiche); majs++; leadId = deja.id; }
     else {
       leadId = (await deps.creerProspect({ userId, projectId: c.projectId, campagneId: c.id, ...fiche })).id;
@@ -239,7 +257,7 @@ export async function ajouterProspects(deps: DepsProspection, userId: string, a:
     }
     for (const m of aEcrire) await deps.ecrireMessage({ leadId, ...m });
     messagesOk += aEcrire.length; messagesRefuses += refus.length;
-    lignes.push(`- #${leadId} ${nom}${entreprise ? ` · ${entreprise}` : ""} : ${deja ? "mis à jour" : "ajouté"}, ${aEcrire.length} message${aEcrire.length > 1 ? "s" : ""} rangé${aEcrire.length > 1 ? "s" : ""}${refus.length ? ` ; À CORRIGER → ${refus.join(" | ")}` : ""}${!complet && !refus.length ? " ; les étapes sans message seront rédigées par Naya" : ""}`);
+    lignes.push(`- #${leadId} ${nom}${entreprise ? ` · ${entreprise}` : ""} : ${deja ? "mis à jour" : "ajouté"}, ${aEcrire.length} message${aEcrire.length > 1 ? "s" : ""} rangé${aEcrire.length > 1 ? "s" : ""}, ${phraseLangue(sienne)}${refus.length ? ` ; À CORRIGER → ${refus.join(" | ")}` : ""}${!complet && !refus.length ? " ; les étapes sans message seront rédigées par Naya" : ""}`);
   }
   await deps.synchroValidation(userId, c.id);
   return {

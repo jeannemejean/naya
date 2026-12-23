@@ -10,6 +10,9 @@ import { controlerMessage } from "./services/prospection/qualite";
 import { appliquerEditionBrief, briefActionnable, briefPerime, lireBrief } from "./services/prospection/brief";
 import { extraireSiPret, validerRaisonEcart } from "./services/prospection/regles-apprises";
 import { estLeadTest } from "./services/prospection-mode-test";
+import { synchroniserValidationsProspection } from "./services/prospection-verification";
+import { messageHorsLangue, normalizeLanguage } from "@shared/language";
+import { aReecrirePourLangue, CLE_LANGUE, langueDuProspect } from "@shared/langue-prospect";
 import { bilanAccroches, blocCeQuiMarche, MIN_ENVOIS, MIN_GROUPE } from "./services/prospection/ce-qui-marche";
 
 const ROLES = new Set(["invitation", "premier_message", "email_ouverture", "relance", "cloture"]);
@@ -40,8 +43,8 @@ function etapeDe(steps: any[], stepIdBrut: unknown) {
 
 /**
  * Messages de séquence montrables pour ce prospect : un texte généré sur un brief absent ou
- * périmé sera réécrit avant tout envoi (generateStepMessage → assurerBrief), il n'est donc pas
- * montré. Partagé par GET step-messages et par le suivi du prospect.
+ * périmé, ou dans une autre langue que celle du prospect, sera réécrit avant tout envoi
+ * (generateStepMessage), il n'est donc pas montré. Partagé par GET step-messages et par le suivi du prospect.
  */
 export async function messagesEtapesAffichables(c: NonNullable<Awaited<ReturnType<typeof contexteLead>>>) {
   const brief = lireBrief(c.lead.prospectBrief);
@@ -49,7 +52,7 @@ export async function messagesEtapesAffichables(c: NonNullable<Awaited<ReturnTyp
   const out = [];
   for (const [i, s] of c.steps.entries()) {
     const brut: any = await storage.getLeadStepMessage(c.lead.id, s.id);
-    const m: any = brut && (brut.edited || briefValable) ? brut : null;
+    const m: any = brut && (brut.edited || (briefValable && !aReecrirePourLangue(brut, c.lead, c.campaign))) ? brut : null;
     out.push({
       stepId: s.id, stepOrder: s.stepOrder, channel: s.channel, role: roleDeTouche(c.steps, i),
       subject: m?.subject ?? null, body: m?.body ?? null, edited: !!m?.edited,
@@ -88,7 +91,10 @@ export function registerApprentissageRoutes(app: Express) {
       const avant: any = await storage.getLeadStepMessage(c.lead.id, e.step.id);
       const defauts = sansNote ? [] : controlerMessage(
         { role, canal: e.step.channel === "linkedin" ? "linkedin" : "email", body, subject },
-        { entreprise: c.lead.company ?? null, liensAutorises: (body.match(/https?:\/\/\S+/g) || []), premiereTouche: false },
+        {
+          entreprise: c.lead.company ?? null, liensAutorises: (body.match(/https?:\/\/\S+/g) || []), premiereTouche: false,
+          langue: langueDuProspect(c.lead, c.campaign).langue ?? undefined,
+        },
       );
       await storage.upsertLeadStepMessage({
         leadId: c.lead.id, stepId: e.step.id, subject, body, edited: true, qualite: "ok", defauts: defauts.length ? defauts : null,
@@ -131,6 +137,40 @@ export function registerApprentissageRoutes(app: Express) {
       await storage.deleteLeadStepMessage(c.lead.id, e.step.id);
       if (apprendre) void extraireSiPret(req.userId, c.projectId);
       res.json({ success: true });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // Langue du prospect, choisie sur la fiche (ou par Claude avec elle) : elle passe avant celle que
+  // Naya déduit. Les textes de Naya écrits dans l'autre langue sont retirés, donc réécrits ; ceux écrits
+  // à la main restent, sauf `remplacer`. Ce qui est déjà parti ne bouge pas. Rien n'est envoyé.
+  app.patch("/api/leads/:id/langue", isAuthenticated, async (req: any, res) => {
+    try {
+      const c = await contexteLead(req.userId, req.params.id);
+      if (!c) return res.status(404).json({ message: "not_found" });
+      const langue = normalizeLanguage(req.body?.langue);
+      if (!langue) return res.status(400).json({ message: "langue_invalide" });
+      const partis = new Set((await storage.getStepSendsForLead(c.lead.id)).map((e: any) => e.stepOrder));
+      let retires = 0, gardes = 0;
+      for (const s of c.steps) {
+        if (partis.has(s.stepOrder)) continue;
+        const m: any = await storage.getLeadStepMessage(c.lead.id, s.id);
+        if (!m?.body || !messageHorsLangue(m.body, langue)) continue;
+        if (m.edited && req.body?.remplacer !== true) { gardes++; continue; }
+        await storage.deleteLeadStepMessage(c.lead.id, s.id);
+        retires++;
+      }
+      // Des textes neufs n'ont été lus par personne : la validation donnée aux précédents ne vaut plus.
+      const devalide = retires > 0 && !!c.lead.validatedAt;
+      const profil = c.lead.enrichedProfile && typeof c.lead.enrichedProfile === "object" ? c.lead.enrichedProfile : {};
+      const enrichedProfile = { ...profil, [CLE_LANGUE]: langue };
+      await storage.updateLead(c.lead.id, req.userId, { enrichedProfile, ...(devalide ? { validatedAt: null } : {}) } as any);
+      if (devalide) {
+        synchroniserValidationsProspection(req.userId, undefined, { campaignId: c.campaign.id })
+          .catch((e: any) => console.error("[prospection/langue] synchro tâche de validation :", e?.message));
+      }
+      res.json({ langue: langueDuProspect({ ...c.lead, enrichedProfile }, c.campaign), retires, gardes });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }

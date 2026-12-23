@@ -2922,6 +2922,11 @@ describe("corpsEmailGmail — paragraphes et pied de mail", () => {
     expect(html.replace(/href="[^"]*"/g, "")).not.toContain(lien);
     expect(html.indexOf("Jeanne Mejean")).toBeLessThan(html.indexOf("Se désinscrire"));
   });
+  it("message en anglais : le lien de désinscription aussi", () => {
+    const html = corpsEmailGmail("Hello Claire,", "Jeanne Mejean", "Lyon", lien, "en");
+    expect(html).toContain(`style="color:#888">Unsubscribe</a></p>`);
+    expect(html).not.toContain("désinscrire");
+  });
   it("sans nom ni adresse : pas de paragraphe de signature vide", () => {
     const html = corpsEmailGmail("Bonjour,", "", "", lien);
     expect(html).not.toContain("margin:24px");
@@ -2967,6 +2972,15 @@ describe("envoyerEmailProspect (chemin d'envoi partagé worker / mode test)", ()
       trackingLabel: "lead:42:step:1",
       headers: { "List-Unsubscribe": "<https://app/desinscription/t>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
     });
+  });
+
+  it("le pied suit la langue du prospect, et le texte s'il est écrit dans l'autre", async () => {
+    (sendEmailUnipile as any).mockResolvedValue({ ok: true });
+    const corps = () => (sendEmailUnipile as any).mock.calls.at(-1)[0].body as string;
+    await envoyerEmailProspect(GMAIL, { ...o, body: "Hello Claire,\n\nYour autumn campaign made me stop. Would a short call help?", langue: "en" });
+    expect(corps()).toContain("Unsubscribe</a>");
+    await envoyerEmailProspect(GMAIL, { ...o, body: "Bonjour Claire,\n\nVotre campagne m'a arrêtée.", langue: "en" });
+    expect(corps()).toContain("Se désinscrire</a>");
   });
 
   it("Gmail sans lien de désinscription : rien ne part", async () => {

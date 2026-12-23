@@ -461,7 +461,8 @@ export async function enrichProspects(
       // Un brief modifié par l'utilisatrice n'est jamais remplacé par un ré-enrichissement.
       const briefExistant = lireBrief((lead as any).prospectBrief);
       let brief = briefExistant?.edite ? briefExistant : await genererBrief(userId, {
-        lead, campaign, projectId: (project as any)?.id ?? null, enrichText: text, audit, preuves, nbTouches,
+        // Le profil qui vient d'être lu dit sa langue (pays, langues maternelles).
+        lead: { ...lead, enrichedProfile: profil }, campaign, projectId: (project as any)?.id ?? null, enrichText: text, audit, preuves, nbTouches,
         angleNotrePost: options.angleNotrePost?.[lead.id] ?? null,
       }).catch((e: any) => {
         console.error("[prospection] brief", lead.id, e?.message || e);

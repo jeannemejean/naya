@@ -9,6 +9,7 @@ import { codeAccord, verifierAccord } from "./confirmation";
 import { createHash } from "node:crypto";
 import { ETAPES_PROSPECT } from "../prospection-validation";
 import { ENROLEMENT_DIRECT_MAX } from "../prospection-salves";
+import { phraseLangue } from "@shared/langue-prospect";
 
 export interface DepsGestion { appeler: Appeler; secret: () => string; maintenant: () => Date }
 export type Resultat = { ok: boolean; message: string };
@@ -72,7 +73,9 @@ function blocSuivi(s: any): string[] {
     return `- ${e.date ? `prévu le ${court(e.date)}${e.dateEstimee ? " (estimé)" : ""}` : "à venir"} · ${role} (etapeId ${e.stepId})${cond}`;
   });
   const action = s.action ? `\nCe qui l'attend : ${ACTIONS_FR[s.action.type] ?? s.action.type}` : "";
-  return [`## Où on en est\n${s.etat?.phrase ?? "?"}${action}`, `## Fil (le texte des messages à venir est plus bas)\n${fil.join("\n") || "(rien encore)"}`];
+  const autres: number[] = s.langue?.autres ?? [];
+  const langue = s.langue ? `\nLangue : ${phraseLangue(s.langue)}${autres.length ? ` ; pas encore dans cette langue : etapeId ${autres.join(", ")}` : ""}` : "";
+  return [`## Où on en est\n${s.etat?.phrase ?? "?"}${action}${langue}`, `## Fil (le texte des messages à venir est plus bas)\n${fil.join("\n") || "(rien encore)"}`];
 }
 
 const MESSAGES: Record<string, string> = {
@@ -222,7 +225,7 @@ const COLONNES: Record<string, string> = {
 
 export async function modifierProspect(
   d: DepsGestion, userId: string,
-  a: { prospectId: number; nom?: string; entreprise?: string; poste?: string; secteur?: string; email?: string; linkedin?: string; notes?: string; etape?: string; brief?: Record<string, unknown>; campagneId?: number; archiver?: boolean; confirmation?: string },
+  a: { prospectId: number; nom?: string; entreprise?: string; poste?: string; secteur?: string; email?: string; linkedin?: string; notes?: string; etape?: string; langue?: "fr" | "en"; brief?: Record<string, unknown>; campagneId?: number; archiver?: boolean; confirmation?: string },
 ): Promise<Resultat> {
   if (a.etape !== undefined && !(ETAPES_PROSPECT as readonly string[]).includes(a.etape)) {
     return ko(`Étape inconnue « ${a.etape} ». Étapes : ${ETAPES_PROSPECT.join(", ")}. Rien n'a été modifié.`);
@@ -248,6 +251,13 @@ ${a.email !== undefined ? `E-mail : ${lead.email ?? "(aucun)"} → ${a.email}
     const r = await d.appeler(userId, "PATCH", `/api/leads/${a.prospectId}`, champs);
     if (!reussi(r.statut)) return echec("Fiche", r);
     faits.push("fiche mise à jour");
+  }
+  if (a.langue) {
+    const r = await d.appeler(userId, "PATCH", `/api/leads/${a.prospectId}/langue`, { langue: a.langue });
+    if (!reussi(r.statut)) return echec("Langue", r);
+    const gardes = r.corps?.gardes ?? 0;
+    faits.push(`${phraseLangue({ langue: a.langue, source: "choix" })}, les textes de Naya dans l'autre langue seront réécrits${gardes
+      ? ` ; ${gardes} message${gardes > 1 ? "s" : ""} écrit${gardes > 1 ? "s" : ""} avec elle ${gardes > 1 ? "sont" : "est"} encore en ${a.langue === "en" ? "français" : "anglais"} : montre-lui la nouvelle version, puis naya_message_sequence` : ""}`);
   }
   if (a.brief) {
     const r = await d.appeler(userId, "PATCH", `/api/leads/${a.prospectId}/brief`, a.brief);

@@ -22,7 +22,8 @@ import { resolveFounderName } from "../prospection-audit";
 import { combineInstructions } from "../sequence-message";
 import { filEncadre, neutraliser, type ElementFil } from "./fil-encadre";
 import { avecSignature, controlerRelance, longueurRelance, nettoyerRelance } from "./relance-qualite";
-import { langueDeCampagne, type Language } from "@shared/language";
+import type { Language } from "@shared/language";
+import { langueDuProspect, langueDuTexte } from "@shared/langue-prospect";
 
 export class ConversationIntrouvableError extends Error {
   code = "conversation_introuvable";
@@ -83,8 +84,16 @@ const REGLE_DU_SENS: Record<SensChoisi, { fond: string; longueur: string | null 
 };
 
 
+type Destinataire = Pick<Lead, "name" | "company" | "role"> & Partial<Pick<Lead, "linkedinUrl" | "enrichedProfile">>;
+
+/** La langue du prospect ; s'il vient clairement d'écrire dans l'autre, celle de son dernier message. PURE. */
+function langueDeLaReponse(lead: Destinataire, campagne: { langue?: unknown } | null, fil: ElementFil[]): Language | null {
+  const recus = fil.filter((e) => e.de === "prospect").sort((x, y) => x.date.getTime() - y.date.getTime());
+  return langueDuTexte(recus[recus.length - 1]?.corps, langueDuProspect(lead, campagne).langue);
+}
+
 export function promptProposition(a: {
-  channel: string; lead: Pick<Lead, "name" | "company" | "role">; campagne: Pick<ProspectionCampaign, "offer" | "messageAngle" | "campaignBrief" | "langue"> | null;
+  channel: string; lead: Destinataire; campagne: Pick<ProspectionCampaign, "offer" | "messageAngle" | "campaignBrief" | "langue"> | null;
   instructions: string; signature: string; client: boolean; fil: ElementFil[]; relance?: DemandeRelance | null;
   /** Ce que la réponse veut dire (lu par Naya ou choisi par l'utilisatrice) ; absent : à l'IA d'en juger. */
   sens?: SensChoisi | null;
@@ -92,7 +101,7 @@ export function promptProposition(a: {
   if (a.relance) return promptRelance({ ...a, relance: a.relance });
   const linkedin = a.channel === "linkedin";
   const longueur = a.sens ? REGLE_DU_SENS[a.sens].longueur : null;
-  const langue = langueDeCampagne(a.campagne);
+  const langue = langueDeLaReponse(a.lead, a.campagne, a.fil);
   const system = [
     "## Tâche : répondre à un prospect qui a répondu",
     `Le prospect ${a.lead.name}${a.lead.role ? `, ${a.lead.role}` : ""}${a.lead.company ? ` chez ${a.lead.company}` : ""} a répondu à une séquence de prospection. Tu proposes la réponse suivante, que l'expéditeur relira et modifiera avant de l'envoyer lui-même.`,
@@ -127,7 +136,7 @@ export function promptProposition(a: {
  */
 function promptRelance(a: Parameters<typeof promptProposition>[0] & { relance: DemandeRelance }): { system: string; message: string } {
   const linkedin = a.channel === "linkedin";
-  const langue = langueDeCampagne(a.campagne);
+  const langue = langueDeLaReponse(a.lead, a.campagne, a.fil);
   const quand = dateLongue(a.relance.date, langue ?? "fr");
   const system = [
     "## Tâche : relancer un prospect au moment qu'il a lui-même choisi",
@@ -228,9 +237,9 @@ export async function proposerReponse(
   // Projet de la campagne (mode agence) : le contexte de marque est celui du client.
   const projectId = campagne?.projectId ?? conv.projectId ?? null;
   const focus = [campagne?.offer, campagne?.messageAngle].filter(Boolean).join(" — ") || (relance ? "relance d'un prospect" : "réponse à un prospect");
-  // Langue fixée par la campagne : le contexte la porte À LA PLACE de la langue de travail du compte
+  // Langue du message : le contexte la porte À LA PLACE de la langue de travail du compte
   // (ajoutée en face d'elle, elle ne l'emportait pas toujours, 21 déc. 2026).
-  const contexte = await deps.contexte(userId, projectId, focus, langueDeCampagne(campagne));
+  const contexte = await deps.contexte(userId, projectId, focus, langueDeLaReponse(lead, campagne, fil));
   const system = resolu.portee != null
     ? `${voixClient(signature)}\n\n${contexte}\n\n${consignes}`
     : systemPromptPour("tiers", contexte, consignes);

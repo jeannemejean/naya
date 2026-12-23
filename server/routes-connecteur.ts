@@ -368,7 +368,7 @@ function serveurMcp(d: DepsConnecteur, userId: string): McpServer {
   });
   s.registerTool("naya_ajouter_prospects", {
     title: "Ajouter des prospects à une campagne Naya",
-    description: `Ajoute au plus ${MAX_PROSPECTS_PAR_APPEL} prospects réels à une campagne, avec leurs messages rédigés par étape (numéro d'étape de la séquence). Naya contrôle chaque message : ceux qui ont un défaut ne sont pas rangés et le défaut t'est renvoyé ; rappelle avec le même prospect et le texte corrigé pour le mettre à jour. Les étapes sans message seront rédigées par Naya. Un prospect déjà validé ou en séquence n'est jamais modifié.`,
+    description: `Ajoute au plus ${MAX_PROSPECTS_PAR_APPEL} prospects réels à une campagne, avec leurs messages rédigés par étape (numéro d'étape de la séquence), chacun dans la langue du prospect (français ou anglais), jamais celle de la campagne par défaut. Naya contrôle chaque message : ceux qui ont un défaut ne sont pas rangés et le défaut t'est renvoyé ; rappelle avec le même prospect et le texte corrigé pour le mettre à jour. Les étapes sans message seront rédigées par Naya. Un prospect déjà validé ou en séquence n'est jamais modifié.`,
     inputSchema: {
       campagneId: z.number().int().positive(),
       prospects: z.array(z.object({
@@ -379,6 +379,7 @@ function serveurMcp(d: DepsConnecteur, userId: string): McpServer {
         linkedin: z.string().max(500).optional().describe("URL du profil (linkedin.com/in/…)."),
         email: z.string().max(320).optional(),
         pays: z.string().max(2).optional().describe("Code pays à 2 lettres où se trouve le prospect."),
+        langue: z.enum(["fr", "en"]).optional().describe("Langue dans laquelle il lit ses messages. Donne-la dès que son profil la montre (profil écrit en anglais, langue maternelle, carrière au Royaume-Uni) : elle passe avant le pays et la langue de la campagne. Sans elle, Naya la déduit de son pays."),
         notes: z.string().max(4000).optional().describe("Ce qui a été vérifié sur la personne et la marque, et pourquoi elle est retenue."),
         sources: z.array(z.string().max(500)).max(10).optional().describe("Les liens qui prouvent les faits cités dans les messages."),
         messages: z.array(z.object({
@@ -413,13 +414,14 @@ function serveurMcp(d: DepsConnecteur, userId: string): McpServer {
   }, async (a) => fin(await lireProspects(g, userId, a)));
   s.registerTool("naya_modifier_prospect", {
     title: "Modifier un prospect dans Naya",
-    description: `Modifie un prospect après son accord : fiche (nom, entreprise, poste, secteur, email, linkedin, notes), étape (${ETAPES_PROSPECT.join(", ")} ; passer en in_discussion arrête sa séquence, no_follow arrête tout), brief (raison, angles, registre tu/vous, declencheur {fait, url}, proposition {type, contenu}), campagneId (le déplace, séquence en cours suspendue), archiver (réversible). Changer l'email ou le linkedin d'un prospect validé : ${ACCORD}`,
+    description: `Modifie un prospect après son accord : fiche (nom, entreprise, poste, secteur, email, linkedin, notes), étape (${ETAPES_PROSPECT.join(", ")} ; passer en in_discussion arrête sa séquence, no_follow arrête tout), langue (fr ou en : celle dans laquelle on lui écrit ; les textes de Naya dans l'autre langue sont réécrits), brief (raison, angles, registre tu/vous, declencheur {fait, url}, proposition {type, contenu}), campagneId (le déplace, séquence en cours suspendue), archiver (réversible). Changer l'email ou le linkedin d'un prospect validé : ${ACCORD}`,
     inputSchema: {
       prospectId: z.number().int().positive(),
       nom: z.string().max(200).optional(), entreprise: z.string().max(200).optional(), poste: z.string().max(200).optional(),
       secteur: z.string().max(200).optional(), email: z.string().max(320).optional(), linkedin: z.string().max(500).optional(),
       notes: z.string().max(4000).optional(),
       etape: z.enum(ETAPES_PROSPECT as unknown as [string, ...string[]]).optional(),
+      langue: z.enum(["fr", "en"]).optional(),
       brief: z.record(z.unknown()).optional(),
       campagneId: z.number().int().positive().optional(),
       archiver: z.boolean().optional(),

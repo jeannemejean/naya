@@ -2,15 +2,15 @@
 // apprises, messages collés. `./storage` et `./auth` sont mockés : aucune requête réelle.
 import express from "express";
 import http from "node:http";
-import { describe, it, expect, vi, beforeEach, afterAll } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from "vitest";
 
 vi.mock("./auth", () => ({
   isAuthenticated: (req: any, _res: any, next: any) => { req.userId = "user-1"; next(); },
 }));
 
 const STEPS = [
-  { id: 11, campaignId: 5, channel: "linkedin", condition: "always", role: "invitation" },
-  { id: 12, campaignId: 5, channel: "linkedin", condition: "if_invite_accepted", role: "premier_message" },
+  { id: 11, campaignId: 5, stepOrder: 1, channel: "linkedin", condition: "always", role: "invitation" },
+  { id: 12, campaignId: 5, stepOrder: 2, channel: "linkedin", condition: "if_invite_accepted", role: "premier_message" },
 ];
 const storageMock = {
   getLead: vi.fn(),
@@ -23,6 +23,7 @@ const storageMock = {
   updateLead: vi.fn(async (_id: number, _u: string, patch: any) => ({ id: 1, ...patch })),
   addMessageFeedback: vi.fn(async (row: any) => ({ id: 1, ...row })),
   getMessageFeedback: vi.fn(async () => []),
+  getStepSendsForLead: vi.fn(async () => [] as any[]),
   getProject: vi.fn(async (id: number) => (id === 7 ? { id: 7 } : undefined)),
   getProjectProofs: vi.fn(async () => [{ id: 4, status: "validated" }]),
   getLearnedRules: vi.fn(async () => [{ id: 30, projectId: 7, texte: "R", statut: "proposee" }]),
@@ -33,6 +34,9 @@ vi.mock("./storage", () => ({ storage: storageMock }));
 vi.mock("./services/prospection/regles-apprises", async (io) => ({
   ...(await io<any>()), extraireSiPret: vi.fn(async () => 0),
 }));
+
+const synchro = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("./services/prospection-verification", () => ({ synchroniserValidationsProspection: synchro }));
 
 const { registerApprentissageRoutes } = await import("./routes-prospection-apprentissage");
 
@@ -81,6 +85,65 @@ describe("édition d'un message de séquence", () => {
 
   it("400 sur un corps vide hors invitation", async () => {
     expect((await appel("PUT", "/api/leads/1/step-messages/12", { body: "  " })).status).toBe(400);
+  });
+});
+
+describe("langue d'un prospect", () => {
+  const FRANCAIS = "Bonjour Alistair, vous arrivez chez Givenchy et la maison a une idée à jouer.";
+  const prospect = (o: any = {}) => storageMock.getLead.mockImplementation(async (id: number) =>
+    id === 1 ? { id: 1, userId: "user-1", prospectionCampaignId: 5, company: "Givenchy", prospectBrief: { angles: ["a"], declencheur: { fait: "f", source: "note" }, edite: true }, enrichedProfile: { linkedin: { raw: { country_code: "FR" } }, rechercheEmail: { le: "x" } }, ...o } : undefined);
+  afterEach(() => { storageMock.getLeadStepMessage.mockImplementation(async () => ({ body: "TEXTE DE NAYA", subject: null, edited: false })); });
+  const messages = (o: Record<number, any>) => storageMock.getLeadStepMessage.mockImplementation((async (_l: number, stepId: number) => o[stepId]) as any);
+
+  it("404 hors de son compte, 400 sur une langue inconnue", async () => {
+    prospect();
+    expect((await appel("PATCH", "/api/leads/2/langue", { langue: "en" })).status).toBe(404);
+    expect((await appel("PATCH", "/api/leads/1/langue", { langue: "de" })).status).toBe(400);
+    expect(storageMock.updateLead).not.toHaveBeenCalled();
+  });
+
+  it("garde le choix sans perdre le profil, retire les textes de Naya dans l'autre langue, garde les siens et le dit", async () => {
+    prospect();
+    messages({ 11: { body: FRANCAIS, edited: false }, 12: { body: FRANCAIS, edited: true } });
+    const r = await appel("PATCH", "/api/leads/1/langue", { langue: "en" });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ langue: { langue: "en", source: "choix" }, retires: 1, gardes: 1 });
+    expect(storageMock.updateLead).toHaveBeenCalledWith(1, "user-1", {
+      enrichedProfile: { linkedin: { raw: { country_code: "FR" } }, rechercheEmail: { le: "x" }, langueMessages: "en" },
+    });
+    expect(storageMock.deleteLeadStepMessage.mock.calls).toEqual([[1, 11]]);
+  });
+
+  it("remplacer : ses propres textes aussi, sauf une étape déjà envoyée ; la validation est retirée", async () => {
+    prospect({ validatedAt: new Date() });
+    messages({ 11: { body: FRANCAIS, edited: true }, 12: { body: FRANCAIS, edited: true } });
+    storageMock.getStepSendsForLead.mockResolvedValueOnce([{ stepOrder: 1, status: "sent" }]);
+    const r = await appel("PATCH", "/api/leads/1/langue", { langue: "en", remplacer: true });
+    expect(await r.json()).toMatchObject({ retires: 1, gardes: 0 });
+    expect(storageMock.deleteLeadStepMessage.mock.calls).toEqual([[1, 12]]);
+    expect(storageMock.updateLead).toHaveBeenCalledWith(1, "user-1", expect.objectContaining({ validatedAt: null }));
+    expect(synchro).toHaveBeenCalled();
+  });
+
+  it("rien dans l'autre langue : aucun texte ni validation touchés", async () => {
+    prospect({ validatedAt: new Date() });
+    messages({ 11: { body: "Hello Alistair, I have an idea for Givenchy.", edited: true } });
+    expect(await (await appel("PATCH", "/api/leads/1/langue", { langue: "en", remplacer: true })).json()).toMatchObject({ retires: 0, gardes: 0 });
+    expect(storageMock.deleteLeadStepMessage).not.toHaveBeenCalled();
+    expect(storageMock.updateLead.mock.calls[0][2]).not.toHaveProperty("validatedAt");
+  });
+
+  it("un texte de Naya dans la mauvaise langue n'est pas montré : il sera réécrit", async () => {
+    prospect({ enrichedProfile: { langueMessages: "en" } });
+    messages({ 11: { body: FRANCAIS, edited: false }, 12: { body: FRANCAIS, edited: true } });
+    const m = await (await appel("GET", "/api/leads/1/step-messages")).json();
+    expect(m.map((x: any) => x.body)).toEqual([null, FRANCAIS]);
+  });
+
+  it("un texte écrit à la main dans l'autre langue est gardé, avec l'avertissement", async () => {
+    prospect({ enrichedProfile: { langueMessages: "en" } });
+    const r = await (await appel("PUT", "/api/leads/1/step-messages/12", { body: FRANCAIS })).json();
+    expect(r.defauts.map((d: any) => d.code)).toContain("langue");
   });
 });
 

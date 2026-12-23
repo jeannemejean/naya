@@ -87,6 +87,15 @@ describe("routes publiques de désinscription", () => {
     expect(html).not.toMatch(/https?:\/\/(?!www\.w3)/);
     expect(storageMock.updateLeadSequenceState).not.toHaveBeenCalled();
   });
+  it("navigateur en anglais : les pages sont en anglais", async () => {
+    const lire = (method: string, jeton: string) => fetch(`http://127.0.0.1:${port}/desinscription/${jeton}`, { method, headers: { "accept-language": "en-GB,en;q=0.9,fr;q=0.5" } }).then((r) => r.text());
+    const page = await lire("GET", jetonDesinscription(9));
+    expect(page).toContain("Unsubscribe");
+    expect(page).toContain('lang="en"');
+    expect(page).not.toContain("désinscri");
+    expect(await lire("POST", jetonDesinscription(9))).toContain("You are unsubscribed");
+    expect(await lire("GET", "bidon")).toContain("Invalid link");
+  });
   it("POST : désinscription enregistrée pour ce prospect + page de confirmation", async () => {
     const r = await appel("POST", `/desinscription/${jetonDesinscription(9)}`);
     expect(r.status).toBe(200);

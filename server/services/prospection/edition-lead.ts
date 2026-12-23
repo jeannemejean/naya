@@ -8,6 +8,8 @@ import { storage } from "../../storage";
 import { roleDeTouche } from "../sequence-message";
 import { extraireSiPret } from "./regles-apprises";
 import { estLeadTest } from "../prospection-mode-test";
+import { messageHorsLangue, raisonHorsLangue } from "@shared/language";
+import { langueDuProspect } from "@shared/langue-prospect";
 
 const CHAMPS = [
   { champ: "linkedinMessage", canal: "linkedin" },
@@ -72,19 +74,26 @@ export async function tracerValidation(userId: string, lead: any): Promise<void>
 
 export interface TouchesARevoir { stepId: number; canal: string; defauts: Array<{ code: string; raison: string }> }
 
-/** Premières touches générées encore « à revoir » (non éditées) : elles ne partiront pas. */
+/**
+ * Premières touches générées encore « à revoir » (non éditées) : elles ne partiront pas. Et tout
+ * message pas encore parti, même écrit à la main, qui n'est pas dans la langue du prospect.
+ */
 export async function messagesARevoir(userId: string, lead: any): Promise<TouchesARevoir[]> {
   try {
     const c = await contexte(userId, lead);
     if (!c) return [];
     const out: TouchesARevoir[] = [];
-    for (const { canal } of CHAMPS) {
-      const step = c.steps.find((s) => s.channel === canal);
-      if (!step) continue;
+    const { langue } = langueDuProspect(lead, c.campaign);
+    const partis = new Set((await storage.getStepSendsForLead(lead.id)).map((e) => e.stepOrder));
+    const premieres = new Set(CHAMPS.map(({ canal }) => c.steps.find((s) => s.channel === canal)?.id));
+    for (const step of c.steps) {
       const cache: any = await storage.getLeadStepMessage(lead.id, step.id);
-      if (cache?.body && !cache.edited && cache.qualite === "a_revoir") {
-        out.push({ stepId: step.id, canal, defauts: Array.isArray(cache.defauts) ? cache.defauts : [] });
-      }
+      if (!cache?.body) continue;
+      const signales = premieres.has(step.id) && !cache.edited && cache.qualite === "a_revoir";
+      const defauts = signales && Array.isArray(cache.defauts) ? [...cache.defauts] : [];
+      const horsLangue = !!langue && !partis.has(step.stepOrder) && messageHorsLangue(cache.body, langue);
+      if (horsLangue && !defauts.some((d: any) => d?.code === "langue")) defauts.push({ code: "langue", raison: raisonHorsLangue(langue!) });
+      if (signales || horsLangue) out.push({ stepId: step.id, canal: step.channel, defauts });
     }
     return out;
   } catch (e: any) {

@@ -15,7 +15,7 @@ const DEBUT_CITATION = [
   /^\s*-{2,}\s*(original message|message d'origine|forwarded message|message transféré)/i,
   /^\s*_{8,}\s*$/, // séparateur Outlook avant « De : »
   /^\s*(de|from)\s*:\s.+/i,
-  /^\s*se d[ée]sinscrire\s*:/i,
+  /^\s*(se d[ée]sinscrire|unsubscribe)\s*:/i,
 ];
 
 /** Une attribution porte toujours une date ou une heure (jamais « Le client a écrit : »). */

@@ -24,6 +24,8 @@ import { raisonDeRetenue, RAISON_VALIDATION_MANQUANTE } from "./prospection-vali
 import { BriefIncompletError, generateStepMessage, combineInstructions, roleDeTouche } from "./sequence-message";
 import { accrocheDuBrief } from "./prospection/ce-qui-marche";
 import { estLeadTest } from "@shared/mode-test";
+import type { Language } from "@shared/language";
+import { langueDuProspect, langueDuTexte } from "@shared/langue-prospect";
 import { lireBrief } from "./prospection/brief";
 import { resolveFounderName } from "./prospection-pipeline";
 import { identiteCampagne } from "./connexions/resolution";
@@ -342,12 +344,15 @@ export function resolveSenderConfig(identite: IdentiteEnvoi): SenderConfig | nul
 
 const echapperHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+/** Le lien de désinscription, dans la langue du message. */
+const DESINSCRIRE: Record<Language, string> = { fr: "Se désinscrire", en: "Unsubscribe" };
+
 /**
  * Corps HTML d'un email Gmail : paragraphes (séparés par une ligne vide dans le texte),
  * pied de mail (nom complet de l'expéditrice, adresse) puis une petite ligne grise
  * « Se désinscrire » cliquable — jamais l'URL brute, jamais de tiret.
  */
-export function corpsEmailGmail(body: string, fromName: string, footerAddress: string, lien: string): string {
+export function corpsEmailGmail(body: string, fromName: string, footerAddress: string, lien: string, langue: Language = "fr"): string {
   const html = (t: string) => echapperHtml(t.trim()).replace(/\n/g, "<br>");
   const paragraphes = (body || "")
     .replace(/\r\n?/g, "\n")
@@ -357,7 +362,7 @@ export function corpsEmailGmail(body: string, fromName: string, footerAddress: s
     .map((p) => `<p style="margin:0 0 12px">${html(p)}</p>`);
   const pied = [fromName, footerAddress].map((x) => (x || "").trim()).filter(Boolean).join("\n");
   if (pied) paragraphes.push(`<p style="margin:24px 0 12px">${html(pied)}</p>`);
-  paragraphes.push(`<p style="font-size:12px;color:#888"><a href="${echapperHtml(lien)}" style="color:#888">Se désinscrire</a></p>`);
+  paragraphes.push(`<p style="font-size:12px;color:#888"><a href="${echapperHtml(lien)}" style="color:#888">${DESINSCRIRE[langue]}</a></p>`);
   return paragraphes.join("");
 }
 
@@ -382,7 +387,7 @@ export function retirerSignatureFinale(body: string, prenom: string | null | und
 
 async function sendEmail(opts: {
   apiKey: string; fromEmail: string; fromName: string; footerAddress: string;
-  to: string; toName: string; subject: string; body: string; leadId: number; userId?: string;
+  to: string; toName: string; subject: string; body: string; leadId: number; userId?: string; langue: Language;
 }): Promise<boolean> {
   // Conformité anti-spam (CAN-SPAM / RGPD) : adresse postale + lien de désinscription.
   // SendGrid remplace <%unsubscribe%> par l'URL de désinscription et supprime automatiquement
@@ -390,7 +395,7 @@ async function sendEmail(opts: {
   const footer =
     `\n\n${opts.fromName || ""}` +
     (opts.footerAddress ? `\n${opts.footerAddress}` : "") +
-    `\n\nSe désinscrire : <%unsubscribe%>`;
+    `\n\n${DESINSCRIRE[opts.langue]}${opts.langue === "fr" ? " " : ""}: <%unsubscribe%>`;
   const res = await fetch("https://api.sendgrid.com/v3/mail/send", {
     method: "POST",
     headers: { Authorization: `Bearer ${opts.apiKey}`, "Content-Type": "application/json" },
@@ -419,13 +424,16 @@ async function sendEmail(opts: {
  */
 export async function envoyerEmailProspect(
   sender: SenderConfig,
-  o: { to: string; toName: string; subject: string; body: string; leadId: number; stepOrder: number; lienDesinscription: string | null; userId?: string },
+  o: { to: string; toName: string; subject: string; body: string; leadId: number; stepOrder: number; lienDesinscription: string | null; userId?: string;
+    /** Langue du prospect ; un texte écrit à la main dans l'autre l'emporte (le pied s'accorde au message). */
+    langue?: Language | null },
 ): Promise<{ ok: boolean; providerId: string | null; threadId: string | null }> {
+  const langue = langueDuTexte(o.body, o.langue ?? "fr") ?? "fr";
   if (sender.via === "unipile") {
     if (!o.lienDesinscription) return { ok: false, providerId: null, threadId: null };
     const res = await sendEmailUnipile({
       accountId: sender.accountId, to: o.to, toName: o.toName, subject: o.subject,
-      body: corpsEmailGmail(o.body, sender.fromName, sender.footerAddress, o.lienDesinscription),
+      body: corpsEmailGmail(o.body, sender.fromName, sender.footerAddress, o.lienDesinscription, langue),
       trackingLabel: `lead:${o.leadId}:step:${o.stepOrder}`,
       headers: { "List-Unsubscribe": `<${o.lienDesinscription}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
     });
@@ -436,7 +444,7 @@ export async function envoyerEmailProspect(
   }
   const ok = await sendEmail({
     apiKey: sender.apiKey, fromEmail: sender.fromEmail, fromName: sender.fromName, footerAddress: sender.footerAddress,
-    to: o.to, toName: o.toName, subject: o.subject, body: o.body, leadId: o.leadId, userId: o.userId,
+    to: o.to, toName: o.toName, subject: o.subject, body: o.body, leadId: o.leadId, userId: o.userId, langue,
   });
   return { ok, providerId: null, threadId: null };
 }
@@ -1197,6 +1205,7 @@ async function passerProspection(): Promise<void> {
           const envoi = await envoyerEmailProspect(emailSender, {
             to: toEmail, toName: lead.name || "", subject, body: bodyEmail,
             leadId: lead.id, stepOrder: decision.index + 1, lienDesinscription: lienEmail, userId: state.userId,
+            langue: langueDuProspect(lead, campaign).langue,
           });
           const ok = envoi.ok;
           const providerId = envoi.providerId;
