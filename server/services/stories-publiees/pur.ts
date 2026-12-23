@@ -102,7 +102,7 @@ export function consigneStories(o: { prevues: StoryPrevue[]; publiees: StoryMc[]
     "- n'invente jamais une réponse reçue, un chiffre, un témoignage ou un fait ;",
     "- une story que rien ne contredit ne se réécrit pas pour l'améliorer.",
     "",
-    "La raison s'adresse à elle : une phrase courte, au passé, qui dit ce qui a changé (« la question d'hier soir n'a pas été posée »). Pour « garder », laisse titre, texte et raison vides.",
+    "La raison s'adresse à elle : une seule phrase, 20 mots au plus, au passé, qui dit ce qui a changé (« la question d'hier soir n'a pas été posée »). Jamais de numéro (#) : nomme une story par son jour et son moment. Pour « garder », laisse titre, texte et raison vides.",
   ].join("\n");
 }
 
@@ -119,11 +119,25 @@ export interface Avis { id: number; raison: string }
 const RAISON_MAX = 200;
 
 /**
+ * La raison telle qu'elle se lit : sans les numéros internes (« la story 385 »), et jamais coupée au
+ * milieu d'une phrase. Trop longue : ses phrases entières, sinon des mots entiers et « … ».
+ */
+export function raisonLisible(brute: string, ids: number[]): string {
+  let r = brute.replace(/\s+/g, " ").trim();
+  if (ids.length) r = r.replace(new RegExp(`(?:\\bstory\\s+(?:n°\\s*)?#?|#)(?:${ids.join("|")})\\b`, "gi"), "story");
+  if (r.length <= RAISON_MAX) return r;
+  const debut = r.slice(0, RAISON_MAX);
+  const phrases = debut.match(/^.*[.!?…](?=\s)/)?.[0];
+  return phrases ?? `${debut.slice(0, debut.lastIndexOf(" ")).replace(/[\s,;:—–-]+$/, "")}…`;
+}
+
+/**
  * Ce qu'on fait de l'avis du modèle. `lues` faux (Metricool ne montre aucune story : rien publié, ou
  * pas encore relevé ?) : jamais de réécriture, seulement un avis.
  */
-export function retenirDecisions(decisions: DecisionStory[], suivantes: StorySuivante[], lues: boolean): { reecrire: Reecriture[]; prevenir: Avis[] } {
+export function retenirDecisions(decisions: DecisionStory[], suivantes: StorySuivante[], lues: boolean, prevues: Array<{ id: number }> = []): { reecrire: Reecriture[]; prevenir: Avis[] } {
   const parId = new Map(suivantes.map((s) => [s.id, s]));
+  const ids = [...suivantes, ...prevues].map((s) => s.id);
   const vues = new Set<number>();
   const reecrire: Reecriture[] = [];
   const prevenir: Avis[] = [];
@@ -131,7 +145,7 @@ export function retenirDecisions(decisions: DecisionStory[], suivantes: StorySui
     const s = parId.get(d.id);
     if (!s || vues.has(d.id) || d.action !== "reecrire") continue;
     vues.add(d.id);
-    const raison = d.raison.replace(/\s+/g, " ").trim().slice(0, RAISON_MAX);
+    const raison = raisonLisible(d.raison, ids);
     if (!s.modifiable || !lues) { prevenir.push({ id: s.id, raison }); continue; }
     const titre = d.titre.replace(/\s+/g, " ").trim().slice(0, 300) || s.titre;
     const texte = d.texte.trim().slice(0, 2000);
@@ -151,7 +165,7 @@ export function messageStories(o: { reecrites: Array<{ prevueLe: string; raison:
   const dire = (l: { prevueLe: string; raison: string }) => `${quandCourt(l.prevueLe)}${enSuite(l.raison) ? ` (${enSuite(l.raison)})` : ""}`;
   const phrases: string[] = [];
   if (o.reecrites.length) {
-    phrases.push(`J'ai regardé tes stories publiées et réécrit ${o.reecrites.length > 1 ? "celles" : "celle"} de ${o.reecrites.map(dire).join(", et de ")}. Tu peux annuler depuis l'accueil.`);
+    phrases.push(`J'ai regardé tes stories publiées et réécrit ${o.reecrites.length > 1 ? "celles" : "celle"} de ${o.reecrites.map(dire).join(", et de ")}. Tu peux annuler en bas de l'accueil, dans « Ce qui a changé ».`);
   }
   if (o.aPrevenir.length) {
     phrases.push(`Regarde ta story de ${o.aPrevenir.map(dire).join(", et celle de ")} : elle ne colle peut-être plus à ce que tu as publié. Je n'y ai pas touché.`);

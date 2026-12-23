@@ -84,7 +84,7 @@ async function passerProjet(deps: DepsStories, userId: string, cx: ConnexionMarq
   const images = (await Promise.all(publiees.map((s, i) => (i >= premiere && s.image ? deps.image(s.image, `Story publiée n° ${i + 1} :`) : null))))
     .filter((i): i is ImageIa => i !== null);
   const decisions = await deps.decider(userId, projectId, consigneStories({ prevues, publiees, suivantes, maintenant, images: images.length }), images);
-  const { reecrire, prevenir } = retenirDecisions(decisions, suivantes, publiees.length > 0);
+  const { reecrire, prevenir } = retenirDecisions(decisions, suivantes, publiees.length > 0, prevues);
 
   // 3. Écrire : seulement ce qui n'a pas bougé pendant la réflexion, et jamais sans « Annuler ».
   const parId = new Map(suivantes.map((s) => [s.id, s]));

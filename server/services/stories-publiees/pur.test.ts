@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { consigneStories, doitPasser, fenetresStories, lignePrevue, messageStories, modifiableSansRisque, nouveauTitreTache, resumeChangement, retenirDecisions, type StoryPrevue, type StorySuivante } from "./pur";
+import { consigneStories, doitPasser, fenetresStories, lignePrevue, messageStories, modifiableSansRisque, nouveauTitreTache, raisonLisible, resumeChangement, retenirDecisions, type StoryPrevue, type StorySuivante } from "./pur";
 
 const suite = (o: Partial<StorySuivante> = {}): StorySuivante => ({
   id: 377, titre: "Story matin · eux : Captures de deux réponses d'hier", texte: "hier vous m'avez répondu [réponse].",
@@ -82,6 +82,29 @@ describe("retenirDecisions", () => {
   });
   it("sans titre rendu, garde l'ancien", () => {
     expect(retenirDecisions([d({ titre: " " })], [suite()], true).reecrire[0].titre).toBe(suite().titre);
+  });
+});
+
+describe("raisonLisible", () => {
+  // La première vraie réécriture (23 déc. 2026) s'arrêtait à « J'ai gardé » et citait « la story 385 ».
+  const vraie = "La story 385 pose la question ce soir, donc demain matin les réponses existeront — mais le texte prévu cite trois réponses nommées et un lien vers un post de l'agence que rien ne confirme. J'ai gardé la forme et remis des captures à choisir.";
+  it("trop longue : s'arrête à la fin d'une phrase ; aucun numéro interne", () => {
+    const r = raisonLisible(vraie, [385]);
+    expect(r).toMatch(/^La story pose la question ce soir/);
+    expect(r).toMatch(/que rien ne confirme\.$/);
+  });
+  it("une seule phrase trop longue : des mots entiers, puis « … »", () => {
+    const r = raisonLisible("mot, ".repeat(80), []);
+    expect(r.length).toBeLessThanOrEqual(200);
+    expect(r).toMatch(/mot…$/);
+  });
+  it("courte : telle quelle ; un nombre qui n'est pas un numéro de story reste", () => {
+    expect(raisonLisible("La question  d'hier n'a pas été posée", [377])).toBe("La question d'hier n'a pas été posée");
+    expect(raisonLisible("Tu as montré 385 réponses à la #377", [385, 377])).toBe("Tu as montré 385 réponses à la story");
+  });
+  it("les stories prévues sont connues aussi", () => {
+    const d = { id: 377, action: "reecrire" as const, titre: "T", texte: "nouveau", raison: "la story 361 n'est pas sortie" };
+    expect(retenirDecisions([d], [suite()], true, [{ id: 361 }]).reecrire[0].raison).toBe("la story n'est pas sortie");
   });
 });
 
