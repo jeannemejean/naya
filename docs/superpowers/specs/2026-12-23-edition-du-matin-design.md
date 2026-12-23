@@ -1,4 +1,4 @@
-# L'édition du matin — design
+# L'édito : l'édition du matin — design
 
 23 déc. 2026. Première étape de « Reading room dans Naya ». Jeanne a choisi : visuels créés par Naya,
 pas par Canva (« Oui, prépare le plan »). Rien n'est construit avant son accord sur ce document.
@@ -18,12 +18,20 @@ Du lundi au vendredi, l'édition attend Jeanne dans Naya avant 7 h 30 (heure de 
 sujets, chacun avec son carrousel (images finies), sa légende et son article. Elle relit, corrige,
 valide. Elle n'a rien à lancer.
 
+Tout se passe dans un nouvel onglet, **« L'édito »**, dans l'espace Créer, à côté de l'Atelier (demande de
+Jeanne, 23 décembre). Le but, dans ses mots : tout est créé là, « moi j'ai juste à valider » et à
+« vérifier que tout parte bien le matin ».
+
 ## Étapes de l'ensemble, et ce que couvre ce document
 
 1. **L'édition du matin (ce document).**
 2. Le site : les articles validés partent sur agencejmd.com.
 3. Les Reels, faits à partir des carrousels.
 4. Les autres utilisateurs (droit d'usage des photos à examiner avant).
+
+Les départs arrivent avec les étapes 2 et 3 : L'édito dira alors, pour chaque sujet validé, si l'article est
+en ligne et si le Reel est programmé, et signalera ce qui n'est pas parti (image 5 de la maquette). **Avec
+l'étape 1 seule, rien ne part de Naya.** Rien ne partira jamais sans la validation de Jeanne.
 
 Hors de ce document : publier sur le site, faire une vidéo, envoyer à Metricool, créer des cartes dans
 l'Atelier (depuis le 8 décembre, Jeanne publie des Reels, plus les carrousels), un écran de réglages.
@@ -206,8 +214,9 @@ Le gabarit nomme ses polices : si Jeanne prend une licence serveur pour la sienn
 
 Maquette : `maquette-edition-du-matin-2026-12-23/`, données à Jeanne avec ce document.
 
-- `/edition/AAAA-MM-JJ`, et « Édition du matin » dans le menu si l'interrupteur est allumé. Ordinateur
-  et téléphone. L'accueil ne reçoit que la tâche, et seulement s'il y a quelque chose à relire ; un matin
+- Onglet « L'édito » de l'espace Créer, juste après l'Atelier (`client/src/lib/espaces.ts`, avec une
+  `option` comme « Communauté » : visible seulement si l'interrupteur est allumé). Adresses `/edito` (le
+  jour) et `/edito/AAAA-MM-JJ` (les précédents). Ordinateur et téléphone. L'accueil ne reçoit que la tâche, et seulement s'il y a quelque chose à relire ; un matin
   sans édition s'explique sur la page. La tâche (source `edition_matin`) se ferme seule quand tout est
   validé ou écarté. La reprise de minuit et la liste des retards l'ignorent ; elle est archivée le
   lendemain matin.
@@ -238,7 +247,7 @@ Migration `0079`, trois tables, rien de modifié ailleurs :
   jours, plafond.
 
 Le code va dans `server/services/edition/` (logique pure et câblage séparés, comme `articles/`), les
-types partagés dans `shared/edition.ts`, l'écran dans `client/src/pages/edition/`.
+types partagés dans `shared/edition.ts`, l'écran dans `client/src/pages/edito/`.
 
 ## Coût
 
