@@ -17,13 +17,14 @@ export default function OngletsEspace() {
   const recherche = useSearch();
   const { data: viePerso } = useQuery<{ active: boolean }>({ queryKey: ["/api/vie-perso/etat"], throwOnError: false, staleTime: 10 * 60_000 });
   const { data: communaute } = useQuery<{ actif: boolean }>({ queryKey: ["/api/communaute/actif"], throwOnError: false, staleTime: 10 * 60_000 });
+  const { data: edito } = useQuery<{ actif: boolean }>({ queryKey: ["/api/edition/actif"], throwOnError: false, staleTime: 10 * 60_000 });
   // La requête compte : /projects/4?onglet=veille appartient à l'espace Veille.
   const position = espaceDuChemin(recherche ? `${location}?${recherche}` : location);
   const espace = position ? ESPACES.find((e) => e.id === position.espace) : undefined;
 
   // Au téléphone la rangée déborde : l'onglet ouvert se place de lui-même dans la partie visible.
   const rangee = useRef<HTMLElement | null>(null);
-  const [onglet, nbOptions] = [position?.onglet, Number(!!viePerso?.active) + Number(!!communaute?.actif)];
+  const [onglet, nbOptions] = [position?.onglet, Number(!!viePerso?.active) + Number(!!communaute?.actif) + Number(!!edito?.actif)];
   useEffect(() => {
     const nav = rangee.current;
     const actif = nav?.querySelector<HTMLElement>('[aria-current="page"]');
@@ -32,7 +33,7 @@ export default function OngletsEspace() {
 
   if (!position || !espace) return null;
 
-  const options = new Set([...(viePerso?.active ? ["viePerso"] : []), ...(communaute?.actif ? ["communaute"] : [])]);
+  const options = new Set([...(viePerso?.active ? ["viePerso"] : []), ...(communaute?.actif ? ["communaute"] : []), ...(edito?.actif ? ["edito"] : [])]);
   const onglets = ongletsVisibles(espace, user?.role === "owner", options);
 
   return (

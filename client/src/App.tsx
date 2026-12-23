@@ -67,6 +67,7 @@ const AppelsOffres = lazy(() => import("@/pages/appels-offres"));
 const ViePerso = lazy(() => import("@/pages/vie-perso"));
 const DeposerPage = lazy(() => import("@/pages/deposer/DeposerPage"));
 const Communaute = lazy(() => import("@/pages/communaute/CommunautePage"));
+const Edito = lazy(() => import("@/pages/edito/EditoPage"));
 
 // Accueil v2 : le nouveau look, posé sur <html> pour une utilisatrice sous interrupteur.
 function ClasseThemeV2() {
@@ -205,6 +206,9 @@ function Router() {
  </Route>
  <Route path="/communaute">
  {() => <Communaute onSearchClick={openSearch} />}
+ </Route>
+ <Route path="/edito/:jour?">
+ {(params) => <Edito jour={params.jour} onSearchClick={openSearch} />}
  </Route>
  </>
  )}

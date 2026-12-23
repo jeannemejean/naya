@@ -109,6 +109,14 @@ describe("écarter et reprendre", () => {
     expect((await req("POST", "/sujets/4/ecarter", {})).status).toBe(409);
     expect((await req("POST", "/sujets/1/reprendre", {})).status).toBe(409);
   });
+  it("la raison peut venir après coup, sans faire monter un second remplaçant", async () => {
+    await req("POST", "/sujets/1/ecarter", {});
+    const apres = etats();
+    expect((await req("POST", "/sujets/1/ecarter", {})).status).toBe(409);
+    expect((await req("POST", "/sujets/1/ecarter", { raison: "trop vu" })).status).toBe(200);
+    expect(etats()).toEqual(apres);
+    expect(sujets[0].raisonEcart).toBe("trop vu");
+  });
 });
 
 describe("magazines", () => {

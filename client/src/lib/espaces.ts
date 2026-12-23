@@ -8,7 +8,7 @@ export interface Onglet {
   href: string;
   prefixes: string[]; // adresses (et leurs sous-adresses) qui activent l'onglet
   proprietaire?: true; // visible seulement par la propriétaire
-  option?: "viePerso" | "communaute"; // visible seulement si l'option est active pour l'utilisatrice
+  option?: "viePerso" | "communaute" | "edito"; // visible seulement si l'option est active pour l'utilisatrice
 }
 
 export interface Espace {
@@ -51,6 +51,8 @@ export const ESPACES: Espace[] = [
   ]),
   espace("creer", "/atelier", [
     onglet("creer", "atelier", "/atelier"),
+    // L'édito : les sujets proposés chaque matin de semaine, seulement si l'option est active.
+    onglet("creer", "edito", "/edito", { option: "edito" }),
     onglet("creer", "calendrier", "/content-calendar"),
     onglet("creer", "campagnes", "/campaigns"),
     // Campagnes de prospection (retour du 7 déc. : cherchées à côté des campagnes de communication).

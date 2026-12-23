@@ -30,8 +30,9 @@ export function vueEdition(a: { jour: string; reglages: EditionReglages | null; 
 
 type Changement = { id: number; etat: EtatSujet; raisonEcart?: string | null };
 
-/** Le sujet sort, le premier remplaçant prend sa place. Null : ce sujet ne s'écarte pas. */
+/** Le sujet sort, le premier remplaçant prend sa place. Déjà écarté : seule la raison s'ajoute. Null : ne s'écarte pas. */
 export function ecarter(sujets: SujetEdition[], id: number, raison: string | null): Changement[] | null {
+  if (raison && sujets.find((s) => s.id === id)?.etat === "ecarte") return [{ id, etat: "ecarte", raisonEcart: raison }];
   if (sujets.find((s) => s.id === id)?.etat !== "a_relire") return null;
   const suivant = sujets.filter((s) => s.etat === "remplacant").sort((x, y) => x.rang - y.rang)[0];
   return [{ id, etat: "ecarte", raisonEcart: raison }, ...(suivant ? [{ id: suivant.id, etat: "a_relire" as const }] : [])];

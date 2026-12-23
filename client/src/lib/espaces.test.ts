@@ -63,6 +63,14 @@ describe("espaces", () => {
     });
   });
 
+  it("L'édito : absent sans l'option, juste après l'Atelier avec ; un jour précis l'allume", () => {
+    const creer = ESPACES.find((x) => x.id === "creer")!;
+    expect(ongletsVisibles(creer, true).map((o) => o.id)).not.toContain("edito");
+    expect(ongletsVisibles(creer, false, new Set(["edito"])).map((o) => o.id).slice(0, 3)).toEqual(["atelier", "edito", "calendrier"]);
+    expect(espaceDuChemin("/edito/2026-12-24")).toEqual({ espace: "creer", onglet: "edito" });
+    expect(fr.espaces.creer.onglets.edito).toBe("L'édito");
+  });
+
   it("chaque route authentifiée de App.tsx (hors /settings et /onboarding) a un espace", () => {
     for (const r of ["/", "/content-calendar", "/reading-hub", "/outreach", "/analytics", "/strategy", "/projects", "/veille", "/fondations", "/mesure", "/savoir", "/admin/profils-veille", "/planning", "/semaine", "/campaigns", "/atelier"])
       expect(espaceDuChemin(r)).not.toBeNull();

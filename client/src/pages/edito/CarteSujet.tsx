@@ -1,0 +1,87 @@
+// Un sujet proposé : l'idée, ce que nous affirmons, d'où ça vient. Écarté, il se replie sur une
+// ligne, avec de quoi revenir en arrière ou dire pourquoi.
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { SujetVue } from "@shared/edition";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useToast } from "@/hooks/use-toast";
+import { jourAffiche } from "@/lib/date-affichee";
+import { editionApi, nomSujet } from "@/lib/edition";
+
+export const RESUME = "flex min-h-[44px] cursor-pointer items-center text-[15px] font-medium text-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+export default function CarteSujet({ sujet: s, onChange }: { sujet: SujetVue; onChange: () => unknown }) {
+  const { t, i18n } = useTranslation();
+  const { toast } = useToast();
+  const [occupe, setOccupe] = useState(false);
+  const [raison, setRaison] = useState("");
+  const agir = async (f: () => Promise<unknown>) => {
+    setOccupe(true);
+    try {
+      await f();
+      await onChange();
+    } catch {
+      toast({ title: t("edito.erreur"), variant: "destructive" });
+    } finally {
+      setOccupe(false);
+    }
+  };
+
+  if (s.etat === "ecarte") {
+    return (
+      <article className="space-y-2 rounded-2xl border border-dashed border-border px-5 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-4">
+          <p className="min-w-0 text-[15px] text-muted-foreground">{t("edito.ecarte")} : {nomSujet(s)}</p>
+          <Button variant="ghost" className="min-h-[44px]" disabled={occupe} onClick={() => agir(() => editionApi.reprendre(s.id))}>{t("edito.annuler")}</Button>
+        </div>
+        {s.raisonEcart ? <p className="pb-1 text-[15px] text-foreground">{s.raisonEcart}</p> : (
+          <form className="flex gap-2 pb-1" onSubmit={(e) => { e.preventDefault(); if (raison.trim()) agir(() => editionApi.ecarter(s.id, raison.trim())); }}>
+            <Input value={raison} onChange={(e) => setRaison(e.target.value)} maxLength={500} aria-label={t("edito.raison")} placeholder={t("edito.raison")} className="h-11 text-[16px]" />
+            {raison.trim() && <Button type="submit" variant="outline" className="h-11" disabled={occupe}>{t("edito.noter")}</Button>}
+          </form>
+        )}
+      </article>
+    );
+  }
+
+  return (
+    <article className="space-y-3 rounded-2xl border border-border bg-card p-5 sm:p-6">
+      <header className="space-y-1.5">
+        <p className="text-[14px] text-muted-foreground">
+          {[nomSujet(s), s.stade ? t(`edito.stade.${s.stade}`) : null].filter(Boolean).join(" · ")}
+        </p>
+        <h2 className="text-[20px] font-semibold leading-snug text-foreground sm:text-[22px]">{s.mecanisme}</h2>
+        {s.dates && <p className="text-[14px] text-muted-foreground">{s.dates}</p>}
+      </header>
+      {s.these && <p className="text-[16px] leading-relaxed text-foreground">{s.these}</p>}
+      {(s.decision || s.hypothese) && (
+        <details>
+          <summary className={RESUME}>{t("edito.pourquoi")}</summary>
+          <div className="space-y-2 pb-2 text-[15px] leading-relaxed text-foreground">
+            {s.decision && <p>{s.decision}</p>}
+            {s.hypothese && <p><span className="font-semibold">{t("edito.aSurveiller")} : </span>{s.hypothese}</p>}
+          </div>
+        </details>
+      )}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <details className="min-w-0 flex-1">
+          <summary className={RESUME}>{t("edito.sources", { count: s.sources.length })}</summary>
+          <ul className="space-y-1 pb-1">
+            {s.sources.map((x) => (
+              <li key={x.url}>
+                <a href={x.url} target="_blank" rel="noopener noreferrer" className="block break-words py-2 text-[15px] text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  {x.titre}
+                  <span className="block text-[14px] text-muted-foreground">{x.magazine}, {jourAffiche(x.date, i18n.language, { day: "numeric", month: "long" }) || t("edito.sansDate")}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </details>
+        <Button variant="outline" className="min-h-[44px] shrink-0" disabled={occupe} aria-label={t("edito.ecarterSujet", { sujet: nomSujet(s) })} onClick={() => agir(() => editionApi.ecarter(s.id))}>
+          {t("edito.ecarter")}
+        </Button>
+      </div>
+    </article>
+  );
+}
