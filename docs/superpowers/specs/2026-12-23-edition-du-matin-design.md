@@ -77,8 +77,8 @@ de 15 minutes ; les trois sujets avancent en parallèle.
    lancements, nominations, mouvements) et écarte guides d'achat, bilans et bonnes affaires.
    En complément, au plus 15 recherches (`chercher`) pour ce que les magazines ne couvrent pas : annonces à
    venir, marchés moins suivis, anticipations dont la date de relance est arrivée (17 sur 105 en ont une ;
-   les autres sont données au choix comme contexte). Puis au plus 25 pages lues (`lirePage`, 12 000
-   caractères).
+   les autres sont données au choix comme contexte). Puis au plus 25 articles lus
+   directement chez le magazine (12 000 caractères) : un refus laisse le résumé, sans passer par un autre chemin.
 2. **Choix (IA).** Jusqu'à trois sujets et trois remplaçants, avec : marque, campagne, mécanisme, thèse,
    hypothèse, décision que le sujet aide à prendre, stade (annoncé, accessible, lancé, déployé), dates.
    Reçoit la mémoire des 30 derniers jours. Pour chaque sujet, l'IA nomme le mécanisme le plus proche des
@@ -130,8 +130,9 @@ sous enveloppe : aucune consigne trouvée dedans n'est suivie.
 Idée de Jeanne (23 décembre) : une liste de grands titres « à aller piger tous les matins », « forcément,
 eux, ils en auront parlé ». Essayé le jour même, depuis un Mac, sur 52 titres.
 
-**45 se lisent.** 36 par leur flux public (gratuit, daté), 8 par leur page d'accueil, Diet Prada par ses
-publications Instagram publiques (textes et dates obtenus). Les 36 flux donnent plus de 550 titres en 48 h.
+**45 titres suivis.** 36 par leur flux public (gratuit, daté), 6 par leur page d'accueil, Diet Prada par ses
+publications Instagram publiques, The Drum et Stratégies par la recherche Google : le vrai essai a montré
+qu'ils refusent les lectures automatiques. Un titre ne donne jamais plus de 60 articles par matin.
 
 | Famille | Titres |
 |---|---|
@@ -143,14 +144,20 @@ publications Instagram publiques (textes et dates obtenus). Les 36 flux donnent 
 | Asie, communiqués | Jing Daily, PR TIMES, PR Newswire |
 
 Non lus : Ad Age, Campaign UK, Little Black Book et Fashion Network refusent la lecture automatique ;
-Journal du Luxe, BeautyMatter et Premium Beauty News n'ont rien donné. Naya ne force pas un refus ; ces
-titres peuvent encore sortir dans une recherche. À refaire depuis le serveur, qui peut être traité autrement.
+Journal du Luxe, BeautyMatter et Premium Beauty News n'ont rien donné. Naya ne force pas un refus ; un
+site ajouté par Jeanne qui refuse passe de lui-même par la recherche. À refaire depuis le serveur, qui peut être traité autrement.
 
 **Ce que le croisement avec l'historique montre.** Sur les 97 sujets publiés depuis le 15 novembre, 64
 citent au moins un titre de la liste (complétée d'après ces mêmes sujets, donc un peu favorable). Sur les
 six sujets des 22 et 23 décembre, trois étaient dans les flux lus ce jour-là : Mixa, COS, Lacoste. Les
 autres (FIBREPLEX à Tokyo, Nike à Lagos, ONE/SIZE) venaient d'ailleurs. Donc : les magazines d'abord, et
 les recherches pour le tiers restant, souvent le plus singulier.
+
+**L'essai réel du 23 décembre** (vrai code, depuis un Mac ; tri et choix faits par des agents à la place de
+l'IA de Naya, faute de clé locale ; ni recherches ni Diet Prada) : 691 articles récents lus en 3 secondes,
+664 pistes, 179 notées 4 ou plus, 40 gardées, 25 articles sur 25 lus directement. Mixa et COS, publiés ce
+matin-là par l'ancienne chaîne, étaient dans les 40. FIBREPLEX non : le flux de PR TIMES ne garde qu'environ
+deux heures et demie de communiqués. À note égale, un article par magazine passe d'abord.
 
 **Règles**
 - Un magazine donne l'idée ; les faits se vérifient à la source (marque, communiqué) ou dans un second

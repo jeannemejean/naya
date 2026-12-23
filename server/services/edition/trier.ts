@@ -33,8 +33,13 @@ export function garderTriees(pistes: Piste[], r: SortieTri): Piste[] {
   const parN = new Map(pistes.map((p) => [p.n, p]));
   const notes = new Map<number, number>();
   for (const g of r.gardees) if (parN.has(g.n) && g.interet >= INTERET_MIN) notes.set(g.n, Math.max(notes.get(g.n) ?? 0, g.interet));
-  return Array.from(notes).map(([n, interet]) => ({ p: parN.get(n)!, interet }))
-    .sort((a, b) => b.interet - a.interet || Number(b.p.origine === "anticipation") - Number(a.p.origine === "anticipation") || b.p.magazines - a.p.magazines || a.p.n - b.p.n)
+  // À note égale, un titre par magazine d'abord : sinon les premiers de la liste prendraient toutes les places.
+  const rangs = new Map<string, number>();
+  return Array.from(notes).sort((a, b) => a[0] - b[0]).map(([n, interet]) => {
+    const p = parN.get(n)!, cle = `${interet}|${p.articles[0]?.magazine ?? ""}`, tour = rangs.get(cle) ?? 0;
+    rangs.set(cle, tour + 1);
+    return { p, interet, tour };
+  }).sort((a, b) => b.interet - a.interet || Number(b.p.origine === "anticipation") - Number(a.p.origine === "anticipation") || b.p.magazines - a.p.magazines || a.tour - b.tour || a.p.n - b.p.n)
     .slice(0, PISTES_MAX).map((x) => x.p);
 }
 

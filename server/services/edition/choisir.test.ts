@@ -106,6 +106,11 @@ describe("tri", () => {
     expect(r).toHaveLength(40);
     expect(r.slice(0, 3).map((p) => p.n)).toEqual([60, 10, 1]);
   });
+  it("à note égale, chaque magazine passe une fois avant qu'un autre repasse", () => {
+    const de = (n: number, magazine: string) => piste(n, `Titre ${n}`, { articles: [{ titre: `Titre ${n}`, url: `https://m.fr/${n}`, magazine, date: null }] });
+    const l = [de(1, "A"), de(2, "A"), de(3, "A"), de(4, "B"), de(5, "C"), de(6, "B")];
+    expect(garderTriees(l, { gardees: l.map((p) => ({ n: p.n, interet: 6 })) }).map((p) => p.n)).toEqual([1, 4, 5, 2, 6, 3]);
+  });
   it("trie par lots, et un lot ne note pas les pistes d'un autre", async () => {
     const l = Array.from({ length: 250 }, (_, i) => piste(i + 1));
     const trier = vi.fn(async (t: string) => (t.includes('n="1"') ? { gardees: [{ n: 1, interet: 6 }, { n: 201, interet: 9 }] } : { gardees: [{ n: 250, interet: 7 }] }));
