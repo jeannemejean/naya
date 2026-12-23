@@ -925,7 +925,7 @@ premier commentaire » porte le texte à coller, et le post est marqué traité
 (`premier_commentaire_at`). Après avoir mis la variable, chaque compte Instagram doit être
 reconnecté pour que son jeton porte la portée ; d'ici là, l'échec de l'appel crée la même tâche.
 
-## 27. Envoi des posts à Metricool — `0077` à appliquer en prod à la main
+## 27. Envoi des posts à Metricool — `0077` appliquée en prod le 21 déc. 2026
 
 Fichier : `migrations/0077_even_doctor_doom.sql` (branche `feat/metricool-envoi`). Un seul `ADD COLUMN`
 nullable sur `content` (`envoi_metricool` jsonb, sans valeur par défaut, sans réécriture de la table).
@@ -943,7 +943,7 @@ select column_name, data_type, is_nullable from information_schema.columns
  where table_name = 'content' and column_name = 'envoi_metricool';  -- 1 ligne : jsonb, YES
 ```
 
-## 28. Options de chaque réseau — `0078` à appliquer en prod à la main, après `0077`
+## 28. Options de chaque réseau — `0078` appliquée en prod le 21 déc. 2026, après `0077`
 
 Fichier : `migrations/0078_legal_mentallo.sql` (branche `feat/metricool-envoi`, spec § 8). Un seul
 `ADD COLUMN` nullable sur `content` (`options_reseau` jsonb, sans valeur par défaut, sans réécriture
@@ -960,3 +960,26 @@ Vérification après application :
 select column_name, data_type, is_nullable from information_schema.columns
  where table_name = 'content' and column_name = 'options_reseau';  -- 1 ligne : jsonb, YES
 ```
+
+## 29. L'édito — `0079` à appliquer en prod à la main
+
+Fichier : `migrations/0079_naive_mongoose.sql` (branche `feat/edito`). Trois tables neuves, vides :
+`editions` (une par projet et par jour), `editions_reglages` (une par projet), `sujets_edition` (les
+sujets proposés, et l'historique importé). Clés étrangères vers `users` et `projects`, suppression en
+cascade ; un index unique empêche deux éditions le même jour. Aucun `DROP`, aucun `ALTER` sur une table
+existante, aucune donnée touchée. Rien ne lit ces tables tant que `EDITION_USERS` est vide : migration et
+push peuvent se faire dans l'ordre voulu, mais la migration passe AVANT `EDITION_USERS`.
+
+Ordre d'allumage : sauvegarde Neon, `0079`, push, import de l'historique
+(`scripts/edition/importer-memoire.ts`, à blanc d'abord, puis `--ecrire`), puis `EDITION_USERS`.
+
+Vérification après application :
+
+```sql
+select table_name, count(*) from information_schema.columns
+ where table_name in ('editions', 'editions_reglages', 'sujets_edition') group by 1 order by 1;
+-- editions 12, editions_reglages 11, sujets_edition 26
+```
+
+Retour arrière, sans effet sur le reste de Naya (`EDITION_USERS` retiré avant) :
+`DROP TABLE sujets_edition, editions, editions_reglages;` L'historique importé se refait depuis son fichier.
