@@ -14,6 +14,7 @@ vi.mock("../storage", () => ({
     getProjectProofs: vi.fn(async () => []),
     updateLead: vi.fn(async () => ({})),
     purgeUneditedLeadStepMessages: vi.fn(async () => {}),
+    deleteLeadStepMessage: vi.fn(async () => {}),
   },
 }));
 vi.mock("./prospection/brief", async (io) => ({ ...(await io<any>()), genererBrief: vi.fn() }));
@@ -653,6 +654,25 @@ describe("generateStepMessage — langue de la campagne", () => {
     (storage.getLeadStepMessage as any).mockResolvedValue({ subject: null, body: EN_FRANCAIS, edited: false, qualite: "ok" });
     const r = await generateStepMessage("u1", { lead: britannique, campaign: CAMPAGNE_FR, step: steps[0], steps });
     expect(r).toMatchObject({ body: enAnglais, redige: true });
+  });
+
+  it("même si le nouveau texte n'est pas gardé (trop proche), l'ancien dans la mauvaise langue ne reste pas", async () => {
+    (storage.getLeadStepMessage as any).mockResolvedValue({ subject: null, body: EN_FRANCAIS, edited: false, qualite: "ok" });
+    const r = await generateStepMessage("u1", { lead: britannique, campaign: CAMPAGNE_FR, step: steps[0], steps, previousTexts: [enAnglais] });
+    expect(r.tropProche).toBe(true);
+    expect(storage.upsertLeadStepMessage).not.toHaveBeenCalled();
+    expect(storage.deleteLeadStepMessage).toHaveBeenCalledWith(britannique.id, steps[0].id);
+  });
+
+  it("un texte dans sa langue, écrit à la main ou d'un prospect validé n'est jamais retiré", async () => {
+    for (const [message, qui] of [
+      [{ body: enAnglais, edited: false }, britannique], [{ body: EN_FRANCAIS, edited: true }, britannique],
+      [{ body: EN_FRANCAIS, edited: false }, { ...britannique, validatedAt: new Date() }],
+    ] as const) {
+      (storage.getLeadStepMessage as any).mockResolvedValue({ subject: null, qualite: "ok", ...message });
+      await generateStepMessage("u1", { lead: qui, campaign: CAMPAGNE_FR, step: steps[0], steps });
+    }
+    expect(storage.deleteLeadStepMessage).not.toHaveBeenCalled();
   });
 
   it("un texte déjà signalé pour sa langue n'est pas réécrit en boucle", async () => {

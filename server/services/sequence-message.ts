@@ -352,7 +352,12 @@ export async function generateStepMessage(
   const { brief, cree } = await assurerBrief(userId, opts.lead, opts.campaign, steps.length);
   if (cree) cached = undefined;
   // Écrit dans une autre langue que la sienne (campagne en français, prospect britannique) : réécrit.
-  if (aReecrirePourLangue(cached, opts.lead, opts.campaign)) cached = undefined;
+  // Retiré d'abord : si le nouveau texte n'est pas gardé (trop proche, IA en panne), l'ancien, que la
+  // fiche ne montre plus, bloquerait la validation sans qu'on voie pourquoi.
+  if (aReecrirePourLangue(cached, opts.lead, opts.campaign)) {
+    await storage.deleteLeadStepMessage(opts.lead.id, opts.step.id);
+    cached = undefined;
+  }
   // Prospect déjà validé : un nouveau texte partirait sans avoir été lu. L'ancien est retenu, avec sa raison.
   const { langue } = langueDuProspect(opts.lead, opts.campaign);
   if (cached?.body && langue && cached.qualite !== "a_revoir" && messageHorsLangue(cached.body, langue)) {
