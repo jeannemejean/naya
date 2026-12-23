@@ -11,6 +11,8 @@
  */
 import { normaliserTexte } from "../sequence-distinct";
 import { defautsDuMessage } from "../prospection-message-quality";
+import { cleEntreprise } from "../prospection-entreprises";
+import { nomAbrege } from "./nom-structure";
 import { messageHorsLangue, raisonHorsLangue, type Language } from "@shared/language";
 import {
   limitePour, OBJET_MOTS, TICS_INTERDITS, MOTIFS_TRACKING, estQuestionDeReflexion,
@@ -81,19 +83,21 @@ function anneesPerimees(texte: string, annee: number): string[] {
   return out;
 }
 
-// Mots génériques d'un nom de structure : seuls les autres mots (« JMD ») le désignent.
-const MOTS_GENERIQUES = new Set(["agence", "studio", "maison", "atelier", "cabinet", "la", "le", "les", "de", "du", "des", "et", "l"]);
-const echapper = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** Le nom de la structure apparaît-il ailleurs qu'en entier, tel qu'il s'écrit ? */
-function nomAbrege(texte: string, nom: string): boolean {
-  const complet = nom.trim();
-  const mots = complet.split(/\s+/);
-  if (mots.length < 2) return false;
-  const distinctifs = mots.filter((w) => !MOTS_GENERIQUES.has(w.toLowerCase()));
-  if (!distinctifs.length) return false;
-  const entiers = texte.split(complet).length - 1;
-  return distinctifs.some((w) => (texte.match(new RegExp(`(?<![\\p{L}\\d])${echapper(w)}(?![\\p{L}\\d])`, "giu")) || []).length > entiers);
+/**
+ * Mots d'un objet, le nom de l'entreprise du prospect comptant pour un seul : « Viva La Gentil at
+ * Who's Next » en prenait six, et l'objet le plus factuel était refusé (23 déc. 2026).
+ */
+function motsObjet(objet: string, entreprise: string | null | undefined): number {
+  const tokens = objet.split(/\s+/).filter(Boolean);
+  const cle = cleEntreprise(entreprise);
+  if (cle) {
+    for (let i = 0; i < tokens.length; i++) {
+      for (let j = i + 2; j <= tokens.length; j++) {
+        if (normaliserTexte(tokens.slice(i, j).join(" ")) === cle) return tokens.length - (j - i) + 1;
+      }
+    }
+  }
+  return tokens.length;
 }
 
 function nomme(body: string, entreprise: string): boolean {
@@ -124,9 +128,8 @@ export function controlerMessage(m: MessageAControler, ctx: ContexteControle): D
   // Objet d'email
   if (m.canal === "email" && (m.role === "email_ouverture" || m.subject)) {
     const s = (m.subject ?? "").trim();
-    const ns = mots(s);
-    if (!s || ns < OBJET_MOTS.min || ns > OBJET_MOTS.max || /[:!]/.test(s)) {
-      add("objet", `L'objet doit faire ${OBJET_MOTS.min} à ${OBJET_MOTS.max} mots, factuels, sans formule poétique ni deux-points.`);
+    if (!s || mots(s) < OBJET_MOTS.min || motsObjet(s, ctx.entreprise) > OBJET_MOTS.max || /[:!]/.test(s)) {
+      add("objet", `L'objet doit faire ${OBJET_MOTS.min} à ${OBJET_MOTS.max} mots (le nom de l'entreprise compte pour un), factuels, sans formule poétique ni deux-points.`);
     }
   }
 

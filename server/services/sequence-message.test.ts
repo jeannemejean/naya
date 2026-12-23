@@ -24,7 +24,8 @@ vi.mock("./claude", async (io) => {
   return { ...actual, callClaudeWithContext: vi.fn() };
 });
 
-import { buildStepPrompt, articleDeStructure, generateStepMessage, combineInstructions, contexteProspect, neutresDuProspect, roleDeTouche, BriefIncompletError } from "./sequence-message";
+import { articleDeStructure } from "./prospection/nom-structure";
+import { buildStepPrompt, generateStepMessage, combineInstructions, contexteProspect, neutresDuProspect, roleDeTouche, BriefIncompletError } from "./sequence-message";
 import { storage } from "../storage";
 import * as claude from "./claude";
 import * as relecture from "./prospection/relecture";
@@ -728,6 +729,38 @@ describe("redigerTouche — qui dirige la structure", () => {
   it("projet client, ou projet illisible : rien n'est affirmé", async () => {
     expect(await ecrire({ id: 15, name: "Agence JMD", projectKind: "client" })).not.toContain("dirige");
     expect(await ecrire(undefined, { projectName: "Agence JMD" })).not.toContain("dirige");
+  });
+});
+
+// 23 déc. 2026 : « JMD » seul mettait le message « à revoir ». Naya complète le nom elle-même.
+describe("generateStepMessage — le nom de la structure est complété", () => {
+  const lead = { id: 286, name: "Ariane Terrier", role: "Directrice marketing", company: "Solveo", prospectBrief: BRIEF };
+  const campaign = { name: "Partenaires", founderName: "Jeanne", projectId: 15, projectName: "Agence JMD" };
+  const email = [{ id: 45, channel: "email", intention: "Ouverture", condition: "always", role: "email_ouverture" }];
+  const ecrire = async (reponse: any, steps: any[], langue: string | null = null) => {
+    vi.clearAllMocks();
+    (storage as any).getProject = vi.fn(async () => ({ id: 15, name: "Agence JMD", projectKind: null }));
+    (storage.getOutreachMessages as any).mockResolvedValue([]);
+    (storage.getLeadStepMessage as any).mockResolvedValue(undefined);
+    (relecture.relire as any).mockResolvedValue([]);
+    (claude.callClaudeWithContext as any).mockResolvedValue(JSON.stringify(reponse));
+    return generateStepMessage("u1", { lead, campaign: { ...campaign, langue }, step: steps[0], steps });
+  };
+
+  it("dans l'objet et dans le corps, sans rappeler l'IA", async () => {
+    const corps = "Bonjour Ariane,\n\nVotre publication pose la question de ce qui crée la demande avant que les outils ne la captent, et peu d'agences la formulent aussi clairement.\n\nSolveo garde la stratégie et la relation avec ses clients, JMD produit les contenus qui rendent les marques visibles en amont, sous votre direction et à votre rythme.\n\nC'est un sujet chez vous en ce moment ?";
+    const r = await ecrire({ subject: "Solveo et JMD", body: corps }, email);
+    expect(claude.callClaudeWithContext).toHaveBeenCalledTimes(1);
+    expect(r.subject).toBe("Solveo et l'Agence JMD");
+    expect(r.body).toContain("ses clients, l'Agence JMD produit");
+    expect(r.aRevoir).toBeUndefined();
+  });
+
+  it("dans une campagne en anglais, sans article français", async () => {
+    const steps = [{ id: 81, channel: "linkedin", intention: "Suite", condition: "always", role: "premier_message" }];
+    const r = await ecrire({ body: "Dear Ariane, you keep the strategy and the client, JMD handles the content for Solveo. Shall I send you one example? Jeanne" }, steps, "en");
+    expect(r.body).toContain("the client, Agence JMD handles");
+    expect(r.aRevoir).toBeUndefined();
   });
 });
 

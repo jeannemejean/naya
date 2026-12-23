@@ -7,7 +7,7 @@
 import { callClaudeWithContext, CLAUDE_MODELS } from "../claude";
 import type { Defaut } from "./qualite";
 import type { BriefProspect } from "./brief";
-import type { RoleTouche } from "./doctrine";
+import { regleDuRole, type RoleTouche } from "./doctrine";
 import { exceptionDeLangue, type Language } from "@shared/language";
 
 /** PURE */
@@ -22,31 +22,74 @@ export function parseRelecture(raw: string): Defaut[] {
     .map((raison: string) => ({ code: "relecture" as const, raison }));
 }
 
-export async function relire(args: {
-  userId: string; projectId: number | null; role: RoleTouche; body: string; subject?: string | null;
-  brief: BriefProspect; premiereTouche: boolean;
+interface Relecture {
+  role: RoleTouche; body: string; subject?: string | null; brief: BriefProspect; premiereTouche: boolean;
+}
+
+const TON = "Le ton est-il celui d'une personne qui écrit vite et juste, sans lyrisme ni formule d'IA ?";
+const DEMANDE = "La demande est-elle claire, et peut-on y répondre en trois mots ?";
+const QUI_ECRIT = "Comprend-on qui écrit, ce que cette personne fait, et pourquoi elle écrit ?";
+const PROPOSITION =
+  "Le message lui-même dit-il quelle est la proposition, au moins en quelques mots ? Annoncer « une idée » ou « une piste » sans dire laquelle est un défaut.";
+
+/**
+ * Ce qui se vérifie pour chaque touche, et ce qui y est NORMAL. Les mêmes cinq questions pour toutes
+ * reprochaient à une invitation de ne rien proposer et à une clôture de ne rien apporter de neuf
+ * (21 des 44 messages écrits entre le 15 et le 23 déc. 2026 mis « à revoir » par cette relecture).
+ */
+const GRILLE: Record<RoleTouche, { questions: string[]; normal: string }> = {
+  invitation: {
+    questions: ["Comprend-on pourquoi cette personne écrit à ce prospect-là ?", TON],
+    normal: "aucune offre, aucune idée et aucune question n'y figurent (c'est la règle) ; qui écrit tient en une demi-phrase, ou n'est pas dit ; elle s'arrête sur une simple envie d'échanger.",
+  },
+  premier_message: {
+    questions: [QUI_ECRIT, PROPOSITION, TON, DEMANDE],
+    normal: "l'idée tient en quelques mots et le message propose d'envoyer la suite, sans la détailler ; le fait qui a motivé l'invitation n'est pas rappelé.",
+  },
+  email_ouverture: {
+    questions: [QUI_ECRIT, PROPOSITION, TON, DEMANDE],
+    normal: "l'idée tient en quelques mots et le message propose d'envoyer la suite, sans la détailler ; demander si le sujet est d'actualité est une demande claire.",
+  },
+  relance: {
+    questions: ["Le message apporte-t-il quelque chose de neuf (un angle, une preuve, une idée) ?", TON, "S'il y a une demande, peut-on y répondre en quelques mots ?"],
+    normal: "le message précédent n'est ni rappelé ni résumé (c'est la règle) ; qui écrit et le fait de départ, déjà donnés, ne sont pas répétés.",
+  },
+  cloture: {
+    questions: ["Le message ferme-t-il la porte proprement, sans culpabiliser ni insister ?", "Laisse-t-il une porte ouverte sur un sujet nommé ?", TON],
+    normal: "aucune idée, aucune preuve et aucune offre n'y figurent ; ni qui écrit, ni les messages passés n'y sont rappelés ; il n'attend pas de réponse, ou seulement un oui ou un non.",
+  },
+};
+
+/** PURE. Le relecteur juge un message sur la règle de SA touche, celle que l'auteur a reçue. */
+export function promptDeRelecture(a: Relecture): string {
+  const { questions, normal } = GRILLE[a.role];
+  const premier = a.premiereTouche
+    ? ["Le déclencheur du brief est-il nommé, au point que ce début de message ne pourrait pas être envoyé à n'importe qui ?"]
+    : [];
+  return `Tu relis un message de prospection avant envoi. Tu ne le réécris pas : tu signales seulement ce qui empêche de l'envoyer tel quel. Une amélioration possible, une nuance ou une préférence n'est pas un défaut. Dans le doute, il est bon.
+
+BRIEF : déclencheur « ${a.brief.declencheur?.fait ?? ""} » ; raison « ${a.brief.raison} » ; proposition « ${a.brief.proposition.contenu} ».
+RÈGLE DE CETTE TOUCHE${a.premiereTouche ? " (premier contact)" : ""} : ${regleDuRole(a.role)}
+${a.subject ? `OBJET : ${a.subject}\n` : ""}MESSAGE :
+${a.body}
+
+QUESTIONS
+${[...premier, ...questions].map((q, i) => `${i + 1}. ${q}`).join("\n")}
+
+NORMAL, À NE JAMAIS SIGNALER : ${normal} La langue du message, sa longueur et le nom de la structure sont déjà contrôlés : ne les juge pas.
+
+Réponds UNIQUEMENT avec ce JSON (un défaut par question dont la réponse est non ; raison = ce qu'il faut corriger, en une phrase) :
+{"ok":true,"defauts":[]}  ou  {"ok":false,"defauts":[{"raison":"..."}]}`;
+}
+
+export async function relire(args: Relecture & {
+  userId: string; projectId: number | null;
   /** Langue fixée par la campagne : le message est relu dans sa langue, pas dans celle du compte. */
   langue?: Language | null;
 }): Promise<Defaut[]> {
-  const prompt = `Tu relis un message de prospection avant envoi. Réponds par oui ou non à chaque question, et ne signale que les vrais problèmes.
-
-BRIEF : déclencheur « ${args.brief.declencheur?.fait ?? ""} » ; raison « ${args.brief.raison} » ; proposition « ${args.brief.proposition.contenu} ».
-RÔLE DE LA TOUCHE : ${args.role}${args.premiereTouche ? " (premier contact)" : ""}
-${args.subject ? `OBJET : ${args.subject}\n` : ""}MESSAGE :
-${args.body}
-
-QUESTIONS
-1. ${args.role === "invitation" ? "On comprend pourquoi cette personne écrit (pas forcément qui elle est, c'est une invitation) ?" : "On comprend qui écrit, ce qu'elle fait et pourquoi elle écrit ?"}
-2. ${args.premiereTouche ? "Le déclencheur du brief est-il réellement utilisé ?" : "Le message apporte-t-il quelque chose de neuf (angle, preuve, idée) ?"}
-3. La première phrase est-elle impossible à envoyer à quelqu'un d'autre ?
-4. Le ton est-il celui d'une personne qui écrit vite et juste, sans lyrisme ni formule d'IA ?
-5. S'il y a une demande, peut-on y répondre en trois mots ?
-
-Réponds UNIQUEMENT avec ce JSON (raison = ce qu'il faut corriger, en une phrase) :
-{"ok":true,"defauts":[]}  ou  {"ok":false,"defauts":[{"raison":"..."}]}`;
   try {
     const raw = await callClaudeWithContext({
-      userId: args.userId, projectId: args.projectId, userMessage: prompt,
+      userId: args.userId, projectId: args.projectId, userMessage: promptDeRelecture(args),
       model: CLAUDE_MODELS.fast, max_tokens: 400, temperature: 0, destinataire: "tiers",
       ...(args.langue ? { additionalSystemContext: exceptionDeLangue(args.langue) } : {}),
     });

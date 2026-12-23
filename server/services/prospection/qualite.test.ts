@@ -181,3 +181,25 @@ describe("contrôle qualité : la langue fixée par la campagne", () => {
     expect(codes(controlerMessage({ role: "invitation", canal: "linkedin", body: LINKEDIN_FR }, c()))).not.toContain("langue");
   });
 });
+
+// 23 déc. 2026 : « Viva La Gentil at Who's Next » refusé, le nom de la marque prenait trois mots sur cinq.
+describe("contrôle qualité : la longueur de l'objet", () => {
+  const objet = (subject: string, entreprise: string | null) => codes(controlerMessage(
+    { role: "email_ouverture", canal: "email", subject, body: "Bonjour Hamideh, une phrase simple. ".repeat(14) }, ctx({ entreprise })));
+
+  it("le nom de l'entreprise compte pour un seul mot, forme juridique ou pas", () => {
+    expect(objet("Viva La Gentil at Who's Next", "VIVA LA GENTIL LIMITED")).not.toContain("objet");
+    expect(objet("TSL Outdoor, votre poste en communication", "TSL Outdoor")).not.toContain("objet");
+  });
+
+  it("un objet trop long le reste, avec ou sans ce nom", () => {
+    expect(objet("Viva La Gentil at Who's Next in January 2027", "VIVA LA GENTIL LIMITED")).toContain("objet");
+    expect(objet("Une idée pour votre prochaine saison", "TSL Outdoor")).toContain("objet");
+    expect(objet("Une idée pour votre prochaine saison", null)).toContain("objet");
+  });
+
+  it("le nom seul reste un objet permis, un seul mot non", () => {
+    expect(objet("Viva La Gentil", "VIVA LA GENTIL LIMITED")).not.toContain("objet");
+    expect(objet("Bonjour", "TSL Outdoor")).toContain("objet");
+  });
+});

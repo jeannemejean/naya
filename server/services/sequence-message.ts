@@ -19,6 +19,7 @@ import { roleEtapeLinkedin, premierConflit, normaliserTexte, branchesExclusives 
 import { blocDoctrine, limitePour, type RoleTouche, type Canal } from "./prospection/doctrine";
 import { controlerMessage, type Defaut } from "./prospection/qualite";
 import { relire } from "./prospection/relecture";
+import { articleDeStructure, completerNomStructure } from "./prospection/nom-structure";
 import { lireBrief, briefActionnable, briefPerime, angleDeTouche, genererBrief, appliquerEditionBrief, type BriefProspect } from "./prospection/brief";
 import { texteDePreuve, liensDePreuve } from "./prospection/preuves";
 import { choisirExemples } from "./prospection/exemples";
@@ -109,13 +110,6 @@ export class BriefIncompletError extends Error {
   constructor(public leadId: number) {
     super(`brief_incomplet: prospect ${leadId} sans déclencheur réel, aucun message rédigé`);
   }
-}
-
-/** Article d'un nom de structure qui en prend un (« l'Agence JMD », « la Maison X »), sinon "". Pure. */
-export function articleDeStructure(nom: string | null | undefined): string {
-  const premier = (nom ?? "").trim().split(/\s+/)[0]?.toLowerCase() ?? "";
-  const articles: Record<string, string> = { agence: "l'", atelier: "l'", maison: "la ", studio: "le ", cabinet: "le " };
-  return articles[premier] ?? "";
 }
 
 /**
@@ -491,13 +485,17 @@ export async function redigerTouche(userId: string, a: {
       destinataire: "tiers", ...langueMessage,
     });
     const p = parseJsonObject(raw);
-    const body = a.canal === "linkedin"
+    const brut = a.canal === "linkedin"
       ? sanitizeMessage(typeof p.body === "string" ? p.body : "")
       : sanitizeEmailBody(typeof p.body === "string" ? p.body : "");
+    // « JMD » seul : le code complète le nom, une réécriture entière n'y ajoutait rien.
+    const langueEcrite = langue ?? (messageHorsLangue(brut, "fr") ? "en" : "fr");
+    const nommer = (t: string) => completerNomStructure(t, projectName, langueEcrite);
+    const body = nommer(brut);
     if (!body.trim()) {
       throw new Error(`redigerTouche: corps vide pour lead ${a.lead?.id} (réponse IA non parsable) — non mis en cache`);
     }
-    const subject = a.canal === "email" && typeof p.subject === "string" ? sanitizeMessage(p.subject.trim()) || null : null;
+    const subject = a.canal === "email" && typeof p.subject === "string" ? nommer(sanitizeMessage(p.subject.trim())) || null : null;
     return { subject, body };
   };
   const controler = async (m: { subject: string | null; body: string }): Promise<Defaut[]> => {

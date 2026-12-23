@@ -68,7 +68,7 @@ const PAYS = /^[A-Z]{2}$/;
 const REGLES_ECRITURE = [
   `- LinkedIn (invitation, premier message, relance, clôture) : ${LIMITES.invitation.maxCaracteres} caractères au plus.`,
   `- E-mail d'ouverture : ${LIMITES.email_ouverture.motsMin} à ${LIMITES.email_ouverture.motsMax} mots ; relance e-mail ${LIMITES.relance.motsMax} mots au plus ; clôture ${LIMITES.cloture.motsMax} mots au plus.`,
-  `- Objet d'e-mail : ${OBJET_MOTS.min} à ${OBJET_MOTS.max} mots.`,
+  `- Objet d'e-mail : ${OBJET_MOTS.min} à ${OBJET_MOTS.max} mots, le nom de l'entreprise comptant pour un.`,
   "- La première touche nomme l'entreprise du prospect. Rien d'inventé : seulement des faits vérifiés, avec leur source dans les notes.",
   "- Aucun lien qui ne figure pas dans les sources ou les notes du prospect, aucun placeholder ({{…}}, [Prénom]), pas de tiret long.",
   "- Pas de formules de prospection de masse (« je me permets », « n'hésitez pas », « je reviens vers vous »…) ni de question qui demande une réflexion au lieu d'une réponse courte.",

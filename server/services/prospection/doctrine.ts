@@ -88,12 +88,15 @@ const REGLE_DU_ROLE: Record<RoleTouche, string> = {
   premier_message:
     "PREMIER MESSAGE (après acceptation) : remercie sans formule toute faite, dis en une ligne qui tu es et ce que tu fais pour qui, apporte la proposition du brief (preuve, idée ou échange), puis une demande facile.",
   email_ouverture:
-    "EMAIL D'OUVERTURE : un objet de 2 à 5 mots, factuel, jamais poétique (le nom de son entreprise y a souvent sa place). Corps : le déclencheur en une phrase, qui tu es en une ligne, la proposition concrète, une demande facile.",
+    "EMAIL D'OUVERTURE : un objet de 2 à 5 mots, factuel, jamais poétique (le nom de son entreprise y a souvent sa place, et compte pour un seul mot). Corps : le déclencheur en une phrase, qui tu es en une ligne, la proposition concrète, une demande facile.",
   relance:
     "RELANCE : un angle NOUVEAU (celui que le brief attribue à cette touche) ou une autre preuve. Ne résume pas les messages précédents, ne dis pas que tu reviens vers la personne.",
   cloture:
     "CLÔTURE : ferme la porte proprement, en deux ou trois phrases, sans culpabiliser ni insister. Laisse une porte ouverte précise (le sujet sur lequel revenir un jour).",
 };
+
+/** La règle d'une touche, la même pour qui écrit (blocDoctrine) et pour qui relit (relecture.ts). */
+export const regleDuRole = (role: RoleTouche): string => REGLE_DU_ROLE[role];
 
 function ligneLongueur(role: RoleTouche, canal: Canal): string {
   const l = limitePour(role, canal);
@@ -116,5 +119,5 @@ export function blocDoctrine(role: RoleTouche, canal: Canal): string {
 8. CLÔTURE : la dernière touche ferme la porte proprement, sans culpabiliser.
 9. STYLE : vouvoiement sauf indication contraire, aucune flatterie vague ni superlatif, aucun lyrisme, aucun jargon (« 360 », « boostez », « synergies »), aucune formule d'IA (« résonner avec », « la couture entre », « un regard extérieur », « je serais ravie », « m'a frappée »…), aucun tiret (ni —, ni –), aucun adjectif qui accorde le genre de l'expéditrice, aucun placeholder entre crochets, aucune signature-slogan non demandée. N'invente jamais un lien, un chiffre, un client ou une ressource : n'utilise que ce que le brief et la preuve fournissent.
 
-RÈGLE DE CETTE TOUCHE : ${REGLE_DU_ROLE[role]}`;
+RÈGLE DE CETTE TOUCHE : ${regleDuRole(role)}`;
 }

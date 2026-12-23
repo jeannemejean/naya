@@ -118,7 +118,7 @@ beforeEach(() => {
   });
 });
 
-const MESSAGE = "Bonjour Marie, le rebranding de Maison X m'a parlé : je dirige JMD, on raconte les coulisses des maisons de mode. Au plaisir d'échanger. Jeanne";
+const MESSAGE = "Bonjour Marie, le rebranding de Maison X m'a parlé : je dirige l'Agence JMD, on raconte les coulisses des maisons de mode. Au plaisir d'échanger. Jeanne";
 
 describe("enrichProspects — projet client (mode agence)", () => {
   it("sans signature du client : rien n'est rédigé (jamais la signature de l'utilisatrice), erreur 409 lisible", async () => {
