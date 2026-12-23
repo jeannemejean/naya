@@ -147,6 +147,14 @@ describe("magazines", () => {
     deps.telecharger.mockRejectedValue(new ReponseSansPage(404));
     expect((await req("POST", "/magazines", { url: "https://absente.fr/" })).corps.erreur).toBe("illisible");
   });
+  it("« http:// » passe en https ; liste pleine : dit clairement, sans rien télécharger", async () => {
+    await req("POST", "/magazines", { url: "http://exemple.fr/rss" });
+    expect(deps.telecharger).toHaveBeenCalledWith("https://exemple.fr/rss");
+    deps.telecharger.mockClear();
+    sources = Array.from({ length: 80 }, (_, i) => ({ ...MAG, url: `https://m${i}.fr/` }));
+    expect(await req("POST", "/magazines", { url: "https://nouveau.fr/" })).toEqual({ status: 409, corps: { ok: false, erreur: "pleine" } });
+    expect(deps.telecharger).not.toHaveBeenCalled();
+  });
   it("un compte Instagram, sans rien télécharger", async () => {
     await req("POST", "/magazines", { url: "https://instagram.com/exemple?igsh=1" });
     expect(sources.at(-1)).toMatchObject({ nom: "@exemple", url: "https://www.instagram.com/exemple/", type: "instagram" });

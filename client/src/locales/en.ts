@@ -4506,6 +4506,7 @@ const en = {
   sansDate: "undated",
   ecarter: "Set aside",
   ecarterSujet: "Set aside the topic {{sujet}}",
+  annulerSujet: "Undo: bring back {{sujet}}",
   ecarte: "Set aside",
   annuler: "Undo",
   raison: "Why? (optional)",
@@ -4530,7 +4531,7 @@ const en = {
    nom: "Name (optional)",
    ajouter: "Add",
    ajoute: "Added: Naya will read it next morning.",
-   erreurs: { adresse: "This address isn't valid.", deja: "This title is already on your list.", illisible: "Naya can't find articles at this address. Check it, or give the page where headlines show." },
+   erreurs: { adresse: "This address isn't valid.", deja: "This title is already on your list.", pleine: "Your list is full: 80 titles at most.", illisible: "Naya can't find articles at this address. Check it, or give the page where headlines show." },
   },
  },
  communaute: {

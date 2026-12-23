@@ -5,9 +5,10 @@ import type { Edition, EditionReglages, SujetEdition } from "@shared/schema";
 import type { Magazine } from "@shared/edition";
 import { isAuthenticated } from "./auth";
 import { AdresseRefusee, telechargerTexte } from "./services/edition/adresse-sure";
-import { activerMagazine, adresseSaisie, ajouterMagazine, dejaPresent, ecarter, reconnaitre, reprendre, vueEdition } from "./services/edition/ecran";
+import { activerMagazine, adresseSaisie, ajouterMagazine, dejaPresent, ecarter, MAGAZINES_MAX, reconnaitre, reprendre, vueEdition } from "./services/edition/ecran";
 import { editionActivePour } from "./services/edition/interrupteur";
 import type { changerMagazines, changerSujets } from "./services/edition/stockage";
+import { couper, sansCasse } from "./services/edition/texte-sain";
 import { parisTodayString } from "./utils/timezone";
 
 export interface DepsRoutesEdition {
@@ -63,7 +64,7 @@ export function registerEditionRoutes(app: Express, deps: DepsRoutesEdition = de
   app.post("/api/edition/sujets/:id/ecarter", prudent(async (req, res) => {
     const n = id(req.params.id);
     if (!n) return res.status(404).json({ message: "not_found" });
-    const raison = typeof req.body?.raison === "string" ? req.body.raison.trim().slice(0, 500) || null : null;
+    const raison = typeof req.body?.raison === "string" ? sansCasse(couper(req.body.raison.trim(), 500)) || null : null;
     repondre(res, await deps.changerSujets(req.userId, n, (l) => ecarter(l, n, raison)));
   }));
   app.post("/api/edition/sujets/:id/reprendre", prudent(async (req, res) => {
@@ -78,6 +79,7 @@ export function registerEditionRoutes(app: Express, deps: DepsRoutesEdition = de
     const r = await deps.reglages(req.userId);
     if (!r) return res.status(404).json({ ok: false, erreur: "introuvable" });
     if (dejaPresent(r.sources, url)) return res.status(409).json({ ok: false, erreur: "deja" });
+    if (r.sources.length >= MAGAZINES_MAX) return res.status(409).json({ ok: false, erreur: "pleine" });
     let lu: Awaited<ReturnType<typeof reconnaitre>>;
     try {
       lu = await reconnaitre(url, deps.telecharger);
@@ -87,7 +89,7 @@ export function registerEditionRoutes(app: Express, deps: DepsRoutesEdition = de
       return res.status(422).json({ ok: false, erreur: "illisible" });
     }
     if (!lu) return res.status(422).json({ ok: false, erreur: "illisible" });
-    const nom = (typeof req.body?.nom === "string" ? req.body.nom.replace(/\s+/g, " ").trim().slice(0, 80) : "")
+    const nom = (typeof req.body?.nom === "string" ? couper(req.body.nom.replace(/\s+/g, " ").trim(), 80) : "")
       || (lu.type === "instagram" ? `@${new URL(lu.url).pathname.split("/")[1]}` : new URL(url).hostname.replace(/^www\./, ""));
     const magazine: Magazine = { nom, ...lu, actif: true };
     const fait = await deps.changerMagazines(req.userId, (l) => ajouterMagazine(l, magazine));

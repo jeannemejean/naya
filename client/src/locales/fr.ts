@@ -4510,6 +4510,7 @@ const fr = {
   sansDate: "sans date",
   ecarter: "Écarter",
   ecarterSujet: "Écarter le sujet {{sujet}}",
+  annulerSujet: "Annuler : reprendre le sujet {{sujet}}",
   ecarte: "Écarté",
   annuler: "Annuler",
   raison: "Pourquoi ? (facultatif)",
@@ -4534,7 +4535,7 @@ const fr = {
    nom: "Nom (facultatif)",
    ajouter: "Ajouter",
    ajoute: "Ajouté : Naya le lira au prochain matin.",
-   erreurs: { adresse: "Cette adresse n'est pas valable.", deja: "Ce titre est déjà dans ta liste.", illisible: "Naya ne trouve pas d'articles à cette adresse. Vérifie-la, ou donne la page où les titres s'affichent." },
+   erreurs: { adresse: "Cette adresse n'est pas valable.", deja: "Ce titre est déjà dans ta liste.", pleine: "Ta liste est pleine : 80 titres au plus.", illisible: "Naya ne trouve pas d'articles à cette adresse. Vérifie-la, ou donne la page où les titres s'affichent." },
   },
  },
  communaute: {

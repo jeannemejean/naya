@@ -6,11 +6,18 @@ import { apiRequest } from "@/lib/queryClient";
 const PREFIXE = "/api/edition";
 export const cleEdition = (jour?: string) => [`${PREFIXE}${jour ? `?jour=${encodeURIComponent(jour)}` : ""}`];
 
+/** Toutes les 30 s pendant la préparation, 5 min sinon ; un jour passé ne bouge plus. */
+export const rythme = (statut: EditionVue["statut"] | undefined, jour?: string): number | false =>
+  jour ? false : statut === "en_preparation" ? 30_000 : 5 * 60_000;
+
 export function useEdition(jour?: string) {
   return useQuery<EditionVue>({
     queryKey: cleEdition(jour),
-    // Pendant la préparation, la page se met à jour seule ; ensuite, plus rien à attendre.
-    refetchInterval: (q) => (q.state.data?.statut === "en_preparation" ? 30_000 : false),
+    // Une page laissée ouverte la nuit, ou ouverte avant l'heure, montre l'édition du matin sans rechargement.
+    refetchInterval: (q) => rythme(q.state.data?.statut, jour),
+    refetchOnWindowFocus: jour ? false : "always",
+    // La page dit elle-même qu'elle n'a pas pu charger.
+    throwOnError: false,
   });
 }
 
@@ -36,7 +43,7 @@ export const nomSujet = (s: Pick<SujetVue, "marque" | "campagne">): string =>
 /** « : », « ; », « ? » et les guillemets ne se retrouvent pas seuls en début ou en fin de ligne. */
 export const insecables = (t: string): string => t.replace(/ (?=[:;?!»])/g, "\u00a0").replace(/« /g, "«\u00a0");
 
-const ERREURS = ["adresse", "deja", "illisible"] as const;
+const ERREURS = ["adresse", "deja", "pleine", "illisible"] as const;
 /** Le code d'erreur rendu par le serveur (« 422: {"erreur":"illisible"} »), ou null. */
 export function erreurMagazine(e: unknown): (typeof ERREURS)[number] | null {
   const lu = String(e instanceof Error ? e.message : e).match(/"erreur"\s*:\s*"(\w+)"/)?.[1];

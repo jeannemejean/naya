@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { cleEdition, erreurMagazine, insecables, nomSujet, sujetsAffiches } from "./edition";
+import { cleEdition, erreurMagazine, insecables, nomSujet, rythme, sujetsAffiches } from "./edition";
 
 describe("lib/edition", () => {
   it("l'adresse du jour et celle d'un jour passé", () => {
     expect(cleEdition()).toEqual(["/api/edition"]);
     expect(cleEdition("2026-12-22")).toEqual(["/api/edition?jour=2026-12-22"]);
     expect(cleEdition("a&b=c")).toEqual(["/api/edition?jour=a%26b%3Dc"]);
+  });
+  it("une page laissée ouverte retrouve l'édition du matin ; un jour passé ne se relit pas", () => {
+    expect(rythme("en_preparation")).toBe(30_000);
+    for (const s of ["absente", "prete", "arretee", undefined] as const) expect(rythme(s)).toBe(300_000);
+    expect(rythme("prete", "2026-12-22")).toBe(false);
   });
   it("ne répète pas la marque", () => {
     expect(nomSujet({ marque: "Mixa", campagne: "Crème Niacinamide" })).toBe("Mixa, Crème Niacinamide");
@@ -23,6 +28,7 @@ describe("lib/edition", () => {
   it("lit le code d'erreur du serveur, et seulement ceux qu'elle sait expliquer", () => {
     expect(erreurMagazine(new Error('422: {"ok":false,"erreur":"illisible"}'))).toBe("illisible");
     expect(erreurMagazine(new Error('409: {"ok":false,"erreur":"deja"}'))).toBe("deja");
+    expect(erreurMagazine(new Error('409: {"ok":false,"erreur":"pleine"}'))).toBe("pleine");
     expect(erreurMagazine(new Error('500: {"message":"edition_failed"}'))).toBeNull();
     expect(erreurMagazine(new Error("Failed to fetch"))).toBeNull();
   });

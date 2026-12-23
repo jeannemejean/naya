@@ -3,6 +3,7 @@ import type { Edition, EditionReglages, SujetEdition } from "@shared/schema";
 import type { EditionVue, EtatSujet, Magazine, Stade, StatutEdition, SujetVue } from "@shared/edition";
 import { SUJETS_MAX } from "./choisir";
 import { ReponseSansPage } from "./adresse-sure";
+import { attribut, balisesSeules } from "./balises";
 import { adresse, lireFlux, lireUne } from "./flux";
 import { dansLaFenetre, ESSAIS_MAX, type Collecte } from "./passage";
 import { cleAdresse } from "./regrouper";
@@ -47,13 +48,13 @@ export function reprendre(sujets: SujetEdition[], id: number): Changement[] | nu
   return [{ id, etat: "a_relire", raisonEcart: null }, ...(visibles.length >= SUJETS_MAX && dernier ? [{ id: dernier.id, etat: "remplacant" as const }] : [])];
 }
 
-const MAGAZINES_MAX = 80;
+export const MAGAZINES_MAX = 80;
 
-/** « vogue.fr » → https://vogue.fr/ ; null si ce n'est pas une adresse. */
+/** « vogue.fr » ou « http://vogue.fr » → https://vogue.fr/ ; null si ce n'est pas une adresse. */
 export function adresseSaisie(brut: string): string | null {
   const t = brut.trim();
   if (!t || /\s/.test(t)) return null;
-  const url = adresse(/^[a-z][a-z0-9+.-]*:/i.test(t) ? t : `https://${t}`);
+  const url = adresse(/^[a-z][a-z0-9+.-]*:/i.test(t) ? t.replace(/^http:/i, "https:") : `https://${t}`);
   return url && new URL(url).hostname.includes(".") ? url : null;
 }
 
@@ -71,10 +72,10 @@ export async function reconnaitre(url: string, telecharger: (u: string) => Promi
     if (e instanceof ReponseSansPage && e.refus) return { url, type: "recherche", langue: "" };
     throw e;
   }
-  const langue = (page.match(/<language>\s*([a-z]{2})/i)?.[1] ?? page.match(/<html[^>]*\blang=["']?([a-z]{2})/i)?.[1] ?? "").toLowerCase();
+  const langue = (page.match(/<language>\s*([a-z]{2})/i)?.[1] ?? page.match(/<html[^<>]*\slang=["']?([a-z]{2})/i)?.[1] ?? "").toLowerCase();
   if (lireFlux(page, "").length) return { url, type: "flux", langue };
-  const annonce = Array.from(page.matchAll(/<link\s[^>]*>/gi), (m) => m[0]).find((l) => /application\/(rss|atom)\+xml/i.test(l) && !/comment/i.test(l))?.match(/href=["']([^"']+)["']/i)?.[1];
-  const flux = annonce ? adresse(annonce, url) : null;
+  const annonce = attribut(balisesSeules(page, "link").find((l) => /application\/(rss|atom)\+xml/i.test(l) && !/comment/i.test(l)) ?? "", "href");
+  const flux = annonce ? adresse(annonce, url)?.replace(/^http:/, "https:") ?? null : null;
   if (flux) {
     const lu = await telecharger(flux).catch(() => "");
     if (lireFlux(lu, "").length) return { url: flux, type: "flux", langue };
