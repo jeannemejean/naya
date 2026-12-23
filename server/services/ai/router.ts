@@ -16,6 +16,9 @@ export function route(task: TaskKind): { provider: string; model: string } {
     // Le plan du jour décide de ce qu'elle fait : c'est là qu'un modèle qui raisonne change tout.
     case "pilotage":
       return { provider: "anthropic", model: "claude-opus-5-5" };
+    // Le choix d'un sujet publié sous le nom de l'agence : même exigence que le plan du jour.
+    case "edition":
+      return { provider: "anthropic", model: "claude-opus-5-5" };
     case "conversation":
       return { provider: "anthropic", model: "claude-sonnet-5-5" };
     case "fast_generation":

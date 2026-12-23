@@ -3522,3 +3522,67 @@ export const echangesReel = pgTable("echanges_reel", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (t) => [index("echanges_reel_user_idx").on(t.userId, t.contentId)]);
 export type EchangeReel = typeof echangesReel.$inferSelect;
+
+// L'édito (spec 2026-12-23-edition-du-matin). Une ligne par projet et par matin.
+export const editions = pgTable("editions", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  jour: text("jour").notNull(),                              // AAAA-MM-JJ, heure de Paris
+  etape: text("etape").notNull().default("collecte"),        // l'étape à faire ; « prete » : plus rien à faire
+  essais: integer("essais").notNull().default(0),            // essais ratés de l'étape en cours
+  collecte: jsonb("collecte"),                               // pistes, pages lues, magazines muets
+  coutEur: doublePrecision("cout_eur").notNull().default(0),
+  raison: text("raison"),                                    // pourquoi il manque des sujets
+  preteLe: timestamp("prete_le"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (t) => [uniqueIndex("editions_jour_idx").on(t.userId, t.projectId, t.jour)]);
+export type Edition = typeof editions.$inferSelect;
+
+// Un sujet proposé, ou repris de l'historique (`edition_id` vide). Sert de mémoire contre les répétitions.
+export const sujetsEdition = pgTable("sujets_edition", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  editionId: integer("edition_id").references(() => editions.id, { onDelete: "cascade" }),
+  jour: text("jour").notNull(),
+  rang: integer("rang").notNull().default(0),
+  // en_cours | a_relire | valide | ecarte | a_suivre | importe | remplacant
+  etat: text("etat").notNull(),
+  marque: text("marque").notNull().default(""),
+  campagne: text("campagne").notNull(),
+  mecanisme: text("mecanisme").notNull().default(""),
+  these: text("these").notNull().default(""),
+  hypothese: text("hypothese").notNull().default(""),
+  decision: text("decision").notNull().default(""),
+  stade: text("stade"),                                      // annonce | accessible | lance | deploye
+  dates: text("dates").notNull().default(""),
+  dateRelance: text("date_relance"),                         // AAAA-MM-JJ : une anticipation à revoir
+  sources: jsonb("sources").$type<{ titre: string; url: string; magazine: string; date: string | null }[]>().notNull().default([]),
+  dossier: jsonb("dossier"),
+  article: jsonb("article"),
+  carrousel: jsonb("carrousel"),
+  legende: text("legende"),
+  images: jsonb("images"),
+  versionPrecedente: jsonb("version_precedente"),
+  raisonEcart: text("raison_ecart"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (t) => [index("sujets_edition_jour_idx").on(t.userId, t.projectId, t.jour), index("sujets_edition_edition_idx").on(t.editionId)]);
+export type SujetEdition = typeof sujetsEdition.$inferSelect;
+
+export const editionsReglages = pgTable("editions_reglages", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  ligneEditoriale: text("ligne_editoriale").notNull().default(""),
+  corrections: jsonb("corrections").$type<string[]>().notNull().default([]),
+  sources: jsonb("sources").$type<{ nom: string; url: string; type: "flux" | "une" | "instagram"; langue: string; actif: boolean }[]>().notNull().default([]),
+  gabarit: jsonb("gabarit"),
+  jours: jsonb("jours").$type<number[]>().notNull().default([1, 2, 3, 4, 5]), // 1 = lundi
+  plafondEur: doublePrecision("plafond_eur").notNull().default(5),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (t) => [uniqueIndex("editions_reglages_projet_idx").on(t.userId, t.projectId)]);
+export type EditionReglages = typeof editionsReglages.$inferSelect;

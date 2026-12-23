@@ -15,6 +15,12 @@ describe("ai/router", () => {
     expect(route("classification").model).toBe("claude-haiku-4-5-20251001");
   });
 
+  it("route L'édito vers Opus, modifiable par NAYA_MODEL_EDITION", () => {
+    expect(route("edition")).toEqual({ provider: "anthropic", model: "claude-opus-5-5" });
+    process.env.NAYA_MODEL_EDITION = "anthropic:claude-sonnet-5-5";
+    try { expect(route("edition").model).toBe("claude-sonnet-5-5"); } finally { delete process.env.NAYA_MODEL_EDITION; }
+  });
+
   it("route l'embedding vers OpenAI text-embedding-3-large (réduit à 1536 dim — Décision 5)", () => {
     const r = route("embedding");
     expect(r.provider).toBe("openai");

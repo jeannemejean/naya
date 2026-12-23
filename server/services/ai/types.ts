@@ -5,6 +5,7 @@
 export type TaskKind =
   | "strategic_reasoning" // → modèle "smart" (Sonnet)
   | "pilotage"            // → le plan du jour par l'équipe de chefs de projet (Opus)
+  | "edition"             // → L'édito : choisir et écrire les sujets du matin (Opus)
   | "conversation"        // → le compagnon avec ses outils (Sonnet, dernière génération)
   | "fast_generation"     // → modèle "fast" (Haiku)
   | "extraction"          // → modèle dédié extraction (Haiku pour l'instant)

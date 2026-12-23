@@ -1,0 +1,49 @@
+// L'édito (spec 2026-12-23-edition-du-matin) : les types partagés entre le serveur et l'écran.
+export type EtapeEdition = "collecte" | "choix" | "prete";
+export type EtatSujet = "en_cours" | "a_relire" | "valide" | "ecarte" | "a_suivre" | "importe" | "remplacant";
+export const STADES = ["annonce", "accessible", "lance", "deploye"] as const;
+export type Stade = (typeof STADES)[number];
+
+/** Un titre du tour du matin. `flux` : RSS ou Atom ; `une` : sa page d'accueil ; `instagram` : son profil public. */
+export interface Magazine {
+  nom: string;
+  url: string;
+  type: "flux" | "une" | "instagram";
+  langue: string;
+  actif: boolean;
+}
+
+export interface SourceSujet { titre: string; url: string; magazine: string; date: string | null }
+
+export interface SujetVue {
+  id: number;
+  rang: number;
+  etat: EtatSujet;
+  marque: string;
+  campagne: string;
+  mecanisme: string;
+  these: string;
+  hypothese: string;
+  decision: string;
+  stade: Stade | null;
+  dates: string;
+  sources: SourceSujet[];
+  raisonEcart: string | null;
+}
+
+export interface EditionVue {
+  jour: string;
+  /** null : aucune édition ce jour-là. */
+  etape: EtapeEdition | null;
+  /** Pourquoi il manque des sujets, ou pourquoi il n'y en a pas. */
+  raison: string | null;
+  sujets: SujetVue[];
+  remplacants: SujetVue[];
+  ecartes: SujetVue[];
+  /** `muet` : n'a pas répondu ce matin-là. */
+  magazines: (Magazine & { muet: boolean })[];
+  /** Nombre d'articles lus ce matin-là. */
+  lus: number;
+  /** Les jours qui ont une édition, du plus récent au plus ancien. */
+  precedents: string[];
+}
