@@ -31,10 +31,14 @@ export interface SujetVue {
   raisonEcart: string | null;
 }
 
+/** `arretee` : commencée, pas finie, et plus rien ne la fera avancer. */
+export type StatutEdition = "absente" | "en_preparation" | "arretee" | "prete";
+
 export interface EditionVue {
   jour: string;
-  /** null : aucune édition ce jour-là. */
-  etape: EtapeEdition | null;
+  /** Faux : aucun projet n'est réglé pour L'édito. */
+  reglee: boolean;
+  statut: StatutEdition;
   /** Pourquoi il manque des sujets, ou pourquoi il n'y en a pas. */
   raison: string | null;
   sujets: SujetVue[];
@@ -44,6 +48,6 @@ export interface EditionVue {
   magazines: (Magazine & { muet: boolean })[];
   /** Nombre d'articles lus ce matin-là. */
   lus: number;
-  /** Les jours qui ont une édition, du plus récent au plus ancien. */
+  /** Les autres jours qui ont une édition, du plus récent au plus ancien. */
   precedents: string[];
 }

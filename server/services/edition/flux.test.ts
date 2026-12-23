@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { lireDate, lireFlux, lireUne } from "./flux";
+import { lireDate, lireFlux, lireTexte, lireUne } from "./flux";
 import { decodeEntites } from "./entites";
 
 const T = new Date("2026-12-23T07:00:00Z");
@@ -48,4 +48,16 @@ describe("lireUne", () => {
 
 it("decodeEntites : numériques, nommées, inconnues laissées", () => {
   expect(decodeEntites("&#8217;&#x2019;&ccedil;&Eacute;&foo;&#0;&#xD800;")).toBe("’’çÉ&foo;");
+});
+
+describe("lireTexte", () => {
+  const long = "Une phrase d'article assez longue pour compter, avec un détail vérifié. ".repeat(7).trim();
+  it("prend l'article, sans menus, scripts ni doublons", () => {
+    const html = `<header><p>${"menu ".repeat(30)}</p></header><article><script>var x="<p>faux</p>"</script><h1>Un titre qui dépasse quarante caractères, vraiment</h1><p>${long}</p><p>${long}</p><p>court</p></article><aside><p>${"pub ".repeat(30)}</p></aside>`;
+    expect(lireTexte(html, 5000)).toBe(`Un titre qui dépasse quarante caractères, vraiment\n${long}`);
+  });
+  it("sans balise article, prend la page ; coupe à la longueur demandée ; rien si la page est vide", () => {
+    expect(lireTexte(`<div><p>${long}</p></div>`, 50)).toBe(long.slice(0, 50));
+    expect(lireTexte('<div id="root"></div>', 5000)).toBe("");
+  });
 });

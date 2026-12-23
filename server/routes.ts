@@ -55,6 +55,7 @@ import { registerAccueilRoutes } from "./routes-accueil";
 import { registerEquipeRoutes } from "./routes-equipe";
 import { registerEssaisRoutes } from "./routes-essais";
 import { registerCommunauteRoutes } from "./routes-communaute";
+import { registerEditionRoutes } from "./routes-edition";
 import { registerCeQuiMarcheRoutes } from "./routes-ce-qui-marche";
 import { registerMesureRoutes } from "./routes-mesure";
 import { registerTournageRoutes } from "./routes-tournage";
@@ -11668,6 +11669,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
   registerEquipeRoutes(app);
   registerEssaisRoutes(app);
   registerCommunauteRoutes(app);
+  registerEditionRoutes(app);
   registerCeQuiMarcheRoutes(app);
   registerMesureRoutes(app);
   registerTournageRoutes(app);

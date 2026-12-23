@@ -75,3 +75,15 @@ export function lireUne(html: string, base: string, magazine: string): ArticleLu
   const titres = new Set<string>();
   return Array.from(vus.values()).filter((a) => !titres.has(a.titre) && !!titres.add(a.titre)).slice(0, ARTICLES_MAX);
 }
+
+/** Le texte d'un article, sans menus ni habillage. Vide si la page n'en a pas (rendue par script, par exemple). */
+export function lireTexte(html: string, max: number): string {
+  const net = html.replace(/<!--[\s\S]*?-->/g, " ").replace(/<(script|style|nav|header|footer|aside|form|svg|noscript|iframe|figure)\b[\s\S]*?<\/\1>/gi, " ");
+  const paragraphes = (zone: string): string[] =>
+    Array.from(zone.matchAll(/<(p|h[1-3]|blockquote|li)\b[^>]*>([\s\S]*?)<\/\1>/gi), (m) => propre(m[2], 3000)).filter((x) => x.length >= 40);
+  const zones = Array.from(net.matchAll(/<(article|main)\b[^>]*>([\s\S]*?)<\/\1>/gi), (m) => paragraphes(m[2]));
+  const longueur = (l: string[]) => l.reduce((n, x) => n + x.length, 0);
+  const meilleure = zones.sort((a, b) => longueur(b) - longueur(a))[0] ?? [];
+  const choisis = longueur(meilleure) >= 400 ? meilleure : paragraphes(net);
+  return Array.from(new Set(choisis)).join("\n").slice(0, max);
+}

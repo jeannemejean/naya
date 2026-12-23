@@ -1,0 +1,84 @@
+// L'édito : ce que l'écran montre et ce que ses boutons changent (PUR).
+import type { Edition, EditionReglages, SujetEdition } from "@shared/schema";
+import type { EditionVue, EtatSujet, Magazine, Stade, StatutEdition, SujetVue } from "@shared/edition";
+import { SUJETS_MAX } from "./choisir";
+import { adresse, lireFlux, lireUne } from "./flux";
+import { dansLaFenetre, ESSAIS_MAX, type Collecte } from "./passage";
+import { cleAdresse } from "./regrouper";
+import { parisTodayString } from "../../utils/timezone";
+
+const vueSujet = (s: SujetEdition): SujetVue => ({
+  id: s.id, rang: s.rang, etat: s.etat as EtatSujet, marque: s.marque, campagne: s.campagne, mecanisme: s.mecanisme, these: s.these, hypothese: s.hypothese,
+  decision: s.decision, stade: s.stade as Stade | null, dates: s.dates, sources: s.sources, raisonEcart: s.raisonEcart,
+});
+
+export function vueEdition(a: { jour: string; reglages: EditionReglages | null; edition: Edition | null; sujets: SujetEdition[]; precedents: string[]; maintenant: Date }): EditionVue {
+  const { edition: e, reglages: r } = a;
+  const avance = !!e && !!r && e.etape !== "prete" && e.essais < ESSAIS_MAX && a.jour === parisTodayString(a.maintenant) && dansLaFenetre(a.maintenant, r.jours);
+  const statut: StatutEdition = !e ? "absente" : e.etape === "prete" ? "prete" : avance ? "en_preparation" : "arretee";
+  const c = (e?.collecte ?? null) as Collecte | null;
+  const muets = new Set(c?.muets ?? []);
+  const vues = a.sujets.map(vueSujet);
+  return {
+    jour: a.jour, reglee: !!r, statut,
+    raison: e?.raison ?? (statut === "arretee" ? "Naya n'a pas eu le temps de finir cette édition." : null),
+    sujets: vues.filter((s) => s.etat !== "remplacant" && s.etat !== "ecarte"), remplacants: vues.filter((s) => s.etat === "remplacant"), ecartes: vues.filter((s) => s.etat === "ecarte"),
+    magazines: (r?.sources ?? []).map((m) => ({ ...m, muet: m.actif && muets.has(m.nom) })), lus: c?.lus ?? 0,
+    precedents: a.precedents.filter((j) => j !== a.jour),
+  };
+}
+
+type Changement = { id: number; etat: EtatSujet; raisonEcart?: string | null };
+
+/** Le sujet sort, le premier remplaçant prend sa place. Null : ce sujet ne s'écarte pas. */
+export function ecarter(sujets: SujetEdition[], id: number, raison: string | null): Changement[] | null {
+  if (sujets.find((s) => s.id === id)?.etat !== "a_relire") return null;
+  const suivant = sujets.filter((s) => s.etat === "remplacant").sort((x, y) => x.rang - y.rang)[0];
+  return [{ id, etat: "ecarte", raisonEcart: raison }, ...(suivant ? [{ id: suivant.id, etat: "a_relire" as const }] : [])];
+}
+
+/** Le sujet revient ; s'il y en a alors trop, le dernier arrivé redevient remplaçant. */
+export function reprendre(sujets: SujetEdition[], id: number): Changement[] | null {
+  if (sujets.find((s) => s.id === id)?.etat !== "ecarte") return null;
+  const visibles = sujets.filter((s) => s.etat !== "remplacant" && s.etat !== "ecarte");
+  const dernier = visibles.filter((s) => s.etat === "a_relire").sort((x, y) => y.rang - x.rang)[0];
+  return [{ id, etat: "a_relire", raisonEcart: null }, ...(visibles.length >= SUJETS_MAX && dernier ? [{ id: dernier.id, etat: "remplacant" as const }] : [])];
+}
+
+const MAGAZINES_MAX = 80;
+
+/** « vogue.fr » → https://vogue.fr/ ; null si ce n'est pas une adresse. */
+export function adresseSaisie(brut: string): string | null {
+  const t = brut.trim();
+  if (!t || /\s/.test(t)) return null;
+  const url = adresse(/^[a-z][a-z0-9+.-]*:/i.test(t) ? t : `https://${t}`);
+  return url && new URL(url).hostname.includes(".") ? url : null;
+}
+
+/** Comment lire ce titre : son flux s'il en a un, sinon sa page d'accueil. Null : rien de lisible. */
+export async function reconnaitre(url: string, telecharger: (u: string) => Promise<string>): Promise<Pick<Magazine, "url" | "type" | "langue"> | null> {
+  if (/(^|\.)instagram\.com$/.test(new URL(url).hostname)) {
+    const compte = new URL(url).pathname.split("/").filter(Boolean)[0];
+    return compte ? { url: `https://www.instagram.com/${compte}/`, type: "instagram", langue: "" } : null;
+  }
+  const page = await telecharger(url);
+  const langue = (page.match(/<language>\s*([a-z]{2})/i)?.[1] ?? page.match(/<html[^>]*\blang=["']?([a-z]{2})/i)?.[1] ?? "").toLowerCase();
+  if (lireFlux(page, "").length) return { url, type: "flux", langue };
+  const annonce = Array.from(page.matchAll(/<link\s[^>]*>/gi), (m) => m[0]).find((l) => /application\/(rss|atom)\+xml/i.test(l) && !/comment/i.test(l))?.match(/href=["']([^"']+)["']/i)?.[1];
+  const flux = annonce ? adresse(annonce, url) : null;
+  if (flux) {
+    const lu = await telecharger(flux).catch(() => "");
+    if (lireFlux(lu, "").length) return { url: flux, type: "flux", langue };
+  }
+  return lireUne(page, url, "").length >= 3 ? { url, type: "une", langue } : null;
+}
+
+export const dejaPresent = (sources: Magazine[], url: string): boolean => sources.some((m) => cleAdresse(m.url) === cleAdresse(url));
+
+export function ajouterMagazine(sources: Magazine[], m: Magazine): Magazine[] | null {
+  return dejaPresent(sources, m.url) || sources.length >= MAGAZINES_MAX ? null : [...sources, m];
+}
+
+export function activerMagazine(sources: Magazine[], url: string, actif: boolean): Magazine[] | null {
+  return sources.some((m) => m.url === url) ? sources.map((m) => (m.url === url ? { ...m, actif } : m)) : null;
+}
