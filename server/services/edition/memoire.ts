@@ -34,7 +34,7 @@ const COMMUNS = new Set(("le la les l un une des du de d au aux a en et ou par p
   + "noel christmas holiday holidays fete fetes hiver winter ete summer printemps spring automne fall autumn saison season pre prefall croisiere cruise resort "
   + "homme femme men women man woman mode fashion beaute beauty parfum fragrance paris london tokyo new york jour jours an ans ouverture boutique store pop up popup edition limitee limited official presents x "
   + "we all our your you is are be it my me us as not more nous vous notre votre bien plus tout tous faire savoir comment quand est sont black friday monday anniversaire anniversary").split(" "));
-const distinctifs = (t: string): string[] => Array.from(new Set(mots(t))).filter((m) => !COMMUNS.has(m) && !/^\d+$/.test(m) && !/^(fw|ss|aw|pe|ah)\d\d$/.test(m) && m.length > 1);
+export const distinctifs = (t: string): string[] => Array.from(new Set(mots(t))).filter((m) => !COMMUNS.has(m) && !/^\d+$/.test(m) && !/^(fw|ss|aw|pe|ah)\d\d$/.test(m) && m.length > 1);
 
 function memeCampagne(a: { marque: string; campagne: string }, b: SujetMemoire): boolean {
   if (cleCampagne("", a.campagne) === cleCampagne("", b.campagne) && mots(a.campagne).length > 0) return true;

@@ -8,7 +8,6 @@
  * réglages existants ne sont jamais écrasés. La base est celle de DATABASE_URL.
  */
 import { readFileSync } from "node:fs";
-import path from "node:path";
 import { and, eq } from "drizzle-orm";
 import { cleImport, lireMemoireCodex } from "../../server/services/edition/importer";
 import { MAGAZINES_DEPART } from "../../server/services/edition/magazines-depart";
@@ -34,7 +33,7 @@ async function principal(): Promise<void> {
     if (!ecrire) { console.log("À blanc : rien n'a été écrit. Ajouter --ecrire pour écrire."); return; }
     await db.transaction(async (tx) => {
       if (!reglages) {
-        const ligneEditoriale = readFileSync(path.join(__dirname, "ligne-editoriale-jmd.md"), "utf8");
+        const ligneEditoriale = readFileSync(new URL("./ligne-editoriale-jmd.md", import.meta.url), "utf8");
         await tx.insert(editionsReglages).values({ userId, projectId: projet, ligneEditoriale, sources: MAGAZINES_DEPART });
       }
       for (let i = 0; i < lignes.length; i += 100) {
