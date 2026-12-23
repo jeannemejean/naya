@@ -4445,6 +4445,8 @@ const en = {
   claude: {
    titre: "Claude changed",
    titreAvecNaya: "What changed",
+   voir: "What changed ({{count}}) · see",
+   masquer: "What changed ({{count}}) · hide",
    aide: "What Claude did in Naya through the connector over the last 7 days. You can undo for 24 hours.",
    aideAvecNaya: "What Naya and Claude changed for you over the last 7 days. You can undo for 24 hours.",
    annuler: "Undo",

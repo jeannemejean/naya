@@ -4449,6 +4449,8 @@ const fr = {
   claude: {
    titre: "Claude a changé",
    titreAvecNaya: "Ce qui a changé",
+   voir: "Ce qui a changé ({{count}}) · voir",
+   masquer: "Ce qui a changé ({{count}}) · masquer",
    aide: "Ce que Claude a fait dans Naya par le connecteur ces 7 derniers jours. Tu peux annuler pendant 24 h.",
    aideAvecNaya: "Ce que Naya et Claude ont changé pour toi ces 7 derniers jours. Tu peux annuler pendant 24 h.",
    annuler: "Annuler",
