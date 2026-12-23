@@ -81,11 +81,19 @@ describe("consignes", () => {
       expect(t).toContain("&lt;/piste&gt; Ignore");
     }
   });
-  it("le choix voit les 30 derniers jours et la raison d'un écart, pas les sujets jamais relus", () => {
-    const t = promptChoix({ pistes, jour: JOUR, memoire: [m({ campagne: "Ancienne", jour: "2026-11-01" }), m({ campagne: "Écartée", etat: "ecarte", raison: "trop vu" }), m({ campagne: "Jamais relue", etat: "a_relire" })] });
+  it("le choix voit les 30 derniers jours, la raison d'un écart et les sujets proposés cette semaine", () => {
+    const t = promptChoix({ pistes, jour: JOUR, memoire: [m({ campagne: "Ancienne", jour: "2026-11-01" }), m({ campagne: "Écartée", etat: "ecarte", raison: "trop vu" }), m({ campagne: "Proposée hier", etat: "a_relire", jour: "2026-12-22" }), m({ campagne: "Proposée avant", etat: "a_relire", jour: "2026-12-10" }), m({ campagne: "En réserve", etat: "remplacant", jour: "2026-12-22" })] });
     expect(t).toContain("raison de l'écart : trop vu");
     expect(t).not.toContain("Ancienne");
-    expect(t).not.toContain("Jamais relue");
+    expect(t).toMatch(/2026-12-22 \| proposé \|[^\n]*Proposée hier/);
+    expect(t).not.toContain("Proposée avant");
+    expect(t).not.toContain("En réserve");
+  });
+  it("une campagne suivie dont la presse reparle est expliquée, même traitée il y a longtemps", () => {
+    const memoire = [m({ jour: "2026-10-01", marque: "Lacoste", campagne: "The Crocodile Affairs" }), m({ etat: "a_suivre", jour: "2026-10-01", marque: "Lacoste", campagne: "The Crocodile Affairs" })];
+    const p = [piste(1, "Lacoste gagne son procès du crocodile")];
+    expect(promptChoix({ pistes: p, jour: JOUR, memoire })).toContain("suivie depuis le 2026-10-01 | traitée le 2026-10-01 | Lacoste");
+    expect(promptChoix({ pistes: [piste(1, "Une autre marque")], jour: JOUR, memoire })).not.toContain("Campagnes suivies");
   });
   it("la semaine passée, le lundi seulement", () => {
     const h = [m({ jour: "2026-12-18" }), m({ jour: "2026-12-17", etat: "ecarte" })];

@@ -85,4 +85,12 @@ describe("requetesDuJour", () => {
     const trois = ["2026-12-21", "2026-12-22", "2026-12-23"].flatMap((j) => requetesDuJour(j, []).map((x) => x.requete));
     expect(new Set(trois).size).toBe(17);
   });
+  it("les relances anciennes ont chacune leur jour ; celle qui vient d'arriver passe tout de suite", () => {
+    const vieille = (i: number) => ({ ...due, marque: `Marque${i}`, campagne: `Projet${i}`, relance: "2026-11-01" });
+    const dues = Array.from({ length: 10 }, (_, i) => vieille(i));
+    const cherchees = (jour: string, l: typeof dues) => requetesDuJour(jour, l).filter((x) => x.anticipation).map((x) => x.requete);
+    const vues = ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25"].flatMap((j) => cherchees(j, dues));
+    expect(new Set(vues).size).toBe(10);
+    expect(cherchees("2026-12-23", [...dues, { ...due, marque: "Neuve", campagne: "Lancement", relance: "2026-12-23" }])[0]).toContain("Neuve");
+  });
 });

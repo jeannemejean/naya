@@ -6,6 +6,7 @@ import type { EtatSujet, Magazine } from "@shared/edition";
 import type { Choix } from "./choisir";
 import type { SujetMemoire } from "./memoire";
 import type { Collecte } from "./passage";
+import { sain, sansCasse } from "./texte-sain";
 
 /** Le projet de L'édito est celui de sa ligne de réglages. Le plus ancien, s'il y en avait deux. */
 export async function reglagesDe(userId: string): Promise<EditionReglages | null> {
@@ -46,7 +47,7 @@ export async function ajouterCout(editionId: number, eur: number): Promise<void>
 }
 
 export async function enregistrerCollecte(editionId: number, collecte: Collecte): Promise<void> {
-  await db.update(editions).set({ collecte, etape: "choix", essais: 0, raison: null, updatedAt: new Date() })
+  await db.update(editions).set({ collecte: sain(collecte), etape: "choix", essais: 0, raison: null, updatedAt: new Date() })
     .where(and(eq(editions.id, editionId), eq(editions.etape, "collecte")));
 }
 
@@ -54,16 +55,17 @@ export async function enregistrerCollecte(editionId: number, collecte: Collecte)
 export async function enregistrerChoix(e: Edition, c: Choix): Promise<void> {
   await db.transaction(async (tx) => {
     const maintenant = new Date();
-    const [prise] = await tx.update(editions).set({ etape: "prete", essais: 0, raison: c.raison, preteLe: maintenant, updatedAt: maintenant })
+    const [prise] = await tx.update(editions).set({ etape: "prete", essais: 0, raison: c.raison && sansCasse(c.raison), preteLe: maintenant, updatedAt: maintenant })
       .where(and(eq(editions.id, e.id), eq(editions.etape, "choix"))).returning({ id: editions.id });
     if (!prise) return;
-    const lignes = [...c.sujets.map((s) => ({ s, etat: "a_relire" })), ...c.remplacants.map((s) => ({ s, etat: "remplacant" }))];
+    const lignes = [...sain(c.sujets).map((s) => ({ s, etat: "a_relire" })), ...sain(c.remplacants).map((s) => ({ s, etat: "remplacant" }))];
     if (lignes.length) await tx.insert(sujetsEdition).values(lignes.map(({ s, etat }, i) => ({ ...s, etat, rang: i + 1, userId: e.userId, projectId: e.projectId, editionId: e.id, jour: e.jour })));
   });
 }
 
-export async function noterEchec(editionId: number, essais: number, raison: string | null): Promise<void> {
-  await db.update(editions).set({ essais, raison, updatedAt: new Date() }).where(eq(editions.id, editionId));
+/** `etape` : celle qui a raté. Si un autre passage l'a terminée entre-temps, il n'y a plus rien à noter. */
+export async function noterEchec(editionId: number, etape: string, essais: number, raison: string | null): Promise<void> {
+  await db.update(editions).set({ essais, raison, updatedAt: new Date() }).where(and(eq(editions.id, editionId), eq(editions.etape, etape)));
 }
 
 // ─── L'écran ─────────────────────────────────────────────────────────────────
@@ -82,7 +84,7 @@ export async function changerMagazines(userId: string, calculer: (sources: Magaz
     if (!r) return "introuvable";
     const sources = calculer(r.sources);
     if (!sources) return "refuse";
-    await tx.update(editionsReglages).set({ sources, updatedAt: new Date() }).where(eq(editionsReglages.id, r.id));
+    await tx.update(editionsReglages).set({ sources: sain(sources), updatedAt: new Date() }).where(eq(editionsReglages.id, r.id));
     return "fait";
   });
 }

@@ -1,7 +1,8 @@
 // L'édito : la mémoire des sujets (PUR). Ce qui empêche de reprendre une campagne ou une idée.
 //  - `valide` et `importe` : la campagne ne revient pas, l'idée se repose 7 jours ;
 //  - `ecarte` : la campagne se repose 30 jours, l'idée reste libre ;
-//  - un sujet jamais relu ne bloque rien.
+//  - `a_relire` : proposée et pas encore relue, la campagne ne revient pas avant 7 jours ; l'idée reste libre ;
+//  - un remplaçant jamais montré ne bloque rien.
 import type { EtatSujet } from "@shared/edition";
 
 export interface SujetMemoire {
@@ -22,6 +23,7 @@ export interface SujetMemoire {
 
 const IDEE_JOURS = 7;
 const ECART_JOURS = 30;
+const PROPOSE_JOURS = 7;
 
 export function mots(t: string): string[] {
   return (t ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/['’`]s\b/g, "")
@@ -38,8 +40,20 @@ const COMMUNS = new Set(("le la les l un une des du de d au aux a en et ou par p
   + "we all our your you is are be it my me us as not more nous vous notre votre bien plus tout tous faire savoir comment quand est sont black friday monday anniversaire anniversary").split(" "));
 export const distinctifs = (t: string): string[] => Array.from(new Set(mots(t))).filter((m) => !COMMUNS.has(m) && !/^\d+$/.test(m) && !/^(fw|ss|aw|pe|ah)\d\d$/.test(m) && m.length > 1);
 
-function memeCampagne(a: { marque: string; campagne: string }, b: SujetMemoire): boolean {
-  if (cleCampagne("", a.campagne) === cleCampagne("", b.campagne) && mots(a.campagne).length > 0) return true;
+// « Holiday 2026 » et « Campagne de Noël » : aucun mot propre, mais la même saison d'une même marque.
+const SAISONS: Record<string, string> = Object.fromEntries(([
+  ["fetes", "noel christmas holiday holidays fete fetes"], ["ete", "printemps spring ete summer ss pe"], ["hiver", "automne fall autumn hiver winter fw aw ah"], ["croisiere", "croisiere cruise resort"],
+] as const).flatMap(([s, l]) => l.split(" ").map((m) => [m, s])));
+function saisons(t: string): { saisons: Set<string>; annees: Set<string> } {
+  const l = mots(t).flatMap((m) => m.match(/^(ss|pe|fw|aw|ah)(\d\d)$/)?.slice(1).map((x, i) => (i ? `20${x}` : x)) ?? [m]);
+  return { saisons: new Set(l.flatMap((m) => (Object.hasOwn(SAISONS, m) ? [SAISONS[m]] : []))), annees: new Set(l.filter((m) => /^20\d\d$/.test(m))) };
+}
+function memeSaison(a: string, b: string): boolean {
+  const [x, y] = [saisons(a), saisons(b)];
+  return Array.from(x.saisons).some((s) => y.saisons.has(s)) && (!x.annees.size || !y.annees.size || Array.from(x.annees).some((n) => y.annees.has(n)));
+}
+
+export function memeCampagne(a: { marque: string; campagne: string }, b: SujetMemoire): boolean {
   const marque = distinctifs(a.marque);
   const texteB = new Set([...distinctifs(b.marque), ...distinctifs(b.campagne), ...distinctifs(b.titre ?? "")]);
   const marqueCommune = marque.length > 0 && marque.every((m) => texteB.has(m));
@@ -47,17 +61,24 @@ function memeCampagne(a: { marque: string; campagne: string }, b: SujetMemoire):
   const [ca, cb] = [sansMarque(distinctifs(a.campagne)), sansMarque([...distinctifs(b.campagne), ...distinctifs(b.titre ?? "")])];
   const cbSet = new Set(cb);
   const communs = ca.filter((m) => cbSet.has(m)).length;
+  const propresB = sansMarque(distinctifs(b.campagne)).length;
+  if (cleCampagne("", a.campagne) === cleCampagne("", b.campagne)) {
+    // Le même nom ne suffit pas quand il est banal : « Holiday 2026 » existe chez toutes les marques.
+    const marquesConnues = marque.length > 0 && distinctifs(b.marque).length > 0;
+    return marqueCommune ? mots(a.campagne).length > 0 : ca.length >= (marquesConnues ? 2 : 1);
+  }
+  if (marqueCommune && (!ca.length || !propresB) && memeSaison(a.campagne, b.campagne)) return true;
   // Même marque : la moitié des mots propres suffit. Marque inconnue : il en faut au moins deux.
-  if (marqueCommune) return communs > 0 && communs >= Math.min(ca.length, sansMarque(distinctifs(b.campagne)).length || ca.length) / 2;
-  return communs >= 2 && communs >= Math.min(ca.length, sansMarque(distinctifs(b.campagne)).length) * 0.6;
+  if (marqueCommune) return communs > 0 && communs >= Math.min(ca.length, propresB || ca.length) / 2;
+  return communs >= 2 && communs >= Math.min(ca.length, propresB) * 0.6;
 }
 
-const ecart = (jour: string, avant: string): number => Math.round((Date.parse(`${jour}T12:00:00Z`) - Date.parse(`${avant}T12:00:00Z`)) / 86_400_000);
+export const ecart = (jour: string, avant: string): number => Math.round((Date.parse(`${jour}T12:00:00Z`) - Date.parse(`${avant}T12:00:00Z`)) / 86_400_000);
 
-/** Le sujet déjà traité (ou écarté récemment) qui empêche celui-ci, ou null. */
+/** Le sujet déjà traité (ou écarté, ou proposé récemment) qui empêche celui-ci, ou null. */
 export function campagneBloquee(s: { marque: string; campagne: string }, memoire: SujetMemoire[], jour: string): SujetMemoire | null {
   return memoire.find((m) => {
-    const bloque = m.etat === "valide" || m.etat === "importe" || (m.etat === "ecarte" && ecart(jour, m.jour) <= ECART_JOURS);
+    const bloque = m.etat === "valide" || m.etat === "importe" || (m.etat === "ecarte" && ecart(jour, m.jour) <= ECART_JOURS) || (m.etat === "a_relire" && ecart(jour, m.jour) <= PROPOSE_JOURS);
     return bloque && memeCampagne(s, m);
   }) ?? null;
 }
@@ -81,4 +102,18 @@ export function anticipationsDues(memoire: SujetMemoire[], jour: string): SujetM
 /** L'anticipation que ce sujet prolonge, ou null : elle seule autorise à revenir sur une campagne. */
 export function anticipationDe(s: { marque: string; campagne: string }, memoire: SujetMemoire[]): SujetMemoire | null {
   return anticipations(memoire).find((m) => memeCampagne(s, m)) ?? null;
+}
+
+/**
+ * Les campagnes suivies dont la presse du jour reparle, avec la dernière fois qu'elles ont été
+ * traitées : sans cette date, le modèle ne peut pas dire ce qui est nouveau.
+ */
+export function suiviesDuJour(memoire: SujetMemoire[], textes: string[], max = 25): { suivie: SujetMemoire; traiteeLe: string | null }[] {
+  const lus = textes.map((t) => new Set(mots(t)));
+  return anticipations(memoire).filter((a) => {
+    const marque = distinctifs(a.marque), propres = distinctifs(a.campagne).filter((m) => !marque.includes(m));
+    return lus.some((s) => (marque.length ? marque.every((m) => s.has(m)) : propres.filter((m) => s.has(m)).length >= 2));
+  }).slice(0, max).map((suivie) => ({
+    suivie, traiteeLe: memoire.filter((m) => (m.etat === "valide" || m.etat === "importe") && memeCampagne(suivie, m)).map((m) => m.jour).sort().at(-1) ?? null,
+  }));
 }

@@ -52,6 +52,11 @@ export async function genererStructure<T>(o: {
     ...(o.delaiMs !== undefined ? { delaiMs: o.delaiMs } : {}), ...(o.reprises !== undefined ? { reprises: o.reprises } : {}),
     ...(o.userId ? { userId: o.userId } : {}), projectId: o.projectId ?? null,
   });
-  assertNotTruncated(stopReason, o.etape);
-  return { valeur: lireStructure(o.schema, text), coutEur };
+  try {
+    assertNotTruncated(stopReason, o.etape);
+    return { valeur: lireStructure(o.schema, text), coutEur };
+  } catch (e) {
+    // Une réponse inutilisable se paie quand même : l'appelant qui tient un budget doit le savoir.
+    throw Object.assign(e as Error, { coutEur });
+  }
 }

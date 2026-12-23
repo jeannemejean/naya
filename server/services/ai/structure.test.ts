@@ -42,5 +42,10 @@ describe("sorties structurées", () => {
     expect(appel.callClaudeDetailed.mock.calls[0][0].schema.type).toBe("object");
     appel.callClaudeDetailed.mockResolvedValueOnce({ text: '{"choix":', stopReason: "max_tokens", coutEur: 0.001 });
     await expect(genererStructure({ schema: S, system: "s", prompt: "p", model: "m", maxTokens: 10, taskKind: "classification", etape: "test" })).rejects.toThrow(/test/);
+    // Une réponse inutilisable a coûté : l'erreur le dit.
+    for (const reponse of [{ text: '{"choix":', stopReason: "max_tokens", coutEur: 0.7 }, { text: '{"choix":"z"}', stopReason: "end_turn", coutEur: 0.7 }]) {
+      appel.callClaudeDetailed.mockResolvedValueOnce(reponse);
+      await expect(genererStructure({ schema: S, system: "s", prompt: "p", model: "m", maxTokens: 10, taskKind: "classification", etape: "test" })).rejects.toMatchObject({ coutEur: 0.7 });
+    }
   });
 });

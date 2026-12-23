@@ -4,7 +4,8 @@
 import { z } from "zod/v4";
 import { STADES, type SourceSujet, type Stade } from "@shared/edition";
 import type { Piste } from "./regrouper";
-import { anticipationDe, campagneBloquee, distinctifs, ideesRecentes, recents, type SujetMemoire } from "./memoire";
+import { anticipationDe, campagneBloquee, distinctifs, ecart, ideesRecentes, recents, suiviesDuJour, type SujetMemoire } from "./memoire";
+import { couper } from "./texte-sain";
 import { DONNEES, echapper } from "./trier";
 
 export const SUJETS_MAX = 3;
@@ -38,8 +39,9 @@ export interface Choix { sujets: SujetChoisi[]; remplacants: SujetChoisi[]; refu
 
 const nom = (m: { marque: string; campagne: string }): string =>
   m.marque && !m.campagne.toLowerCase().startsWith(m.marque.toLowerCase()) ? `${m.marque}, ${m.campagne}` : m.campagne;
+const fait = (m: SujetMemoire): string => (m.etat === "ecarte" ? "écarté" : m.etat === "a_relire" ? "proposé" : "traité");
 const ligne = (m: SujetMemoire): string =>
-  `- ${m.jour} | ${m.etat === "ecarte" ? "écarté" : "traité"} | ${echapper(nom(m).slice(0, 160))} | ${echapper((m.mecanisme || m.these || "").slice(0, 220))}${m.raison ? ` | raison de l'écart : ${echapper(m.raison.slice(0, 200))}` : ""}`;
+  `- ${m.jour} | ${fait(m)} | ${echapper(nom(m).slice(0, 160))} | ${echapper((m.mecanisme || m.these || "").slice(0, 220))}${m.raison ? ` | raison de l'écart : ${echapper(m.raison.slice(0, 200))}` : ""}`;
 
 /** Le lundi : ce que la semaine d'avant a donné, pour ne pas la rejouer. */
 export function semainePassee(memoire: SujetMemoire[], jour: string): string | null {
@@ -51,7 +53,8 @@ export function semainePassee(memoire: SujetMemoire[], jour: string): string | n
 }
 
 export function promptChoix(a: EntreeChoix): string {
-  const avant = recents(a.memoire, a.jour, 30).filter((m) => m.etat === "valide" || m.etat === "importe" || m.etat === "ecarte");
+  const avant = recents(a.memoire, a.jour, 30).filter((m) => m.etat === "valide" || m.etat === "importe" || m.etat === "ecarte" || (m.etat === "a_relire" && ecart(a.jour, m.jour) <= 7));
+  const suivies = suiviesDuJour(a.memoire, a.pistes.map((p) => [p.titre, p.resume, ...p.articles.map((s) => s.titre)].join(" ")));
   const semaine = semainePassee(a.memoire, a.jour);
   const pistes = a.pistes.map((p) => [
     `<piste n="${p.n}" magazines="${p.magazines}"${p.origine === "anticipation" ? ' suivie="oui"' : ""}>`,
@@ -71,11 +74,15 @@ export function promptChoix(a: EntreeChoix): string {
     "- decision : la décision que ce sujet aide une directrice de marque à prendre, en une phrase.",
     "- stade : annonce (dit mais pas encore visible), accessible (déjà visible ou consultable), lance (en vente ou à l'antenne), deploye (installé dans plusieurs lieux ou canaux).",
     "- dates : les dates connues, en français, avec ce qu'elles désignent. Vide si les pistes n'en donnent pas.",
-    "- nouveaute : vide, sauf si la campagne est déjà dans la liste des sujets traités ; dans ce cas, ce qui est nouveau depuis.",
+    "- nouveaute : vide, sauf si la campagne a déjà été traitée ou si elle est suivie ; dans ce cas, ce qui est nouveau depuis.",
     "N'écris aucun fait qui ne soit pas dans les pistes. Distingue ce qui est annoncé de ce qui est constaté.",
     "raison : si tu rends moins de trois sujets, dis pourquoi en une phrase simple ; sinon vide.",
     "", "Sujets des 30 derniers jours (ne reprends ni la campagne, ni l'idée de ceux de la dernière semaine) :",
     avant.length ? avant.map(ligne).join("\n") : "(aucun)",
+    ...(suivies.length ? [
+      "", "Campagnes suivies dont la presse reparle. Une piste marquée suivie=\"oui\" vient d'une recherche sur l'une d'elles. Tu peux y revenir seulement si une piste apporte du nouveau depuis la dernière date ; écris alors ce nouveau dans nouveaute :",
+      ...suivies.map(({ suivie: m, traiteeLe }) => `- suivie depuis le ${m.jour} | ${traiteeLe ? `traitée le ${traiteeLe}` : "jamais traitée"} | ${echapper(couper(nom(m), 160))} | ${echapper(couper(m.mecanisme || m.these || "", 220))}`),
+    ] : []),
     ...(semaine ? ["", semaine] : []),
     "", DONNEES, "", ...pistes,
   ].join("\n");
@@ -91,7 +98,7 @@ export function promptMemeIdee(candidats: { marque: string; campagne: string; me
   ].join("\n");
 }
 
-const court = (t: string, max: number): string => t.replace(/\s+/g, " ").trim().slice(0, max);
+const court = (t: string, max: number): string => couper(t.replace(/\s+/g, " ").trim(), max);
 const marqueDe = (s: { marque: string }): string => distinctifs(s.marque).join(" ") || s.marque.trim().toLowerCase();
 
 export async function choisirSujets(d: DepsChoix, a: EntreeChoix): Promise<Choix> {
@@ -109,7 +116,7 @@ export async function choisirSujets(d: DepsChoix, a: EntreeChoix): Promise<Choix
     const deja = campagneBloquee(s, a.memoire, a.jour);
     // Une campagne suivie peut revenir : il faut une anticipation, du nouveau, et un article d'après.
     const revient = deja && s.nouveaute.trim() && anticipationDe(s, a.memoire) && sources.some((x) => (x.date ?? "").slice(0, 10) > deja.jour);
-    if (deja && !revient) { refuser(`campagne déjà ${deja.etat === "ecarte" ? "écartée" : "traitée"} le ${deja.jour}`); continue; }
+    if (deja && !revient) { refuser(`campagne déjà ${fait(deja)}e le ${deja.jour}`); continue; }
     if (marques.has(marqueDe(s))) { refuser("la marque a déjà un sujet aujourd'hui"); continue; }
     marques.add(marqueDe(s));
     candidats.push({

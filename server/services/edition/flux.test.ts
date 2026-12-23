@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { lireDate, lireFlux, lireTexte, lireUne } from "./flux";
 import { decodeEntites } from "./entites";
+import { sain } from "./texte-sain";
 
 const T = new Date("2026-12-23T07:00:00Z");
 
@@ -44,6 +45,31 @@ describe("lireUne", () => {
     ]);
   });
   it("une page d'erreur ne rend rien", () => expect(lireUne("<h1>Access denied</h1>", "https://a.fr/", "A")).toEqual([]));
+});
+
+describe("pages piégées ou mal formées", () => {
+  const Mo4 = (motif: string) => motif.repeat(Math.ceil(4_000_000 / motif.length));
+  it.each(["<!--", "<a ", '<a href="/x', "<p>", "<h2>", "<item>", "<title>", "<article><p>", "<script>", "<", "</p ", "<link ", '<a href="/x">', "&lt;"])("4 Mo de %s : lu en moins de trois secondes", (motif) => {
+    const t = Mo4(motif), debut = performance.now();
+    lireTexte(t, 12_000);
+    lireUne(t, "https://a.fr/", "A");
+    lireFlux(`<item><title>${t}</title><link>https://a.fr/1</link>${t}</item>`, "A", T);
+    expect(performance.now() - debut).toBeLessThan(3000);
+  });
+  it("une balise jamais fermée ne cache pas les suivantes", () => {
+    expect(lireUne('<h2>Perdu <a href="/a">Un premier titre assez long pour compter</a><p>', "https://a.fr/", "A").map((x) => x.url)).toEqual(["https://a.fr/a"]);
+  });
+  it("un titre coupé au milieu d'un emoji ne garde pas la moitié", () => {
+    const [a] = lireFlux(`<item><title>${"a".repeat(219)}🎄 fin</title><link>https://a.fr/1</link></item>`, "A", T);
+    expect(a.titre).toBe("a".repeat(219));
+  });
+  it("un lien avec une apostrophe", () => {
+    expect(lireUne(`<a href="/l'edito">Un titre assez long pour être gardé</a>`, "https://a.fr/", "A")[0].url).toBe("https://a.fr/l'edito");
+  });
+});
+
+it("sain : ce que PostgreSQL refuserait disparaît, le reste ne bouge pas", () => {
+  expect(sain({ a: "x\u0000y\ud83c", b: ["🎄 Noël", 3, null], c: true })).toEqual({ a: "xy", b: ["🎄 Noël", 3, null], c: true });
 });
 
 it("decodeEntites : numériques, nommées, inconnues laissées", () => {

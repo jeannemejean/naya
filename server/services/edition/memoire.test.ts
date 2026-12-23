@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { anticipationDe, anticipationsDues, campagneBloquee, cleCampagne, ideesRecentes, recents, type SujetMemoire } from "./memoire";
+import { anticipationDe, anticipationsDues, campagneBloquee, cleCampagne, ideesRecentes, recents, suiviesDuJour, type SujetMemoire } from "./memoire";
 
 const m = (o: Partial<SujetMemoire>): SujetMemoire => ({ jour: "2026-12-20", etat: "importe", marque: "", campagne: "", mecanisme: "", ...o });
 const JOUR = "2026-12-23";
@@ -25,8 +25,28 @@ describe("campagneBloquee", () => {
     ["Dior", "Nomination de Jonathan Anderson", m({ campagne: "Christian Dior’s Night in Color" })],
     ["Sephora", "We All Sephora", m({ campagne: "MAC - We All Wear MAC" })],
     ["Chanel", "Spring Summer 2027 campaign", m({ campagne: "Prada Spring Summer 2027 campaign" })],
+    ["Chanel", "Holiday 2026", m({ marque: "Gucci", campagne: "Holiday 2026" })],
+    ["Chanel", "Campagne de Noël", m({ marque: "Gucci", campagne: "Campagne de Noël" })],
+    ["Chanel", "Holiday 2026", m({ campagne: "Holiday 2026" })],
+    ["Chanel", "Bloom", m({ marque: "Gucci", campagne: "Bloom" })],
+    ["Prada", "Holiday 2026", m({ marque: "Prada", campagne: "Prada Spring Summer 2027 campaign" })],
+    ["Prada", "Holiday 2026", m({ marque: "Prada", campagne: "Prada Holiday 2025" })],
   ])("%s, %s : une autre campagne n'est pas bloquée", (marque, campagne, avant) => {
     expect(campagneBloquee({ marque, campagne }, [avant], JOUR)).toBeNull();
+  });
+  it.each([
+    ["Prada", "Campagne printemps-été 2027", m({ marque: "Prada", campagne: "Prada Spring Summer 2027 campaign" })],
+    ["Prada", "SS27", m({ marque: "Prada", campagne: "Spring Summer 2027 campaign" })],
+    ["Gucci", "Holiday 2026", m({ marque: "Gucci", campagne: "Holiday 2026" })],
+    ["Gucci", "Campagne de Noël", m({ marque: "Gucci", campagne: "Gucci Holiday 2026" })],
+  ])("%s, %s : la même saison de la même marque est reconnue", (marque, campagne, avant) => {
+    expect(campagneBloquee({ marque, campagne }, [avant], JOUR)).toBe(avant);
+  });
+  it("un sujet proposé et pas relu ne revient pas avant 7 jours", () => {
+    const h = (jour: string) => [m({ jour, etat: "a_relire", marque: "Coach", campagne: "&Coach, chapitre de décembre" })];
+    const s = { marque: "Coach", campagne: "&Coach, nouveau chapitre" };
+    expect(campagneBloquee(s, h("2026-12-22"), JOUR)).not.toBeNull();
+    expect(campagneBloquee(s, h("2026-12-15"), JOUR)).toBeNull();
   });
   it("un sujet écarté se repose 30 jours, pas plus", () => {
     const s = { marque: "Mixa", campagne: "Crème Niacinamide avec Anna RVR" };
@@ -34,7 +54,7 @@ describe("campagneBloquee", () => {
     expect(campagneBloquee(s, h("2026-11-23"), JOUR)).not.toBeNull();
     expect(campagneBloquee(s, h("2026-11-22"), JOUR)).toBeNull();
   });
-  it.each(["a_relire", "remplacant", "en_cours", "a_suivre"] as const)("un sujet %s ne bloque rien", (etat) => {
+  it.each(["remplacant", "en_cours", "a_suivre"] as const)("un sujet %s ne bloque rien", (etat) => {
     expect(campagneBloquee({ marque: "Mixa", campagne: "Anna RVR podcast" }, [m({ etat, marque: "Mixa", campagne: "Anna RVR podcast" })], JOUR)).toBeNull();
   });
   it("une campagne vide ne bloque pas une campagne vide", () => {
@@ -59,6 +79,13 @@ describe("mémoire récente", () => {
     const h = [m({ etat: "a_suivre", campagne: "Le Smoking, 60 Years of an Icon — Hiver 2026" })];
     expect(anticipationDe({ marque: "Saint Laurent", campagne: "Le Smoking 60 years" }, h)).toBe(h[0]);
     expect(anticipationDe({ marque: "Saint Laurent", campagne: "Eyewear" }, h)).toBeNull();
+  });
+  it("les campagnes suivies dont la presse reparle, avec leur dernier passage", () => {
+    const h = [
+      m({ etat: "a_suivre", jour: "2026-11-01", marque: "Saint Laurent", campagne: "Le Smoking, 60 ans" }), m({ etat: "a_suivre", marque: "Aesop", campagne: "Une boutique à Lagos" }),
+      m({ jour: "2026-11-01", marque: "Saint Laurent", campagne: "Le Smoking, 60 ans d'une icône" }),
+    ];
+    expect(suiviesDuJour(h, ["Saint Laurent opens its Smoking exhibition", "Autre chose"])).toEqual([{ suivie: h[0], traiteeLe: "2026-11-01" }]);
   });
   it("cleCampagne normalise", () => expect(cleCampagne("L’Oréal", "Été  à Paris !")).toBe("l oreal ete a paris"));
 });

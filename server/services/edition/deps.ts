@@ -14,6 +14,7 @@ import { SCRAPE_COST_EUR, SERP_COST_EUR, recordSpend } from "../usage";
 import { chercher } from "../veille/collecte";
 import { telechargerTexte } from "./adresse-sure";
 import { SCHEMA_CHOIX, SCHEMA_MEME_IDEE } from "./choisir";
+import { coutApresEchec } from "./cout";
 import { lireTexte, type ArticleLu } from "./flux";
 import { editionActivePour } from "./interrupteur";
 import { duSite, resultatsEnArticles, type DepsEdition, type DepsIa } from "./passage";
@@ -63,7 +64,7 @@ const depsTour = (e: Edition): DepsTour => ({
 
 /** Lu directement chez le magazine. Un refus reste un refus : la piste garde son résumé. */
 export async function lireArticle(url: string, max: number): Promise<string | null> {
-  const texte = lireTexte(await telechargerTexte(url), max);
+  const texte = lireTexte(await telechargerTexte(url.replace(/^http:/i, "https:")), max);
   return texte.length >= 300 ? texte : null;
 }
 
@@ -81,17 +82,23 @@ export const depsEdition: DepsEdition = {
   },
   ia: async (e, r): Promise<DepsIa> => {
     const system = systemeEdition(await buildNayaContext(e.userId, e.projectId, FOCUS, { destinataire: "audience" }), r);
-    const appeler = async <T>(o: { schema: z.ZodType<T>; prompt: string; model: string; maxTokens: number; etape: string; effort?: "low" | "medium" | "high"; delaiMs: number }): Promise<T> => {
-      const { valeur, coutEur } = await genererStructure({ ...o, system, taskKind: "edition", userId: e.userId, projectId: e.projectId, reprises: 1 });
-      await s.ajouterCout(e.id, coutEur);
-      return valeur;
+    const appeler = async <T>(o: { schema: z.ZodType<T>; prompt: string; model: string; maxTokens: number; etape: string; effort?: "low" | "medium" | "high"; delaiMs: number; reprises: number }): Promise<T> => {
+      try {
+        const { valeur, coutEur } = await genererStructure({ ...o, system, taskKind: "edition", userId: e.userId, projectId: e.projectId });
+        await s.ajouterCout(e.id, coutEur);
+        return valeur;
+      } catch (err) {
+        await s.ajouterCout(e.id, coutApresEchec(err, { ...o, system }));
+        throw err;
+      }
     };
     const model = route("edition").model;
     return {
-      trier: (prompt) => appeler({ schema: SCHEMA_TRI, prompt, model: CLAUDE_MODELS.fast, maxTokens: 6000, etape: "tri des pistes", delaiMs: 180_000 }),
-      // Un seul choix par matin, et tout en dépend : le modèle prend le temps qu'il faut.
-      choisir: (prompt) => appeler({ schema: SCHEMA_CHOIX, prompt, model, maxTokens: 20_000, etape: "choix des sujets", effort: "high", delaiMs: 330_000 }),
-      memeIdee: (prompt) => appeler({ schema: SCHEMA_MEME_IDEE, prompt, model, maxTokens: 4000, etape: "comparaison des idées", effort: "low", delaiMs: 90_000 }),
+      trier: (prompt) => appeler({ schema: SCHEMA_TRI, prompt, model: CLAUDE_MODELS.fast, maxTokens: 6000, etape: "tri des pistes", delaiMs: 180_000, reprises: 1 }),
+      // Un seul choix par matin, et tout en dépend : le modèle prend le temps qu'il faut. S'il a dépassé
+      // la place ou le temps prévus, l'essai suivant réfléchit moins longtemps plutôt que de rater pareil.
+      choisir: (prompt) => appeler({ schema: SCHEMA_CHOIX, prompt, model, maxTokens: 20_000, etape: "choix des sujets", effort: e.essais > 0 ? "medium" : "high", delaiMs: 330_000, reprises: 0 }),
+      memeIdee: (prompt) => appeler({ schema: SCHEMA_MEME_IDEE, prompt, model, maxTokens: 4000, etape: "comparaison des idées", effort: "low", delaiMs: 90_000, reprises: 1 }),
     };
   },
 };

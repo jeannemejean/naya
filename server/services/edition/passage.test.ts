@@ -24,7 +24,7 @@ function monde(o: { edition?: Partial<Edition>; reglages?: Partial<EditionReglag
     ajouterCout: vi.fn(async (_i, eur) => { e.coutEur += eur; }),
     enregistrerCollecte: vi.fn(async (_i, c) => { e.collecte = c; e.etape = "choix"; e.essais = 0; }),
     enregistrerChoix: vi.fn(async (_e, c) => { choix.push(c); e.etape = "prete"; e.essais = 0; }),
-    noterEchec: vi.fn(async (_i, essais, raison) => { e.essais = essais; e.raison = raison; }),
+    noterEchec: vi.fn(async (_i, _etape, essais, raison) => { e.essais = essais; e.raison = raison; }),
     seul: async (_u, fn) => fn(),
   };
   return { d, e, ia, telecharger, choix };

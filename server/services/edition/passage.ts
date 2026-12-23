@@ -55,7 +55,7 @@ export interface DepsEdition {
   ajouterCout(editionId: number, eur: number): Promise<void>;
   enregistrerCollecte(editionId: number, c: Collecte): Promise<void>;
   enregistrerChoix(e: Edition, c: Choix): Promise<void>;
-  noterEchec(editionId: number, essais: number, raison: string | null): Promise<void>;
+  noterEchec(editionId: number, etape: string, essais: number, raison: string | null): Promise<void>;
   /** Un seul passage à la fois, y compris entre deux serveurs. Null : un autre est en cours. */
   seul<T>(userId: string, fn: () => Promise<T>): Promise<T | null>;
 }
@@ -132,7 +132,7 @@ export async function avancer(d: DepsEdition, userId: string, maintenant: Date):
     const e = await d.edition(userId, r.projectId, parisTodayString(maintenant));
     if ((e.etape !== "collecte" && e.etape !== "choix") || e.essais >= ESSAIS_MAX) return "rien" as const;
     if (e.coutEur >= r.plafondEur || !(await d.depensePermise(userId))) {
-      await d.noterEchec(e.id, ESSAIS_MAX, "Le budget prévu est atteint : Naya s'est arrêtée là.");
+      await d.noterEchec(e.id, e.etape, ESSAIS_MAX, "Le budget prévu est atteint : Naya s'est arrêtée là.");
       return "rien" as const;
     }
     const etape = e.etape;
@@ -141,7 +141,7 @@ export async function avancer(d: DepsEdition, userId: string, maintenant: Date):
     } catch (err: any) {
       const essais = e.essais + 1;
       console.error(`[edition] ${etape}, essai ${essais} :`, err?.message ?? err);
-      await d.noterEchec(e.id, essais, essais >= ESSAIS_MAX ? RATE[etape] : null);
+      await d.noterEchec(e.id, etape, essais, essais >= ESSAIS_MAX ? RATE[etape] : null);
       return "rien" as const;
     }
     console.log(`[edition] ${e.jour} : ${etape} terminée`);
