@@ -5,7 +5,7 @@ vi.mock("../usage", () => ({ isAiBlocked: vi.fn() }));
 vi.mock("../claude", () => ({ callClaudeWithContext: vi.fn(), CLAUDE_MODELS: { fast: "f", smart: "s" } }));
 vi.mock("../../db", () => ({ db: {} }));
 
-import { occurrences, placerFenetre, tachesDeLaFenetre, jourPlus, etapeEnCours, liensDeLaFenetre, declenchementsAFaire, cadencesDuPlan, compteCommePlacee } from "./plan-placement";
+import { occurrences, placerFenetre, tachesDeLaFenetre, jourPlus, etapeEnCours, liensDeLaFenetre, declenchementsAFaire, cadencesDuPlan, compteCommePlacee, repetitionsPassees } from "./plan-placement";
 import { friseDuPlan } from "../methodes/preparer";
 import type { DepsPlacementPlan } from "./plan-placement-deps";
 import { insertTaskSchema } from "@shared/schema";
@@ -284,6 +284,87 @@ describe("compteCommePlacee", () => {
     expect(compteCommePlacee({ archivedAt: new Date(), actionData: { cle: "x|etape", annulee: true } })).toBe(false);
     expect(compteCommePlacee({ archivedAt: new Date(), actionData: { cle: "x|etape" } })).toBe(true);
     expect(compteCommePlacee({ archivedAt: null, actionData: { cle: "x|etape", annulee: true } })).toBe(true);
+  });
+});
+
+// 24 déc. 2026 : la phase 1 finie, Naya avait coché 14 tâches que personne n'avait faites. Elle ne
+// coche plus rien ; les répétitions des semaines passées sont rangées, le reste attend.
+describe("fin de phase : les répétitions des semaines passées sont rangées, rien d'autre", () => {
+  const MAINTENANT = new Date("2026-12-07T08:00:00Z");
+  const NOM = "Contenu et échanges pensés pour les créatifs (apporteurs d'affaires)";
+  const t = (id: number, cle: string, titre: string, plus: object = {}) =>
+    [cle, { id, completed: false, completedAt: null, titre, noeud: cle.split("|")[0], ...plus }] as const;
+  const jour = jourPlus(AUJ, 21);
+
+  it("seulement les répétitions au nom du levier, datées avant aujourd'hui, encore ouvertes", () => {
+    const placees = new Map([
+      t(1, `contenu-createurs|${AUJ}`, NOM),
+      t(2, `contenu-createurs|${jourPlus(AUJ, 7)}`, "Écrire à 5 créatifs de ton réseau"), // précisée : elle reste
+      t(3, `contenu-createurs|${jourPlus(AUJ, 14)}`, NOM, { completed: true, completedAt: jour }),
+      t(4, `contenu-createurs|${jourPlus(AUJ, 15)}`, NOM, { archivee: true }),
+      t(5, `contenu-createurs|${jour}`, NOM), // celle d'aujourd'hui
+      t(6, `contenu-createurs|${jourPlus(AUJ, 28)}`, NOM), // à venir
+      t(7, "liste-cibles|etape", "Liste de 30 marques cibles"),
+      t(8, `engagement-marques|${AUJ}`, "Engagement autour des marques visées (2 ou 3 likes ou commentaires) (2/2)"),
+      t(9, `contenu-createurs|${jourPlus(AUJ, 1)}`, NOM, { jourChoisi: jourPlus(jour, 3) }), // déplacée par elle
+      t(10, `contenu-createurs|${jourPlus(AUJ, 2)}`, NOM, { jourChoisi: jourPlus(jour, -3) }),
+      t(11, `inconnu|${AUJ}`, "Levier disparu du plan"),
+    ]);
+    expect(repetitionsPassees(frise, placees, jour).map((x) => x.id)).toEqual([1, 8, 10]);
+  });
+
+  function apresPhase1() {
+    let active = 100, lendemain = AUJ;
+    const d = deps({ active: () => active });
+    const archivees = new Set<number>();
+    const lire = d.tachesPlacees;
+    d.tachesPlacees = async (u, p) => new Map([...(await lire(u, p))].map(([c, x]) => [c, { ...x, archivee: archivees.has(x.id) }]));
+    d.archiverTache = vi.fn(async (_u: string, id: number) => { archivees.add(id); });
+    d.journal = vi.fn(async () => {});
+    d.aujourdhui = () => lendemain;
+    return { d, avancer: (j: string, etape = 101) => { lendemain = j; active = etape; } };
+  }
+  const cleDe = (d: any, id: number) => d.creees[id - 1].actionData.cle as string;
+
+  it("placerFenetre les range une fois à l'ouverture de la phase suivante, et le note", async () => {
+    const { d, avancer } = apresPhase1();
+    await placerFenetre("u", 9, MAINTENANT, d);
+    expect(d.archiverTache).not.toHaveBeenCalled(); // premier placement : rien à ranger
+    avancer(jourPlus(AUJ, 8));
+    await placerFenetre("u", 9, MAINTENANT, d);
+    const rangees = (d.archiverTache as any).mock.calls.map((c: any[]) => cleDe(d, c[1]));
+    expect(rangees).toContain(`contenu-createurs|${AUJ}`);
+    expect(rangees).toContain(`contenu-createurs|${jourPlus(AUJ, 7)}`);
+    expect(rangees.every((c: string) => !c.endsWith("|etape") && c.split("|")[1] < jourPlus(AUJ, 8))).toBe(true);
+    const lignes = (d.journal as any).mock.calls.flatMap((c: any[]) => c[0]);
+    expect(lignes).toHaveLength(rangees.length);
+    expect(lignes[0]).toMatchObject({ userId: "u", action: "perimee", taskId: expect.any(Number), avant: { title: expect.any(String) } });
+    const n = rangees.length;
+    await placerFenetre("u", 9, MAINTENANT, d); // même phase : plus rien
+    expect((d.archiverTache as any).mock.calls).toHaveLength(n);
+  });
+
+  it("la répétition d'aujourd'hui et les suivantes restent, une seule fois chacune", async () => {
+    const { d, avancer } = apresPhase1();
+    await placerFenetre("u", 9, MAINTENANT, d);
+    avancer(jourPlus(AUJ, 7));
+    await placerFenetre("u", 9, MAINTENANT, d);
+    const rangees = (d.archiverTache as any).mock.calls.map((c: any[]) => cleDe(d, c[1]));
+    expect(rangees).not.toContain(`contenu-createurs|${jourPlus(AUJ, 7)}`);
+    const suite = d.creees.filter((c) => c.actionData.noeud === "contenu-createurs").map((c) => c.actionData.cle);
+    expect(suite).toEqual([0, 7, 14].map((n) => `contenu-createurs|${jourPlus(AUJ, n)}`));
+  });
+
+  it("un rangement ou un journal en panne n'empêche pas la phase suivante de s'ouvrir", async () => {
+    const { d, avancer } = apresPhase1();
+    await placerFenetre("u", 9, MAINTENANT, d);
+    d.archiverTache = vi.fn(async () => { throw new Error("base"); });
+    d.journal = vi.fn(async () => { throw new Error("journal"); });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    avancer(jourPlus(AUJ, 8));
+    await placerFenetre("u", 9, MAINTENANT, d);
+    expect(d.ligne.phasePlacee).toBe(2);
+    expect(d.journal).not.toHaveBeenCalled(); // rien de rangé, rien à noter
   });
 });
 

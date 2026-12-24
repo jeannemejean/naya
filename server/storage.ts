@@ -5906,10 +5906,14 @@ export class DatabaseStorage implements IStorage {
   }
 
   /** Complète la tâche-jalon (🏁) associée à un jalon confirmé/complété. */
+  /**
+   * Coche l'ancienne tâche-jalon (type « milestone ») d'une étape confirmée, elle seule. Les vraies
+   * tâches rattachées restent à faire : Naya ne coche pas ce que personne n'a fait (24 déc. 2026).
+   */
   async completeMilestoneTask(milestoneId: number): Promise<void> {
     await db.update(tasks)
       .set(cochee() as any)
-      .where(and(eq(tasks.milestoneId, milestoneId), eq(tasks.completed, false)));
+      .where(and(eq(tasks.milestoneId, milestoneId), eq(tasks.type, "milestone"), eq(tasks.completed, false)));
   }
 
   // ─── Google Calendar Token operations ────────────────────────────────────────

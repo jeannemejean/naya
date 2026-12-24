@@ -1,14 +1,14 @@
 // Branchement en base du placement glissant du plan à rebours (plan-placement.ts reste testable).
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "../../db";
-import { plansObjectif, projectGoals, projectMilestones, tasks, type PlanObjectif } from "@shared/schema";
+import { plansObjectif, projectGoals, projectMilestones, tasks, type InsertRepriseTache, type PlanObjectif } from "@shared/schema";
 import { creerTache, type Refus } from "../taches/ecrire-tache";
 import { aujourdhuiParis } from "../repack-from";
 import type { Task } from "@shared/schema";
 import { compteCommePlacee, etapeEnCours } from "./plan-placement";
 import { ajouterDependance } from "../dependances";
 
-export type TachePlacee = { id: number; completed: boolean; completedAt: string | null; titre: string; noeud: string; archivee?: boolean };
+export type TachePlacee = { id: number; completed: boolean; completedAt: string | null; titre: string; noeud: string; archivee?: boolean; jour?: string | null; jourChoisi?: string | null };
 
 export interface DepsPlacementPlan {
   lirePlan: (userId: string, planId: number) => Promise<PlanObjectif | undefined>;
@@ -29,6 +29,8 @@ export interface DepsPlacementPlan {
   joursTravailles?: (userId: string) => Promise<(iso: string) => boolean>;
   /** Archive une tâche devenue sans objet (couche remplacée) ; réversible depuis l'archive. */
   archiverTache?: (userId: string, taskId: number) => Promise<void>;
+  /** Note ce qui a été rangé dans « Ce qui a changé » (annulable). */
+  journal?: (lignes: InsertRepriseTache[]) => Promise<void>;
 }
 
 export const depsPlacementPlan: DepsPlacementPlan = {
@@ -55,7 +57,7 @@ export const depsPlacementPlan: DepsPlacementPlan = {
       .where(and(eq(tasks.id, taskId), eq(tasks.userId, userId), eq(tasks.completed, false), isNull(tasks.archivedAt)));
   },
   async tachesPlacees(userId, planId) {
-    const l = await db.select({ id: tasks.id, title: tasks.title, completed: tasks.completed, completedAt: tasks.completedAt, actionData: tasks.actionData, archivedAt: tasks.archivedAt })
+    const l = await db.select({ id: tasks.id, title: tasks.title, completed: tasks.completed, completedAt: tasks.completedAt, actionData: tasks.actionData, archivedAt: tasks.archivedAt, scheduledDate: tasks.scheduledDate })
       .from(tasks).where(and(eq(tasks.userId, userId), eq(tasks.source, "plan_rebours")));
     const m = new Map<string, TachePlacee>();
     for (const t of l) {
@@ -64,6 +66,7 @@ export const depsPlacementPlan: DepsPlacementPlan = {
       m.set(a.cle, {
         id: t.id, completed: !!t.completed, titre: t.title, noeud: String(a.noeud ?? ""), archivee: t.archivedAt != null,
         completedAt: t.completed && t.completedAt ? aujourdhuiParis(new Date(t.completedAt)) : null,
+        jour: t.scheduledDate, jourChoisi: typeof a.jourChoisi === "string" ? a.jourChoisi : null,
       });
     }
     return m;
@@ -90,6 +93,10 @@ export const depsPlacementPlan: DepsPlacementPlan = {
   async joursTravailles(userId) {
     const [{ storage }, { ouvreDe }] = await Promise.all([import("../../storage"), import("../cerveau/couche")]);
     return ouvreDe(((await storage.getUserPreferences(userId)) as any)?.workDays ?? null);
+  },
+  async journal(lignes) {
+    const { storage } = await import("../../storage");
+    await storage.ajouterReprises(lignes);
   },
   async noterEvenement(planId, cle) {
     await db.update(plansObjectif)

@@ -75,7 +75,7 @@ export async function confirmMilestone(milestoneId: number): Promise<ProjectMile
   });
 
   if (updated) {
-    // Compléter la tâche-jalon (🏁) dans le planning
+    // Compléter l'ancienne tâche-jalon (🏁) ; les vraies tâches de l'étape restent à faire
     await storage.completeMilestoneTask(milestoneId);
     await storage.unblockTasksForMilestone(milestoneId);
     // Déclencher le déverrouillage des jalons suivants

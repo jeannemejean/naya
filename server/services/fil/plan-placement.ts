@@ -5,9 +5,10 @@
 import { friseDuPlan, type PlanPrepare } from "../methodes/preparer";
 import { tachesDeLaCouche, type Couche } from "../cerveau/couche";
 import type { Frise, LevierFrise, PhaseFrise } from "../methodes/frise";
-import type { PlanObjectif } from "@shared/schema";
+import type { InsertRepriseTache, PlanObjectif } from "@shared/schema";
 import { ENERGIE_DE_NATURE, type Nature } from "@shared/profil-journee";
-import { depsPlacementPlan, type DepsPlacementPlan } from "./plan-placement-deps";
+import { randomUUID } from "crypto";
+import { depsPlacementPlan, type DepsPlacementPlan, type TachePlacee } from "./plan-placement-deps";
 import { traiterEvenements } from "./plan-evenements";
 import type { DepsEvenements } from "./plan-evenements-deps";
 
@@ -108,6 +109,23 @@ export function compteCommePlacee(t: { archivedAt: unknown; actionData: unknown 
 }
 
 const RE_OCCURRENCE = /^[^|]+\|\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * PURE. Phase finie : les répétitions des semaines passées, encore ouvertes, que la suivante
+ * remplace. Seulement celles qui portent le nom du levier : une tâche précisée (« Relancer
+ * Adidas… ») est un vrai travail, elle reste. Un jour choisi à la main, à venir, reste aussi.
+ */
+export function repetitionsPassees(frise: Frise, placees: Map<string, TachePlacee>, aujourdhui: string): TachePlacee[] {
+  const noms = new Map<string, string>();
+  for (const p of frise.phases) for (const l of p.leviers) noms.set(l.id, l.nom);
+  return [...placees].filter(([cle, t]) => {
+    if (!RE_OCCURRENCE.test(cle) || t.completed || t.archivee) return false;
+    const [noeud, date] = cle.split("|");
+    const nom = noms.get(noeud);
+    if (!nom || date >= aujourdhui || (t.jourChoisi && t.jourChoisi >= aujourdhui)) return false;
+    return t.titre === nom || (t.titre.startsWith(`${nom} (`) && /^\(\d+\/\d+\)$/.test(t.titre.slice(nom.length + 1)));
+  }).map(([, t]) => t);
+}
 
 /**
  * PURE. Les liens « doit exister avant » entre tâches du plan. Une tâche dépend de chaque étape
@@ -228,6 +246,21 @@ export async function placerFenetre(
     }
   };
 
+  // Phase suivante ouverte : les répétitions des semaines passées sont rangées (jamais cochées) et
+  // notées. Celles d'aujourd'hui et d'après restent : les leviers continuent d'une phase à l'autre.
+  if (deps.archiverTache && ligne.phasePlacee != null && phaseActive > ligne.phasePlacee) {
+    const lignes: InsertRepriseTache[] = [];
+    const lot = randomUUID();
+    for (const t of repetitionsPassees(frise, placees, aujourdhui)) {
+      try { await deps.archiverTache(userId, t.id); }
+      catch (e: any) { console.error(`[fil/plan] rangement de la tâche ${t.id} :`, e?.message ?? e); continue; }
+      lignes.push({
+        userId, lot, taskId: t.id, action: "perimee", raison: "Cette semaine-là est passée : la prochaine fois est déjà prévue par ton plan.",
+        avant: { title: t.titre, scheduledDate: t.jour ?? null }, apres: {},
+      });
+    }
+    if (lignes.length) await deps.journal?.(lignes).catch((e: any) => console.error("[fil/plan] journal du rangement :", e?.message ?? e));
+  }
   // Suites des leviers faits (R9), avant la fenêtre : une fenêtre pleine ne les bloque pas.
   const faites = [...placees.values()].filter((t) => t.completed && t.completedAt)
     .map((t) => ({ id: t.id, noeud: t.noeud, titre: t.titre, completedAt: t.completedAt! }));

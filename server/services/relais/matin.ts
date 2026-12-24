@@ -3,7 +3,7 @@
  * personne (au plus 2 par semaine), pose la question et place la tâche ; elle archive sans bruit
  * les relais restés sans suite 5 jours ouvrés après la publication.
  */
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "../../db";
 import { projectLinks, projects, relais, tasks } from "@shared/schema";
 import { ENERGIE_DE_NATURE } from "@shared/profil-journee";
@@ -12,7 +12,6 @@ import { lireEvaluation, promptEvaluation } from "./ia";
 import { relaisActifPour } from "./interrupteur";
 import type { PostSource } from "./metricool";
 import { lundiIso } from "../cerveau/couche";
-import { cochee } from "../taches/jour-fait";
 
 const EVALUES_MAX = 6;
 const JOURS_VAGUE = 10;
@@ -33,7 +32,8 @@ export interface DepsRelais {
   creerTache(userId: string, donnees: Record<string, unknown>): Promise<{ ok: true; tache: { id: number } } | { ok: false; message?: string }>;
   majRelais(id: number, patch: Record<string, unknown>): Promise<void>;
   perimes(userId: string): Promise<{ id: number; publieLe: string; tacheId: number | null }[]>;
-  cocherTache(userId: string, tacheId: number): Promise<void>;
+  /** Range la tâche d'un relais périmé, sans la cocher : personne n'a donné son avis. */
+  archiverTache(userId: string, tacheId: number): Promise<void>;
   aujourdhui(maintenant: Date): string;
   /** Nom du projet de l'entreprise, pour le titre de la tâche (jamais « l'Agence » écrit en dur). */
   nomProjet?(userId: string, projectId: number): Promise<string | null>;
@@ -71,7 +71,7 @@ async function relaisSeul(userId: string, maintenant: Date, deps: DepsRelais): P
   for (const r of await deps.perimes(userId)) {
     if (!aArchiver(jourDe(r.publieLe), aujourdhui, ouvre)) continue;
     await deps.majRelais(r.id, { statut: "archive" });
-    if (r.tacheId != null) await deps.cocherTache(userId, r.tacheId);
+    if (r.tacheId != null) await deps.archiverTache(userId, r.tacheId);
     bilan.archives++;
   }
 
@@ -205,8 +205,9 @@ export const depsRelais: DepsRelais = {
       .where(and(eq(relais.userId, userId), inArray(relais.statut, ["propose", "ecrit"])));
     return l.map((x) => ({ id: x.id, publieLe: new Date(x.publieLe as Date).toISOString(), tacheId: x.tacheId }));
   },
-  async cocherTache(userId, tacheId) {
-    await db.update(tasks).set(cochee() as any).where(and(eq(tasks.id, tacheId), eq(tasks.userId, userId)));
+  async archiverTache(userId, tacheId) {
+    await db.update(tasks).set({ archivedAt: new Date() })
+      .where(and(eq(tasks.id, tacheId), eq(tasks.userId, userId), eq(tasks.completed, false), isNull(tasks.archivedAt)));
   },
   aujourdhui: (maintenant) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(maintenant),
 };

@@ -23,7 +23,7 @@ function deps(o: any = {}) {
     creerTache: vi.fn(async (_u: string, d: any) => { taches.push(d); return { ok: true as const, tache: { id: 100 + taches.length } as any }; }),
     majRelais: vi.fn(async () => {}),
     perimes: vi.fn(async () => [] as any[]),
-    cocherTache: vi.fn(async () => {}),
+    archiverTache: vi.fn(async () => {}),
     aujourdhui: () => "2026-12-08",
     ...o,
   };
@@ -55,12 +55,12 @@ describe("relaisDuMatin", () => {
     const d = deps({ evaluer: vi.fn(async () => JSON.stringify({ score: 3, question: "Q ?" })) });
     expect((await relaisDuMatin("u1", MAINTENANT, d as any)).crees).toBe(0);
   });
-  it("archive un relais périmé et coche sa tâche", async () => {
+  it("archive un relais périmé et range sa tâche, sans la cocher : personne n'a donné son avis", async () => {
     const d = deps({ postsPublies: vi.fn(async () => []), perimes: vi.fn(async () => [{ id: 4, publieLe: "2026-11-27T09:00:00.000Z", tacheId: 55 }]) });
     const r = await relaisDuMatin("u1", MAINTENANT, d as any);
     expect(r.archives).toBe(1);
     expect(d.majRelais).toHaveBeenCalledWith(4, { statut: "archive" });
-    expect(d.cocherTache).toHaveBeenCalledWith("u1", 55);
+    expect(d.archiverTache).toHaveBeenCalledWith("u1", 55);
   });
   it("interrupteur éteint → rien", async () => {
     const d = deps({ actif: () => false });
