@@ -5,7 +5,7 @@ vi.mock("../usage", () => ({ isAiBlocked: vi.fn() }));
 vi.mock("../claude", () => ({ callClaudeWithContext: vi.fn(), CLAUDE_MODELS: { fast: "f", smart: "s" } }));
 vi.mock("../../db", () => ({ db: {} }));
 
-import { occurrences, placerFenetre, tachesDeLaFenetre, jourPlus, etapeEnCours, liensDeLaFenetre, declenchementsAFaire, cadencesDuPlan, compteCommePlacee, repetitionsPassees } from "./plan-placement";
+import { occurrences, placerFenetre, tachesDeLaFenetre, jourPlus, etapeEnCours, liensDeLaFenetre, declenchementsAFaire, cadencesDuPlan, compteCommePlacee, departDuRythme, repetitionsPassees } from "./plan-placement";
 import { friseDuPlan } from "../methodes/preparer";
 import type { DepsPlacementPlan } from "./plan-placement-deps";
 import { insertTaskSchema } from "@shared/schema";
@@ -289,6 +289,14 @@ describe("compteCommePlacee", () => {
 
 // 24 déc. 2026 : la phase 1 finie, Naya avait coché 14 tâches que personne n'avait faites. Elle ne
 // coche plus rien ; les répétitions des semaines passées sont rangées, le reste attend.
+it("departDuRythme : retrouve le rang de la dernière répétition par les dates", () => {
+  const deux = { min: 2, par: "semaine" as const };
+  expect(departDuRythme(deux, ["2026-12-07", "2026-12-10", "2026-12-14", "2026-12-17"])).toBe("2026-12-14"); // la 2e : jeudi
+  expect(departDuRythme(deux, ["2026-12-10", "2026-12-14", "2026-12-17", "2026-12-21"])).toBe("2026-12-21"); // la 1re : lundi
+  expect(departDuRythme(deux, ["2026-12-17"])).toBe("2026-12-17");
+  expect(departDuRythme({ min: 1, par: "semaine" }, ["2026-12-24", "2027-01-04"])).toBe("2027-01-04");
+});
+
 describe("fin de phase : les répétitions des semaines passées sont rangées, rien d'autre", () => {
   const MAINTENANT = new Date("2026-12-07T08:00:00Z");
   const NOM = "Contenu et échanges pensés pour les créatifs (apporteurs d'affaires)";
@@ -379,6 +387,69 @@ describe("fin de phase : les répétitions des semaines passées sont rangées, 
     expect(dates.length).toBeGreaterThan(6);
     const ecarts = dates.slice(1).map((x, i) => (Date.parse(x) - Date.parse(dates[i])) / 86_400_000);
     expect(ecarts.every((e) => e >= 7)).toBe(true);
+  });
+
+  /** Répétitions gardées, par semaine (lundi), au jour où elles sont vraiment posées. */
+  function parSemaine(d: any, noeud: string, depuis: string): number[] {
+    const m = new Map<string, number>();
+    for (const c of d.creees) {
+      if (c.actionData.noeud !== noeud || c.actionData.cle.startsWith("dec|") || c.retiree || c.scheduledDate < depuis) continue;
+      const jour = new Date(c.scheduledDate + "T00:00:00Z").getUTCDay();
+      const lundi = jourPlus(c.scheduledDate, -((jour + 6) % 7));
+      m.set(lundi, (m.get(lundi) ?? 0) + 1);
+    }
+    return [...m.values()];
+  }
+  const semaineSeule = (d: any) => { // comme en vrai : le week-end est refusé, la tâche passe au lundi
+    const creer = d.creer;
+    d.creer = vi.fn(async (u: string, x: any) => [0, 6].includes(new Date(x.scheduledDate + "T00:00:00Z").getUTCDay())
+      ? { ok: false as const, status: 400, message: "Saturday is not one of your work days." } : creer(u, x));
+    const lire = d.tachesPlacees;
+    d.tachesPlacees = async (u: string, p: number) => { // une tâche retirée par une annulation n'est plus placée
+      const m = await lire(u, p);
+      for (const c of d.creees) if (c.retiree) m.delete(c.actionData.cle);
+      return m;
+    };
+  };
+
+  it("phase ouverte en avance, annulée puis rouverte : aucune semaine en double à la phase d'après", async () => {
+    for (const reouverte of [28, 23]) { // à la date prévue (lundi), ou encore en avance (mercredi)
+      const { d, avancer } = apresPhase1();
+      semaineSeule(d);
+      await placerFenetre("u", 9, MAINTENANT, d);
+      const passer = async (de: number, a: number, etape: number) => { for (let n = de; n < a; n++) { avancer(jourPlus(AUJ, n), etape); await placerFenetre("u", 9, MAINTENANT, d); } };
+      await passer(17, 18, 101); // jeudi, en avance
+      const deLaPhase2 = d.creees.filter((c) => c.milestoneId === 101);
+      const faite = deLaPhase2.find((c) => c.actionData.cle === `propositions-ciblees|${jourPlus(AUJ, 17)}`);
+      expect(faite).toBeTruthy();
+      Object.assign(faite, { completed: true, completedAt: jourPlus(AUJ, 17) });
+      for (const c of deLaPhase2) if (c !== faite) c.retiree = true; // « Annuler » l'avance
+      await passer(18, reouverte, 100);
+      await passer(reouverte, 65, 101);
+      await passer(65, 80, 102);
+      expect(d.ligne.phasePlacee).toBe(3);
+      const semaines = parSemaine(d, "propositions-ciblees", jourPlus(AUJ, 35));
+      expect(semaines.length).toBeGreaterThan(5);
+      expect(Math.max(...semaines)).toBe(1);
+    }
+  });
+
+  it("un levier à deux par semaine reste à deux, dans l'ordre, même si sa première répétition a été effacée", async () => {
+    const { d, avancer } = apresPhase1();
+    semaineSeule(d);
+    await placerFenetre("u", 9, MAINTENANT, d);
+    const passer = async (de: number, a: number, etape: number) => { for (let n = de; n < a; n++) { avancer(jourPlus(AUJ, n), etape); await placerFenetre("u", 9, MAINTENANT, d); } };
+    const deux = frise.phases[1].leviers.find((l) => l.phaseDebut <= 2 && !l.module && l.cadence?.par === "semaine" && l.cadence.min === 2)!;
+    expect(deux).toBeTruthy();
+    await passer(16, 18, 101);
+    const premiere = d.creees.find((c) => c.actionData.noeud === deux.id)!;
+    premiere.retiree = true;
+    await passer(18, 65, 101);
+    await passer(65, 80, 102);
+    expect(Math.max(...parSemaine(d, deux.id, jourPlus(AUJ, 28)))).toBe(2);
+    const rangs = d.creees.filter((c) => c.actionData.noeud === deux.id && !c.retiree && !c.actionData.cle.startsWith("dec|"))
+      .sort((x, y) => x.actionData.cle.localeCompare(y.actionData.cle)).map((c) => /\((\d)\/2\)$/.exec(c.title)![1]);
+    expect(rangs.slice(1).every((r, i) => r !== rangs[i])).toBe(true); // 1, 2, 1, 2…
   });
 
   it("une tâche neuve ne dépend jamais d'une répétition rangée", async () => {

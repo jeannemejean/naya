@@ -54,25 +54,43 @@ export function occurrences(l: LevierFrise, phases: PhaseFrise[], de: string, a:
   return dates;
 }
 
+const ecartJours = (a: string, b: string) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / JOUR);
+
+/**
+ * PURE. Le départ qui continue le rythme des répétitions déjà posées (dates croissantes). À plusieurs
+ * par période, la dernière peut être la première ou la deuxième de sa période : on garde le rang qui
+ * explique le plus de répétitions récentes.
+ */
+export function departDuRythme(cadence: { min: number; par: keyof typeof PERIODE }, posees: string[]): string {
+  const periode = PERIODE[cadence.par], derniere = posees.at(-1)!;
+  const decalages = Array.from({ length: cadence.min }, (_, k) => Math.floor((k * periode) / cadence.min));
+  let depart = derniere, meilleur = -1;
+  for (const decalage of decalages) {
+    const essai = jourPlus(derniere, -decalage);
+    const n = posees.slice(-2 * cadence.min).filter((d) => decalages.includes(((ecartJours(essai, d) % periode) + periode) % periode)).length;
+    if (n > meilleur) { meilleur = n; depart = essai; }
+  }
+  return depart;
+}
+
 /**
  * Début réel d'un levier : sa phase prévue, ou plus tôt si cette phase est devenue active en avance.
- * Une phase plus loin, sa première répétition posée dit ce début : sans elle, le levier repartirait
- * de la date prévue, sur d'autres jours, en double de ce qui est déjà au calendrier.
+ * Une phase plus loin, il continue sur le rythme de ses dernières répétitions posées : repartir de la date
+ * prévue, ou d'une ouverture annulée depuis, donnerait d'autres jours, en double du calendrier.
  */
-function ancreDuLevier(l: LevierFrise, frise: Frise, phaseActive: number, phaseDepuis: string | null, premiere?: string): string | undefined {
+function ancreDuLevier(l: LevierFrise, frise: Frise, phaseActive: number, phaseDepuis: string | null, posees?: string[]): string | undefined {
   const prevu = frise.phases.find((p) => p.numero === l.phaseDebut)?.debut;
   if (!prevu) return prevu;
   if (l.phaseDebut === phaseActive) return phaseDepuis && phaseDepuis < prevu ? phaseDepuis : prevu;
-  return premiere && premiere < prevu ? premiere : prevu;
+  return posees?.length && l.cadence && l.cadence.min > 0 ? departDuRythme(l.cadence, posees) : prevu;
 }
 
-/** PURE. La première répétition déjà posée de chaque levier. */
-export function premieresRepetitions(cles: Iterable<string>): Map<string, string> {
-  const m = new Map<string, string>();
-  for (const cle of cles) {
-    if (!RE_OCCURRENCE.test(cle)) continue;
+/** PURE. Les dates des répétitions déjà posées de chaque levier, dans l'ordre. */
+export function repetitionsPosees(cles: Iterable<string>): Map<string, string[]> {
+  const m = new Map<string, string[]>();
+  for (const cle of [...cles].filter((c) => RE_OCCURRENCE.test(c)).sort()) {
     const [noeud, date] = cle.split("|");
-    if (!m.has(noeud) || date < m.get(noeud)!) m.set(noeud, date);
+    m.set(noeud, [...(m.get(noeud) ?? []), date]);
   }
   return m;
 }
@@ -84,7 +102,7 @@ export function premieresRepetitions(cles: Iterable<string>): Map<string, string
  */
 export function tachesDeLaFenetre(
   frise: Frise, jalons: { phase: number; milestoneId: number }[], phaseActive: number, de: string, a: string,
-  phaseDepuis: string | null = null, premieres: Map<string, string> = new Map(),
+  phaseDepuis: string | null = null, repetitions: Map<string, string[]> = new Map(),
 ): TachePrevue[] {
   const phase = frise.phases.find((p) => p.numero === phaseActive);
   const milestoneId = jalons.find((j) => j.phase === phaseActive)?.milestoneId;
@@ -99,12 +117,15 @@ export function tachesDeLaFenetre(
     });
   }
   for (const l of phase.leviers) {
-    const ancre = ancreDuLevier(l, frise, phaseActive, phaseDepuis, premieres.get(l.id)) ?? phase.debut;
-    const dates = occurrences(l, frise.phases, de, a, ancre);
+    const posees = l.phaseDebut === phaseActive ? undefined : repetitions.get(l.id);
+    const ancre = ancreDuLevier(l, frise, phaseActive, phaseDepuis, posees) ?? phase.debut;
+    const derniere = posees?.at(-1);
+    // Jusqu'à la dernière posée, tout est déjà au calendrier (ou en a été retiré) : la suite seulement.
+    const dates = occurrences(l, frise.phases, de, a, ancre).filter((d) => !derniere || d > derniere);
     const n = l.cadence?.min ?? 1;
     const pas = l.cadence ? PERIODE[l.cadence.par] / n : 1;
     for (const d of dates) {
-      const k = Math.floor((Date.parse(d + "T00:00:00Z") - Date.parse(ancre + "T00:00:00Z")) / JOUR / pas + 1e-9);
+      const k = Math.ceil(ecartJours(ancre, d) / pas - 1e-9); // les dates sont arrondies vers le bas : le rang, vers le haut
       prevues.push({
         titre: n === 1 ? l.nom : `${l.nom} (${(k % n) + 1}/${n})`, date: d, milestoneId,
         critique: l.critique, echeanceDure: null, noeud: l.id, cle: `${l.id}|${d}`,
@@ -334,10 +355,10 @@ export async function placerFenetre(
   // Fenêtre déjà placée : seules les étapes de la phase active sont revues (une étape retirée par
   // l'annulation d'une avance revient quand la phase redevient active).
   const fenetrePlacee = de > a;
-  const premieres = premieresRepetitions(placees.keys());
+  const repetitions = repetitionsPosees(placees.keys());
   const prevues = fenetrePlacee
-    ? tachesDeLaFenetre(frise, jalons, phaseActive, aujourdhui, aujourdhui, phaseDepuis, premieres).filter((t) => t.cle.endsWith("|etape"))
-    : tachesDeLaFenetre(frise, jalons, phaseActive, de, a, phaseDepuis, premieres);
+    ? tachesDeLaFenetre(frise, jalons, phaseActive, aujourdhui, aujourdhui, phaseDepuis, repetitions).filter((t) => t.cle.endsWith("|etape"))
+    : tachesDeLaFenetre(frise, jalons, phaseActive, de, a, phaseDepuis, repetitions);
   let bloque: string | null = null;
   for (const t of prevues) {
     if (ids.has(t.cle)) continue;
