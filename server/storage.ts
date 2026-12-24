@@ -211,9 +211,10 @@ import { sqlBloqueParValidation, sqlValideDansLaGrace } from "./services/validat
 import { sqlStoryDuJour } from "./services/publication/story-du-jour";
 import { encryptToken, encryptNullable, decryptToken } from "./services/token-crypto";
 import { gardeSonHeurePassee, plusLonguePlage, repackEnCascade, type GesteRetassage } from "./services/schedule-repack";
-import { aRamener, contrainteDe, comparerRang, jourDeRamenee } from "./services/orchestre/contrainte";
+import { aRamener, contrainteDe, comparerRang, echeanceFixe, jourDeRamenee } from "./services/orchestre/contrainte";
 import { TYPE_ATELIER, TYPE_VALIDATION, echeanceAtelier } from "@shared/atelier";
 import { estTachePerso, SOURCE_VIE_PERSO } from "@shared/vie-perso";
+import { jourHorsVacances, joursVacancesDe } from "@shared/vacances";
 import { jourDuPost, echeanceTache, estTachePublier, joursEtapesEnOrdre, majEtape, postAProduire, rangEtape } from "./services/campagne/production";
 import { clesRetirees } from "./services/fondations/sections";
 import { agregerAvancement } from "./services/fil/avancement";
@@ -1320,6 +1321,15 @@ export class DatabaseStorage implements IStorage {
         gte(dayAvailability.date, startDate),
         lte(dayAvailability.date, endDate),
       ));
+  }
+
+  /** Les jours de vacances à partir de `depuis`, sur un an. Illisibles : aucun, le planning continue. */
+  async joursVacances(userId: string, depuis: string): Promise<Set<string>> {
+    const jusqua = `${Number(depuis.slice(0, 4)) + 1}${depuis.slice(4)}`;
+    return joursVacancesDe(await this.getDayAvailabilityRange(userId, depuis, jusqua).catch((e: any) => {
+      console.error('[vacances] jours illisibles :', e?.message ?? e);
+      return [];
+    }));
   }
 
   async upsertDayAvailability(userId: string, date: string, data: Partial<InsertDayAvailability>): Promise<DayAvailability> {
@@ -4719,7 +4729,8 @@ export class DatabaseStorage implements IStorage {
     const workDaySet = new Set(workDaysCsv.split(',').map((d: string) => d.trim().toLowerCase()));
     // Use UTC to avoid timezone-shift bugs with toISOString()
     const parseDateUTC = (ds: string) => { const [y,m,d] = ds.split('-').map(Number); return new Date(Date.UTC(y,m-1,d)); };
-    const isWorkDay = (ds: string) => workDaySet.has(DAY_ABBRS_LOCAL[parseDateUTC(ds).getUTCDay()]);
+    const off = await this.joursVacances(userId, fromDate);
+    const isWorkDay = (ds: string) => workDaySet.has(DAY_ABBRS_LOCAL[parseDateUTC(ds).getUTCDay()]) && !off.has(ds);
     const nextDay = (ds: string): string => {
       const d = parseDateUTC(ds);
       d.setUTCDate(d.getUTCDate() + 1);
@@ -4728,8 +4739,10 @@ export class DatabaseStorage implements IStorage {
 
     const { aujourdhui, maintenantMin } = maintenantParis();
     let currentDate = fromDate;
-    for (let guard = 0; guard < 14; guard++) {
+    let premierOuvre: string | null = null; // plus longue que tout créneau : ce jour-là, jamais pendant des vacances
+    for (let guard = 0; guard < 14 + off.size; guard++) {
       if (!isWorkDay(currentDate)) { currentDate = nextDay(currentDate); continue; }
+      premierOuvre ??= currentDate;
 
       // Mêmes règles que checkSlotAvailability : une tâche TERMINÉE occupe toujours son
       // créneau (elle reste affichée), une tâche ARCHIVÉE n'occupe plus rien.
@@ -4761,7 +4774,7 @@ export class DatabaseStorage implements IStorage {
       currentDate = nextDay(currentDate);
     }
 
-    return { date: fromDate, time: formatMin(DAY_START) };
+    return { date: premierOuvre ?? fromDate, time: formatMin(DAY_START) };
   }
 
   /**
@@ -4897,11 +4910,12 @@ export class DatabaseStorage implements IStorage {
     const prefs = await this.getUserPreferences(userId);
     const travailles = new Set(((prefs as any)?.workDays || 'mon,tue,wed,thu,fri').split(',').map((d: string) => d.trim().toLowerCase()));
     const JOURS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+    const { aujourdhui } = maintenantParis();
+    const off = await this.joursVacances(userId, aujourdhui);
     const estTravaille = (ds: string) => {
       const [y, m, d] = ds.split('-').map(Number);
-      return travailles.has(JOURS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]);
+      return travailles.has(JOURS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]) && !off.has(ds);
     };
-    const { aujourdhui } = maintenantParis();
     const hhmm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 
     let deplacees = 0;
@@ -4986,12 +5000,14 @@ export class DatabaseStorage implements IStorage {
       (prefs?.workDays || 'mon,tue,wed,thu,fri').split(',').map((d: string) => d.trim().toLowerCase()),
     );
     const DAY_ABBRS_FIX = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+    const off = await this.joursVacances(userId, parisToday);
+    const estOuvre = (ds: string) => workDaySet.has(DAY_ABBRS_FIX[new Date(`${ds}T12:00:00Z`).getUTCDay()]) && !off.has(ds);
     const nextWorkDay = (ds: string): string => {
       const [y, m, d] = ds.split('-').map(Number);
       const cur = new Date(Date.UTC(y, m - 1, d));
-      for (let i = 0; i < 14; i++) {
+      for (let i = 0; i < 14 + off.size; i++) {
         cur.setUTCDate(cur.getUTCDate() + 1);
-        if (workDaySet.has(DAY_ABBRS_FIX[cur.getUTCDay()])) break;
+        if (estOuvre(cur.toISOString().slice(0, 10))) break;
       }
       return cur.toISOString().slice(0, 10);
     };
@@ -5004,8 +5020,7 @@ export class DatabaseStorage implements IStorage {
     const plage = plusLonguePlage({ dayStartMin, dayEndMin, lunchStartMin, lunchEndMin, lunchEnabled });
     const dansUnAn = `${Number(parisToday.slice(0, 4)) + 1}${parisToday.slice(4)}`;
     const egaree = (t: typeof toFix[number]) => (t.estimatedDuration || 30) > plage && (t.scheduledDate ?? '') > dansUnAn;
-    const jourRamenee = jourDeRamenee(parisToday, fromDate,
-      (j) => workDaySet.has(DAY_ABBRS_FIX[new Date(`${j}T12:00:00Z`).getUTCDay()]), nextWorkDay);
+    const jourRamenee = jourDeRamenee(parisToday, fromDate, estOuvre, nextWorkDay);
     for (const t of toFix) {
       if (!jourRamenee || t.schedulingMode === 'fixed' || t.ritualId != null) continue;
       // Au-delà du prochain jour ouvré seulement : une tâche ramenée qui déborde à demain ne
@@ -5041,6 +5056,19 @@ export class DatabaseStorage implements IStorage {
         if (p.scheduledFor) jourParPost.set(p.id, jourDuPost(p.scheduledFor));
       }
     }
+    // Vacances : rien n'y reste. Tout passe au retour, ou avant le départ si l'échéance
+    // tombe entre les deux. Un créneau régulier n'est jamais reporté ; « Publier » suit son post.
+    for (const t of toFix) {
+      if (!t.scheduledDate || !off.has(t.scheduledDate) || t.ritualId != null || (t.contentId != null && estTachePublier(t.title))) continue;
+      const avant = t.scheduledDate;
+      const echeance = echeanceFixe(t, { aujourdhui: parisToday, jourPost: t.contentId != null ? jourParPost.get(t.contentId) : null });
+      const jour = jourHorsVacances({ date: avant, echeance, plancher: fromDate > parisToday ? fromDate : parisToday, estTravaille: estOuvre, suivant: nextWorkDay });
+      await db.update(tasks).set({ scheduledDate: jour, scheduledTime: null, scheduledEndTime: null })
+        .where(and(eq(tasks.id, t.id), eq(tasks.userId, userId)));
+      t.scheduledDate = jour; t.scheduledTime = null; t.scheduledEndTime = null;
+      geste?.changes.set(t.id, { id: t.id, titre: t.title, jourAvant: geste.changes.get(t.id)?.jourAvant ?? avant, jour, heure: null, fin: null });
+    }
+
     // « Publier » est tenue par l'heure du post (posée par ordonnerEtapesPosts) : le
     // re-tassage ne la déplace pas, son créneau est simplement occupé.
     const estPublierFixe = (t: typeof toFix[number]) =>

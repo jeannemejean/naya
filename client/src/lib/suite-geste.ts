@@ -6,6 +6,8 @@ import { jourAffiche } from "./date-affichee";
 export interface ReponseGeste {
   title?: string; scheduledDate?: string | null; scheduledTime?: string | null;
   reportees?: Array<{ titre: string; jour: string | null }>;
+  /** Le jour demandé tombe pendant ses vacances. */
+  vacances?: boolean;
 }
 
 const jourEnLettres = (jour: string, langue: string) => jourAffiche(jour, langue, { weekday: "long", day: "numeric", month: "long" });
@@ -17,7 +19,7 @@ export function suiteGeste(
   const phrases: string[] = [];
   const titre = recu.title ?? "";
   if (voulu.jour && recu.scheduledDate && recu.scheduledDate !== voulu.jour) {
-    phrases.push(t("planning.suite.autreJour", { titre, jour: jourEnLettres(recu.scheduledDate, langue) }));
+    phrases.push(t(recu.vacances ? "planning.suite.vacances" : "planning.suite.autreJour", { titre, jour: jourEnLettres(recu.scheduledDate, langue) }));
   } else if (voulu.heure && !recu.scheduledTime) {
     phrases.push(t("planning.suite.aCaser", { titre }));
   } else if (voulu.heure && recu.scheduledTime !== voulu.heure) {

@@ -27,6 +27,8 @@ export interface DepsPlacementPlan {
   noterEvenement?: (planId: number, cle: string) => Promise<void>;
   /** Jours travaillés de l'utilisatrice (couche : la validation d'une vague du lundi recule au vendredi). */
   joursTravailles?: (userId: string) => Promise<(iso: string) => boolean>;
+  /** Jours de vacances : une action régulière qui y tombe n'est pas reportée au retour. */
+  joursVacances?: (userId: string, depuis: string) => Promise<Set<string>>;
   /** Archive une tâche devenue sans objet (couche remplacée) ; réversible depuis l'archive. */
   archiverTache?: (userId: string, taskId: number) => Promise<void>;
   /** Note ce qui a été rangé dans « Ce qui a changé » (annulable). */
@@ -92,7 +94,15 @@ export const depsPlacementPlan: DepsPlacementPlan = {
   },
   async joursTravailles(userId) {
     const [{ storage }, { ouvreDe }] = await Promise.all([import("../../storage"), import("../cerveau/couche")]);
-    return ouvreDe(((await storage.getUserPreferences(userId)) as any)?.workDays ?? null);
+    // Depuis un mois : une répétition tombée pendant des vacances finies s'est reportée au retour.
+    const depuis = aujourdhuiParis(new Date(Date.now() - 31 * 86_400_000));
+    const [prefs, off] = await Promise.all([storage.getUserPreferences(userId), storage.joursVacances(userId, depuis)]);
+    const ouvre = ouvreDe((prefs as any)?.workDays ?? null);
+    return (iso) => ouvre(iso) && !off.has(iso);
+  },
+  async joursVacances(userId, depuis) {
+    const { storage } = await import("../../storage");
+    return storage.joursVacances(userId, depuis);
   },
   async journal(lignes) {
     const { storage } = await import("../../storage");

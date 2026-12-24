@@ -102,7 +102,7 @@ export function repetitionsPosees(cles: Iterable<string>): Map<string, string[]>
  */
 export function tachesDeLaFenetre(
   frise: Frise, jalons: { phase: number; milestoneId: number }[], phaseActive: number, de: string, a: string,
-  phaseDepuis: string | null = null, repetitions: Map<string, string[]> = new Map(),
+  phaseDepuis: string | null = null, repetitions: Map<string, string[]> = new Map(), trous = false,
 ): TachePrevue[] {
   const phase = frise.phases.find((p) => p.numero === phaseActive);
   const milestoneId = jalons.find((j) => j.phase === phaseActive)?.milestoneId;
@@ -121,7 +121,8 @@ export function tachesDeLaFenetre(
     const ancre = ancreDuLevier(l, frise, phaseActive, phaseDepuis, posees) ?? phase.debut;
     const derniere = posees?.at(-1);
     // Jusqu'à la dernière posée, tout est déjà au calendrier (ou en a été retiré) : la suite seulement.
-    const dates = occurrences(l, frise.phases, de, a, ancre).filter((d) => !derniere || d > derniere);
+    // `trous` : des vacances retirées, dont les répétitions n'ont jamais été posées.
+    const dates = occurrences(l, frise.phases, de, a, ancre).filter((d) => trous || !derniere || d > derniere);
     const n = l.cadence?.min ?? 1;
     const pas = l.cadence ? PERIODE[l.cadence.par] / n : 1;
     for (const d of dates) {
@@ -240,8 +241,9 @@ export function planPrepareDe(l: PlanObjectif): PlanPrepare {
 
 const estJourNonTravaille = (r: { ok: false; message?: string }) => /work days|jour (non )?travaill/i.test(r.message ?? "");
 
+/** `rendus` : des vacances retirées. Seules leurs répétitions sautées sont posées, le reste du plan attend le matin. */
 export async function placerFenetre(
-  userId: string, planId: number, maintenant: Date, deps: DepsPlacementPlan = depsPlacementPlan,
+  userId: string, planId: number, maintenant: Date, deps: DepsPlacementPlan = depsPlacementPlan, rendus?: { debut: string; fin: string },
 ): Promise<{ creees: number }> {
   const ligne = await deps.lirePlan(userId, planId);
   if (!ligne || ligne.statut !== "valide") return { creees: 0 };
@@ -264,11 +266,13 @@ export async function placerFenetre(
   const placees = await deps.tachesPlacees(userId, planId);
   const ids = new Map<string, number>([...placees].map(([cle, t]) => [cle, t.id]));
   const nouvelles = new Set<string>();
+  const vacances = await deps.joursVacances?.(userId, aujourdhui) ?? new Set<string>();
   let creees = 0;
   /** Crée la tâche ; un jour non travaillé la décale (jusqu'à `borne`). Renvoie le jour bloquant, s'il y en a un. */
   const poser = async (t: TachePrevue, borne: string): Promise<string | null> => {
     let date = t.date;
     for (;;) {
+      if (vacances.has(date) && RE_OCCURRENCE.test(t.cle)) return null; // vacances : pas de rattrapage au retour
       const r = await deps.creer(userId, {
         title: t.titre, type: "planning", category: "planning", priority: t.critique ? 1 : 2,
         projectId, goalId: ligne.goalId, milestoneId: t.milestoneId, scheduledDate: date,
@@ -285,6 +289,16 @@ export async function placerFenetre(
     }
   };
 
+  if (rendus) {
+    // Déjà placé jusque-là seulement : plus loin, ou à une nouvelle phase, le passage du matin s'en charge.
+    const placee = ligne.placeJusqua ? String(ligne.placeJusqua) : "";
+    if (changement) return { creees: 0 };
+    const debut = rendus.debut < aujourdhui ? aujourdhui : rendus.debut, fin = rendus.fin < placee ? rendus.fin : placee;
+    for (const t of tachesDeLaFenetre(frise, jalons, phaseActive, debut, fin, phaseDepuis, repetitionsPosees(placees.keys()), true)) {
+      if (RE_OCCURRENCE.test(t.cle) && !ids.has(t.cle)) await poser(t, fin);
+    }
+    return { creees };
+  }
   const ouvre = deps.joursTravailles ? await deps.joursTravailles(userId).catch(() => () => true) : () => true;
   // Phase suivante ouverte : les répétitions des semaines passées sont rangées (jamais cochées) et
   // notées. Celles de cette semaine et d'après restent : les leviers continuent d'une phase à l'autre.
@@ -393,5 +407,13 @@ export async function placerFenetresActives(
     await traiterEvenements(userId, id, maintenant, depsEv);
     try { await placerFenetre(userId, id, maintenant, deps); }
     catch (e: any) { console.error(`[fil/plan] placement du plan ${id} :`, e?.message ?? e); }
+  }
+}
+
+/** Vacances retirées : les répétitions des plans que le placement avait sautées ces jours-là reviennent. */
+export async function reposerRepetitions(userId: string, rendus: { debut: string; fin: string }, maintenant: Date, deps: DepsPlacementPlan = depsPlacementPlan): Promise<void> {
+  for (const id of await deps.plansValides(userId)) {
+    try { await placerFenetre(userId, id, maintenant, deps, rendus); }
+    catch (e: any) { console.error(`[fil/plan] répétitions du plan ${id} après des vacances :`, e?.message ?? e); }
   }
 }

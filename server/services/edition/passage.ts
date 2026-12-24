@@ -56,6 +56,8 @@ export interface DepsEdition {
   enregistrerCollecte(editionId: number, c: Collecte): Promise<void>;
   enregistrerChoix(e: Edition, c: Choix): Promise<void>;
   noterEchec(editionId: number, etape: string, essais: number, raison: string | null): Promise<void>;
+  /** En vacances : rien n'est lu, rien n'est dépensé. */
+  enVacances?(userId: string, jour: string): Promise<boolean>;
   /** Un seul passage à la fois, y compris entre deux serveurs. Null : un autre est en cours. */
   seul<T>(userId: string, fn: () => Promise<T>): Promise<T | null>;
 }
@@ -128,6 +130,7 @@ export async function avancer(d: DepsEdition, userId: string, maintenant: Date):
   if (!d.actif(userId)) return "rien";
   const r = await d.reglages(userId);
   if (!r || !dansLaFenetre(maintenant, r.jours)) return "rien";
+  if (await d.enVacances?.(userId, parisTodayString(maintenant))) return "rien";
   const fait = await d.seul(userId, async () => {
     const e = await d.edition(userId, r.projectId, parisTodayString(maintenant));
     if ((e.etape !== "collecte" && e.etape !== "choix") || e.essais >= ESSAIS_MAX) return "rien" as const;

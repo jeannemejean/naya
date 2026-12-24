@@ -17,6 +17,8 @@ import { dateDeRetassage } from "../repack-from";
 import { gardeSonHeurePassee, type GesteRetassage } from "../schedule-repack";
 import { parisMaintenant } from "./jour-fait";
 import { estTachePerso } from "@shared/vie-perso";
+import { estTachePublier } from "../campagne/production";
+import { enVacances } from "../vacances/jours";
 
 export type Refus = { ok: false; status: number; message: string };
 
@@ -24,6 +26,10 @@ export type Refus = { ok: false; status: number; message: string };
 export interface TacheReportee { id: number; titre: string; jour: string | null; heure: string | null }
 
 const NOMS_JOURS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+
+/** Ce que des vacances ne déplacent pas : la vie perso, un créneau régulier, « Publier » (l'heure du post). */
+const tenueParSonJour = (t: { source?: string | null; ritualId?: number | null; contentId?: number | null; title?: string | null }) =>
+  estTachePerso(t) || t.ritualId != null || (t.contentId != null && estTachePublier(t.title));
 
 /** Jour non travaillé → refus 400 (on ne déplace jamais en silence vers un jour travaillé). */
 export async function refusJourNonTravaille(userId: string, date: string): Promise<Refus | null> {
@@ -75,6 +81,11 @@ export async function creerTache(
   const refus = await controlerTache(userId, taskData);
   if (refus) return refus;
 
+  // Vacances : la tâche passe au premier créneau du retour, quelle que soit l'heure demandée.
+  if (taskData.scheduledDate && taskData.scheduledTime && !tenueParSonJour(taskData) && await enVacances(userId, taskData.scheduledDate)) {
+    taskData.scheduledTime = null;
+  }
+
   // Auto-assign time: date définie mais pas d'heure → trouver le premier créneau libre
   if (taskData.scheduledDate && !taskData.scheduledTime) {
     const slot = await storage.findFirstFreeSlot(userId, taskData.scheduledDate, taskData.estimatedDuration || 30);
@@ -106,7 +117,7 @@ export async function modifierTache(
   userId: string,
   taskId: number,
   patch: Record<string, unknown>,
-): Promise<{ ok: true; tache: Task; avant: Task; reportees?: TacheReportee[] } | Refus> {
+): Promise<{ ok: true; tache: Task; avant: Task; reportees?: TacheReportee[]; vacances?: true } | Refus> {
   // Propriété AVANT toute écriture : un identifiant fictif (événement d'agenda, jalon
   // virtuel) ou la tâche d'un autre compte → 404, rien n'est modifié.
   if (!Number.isInteger(taskId) || taskId <= 0) return { ok: false, status: 404, message: 'task_not_found' };
@@ -123,13 +134,14 @@ export async function modifierTache(
   // 2026-12-02 §4) : une heure → `heureChoisie`, un jour → `jourChoisi`, chacun valant le jour où
   // la tâche a été posée (l'épingle tombe si Naya la déplace ailleurs). Posé plus bas, une fois le
   // jour final connu.
-  const heureDonnee = typeof updates.scheduledTime === 'string' && /^\d{2}:\d{2}$/.test(updates.scheduledTime);
+  let heureDonnee = typeof updates.scheduledTime === 'string' && /^\d{2}:\d{2}$/.test(updates.scheduledTime);
   const jourDonne = typeof updates.scheduledDate === 'string';
 
   // If updating schedule-related fields, apply slot-safe logic
   const touchesSchedule = !!(updates.scheduledDate || updates.scheduledTime || updates.estimatedDuration);
   let ancienneDate: string | null = null;
   let geste: GesteRetassage | undefined;
+  let vacances = false;
   if (touchesSchedule) {
     ancienneDate = currentTask.scheduledDate ?? null;
 
@@ -140,6 +152,11 @@ export async function modifierTache(
       const refus = await refusJourNonTravaille(userId, merged.scheduledDate);
       if (refus) return refus;
     }
+
+    // Posée pendant des vacances : elle passe au retour, et l'écran le dit.
+    const jourDemande: string | null = merged.scheduledDate ?? null;
+    vacances = jourDonne && !tenueParSonJour(merged) && await enVacances(userId, merged.scheduledDate);
+    if (vacances) { merged.scheduledTime = null; heureDonnee = false; }
 
     // Ramenée à aujourd'hui sans heure choisie : son ancienne heure, déjà passée, ne vaut plus rien.
     const { jour: aujourdhui, minutes: maintenantMin } = parisMaintenant(new Date());
@@ -185,7 +202,8 @@ export async function modifierTache(
     // nouveau jour (sinon le re-tassage la ramènerait aussitôt avant).
     if (updates.scheduledDate && !('dueDate' in updates) && (currentTask as any).dueDate) {
       const echeance = parisTodayString(new Date((currentTask as any).dueDate));
-      if (updates.scheduledDate > echeance) updates.dueDate = wallClockToInstant('Europe/Paris', updates.scheduledDate, '23:59');
+      // Ce sont les vacances qui l'ont menée plus loin, pas elle : son échéance ne bouge pas.
+      if ((vacances ? jourDemande! : updates.scheduledDate) > echeance) updates.dueDate = wallClockToInstant('Europe/Paris', updates.scheduledDate, '23:59');
     }
 
     // `scheduledEndTime` est DÉRIVÉE : on la recalcule dès que l'heure ou la durée
@@ -232,7 +250,7 @@ export async function modifierTache(
   const reportees = Array.from(geste?.changes.values() ?? [])
     .filter((c) => c.id !== taskId && c.jour !== c.jourAvant)
     .map((c) => ({ id: c.id, titre: c.titre, jour: c.jour, heure: c.heure }));
-  return { ok: true, tache, avant: currentTask, ...(reportees.length > 0 ? { reportees } : {}) };
+  return { ok: true, tache, avant: currentTask, ...(reportees.length > 0 ? { reportees } : {}), ...(vacances ? { vacances: true as const } : {}) };
 }
 
 /**

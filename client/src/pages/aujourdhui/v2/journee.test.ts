@@ -71,6 +71,16 @@ describe("resumeJournee", () => {
   });
 });
 
+describe("resumeJournee en vacances", () => {
+  it("dit jusqu'à quand, à la place des tâches ; le dernier jour, sans date", () => {
+    const vacances = { debut: "2026-12-28", fin: "2027-01-03" };
+    expect(resumeJournee([], "2026-12-29", "pret", vacances)).toBe("Mardi 29 décembre : tu es en vacances jusqu'au dimanche 3 janvier.");
+    expect(resumeJournee([], "2027-01-03", "pret", vacances)).toBe("Dimanche 3 janvier : tu es en vacances.");
+    expect(resumeJournee([], "2026-12-29", "pret", { ...vacances, fin: "2027-01-01" })).toContain("jusqu'au vendredi 1er janvier.");
+    expect(resumeJournee([], "2026-12-29", "chargement", vacances)).toBe("Mardi 29 décembre");
+  });
+});
+
 describe("resumeJournee pendant le chargement (retour du 7 déc.)", () => {
   it("ne dit jamais « rien de prévu » tant que la journée n'est pas chargée", () => {
     expect(resumeJournee([], "2026-12-07", "chargement")).toBe("Lundi 7 décembre");

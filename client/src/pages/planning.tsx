@@ -24,6 +24,8 @@ import OngletsEspace from "@/components/navigation/OngletsEspace";
 import TimeGrid from "@/components/time-grid";
 import PlanningStartBanner from "@/components/PlanningStartBanner";
 import TachesRangees from "@/components/TachesRangees";
+import { BoutonVacances, EncartVacances } from "@/components/Vacances";
+import { estJourDeVacances } from "@shared/vacances";
 import ProjectSetupBanner from "@/components/accueil-retire/ProjectSetupBanner";
 import OverdueTasks from "@/components/accueil-retire/OverdueTasks";
 import type { Project } from "@shared/schema";
@@ -311,6 +313,8 @@ export default function Planning({ onSearchClick }: Props) {
     else toggleMutation.mutate(taskId);
   };
 
+  const [vacancesOuvert, setVacancesOuvert] = useState(false);
+
   const pauseMutation = useMutation({
     mutationFn: () => apiRequest("POST", "/api/planning/pause").then(r => r.json()),
     onSuccess: () => {
@@ -574,6 +578,7 @@ export default function Planning({ onSearchClick }: Props) {
                   {t('planning.pause')}
                 </button>
               )}
+              <BoutonVacances ouvert={vacancesOuvert} onBasculer={() => setVacancesOuvert((o) => !o)} />
               <PlanningRestartButton className="flex items-center gap-1.5 font-display text-[9px] px-3 py-1.5 rounded-sm border border-naya-olive-18 text-naya-olive-55 hover:text-naya-olive hover:border-naya-olive-35 transition-colors cursor-pointer disabled:opacity-50">
                 <span className="text-[10px]">◈</span>
                 {t('planning.restart')}
@@ -599,6 +604,7 @@ export default function Planning({ onSearchClick }: Props) {
           {/* Bannières de démarrage et tâches jamais planifiées : chacune ne s'affiche que si elle a
               quelque chose à dire. Bornée en hauteur pour laisser la place au calendrier. */}
           <div className="px-5 flex-shrink-0 max-h-[35vh] overflow-y-auto empty:hidden [&:has(>*)]:pt-4">
+            <EncartVacances ouvert={vacancesOuvert} onFermer={() => setVacancesOuvert(false)} workDays={preferences?.workDays} />
             <PlanningStartBanner />
             <ProjectSetupBanner />
             <TachesRangees />
@@ -631,6 +637,7 @@ export default function Planning({ onSearchClick }: Props) {
                   const dayTasks = tasksByDate[dateKey] || [];
                   const avail   = availabilityData.find((a: any) => a.date === dateKey);
                   const dayType = avail?.dayType;
+                  const enVacances = !!avail && estJourDeVacances(avail);
                   const visible  = dayTasks.slice(0, 4);
                   const overflow = dayTasks.length - visible.length;
 
@@ -652,7 +659,9 @@ export default function Planning({ onSearchClick }: Props) {
                         <span className={`font-display text-[11px] ${isToday ? 'text-naya-olive font-medium' : 'text-naya-olive-55'}`}>
                           {day.getDate()}
                         </span>
-                        {dayType && dayType !== 'full' && (
+                        {enVacances ? (
+                          <span className="text-[10px] text-primary">{t('vacances.bouton')}</span>
+                        ) : dayType && dayType !== 'full' && (
                           <span className="text-[9px] text-naya-olive-35 font-mono">
                             {DAY_TYPE_SYMBOL[dayType] || ''}
                           </span>

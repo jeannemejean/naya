@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const storageMock = {
+  joursVacances: async (_u: string, _d: string) => new Set<string>(),
   getActiveUserIds: vi.fn(),
   getUserPreferences: vi.fn(),
   getTasksInRange: vi.fn(),

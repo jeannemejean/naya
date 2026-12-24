@@ -12,6 +12,7 @@ const storage = {
   createPendingMessage: vi.fn(async (m: any) => { messages.push({ ...m, createdAt: new Date() }); }),
   getBehavioralSignals: vi.fn(async () => signaux),
   createBehavioralSignal: vi.fn(async (s: any) => { signaux.push({ ...s, createdAt: new Date() }); }),
+  getDayAvailability: vi.fn(async (_u: string, _d: string): Promise<any> => undefined),
 };
 vi.mock("../storage", () => ({ storage }));
 vi.mock("./claude", () => ({ callClaude: vi.fn(async () => "Qu'est-ce qui a bloqué ?"), CLAUDE_MODELS: {} }));
@@ -31,6 +32,16 @@ describe("runEndOfDayReflection", () => {
     await runEndOfDayReflection();
     expect(storage.createPendingMessage).toHaveBeenCalledTimes(1);
     expect(storage.createBehavioralSignal).toHaveBeenCalledTimes(1);
+  });
+
+  it("en vacances : aucune question, aucun motif ; un jour off posé à la main ne change rien", async () => {
+    storage.getDayAvailability.mockResolvedValueOnce({ date: "2026-12-15", dayType: "off", notes: "vacances" });
+    await runEndOfDayReflection();
+    expect(storage.createPendingMessage).not.toHaveBeenCalled();
+    expect(storage.createBehavioralSignal).not.toHaveBeenCalled();
+    storage.getDayAvailability.mockResolvedValueOnce({ date: "2026-12-15", dayType: "off", notes: null });
+    await runEndOfDayReflection();
+    expect(storage.createPendingMessage).toHaveBeenCalledTimes(1);
   });
 
   it("le lendemain : une nouvelle question", async () => {

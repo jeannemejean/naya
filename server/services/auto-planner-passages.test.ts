@@ -5,9 +5,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const h = vi.hoisted(() => ({
   lignes: new Map<string, { debut: number; succes?: number; erreur?: number }>(),
-  reprendre: vi.fn(), etats: [] as any[],
+  reprendre: vi.fn(), etats: [] as any[], vacances: [] as string[],
 }));
 const storageMock = {
+  joursVacances: vi.fn(async (_u: string, _d: string) => new Set<string>(h.vacances)),
+  getDayAvailability: vi.fn(async (_u: string, date: string) => (h.vacances.includes(date) ? { date, dayType: "off", notes: "vacances" } : undefined)),
   getActiveUserIds: vi.fn(async () => ["u1"]),
   getUserPreferences: vi.fn(async () => ({ planningStatus: "active", workDays: "mon,tue,wed,thu,fri" })),
 };
@@ -41,7 +43,7 @@ const serveur = async () => { vi.resetModules(); return import("./auto-planner")
 vi.setConfig({ testTimeout: 60_000 });
 
 beforeEach(() => {
-  h.lignes.clear(); h.etats = [];
+  h.lignes.clear(); h.etats = []; h.vacances = [];
   h.reprendre.mockReset().mockResolvedValue(BILAN);
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -102,6 +104,13 @@ describe("reprise de minuit", () => {
     expect(h.reprendre.mock.calls[0][1]).toMatchObject({ aujourdhui: "2026-12-19", cible: "2026-12-21", inclureAujourdhui: false });
   });
 
+  it("pendant les vacances, la journée part au retour, pas au lendemain", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-15T23:00:00Z") }); // minuit, du mardi 15 au mercredi 16
+    h.vacances = ["2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20", "2026-12-21"];
+    await (await serveur()).runEndOfDayRollover();
+    expect(h.reprendre.mock.calls[0][1]).toMatchObject({ aujourdhui: "2026-12-16", cible: "2026-12-22" });
+  });
+
   it("serveur arrêté à minuit, relancé à 15 h : rattrapée, et rien n'est replacé avant l'heure qu'il est", async () => {
     vi.useFakeTimers({ now: new Date("2026-12-15T14:00:00Z") }); // 15 h à Paris
     (await serveur()).scheduleEndOfDayRollover();
@@ -139,6 +148,20 @@ describe("passage du matin", () => {
     (await serveur()).scheduleAutoPlanner();
     await vi.advanceTimersByTimeAsync(1000);
     expect(h.lignes.get("matin:u1")!.debut).toBeGreaterThan(Date.parse("2026-12-15T06:29:00Z"));
+  });
+
+  it("en vacances : le matin est passé sans rien préparer, et ne se rattrape pas ; le retour prépare", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-15T06:00:00Z") });
+    h.vacances = ["2026-12-15"];
+    storageMock.getUserPreferences.mockClear();
+    const s = await serveur();
+    expect(await s.runDailyAutoPlanner(undefined, new Date())).toMatchObject({ skipped: 1, errors: 0 });
+    expect(storageMock.getUserPreferences).not.toHaveBeenCalled();
+    expect(h.lignes.get("matin:u1")!.succes).toBeTruthy();
+    vi.setSystemTime(new Date("2026-12-16T06:00:00Z"));
+    storageMock.getUserPreferences.mockRejectedValueOnce(new Error("stop ici")); // le contenu du passage est testé ailleurs
+    await s.runDailyAutoPlanner(undefined, new Date());
+    expect(storageMock.getUserPreferences).toHaveBeenCalled();
   });
 
   it("passage déjà fait ce matin, ou après-midi : aucun rattrapage", async () => {

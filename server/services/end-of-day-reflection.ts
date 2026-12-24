@@ -5,6 +5,7 @@ import { energieDuJour } from "./equipe/signaux";
 import { passageUnique } from "./passage-unique";
 import { parisWallClockToInstant } from "../utils/timezone";
 import { plusJours } from "@shared/atelier";
+import { enVacances } from "./vacances/jours";
 
 // ════════════════════════════════════════════════════════════════════════════════
 // BILAN DE FIN DE JOURNÉE (Part 4)
@@ -95,7 +96,7 @@ export async function runEndOfDayReflectionForUser(
   const dryRun = opts?.dryRun === true;
   try {
     const prefs = await storage.getUserPreferences(userId).catch(() => null);
-    if ((prefs as any)?.planningStatus === "paused") return { asked: false };
+    if ((prefs as any)?.planningStatus === "paused" || await enVacances(userId, today)) return { asked: false };
 
     const todayTasks = await storage.getTasksInRange(userId, today, today).catch(() => []);
     const real = (todayTasks as any[]).filter((t) => t.type !== "milestone" && t.source !== "milestone");

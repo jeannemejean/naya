@@ -10,6 +10,7 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); });
 
 const storageMock = {
+  joursVacances: async (_u: string, _d: string) => new Set<string>(),
   getActiveUserIds: vi.fn(), getUserPreferences: vi.fn(), getTasksInRange: vi.fn(), getBrandDna: vi.fn(),
   getDayAvailability: vi.fn(), getProjects: vi.fn(), updateTask: vi.fn(), fixOverlappingTasks: vi.fn(),
   saveCompanionMessage: vi.fn(), findFirstFreeSlot: vi.fn(),

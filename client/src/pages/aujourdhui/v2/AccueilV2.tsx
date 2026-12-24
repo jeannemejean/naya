@@ -6,6 +6,8 @@ import { useTranslation } from "react-i18next";
 import Sidebar from "@/components/sidebar";
 import OngletsEspace from "@/components/navigation/OngletsEspace";
 import QuickCapture from "@/components/quick-capture";
+import { useVacances } from "@/components/Vacances";
+import { vacancesEnCours } from "@shared/vacances";
 import type { LigneNaya } from "@shared/accueil";
 import type { DonneesAccueil } from "@/lib/accueil";
 import { CarteReprise } from "../CarteReprise";
@@ -27,6 +29,7 @@ export function AccueilV2({ donnees, taches, etat = "pret", today, prenom, enAtt
 }) {
   const { t } = useTranslation();
   const fil = useMatinFil();
+  const vacances = useVacances();
   const [ligne, setLigne] = useState<LigneNaya | null>(null);
   const [, naviguer] = useLocation();
   // Une question qui se règle ailleurs (bilan d'un essai) mène à sa page au lieu d'ouvrir le panneau.
@@ -50,7 +53,7 @@ export function AccueilV2({ donnees, taches, etat = "pret", today, prenom, enAtt
               <h1 className="font-accueil text-[30px] leading-tight text-foreground sm:text-[34px]">
                 {prenom ? t("accueil.bonjour", { prenom }) : t("accueil.bonjourSansPrenom")}
               </h1>
-              <p className="mt-1 text-[15px] text-muted-foreground">{resumeJournee(elements, today, etat)}</p>
+              <p className="mt-1 text-[15px] text-muted-foreground">{resumeJournee(elements, today, etat, vacancesEnCours(vacances, today))}</p>
             </header>
             <CartesChiffres cartes={donnees.cartes} catalogue={donnees.catalogue} favoris={donnees.favoris} choix={donnees.choix} />
             <QuickCapture variante="pilule" />

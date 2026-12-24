@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // rolloverStaleTasks ne déplace plus rien lui-même : il choisit le jour de reprise et confie
 // les tâches à la reprise intelligente (services/reprise), testée à part.
-vi.mock("../storage", () => ({ storage: { getUserPreferences: vi.fn() } }));
+vi.mock("../storage", () => ({ storage: { getUserPreferences: vi.fn(), joursVacances: async () => new Set() } }));
 vi.mock("./reprise", () => ({ reprendreTaches: vi.fn() }));
 vi.mock("./reprise/deps", () => ({ depsReprise: vi.fn().mockResolvedValue({}) }));
 

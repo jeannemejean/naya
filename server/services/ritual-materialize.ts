@@ -3,6 +3,7 @@
 import { storage } from "../storage";
 import { ritualOccursOn, buildRitualTask, estRituelDeCreation } from "./rituals";
 import { rattacheurDuPassage } from "./fil/rattachement";
+import { enVacances } from "./vacances/jours";
 
 /**
  * Crée la tâche du jour pour chaque rituel actif tombant à cette date.
@@ -16,6 +17,7 @@ const decalerJour = (ds: string, n: number) => {
 };
 
 export async function materializeRituals(userId: string, date: string): Promise<number> {
+  if (await enVacances(userId, date)) return 0; // vacances : pas de créneau régulier ce jour-là
   const rituals = await storage.getActiveRituals(userId);
   let created = 0;
   // Fil conducteur (spec §8, point 6) : un rituel de CRÉATION (titre reconnu par

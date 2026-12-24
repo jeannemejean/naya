@@ -5,7 +5,7 @@ vi.mock("../usage", () => ({ isAiBlocked: vi.fn() }));
 vi.mock("../claude", () => ({ callClaudeWithContext: vi.fn(), CLAUDE_MODELS: { fast: "f", smart: "s" } }));
 vi.mock("../../db", () => ({ db: {} }));
 
-import { occurrences, placerFenetre, tachesDeLaFenetre, jourPlus, etapeEnCours, liensDeLaFenetre, declenchementsAFaire, cadencesDuPlan, compteCommePlacee, departDuRythme, repetitionsPassees } from "./plan-placement";
+import { occurrences, placerFenetre, reposerRepetitions, tachesDeLaFenetre, jourPlus, etapeEnCours, liensDeLaFenetre, declenchementsAFaire, cadencesDuPlan, compteCommePlacee, departDuRythme, repetitionsPassees } from "./plan-placement";
 import { friseDuPlan } from "../methodes/preparer";
 import type { DepsPlacementPlan } from "./plan-placement-deps";
 import { insertTaskSchema } from "@shared/schema";
@@ -450,6 +450,55 @@ describe("fin de phase : les répétitions des semaines passées sont rangées, 
     const rangs = d.creees.filter((c) => c.actionData.noeud === deux.id && !c.retiree && !c.actionData.cle.startsWith("dec|"))
       .sort((x, y) => x.actionData.cle.localeCompare(y.actionData.cle)).map((c) => /\((\d)\/2\)$/.exec(c.title)![1]);
     expect(rangs.slice(1).every((r, i) => r !== rangs[i])).toBe(true); // 1, 2, 1, 2…
+  });
+
+  it("deux semaines de vacances : aucune action régulière créée pendant, ni reportée au retour ; les étapes, elles, passent au retour", async () => {
+    const vac = new Set(Array.from({ length: 14 }, (_, n) => jourPlus(AUJ, 7 + n))); // du lundi 14 au dimanche 27 décembre
+    const sans = deps(), d = deps();
+    d.joursVacances = async () => vac;
+    d.joursTravailles = async () => (iso: string) => ![0, 6].includes(new Date(iso + "T12:00:00Z").getUTCDay()) && !vac.has(iso);
+    const RE = /\|\d{4}-\d{2}-\d{2}$/;
+    for (let n = 0; n <= 28; n++) {
+      sans.aujourdhui = d.aujourdhui = () => jourPlus(AUJ, n);
+      await placerFenetre("u", 9, MAINTENANT, sans);
+      await placerFenetre("u", 9, MAINTENANT, d);
+    }
+    expect(d.creees.filter((c) => vac.has(c.scheduledDate))).toEqual([]);
+    const cles = (x: any[], regulieres: boolean) => x.filter((c) => RE.test(c.actionData.cle) === regulieres).map((c) => c.actionData.cle).sort();
+    // Celles des vacances sont sautées, rien d'autre ne manque et rien ne s'ajoute.
+    expect(cles(sans.creees, true).some((k) => vac.has(k.slice(-10)))).toBe(true);
+    expect(cles(d.creees, true)).toEqual(cles(sans.creees, true).filter((k) => !vac.has(k.slice(-10))));
+    expect(cles(d.creees, false)).toEqual(cles(sans.creees, false));
+  });
+
+  it("vacances retirées : les répétitions sautées reviennent, une fois, et rien de ce qui a été supprimé ailleurs", async () => {
+    const sem = Array.from({ length: 5 }, (_, n) => jourPlus(AUJ, 7 + n)); // du 14 au 18 décembre
+    const RE = /\|\d{4}-\d{2}-\d{2}$/;
+    const attendues = tachesDeLaFenetre(frise, jalons, 1, AUJ, fin).filter((t) => RE.test(t.cle)).map((t) => t.cle);
+    const d = deps();
+    let vac = new Set(sem);
+    d.joursVacances = async () => vac;
+    await placerFenetre("u", 9, MAINTENANT, d);
+    const cles = () => d.creees.map((c) => c.actionData.cle).filter((k) => RE.test(k)).sort();
+    expect(cles().some((k) => vac.has(k.slice(-10)))).toBe(false);
+    // Supprimée par elle entre-temps, hors vacances : elle ne revient pas.
+    const perdue = d.creees.findIndex((c) => RE.test(c.actionData.cle));
+    const [{ actionData: { cle: supprimee } }] = d.creees.splice(perdue, 1);
+    vac = new Set();
+    d.aujourdhui = () => jourPlus(AUJ, 1);
+    const rendus = { debut: sem[0], fin: sem[4] };
+    await reposerRepetitions("u", rendus, MAINTENANT, d);
+    await reposerRepetitions("u", rendus, MAINTENANT, d);
+    expect(cles()).toEqual(attendues.filter((k) => k !== supprimee).sort());
+  });
+
+  it("une répétition d'un samedi, reportée au lundi de vacances : sautée, pas empilée au retour", async () => {
+    const samedi = jourPlus(AUJ, 5), vac = new Set(Array.from({ length: 5 }, (_, n) => jourPlus(AUJ, 7 + n)));
+    const d = deps({ refuser: (x) => [0, 6].includes(new Date(x.scheduledDate + "T12:00:00Z").getUTCDay()) });
+    d.joursVacances = async () => vac;
+    d.ligne.placeJusqua = jourPlus(samedi, -1); d.ligne.phasePlacee = 1; d.ligne.phaseDepuis = samedi;
+    await placerFenetre("u", 9, MAINTENANT, d);
+    expect(d.creees.filter((c) => c.actionData.cle.endsWith(`|${samedi}`))).toEqual([]);
   });
 
   it("une tâche neuve ne dépend jamais d'une répétition rangée", async () => {

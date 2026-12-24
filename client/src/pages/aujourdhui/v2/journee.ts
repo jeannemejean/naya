@@ -2,6 +2,7 @@
 // Urgences d'abord, puis les questions et gestes de Naya, puis tout le reste à son heure ; chaque
 // élément a sa raison et, quand il existe, son geste direct.
 import type { LigneNaya } from "@shared/accueil";
+import type { Vacances } from "@shared/vacances";
 import type { TacheJour } from "../useActionsTaches";
 
 export type TacheV2 = TacheJour & { urgent?: boolean | null; leadId?: number | null };
@@ -62,11 +63,14 @@ export function journeeV2(
 
 const NOMBRES = ["Zéro", "Une", "Deux", "Trois", "Quatre", "Cinq"];
 
-export function resumeJournee(elements: ElementJournee[], date: string, etat: "chargement" | "erreur" | "pret" = "pret"): string {
-  const jour = new Date(`${date}T12:00:00Z`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+const jourLong = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).replace(" 1 ", " 1er ");
+
+export function resumeJournee(elements: ElementJournee[], date: string, etat: "chargement" | "erreur" | "pret" = "pret", vacances: Vacances | null = null): string {
+  const jour = jourLong(date);
   const titre = jour.charAt(0).toUpperCase() + jour.slice(1);
   // Tant que la journée n'est pas lue, on ne dit pas « rien de prévu » (faux le temps du chargement).
   if (etat !== "pret") return titre;
+  if (vacances) return `${titre} : tu es en vacances${vacances.fin > date ? ` jusqu'au ${jourLong(vacances.fin)}` : ""}.`;
   const siennes = elements.filter((e) => e.genre === "tache" || e.genre === "ligne");
   const aFaire = siennes.filter((e) => !e.fait);
   if (aFaire.length === 0) return siennes.length > 0 ? `${titre} : tout est fait.` : `${titre} : rien de prévu.`;

@@ -4,13 +4,15 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { getTableName } from "drizzle-orm";
 
-const h = vi.hoisted(() => ({ taches: [] as any[], ecritures: [] as Array<{ id: number; set: any }>, dependances: [] as any[] }));
+const h = vi.hoisted(() => ({ taches: [] as any[], ecritures: [] as Array<{ id: number; set: any }>, dependances: [] as any[], off: [] as string[], note: "vacances" as string | null, posts: [] as any[] }));
 vi.mock("./services/google-calendar", () => ({ getCalendarEvents: async () => [], getCalendarBlockedRanges: async () => [] }));
 vi.mock("./db", () => {
   const sql = (w: any) => new PgDialect().sqlToQuery(w);
   const lignes = (table: string, where: any): any[] => {
     if (table === "user_preferences") return [{ workDayStart: "10:00", workDayEnd: "18:00", lunchBreakStart: "12:00", lunchBreakEnd: "14:00", lunchBreakEnabled: true, workDays: "mon,tue,wed,thu,fri", bufferMin: 10 }];
     if (table === "task_dependencies") return h.dependances;
+    if (table === "day_availability") return h.off.map((date) => ({ userId: "u1", date, dayType: "off", notes: h.note }));
+    if (table === "content") return h.posts;
     if (table !== "tasks") return [];
     const q = where ? sql(where) : { sql: "", params: [] };
     if (q.sql.includes('"tasks"."content_id" is not null')) return h.taches.filter((t) => t.contentId != null);
@@ -45,7 +47,7 @@ const tache = (id: number, x: any) => ({
 });
 
 beforeEach(() => {
-  h.taches = []; h.ecritures = []; h.dependances = [];
+  h.taches = []; h.ecritures = []; h.dependances = []; h.off = []; h.note = "vacances"; h.posts = [];
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-15T07:00:00Z") }); // mardi, 8 h à Paris
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "log").mockImplementation(() => {});
@@ -169,5 +171,81 @@ describe("fixOverlappingTasks : un geste à la main", () => {
     h.taches[0].actionData = null; // sans choix : au plus tôt, comme avant
     await storage.fixOverlappingTasks("u1", "2026-12-15");
     expect(h.taches[0].scheduledTime).toBe("10:00");
+  });
+});
+
+describe("vacances : rien n'y reste", () => {
+  const VACANCES = ["2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20", "2026-12-21", "2026-12-22"]; // jeudi → mardi
+  const jours = () => Object.fromEntries(h.taches.map((t) => [t.id, t.scheduledDate]));
+
+  it("les tâches passent au retour, avec une heure ; le débordement d'un jour plein saute aussi les vacances", async () => {
+    h.off = VACANCES;
+    h.taches = [
+      tache(1, { scheduledDate: "2026-12-17", scheduledTime: "10:00", scheduledEndTime: "11:00" }),
+      tache(2, { scheduledDate: "2026-12-21" }),
+      ...[3, 4, 5, 6, 7, 8].map((id) => tache(id, { scheduledDate: "2026-12-16", estimatedDuration: 90 })), // 9 h pour 6 h
+    ];
+    await storage.fixOverlappingTasks("u1", "2026-12-15");
+    expect(h.taches.filter((t) => VACANCES.includes(t.scheduledDate))).toEqual([]);
+    expect(Math.min(...h.taches.slice(0, 2).map((t) => Number(t.scheduledDate.slice(-2))))).toBeGreaterThanOrEqual(23);
+    expect(h.taches.every((t) => /^\d{2}:\d{2}$/.test(t.scheduledTime))).toBe(true);
+    expect(h.taches.filter((t) => t.id > 2).some((t) => t.scheduledDate >= "2026-12-23")).toBe(true);
+  });
+
+  it("une échéance pendant les vacances : la tâche se fait avant le départ", async () => {
+    h.off = VACANCES;
+    h.taches = [
+      tache(1, { scheduledDate: "2026-12-18", dueDate: new Date("2026-12-21T17:00:00Z") }),
+      tache(2, { scheduledDate: "2026-12-18", dueDate: new Date("2026-12-30T17:00:00Z") }),
+    ];
+    await storage.fixOverlappingTasks("u1", "2026-12-15");
+    expect(jours()).toEqual({ 1: "2026-12-16", 2: "2026-12-23" });
+  });
+
+  it("vie perso, créneau régulier et « Publier » ne bougent pas", async () => {
+    h.off = VACANCES;
+    h.posts = [{ id: 9, userId: "u1", scheduledFor: new Date("2026-12-18T17:00:00Z"), title: "P", postFormat: "post", contentType: "post", publishedAt: null, postStatus: "scheduled" }];
+    h.taches = [
+      tache(1, { scheduledDate: "2026-12-18", source: "vie_perso", scheduledTime: "19:00", scheduledEndTime: "20:00", schedulingMode: "fixed" }),
+      tache(2, { scheduledDate: "2026-12-18", ritualId: 4, scheduledTime: "10:00", scheduledEndTime: "11:00", schedulingMode: "fixed" }),
+      tache(3, { scheduledDate: "2026-12-18", contentId: 9, title: "Publier — P", scheduledTime: "18:00", scheduledEndTime: "18:15", estimatedDuration: 15 }),
+    ];
+    await storage.fixOverlappingTasks("u1", "2026-12-15");
+    expect(jours()).toEqual({ 1: "2026-12-18", 2: "2026-12-18", 3: "2026-12-18" });
+  });
+
+  it("une relance prévue ces jours-là ou la place d'un objectif : au retour, pas avant le départ", async () => {
+    h.off = VACANCES;
+    h.taches = [
+      tache(1, { scheduledDate: "2026-12-18", source: "relance_prospect" }),
+      tache(2, { scheduledDate: "2026-12-18", actionData: { placeObjectif: "2026-12-18" } }),
+    ];
+    await storage.fixOverlappingTasks("u1", "2026-12-15");
+    expect(jours()).toEqual({ 1: "2026-12-23", 2: "2026-12-23" });
+  });
+
+  it("un jour off posé à la main n'est pas des vacances : ce qui y est posé y reste", async () => {
+    h.off = VACANCES; h.note = null;
+    h.taches = [tache(1, { scheduledDate: "2026-12-17", schedulingMode: "fixed", scheduledTime: "15:00", scheduledEndTime: "16:00" }), tache(2, { scheduledDate: "2026-12-18" })];
+    await storage.fixOverlappingTasks("u1", "2026-12-15");
+    expect(jours()).toEqual({ 1: "2026-12-17", 2: "2026-12-18" });
+  });
+
+  it("une tâche plus longue que tout créneau : le premier jour travaillé, jamais un jour de vacances", async () => {
+    h.off = VACANCES;
+    expect((await storage.findFirstFreeSlot("u1", "2026-12-17", 600)).date).toBe("2026-12-23");
+  });
+
+  it("premier créneau libre : jamais un jour de vacances, même pour de longues vacances", async () => {
+    h.off = Array.from({ length: 40 }, (_, i) => new Date(Date.UTC(2026, 11, 16 + i)).toISOString().slice(0, 10));
+    expect(await storage.findFirstFreeSlot("u1", "2026-12-16", 30)).toEqual({ date: "2027-01-25", time: "10:00" });
+  });
+
+  it("jours off illisibles : le re-tassage continue sans eux", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(storage as any, "getDayAvailabilityRange").mockRejectedValue(new Error("base"));
+    h.taches = [tache(1, { scheduledDate: "2026-12-17" })];
+    await storage.fixOverlappingTasks("u1", "2026-12-15");
+    expect(h.taches[0]).toMatchObject({ scheduledDate: "2026-12-17", scheduledTime: "10:00" });
   });
 });

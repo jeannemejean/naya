@@ -56,6 +56,9 @@ import { registerEquipeRoutes } from "./routes-equipe";
 import { registerEssaisRoutes } from "./routes-essais";
 import { registerCommunauteRoutes } from "./routes-communaute";
 import { registerEditionRoutes } from "./routes-edition";
+import { registerVacancesRoutes } from "./routes-vacances";
+import { rendreJour } from "./services/vacances";
+import { enVacances } from "./services/vacances/jours";
 import { registerCeQuiMarcheRoutes } from "./routes-ce-qui-marche";
 import { registerMesureRoutes } from "./routes-mesure";
 import { registerTournageRoutes } from "./routes-tournage";
@@ -2918,7 +2921,14 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const userId = req.userId;
       const { date } = req.params;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ message: 'Invalid date format' });
-      const row = await storage.upsertDayAvailability(userId, date, sansChampsProteges(req.body, 'date'));
+      const reglage: any = sansChampsProteges(req.body, 'date');
+      // Un jour de vacances redevient travaillé : ce que les vacances en avaient déplacé revient d'abord.
+      if (reglage.dayType && reglage.dayType !== 'off' && await enVacances(userId, date)) {
+        const r = await rendreJour((await import("./services/vacances/deps")).depsVacances, userId, date, new Date());
+        if (r && !r.ok) return res.status(409).json({ message: r.raison });
+        reglage.notes ??= null;
+      }
+      const row = await storage.upsertDayAvailability(userId, date, reglage);
       res.json(row);
     } catch (error) {
       console.error("Error upserting availability:", error);
@@ -4398,7 +4408,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       // Logique partagée avec l'agent : voir services/taches/ecrire-tache.ts.
       const r = await modifierTache(req.userId, parseInt(id), req.body);
       if (!r.ok) return res.status(r.status).json({ message: r.message });
-      res.json(r.reportees ? { ...r.tache, reportees: r.reportees } : r.tache);
+      res.json({ ...r.tache, ...(r.reportees ? { reportees: r.reportees } : {}), ...(r.vacances ? { vacances: true } : {}) });
     } catch (error) {
       console.error("Error updating task:", error);
       res.status(500).json({ message: "Failed to update task" });
@@ -11670,6 +11680,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
   registerEssaisRoutes(app);
   registerCommunauteRoutes(app);
   registerEditionRoutes(app);
+  registerVacancesRoutes(app);
   registerCeQuiMarcheRoutes(app);
   registerMesureRoutes(app);
   registerTournageRoutes(app);

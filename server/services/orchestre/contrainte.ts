@@ -65,6 +65,15 @@ export function contrainteDe(t: TacheContrainte, ctx: { aujourdhui: string; jour
   return { echeance: souple, durete: "souple" };
 }
 
+/**
+ * L'échéance qui ne dépend pas du jour où la tâche est posée : ni une relance prévue ce jour-là, ni la
+ * place réservée à un objectif. Des vacances peuvent reporter celles-là au retour, pas une vraie échéance.
+ */
+export function echeanceFixe(t: TacheContrainte, ctx: { aujourdhui: string; jourPost?: string | null }): string | null {
+  const actionData = t.actionData && typeof t.actionData === "object" ? { ...t.actionData, placeObjectif: null } : t.actionData;
+  return contrainteDe({ ...t, actionData, source: t.source === "relance_prospect" ? null : t.source }, ctx).echeance;
+}
+
 /** Vrai si la tâche est au vivier : échéance souple dépassée de plus de PEREMPTION_JOURS, sans échéance dure. */
 export function estPerimee(t: TacheContrainte, aujourdhui: string): boolean {
   if (t.contentId != null || echeanceDure(t)) return false;

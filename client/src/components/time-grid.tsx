@@ -11,6 +11,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useAutoRebalance } from "@/hooks/use-auto-rebalance";
 import type { Project } from "@shared/schema";
+import { estJourDeVacances } from "@shared/vacances";
 
 interface Task {
   id: number;
@@ -132,6 +133,7 @@ function DayAvailabilityBadge({
   availability?: DayAvailability | null;
   onSelect: (date: string, type: string) => void;
 }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const current = availability?.dayType || 'full';
 
@@ -164,7 +166,7 @@ function DayAvailabilityBadge({
         className={`font-display text-[8px] px-1.5 py-0.5 rounded-pill transition-colors cursor-pointer ${BADGE_STYLES[current] || BADGE_STYLES.full}`}
         title="Type de journée"
       >
-        {currentOpt.symbol} {currentOpt.label.split(' ')[0]}
+        {availability && estJourDeVacances(availability) ? t('vacances.bouton') : <>{currentOpt.symbol} {currentOpt.label.split(' ')[0]}</>}
       </button>
       {open && (
         <>
@@ -475,8 +477,13 @@ export default function TimeGrid({
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/availability'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/vacances'] });
       triggerAutoRebalance();
     },
+    // Un jour de vacances ne change pas pendant que Naya range le planning : le dire, ne pas faire semblant.
+    onError: (error: any) => toast({
+      title: t(String(error?.message ?? "").includes('"occupe"') ? "vacances.refus.occupe" : "vacances.echec"), variant: "destructive",
+    }),
   });
 
   const draggingTask    = useRef<Task | null>(null);
@@ -804,7 +811,7 @@ export default function TimeGrid({
                       className="font-display text-[9px] text-naya-olive-18 select-none"
                       style={{ transform: 'rotate(-30deg)' }}
                     >
-                      Jour off
+                      {avail && estJourDeVacances(avail) ? t('vacances.bouton') : 'Jour off'}
                     </span>
                   </div>
                 )}

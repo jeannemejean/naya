@@ -18,6 +18,7 @@ const storageMock = {
   checkSlotAvailability: vi.fn(),
   fixOverlappingTasks: vi.fn(),
   getRitualTaskForDate: vi.fn(),
+  getDayAvailability: vi.fn(),
 };
 vi.mock("../../storage", () => ({ storage: storageMock }));
 
@@ -42,6 +43,49 @@ beforeEach(() => {
   storageMock.findFirstFreeSlot.mockResolvedValue({ date: "2026-10-06", time: "09:00" });
   storageMock.checkSlotAvailability.mockResolvedValue({ available: true });
   storageMock.fixOverlappingTasks.mockResolvedValue(undefined);
+  storageMock.getDayAvailability.mockResolvedValue(undefined);
+});
+
+describe("vacances", () => {
+  const RETOUR = { date: "2026-10-12", time: "10:00" };
+  beforeEach(() => {
+    storageMock.getDayAvailability.mockImplementation(async (_u: string, date: string) => (date === "2026-10-07" ? { date, dayType: "off", notes: "vacances" } : undefined));
+    storageMock.findFirstFreeSlot.mockResolvedValue(RETOUR);
+  });
+
+  it("créée sur un jour de vacances, heure comprise : elle passe au retour", async () => {
+    const r = await creerTache("user-1", { ...BASE, scheduledDate: "2026-10-07", scheduledTime: "14:00", estimatedDuration: 30 });
+    expect(r.ok && r.tache).toMatchObject({ scheduledDate: "2026-10-12", scheduledTime: "10:00", scheduledEndTime: "10:30" });
+  });
+
+  it("déplacée sur un jour de vacances : elle passe au retour, et l'écran peut le dire", async () => {
+    const r = await modifierTache("user-1", 42, { scheduledDate: "2026-10-07", scheduledTime: "14:00" });
+    expect(r).toMatchObject({ ok: true, vacances: true });
+    expect(await modifierTache("user-1", 42, { scheduledDate: "2026-10-08" })).not.toHaveProperty("vacances");
+  });
+
+  it("menée au-delà de son échéance par les vacances : l'échéance ne bouge pas ; posée après par elle : si", async () => {
+    storageMock.getTask.mockResolvedValue({ ...TACHE, dueDate: new Date("2026-10-08T20:00:00Z") });
+    await modifierTache("user-1", 42, { scheduledDate: "2026-10-07" });
+    expect(storageMock.updateTask.mock.calls.at(-1)![1]).not.toHaveProperty("dueDate");
+    storageMock.getTask.mockResolvedValue({ ...TACHE, dueDate: new Date("2026-10-06T20:00:00Z") });
+    await modifierTache("user-1", 42, { scheduledDate: "2026-10-07" });
+    expect(storageMock.updateTask.mock.calls.at(-1)![1]).toHaveProperty("dueDate");
+  });
+
+  it("un jour off posé à la main : elle peut y mettre une tâche", async () => {
+    storageMock.getDayAvailability.mockResolvedValue({ date: "2026-10-08", dayType: "off", notes: null });
+    const r = await modifierTache("user-1", 42, { scheduledDate: "2026-10-08", scheduledTime: "14:00" });
+    expect(r).not.toHaveProperty("vacances");
+    expect(r.ok && r.tache).toMatchObject({ scheduledDate: "2026-10-08", scheduledTime: "14:00" });
+  });
+
+  it("un geste qui ne touche pas au jour ne dit rien ; la vie perso reste où elle est", async () => {
+    storageMock.getTask.mockResolvedValue({ ...TACHE, scheduledDate: "2026-10-07" });
+    expect(await modifierTache("user-1", 42, { title: "Autre titre" })).not.toHaveProperty("vacances");
+    const r = await creerTache("user-1", { ...BASE, source: "vie_perso", scheduledDate: "2026-10-07", scheduledTime: "19:00", scheduledEndTime: "20:00" });
+    expect(r.ok && r.tache).toMatchObject({ scheduledDate: "2026-10-07", scheduledTime: "19:00" });
+  });
 });
 
 describe("creerTache", () => {

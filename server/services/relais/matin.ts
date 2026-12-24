@@ -186,8 +186,8 @@ export const depsRelais: DepsRelais = {
     return { parUrl: new Map(ig.map((x) => [x.url as string, x.interactions as number])), mediane: valeurs.length ? valeurs[Math.floor(valeurs.length / 2)] : null };
   },
   async ouvre(userId) {
-    const [{ storage }, { ouvreDe }] = await Promise.all([import("../../storage"), import("../cerveau/couche")]);
-    return ouvreDe(((await storage.getUserPreferences(userId)) as any)?.workDays ?? null);
+    const { depsPlacementPlan } = await import("../fil/plan-placement-deps");
+    return depsPlacementPlan.joursTravailles!(userId);
   },
   async inserer(ligne) {
     const [l] = await db.insert(relais).values(ligne as any).onConflictDoNothing().returning({ id: relais.id });

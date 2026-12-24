@@ -8,6 +8,7 @@ import { collecterParLot, instagramDataset } from "../brightdata-enrich";
 import { CLAUDE_MODELS } from "../claude";
 import { buildNayaContext } from "../naya-context";
 import { passageUnique } from "../passage-unique";
+import { enVacances } from "../vacances/jours";
 import { lireProfilInstagram } from "../profils-veille/collecte/instagram";
 import { gardeDepense } from "../routines/garde";
 import { SCRAPE_COST_EUR, SERP_COST_EUR, recordSpend } from "../usage";
@@ -75,6 +76,7 @@ export const depsEdition: DepsEdition = {
   tour: depsTour,
   chercher, lireArticle,
   coutRecherche: SERP_COST_EUR,
+  enVacances,
   ajouterCout: s.ajouterCout, enregistrerCollecte: s.enregistrerCollecte, enregistrerChoix: s.enregistrerChoix, noterEchec: s.noterEchec,
   seul: async (u, fn) => {
     const p = await passageUnique(`edition:${u}`, null, fn);

@@ -21,6 +21,7 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); });
 
 const storageMock = {
+  joursVacances: async (_u: string, _d: string) => new Set<string>(),
   getActiveUserIds: vi.fn(),
   getUserPreferences: vi.fn(),
   getTasksInRange: vi.fn(),
@@ -59,7 +60,8 @@ function ciblesDeReprise(): string[] {
  * tous les tests.
  */
 function datesGenerees(): string[] {
-  return storageMock.getDayAvailability.mock.calls.map((c: any[]) => c[1]);
+  // Le tout premier appel n'est pas une génération : c'est « est-on en vacances aujourd'hui ? ».
+  return storageMock.getDayAvailability.mock.calls.slice(1).map((c: any[]) => c[1]);
 }
 
 describe("runDailyAutoPlanner — date de départ future", () => {

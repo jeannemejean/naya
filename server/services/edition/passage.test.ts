@@ -6,7 +6,7 @@ import type { Choix } from "./choisir";
 const T = new Date("2026-12-23T05:30:00Z"); // mercredi, 6 h 30 à Paris
 const rss = `<item><title>Lacoste met son crocodile au tribunal</title><link>https://m.fr/1</link><pubDate>2026-12-22T10:00:00Z</pubDate></item>`;
 
-function monde(o: { edition?: Partial<Edition>; reglages?: Partial<EditionReglages> | null; actif?: boolean; permis?: boolean } = {}) {
+function monde(o: { edition?: Partial<Edition>; reglages?: Partial<EditionReglages> | null; actif?: boolean; permis?: boolean; vacances?: boolean } = {}) {
   const e = { id: 7, userId: "u", projectId: 3, jour: "2026-12-23", etape: "collecte", essais: 0, collecte: null, coutEur: 0, raison: null, ...o.edition } as Edition;
   const r = o.reglages === null ? null : { projectId: 3, jours: [1, 2, 3, 4, 5], plafondEur: 5, ligneEditoriale: "", corrections: [], sources: [{ nom: "Mag", url: "https://m.fr/rss", type: "flux", langue: "fr", actif: true }], ...o.reglages } as EditionReglages;
   const choix: Choix[] = [];
@@ -25,7 +25,7 @@ function monde(o: { edition?: Partial<Edition>; reglages?: Partial<EditionReglag
     enregistrerCollecte: vi.fn(async (_i, c) => { e.collecte = c; e.etape = "choix"; e.essais = 0; }),
     enregistrerChoix: vi.fn(async (_e, c) => { choix.push(c); e.etape = "prete"; e.essais = 0; }),
     noterEchec: vi.fn(async (_i, _etape, essais, raison) => { e.essais = essais; e.raison = raison; }),
-    seul: async (_u, fn) => fn(),
+    seul: async (_u, fn) => fn(), enVacances: async (_u, jour) => !!o.vacances && jour === "2026-12-23",
   };
   return { d, e, ia, telecharger, choix };
 }
@@ -50,7 +50,7 @@ describe("résultats de recherche", () => {
 
 describe("avancer", () => {
   it.each([
-    ["interrupteur éteint", { actif: false }, T], ["aucun réglage", { reglages: null }, T],
+    ["interrupteur éteint", { actif: false }, T], ["en vacances", { vacances: true }, T], ["aucun réglage", { reglages: null }, T],
     ["hors de la fenêtre", {}, new Date("2026-12-23T09:00:00Z")], ["édition prête", { edition: { etape: "prete" } }, T], ["trois essais ratés", { edition: { essais: 3 } }, T],
   ] as const)("%s : rien, et rien n'est lu ni payé", async (_n, o, quand) => {
     const { d, telecharger, ia } = monde(o as any);

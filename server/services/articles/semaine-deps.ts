@@ -87,8 +87,8 @@ export const depsArticles: DepsArticles = {
   aujourdhui: (maintenant) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(maintenant),
 
   async jourOuvreDans(userId, apres, n) {
-    const [{ storage }, { ouvreDe }] = await Promise.all([import("../../storage"), import("../cerveau/couche")]);
-    const ouvre = ouvreDe(((await storage.getUserPreferences(userId)) as any)?.workDays ?? null);
+    const { depsPlacementPlan } = await import("../fil/plan-placement-deps");
+    const ouvre = await depsPlacementPlan.joursTravailles!(userId);
     let d = new Date(`${apres}T12:00:00Z`);
     let trouves = 0;
     for (let i = 0; i < 30; i++) {

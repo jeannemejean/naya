@@ -6,6 +6,7 @@ vi.mock("./fil/carte", async (importOriginal) => ({ ...(await importOriginal<typ
 vi.mock("../storage", () => ({
   storage: {
     getActiveRituals: vi.fn(),
+    getDayAvailability: vi.fn(),
     getRitualTaskForDate: vi.fn(),
     getDerniereTacheRituel: vi.fn(),
     createTask: vi.fn(),
@@ -53,6 +54,18 @@ describe("materializeRituals", () => {
       scheduledEndTime: "09:20",
       schedulingMode: "fixed",
     });
+  });
+
+  it("jour de vacances : pas de créneau régulier ; jour off posé à la main ou jours illisibles : comme d'habitude", async () => {
+    (storage.getActiveRituals as any).mockResolvedValue([RITUAL]);
+    (storage.getRitualTaskForDate as any).mockResolvedValue(undefined);
+    (storage.getDayAvailability as any).mockResolvedValueOnce({ date: "2026-07-24", dayType: "off", notes: "vacances" });
+    expect(await materializeRituals("u1", "2026-07-24")).toBe(0);
+    expect(storage.createTask).not.toHaveBeenCalled();
+    (storage.getDayAvailability as any).mockResolvedValueOnce({ date: "2026-07-24", dayType: "off", notes: null });
+    expect(await materializeRituals("u1", "2026-07-24")).toBe(1);
+    (storage.getDayAvailability as any).mockRejectedValueOnce(new Error("base"));
+    expect(await materializeRituals("u1", "2026-07-24")).toBe(1);
   });
 
   it("créneau qui suit un autre (montage après la séance) : sauté si la séance n'a pas été faite", async () => {

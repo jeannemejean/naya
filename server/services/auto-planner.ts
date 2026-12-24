@@ -56,6 +56,7 @@ import { proposerRattachements } from "./fil/etapes";
 import { rattachementTacheGeneree } from "./fil/rattachement";
 import { lireEtatsTachesFond, suivrePassage } from "./fil/etat-taches-fond";
 import { poserTacheDeCloture } from "./fil/cloture";
+import { enVacances } from "./vacances/jours";
 import { arretDemande, passage as enFond } from "../arret-propre";
 import { BAIL_MS, dernierMoment, ouvrirPassage, passageUnique } from "./passage-unique";
 
@@ -162,12 +163,12 @@ function findNextFreeSlot(
   return slot + duration <= dayEndMin ? slot : -1;
 }
 
-function nextWorkDay(fromDate: string, workDays: Set<string>): string {
+function nextWorkDay(fromDate: string, workDays: Set<string>, off: Set<string> = new Set()): string {
   const [fy, fm, fd] = fromDate.split('-').map(Number);
   const d = new Date(Date.UTC(fy, fm - 1, fd));
-  for (let i = 1; i <= 7; i++) {
+  for (let i = 1; i <= 7 + off.size; i++) {
     d.setUTCDate(d.getUTCDate() + 1);
-    if (workDays.has(DAY_ABBRS_AP[d.getUTCDay()])) {
+    if (workDays.has(DAY_ABBRS_AP[d.getUTCDay()]) && !off.has(d.toISOString().slice(0, 10))) {
       return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
     }
   }
@@ -202,7 +203,8 @@ export async function rolloverStaleTasks(
   // Après la fin de journée moins une heure, ce qui reste d'aujourd'hui part aussi.
   const aujourdhui = options.aujourdhui ?? todayStringParis();
   const tard = targetDate === aujourdhui && currentParisTimeMin() >= hhmmToMin(workDayEnd) - 60;
-  const cible = tard || !workDays.has(dayOfWeekName(targetDate)) ? nextWorkDay(targetDate, workDays) : targetDate;
+  const off = await storage.joursVacances(userId, targetDate);
+  const cible = tard || off.has(targetDate) || !workDays.has(dayOfWeekName(targetDate)) ? nextWorkDay(targetDate, workDays, off) : targetDate;
   const deps = await depsReprise();
   // Une seule reprise à la fois par utilisatrice (matin, soir, « Repartir »), tous serveurs
   // confondus : deux en parallèle prennent deux décisions IA sur les mêmes tâches.
@@ -708,13 +710,13 @@ async function generateForUser(userId: string, dateStr: string, fil?: { carte: C
  * Run auto-planning for all onboarded users.
  * Called by the cron job and optionally via admin endpoint.
  */
-/** Génère la liste des N prochains jours de travail à partir de startDate. */
-function nextWorkingDates(startDate: string, count: number, workDays: Set<string>): string[] {
+/** Génère la liste des N prochains jours de travail à partir de startDate (vacances sautées). */
+export function nextWorkingDates(startDate: string, count: number, workDays: Set<string>, off: Set<string> = new Set()): string[] {
   const dates: string[] = [];
   const [sy, sm, sd] = startDate.split('-').map(Number);
   const d = new Date(Date.UTC(sy, sm - 1, sd));
   while (dates.length < count) {
-    if (workDays.has(DAY_ABBRS_AP[d.getUTCDay()])) {
+    if (workDays.has(DAY_ABBRS_AP[d.getUTCDay()]) && !off.has(d.toISOString().slice(0, 10))) {
       dates.push(`${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`);
     }
     d.setUTCDate(d.getUTCDate() + 1);
@@ -760,6 +762,13 @@ export async function runDailyAutoPlanner(dateStr?: string, moment?: Date): Prom
         continue;
       }
       try {
+        // En vacances : Naya ne prépare rien. Le matin du retour, elle reprend tout d'un coup.
+        if (await enVacances(userId, startDate)) {
+          console.log(`[AutoPlanner] ${userId} — en vacances, rien à préparer`);
+          await passage?.reussir();
+          skipped++;
+          continue;
+        }
         const prefs = await storage.getUserPreferences(userId);
 
         // Fil conducteur : la mise en route pose sa date une seule fois. Ce passage-là, Naya
@@ -914,7 +923,7 @@ export async function runDailyAutoPlanner(dateStr?: string, moment?: Date): Prom
 
         // 2. Générer les 7 prochains jours de travail
         const workDays = parseWorkDays(prefs?.workDays);
-        const dates = nextWorkingDates(debutUtilisateur, 7, workDays);
+        const dates = nextWorkingDates(debutUtilisateur, 7, workDays, await storage.joursVacances(userId, debutUtilisateur));
 
         // Fil conducteur : la carte objectifs → étapes, chargée UNE fois pour les 7 jours. Toujours
         // relue (frais) — le planificateur ne place jamais sur une carte vieille de quelques
@@ -1158,7 +1167,8 @@ export async function runEndOfDayRollover(moment: Date = dernierMinuitParis(new 
       if (prefs?.planningStatus === 'paused') continue;
       if (prefs?.planningStartDate && prefs.planningStartDate > today) continue;
       const workDays = parseWorkDays(prefs?.workDays);
-      const cible = workDays.has(dayOfWeekName(today)) ? today : nextWorkDay(today, workDays);
+      const off = await storage.joursVacances(userId, today);
+      const cible = workDays.has(dayOfWeekName(today)) && !off.has(today) ? today : nextWorkDay(today, workDays, off);
       // Même nom de réservation qu'à 17 h UTC : la reprise du soir faite avant ce changement compte.
       const r = await passageUnique(`reprise_soir:${userId}`, moment, async () => {
         const reprise = await passageUnique(`reprise:${userId}`, null, () =>
@@ -1253,7 +1263,7 @@ async function runIntraDayReschedule(): Promise<void> {
         blockedToday.push(...calToday);
 
         // Build blocked ranges for next work day (overflow target)
-        const tomorrowDate = nextWorkDay(today, workDays);
+        const tomorrowDate = nextWorkDay(today, workDays, await storage.joursVacances(userId, today));
         const tomorrowTasks = await storage.getTasksInRange(userId, tomorrowDate, tomorrowDate).catch(() => []);
         const blockedTomorrow = buildBlockedRanges(tomorrowTasks as any[], prefs);
         const calTomorrow = await getCalendarBlockedRanges(userId, tomorrowDate).catch(() => []);
