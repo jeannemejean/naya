@@ -5892,6 +5892,7 @@ export class DatabaseStorage implements IStorage {
         eq(tasks.userId, userId),
         inArray(tasks.milestoneId, milestoneIds),
         ne(tasks.type, "milestone"),
+        isNull(tasks.archivedAt), // rangée : ni à faire, ni faite
       ));
     const out: Record<number, { dates: string[]; done: number; total: number }> = {};
     for (const r of rows) {

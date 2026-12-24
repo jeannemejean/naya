@@ -3,7 +3,7 @@
 // la fenêtre avance ; `placeJusqua` et la clé de chaque occurrence empêchent tout doublon.
 // Les leviers pilotés par un outil existant (`module`) ne créent aucune tâche.
 import { friseDuPlan, type PlanPrepare } from "../methodes/preparer";
-import { tachesDeLaCouche, type Couche } from "../cerveau/couche";
+import { jourTravailleSuivant, lundiIso, tachesDeLaCouche, type Couche } from "../cerveau/couche";
 import type { Frise, LevierFrise, PhaseFrise } from "../methodes/frise";
 import type { InsertRepriseTache, PlanObjectif } from "@shared/schema";
 import { ENERGIE_DE_NATURE, type Nature } from "@shared/profil-journee";
@@ -54,11 +54,27 @@ export function occurrences(l: LevierFrise, phases: PhaseFrise[], de: string, a:
   return dates;
 }
 
-/** Début réel d'un levier : sa phase prévue, ou plus tôt si cette phase est devenue active en avance. */
-function ancreDuLevier(l: LevierFrise, frise: Frise, phaseActive: number, phaseDepuis: string | null): string | undefined {
+/**
+ * Début réel d'un levier : sa phase prévue, ou plus tôt si cette phase est devenue active en avance.
+ * Une phase plus loin, sa première répétition posée dit ce début : sans elle, le levier repartirait
+ * de la date prévue, sur d'autres jours, en double de ce qui est déjà au calendrier.
+ */
+function ancreDuLevier(l: LevierFrise, frise: Frise, phaseActive: number, phaseDepuis: string | null, premiere?: string): string | undefined {
   const prevu = frise.phases.find((p) => p.numero === l.phaseDebut)?.debut;
-  if (l.phaseDebut === phaseActive && phaseDepuis && prevu && phaseDepuis < prevu) return phaseDepuis;
-  return prevu;
+  if (!prevu) return prevu;
+  if (l.phaseDebut === phaseActive) return phaseDepuis && phaseDepuis < prevu ? phaseDepuis : prevu;
+  return premiere && premiere < prevu ? premiere : prevu;
+}
+
+/** PURE. La première répétition déjà posée de chaque levier. */
+export function premieresRepetitions(cles: Iterable<string>): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const cle of cles) {
+    if (!RE_OCCURRENCE.test(cle)) continue;
+    const [noeud, date] = cle.split("|");
+    if (!m.has(noeud) || date < m.get(noeud)!) m.set(noeud, date);
+  }
+  return m;
 }
 
 /**
@@ -68,7 +84,7 @@ function ancreDuLevier(l: LevierFrise, frise: Frise, phaseActive: number, phaseD
  */
 export function tachesDeLaFenetre(
   frise: Frise, jalons: { phase: number; milestoneId: number }[], phaseActive: number, de: string, a: string,
-  phaseDepuis: string | null = null,
+  phaseDepuis: string | null = null, premieres: Map<string, string> = new Map(),
 ): TachePrevue[] {
   const phase = frise.phases.find((p) => p.numero === phaseActive);
   const milestoneId = jalons.find((j) => j.phase === phaseActive)?.milestoneId;
@@ -83,7 +99,7 @@ export function tachesDeLaFenetre(
     });
   }
   for (const l of phase.leviers) {
-    const ancre = ancreDuLevier(l, frise, phaseActive, phaseDepuis) ?? phase.debut;
+    const ancre = ancreDuLevier(l, frise, phaseActive, phaseDepuis, premieres.get(l.id)) ?? phase.debut;
     const dates = occurrences(l, frise.phases, de, a, ancre);
     const n = l.cadence?.min ?? 1;
     const pas = l.cadence ? PERIODE[l.cadence.par] / n : 1;
@@ -112,17 +128,19 @@ const RE_OCCURRENCE = /^[^|]+\|\d{4}-\d{2}-\d{2}$/;
 
 /**
  * PURE. Phase finie : les répétitions des semaines passées, encore ouvertes, que la suivante
- * remplace. Seulement celles qui portent le nom du levier : une tâche précisée (« Relancer
+ * remplace. La semaine en cours reste entière, comme une répétition tombée un jour non travaillé et
+ * reportée à cette semaine. Seulement celles qui portent le nom du levier : une tâche précisée (« Relancer
  * Adidas… ») est un vrai travail, elle reste. Un jour choisi à la main, à venir, reste aussi.
  */
-export function repetitionsPassees(frise: Frise, placees: Map<string, TachePlacee>, aujourdhui: string): TachePlacee[] {
+export function repetitionsPassees(frise: Frise, placees: Map<string, TachePlacee>, aujourdhui: string, ouvre: (iso: string) => boolean = () => true): TachePlacee[] {
+  const lundi = lundiIso(aujourdhui);
   const noms = new Map<string, string>();
   for (const p of frise.phases) for (const l of p.leviers) noms.set(l.id, l.nom);
   return [...placees].filter(([cle, t]) => {
     if (!RE_OCCURRENCE.test(cle) || t.completed || t.archivee) return false;
     const [noeud, date] = cle.split("|");
     const nom = noms.get(noeud);
-    if (!nom || date >= aujourdhui || (t.jourChoisi && t.jourChoisi >= aujourdhui)) return false;
+    if (!nom || (jourTravailleSuivant(date, ouvre) ?? date) >= lundi || (t.jourChoisi && t.jourChoisi >= aujourdhui)) return false;
     return t.titre === nom || (t.titre.startsWith(`${nom} (`) && /^\(\d+\/\d+\)$/.test(t.titre.slice(nom.length + 1)));
   }).map(([, t]) => t);
 }
@@ -246,14 +264,17 @@ export async function placerFenetre(
     }
   };
 
+  const ouvre = deps.joursTravailles ? await deps.joursTravailles(userId).catch(() => () => true) : () => true;
   // Phase suivante ouverte : les répétitions des semaines passées sont rangées (jamais cochées) et
-  // notées. Celles d'aujourd'hui et d'après restent : les leviers continuent d'une phase à l'autre.
+  // notées. Celles de cette semaine et d'après restent : les leviers continuent d'une phase à l'autre.
+  const rangees = new Set<number>();
   if (deps.archiverTache && ligne.phasePlacee != null && phaseActive > ligne.phasePlacee) {
     const lignes: InsertRepriseTache[] = [];
     const lot = randomUUID();
-    for (const t of repetitionsPassees(frise, placees, aujourdhui)) {
+    for (const t of repetitionsPassees(frise, placees, aujourdhui, ouvre)) {
       try { await deps.archiverTache(userId, t.id); }
       catch (e: any) { console.error(`[fil/plan] rangement de la tâche ${t.id} :`, e?.message ?? e); continue; }
+      rangees.add(t.id);
       lignes.push({
         userId, lot, taskId: t.id, action: "perimee", raison: "Cette semaine-là est passée : la prochaine fois est déjà prévue par ton plan.",
         avant: { title: t.titre, scheduledDate: t.jour ?? null }, apres: {},
@@ -283,7 +304,6 @@ export async function placerFenetre(
   }
   if (couche?.campagnes?.length) {
     const vus = new Set<string>(((ligne.evenements as string[] | null) ?? []));
-    const ouvre = deps.joursTravailles ? await deps.joursTravailles(userId).catch(() => () => true) : () => true;
     for (const t of tachesDeLaCouche(couche, { aujourdhui, joursTravailles: ouvre, jusqua: a })) {
       const c = (couche.campagnes as any[]).find((x) => x?.cle === t.campagneCle);
       const jourVague = t.cle.split("|")[2];
@@ -314,9 +334,10 @@ export async function placerFenetre(
   // Fenêtre déjà placée : seules les étapes de la phase active sont revues (une étape retirée par
   // l'annulation d'une avance revient quand la phase redevient active).
   const fenetrePlacee = de > a;
+  const premieres = premieresRepetitions(placees.keys());
   const prevues = fenetrePlacee
-    ? tachesDeLaFenetre(frise, jalons, phaseActive, aujourdhui, aujourdhui, phaseDepuis).filter((t) => t.cle.endsWith("|etape"))
-    : tachesDeLaFenetre(frise, jalons, phaseActive, de, a, phaseDepuis);
+    ? tachesDeLaFenetre(frise, jalons, phaseActive, aujourdhui, aujourdhui, phaseDepuis, premieres).filter((t) => t.cle.endsWith("|etape"))
+    : tachesDeLaFenetre(frise, jalons, phaseActive, de, a, phaseDepuis, premieres);
   let bloque: string | null = null;
   for (const t of prevues) {
     if (ids.has(t.cle)) continue;
@@ -327,6 +348,7 @@ export async function placerFenetre(
   // tâche créée maintenant (les autres existent déjà).
   const connues = new Map<string, { cle: string; noeud: string; date: string }>();
   for (const [cle, t] of placees) {
+    if (t.archivee || rangees.has(t.id)) continue; // rangée : elle ne sera pas faite, rien ne l'attend
     if (cle.endsWith("|etape") || RE_OCCURRENCE.test(cle)) connues.set(cle, { cle, noeud: t.noeud, date: cle.split("|")[1] });
   }
   for (const t of prevues) connues.set(t.cle, t);

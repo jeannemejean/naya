@@ -236,13 +236,13 @@ describe("confirmer_jalon", () => {
     expect(r.pourModele).toEqual({ erreur: "introuvable" });
   });
 
-  it("aperçu : statut avant → terminé, et les tâches non faites qui seront cochées", async () => {
+  it("aperçu : statut avant → terminé, et les tâches non faites qui restent à faire", async () => {
     s.getMilestone.mockResolvedValue({ id: 3, userId: "u1", title: "Lancer", status: "active", projectId: 5 });
     s.getMilestoneTaskStats.mockResolvedValue({ 3: { dates: [], done: 1, total: 3 } });
     const r = await propose("confirmer_jalon", { jalonId: 3 });
     expect(r.proposition?.changements).toEqual([
       { libelle: "Jalon « Lancer »", avant: "actif", apres: "terminé" },
-      { libelle: "2 tâches du jalon non faites", avant: "à faire", apres: "cochées" },
+      { libelle: "2 tâches du jalon non faites", avant: "à faire", apres: "restent à faire" },
     ]);
     const [, , , , empreinte] = d.ajouterProposition.mock.calls[0];
     expect(empreinte).toEqual([{ table: "project_milestones", id: 3, champs: { status: "active" } }]);

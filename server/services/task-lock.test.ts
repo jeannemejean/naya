@@ -77,6 +77,11 @@ describe("verrouDeTache", () => {
     expect(r.bloqueePar).toEqual([]);
   });
 
+  it("un prérequis RANGÉ ne verrouille pas : il ne sera jamais coché", () => {
+    const r = verrouDeTache({ dependances: [{ dependsOnTaskId: 1 }], prerequis: new Map([[1, { title: "Rangée", completed: false, archivedAt: new Date() }]]) });
+    expect(r).toEqual({ verrouillee: false, bloqueePar: [] });
+  });
+
   it("une dépendance sur soi-même ne verrouille pas", () => {
     // Bug visé : une tâche qui se bloque elle-même serait incochable a jamais.
     const r = verrouDeTache({

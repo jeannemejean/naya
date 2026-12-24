@@ -22,6 +22,8 @@ export interface DependanceTache {
 export interface PrerequisTache {
   title: string | null | undefined;
   completed: boolean | null | undefined;
+  /** Rangée : elle ne sera jamais cochée, elle ne bloque donc plus rien. */
+  archivedAt?: unknown;
 }
 
 export interface Bloqueur {
@@ -58,7 +60,7 @@ export function verrouDeTache(input: {
     // sera jamais coché : le traiter comme bloquant verrouillerait la suivante pour toujours,
     // sans que rien n'indique pourquoi ni comment en sortir. Un lien cassé libère.
     if (!prereq) continue;
-    if (prereq.completed) continue;
+    if (prereq.completed || prereq.archivedAt) continue;
 
     // Map : le même prérequis cité deux fois ne doit pas être nommé deux fois à l'écran.
     bloqueurs.set(id, { id, titre: (prereq.title ?? "").trim() || TITRE_INCONNU });

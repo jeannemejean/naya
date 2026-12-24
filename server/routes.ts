@@ -3982,10 +3982,10 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       if (!dependances.length) {
         return taches.map(t => ({ ...t, verrouillee: false, bloqueePar: [] }));
       }
-      const etats = new Map<number, { title: string | null; completed: boolean | null }>();
+      const etats = new Map<number, { title: string | null; completed: boolean | null; archivedAt: unknown }>();
       for (const id of prerequisManquants(taches, dependances)) {
         const p = await storage.getTask(id).catch(() => undefined);
-        if (p) etats.set(id, { title: (p as any).title ?? null, completed: (p as any).completed ?? null });
+        if (p) etats.set(id, { title: (p as any).title ?? null, completed: (p as any).completed ?? null, archivedAt: (p as any).archivedAt ?? null });
       }
       return annoterVerrous({ taches, dependances, etats });
     } catch (e: any) {

@@ -91,6 +91,14 @@ describe("annoterVerrous", () => {
     expect(a).toMatchObject(source);
   });
 
+  it("un prérequis rangé ne verrouille pas, dans la liste comme hors de la liste", () => {
+    const dependances = [{ taskId: 2, dependsOnTaskId: 1 }];
+    const range = { title: "Rangée", completed: false, archivedAt: new Date() };
+    const hors = annoterVerrous({ taches: [{ id: 2, title: "B", completed: false }], dependances, etats: new Map([[1, range]]) });
+    const dedans = annoterVerrous({ taches: [{ id: 1, ...range }, { id: 2, title: "B", completed: false }], dependances, etats: new Map() });
+    expect([hors[0].verrouillee, dedans[1].verrouillee]).toEqual([false, false]);
+  });
+
   it("une liste vide ne casse rien", () => {
     expect(annoterVerrous({ taches: [], dependances: [], etats: new Map() })).toEqual([]);
   });

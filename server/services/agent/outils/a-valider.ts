@@ -660,8 +660,8 @@ const creerJalons = outilAValider<{ projetId: number; jalons: JalonDemande[] }>(
 const confirmerJalonOutil = outilAValider<{ jalonId: number }>({
   nom: "confirmer_jalon",
   description:
-    "Propose de confirmer un jalon comme atteint : il passe à « terminé », ses tâches non faites sont " +
-    "cochées et les jalons suivants peuvent se déverrouiller. Rien n'est fait avant que l'utilisatrice valide.",
+    "Propose de confirmer un jalon comme atteint : il passe à « terminé », ses tâches non faites " +
+    "restent à faire et les jalons suivants peuvent se déverrouiller. Rien n'est fait avant que l'utilisatrice valide.",
   schema: {
     type: "object",
     properties: { jalonId: { type: "integer", description: "Id du jalon." } },
@@ -676,7 +676,7 @@ const confirmerJalonOutil = outilAValider<{ jalonId: number }>({
     ];
     const stats = (await storage.getMilestoneTaskStats(ctx.userId, [jalon.id]))[jalon.id];
     const aFaire = stats ? stats.total - stats.done : 0;
-    if (aFaire > 0) changements.push({ libelle: `${pluriel(aFaire, "tâche")} du jalon non faite${aFaire > 1 ? "s" : ""}`, avant: "à faire", apres: "cochées" });
+    if (aFaire > 0) changements.push({ libelle: `${pluriel(aFaire, "tâche")} du jalon non faite${aFaire > 1 ? "s" : ""}`, avant: "à faire", apres: "restent à faire" });
     return {
       resume: `Confirmer le jalon « ${jalon.title} »`,
       changements,
@@ -686,7 +686,7 @@ const confirmerJalonOutil = outilAValider<{ jalonId: number }>({
   async executer(ctx, args) {
     const bilan: BilanExecution = { reussis: [], echecs: [] };
     try {
-      // Aucune tâche n'est créée : confirmMilestone coche et débloque les tâches existantes.
+      // Aucune tâche n'est créée ni cochée : confirmMilestone ouvre les étapes suivantes.
       const r = await confirmerJalon(ctx.userId, args.jalonId);
       if (!r.ok) bilan.echecs.push(`Jalon n° ${args.jalonId} : introuvable`);
       else if (!r.jalon) bilan.echecs.push(`Jalon n° ${args.jalonId} : confirmation impossible`);

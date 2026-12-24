@@ -22,6 +22,7 @@ export interface DependanceAnnotation {
 export interface EtatTache {
   title: string | null | undefined;
   completed: boolean | null | undefined;
+  archivedAt?: unknown;
 }
 
 export type TacheAnnotee<T> = T & { verrouillee: boolean; bloqueePar: Bloqueur[] };
@@ -44,7 +45,7 @@ export function prerequisManquants<T extends { id: number }>(
   return Array.from(manquants);
 }
 
-export function annoterVerrous<T extends { id: number; title?: string | null; completed?: boolean | null }>(input: {
+export function annoterVerrous<T extends { id: number; title?: string | null; completed?: boolean | null; archivedAt?: unknown }>(input: {
   taches: T[];
   dependances: DependanceAnnotation[];
   /** Prérequis absents de `taches`, chargés à part. */
@@ -56,7 +57,7 @@ export function annoterVerrous<T extends { id: number; title?: string | null; co
   // courante doit libérer immédiatement, sans attendre que la table auxiliaire soit à jour.
   const parId = new Map<number, EtatTache>(etats);
   for (const t of taches) {
-    parId.set(t.id, { title: t.title ?? null, completed: t.completed ?? null });
+    parId.set(t.id, { title: t.title ?? null, completed: t.completed ?? null, archivedAt: t.archivedAt ?? null });
   }
 
   // Regroupement par tâche : appliquer toutes les dépendances à toutes les tâches

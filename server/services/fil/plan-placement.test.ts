@@ -313,6 +313,16 @@ describe("fin de phase : les répétitions des semaines passées sont rangées, 
     expect(repetitionsPassees(frise, placees, jour).map((x) => x.id)).toEqual([1, 8, 10]);
   });
 
+  it("la semaine en cours reste, comme une répétition du week-end reportée au lundi", () => {
+    const mardi = jourPlus(AUJ, 15), semaine = (iso: string) => ![0, 6].includes(new Date(iso + "T12:00:00Z").getUTCDay());
+    const placees = new Map([
+      t(1, `contenu-createurs|${jourPlus(AUJ, 14)}`, NOM), // lundi, hier
+      t(2, `contenu-createurs|${jourPlus(AUJ, 12)}`, NOM), // samedi, faite lundi
+      t(3, `contenu-createurs|${jourPlus(AUJ, 11)}`, NOM), // vendredi d'avant
+    ]);
+    expect(repetitionsPassees(frise, placees, mardi, semaine).map((x) => x.id)).toEqual([3]);
+  });
+
   function apresPhase1() {
     let active = 100, lendemain = AUJ;
     const d = deps({ active: () => active });
@@ -330,12 +340,12 @@ describe("fin de phase : les répétitions des semaines passées sont rangées, 
     const { d, avancer } = apresPhase1();
     await placerFenetre("u", 9, MAINTENANT, d);
     expect(d.archiverTache).not.toHaveBeenCalled(); // premier placement : rien à ranger
-    avancer(jourPlus(AUJ, 8));
+    avancer(jourPlus(AUJ, 14));
     await placerFenetre("u", 9, MAINTENANT, d);
     const rangees = (d.archiverTache as any).mock.calls.map((c: any[]) => cleDe(d, c[1]));
     expect(rangees).toContain(`contenu-createurs|${AUJ}`);
     expect(rangees).toContain(`contenu-createurs|${jourPlus(AUJ, 7)}`);
-    expect(rangees.every((c: string) => !c.endsWith("|etape") && c.split("|")[1] < jourPlus(AUJ, 8))).toBe(true);
+    expect(rangees.every((c: string) => !c.endsWith("|etape") && c.split("|")[1] < jourPlus(AUJ, 14))).toBe(true);
     const lignes = (d.journal as any).mock.calls.flatMap((c: any[]) => c[0]);
     expect(lignes).toHaveLength(rangees.length);
     expect(lignes[0]).toMatchObject({ userId: "u", action: "perimee", taskId: expect.any(Number), avant: { title: expect.any(String) } });
@@ -353,6 +363,38 @@ describe("fin de phase : les répétitions des semaines passées sont rangées, 
     expect(rangees).not.toContain(`contenu-createurs|${jourPlus(AUJ, 7)}`);
     const suite = d.creees.filter((c) => c.actionData.noeud === "contenu-createurs").map((c) => c.actionData.cle);
     expect(suite).toEqual([0, 7, 14].map((n) => `contenu-createurs|${jourPlus(AUJ, n)}`));
+  });
+
+  it("une phase ouverte en avance : ses répétitions gardent leur rythme à la phase d'après, sans double", async () => {
+    const { d, avancer } = apresPhase1();
+    await placerFenetre("u", 9, MAINTENANT, d);
+    const ouverte = jourPlus(AUJ, 17), suivante = jourPlus(AUJ, 65); // jeudis ; phases 2 et 3 en avance ou non
+    avancer(ouverte);
+    await placerFenetre("u", 9, MAINTENANT, d);
+    for (let n = 1; n < 48; n++) { avancer(jourPlus(ouverte, n)); await placerFenetre("u", 9, MAINTENANT, d); }
+    avancer(suivante, 102);
+    await placerFenetre("u", 9, MAINTENANT, d);
+    expect(d.ligne.phasePlacee).toBe(3);
+    const dates = d.creees.filter((c) => c.actionData.noeud === "propositions-ciblees" && !c.actionData.cle.startsWith("dec|")).map((c) => c.actionData.cle.split("|")[1]);
+    expect(dates.length).toBeGreaterThan(6);
+    const ecarts = dates.slice(1).map((x, i) => (Date.parse(x) - Date.parse(dates[i])) / 86_400_000);
+    expect(ecarts.every((e) => e >= 7)).toBe(true);
+  });
+
+  it("une tâche neuve ne dépend jamais d'une répétition rangée", async () => {
+    const { d, avancer } = apresPhase1();
+    const sem = (id: string, dependDe: string[] = []) => ({ id, nom: id, cadence: { min: 1, max: 1, par: "semaine" as const, unite: id }, dependDe, declenche: [], critique: false, sources: [], nonSource: true });
+    // « pitch » attend une étape de la phase 1 : il démarre en phase 2, un jeudi, avant la liste suivante.
+    Object.assign(d.ligne, { ajouts: [sem("liste-presse"), sem("pitch", ["liste-presse", frise.phases[0].etapes[0].id])] });
+    await placerFenetre("u", 9, MAINTENANT, d);
+    const ouverte = jourPlus(AUJ, 17);
+    avancer(ouverte);
+    (d.lier as any).mockClear();
+    await placerFenetre("u", 9, MAINTENANT, d);
+    const rangees = new Set((d.archiverTache as any).mock.calls.map((c: any[]) => c[1]));
+    expect([...rangees].map((id) => cleDe(d, id as number))).toContain(`liste-presse|${jourPlus(AUJ, 7)}`);
+    expect(d.creees.some((c) => c.actionData.cle === `pitch|${ouverte}`)).toBe(true);
+    for (const [, , y] of (d.lier as any).mock.calls) expect(rangees.has(y)).toBe(false);
   });
 
   it("un rangement ou un journal en panne n'empêche pas la phase suivante de s'ouvrir", async () => {
