@@ -203,3 +203,28 @@ describe("contrôle qualité : la longueur de l'objet", () => {
     expect(objet("Bonjour", "TSL Outdoor")).toContain("objet");
   });
 });
+
+// 23 déc. 2026 : « 1 500 à 2 500 euros » et « quatre à six contenus » par mois, donnés nulle part.
+describe("contrôle qualité : les chiffres inventés", () => {
+  const body = "Bonjour Marina, un bloc mensuel, c'est quatre à six contenus, pour 1 500 euros. C'est un sujet pour vous ? Jeanne";
+  const m = { role: "relance" as const, canal: "linkedin" as const, body };
+
+  it("un prix ou un volume absent des sources est un défaut, cité dans la raison", () => {
+    const d = controlerMessage(m, ctx({ sourcesChiffres: "Grille de prix courte d'un bloc mensuel de contenus." })).find((x) => x.code === "chiffre_invente");
+    expect(d?.raison).toContain("« 1 500 euros »");
+    expect(d?.raison).toContain("« quatre à six contenus »");
+  });
+
+  it("le même message passe quand la campagne donne ces chiffres", () => {
+    expect(codes(controlerMessage(m, ctx({ sourcesChiffres: "Bloc mensuel : 4 à 6 contenus, 1 500 € HT." })))).not.toContain("chiffre_invente");
+  });
+
+  it("l'objet est contrôlé aussi", () => {
+    const d = controlerMessage({ ...m, canal: "email", subject: "Bloc à 900 euros", body: "Bonjour Marina, une phrase simple." }, ctx({ sourcesChiffres: "" }));
+    expect(codes(d)).toContain("chiffre_invente");
+  });
+
+  it("un texte écrit à la main (sources non fournies) n'est jamais jugé là-dessus", () => {
+    expect(codes(controlerMessage(m, ctx()))).not.toContain("chiffre_invente");
+  });
+});

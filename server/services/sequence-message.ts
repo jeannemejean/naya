@@ -168,6 +168,8 @@ export function buildStepPrompt(args: {
   const preuveBlock = args.preuveTexte?.trim()
     ? `PREUVE À UTILISER (réelle, validée ; n'en change aucun fait) :\n${args.preuveTexte.trim()}\n`
     : "PREUVE : aucune preuve pour ce prospect. N'évoque aucun client, chiffre, cas ou lien.\n";
+  // Un angle peut annoncer « la grille de prix » sans qu'aucun prix ne soit donné : l'IA en inventait un.
+  const chiffresBlock = "CHIFFRES : aucun prix, volume, délai ni résultat qui ne soit écrit dans l'intention, les consignes, la preuve ou ce qu'on sait de la personne. S'il manque, même si l'angle l'annonce, décris la proposition sans chiffre ou demande si un budget est prévu.\n";
   // Nom du projet réel uniquement : jamais le nom interne d'une campagne (« Test »).
   const projet = args.projectName?.trim() ? ` (${args.projectName.trim()})` : "";
   const jour = (args.aujourdhui ?? new Date()).toISOString().slice(0, 10);
@@ -197,7 +199,7 @@ Raison de contacter : ${b.raison}
 Proposition : ${b.proposition.type} : ${b.proposition.contenu}
 ANGLE DE CETTE TOUCHE : ${args.angle}
 Registre : ${b.registre === "tu" ? "tutoiement" : "vouvoiement"} · Langue : ${b.langue}
-${preuveBlock}
+${preuveBlock}${chiffresBlock}
 ${contexte ? `CE QU'ON SAIT DE LA PERSONNE :\n${contexte}\n` : ""}${instructionsBlock}${exemplesBlock}${precedentsBlock}${conflitBlock}${defautsBlock}${raccourcirBlock}
 ${blocDoctrine(args.role, canal)}
 
@@ -481,6 +483,14 @@ export async function redigerTouche(userId: string, a: {
   const ceQuiMarche = blocCeQuiMarche(bilanAccroches(envois as any[]));
   const instructions = [a.instructions, ...(regles as any[]).map((r) => `- ${r.texte}`), ceQuiMarche].filter((x) => x && x.trim()).join("\n");
   const liensAutorises = [...liensDePreuve(preuve), ...((instructions.match(/https?:\/\/\S+/g)) || [])];
+  // Ce que l'utilisatrice et les faits ont donné. Le brief est écrit par l'IA : seul son fait déclencheur
+  // compte, sauf si elle l'a corrigé elle-même. Les messages d'exemple parlent d'autres offres.
+  const sourcesChiffres = [
+    a.campaign?.offer, a.campaign?.campaignBrief, a.instructions, ...(regles as any[]).map((r) => r.texte), a.intention, a.bodyTemplate,
+    contexteProspect(a.lead, audit), brief.declencheur?.fait,
+    ...(brief.edite ? [brief.raison, brief.proposition.contenu, ...brief.angles] : []),
+    preuve ? texteDePreuve(preuve) : null,
+  ].filter(Boolean).join("\n");
   const premiereTouche = a.rang === 0;
   // Un message LinkedIn trop long n'est jamais coupé : le contrôle qualité le signale, l'IA le raccourcit.
   const tropLong = (d: Defaut[]) => a.canal === "linkedin" && d.some((x) => x.code === "trop_long");
@@ -513,7 +523,7 @@ export async function redigerTouche(userId: string, a: {
   };
   const controler = async (m: { subject: string | null; body: string }): Promise<Defaut[]> => {
     const code = controlerMessage({ role: a.role, canal: a.canal, body: m.body, subject: m.subject }, {
-      entreprise: a.lead?.company ?? null, liensAutorises, premiereTouche, nomStructure: projectName || null, langue,
+      entreprise: a.lead?.company ?? null, liensAutorises, premiereTouche, nomStructure: projectName || null, langue, sourcesChiffres,
     });
     if (code.length) return code;
     return relire({ userId, projectId, role: a.role, body: m.body, subject: m.subject, brief, premiereTouche, langue });

@@ -13,6 +13,7 @@ import { normaliserTexte } from "../sequence-distinct";
 import { defautsDuMessage } from "../prospection-message-quality";
 import { cleEntreprise } from "../prospection-entreprises";
 import { nomAbrege } from "./nom-structure";
+import { chiffresSansSource } from "./chiffres";
 import { messageHorsLangue, raisonHorsLangue, type Language } from "@shared/language";
 import {
   limitePour, OBJET_MOTS, TICS_INTERDITS, MOTIFS_TRACKING, estQuestionDeReflexion,
@@ -23,6 +24,8 @@ export type CodeDefaut =
   | "trop_long" | "trop_court" | "objet" | "tic" | "question_reflexion" | "tracking"
   | "lien_inconnu" | "placeholder" | "tiret" | "genre" | "sans_entreprise" | "compliment_retourne"
   | "date_perimee" | "nom_abrege"
+  /** Prix, volume, délai ou résultat que personne n'a donné. */
+  | "chiffre_invente"
   /** Message écrit, ou ouvert, dans une autre langue que celle fixée par la campagne. */
   | "langue"
   /** Défaut relevé par la relecture IA (couche 2). */
@@ -49,6 +52,11 @@ export interface ContexteControle {
   nomStructure?: string | null;
   /** Langue fixée par la campagne : un message dans l'autre langue (ou qui s'y ouvre) est un défaut. */
   langue?: Language | null;
+  /**
+   * Tout ce qui a été donné sur l'offre et sur le prospect : seules sources permises pour un prix, un
+   * volume, un délai ou un résultat. Absent (texte écrit à la main) : les chiffres ne sont pas jugés.
+   */
+  sourcesChiffres?: string | null;
 }
 
 const mots = (t: string) => t.trim().split(/\s+/).filter(Boolean).length;
@@ -173,6 +181,13 @@ export function controlerMessage(m: MessageAControler, ctx: ContexteControle): D
   }
   if (ctx.nomStructure && nomAbrege(tout, ctx.nomStructure)) {
     add("nom_abrege", `Écris le nom de ta structure en entier, tel qu'il s'écrit : « ${ctx.nomStructure.trim()} ».`);
+  }
+
+  if (ctx.sourcesChiffres != null) {
+    const inventes = chiffresSansSource(`${m.subject ?? ""}\n${body}`, ctx.sourcesChiffres);
+    if (inventes.length) {
+      add("chiffre_invente", `Chiffre donné nulle part (ni dans la campagne, ni sur la fiche, ni dans une preuve) : ${inventes.slice(0, 3).map((c) => `« ${c} »`).join(", ")}. Retire-le et décris la proposition sans chiffre.`);
+    }
   }
 
   if (ctx.premiereTouche && ctx.entreprise && !nomme(`${m.subject ?? ""} ${body}`, ctx.entreprise)) {

@@ -862,3 +862,59 @@ describe("generateStepMessage — la phrase de présentation revient d'un messag
     expect((storage as any).getProject).not.toHaveBeenCalled();
   });
 });
+
+// 23 déc. 2026 : l'angle « présenter la grille de prix » sans grille dans Naya ; l'IA écrivait
+// « 1 500 à 2 500 euros » ou « quatre à six contenus » de sa propre initiative.
+describe("redigerTouche — les chiffres inventés", () => {
+  const steps = [{ id: 1, channel: "linkedin", condition: "always", stepOrder: 1, intention: "Relance avec un exemple de bloc mensuel" }] as any[];
+  const INVENTE = "Bonjour Fred, Petit Bivouac lance sa collection. Un bloc mensuel, c'est quatre à six contenus pour 1 500 euros. Je vous l'envoie ? Jeanne";
+  const SOBRE = "Bonjour Fred, Petit Bivouac lance sa collection réparable. J'ai une série courte en tête sur ce geste. Je vous l'envoie ? Jeanne";
+  const lead = (over: any = {}) => ({ id: 30, name: "Fred Renaud", company: "Petit Bivouac", prospectBrief: BRIEF, ...over });
+  const ecrire = (campaign: any, l: any = lead()) => generateStepMessage("u1", { lead: l, campaign, step: steps[0], steps, instructions: "" } as any);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    (storage.getLeadStepMessage as any).mockResolvedValue(undefined);
+    (storage.getOutreachMessages as any).mockResolvedValue([]);
+  });
+
+  it("la consigne d'écriture interdit tout prix, volume ou délai qui n'est pas donné", async () => {
+    (claude.callClaudeWithContext as any).mockResolvedValue(JSON.stringify({ body: SOBRE }));
+    await ecrire({ id: 12, founderName: "Jeanne", offer: "Grille de prix courte d'un bloc mensuel" });
+    expect((claude.callClaudeWithContext as any).mock.calls[0][0].userMessage).toMatch(/CHIFFRES : aucun prix, volume, délai ni résultat/);
+  });
+
+  it("un chiffre inventé fait réécrire, avec la raison", async () => {
+    (claude.callClaudeWithContext as any)
+      .mockResolvedValueOnce(JSON.stringify({ body: INVENTE }))
+      .mockResolvedValueOnce(JSON.stringify({ body: SOBRE }));
+    const r: any = await ecrire({ id: 12, founderName: "Jeanne", offer: "Grille de prix courte d'un bloc mensuel" });
+    expect(r.body).toBe(SOBRE);
+    expect(r.aRevoir).toBeUndefined();
+    expect((claude.callClaudeWithContext as any).mock.calls[1][0].userMessage).toContain("« 1 500 euros »");
+  });
+
+  it("s'il revient, le message est retenu « à revoir »", async () => {
+    (claude.callClaudeWithContext as any).mockResolvedValue(JSON.stringify({ body: INVENTE }));
+    const r: any = await ecrire({ id: 12, founderName: "Jeanne", offer: "Grille de prix courte d'un bloc mensuel" });
+    expect(r.aRevoir).toBe(true);
+    expect(r.defauts.map((d: any) => d.code)).toEqual(["chiffre_invente"]);
+  });
+
+  it("les chiffres de l'offre passent du premier coup", async () => {
+    (claude.callClaudeWithContext as any).mockResolvedValue(JSON.stringify({ body: INVENTE }));
+    const r: any = await ecrire({ id: 12, founderName: "Jeanne", offer: "Bloc mensuel de 4 à 6 contenus, 1 500 € HT." });
+    expect(r.aRevoir).toBeUndefined();
+    expect(claude.callClaudeWithContext).toHaveBeenCalledTimes(1);
+  });
+
+  it("un chiffre que l'IA a mis elle-même dans le brief ne le justifie pas, sauf brief corrigé à la main", async () => {
+    (claude.callClaudeWithContext as any).mockResolvedValue(JSON.stringify({ body: INVENTE }));
+    const proposition = { type: "idee", contenu: "un bloc de 4 à 6 contenus à 1 500 €" };
+    const campaign = { id: 12, founderName: "Jeanne", offer: "Grille de prix courte" };
+    const parIA: any = await ecrire(campaign, lead({ prospectBrief: { ...BRIEF, proposition } }));
+    expect(parIA.aRevoir).toBe(true);
+    const parElle: any = await ecrire(campaign, lead({ prospectBrief: { ...BRIEF, proposition, edite: true } }));
+    expect(parElle.aRevoir).toBeUndefined();
+  });
+});
