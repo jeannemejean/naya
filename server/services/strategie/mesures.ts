@@ -2,25 +2,14 @@
 // (« indisponible »), elle ne vaut jamais zéro. Aucun chiffre ne vient d'un texte d'IA.
 import { ecart, jourPlus } from "@shared/strategie/jours";
 import type { JourISO, Mesure } from "@shared/strategie/types";
+import type { EtapeAvant, Lecture, MesureProposee, RaisonIndisponible } from "@shared/strategie/vue";
 import type { Strategie } from "@shared/schema";
 import { aujourdhuiParis } from "../repack-from";
 import { evenementCite } from "../fil/mouvements";
 import type { Frise } from "../methodes/frise";
 import { sourcesMesures } from "./mesures-deps";
 
-/** `indisponible` : une raison courte, traduite par l'écran. `le` : le jour du chiffre, ou le dernier jour lisible. */
-export type RaisonIndisponible = "agenda_non_relie" | "agenda" | "releve" | "lecture";
-export type Lecture = { valeur: number | null; le: JourISO | null; indisponible: RaisonIndisponible | null };
-export type MesureProposee = {
-  mesure: Mesure;
-  /** Le réseau d'un compte (« Instagram ») ; vide ailleurs, l'écran nomme la mesure. */
-  unite: string;
-  nom?: string;
-  /** Le chiffre d'aujourd'hui, à garder comme départ. */
-  valeur: number | null;
-  parSemaine: number | null;
-  conseillee: boolean;
-};
+export type { EtapeAvant, Lecture, MesureProposee, RaisonIndisponible };
 
 export interface SourcesMesures {
   aDesProspects: (userId: string, projectId: number) => Promise<boolean>;
@@ -122,7 +111,6 @@ export async function mesuresPossibles(
   return [...p, ...a, main].map((m, i) => ({ ...m, conseillee: i === 0 }));
 }
 
-export type EtapeAvant = { cle: "messages" | "reponses" | "rendez_vous" | "posts"; valeur: number | null; attendu: number | null };
 const PERIODES_PAR_JOUR: Record<string, number> = { jour: 1, semaine: 1 / 7, deux_semaines: 1 / 14, mois: 1 / 30 };
 
 /**

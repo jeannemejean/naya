@@ -4,7 +4,7 @@ import type { MiseEnPlace } from "./mise-en-place";
 import { jourPlus } from "./jours";
 
 const AUJ = "2027-01-22";
-const mep = (o: Partial<MiseEnPlace> = {}): MiseEnPlace => ({ faites: 18, total: 34, prevues: 18, retard: 0, bloquees: 0, aCote: 0, semaines: [], ...o });
+const mep = (o: Partial<MiseEnPlace> = {}): MiseEnPlace => ({ faites: 18, total: 34, prevues: 18, laissees: 0, retard: 0, bloquees: 0, aCote: 0, semaines: [], ...o });
 type S = NonNullable<EntreeEtat["strategie"]>;
 const etat = (s: Partial<S> | null = {}, e: Partial<EntreeEtat> = {}) => etatStrategie({
   aujourdhui: AUJ, vacancesJusquau: null, brouillon: false, joursSansNouvelles: 1,
@@ -16,6 +16,11 @@ const etat = (s: Partial<S> | null = {}, e: Partial<EntreeEtat> = {}) => etatStr
 const retard = (faites: number, prevues: number, bloquees = 0) => mep({ faites, prevues, retard: Math.max(0, prevues - faites), bloquees });
 
 describe("etatStrategie, dans l'ordre", () => {
+  it("ce qui a été laissé de côté ne compte pas dans le seuil de retard", () => {
+    // 20 prévues, 3 laissées : 15 faites sur 17 attendues, au-dessus de 85 %.
+    expect(etat({ mep: mep({ faites: 15, prevues: 20, laissees: 3, retard: 2 }) }).code).not.toBe("a_surveiller");
+    expect(etat({ mep: mep({ faites: 14, prevues: 20, laissees: 3, retard: 3 }) }).code).toBe("a_surveiller");
+  });
   it("les vacances passent devant tout", () => {
     expect(etat(null, { vacancesJusquau: "2027-01-30" })).toMatchObject({ code: "vacances", besoin: false });
     expect(etat({ mep: retard(2, 20) }, { vacancesJusquau: "2027-01-30" }).code).toBe("vacances");

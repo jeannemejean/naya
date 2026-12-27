@@ -6,13 +6,16 @@ import { creerTache, type Refus } from "../taches/ecrire-tache";
 import { aujourdhuiParis } from "../repack-from";
 import type { Task } from "@shared/schema";
 import type { ItemPhoto } from "@shared/strategie/types";
-import { etapeEnCours } from "./plan-placement";
+import { etapeEnCours } from "./etape-en-cours";
 import { regrouperTachesDuPlan } from "./taches-du-plan";
 import { ajouterDependance } from "../dependances";
 
 export type TachePlacee = { id: number; completed: boolean; completedAt: string | null; titre: string; noeud: string; archivee?: boolean; jour?: string | null; jourChoisi?: string | null;
   /** Découpée ou fusionnée : la tâche qui la porte aujourd'hui, et ses parties encore ouvertes. */
-  porteur?: number; parties?: number[] };
+  porteur?: number; parties?: number[];
+  heure?: string | null;
+  /** Découpée ou fusionnée : la tâche à cocher maintenant. */
+  suite?: { id: number; titre: string; jour: string | null; heure: string | null } };
 
 export interface DepsPlacementPlan {
   lirePlan: (userId: string, planId: number) => Promise<PlanObjectif | undefined>;
@@ -69,7 +72,7 @@ export const depsPlacementPlan: DepsPlacementPlan = {
       .where(and(eq(tasks.id, taskId), eq(tasks.userId, userId), eq(tasks.completed, false), isNull(tasks.archivedAt)));
   },
   async tachesPlacees(userId, planId) {
-    const l = await db.select({ id: tasks.id, title: tasks.title, completed: tasks.completed, completedAt: tasks.completedAt, actionData: tasks.actionData, archivedAt: tasks.archivedAt, scheduledDate: tasks.scheduledDate })
+    const l = await db.select({ id: tasks.id, title: tasks.title, completed: tasks.completed, completedAt: tasks.completedAt, actionData: tasks.actionData, archivedAt: tasks.archivedAt, scheduledDate: tasks.scheduledDate, scheduledTime: tasks.scheduledTime })
       .from(tasks).where(and(eq(tasks.userId, userId), or(
         eq(tasks.source, "plan_rebours"), sql`${tasks.actionData} ? 'partieDe'`, sql`${tasks.actionData} ? 'clesAbsorbees'`,
       )));

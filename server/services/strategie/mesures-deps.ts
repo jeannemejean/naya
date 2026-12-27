@@ -8,9 +8,9 @@ import { wallClockToInstant } from "../../utils/timezone";
 import { sourcesIndicateurs } from "../fil/indicateurs-deps";
 import type { SourcesMesures } from "./mesures";
 
-const minuit = (j: JourISO) => wallClockToInstant("Europe/Paris", j, "00:00");
+export const minuit = (j: JourISO) => wallClockToInstant("Europe/Paris", j, "00:00");
 /** Prospect de ce projet, ou sans projet quand c'est le principal. */
-const duProjet = (projectId: number, principal: boolean): SQL =>
+export const duProjet = (projectId: number, principal: boolean): SQL =>
   (principal ? or(eq(leads.projectId, projectId), isNull(leads.projectId)) : eq(leads.projectId, projectId))!;
 
 /** Un client signé puis rangé reste un client signé : pas de filtre sur l'archive. */
@@ -29,7 +29,7 @@ export const requeteMessagesPartis = (userId: string, projectId: number, princip
   db.select({ n: count() }).from(outreachMessages).innerJoin(leads, eq(leads.id, outreachMessages.leadId))
     .where(and(eq(outreachMessages.userId, userId), gte(outreachMessages.sentAt, minuit(depuis)), duProjet(projectId, principal)));
 
-async function principal(userId: string, projectId: number): Promise<boolean> {
+export async function principal(userId: string, projectId: number): Promise<boolean> {
   const l = await db.select({ id: projects.id, isPrimary: projects.isPrimary, priorite: projects.priorityLevel }).from(projects)
     .where(eq(projects.userId, userId)).orderBy(asc(projects.id));
   return (l.find((p) => p.isPrimary) ?? l.find((p) => p.priorite === "primary") ?? l[0])?.id === projectId;

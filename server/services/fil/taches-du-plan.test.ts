@@ -73,3 +73,19 @@ describe("regrouperTachesDuPlan", () => {
     expect(regrouperTachesDuPlan([absorbee, grande], 9).get("vitrine|etape")).toMatchObject({ porteur: grande.id, parties: [] });
   });
 });
+
+describe("la tâche à cocher aujourd'hui", () => {
+  it("une tâche simple dit son heure", () => {
+    expect(regrouperTachesDuPlan([t({ actionData: ad("liste|etape"), scheduledTime: "10:00" })], 9).get("liste|etape")).toMatchObject({ heure: "10:00" });
+  });
+  it("découpée : la première partie encore ouverte, avec son titre et son jour", () => {
+    const l = decoupee("liste|etape", 3, [1]);
+    Object.assign(l[2], { scheduledDate: "2027-01-15", scheduledTime: "14:00" });
+    expect(regrouperTachesDuPlan(l, 9).get("liste|etape")?.suite).toEqual({ id: l[2].id, titre: "Partie 2", jour: "2027-01-15", heure: "14:00" });
+  });
+  it("fusionnée : celle qui l'absorbe", () => {
+    const absorbee = t({ archivedAt: hier, actionData: ad("liste|etape") });
+    const grande = t({ title: "Grande", actionData: marquesDeFusion(t({}), [absorbee]) });
+    expect(regrouperTachesDuPlan([absorbee, grande], 9).get("liste|etape")?.suite).toEqual({ id: grande.id, titre: "Grande", jour: "2027-01-12", heure: null });
+  });
+});

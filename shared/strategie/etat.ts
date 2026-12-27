@@ -31,7 +31,7 @@ export const JOURS_SANS_NOUVELLES = 10;
 export const JOURS_TROP_TOT = 14;
 
 /** Assez en retard pour le dire. */
-export const enRetard = (m: MiseEnPlace): boolean => m.retard >= RETARD_MIN && m.faites <= PART_SURVEILLER * m.prevues;
+export const enRetard = (m: MiseEnPlace): boolean => m.retard >= RETARD_MIN && m.faites <= PART_SURVEILLER * (m.prevues - m.laissees);
 
 export function etatStrategie(e: EntreeEtat): Etat {
   const besoin = (code: CodeEtat, geste: Geste): Etat => ({ code, besoin: true, geste });

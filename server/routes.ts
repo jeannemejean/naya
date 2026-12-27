@@ -52,6 +52,7 @@ import { registerFondationsRoutes } from "./routes-fondations";
 import { registerBudgetProductionRoutes } from "./routes-budget-production";
 import { registerReglesRoutes } from "./routes-regles";
 import { registerAccueilRoutes } from "./routes-accueil";
+import { registerStrategiesRoutes } from "./routes-strategies";
 import { registerEquipeRoutes } from "./routes-equipe";
 import { registerEssaisRoutes } from "./routes-essais";
 import { registerCommunauteRoutes } from "./routes-communaute";
@@ -11676,6 +11677,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
   registerBudgetProductionRoutes(app);
   registerReglesRoutes(app);
   registerAccueilRoutes(app);
+  registerStrategiesRoutes(app);
   registerEquipeRoutes(app);
   registerEssaisRoutes(app);
   registerCommunauteRoutes(app);

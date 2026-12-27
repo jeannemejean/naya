@@ -6,6 +6,7 @@ import type { TachePlacee } from "./plan-placement-deps";
 export interface LigneTache {
   id: number; title: string; completed: boolean | null; completedAt: Date | string | null;
   actionData: unknown; archivedAt: Date | string | null; scheduledDate: string | null;
+  scheduledTime?: string | null;
 }
 
 /** Une tâche désignée par sa clé dans un plan, par son rang dans une tâche découpée, ou par son numéro. */
@@ -53,7 +54,7 @@ export function marquesDeFusion(t: { actionData: unknown }, absorbees: { id: num
   return { ...m, clesAbsorbees: [...(m.clesAbsorbees ?? []), ...neuves] };
 }
 
-type Etat = { completed: boolean; completedAt: string | null; archivee: boolean; jour: string | null; porteur: number; parties: number[] };
+type Etat = { completed: boolean; completedAt: string | null; archivee: boolean; jour: string | null; porteur: number; parties: number[]; suivante: number };
 const jourDe = (d: Date | string | null) => (d ? aujourdhuiParis(new Date(d)) : null);
 const dernier = (jours: (string | null)[]) => jours.filter((j): j is string => !!j).sort().at(-1) ?? null;
 
@@ -73,7 +74,7 @@ export function regrouperTachesDuPlan(l: LigneTache[], planId: number): Map<stri
   const etat = (t: LigneTache, vus: ReadonlySet<number>): Etat => {
     const seule: Etat = {
       completed: !!t.completed, completedAt: t.completed ? jourDe(t.completedAt) : null, archivee: t.archivedAt != null,
-      jour: t.scheduledDate, porteur: t.id, parties: [],
+      jour: t.scheduledDate, porteur: t.id, parties: [], suivante: t.id,
     };
     if (!t.archivedAt || t.completed || vus.has(t.id)) return seule;
     const deja = new Set([...vus, t.id]);
@@ -84,26 +85,31 @@ export function regrouperTachesDuPlan(l: LigneTache[], planId: number): Map<stri
     if (!decoupes.length) return absorbant ? { ...etat(absorbant, deja), parties: [] } : seule;
     const { sur } = marques(decoupes.at(-1)!).partieDe!;
     const parRang = new Map(decoupes.filter((p) => marques(p).partieDe!.sur === sur).map((p) => [marques(p).partieDe!.rang, etat(p, deja)]));
-    const etats = [...parRang.values()], restantes = etats.filter((e) => !e.completed);
+    const etats = [...parRang].sort(([a], [b]) => a - b).map(([, e]) => e), restantes = etats.filter((e) => !e.completed);
     const completed = parRang.size >= sur && !restantes.length;
     return {
       completed, completedAt: completed ? dernier(etats.map((e) => e.completedAt)) : null,
       archivee: !completed && restantes.every((e) => e.archivee),
       jour: dernier(restantes.map((e) => e.jour)) ?? dernier(etats.map((e) => e.jour)),
       porteur: (restantes.at(-1) ?? etats.at(-1)!).porteur,
+      suivante: (restantes.find((e) => !e.archivee) ?? restantes[0] ?? etats.at(-1)!).suivante,
       parties: restantes.filter((e) => !e.archivee).flatMap((e) => (e.parties.length ? e.parties : [e.porteur])),
     };
   };
 
+  const parId = new Map(lignes.map((t) => [t.id, t]));
   const m = new Map<string, TachePlacee>();
   for (const t of lignes) {
     const a = marques(t);
     if (a.planId !== planId || typeof a.cle !== "string" || !compteCommePlacee(t)) continue;
-    const e = etat(t, new Set());
+    const e = etat(t, new Set()), s = parId.get(e.suivante)!;
     m.set(a.cle, {
       id: t.id, completed: e.completed, completedAt: e.completedAt, titre: t.title, noeud: String(a.noeud ?? ""), archivee: e.archivee, jour: e.jour,
       jourChoisi: typeof a.jourChoisi === "string" ? a.jourChoisi : null,
-      ...(e.porteur !== t.id ? { porteur: e.porteur, parties: e.parties } : {}),
+      ...(t.scheduledTime ? { heure: t.scheduledTime } : {}),
+      ...(e.porteur !== t.id ? {
+        porteur: e.porteur, parties: e.parties, suite: { id: s.id, titre: s.title, jour: s.scheduledDate, heure: s.scheduledTime ?? null },
+      } : {}),
     });
   }
   return m;

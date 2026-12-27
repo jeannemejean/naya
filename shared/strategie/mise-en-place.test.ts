@@ -20,6 +20,10 @@ describe("miseEnPlace", () => {
   it("une tâche prévue aujourd'hui n'est pas en retard", () => {
     expect(calcul({ photo: [etape(1, AUJ)] })).toMatchObject({ prevues: 0, retard: 0, total: 1 });
   });
+  it("ce qui a été laissé en passant à l'étape suivante reste au compte, sans être en retard", () => {
+    expect(calcul({ photo, taches, laissees: 3 })).toMatchObject({ faites: 16, total: 34, prevues: 20, laissees: 3, retard: 1 });
+    expect(calcul({ photo, taches, laissees: 9 }).retard).toBe(0);
+  });
   it("une tâche retirée sort de tous les comptes", () => {
     const p = photo.map((i, k) => (k === 33 ? { ...i, retiree: true as const } : i));
     expect(calcul({ photo: p, taches }).total).toBe(33);
@@ -49,7 +53,7 @@ describe("miseEnPlace", () => {
     expect(calcul({ photo: p, taches: [faite(p[0])], etapeOuverte: 2 }).bloquees).toBe(0);
   });
   it("sans rien : tout à zéro, aucune semaine", () => {
-    expect(calcul({})).toEqual({ faites: 0, total: 0, prevues: 0, retard: 0, bloquees: 0, aCote: 0, semaines: [] });
+    expect(calcul({})).toEqual({ faites: 0, total: 0, prevues: 0, laissees: 0, retard: 0, bloquees: 0, aCote: 0, semaines: [] });
   });
   it("les semaines s'additionnent, du lundi de la première tâche à celui d'aujourd'hui", () => {
     const p = [etape(0, "2027-01-06"), etape(1, "2027-01-07"), etape(2, "2027-01-14"), etape(3, "2027-01-21"), etape(4, "2027-01-28")];

@@ -1,0 +1,99 @@
+// Ce que le serveur donne aux écrans Projets et Stratégie. Les phrases voyagent en clés et valeurs :
+// l'écran les écrit dans la langue de la personne.
+import type { Etat } from "./etat";
+import type { MiseEnPlace } from "./mise-en-place";
+import type { Bilan, Brouillon, Changement, Facon, GesteAnnulable, JourISO, Mesure, Verdict } from "./types";
+
+/** `indisponible` : une raison courte, traduite par l'écran. `le` : le jour du chiffre, ou le dernier jour lisible. */
+export type RaisonIndisponible = "agenda_non_relie" | "agenda" | "releve" | "lecture";
+export type Lecture = { valeur: number | null; le: JourISO | null; indisponible: RaisonIndisponible | null };
+export type MesureProposee = {
+  mesure: Mesure;
+  /** Le réseau d'un compte (« Instagram ») ; vide ailleurs, l'écran nomme la mesure. */
+  unite: string;
+  nom?: string;
+  /** Le chiffre d'aujourd'hui, à garder comme départ. */
+  valeur: number | null;
+  parSemaine: number | null;
+  conseillee: boolean;
+};
+/** Ce qui vient avant le résultat. */
+export type EtapeAvant = { cle: "messages" | "reponses" | "rendez_vous" | "posts"; valeur: number | null; attendu: number | null };
+
+export const CLES_PHRASE = [
+  "vacances", "a_poser", "a_poser_sans_but", "a_finir", "a_completer", "but_atteint", "a_conclure_date", "a_conclure_etapes",
+  "arret_atteint", "chiffre_attendu", "rattrapage", "a_surveiller", "a_surveiller_bloquee", "a_surveiller_replacees",
+  "sans_nouvelles", "prochaine", "trop_tot", "en_bonne_voie",
+] as const;
+export type ClePhrase = (typeof CLES_PHRASE)[number];
+/** Les jours restent en AAAA-MM-JJ : l'écran les met en forme. */
+export type Phrase = { cle: ClePhrase; valeurs: Record<string, string | number> };
+
+/** Un jour pour ce qui est dans le planning, une semaine pour la suite. */
+export type QuandTache = { jour?: JourISO; heure?: string; semaine?: JourISO };
+/** `id` null : pas encore créée. `retard` : son jour est passé et elle n'a pas été replacée. */
+export type TacheVue = { id: number | null; titre: string; quand: QuandTache; faite: boolean; cle: string; retard?: true };
+export type EtapeVue = {
+  id: number | null; numero: number; titre: string; du: JourISO; au: JourISO;
+  statut: "faite" | "en_cours" | "a_venir"; faites: number; total: number; taches: TacheVue[];
+};
+
+export type StrategieVue = {
+  id: number; goalId: number | null; but: string; facon: Facon | null; unite: string; mesure: Mesure | null; cible: number | null; depart: number | null;
+  echeance: JourISO; echeanceInitiale: JourISO; heuresSemaine: number | null; poseeLe: JourISO;
+  arret: { date: JourISO; initial: JourISO; mesure: Mesure; seuil: number; valeur: number | null } | null;
+  changements: Changement[];
+  /** Le dernier geste, tant qu'il peut s'annuler. */
+  annulable: GesteAnnulable | null;
+};
+export type StrategiePassee = {
+  id: number; but: string; du: JourISO | null; au: JourISO | null; verdict: Verdict | null; bilan: Bilan | null; lecon: string | null; facon: Facon | null;
+};
+export type ObjectifVue = {
+  id: number; titre: string; actif: boolean; depuis: JourISO | null;
+  /** Des étapes de cet objectif encore ouvertes. */
+  etapes: number;
+};
+
+export type VueStrategie = {
+  aujourdhui: JourISO;
+  statut: "aucune" | "brouillon" | "en_cours";
+  etat: Etat;
+  phrase: Phrase;
+  strategie: StrategieVue | null;
+  miseEnPlace: MiseEnPlace | null;
+  resultat: (Lecture & { part: number }) | null;
+  avant: EtapeAvant[];
+  etapes: EtapeVue[];
+  /** Les tâches en retard que « Replacer » peut remettre dans le planning. */
+  aReplacer: number;
+  /** Les autres objectifs du projet : en attente, ou encore actifs à côté. */
+  attente: ObjectifVue[];
+  /** D'autres plans validés continuent sur ce projet. */
+  autresPlans: { id: number; titre: string }[];
+  /** Plan repris au premier jour : mesure et cible à donner. */
+  aCompleter: { signesVus: number | null } | null;
+  passees: StrategiePassee[];
+  brouillon: (Brouillon & { id: number }) | null;
+  /** Ce que Naya sait relever, quand il y a une mesure à choisir. */
+  mesures: MesureProposee[];
+  joursSansNouvelles: number | null;
+  dernierMouvement: JourISO | null;
+};
+
+export type LigneProjet = {
+  id: number; nom: string; client: boolean; principal: boolean;
+  /** Sa lecture a échoué : la ligne le dit, les autres restent. */
+  indisponible: boolean;
+  strategieId: number | null;
+  but: string | null; echeance: JourISO | null;
+  etat: Etat | null; phrase: Phrase | null;
+  resultat: (Lecture & { part: number; cible: number | null; unite: string; mesure: Mesure | null }) | null;
+  /** Le signe le plus proche du résultat (« 2 rendez-vous obtenus »). */
+  avant: EtapeAvant | null;
+  miseEnPlace: { faites: number; total: number; prevues: number } | null;
+  dernierMouvement: JourISO | null; joursSansNouvelles: number | null;
+};
+export type Tableau = {
+  aujourdhui: JourISO; besoins: number; projets: LigneProjet[]; enPause: { id: number; nom: string; depuis: JourISO | null }[];
+};

@@ -11,6 +11,8 @@ export type MiseEnPlace = {
   total: number;
   /** Celles dont le jour est passé : une tâche d'aujourd'hui n'est pas en retard. */
   prevues: number;
+  /** Prévues, pas faites, dans une étape que la personne a close : elle les a laissées, elles ne sont pas en retard. */
+  laissees: number;
   retard: number;
   /** Parmi les tâches prévues et pas faites, celles d'une étape pas encore ouverte. */
   bloquees: number;
@@ -54,11 +56,11 @@ export function joursEffectifs(photo: ItemPhoto[], vacances: ReadonlySet<JourISO
 }
 
 export function miseEnPlace(o: {
-  photo: ItemPhoto[]; taches: TacheDuPlan[]; aCote: number; aujourdhui: JourISO; vacances: ReadonlySet<JourISO>; etapeOuverte: number;
+  photo: ItemPhoto[]; taches: TacheDuPlan[]; aCote: number; aujourdhui: JourISO; vacances: ReadonlySet<JourISO>; etapeOuverte: number; laissees?: number;
 }): MiseEnPlace {
   const jours = joursEffectifs(o.photo, o.vacances);
   const items = o.photo.filter((i) => jours.has(i.cle)).map((i) => ({ ...i, jour: jours.get(i.cle)! }));
-  if (!items.length) return { faites: 0, total: 0, prevues: 0, retard: 0, bloquees: 0, aCote: o.aCote, semaines: [] };
+  if (!items.length) return { faites: 0, total: 0, prevues: 0, laissees: 0, retard: 0, bloquees: 0, aCote: o.aCote, semaines: [] };
 
   const uniques = new Set(items.filter((i) => !estRepetition(i.cle)).map((i) => i.cle));
   const parGeste = new Map<string, number>();
@@ -85,5 +87,6 @@ export function miseEnPlace(o: {
     const enCours = suivant > o.aujourdhui;
     semaines.push({ lundi, faites: enCours ? faites : faitesAu(jourPlus(lundi, 6)), prevues: enCours ? prevues : prevuesAvant(suivant) });
   }
-  return { faites, total: items.length, prevues, retard: Math.max(0, prevues - faites), bloquees, aCote: o.aCote, semaines };
+  const laissees = o.laissees ?? 0;
+  return { faites, total: items.length, prevues, laissees, retard: Math.max(0, prevues - laissees - faites), bloquees, aCote: o.aCote, semaines };
 }

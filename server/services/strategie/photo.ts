@@ -2,6 +2,7 @@
 // place se compare. Elle ne change que par un geste de la personne (retirer, modifier, valider une campagne).
 import type { Frise } from "../methodes/frise";
 import { tachesDeLaFenetre } from "../fil/plan-placement";
+import { tachesDeLaCouche, type Couche } from "../cerveau/couche";
 import { ecart, jourPlus } from "@shared/strategie/jours";
 import { estRepetition } from "@shared/strategie/mise-en-place";
 import type { ItemPhoto, JourISO } from "@shared/strategie/types";
@@ -41,6 +42,13 @@ export function photoDuPlan(frise: Frise, ouvre: Ouvre = () => true): ItemPhoto[
     }
   }
   return photo.sort(ordre);
+}
+
+/** Les tâches d'une campagne de prospection validée : relire, lancer, chercher. Ce que Naya fait seule n'en est pas une. */
+export function photoDeLaCouche(couche: Couche | null | undefined, phases: { numero: number; fin: JourISO }[], aujourdhui: JourISO, ouvre: Ouvre = () => true): ItemPhoto[] {
+  if (!couche?.campagnes?.length || !phases.length) return [];
+  return tachesDeLaCouche(couche, { aujourdhui, joursTravailles: ouvre, jusqua: phases.at(-1)!.fin }).filter((t) => t.genre !== "activer_routine")
+    .map((t) => ({ noeud: `couche:${t.campagneCle}`, cle: t.cle, titre: t.titre, etape: phases.find((p) => t.date <= p.fin)!.numero, jour: t.date }));
 }
 
 /**
