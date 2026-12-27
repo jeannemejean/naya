@@ -179,7 +179,7 @@ export async function vueStrategie(
     miseEnPlace: mep, resultat, avant, etapes: etapesVues, aReplacer, attente, autresPlans: plans.filter((p) => p.id !== st?.goalId),
     aCompleter: aCompleter ? { signesVus } : null,
     passees: conclues.map((s) => ({ id: s.id, but: s.but, du: s.poseeLe, au: s.conclueLe, verdict: s.verdict ?? null, bilan: s.bilan ?? null, lecon: s.lecon, facon: s.facon ?? null })),
-    brouillon: brouillon?.brouillon ? { ...brouillon.brouillon, id: brouillon.id } : null,
+    brouillon: brouillon?.brouillon ? { ...brouillon.brouillon, id: brouillon.id, plan: null } : null,
     mesures, joursSansNouvelles, dernierMouvement,
   };
 }

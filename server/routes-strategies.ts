@@ -1,5 +1,5 @@
 // Routes de Projets et Stratégie (spec 2026-12-27) : sans logique, tout est dans services/strategie.
-import type { Mesure } from "@shared/strategie/types";
+import type { Brouillon, Mesure } from "@shared/strategie/types";
 import type { Express, NextFunction, Response } from "express";
 import { z } from "zod";
 import { isAuthenticated } from "./auth";
@@ -7,6 +7,7 @@ import { strategiesActivesPour } from "./services/fil/interrupteur";
 import { apercuPause, mettreEnPause, reprendreProjet, type Refus } from "./services/projets/pause";
 import { adopterPlans } from "./services/strategie/adopter";
 import type { RefusGeste } from "./services/strategie/refus";
+import { ecrireBrouillon, faconsDuBrouillon, ouvrirBrouillon, planDuBrouillon } from "./services/strategie/brouillon";
 import { ajouterIdee, changerIdee, completer, donnerChiffre, passerALaSuite, replacer, retirer } from "./services/strategie/suivre";
 import { tableauProjets } from "./services/strategie/tableau";
 import { vueStrategie } from "./services/strategie/vue";
@@ -26,7 +27,16 @@ const CORPS_COMPLETER = z.object({
   mesure, unite: z.string().max(60).default(""), depart: z.number().finite().nullable().default(null), cible: z.number().finite(),
   arret: z.object({ date: jour, mesure, seuil: z.number().finite() }).nullable().default(null),
 });
+const id = z.number().int().positive(), nombre = z.number().finite().nullable();
+const CORPS_BROUILLON = z.object({
+  etape: z.union([z.literal(1), z.literal(2), z.literal(3)]), goalId: id.nullable(), but: z.string().max(400), mesure: mesure.nullable(), unite: z.string().max(60),
+  depart: nombre, cible: nombre, echeance: jour.nullable(), choix: z.union([z.number().int().min(0).max(2), z.literal("toi")]).nullable(), idee: z.string().max(400),
+  heures: z.number().min(1).max(40).nullable(), retirees: z.array(z.string().max(80)).max(200),
+  arret: z.object({ date: jour, mesure, seuil: z.number().finite() }).nullable(), attente: z.array(id).max(200),
+}).partial().strict();
 const CORPS_IDEE = z.object({ titre: z.string().max(400).optional(), statut: z.enum(["active", "paused", "completed"]).optional() });
+/** Le plan préparé reste au serveur : l'écran n'en lit que l'aperçu. */
+const leger = <T extends { ok: true; brouillon: Brouillon } | RefusGeste>(r: T): T => (r.ok ? { ...r, brouillon: { ...r.brouillon, plan: null } } : r);
 /** Un plan d'avant devient la stratégie en cours ; un échec ne bloque pas la page. */
 const reprendre = (userId: string, maintenant: Date) =>
   adopterPlans(userId, maintenant).catch((e: any) => console.error("[strategie] reprise d'un plan :", e?.message ?? e));
@@ -69,6 +79,18 @@ export function registerStrategiesRoutes(app: Express) {
     if (!corps.success) return res.status(400).json({ message: "Il manque quelque chose pour suivre cette stratégie.", code: "cible_manque" });
     completer(req.userId, num(req.params.id), corps.data, new Date()).then((r) => rendre(res, r)).catch(echec(res, "compléter"));
   });
+
+  // Une stratégie qui se prépare : rien n'est encore dans le planning.
+  app.post("/api/projects/:id/strategie/brouillon", isAuthenticated, actif, (req: any, res) => {
+    ouvrirBrouillon(req.userId, num(req.params.id), new Date(), undefined, num(req.body?.goalId) || undefined).then((r) => rendre(res, leger(r))).catch(echec(res, "brouillon"));
+  });
+  app.patch("/api/strategies/:id/brouillon", isAuthenticated, actif, (req: any, res) => {
+    const corps = CORPS_BROUILLON.safeParse(req.body);
+    if (!corps.success) return res.status(400).json({ message: "Cette réponse n'a pas pu être gardée.", code: "champ" });
+    ecrireBrouillon(req.userId, num(req.params.id), corps.data).then((r) => rendre(res, leger(r))).catch(echec(res, "réponse gardée"));
+  });
+  geste("facons", "façons d'y arriver", (req) => faconsDuBrouillon(req.userId, num(req.params.id), new Date()).then(leger));
+  geste("plan", "plan proposé", (req) => planDuBrouillon(req.userId, num(req.params.id), new Date()));
 
   // Ce qui attend : des objectifs du projet, sans tâche.
   app.post("/api/projects/:id/idees", isAuthenticated, actif, (req: any, res) => {

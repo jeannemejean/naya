@@ -38,6 +38,20 @@ export type EtapeVue = {
   statut: "faite" | "en_cours" | "a_venir"; faites: number; total: number; taches: TacheVue[];
 };
 
+/** Le plan proposé, avant la pose : rien n'est encore dans le planning. */
+export type ApercuPlan = {
+  etapes: EtapeVue[]; taches: number;
+  /** Minutes par semaine, environ ; `depasse` : plus que les heures choisies. */
+  minutes: number; depasse: boolean;
+  /** La date est trop proche : la première où ce plan tient. */
+  tropCourte: JourISO | null;
+  /** Étapes déjà ouvertes sur ce but, que ce plan remplace. */
+  remplace: number;
+  /** Ce que Naya prépare elle-même, à valider : pas des tâches. */
+  outils: { noeud: string; nom: string; n: number; par: "jour" | "semaine" | "deux_semaines" | "mois"; unite: string; etape: number }[];
+  retirees: string[];
+};
+
 export type StrategieVue = {
   id: number; goalId: number | null; but: string; facon: Facon | null; unite: string; mesure: Mesure | null; cible: number | null; depart: number | null;
   echeance: JourISO; echeanceInitiale: JourISO; heuresSemaine: number | null; poseeLe: JourISO;
@@ -74,6 +88,7 @@ export type VueStrategie = {
   /** Plan repris au premier jour : mesure et cible à donner. */
   aCompleter: { signesVus: number | null } | null;
   passees: StrategiePassee[];
+  /** Sans son plan : l'étape 3 le demande à part. */
   brouillon: (Brouillon & { id: number }) | null;
   /** Ce que Naya sait relever, quand il y a une mesure à choisir. */
   mesures: MesureProposee[];

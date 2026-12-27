@@ -13,6 +13,7 @@ import { and, eq } from "drizzle-orm";
 import { recurringRituals } from "@shared/schema";
 import { callClaudeWithContext, CLAUDE_MODELS } from "../claude";
 import { aujourdhuiParis } from "../repack-from";
+import type { Facon } from "@shared/strategie/types";
 import { jsonDe } from "../fil/json-ia";
 import { BIBLIOTHEQUE } from "./bibliotheque";
 import { choisirMethode, depsChoix, type DepsChoix } from "./choisir";
@@ -39,6 +40,9 @@ export type DepsPreparer = DepsChoix & {
   ritualsActifs: (userId: string) => Promise<{ titre: string; indispensable: boolean }[]>;
 };
 
+/** Une stratégie (spec 2026-12-27) : une seule façon d'y arriver, choisie par la personne, et les heures qu'elle y met. */
+export interface OptionsPlan { facon?: Facon; famille?: Famille | null; heures?: number; /** Rien que cette façon : aucun geste ajouté d'après le contexte. */ sansAjouts?: boolean }
+
 const ESSAIS_PROVISOIRE = 2;
 
 /** PURE : la méthode du plan (bibliothèque, ou provisoire enregistrée dans le plan). */
@@ -52,6 +56,11 @@ export function friseDuPlan(p: PlanPrepare): Frise {
   if (!m) throw new Error(`méthode introuvable : ${p.methodeId}`);
   const adaptee = appliquerReglages(adapterAuPointDeDepart(m, p.pointDeDepart, p.ajouts), p.reglages);
   return retirerEtapes(construireFrise(adaptee, p.echeance, p.aujourdhui), p.retirees ?? []);
+}
+
+/** PURE : les gestes de la méthode qu'une façon n'utilise pas, éteints. */
+export function reglagesDeFacon(m: Methode, facon: Pick<Facon, "noeuds">): Reglage[] {
+  return facon.noeuds ? m.leviers.filter((l) => !facon.noeuds!.includes(l.id)).map((l) => ({ id: l.id, actif: false })) : [];
 }
 
 /** PURE : efface toute prétention de source (méthode provisoire ou ajout de l'IA). */
@@ -68,7 +77,23 @@ function rendreProvisoire(m: Methode, famille: Famille): Methode {
   };
 }
 
-async function methodeProvisoire(o: ObjectifAPlanifier, famille: Famille | null, deps: DepsPreparer): Promise<Methode | null> {
+/** Une façon choisie : le plan ne contient qu'elle, en tâches faisables et dans les heures annoncées. */
+function lignesDeFacon(o: ObjectifAPlanifier, options: OptionsPlan, aujourdhui: string): string[] {
+  const { facon, heures } = options;
+  if (!facon) return [];
+  const semaines = o.dueDate ? Math.floor((Date.parse(aujourdhuiParis(o.dueDate)) - Date.parse(aujourdhui)) / (7 * 86_400_000)) : null;
+  return [
+    "", `UNE SEULE FAÇON D'Y ARRIVER, choisie par la personne : ${[facon.titre, facon.complement].filter(Boolean).join(" ; ")}`,
+    ...(facon.detail ? [`Pourquoi : ${facon.detail}`] : []),
+    "Ne propose rien qui sorte de cette façon : ni autre canal, ni autre pari.",
+    "Chaque étape est UNE tâche concrète, faisable en une séance d'environ 45 minutes ; son titre commence par un verbe à l'infinitif. 2 à 4 étapes par phase.",
+    "Chaque levier est un geste régulier, nommé par un verbe à l'infinitif ; 1 à 3 leviers en tout.",
+    ...(heures ? [`Temps disponible : ${heures} heures par semaine, tout compris. Une fois d'un levier compte 45 minutes.`] : []),
+    ...(semaines ? [`La somme des durées minimales des phases tient en ${semaines} semaines.`] : []),
+  ];
+}
+
+async function methodeProvisoire(o: ObjectifAPlanifier, famille: Famille | null, deps: DepsPreparer, precisions: string[] = []): Promise<Methode | null> {
   const consigne = [
     "MÉTHODE PROVISOIRE. Aucune méthode sourcée n'existe pour cet objectif. Propose, d'après des pratiques",
     "connues, comment des gens atteignent ce type d'objectif. Réponds UNIQUEMENT par un objet JSON :",
@@ -80,6 +105,7 @@ async function methodeProvisoire(o: ObjectifAPlanifier, famille: Famille | null,
     'Chaque étape et chaque levier peut porter "nature" : prospection | creation | reflexion | admin.',
     "3 à 5 phases. Les fondations dont tout dépend sont critiques. Ids en kebab-case, uniques, liens vers des ids existants, sans boucle.",
     famille ? `Famille : ${famille}.` : "", "", `OBJECTIF : ${o.titre}`, o.description ? `PRÉCISIONS : ${o.description}` : "",
+    ...precisions,
   ].filter((l) => l !== "").join("\n");
   for (let i = 0; i < ESSAIS_PROVISOIRE; i++) {
     try {
@@ -174,25 +200,33 @@ async function lireDepart(o: ObjectifAPlanifier, m: Methode, deps: DepsPreparer)
 }
 
 export async function preparerPlan(
-  o: ObjectifAPlanifier, maintenant: Date, deps: DepsPreparer,
+  o: ObjectifAPlanifier, maintenant: Date, deps: DepsPreparer, options: OptionsPlan = {},
 ): Promise<PlanPrepare | { erreur: "methode_indisponible" | "ia_indisponible" }> {
-  if (await deps.iaBloquee(o.userId)) return { erreur: "ia_indisponible" };
-  const aujourdhui = aujourdhuiParis(maintenant);
-  const choix = await choisirMethode({ userId: o.userId, projectId: o.projectId, titre: o.titre, description: o.description }, deps);
+  const aujourdhui = aujourdhuiParis(maintenant), { facon } = options;
+  // La façon documentée porte sa méthode : rien à demander à l'IA.
+  const documentee = facon?.noeuds ? BIBLIOTHEQUE.find((m) => m.facons?.some((f) => f.titre === facon.titre)) ?? null : null;
+  if (!documentee && (await deps.iaBloquee(o.userId))) return { erreur: "ia_indisponible" };
+  // Sa propre façon n'est jamais remplacée par une méthode de la bibliothèque.
+  const choix = facon ? { famille: options.famille ?? null, methode: documentee }
+    : await choisirMethode({ userId: o.userId, projectId: o.projectId, titre: o.titre, description: o.description }, deps);
   let methode = choix?.methode ?? null;
   let provisoire = false;
   if (!methode) {
-    methode = await methodeProvisoire(o, choix?.famille ?? null, deps);
+    methode = await methodeProvisoire(o, choix?.famille ?? null, deps, lignesDeFacon(o, options, aujourdhui));
     if (!methode) return { erreur: "methode_indisponible" };
     provisoire = true;
   }
-  const { pointDeDepart, ajouts } = await lireDepart(o, methode, deps);
+  const reglages = facon ? reglagesDeFacon(methode, facon) : [], eteints = new Set(reglages.map((r) => r.id));
+  // Sans ajouts, le contexte ne sert qu'aux gestes qui exigent une condition ; aucun d'allumé, aucun appel.
+  const aLire = !options.sansAjouts || methode.leviers.some((l) => l.requiert?.length && !eteints.has(l.id));
+  const { pointDeDepart, ajouts: trouves } = aLire ? await lireDepart(o, methode, deps) : { pointDeDepart: {}, ajouts: [] };
+  const ajouts = options.sansAjouts ? [] : trouves;
   const echeance = o.dueDate
     ? aujourdhuiParis(o.dueDate)
     : echeanceProposee(adapterAuPointDeDepart(methode, pointDeDepart, ajouts), aujourdhui);
   return {
     methodeId: methode.id, methodeVersion: methode.version, provisoire, methode: provisoire ? methode : null,
-    pointDeDepart, ajouts, reglages: [], echeance, echeanceProposee: !o.dueDate, aujourdhui,
+    pointDeDepart, ajouts, reglages, echeance, echeanceProposee: !o.dueDate, aujourdhui,
   };
 }
 

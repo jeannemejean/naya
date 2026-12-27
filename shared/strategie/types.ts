@@ -68,12 +68,16 @@ export type Brouillon = {
   cible: number | null;
   echeance: JourISO | null;
   facons: Facon[];
+  /** Le but pour lequel ces façons, puis ce plan, ont été préparés : inchangé, l'IA n'est pas rappelée. */
+  faconsPour?: string;
+  planPour?: string;
   choix: number | "toi" | null;
   /** Sa propre façon, quand `choix` vaut « toi ». */
   idee: string;
   heures: number | null;
   /** Le plan préparé (PlanPrepare côté serveur), opaque ici. */
   plan: unknown | null;
+  /** Étapes et gestes retirés du plan proposé. */
   retirees: string[];
   arret: Arret | null;
   /** Objectifs du projet qui attendront pendant cette stratégie. */

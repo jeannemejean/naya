@@ -143,3 +143,26 @@ describe("preparerPlan", () => {
     expect(consigne).toMatch(/prospection-froid/);
   });
 });
+
+describe("preparerPlan avec une façon choisie (stratégies)", () => {
+  const methode = { titre: "Écrire à des marques", complement: "", source: "methode" as const, noeuds: BIBLIOTHEQUE.find((m) => m.facons?.length)!.facons![0].noeuds };
+  it("façon de la méthode : seuls ses gestes restent allumés, aucun ajout, aucun appel à l'IA", async () => {
+    const d = { ...deps(), iaBloquee: async () => true }, demanderIA = vi.fn(d.demanderIA);
+    const p = await preparerPlan(objectif, MAINTENANT, { ...d, demanderIA }, { facon: methode, famille: "premier_client", sansAjouts: true });
+    if ("erreur" in p) throw new Error(p.erreur);
+    expect(p).toMatchObject({ methodeId: "premier-client-agence-creative", provisoire: false, ajouts: [], pointDeDepart: {} });
+    expect(demanderIA).not.toHaveBeenCalled(); expect(d.demanderJSON).not.toHaveBeenCalled();
+    const allumes = [...new Set(friseDuPlan(p).phases.flatMap((x) => x.leviers.map((l) => l.id)))].sort();
+    expect(allumes).toEqual(methode.noeuds.filter((n) => ["prospection-froid", "engagement-marques", "propositions-ciblees", "relances", "suivi-contacts-chauds"].includes(n)).sort());
+    expect(friseDuPlan(p).phases.flatMap((x) => x.etapes)).toHaveLength(8);
+  });
+  it("façon à soi : jamais la bibliothèque ; la façon et les heures sont dans la consigne", async () => {
+    const d = deps({ provisoire: [methodeProvisoire] });
+    const p = await preparerPlan(objectif, MAINTENANT, d, { facon: { titre: "Tourner deux Reels par semaine", complement: "sur ce que je vois en rue", source: "toi", noeuds: null }, famille: "premier_client", heures: 5, sansAjouts: true });
+    if ("erreur" in p) throw new Error(p.erreur);
+    expect(p).toMatchObject({ provisoire: true, ajouts: [], pointDeDepart: {} });
+    expect(d.demanderJSON).toHaveBeenCalledTimes(1);
+    const consigne = d.demanderJSON.mock.calls[0][0].consigne;
+    expect(consigne).toContain("Tourner deux Reels par semaine"); expect(consigne).toContain("5 heures par semaine");
+  });
+});

@@ -48,3 +48,7 @@ export function heuresLibres(semaines: { capacite: number; occupe: number }[]): 
   const m = l.length >> 1;
   return Math.round(((l.length % 2 ? l[m] : (l[m - 1] + l[m]) / 2) / 60) * 2) / 2;
 }
+
+/** Les trois choix de l'écran. */
+export const CHOIX_HEURES = [3, 5, 8] as const;
+export const heuresConseillees = (libres: number | null): number => (libres === null ? 5 : CHOIX_HEURES.filter((h) => h <= libres).at(-1) ?? CHOIX_HEURES[0]);

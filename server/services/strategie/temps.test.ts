@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { friseDuPlan } from "../methodes/preparer";
 import type { Frise } from "../methodes/frise";
-import { heuresLibres, minutesParSemaine, reglagesPourTemps } from "./temps";
+import { heuresConseillees, heuresLibres, minutesParSemaine, reglagesPourTemps } from "./temps";
 
 const levier = (id: string, min: number, plus: Record<string, unknown> = {}) => ({
   id, nom: id, cadence: { min, max: min, par: "semaine", unite: "fois" }, dependDe: [], declenche: [], critique: false, sources: [], phaseDebut: 1, dependants: 0, ...plus,
@@ -55,4 +55,10 @@ describe("heuresLibres", () => {
     expect(heuresLibres([{ capacite: 600, occupe: 300 }, { capacite: 600, occupe: 0 }])).toBe(7.5);
   });
   it("sans semaine passée : inconnu", () => expect(heuresLibres([])).toBeNull());
+});
+
+describe("heuresConseillees", () => {
+  it("le plus grand choix qui tient dans le temps libre ; inconnu : 5 h", () => {
+    expect([null, 2, 3, 4.5, 6, 8, 20].map(heuresConseillees)).toEqual([5, 3, 3, 3, 5, 8, 8]);
+  });
 });
