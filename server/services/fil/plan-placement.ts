@@ -11,6 +11,7 @@ import { randomUUID } from "crypto";
 import { depsPlacementPlan, type DepsPlacementPlan, type TachePlacee } from "./plan-placement-deps";
 import { traiterEvenements } from "./plan-evenements";
 import type { DepsEvenements } from "./plan-evenements-deps";
+import { joursDePlacement } from "../strategie/photo";
 
 export const FENETRE_JOURS = 14;
 const DUREE_TACHE = 45;
@@ -236,6 +237,7 @@ export function planPrepareDe(l: PlanObjectif): PlanPrepare {
     methodeId: l.methodeId, methodeVersion: l.methodeVersion, provisoire: l.provisoire, methode: (l.methode as any) ?? null,
     pointDeDepart: (l.pointDeDepart as any) ?? {}, ajouts: (l.ajouts as any) ?? [], reglages: (l.reglages as any) ?? [],
     echeance: String(l.echeance), echeanceProposee: false, aujourdhui: String(l.aujourdhui),
+    retirees: (l.retirees as string[] | null) ?? [],
   };
 }
 
@@ -370,9 +372,21 @@ export async function placerFenetre(
   // l'annulation d'une avance revient quand la phase redevient active).
   const fenetrePlacee = de > a;
   const repetitions = repetitionsPosees(placees.keys());
-  const prevues = fenetrePlacee
+  let prevues = fenetrePlacee
     ? tachesDeLaFenetre(frise, jalons, phaseActive, aujourdhui, aujourdhui, phaseDepuis, repetitions).filter((t) => t.cle.endsWith("|etape"))
     : tachesDeLaFenetre(frise, jalons, phaseActive, de, a, phaseDepuis, repetitions);
+  // Une stratégie (spec 2026-12-27) : chaque tâche de l'étape a son jour, montré à la pose. Au-delà de la
+  // fenêtre, elle attend qu'elle arrive.
+  const photo = await deps.photoDuPlan?.(userId, planId);
+  if (photo?.length) {
+    const debutPrevu = frise.phases.find((p) => p.numero === phaseActive)?.debut ?? aujourdhui;
+    const jours = joursDePlacement(photo, phaseActive, debutPrevu, phaseDepuis);
+    prevues = prevues.flatMap((t) => {
+      const jour = jours.get(t.cle);
+      if (!jour) return [t];
+      return jour > a ? [] : [{ ...t, date: jour < aujourdhui ? aujourdhui : jour }];
+    });
+  }
   let bloque: string | null = null;
   for (const t of prevues) {
     if (ids.has(t.cle)) continue;

@@ -116,6 +116,45 @@ describe("placerFenetre", () => {
   });
 });
 
+describe("placerFenetre : une stratégie pose chaque tâche à son jour", () => {
+  const MAINTENANT = new Date("2026-12-07T08:00:00Z");
+  const cles = frise.phases[0].etapes.map((e) => `${e.id}|etape`);
+  const jour = (d: ReturnType<typeof deps>, cle: string) => d.creees.find((c) => c.actionData.cle === cle)?.scheduledDate;
+  const avecPhoto = (jours: [string, string][], o: Parameters<typeof deps>[0] = {}) => {
+    const d = deps(o);
+    d.photoDuPlan = async () => jours.map(([cle, j]) => ({ noeud: cle.split("|")[0], cle, titre: cle, etape: 1, jour: j }));
+    return d;
+  };
+
+  it("les tâches de l'étape prennent leur jour, pas toutes le premier", async () => {
+    const d = avecPhoto([[cles[0], AUJ], [cles[1], jourPlus(AUJ, 4)], [cles[2], jourPlus(AUJ, 9)]]);
+    await placerFenetre("u", 9, MAINTENANT, d);
+    expect(cles.map((c) => jour(d, c))).toEqual([AUJ, jourPlus(AUJ, 4), jourPlus(AUJ, 9)]);
+  });
+  it("au-delà de deux semaines, la tâche attend que la fenêtre arrive", async () => {
+    const d = avecPhoto([[cles[0], AUJ], [cles[1], jourPlus(AUJ, 4)], [cles[2], jourPlus(AUJ, 20)]]);
+    await placerFenetre("u", 9, MAINTENANT, d);
+    expect(jour(d, cles[2])).toBeUndefined();
+    d.aujourdhui = () => jourPlus(AUJ, 7);
+    await placerFenetre("u", 9, MAINTENANT, d);
+    expect(jour(d, cles[2])).toBe(jourPlus(AUJ, 20));
+    expect(d.creees.filter((c) => c.actionData.cle === cles[1])).toHaveLength(1);
+  });
+  it("une tâche retirée du plan n'est jamais créée", async () => {
+    const d = avecPhoto([[cles[0], AUJ], [cles[2], jourPlus(AUJ, 9)]]);
+    d.ligne.retirees = [cles[1].split("|")[0]];
+    await placerFenetre("u", 9, MAINTENANT, d);
+    expect(jour(d, cles[1])).toBeUndefined();
+    expect(jour(d, cles[2])).toBe(jourPlus(AUJ, 9));
+  });
+  it("sans stratégie : comme avant, toutes dès aujourd'hui", async () => {
+    const d = deps();
+    d.photoDuPlan = async () => null;
+    await placerFenetre("u", 9, MAINTENANT, d);
+    expect(cles.map((c) => jour(d, c))).toEqual([AUJ, AUJ, AUJ]);
+  });
+});
+
 describe("changement de phase et retard", () => {
   const MAINTENANT = new Date("2026-12-07T08:00:00Z");
 

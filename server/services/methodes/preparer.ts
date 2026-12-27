@@ -17,7 +17,7 @@ import { jsonDe } from "../fil/json-ia";
 import { BIBLIOTHEQUE } from "./bibliotheque";
 import { choisirMethode, depsChoix, type DepsChoix } from "./choisir";
 import { adapterAuPointDeDepart } from "./adapter";
-import { appliquerReglages, construireFrise, echeanceProposee, type Frise, type Reglage } from "./frise";
+import { appliquerReglages, construireFrise, echeanceProposee, retirerEtapes, type Frise, type Reglage } from "./frise";
 import { validerMethode } from "./valider";
 import { CONDITIONS, FAMILLES, MODULES, schemaLevier, schemaMethode, type Famille, type Levier, type Methode, type PointDeDepart } from "./types";
 
@@ -30,6 +30,8 @@ export interface PlanPrepare {
   methodeId: string; methodeVersion: number; provisoire: boolean; methode: Methode | null;
   pointDeDepart: PointDeDepart; ajouts: Levier[]; reglages: Reglage[];
   echeance: string; echeanceProposee: boolean; aujourdhui: string;
+  /** Tâches de méthode retirées par la personne : jamais créées. */
+  retirees?: string[];
 }
 
 export type DepsPreparer = DepsChoix & {
@@ -49,7 +51,7 @@ export function friseDuPlan(p: PlanPrepare): Frise {
   const m = methodeDuPlan(p);
   if (!m) throw new Error(`méthode introuvable : ${p.methodeId}`);
   const adaptee = appliquerReglages(adapterAuPointDeDepart(m, p.pointDeDepart, p.ajouts), p.reglages);
-  return construireFrise(adaptee, p.echeance, p.aujourdhui);
+  return retirerEtapes(construireFrise(adaptee, p.echeance, p.aujourdhui), p.retirees ?? []);
 }
 
 /** PURE : efface toute prétention de source (méthode provisoire ou ajout de l'IA). */

@@ -42,6 +42,13 @@ export function appliquerReglages(a: MethodeAdaptee, r: Reglage[]): MethodeAdapt
   return { ...a, etapes, leviers, avertissements };
 }
 
+/** PURE. Retire des tâches de méthode de la frise. Les dates des phases, calculées avec elles, ne bougent pas. */
+export function retirerEtapes(f: Frise, ids: readonly string[]): Frise {
+  if (!ids.length) return f;
+  const retirees = new Set(ids);
+  return { ...f, phases: f.phases.map((p) => ({ ...p, etapes: p.etapes.filter((e) => !retirees.has(e.id)) })) };
+}
+
 /** PURE. Aujourd'hui + 7 × somme, par phase, de la plus longue durée max de ses étapes. */
 export function echeanceProposee(a: MethodeAdaptee, aujourdhui: string): string {
   return jourPlus(aujourdhui, 7 * bornesDesPhases(a).reduce((s, p) => s + p.max, 0));

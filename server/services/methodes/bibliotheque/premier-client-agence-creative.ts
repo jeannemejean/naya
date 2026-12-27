@@ -98,6 +98,18 @@ export const premierClientAgenceCreative: Methode = {
     },
   ],
 
+  // Une stratégie, une seule façon (spec 2026-12-27) : toutes les étapes, et les gestes de prospection seulement.
+  facons: [
+    {
+      id: "ecrire-aux-marques", titre: "Écrire à des marques", complement: "des messages aux marques que tu vises",
+      detail: "Naya trouve les marques et prépare les messages, tu valides chaque envoi. Cette façon de faire vient de 25 parcours d'agences.",
+      noeuds: [
+        "liste-cibles", "offre-entree", "vitrine-preuves", "rythme-prospection", "contacts-chauds", "rendez-vous", "premier-devis", "premier-client",
+        "prospection-froid", "engagement-marques", "propositions-ciblees", "relances", "suivi-contacts-chauds",
+      ],
+    },
+  ],
+
   debloque: [
     { texte: "Une offre d'entrée à faible risque : essai à bas prix, travail contre témoignages ou produits, paiement après livraison.", sources: ["s11", "s12", "s18", "s21"] },
     { texte: "Créer à partir d'une marque précise attire l'attention de marques.", sources: ["s20", "s22"] },

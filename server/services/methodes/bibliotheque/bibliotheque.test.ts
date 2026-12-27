@@ -67,3 +67,19 @@ describe("nature des nœuds (lot d)", () => {
     expect(nat("liste-cibles")).toBe("reflexion");
   });
 });
+
+describe("façons d'y arriver", () => {
+  const m = BIBLIOTHEQUE.find((x) => x.id === "premier-client-agence-creative")!;
+
+  it("« Écrire à des marques » garde toutes les étapes et les seuls gestes de prospection", () => {
+    const f = m.facons!.find((x) => x.id === "ecrire-aux-marques")!;
+    expect(f.titre).toBe("Écrire à des marques");
+    expect(f.noeuds.filter((n) => m.etapes.some((e) => e.id === n))).toEqual(m.etapes.map((e) => e.id));
+    expect(f.noeuds.filter((n) => m.leviers.some((l) => l.id === n)))
+      .toEqual(["prospection-froid", "engagement-marques", "propositions-ciblees", "relances", "suivi-contacts-chauds"]);
+  });
+  it("une façon qui cite un id inconnu est refusée", () => {
+    const r = validerMethode({ ...m, facons: [{ id: "x", titre: "X", complement: "y", detail: "z", noeuds: ["nulle-part"] }] });
+    expect(r).toEqual({ ok: false, erreurs: ["la façon x cite un id inconnu : nulle-part"] });
+  });
+});

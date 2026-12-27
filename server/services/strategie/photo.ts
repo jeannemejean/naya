@@ -1,0 +1,93 @@
+// PUR. La photo du plan, prise à la pose : quelle tâche était prévue quel jour. C'est à elle que la mise en
+// place se compare. Elle ne change que par un geste de la personne (retirer, modifier, valider une campagne).
+import type { Frise } from "../methodes/frise";
+import { tachesDeLaFenetre } from "../fil/plan-placement";
+import { ecart, jourPlus } from "@shared/strategie/jours";
+import { estRepetition } from "@shared/strategie/mise-en-place";
+import type { ItemPhoto, JourISO } from "@shared/strategie/types";
+
+type Ouvre = (iso: JourISO) => boolean;
+
+const ordre = (a: ItemPhoto, b: ItemPhoto) => a.jour.localeCompare(b.jour) || a.cle.localeCompare(b.cle);
+
+/** Le premier jour travaillé à partir de `j` (une semaine au plus). */
+function jourOuvert(j: JourISO, ouvre: Ouvre): JourISO {
+  for (let i = 0; i < 7; i++) if (ouvre(jourPlus(j, i))) return jourPlus(j, i);
+  return j;
+}
+
+/**
+ * Chaque tâche d'une étape a son jour, réparti sur la durée de l'étape, ce dont le reste dépend en premier ;
+ * chaque geste régulier a ses répétitions jusqu'à la fin du plan. Ce qu'un outil de Naya fait (messages,
+ * posts) n'y est pas : ce ne sont pas des tâches.
+ */
+export function photoDuPlan(frise: Frise, ouvre: Ouvre = () => true): ItemPhoto[] {
+  const fin = frise.phases.at(-1)?.fin;
+  if (!fin) return [];
+  const photo: ItemPhoto[] = [];
+  for (const p of frise.phases) {
+    const etapes = [...p.etapes].sort((a, b) => Number(b.critique) - Number(a.critique));
+    const duree = Math.max(1, ecart(p.debut, p.fin) + 1);
+    etapes.forEach((e, i) => photo.push({
+      noeud: e.id, cle: `${e.id}|etape`, titre: e.titre, etape: p.numero,
+      jour: jourOuvert(jourPlus(p.debut, Math.floor((i * duree) / etapes.length)), ouvre),
+    }));
+    const nouveaux = new Map(p.leviers.filter((l) => l.phaseDebut === p.numero).map((l) => [l.id, l]));
+    for (const t of tachesDeLaFenetre(frise, [{ phase: p.numero, milestoneId: 0 }], p.numero, p.debut, fin)) {
+      const l = nouveaux.get(t.noeud);
+      if (!l || !estRepetition(t.cle)) continue;
+      if (l.cadence?.par === "jour" && !ouvre(t.date)) continue; // un geste quotidien n'existe pas ce jour-là
+      photo.push({ noeud: t.noeud, cle: t.cle, titre: t.titre, etape: p.numero, jour: jourOuvert(t.date, ouvre) });
+    }
+  }
+  return photo.sort(ordre);
+}
+
+/**
+ * La photo après un changement de date ou de rythme : seul l'avenir est réécrit. Ce qui était prévu et créé
+ * avant aujourd'hui garde son jour (le retard ne s'efface pas) ; ce qui est fait ne bouge pas. Les répétitions se comparent par
+ * rang, pas par date : décaler un geste d'un jour n'en retire pas dix pour en ajouter dix.
+ */
+export function refairePhoto(o: {
+  ancienne: ItemPhoto[]; frise: Frise; faites: ReadonlySet<string>; creees: ReadonlySet<string>; aujourdhui: JourISO; ouvre?: Ouvre;
+}): { photo: ItemPhoto[]; decalees: number; ajoutees: number; retirees: number } {
+  const neuve = photoDuPlan(o.frise, o.ouvre);
+  const fige = (i: ItemPhoto) => !!i.ajoutee || !!i.retiree || o.faites.has(i.cle) || (i.jour < o.aujourdhui && o.creees.has(i.cle));
+  const gardees = o.ancienne.filter(fige), libres = o.ancienne.filter((i) => !fige(i));
+  const connues = new Set(gardees.map((i) => i.cle));
+  const photo = [...gardees];
+  let decalees = 0, ajoutees = 0, retirees = 0;
+
+  for (const n of neuve.filter((i) => !estRepetition(i.cle) && !connues.has(i.cle))) {
+    const jour = n.jour < o.aujourdhui ? jourOuvert(o.aujourdhui, o.ouvre ?? (() => true)) : n.jour;
+    const avant = libres.find((i) => i.cle === n.cle);
+    if (!avant) ajoutees++;
+    else if (avant.jour !== jour) decalees++;
+    photo.push({ ...n, jour });
+  }
+  const clesNeuves = new Set(neuve.map((i) => i.cle));
+  retirees += libres.filter((i) => !estRepetition(i.cle) && !clesNeuves.has(i.cle)).length;
+
+  const gestes = new Set([...libres, ...neuve].filter((i) => estRepetition(i.cle)).map((i) => i.noeud));
+  for (const noeud of gestes) {
+    const de = (l: ItemPhoto[]) => l.filter((i) => i.noeud === noeud && estRepetition(i.cle)).sort(ordre);
+    const avant = de(libres), apres = de(neuve).filter((i) => i.jour >= o.aujourdhui && !connues.has(i.cle));
+    apres.forEach((i, k) => { if (avant[k] && avant[k].jour !== i.jour) decalees++; });
+    ajoutees += Math.max(0, apres.length - avant.length);
+    retirees += Math.max(0, avant.length - apres.length);
+    photo.push(...apres);
+  }
+  return { photo: photo.sort(ordre), decalees, ajoutees, retirees };
+}
+
+/**
+ * Le jour où poser chaque tâche d'une étape qui vient de s'ouvrir. Ouverte en avance, ses jours avancent
+ * d'autant ; ouverte en retard, rien n'est posé avant l'ouverture.
+ */
+export function joursDePlacement(photo: ItemPhoto[], etape: number, debutPrevu: JourISO, ouverteLe: JourISO): Map<string, JourISO> {
+  const avance = Math.min(0, ecart(debutPrevu, ouverteLe));
+  return new Map(photo.filter((i) => i.etape === etape && !i.retiree && i.cle.endsWith("|etape")).map((i) => {
+    const jour = jourPlus(i.jour, avance);
+    return [i.cle, jour < ouverteLe ? ouverteLe : jour];
+  }));
+}

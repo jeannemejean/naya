@@ -68,6 +68,12 @@ export const schemaLevier = z.object({
 
 const schemaConstat = z.object({ texte: z.string().min(1), ...sourcage });
 
+/** Une façon d'atteindre l'objectif (spec 2026-12-27) : les étapes et leviers qu'elle garde, le reste est éteint. */
+const schemaFacon = z.object({
+  id: z.string().min(1), titre: z.string().min(1), complement: z.string().min(1), detail: z.string().min(1),
+  noeuds: z.array(z.string()).min(1),
+});
+
 export const schemaMethode = z.object({
   id: z.string().min(1),
   version: z.number().int().positive(),
@@ -79,6 +85,7 @@ export const schemaMethode = z.object({
   echoue: z.array(schemaConstat),
   delais: z.array(schemaConstat),
   sources: z.array(schemaSource),
+  facons: z.array(schemaFacon).optional(),
 });
 
 export type Source = z.infer<typeof schemaSource>;

@@ -1,10 +1,11 @@
 // Branchement en base du placement glissant du plan à rebours (plan-placement.ts reste testable).
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "../../db";
-import { plansObjectif, projectGoals, projectMilestones, tasks, type InsertRepriseTache, type PlanObjectif } from "@shared/schema";
+import { plansObjectif, projectGoals, projectMilestones, strategies, tasks, type InsertRepriseTache, type PlanObjectif } from "@shared/schema";
 import { creerTache, type Refus } from "../taches/ecrire-tache";
 import { aujourdhuiParis } from "../repack-from";
 import type { Task } from "@shared/schema";
+import type { ItemPhoto } from "@shared/strategie/types";
 import { compteCommePlacee, etapeEnCours } from "./plan-placement";
 import { ajouterDependance } from "../dependances";
 
@@ -31,6 +32,8 @@ export interface DepsPlacementPlan {
   joursVacances?: (userId: string, depuis: string) => Promise<Set<string>>;
   /** Archive une tâche devenue sans objet (couche remplacée) ; réversible depuis l'archive. */
   archiverTache?: (userId: string, taskId: number) => Promise<void>;
+  /** La photo du plan de la stratégie en cours ; null sans stratégie (placement d'avant). */
+  photoDuPlan?: (userId: string, planId: number) => Promise<ItemPhoto[] | null>;
   /** Note ce qui a été rangé dans « Ce qui a changé » (annulable). */
   journal?: (lignes: InsertRepriseTache[]) => Promise<void>;
 }
@@ -107,6 +110,11 @@ export const depsPlacementPlan: DepsPlacementPlan = {
   async journal(lignes) {
     const { storage } = await import("../../storage");
     await storage.ajouterReprises(lignes);
+  },
+  async photoDuPlan(userId, planId) {
+    const [s] = await db.select({ reference: strategies.reference }).from(strategies)
+      .where(and(eq(strategies.userId, userId), eq(strategies.planId, planId), eq(strategies.statut, "en_cours")));
+    return s?.reference ?? null;
   },
   async noterEvenement(planId, cle) {
     await db.update(plansObjectif)

@@ -41,6 +41,10 @@ export function validerMethode(m: unknown): { ok: true; methode: Methode } | { o
     for (const d of l.declenche) if (!ids.has(d.cible)) erreurs.push(`${l.id} déclenche un id inconnu : ${d.cible}`);
   }
 
+  for (const f of methode.facons ?? []) {
+    for (const n of f.noeuds) if (!ids.has(n)) erreurs.push(`la façon ${f.id} cite un id inconnu : ${n}`);
+  }
+
   const boucle = trouverBoucle(noeuds);
   if (boucle) erreurs.push(`boucle de dépendances : ${boucle.join(" → ")}`);
 
