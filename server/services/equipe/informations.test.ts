@@ -15,6 +15,8 @@ const objectif = (over = {}) => ({ id: 12, titre: "Signer 3 clients", type: "rev
 const cles = (p: EtatProjet) => manques(p, maintenant).map((m) => m.cle);
 
 describe("manques", () => {
+  it("objectif porté par une stratégie : but, date et chiffre se règlent dans son onglet, pas de question ici", () =>
+    expect(cles(projet({ objectifs: [objectif({ cible: null, actuel: null, echeance: null, strategie: true })] }))).toEqual([]));
   it("tout est connu : rien à demander", () => expect(cles(projet())).toEqual([]));
   it("une valeur de remplissage ne compte pas comme connue", () => {
     expect(cles(projet({ adn: { ...plein, tarifs: "à définir", offre: "Non renseigné" } }))).toEqual(["offre", "tarifs"]);

@@ -22,6 +22,7 @@ import { devaliderPost, jourHeureParis, lireModifications } from "../atelier/val
 import { enregistrerPost } from "../atelier/enregistrer";
 import { journaliser as historiquePost } from "../gestion-posts/historique";
 import { depot, type LigneJournal } from "../agent/depot";
+import { changeLeCap, objectifPorte } from "../strategie/garde";
 import { elementsDeListe, remettreLignes } from "../agent/journal";
 import type { NomElement } from "./catalogue";
 import type { Adaptateur, DepsGestes, Lu } from "./service";
@@ -124,8 +125,12 @@ const objectif: Adaptateur = {
     const g = await storage.createProjectGoal(data);
     return fait([{ table: "project_goals", id: g.id, avant: null, apres: { title: g.title } }], g.title, `objectif #${g.id} « ${g.title} » créé`);
   },
-  async controlerModification(userId, id) {
-    return (await objectifA(userId, id)) ? null : `objectif #${id} introuvable.`;
+  async controlerModification(userId, id, v) {
+    const g = await objectifA(userId, id);
+    if (!g) return `objectif #${id} introuvable.`;
+    if (!changeLeCap(g, colonnesObjectif(v)) || !(await objectifPorte(userId, g))) return null;
+    const projet = await storage.getProject(g.projectId, userId);
+    return `objectif #${id} « ${g.title} » : il porte la stratégie en cours. Sa cible, son échéance et son statut se changent dans Naya, projet « ${projet?.name ?? g.projectId} », onglet Stratégie (Modifier ou Conclure). Titre et description se modifient ici.`;
   },
   async modifier(userId, id, v) {
     const avant = await objectifA(userId, id);

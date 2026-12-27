@@ -155,7 +155,8 @@ import { registerRelaisRoutes } from "./routes-relais";
 import { registerEngagementRoutes } from "./routes-engagement";
 import { registerArticlesRoutes } from "./routes-articles";
 import { registerConnecteurRoutes } from "./routes-connecteur";
-import { filActifPour, planReboursActifPour, reglesContenuActivesPour } from "./services/fil/interrupteur";
+import { filActifPour, planReboursActifPour, reglesContenuActivesPour, strategiesActivesPour } from "./services/fil/interrupteur";
+import { changeLeCap, objectifPorte } from "./services/strategie/garde";
 import { avecLiens } from "./services/fil/lien";
 import { oublierCarteDe } from "./services/fil/carte";
 import { proposerEtapesPour } from "./services/fil/etapes";
@@ -2084,7 +2085,8 @@ Write in clear, direct language. Be specific — reference actual offers, audien
       const goalData = insertProjectGoalSchema.parse(cleaned);
       const goal = await storage.createProjectGoal(goalData);
       // Fil conducteur : Naya propose les étapes du nouvel objectif (tâche détachée, à valider).
-      if (filActifPour(userId) && goal.status === 'active') {
+      // Avec les stratégies, c'est la personne qui en pose une, dans l'onglet Stratégie du projet.
+      if (filActifPour(userId) && !strategiesActivesPour(userId) && goal.status === 'active') {
         void suivreTravail("étapes d'un objectif", proposerEtapesPour(userId, goal.id, new Date())).catch((e: any) =>
           console.error(`[fil] proposition d'étapes pour l'objectif ${goal.id} :`, e?.message ?? e));
       }
@@ -2105,6 +2107,7 @@ Write in clear, direct language. Be specific — reference actual offers, audien
       const cleaned = Object.fromEntries(
         Object.entries(sansChampsProteges(req.body, 'projectId')).map(([k, v]) => [k, v === '' ? undefined : v])
       );
+      if (changeLeCap(actuel, cleaned) && await objectifPorte(userId, actuel)) return res.status(409).json({ message: "strategie_en_cours" });
       const goal = await storage.updateProjectGoal(actuel.id, cleaned);
       if (!goal) return res.status(404).json({ message: "Goal not found" });
       res.json(goal);
@@ -2121,6 +2124,7 @@ Write in clear, direct language. Be specific — reference actual offers, audien
       if (!project) return res.status(404).json({ message: "Project not found" });
       const actuel = await objectifDe(userId, req.params.goalId);
       if (!actuel || actuel.projectId !== project.id) return res.status(404).json({ message: "Goal not found" });
+      if (await objectifPorte(userId, actuel)) return res.status(409).json({ message: "strategie_en_cours" });
       const deleted = await storage.deleteProjectGoal(actuel.id);
       if (!deleted) return res.status(404).json({ message: "Goal not found" });
       res.json({ success: true });

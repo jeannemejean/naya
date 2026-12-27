@@ -69,14 +69,14 @@ export function lignesNaya(e: EntreeLignes): LigneNaya[] {
 
 /** Les lignes de l'utilisatrice ; chaque source est lue à part : une panne n'efface que ses lignes. */
 export async function chargerLignesNaya(userId: string, maintenant: Date): Promise<LigneNaya[]> {
-  const [{ depot }, { OUTILS_FIL_PROPOSITIONS, objectifDe }, { construireMatin }, { aujourdhuiParis }, { storage }, { planReboursActifPour }] = await Promise.all([
+  const [{ depot }, { outilsDuFil, objectifDe }, { construireMatin }, { aujourdhuiParis }, { storage }, { planReboursActifPour }] = await Promise.all([
     import("../agent/depot"), import("../fil/etapes"), import("../fil/matin"), import("../repack-from"), import("../../storage"), import("../fil/interrupteur"),
   ]);
   const prudent = async <T>(nom: string, f: () => Promise<T>, defaut: T): Promise<T> => {
     try { return await f(); } catch (e: any) { console.error(`[accueil] lignes (${nom}) :`, e?.message ?? e); return defaut; }
   };
   const propositionsP = prudent("propositions", async () => {
-    const liste = await depot.propositionsEnAttente(userId, [...OUTILS_FIL_PROPOSITIONS, "retenir_regle", "reprendre_regles"], maintenant);
+    const liste = await depot.propositionsEnAttente(userId, [...outilsDuFil(userId), "retenir_regle", "reprendre_regles"], maintenant);
     return Promise.all(liste.map(async (p) => {
       const o = ["proposer_etapes", "proposer_plan", "proposer_couche"].includes(p.outil) ? await objectifDe(userId, (p.arguments as any)?.objectifId).catch(() => undefined) : undefined;
       const args = (p.arguments ?? {}) as { projetId?: unknown; portee?: unknown };

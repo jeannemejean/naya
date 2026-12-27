@@ -9,6 +9,7 @@ import {
 import { CHAMP_ADN, type CleAdn, type EtatProjet } from "./informations";
 import { intituleDe, type Dossier } from "./dossier";
 import { PREFIXE_REPONSE, texteDeReponse } from "./reponses";
+import { objectifsPortes } from "../strategie/garde";
 
 const JOUR = 86_400_000;
 const FENETRE = 14 * JOUR;
@@ -38,12 +39,13 @@ export async function chargerEtats(userId: string, projetId?: number): Promise<E
   if (!ps.length) return [];
   const ids = ps.map((p) => p.id);
   // Un manque annoncé à tort ferait redemander ce qu'elle a déjà dit : ici, une panne remonte.
-  const [adns, objectifs, preuves, reponses, tous] = await Promise.all([
+  const [adns, objectifs, preuves, reponses, tous, portes] = await Promise.all([
     db.select().from(brandDna).where(and(eq(brandDna.userId, userId), or(isNull(brandDna.projectId), inArray(brandDna.projectId, ids)))),
     db.select().from(projectGoals).where(and(inArray(projectGoals.projectId, ids), eq(projectGoals.status, "active"))).orderBy(asc(projectGoals.createdAt)),
     db.select({ projectId: projectProofs.projectId, n: count() }).from(projectProofs).where(and(eq(projectProofs.userId, userId), inArray(projectProofs.projectId, ids))).groupBy(projectProofs.projectId),
     reponsesDe(userId, ids),
     db.select({ n: count() }).from(projects).where(eq(projects.userId, userId)),
+    objectifsPortes(userId),
   ]);
   const global = adns.find((a) => a.projectId == null);
   const seul = Number(tous[0]?.n ?? 0) === 1;
@@ -59,6 +61,7 @@ export async function chargerEtats(userId: string, projetId?: number): Promise<E
       preuves: Number(preuves.find((x) => x.projectId === p.id)?.n ?? 0),
       objectifs: objectifs.filter((g) => g.projectId === p.id).map((g) => ({
         id: g.id, titre: g.title, type: g.goalType, mode: g.successMode, cible: g.targetValue ?? null, actuel: g.currentValue ?? null, echeance: g.dueDate ?? null,
+        ...(portes.has(g.id) ? { strategie: true } : {}),
       })),
       reponses: new Map(reponses.filter((r) => r.projectId === p.id).map((r) => [r.type.slice(PREFIXE_REPONSE.length), { texte: texteDeReponse(r.contenu), le: r.le }])),
     };

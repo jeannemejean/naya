@@ -10,6 +10,7 @@ import { storage } from "../../storage";
 import { dateDeRetassage } from "../repack-from";
 import { lireSouvenir, perimerSouvenir } from "../memory/ranger";
 import { depot, type LigneJournal } from "./depot";
+import { changeLeCap, objectifPorte } from "../strategie/garde";
 
 export const FENETRE_ANNULATION_MS = 24 * 3600 * 1000;
 
@@ -66,6 +67,8 @@ interface Gestion {
   // Pour une ligne créée par l'action : y a-t-il ajouté quelque chose qui n'est pas dans
   // les champs comparés (texte, fichier) ? Si oui, la supprimer l'effacerait : on refuse.
   contenuAjoute?(userId: string, id: number | string): Promise<boolean>;
+  /** La ligne est maintenant tenue ailleurs : l'annulation changerait ce qu'elle porte. */
+  tenue?(userId: string, ligne: LigneJournal, actuelle: Record<string, unknown>): Promise<boolean>;
   restaurer(userId: string, ligne: LigneJournal & { avant: Record<string, unknown> }): Promise<void>;
   supprimer(userId: string, id: number | string): Promise<void>;
 }
@@ -231,6 +234,10 @@ const GESTIONS: Partial<Record<LigneJournal["table"], Gestion>> = {
     async contenuAjoute(userId, id) {
       return (await gestes()).contenuAjoute("project_goals", userId, Number(id));
     },
+    // Une stratégie posée depuis : sa cible, sa date et son statut ne reviennent pas en arrière à côté d'elle.
+    async tenue(userId, ligne, actuelle) {
+      return (ligne.avant === null || changeLeCap(actuelle, ligne.avant)) && objectifPorte(userId, actuelle as { id: number; projectId: number });
+    },
     async restaurer(_userId, ligne) {
       await storage.updateProjectGoal(Number(ligne.id), await remise(ligne.avant, "project_goals", ["dueDate"]) as any);
     },
@@ -360,6 +367,7 @@ async function ligneIntacte(userId: string, ligne: LigneJournal): Promise<boolea
   for (const [champ, valeur] of Object.entries(ligne.apres ?? {})) {
     if (!memeValeur(actuelle[champ], valeur)) return false;
   }
+  if (await g.tenue?.(userId, ligne, actuelle)) return false;
   if (ligne.avant === null && g.contenuAjoute && (await g.contenuAjoute(userId, ligne.id))) return false;
   return true;
 }

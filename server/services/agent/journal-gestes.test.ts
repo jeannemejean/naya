@@ -21,6 +21,8 @@ vi.mock("./depot", () => ({ depot: d }));
 vi.mock("../memory/ranger", () => ({ lireSouvenir: vi.fn(), perimerSouvenir: vi.fn() }));
 vi.mock("../fil/plan-deps", () => plan);
 vi.mock("../gestion-posts/historique", () => ({ journaliser: vi.fn() }));
+const strategie = vi.hoisted(() => ({ enCours: vi.fn() }));
+vi.mock("../strategie/depot", () => strategie);
 
 const { annulerAction, remettreLignes } = await import("./journal");
 
@@ -114,6 +116,20 @@ describe("annuler une modification", () => {
     s.getProject.mockResolvedValue({ id: 4, userId: "u1" });
     expect(await annulerAction("u1", 9, MAINTENANT)).toEqual({ ok: true });
     expect(s.updateProjectGoal).toHaveBeenCalledWith(6, { title: "A", status: "active", dueDate: new Date("2026-12-31T11:00:00Z") });
+  });
+
+  it("objectif qui porte maintenant une stratégie : son statut ne revient pas à côté, son titre oui", async () => {
+    for (const v of ["FIL_CONDUCTEUR_USERS", "PLAN_REBOURS_USERS", "STRATEGIES_USERS"]) vi.stubEnv(v, "u1");
+    try {
+      strategie.enCours.mockResolvedValue({ goalId: 6 });
+      s.getProjectGoal.mockResolvedValue({ id: 6, projectId: 4, title: "B", status: "active", dueDate: null });
+      s.getProject.mockResolvedValue({ id: 4, userId: "u1" });
+      d.getAction.mockResolvedValue(action([{ table: "project_goals", id: 6, avant: { status: "paused" }, apres: { status: "active" } }]));
+      expect(await annulerAction("u1", 9, MAINTENANT)).toEqual({ ok: false, raison: "modifiee" });
+      expect(s.updateProjectGoal).not.toHaveBeenCalled();
+      d.getAction.mockResolvedValue(action([{ table: "project_goals", id: 6, avant: { title: "A" }, apres: { title: "B" } }]));
+      expect(await annulerAction("u1", 9, MAINTENANT)).toEqual({ ok: true });
+    } finally { vi.unstubAllEnvs(); }
   });
 
   it("jalon : remet son statut (et re-verrouille celui que la cascade avait ouvert)", async () => {

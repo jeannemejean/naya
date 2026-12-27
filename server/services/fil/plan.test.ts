@@ -71,6 +71,19 @@ describe("aperçu de proposer_plan", () => {
     expect(a.changements.some((c: any) => c.libelle === "Écarté : reseau-existant")).toBe(true);
   });
 
+  it("avec les stratégies : un plan passe par l'onglet Stratégie, l'aperçu et la validation le refusent", async () => {
+    vi.stubEnv("STRATEGIES_USERS", "u1");
+    try {
+      expect(await apercu()).toEqual({ erreur: "passe_par_strategie" });
+      const r = await (OUTIL_PLAN as any).aValider.executer(ctx, { objectifId: 1, plan: PLAN });
+      expect(r.reussis).toEqual([]);
+      expect(r.echecs.join()).toMatch(/onglet Stratégie/);
+      expect(deps.creerChaine).not.toHaveBeenCalled();
+      // La pose, elle, passe par le même code et reste possible.
+      expect((await executerPlan(ctx, { objectifId: 1, plan: PLAN } as any)).reussis.length).toBeGreaterThan(0);
+    } finally { vi.unstubAllEnvs(); }
+  });
+
   it("refuse chaine_en_cours quand une étape de l'objectif est ouverte", async () => {
     jalons = [{ id: 9, goalId: 1, status: "active", order: 0 }];
     expect(await apercu()).toEqual({ erreur: "chaine_en_cours" });

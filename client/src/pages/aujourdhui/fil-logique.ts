@@ -89,7 +89,7 @@ export function codeErreur(err: unknown): string | null {
 
 const CODES_CONNUS = new Set([
   "nombre_etapes", "ordre_etats", "titre_invalide", "etat_invalide", "chaine_en_cours", "deja_en_attente",
-  "generation_impossible", "objectif_inactif", "introuvable", "expiree", "deja_traitee", "ai_monthly_limit_reached",
+  "generation_impossible", "objectif_inactif", "introuvable", "expiree", "deja_traitee", "ai_monthly_limit_reached", "passe_par_strategie",
 ]);
 
 export const cleErreurFil = (code: string | null | undefined) =>

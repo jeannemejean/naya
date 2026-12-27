@@ -13,6 +13,7 @@ import { blocVeille } from "./veille/contexte";
 import { blocFondations } from "./fondations/contexte";
 import { blocMesure } from "./mesure/bilan";
 import { formaterJalonsDuProjet } from "./fil/contexte-jalons";
+import { strategiesActivesPour } from "./fil/interrupteur";
 
 const TYPES_VOC_CONTEXTE = ["objection", "vocabulaire", "attente", "sujet"];
 
@@ -63,6 +64,11 @@ export async function buildNayaContext(
     // lui parlent, pour qu'aucun ne redemande ni ne refasse. Au mieux : une panne l'omet.
     const dossierPromise: Promise<Dossier | null> = !tiers && projectId
       ? chargerDossier(userId, projectId, new Date()).catch((e: any) => { console.error("[equipe] dossier :", e?.message ?? e); return null; })
+      : Promise.resolve(null);
+    // La stratégie en cours et ce que les précédentes ont appris. Au mieux, comme le dossier.
+    const strategiePromise: Promise<string | null> = !tiers && projectId && strategiesActivesPour(userId)
+      ? import("./strategie/contexte").then((m) => m.blocDuProjet(userId, projectId, new Date()))
+        .catch((e: any) => { console.error("[strategie] contexte :", e?.message ?? e); return null; })
       : Promise.resolve(null);
     const tousPromise = !tiers && !projectId
       ? chargerEtats(userId).catch((e: any) => { console.error("[equipe] projets :", e?.message ?? e); return []; })
@@ -202,6 +208,9 @@ Mode opératoire : ${stratProfile?.operatingMode || 'Non renseigné'}${statusNot
 
       sections.push(`## Objectifs actifs (triés par urgence)\n${formatGoalsWithUrgency(sortedGoals)}\n\nInstruction absolue : génère des tâches proportionnellement aux scores d'urgence. ${regleUrgence(sortedGoals)}`);
     }
+
+    const strategie = project ? await strategiePromise : null;
+    if (strategie) sections.push(strategie);
 
     // Section 2c : ce qu'elle a répondu, puis ce qui vient de se passer (services/equipe/dossier.ts).
     const dossier = project ? await dossierPromise : null;

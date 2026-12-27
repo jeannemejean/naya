@@ -41,6 +41,13 @@ describe("rangerReponse", () => {
     expect(await ranger("objectif_cible", "3", 99)).toEqual({ erreur: "objectif_introuvable" });
     expect(d.retenir).toHaveBeenCalledTimes(1);
   });
+  it("objectif porté par une stratégie : cible et date vivent en mémoire, l'objectif n'est pas changé à côté", async () => {
+    d.objectif.mockResolvedValue({ id: 12, projetId: 7, titre: "Signer 3 clients", cible: null, actuel: "1", echeance: null, strategie: true });
+    expect(await ranger("objectif_cible", "5", 12)).toMatchObject({ range: "memoire", ecrit: null });
+    expect(await ranger("objectif_echeance", "2027-06-30", 12)).toMatchObject({ range: "memoire", ecrit: null });
+    expect(d.majObjectif).not.toHaveBeenCalled();
+    expect(await ranger("objectif_actuel", "2", 12)).toMatchObject({ range: "champ" });
+  });
   it("une preuve est proposée, jamais citable d'office ; projet d'une autre : refusé", async () => {
     expect(await ranger("preuve", "+40 % de demandes")).toMatchObject({ ecrit: { table: "project_proofs", id: 5, avant: null } });
     expect(await rangerReponse(rep(), { userId: "u1", projetId: 8, cle: "offre", objectifId: null, texte: "x" })).toEqual({ erreur: "projet_introuvable" });

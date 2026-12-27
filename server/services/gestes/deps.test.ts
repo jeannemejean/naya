@@ -1,12 +1,15 @@
 // Garde-fous des gestes de Claude, élément par élément (spec 2026-12-21-claude-modifie-tout-etape-1).
 // Storage et fonctions de l'écran mockés : aucun test ne touche une base.
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 
 const s = vi.hoisted(() => ({
   getContentById: vi.fn(), getContentByIdMemeSupprime: vi.fn(), getCampaign: vi.fn(), createCampaign: vi.fn(),
   getMilestone: vi.fn(), createMilestone: vi.fn(), getProject: vi.fn(), getTask: vi.fn(),
   mettreALaCorbeille: vi.fn(), getCaptureEntry: vi.fn(), updateCaptureEntry: vi.fn(),
+  getProjectGoal: vi.fn(), updateProjectGoal: vi.fn(),
 }));
+const strategie = vi.hoisted(() => ({ enCours: vi.fn() }));
+vi.mock("../strategie/depot", () => strategie);
 const tache = vi.hoisted(() => ({
   creerTache: vi.fn(), controlerTache: vi.fn(), modifierTache: vi.fn(), archiverTache: vi.fn(), refusJourNonTravaille: vi.fn(),
 }));
@@ -35,6 +38,34 @@ const programme = {
 beforeEach(() => {
   vi.clearAllMocks();
   atelier.enregistrerPost.mockResolvedValue(true);
+});
+
+describe("objectif porté par une stratégie en cours", () => {
+  beforeEach(() => {
+    for (const v of ["FIL_CONDUCTEUR_USERS", "PLAN_REBOURS_USERS", "STRATEGIES_USERS"]) vi.stubEnv(v, "u1");
+    s.getProject.mockResolvedValue({ id: 10, name: "Agence" });
+    s.getProjectGoal.mockImplementation(async (id: number) => ({ id, projectId: 10, title: "Signer 3 clients", targetValue: "3", dueDate: null, status: "active" }));
+    strategie.enCours.mockResolvedValue({ goalId: 1 });
+  });
+  afterEach(() => vi.unstubAllEnvs());
+  const controler = (id: number, v: any) => A.objectif.controlerModification!("u1", id, v, MAINTENANT);
+
+  it("cible, échéance ou statut : refusés, avec l'endroit où le faire", async () => {
+    for (const v of [{ cible: "5" }, { echeance: "2027-06-30" }, { statut: "completed" }]) {
+      const r = await controler(1, v);
+      expect(r).toMatch(/stratégie en cours/);
+      expect(r).toMatch(/onglet Stratégie/);
+      expect(r).toContain("Agence");
+    }
+  });
+  it("titre et description passent, et les autres objectifs aussi", async () => {
+    expect(await controler(1, { titre: "Nouveau", description: "x" })).toBeNull();
+    expect(await controler(2, { statut: "paused" })).toBeNull();
+  });
+  it("hors interrupteur : comme avant", async () => {
+    vi.stubEnv("STRATEGIES_USERS", "");
+    expect(await controler(1, { statut: "completed" })).toBeNull();
+  });
 });
 
 describe("contenu", () => {

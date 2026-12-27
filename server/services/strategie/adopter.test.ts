@@ -14,6 +14,7 @@ const deps = (lignes: { plan: any; projectId: number; but: string }[], o: Partia
     plansOrphelins: vi.fn(async () => lignes.filter((l) => !posees.has(l.projectId))),
     ouvre: vi.fn(async () => () => true),
     inserer: vi.fn(async (s: any) => (posees.has(s.projectId) ? false : (posees.add(s.projectId), true))),
+    retirerPropositions: vi.fn(async () => {}),
     ...o,
   } satisfies DepsAdopter;
 };
@@ -30,6 +31,16 @@ describe("adopterPlans", () => {
     expect(s.reference[0].jour).toBe(AUJ);
     // Rien de supposé : la mesure, la cible et le point d'arrêt restent à donner.
     for (const cle of ["mesure", "depart", "cible", "arretDate", "arretSeuil", "heuresSemaine"]) expect(s[cle] ?? null).toBeNull();
+  });
+  it("les anciennes propositions de plan sont retirées, même sans rien à reprendre", async () => {
+    const d = deps([]);
+    expect(await adopterPlans("u", maintenant, d)).toBe(0);
+    expect(d.retirerPropositions).toHaveBeenCalledWith("u", maintenant);
+  });
+  it("leur retrait échoue : le plan est repris quand même", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const d = deps([{ plan: plan(4, 40), projectId: 15, but: "B" }], { retirerPropositions: vi.fn(async () => { throw new Error("base"); }) });
+    expect(await adopterPlans("u", maintenant, d)).toBe(1);
   });
   it("deuxième passage : rien", async () => {
     const d = deps([{ plan: plan(4, 40), projectId: 15, but: "B" }]);

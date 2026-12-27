@@ -114,7 +114,7 @@ const CATALOGUE: Record<NomElement, Element> = {
       { nom: "statut", aide: "active, completed ou paused.", type: choix("active", "completed", "paused"), creer: "permis", modifier: true },
     ],
     gestes: { creer: null, modifier: null, ranger: `${PAS_DE_CORBEILLE} Pour le mettre de côté : statut paused ou completed.` },
-    fermes: ["projet d'un objectif existant", "plan de l'objectif (méthode, phases)", "proposition d'étapes par l'IA"],
+    fermes: ["projet d'un objectif existant", "plan de l'objectif (méthode, phases)", "proposition d'étapes par l'IA", "cible, échéance et statut d'un objectif qui porte la stratégie en cours (dans Naya, onglet Stratégie du projet)"],
   },
   jalon: {
     nom: "jalon", un: "un jalon", libelle: "Jalon",

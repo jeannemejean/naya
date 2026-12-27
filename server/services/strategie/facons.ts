@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { faconChoisie, faconsPour, signaturePlan } from "@shared/strategie/brouillon";
 import { jourPlus } from "@shared/strategie/jours";
-import type { Brouillon, Facon, ItemPhoto, JourISO, Mesure, Verdict } from "@shared/strategie/types";
+import type { Brouillon, Facon, ItemPhoto, JourISO, Verdict } from "@shared/strategie/types";
 import type { ApercuPlan } from "@shared/strategie/vue";
 import { jsonDe } from "../fil/json-ia";
 import { BIBLIOTHEQUE } from "../methodes/bibliotheque";
@@ -12,6 +12,7 @@ import { friseDuPlan, methodeDuPlan, reglagesDeFacon, type ObjectifAPlanifier, t
 import type { Famille } from "../methodes/types";
 import { aujourdhuiParis } from "../repack-from";
 import { depsFacons } from "./facons-deps";
+import { jourLong, nomMesure, VERDICT } from "./mots";
 import { photoDuPlan } from "./photo";
 import { etapesDuPlan } from "./plan-lu";
 import { reglagesPourTemps } from "./temps";
@@ -33,8 +34,6 @@ export interface DepsFacons {
 }
 
 const NB_FACONS = 3, ESSAIS = 2, NB_LECONS = 3, HEURES_DEFAUT = 5;
-const VERDICT: Record<Verdict, string> = { reussie: "réussie", partie: "réussie en partie", echouee: "échouée", arretee: "arrêtée avant la fin" };
-const jourLong = (j: JourISO) => new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${j}T12:00:00Z`));
 
 const DES_PROSPECTS = new Set<string>(["clients", "rendez_vous", "reponses"]);
 async function familleDe(userId: string, projectId: number, b: Brouillon, deps: DepsFacons): Promise<Famille | null> {
@@ -43,8 +42,6 @@ async function familleDe(userId: string, projectId: number, b: Brouillon, deps: 
   return deps.famille({ userId, projectId, titre: b.but }).catch(() => null);
 }
 
-const NOMS: Record<string, string> = { clients: "clients signés", rendez_vous: "rendez-vous obtenus", reponses: "réponses de prospects" };
-const nomMesure = (m: Mesure | null, unite: string) => (!m ? "" : m.startsWith("abonnes:") ? `abonnés ${unite}` : NOMS[m] ?? unite);
 /** PURE : « 3 clients signés avant le 30 avril 2027 (départ : 0) ». */
 export function butChiffre(b: Brouillon): string {
   return [`${b.cible ?? "?"} ${nomMesure(b.mesure, b.unite)}`.trim(), b.echeance ? `avant le ${jourLong(b.echeance)}` : "", b.depart !== null ? `(départ : ${b.depart})` : ""].filter(Boolean).join(" ");

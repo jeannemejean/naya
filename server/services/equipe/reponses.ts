@@ -24,7 +24,7 @@ export const texteDeReponse = (contenu: string): string => {
 
 export interface DepsReponses {
   projet(userId: string, id: number): Promise<{ id: number; nom: string; note: string | null; principal: boolean } | null>;
-  objectif(userId: string, id: number): Promise<{ id: number; projetId: number; titre: string; cible: string | null; actuel: string | null; echeance: Date | null } | null>;
+  objectif(userId: string, id: number): Promise<{ id: number; projetId: number; titre: string; cible: string | null; actuel: string | null; echeance: Date | null; /** Porté par une stratégie en cours. */ strategie?: boolean } | null>;
   /** L'ADN du projet, ou le global s'il n'en a pas. */
   adn(userId: string, projetId: number): Promise<{ propre: boolean; champs: Record<string, unknown> } | null>;
   majAdn(userId: string, projetId: number | null, champs: Record<string, string>): Promise<void>;
@@ -84,6 +84,7 @@ export async function rangerReponse(
     ecrit = { table: "projects", id: projet.id, avant: { statusNote: projet.note }, apres: { statusNote: texte } };
   } else if (objectif) {
     const maj = e.cle === "objectif_actuel" ? { avant: { currentValue: objectif.actuel }, apres: { currentValue: texte } }
+      : objectif.strategie ? null
       : e.cle === "objectif_cible" && estVide(objectif.cible) ? { avant: { targetValue: objectif.cible }, apres: { targetValue: texte } }
       : e.cle === "objectif_echeance" && !objectif.echeance && date ? { avant: { dueDate: null }, apres: { dueDate: date } }
       : null;

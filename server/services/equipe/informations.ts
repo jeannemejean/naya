@@ -114,7 +114,7 @@ export interface EtatProjet {
   note: string | null; noteLe: Date | null;
   adn: Partial<Record<CleAdn, string | null>>;
   preuves: number;
-  objectifs: { id: number; titre: string; type: string | null; mode: string | null; cible: string | null; actuel: string | null; echeance: Date | null }[];
+  objectifs: { id: number; titre: string; type: string | null; mode: string | null; cible: string | null; actuel: string | null; echeance: Date | null; /** Porté par une stratégie en cours. */ strategie?: boolean }[];
   /** Réponses déjà données : clé de réponse → date de la plus récente. */
   reponses: Map<string, { texte: string; le: Date }>;
 }
@@ -152,7 +152,8 @@ export function manques(p: EtatProjet, maintenant: Date): Manque[] {
   const note = repondu("situation", null)?.le ?? (estVide(p.note) ? null : p.noteLe);
   if (!fraiche(note, "situation")) ajouter("situation", null, !!note);
 
-  for (const o of p.objectifs) {
+  // Une stratégie en cours porte son but, sa date et son chiffre : ils se donnent dans son onglet.
+  for (const o of p.objectifs.filter((x) => !x.strategie)) {
     const sansMesure = o.mode === "exploration" || o.mode === "learning" || o.mode === "wellbeing";
     if (!o.echeance && !repondu("objectif_echeance", o.id)) ajouter("objectif_echeance", o);
     if (sansMesure) continue;

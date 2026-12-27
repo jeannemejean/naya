@@ -5360,6 +5360,7 @@ const en = {
    titre_invalide: "One step has no readable title.",
    etat_invalide: "One step has an unknown status.",
    chaine_en_cours: "This goal already has a step in progress. Finish it first.",
+   passe_par_strategie: "A strategy is now prepared in the project's Strategy tab.",
    deja_en_attente: "A proposal is already waiting for your answer on this goal.",
    generation_impossible: "I couldn't come up with solid steps. Try again, with a note if you can.",
    objectif_inactif: "This goal is no longer active.",

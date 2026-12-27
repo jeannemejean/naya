@@ -8,7 +8,7 @@ import { isAiBlocked } from "./services/usage";
 import { depot } from "./services/agent/depot";
 import { annulerProposition, proposerHorsConversation } from "./services/agent/propositions";
 import { filActifPour } from "./services/fil/interrupteur";
-import { OUTILS_FIL_PROPOSITIONS, objectifDe, proposerEtapesPour, proposerRattachements } from "./services/fil/etapes";
+import { outilsDuFil, objectifDe, proposerEtapesPour, proposerRattachements } from "./services/fil/etapes";
 import { etapesActives } from "./services/fil/carte";
 import { tacheDeReprise, REPRISE_MIN, REPRISE_MAX } from "./services/fil/oublis";
 import { estPourquoiCreux, bornerPourquoi } from "./services/fil/rattachement";
@@ -20,6 +20,7 @@ import { storage } from "./storage";
 import { friseDuPlan, type PlanPrepare } from "./services/methodes/preparer";
 import { depsPlan } from "./services/fil/plan-deps";
 import { trancherEcheance } from "./services/fil/plan-echeance";
+import { objectifPorte } from "./services/strategie/garde";
 import { z } from "zod";
 import { db } from "./db";
 import { eq } from "drizzle-orm";
@@ -61,7 +62,7 @@ export function registerFilRoutes(app: Express): void {
   app.get("/api/fil/propositions", isAuthenticated, reserveAuFil, async (req: any, res) => {
     try {
       const userId: string = req.userId;
-      const liste = await depot.propositionsEnAttente(userId, OUTILS_FIL_PROPOSITIONS, new Date());
+      const liste = await depot.propositionsEnAttente(userId, outilsDuFil(userId), new Date());
       const sortie = await Promise.all(liste.map(async (p) => {
         const objectifId = idValide((p.arguments as any)?.objectifId);
         const objectif = objectifId ? (await objectifDe(userId, objectifId))?.objectif : null;
@@ -255,6 +256,8 @@ export function registerFilRoutes(app: Express): void {
       if (!o) return res.status(404).json({ message: "introuvable" });
       const corps = CorpsEcheance.safeParse(req.body);
       if (!corps.success) return res.status(400).json({ message: "corps_invalide" });
+      // Une stratégie porte sa propre date : « Décaler la suite » la change, avec sa trace.
+      if (await objectifPorte(userId, o.objectif)) return res.status(409).json({ message: "strategie_en_cours" });
       const r = await trancherEcheance(userId, o.objectif.id, corps.data.accepter, {
         planValide: depsPlan.planValide,
         majPlan: (planId, champs) => db.update(plansObjectif).set(champs).where(eq(plansObjectif.id, planId)),

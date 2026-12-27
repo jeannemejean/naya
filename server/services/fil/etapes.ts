@@ -20,7 +20,7 @@ import {
 import { titrePropre } from "../agent/outils/directs";
 import type { Changement, PropositionVue } from "@shared/agent";
 import type { ProjectGoal, ProjectMilestone } from "@shared/schema";
-import { filActifPour, planReboursActifPour } from "./interrupteur";
+import { filActifPour, planReboursActifPour, strategiesActivesPour } from "./interrupteur";
 import { chargerCarte } from "./carte";
 import { bornerPourquoi, estPourquoiCreux } from "./rattachement";
 import { jsonDe } from "./json-ia";
@@ -29,6 +29,11 @@ export const DUREE_PROPOSITION_FIL_MS = 7 * 24 * 3600_000;
 export const ETAPES_MIN = 3;
 export const ETAPES_MAX = 6;
 export const OUTILS_FIL_PROPOSITIONS = ["proposer_etapes", "rattacher_chaine", "proposer_plan", "proposer_couche", "corriger_profil", "basculer_campagnes", "trier_taches"];
+/** Ce qui se montre à valider. Avec les stratégies, un plan ne se valide plus que dans l'onglet Stratégie. */
+export const outilsDuFil = (userId: string): string[] =>
+  (strategiesActivesPour(userId) ? OUTILS_FIL_PROPOSITIONS.filter((o) => o !== "proposer_etapes" && o !== "proposer_plan") : OUTILS_FIL_PROPOSITIONS);
+/** Une ancienne proposition validée quand même (un onglet resté ouvert) : rien n'est créé, et c'est dit. */
+export const passeParStrategie = (): BilanExecution => ({ reussis: [], echecs: ["Cette proposition n'est plus d'actualité : une stratégie se prépare dans l'onglet Stratégie du projet."] });
 
 export type EtatEtape = "faite" | "en_cours" | "a_venir";
 export interface EtapeProposee { titre: string; pourquoi: string; etat: EtatEtape }
@@ -124,6 +129,7 @@ const proposerEtapes = outilAValider<ArgsEtapes>({
   },
   async apercu(ctx, args) {
     if (!filActifPour(ctx.userId)) return erreur("fil_inactif");
+    if (strategiesActivesPour(ctx.userId)) return erreur("passe_par_strategie");
     const etapes = etapesPropres(args.etapes);
     if ("erreur" in etapes) return etapes;
     const o = await objectifDe(ctx.userId, args.objectifId);
@@ -140,6 +146,7 @@ const proposerEtapes = outilAValider<ArgsEtapes>({
     return { resume: `${pluriel(etapes.length, "étape")} pour « ${o.objectif.title} »`, changements, empreinte };
   },
   async executer(ctx, args) {
+    if (strategiesActivesPour(ctx.userId)) return passeParStrategie();
     const bilan: BilanExecution = { reussis: [], echecs: [] };
     try {
       const o = await objectifDe(ctx.userId, args.objectifId);
@@ -345,6 +352,8 @@ export async function proposerEtapesPour(
   note?: string,
   opts: { ignorer?: number } = {},
 ): Promise<PropositionVue | { erreur: string }> {
+  // Avec les stratégies, un seul chemin mène à un plan : l'onglet Stratégie du projet.
+  if (strategiesActivesPour(userId)) return erreur("passe_par_strategie");
   // `ignorer` : la proposition que celle-ci va remplacer (« Refaire ») ; la route ne l'annule
   // qu'après la création de la nouvelle, pour qu'un échec la laisse intacte.
   // Plan à rebours (lot b) : un seul point de bascule pour tous les appelants.

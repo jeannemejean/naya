@@ -1,7 +1,7 @@
 // Tests des propositions d'étapes et des rattachements du fil conducteur. Stockage, dépôt des
 // propositions (table en mémoire qui reproduit la réclamation conditionnelle), plafond IA et
 // appels Claude sont mockés : aucun test ne touche une vraie base ni le réseau.
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 
 // La base est factice : les modules du fil la chargent, aucun test ne la touche.
 vi.mock("../../db", async () => await import("./__fixtures__/db-factice"));
@@ -55,7 +55,7 @@ vi.mock("../agent/recherche", () => ({ SOURCES: ["tache"], chercher: vi.fn(async
 
 process.env.FIL_CONDUCTEUR_USERS = "u1";
 
-const { proposerEtapesPour, genererEtapes, proposerRattachements, DUREE_PROPOSITION_FIL_MS, normaliserEtats } = await import("./etapes");
+const { outilsDuFil, proposerEtapesPour, genererEtapes, proposerRattachements, DUREE_PROPOSITION_FIL_MS, normaliserEtats } = await import("./etapes");
 const { validerProposition, proposerHorsConversation, DUREE_PROPOSITION_MS } = await import("../agent/propositions");
 
 const DEBUT = new Date("2026-11-12T08:00:00Z");
@@ -392,6 +392,39 @@ describe("déclencheur « chaîne franchie » (confirmMilestone)", () => {
     await proposerSuiteSiChaineFranchie(10, "u1", 1);
     expect(ia.callClaudeWithContext).not.toHaveBeenCalled();
     expect(table.lignes.size).toBe(0);
+  });
+});
+
+describe("avec les stratégies, un seul chemin", () => {
+  beforeEach(() => { for (const v of ["FIL_CONDUCTEUR_USERS", "PLAN_REBOURS_USERS", "STRATEGIES_USERS"]) vi.stubEnv(v, "u1"); });
+  afterEach(() => { vi.unstubAllEnvs(); process.env.FIL_CONDUCTEUR_USERS = "u1"; });
+
+  it("proposer des étapes ou un plan : refusé avant tout appel IA", async () => {
+    expect(await proposerEtapesPour("u1", 1, DEBUT)).toEqual({ erreur: "passe_par_strategie" });
+    expect(ia.callClaudeWithContext).not.toHaveBeenCalled();
+    expect(table.lignes.size).toBe(0);
+  });
+  it("les anciennes propositions d'étapes et de plan ne se montrent plus ; hors interrupteur, si", () => {
+    expect(outilsDuFil("u1")).not.toEqual(expect.arrayContaining(["proposer_etapes"]));
+    expect(outilsDuFil("u1")).not.toEqual(expect.arrayContaining(["proposer_plan"]));
+    expect(outilsDuFil("u1")).toContain("proposer_couche");
+    expect(outilsDuFil("u2")).toEqual(expect.arrayContaining(["proposer_etapes", "proposer_plan"]));
+  });
+  it("Claude qui écrit les étapes lui-même : l'aperçu refuse", async () => {
+    const etapes = TROIS.map((e) => ({ pourquoi: POURQUOI(e.titre), ...e }));
+    expect(await proposerHorsConversation("u1", "proposer_etapes", { objectifId: 1, etapes }, DEBUT)).toMatchObject({ erreur: "passe_par_strategie" });
+    expect(table.lignes.size).toBe(0);
+  });
+  it("une proposition d'avant la mise en route n'est plus validable : aucune étape créée", async () => {
+    vi.stubEnv("STRATEGIES_USERS", "");
+    vi.stubEnv("PLAN_REBOURS_USERS", "");
+    const p: any = await proposerEtapesPour("u1", 1, DEBUT);
+    vi.stubEnv("STRATEGIES_USERS", "u1");
+    vi.stubEnv("PLAN_REBOURS_USERS", "u1");
+    const r: any = await validerProposition("u1", p.id, DEBUT);
+    expect(r).toMatchObject({ ok: true, reussis: [] });
+    expect(r.echecs.join()).toMatch(/onglet Stratégie/);
+    expect(s.createMilestone).not.toHaveBeenCalled();
   });
 });
 

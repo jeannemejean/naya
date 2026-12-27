@@ -11,7 +11,7 @@ const h = vi.hoisted(() => ({
   proposerEtapesPour: vi.fn(), proposerRattachements: vi.fn(),
   getProjectGoal: vi.fn(), getProject: vi.fn(),
   etapesObjectif: vi.fn(() => [] as any[]), tacheDeReprise: vi.fn(), creerTache: vi.fn(), fixOverlappingTasks: vi.fn(),
-  friseDuPlan: vi.fn(), planValide: vi.fn(), trancherEcheance: vi.fn(),
+  friseDuPlan: vi.fn(), planValide: vi.fn(), trancherEcheance: vi.fn(), objectifPorte: vi.fn(),
   construireMatin: vi.fn(), oublierClotureDe: vi.fn(), modifierTache: vi.fn(), archiverTache: vi.fn(), fusionnerActionData: vi.fn(), getTask: vi.fn(),
 }));
 vi.mock("./auth", () => ({ isAuthenticated: (req: any, _res: any, next: any) => { req.userId = "u1"; next(); } }));
@@ -20,7 +20,7 @@ vi.mock("./services/agent/depot", () => ({ depot: { propositionsEnAttente: h.pro
 vi.mock("./services/agent/propositions", () => ({ annulerProposition: h.annulerProposition, proposerHorsConversation: h.proposerHorsConversation }));
 vi.mock("./services/fil/interrupteur", () => ({ filActifPour: h.filActifPour }));
 vi.mock("./services/fil/etapes", () => ({
-  OUTILS_FIL_PROPOSITIONS: ["proposer_etapes", "rattacher_chaine"],
+  outilsDuFil: () => ["proposer_etapes", "rattacher_chaine"],
   proposerEtapesPour: h.proposerEtapesPour, proposerRattachements: h.proposerRattachements,
   objectifDe: async (userId: string, id: number) => {
     const objectif = await h.getProjectGoal(id);
@@ -38,6 +38,7 @@ vi.mock("./services/fil/cloture", async (orig) => ({ ...(await orig<any>()), oub
 vi.mock("./services/methodes/preparer", () => ({ friseDuPlan: h.friseDuPlan }));
 vi.mock("./services/fil/plan-deps", () => ({ depsPlan: { planValide: h.planValide } }));
 vi.mock("./services/fil/plan-echeance", () => ({ trancherEcheance: h.trancherEcheance }));
+vi.mock("./services/strategie/garde", () => ({ objectifPorte: h.objectifPorte }));
 
 const { registerFilRoutes } = await import("./routes-fil");
 const app = express();
@@ -56,6 +57,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.filActifPour.mockReturnValue(true);
   h.isAiBlocked.mockResolvedValue(false);
+  h.objectifPorte.mockResolvedValue(false);
   h.getProjectGoal.mockImplementation(async (id: number) => (id === 1 ? { id: 1, projectId: 10, title: "3 clients", status: "active" } : null));
   h.etapesObjectif.mockReturnValue([]);
   h.fixOverlappingTasks.mockResolvedValue(undefined);
@@ -336,6 +338,14 @@ describe("plan à rebours", () => {
     expect(r).toEqual({ plan: { id: 3, provisoire: false, echeance: "2027-03-08", echeanceSuggeree: null, couche: null }, frise: FRISE, jalons: [{ phase: 1, milestoneId: 100, status: "active" }] });
     h.planValide.mockResolvedValue(undefined);
     expect((await appel("GET", "/api/fil/objectifs/1/plan")).status).toBe(404);
+  });
+
+  it("échéance d'un objectif porté par une stratégie : elle se décale dans son onglet, pas à côté", async () => {
+    h.objectifPorte.mockResolvedValue(true);
+    const r = await appel("POST", "/api/fil/objectifs/1/plan/echeance", { accepter: true });
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({ message: "strategie_en_cours" });
+    expect(h.trancherEcheance).not.toHaveBeenCalled();
   });
 
   it("POST /api/fil/objectifs/:id/plan/echeance : corps validé, erreurs 404 et 409", async () => {

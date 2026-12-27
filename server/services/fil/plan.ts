@@ -12,8 +12,8 @@ import {
 } from "../agent/propositions";
 import type { ContexteOutil } from "../agent/registre";
 import { friseDuPlan, type PlanPrepare } from "../methodes/preparer";
-import { planReboursActifPour } from "./interrupteur";
-import { objectifDe, DUREE_PROPOSITION_FIL_MS } from "./etapes";
+import { planReboursActifPour, strategiesActivesPour } from "./interrupteur";
+import { objectifDe, passeParStrategie, DUREE_PROPOSITION_FIL_MS } from "./etapes";
 import { depsPlan } from "./plan-deps";
 import { aujourdhuiParis } from "../repack-from";
 
@@ -50,6 +50,7 @@ export const OUTIL_PLAN: OutilPropose = outilAValider<ArgsPlan>({
   },
   async apercu(ctx, args) {
     if (!planReboursActifPour(ctx.userId)) return erreur("fil_inactif");
+    if (strategiesActivesPour(ctx.userId)) return erreur("passe_par_strategie");
     if (!planLisible(args)) return erreur("plan_invalide");
     const o = await objectifDe(ctx.userId, args.objectifId);
     if (!o) return erreur("introuvable");
@@ -71,7 +72,8 @@ export const OUTIL_PLAN: OutilPropose = outilAValider<ArgsPlan>({
     ];
     return { resume: `Plan à rebours pour « ${o.objectif.title} » jusqu'au ${args.plan.echeance}`, changements, empreinte };
   },
-  executer: (ctx, args) => executerPlan(ctx, args),
+  // La pose d'une stratégie appelle `executerPlan` directement : ici, c'est une ancienne proposition.
+  executer: async (ctx, args) => (strategiesActivesPour(ctx.userId) ? passeParStrategie() : executerPlan(ctx, args)),
 });
 
 /** `planId` : le plan créé. `creees` : tâches placées, absent si le placement est à reprendre. */

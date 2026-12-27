@@ -15,6 +15,8 @@ export interface DepsAdopter {
   /** Jours travaillés de la semaine, sans les vacances : la mise en place les compte à part. */
   ouvre: (userId: string) => Promise<(iso: string) => boolean>;
   inserer: (s: InsertStrategie) => Promise<unknown>;
+  /** Les anciennes propositions d'étapes ou de plan encore ouvertes : la stratégie est le seul chemin. */
+  retirerPropositions: (userId: string, maintenant: Date) => Promise<void>;
 }
 
 export async function joursOuvres(userId: string): Promise<(iso: string) => boolean> {
@@ -34,9 +36,14 @@ export const depsAdopter: DepsAdopter = {
   },
   ouvre: joursOuvres,
   inserer,
+  async retirerPropositions(userId, maintenant) {
+    const { depot } = await import("../agent/depot");
+    for (const p of await depot.propositionsEnAttente(userId, ["proposer_etapes", "proposer_plan"], maintenant)) await depot.reclamerProposition(p.id, userId, "annulee");
+  },
 };
 
-export async function adopterPlans(userId: string, _maintenant: Date, deps: DepsAdopter = depsAdopter): Promise<number> {
+export async function adopterPlans(userId: string, maintenant: Date, deps: DepsAdopter = depsAdopter): Promise<number> {
+  await deps.retirerPropositions(userId, maintenant).catch((e: any) => console.error("[strategie] anciennes propositions :", e?.message ?? e));
   const orphelins = await deps.plansOrphelins(userId);
   if (!orphelins.length) return 0;
   const recents = new Map<number, (typeof orphelins)[number]>();

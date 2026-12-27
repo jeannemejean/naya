@@ -5364,6 +5364,7 @@ const fr = {
    titre_invalide: "Une étape n'a pas de titre lisible.",
    etat_invalide: "Une étape a un état inconnu.",
    chaine_en_cours: "Cet objectif a déjà une étape en cours. Termine-la d'abord.",
+   passe_par_strategie: "Une stratégie se prépare maintenant dans l'onglet Stratégie du projet.",
    deja_en_attente: "Une proposition attend déjà ta réponse pour cet objectif.",
    generation_impossible: "Je n'ai pas réussi à proposer des étapes solides. Réessaie, avec une note si tu peux.",
    objectif_inactif: "Cet objectif n'est plus actif.",

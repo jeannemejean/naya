@@ -4,6 +4,7 @@ import { db } from "../../db";
 import { memoryEntries } from "@shared/schema";
 import { storage } from "../../storage";
 import { rangerSouvenir } from "../memory/ranger";
+import { objectifPorte } from "../strategie/garde";
 import type { DepsReponses } from "./reponses";
 
 export const depsReponses: DepsReponses = {
@@ -16,7 +17,7 @@ export const depsReponses: DepsReponses = {
     const g = await storage.getProjectGoal(id);
     // L'objectif se lit sans compte : il n'est à elle que si son projet l'est.
     if (!g || !(await storage.getProject(g.projectId, userId))) return null;
-    return { id: g.id, projetId: g.projectId, titre: g.title, cible: g.targetValue ?? null, actuel: g.currentValue ?? null, echeance: g.dueDate ?? null };
+    return { id: g.id, projetId: g.projectId, titre: g.title, cible: g.targetValue ?? null, actuel: g.currentValue ?? null, echeance: g.dueDate ?? null, strategie: await objectifPorte(userId, g) };
   },
   async adn(userId, projetId) {
     const propre = await storage.getBrandDnaForProject(userId, projetId);
