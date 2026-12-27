@@ -11,7 +11,7 @@ const VUE: VueStrategie = {
   strategie: {
     id: 5, goalId: 9, but: "Signer 3 nouveaux clients", facon: { titre: "Écrire à 15 marques par semaine", complement: "avec une offre facile à accepter", source: "naya", noeuds: null }, unite: "", mesure: "clients", cible: 3, depart: 0,
     echeance: "2027-03-08", echeanceInitiale: "2027-03-08", heuresSemaine: 6, poseeLe: "2026-12-14",
-    arret: { date: "2027-01-31", initial: "2027-01-31", mesure: "rendez_vous", seuil: 3, valeur: 2 }, changements: [{ le: "2027-01-05", genre: "retiree", avant: "Écrire un article", apres: null }], annulable: null,
+    arret: { date: "2027-01-31", initial: "2027-01-31", mesure: "rendez_vous", seuil: 3, valeur: 2 }, changements: [{ le: "2027-01-05", genre: "retiree", avant: "Écrire un article", apres: null }], annulable: null, dateProposee: null,
   },
   miseEnPlace: { faites: 16, total: 34, prevues: 20, laissees: 0, retard: 4, bloquees: 0, aCote: 6, semaines: [{ lundi: "2027-01-11", faites: 10, prevues: 12 }, { lundi: "2027-01-18", faites: 16, prevues: 20 }], aVenir: [{ lundi: "2027-01-25", prevues: 34 }] },
   resultat: { valeur: 0, le: "2027-01-22", indisponible: null, part: 0 },

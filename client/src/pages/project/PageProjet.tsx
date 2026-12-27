@@ -55,7 +55,7 @@ export default function PageProjet({ id, onSearchClick }: { id: number; onSearch
     <div className="flex h-screen bg-background">
       <Sidebar onSearchClick={onSearchClick} />
       <main className="min-w-0 flex-1 overflow-y-auto px-4 pb-16 pt-5 text-[16px] leading-normal sm:px-10 sm:pt-8">
-        <div className="mx-auto max-w-[1080px]">
+        <div className="relative mx-auto max-w-[1080px]">
           {!projet ? (
             isLoading ? <p role="status" className={GRIS}>{t("common.loading")}</p> : (
               <>

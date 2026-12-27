@@ -53,6 +53,16 @@ export type ApercuPlan = {
   retirees: { noeud: string; titre: string }[];
 };
 
+/** Ce qu'une modification changerait dans le planning, avant de l'appliquer. */
+export type ApercuModification = {
+  decalees: number; ajoutees: number; retirees: number;
+  arret: { avant: JourISO; apres: JourISO } | null;
+  /** La date est trop proche : la première où ce plan tient. */
+  tropCourte: JourISO | null;
+  /** Minutes par semaine, environ, quand un temps par semaine est choisi. */
+  minutes: number | null; depasse: boolean;
+};
+
 export type StrategieVue = {
   id: number; goalId: number | null; but: string; facon: Facon | null; unite: string; mesure: Mesure | null; cible: number | null; depart: number | null;
   echeance: JourISO; echeanceInitiale: JourISO; heuresSemaine: number | null; poseeLe: JourISO;
@@ -60,6 +70,8 @@ export type StrategieVue = {
   changements: Changement[];
   /** Le dernier geste, tant qu'il peut s'annuler. */
   annulable: GesteAnnulable | null;
+  /** Quand « Décaler la suite » est le geste qui aide : la date de fin que Naya propose. */
+  dateProposee: JourISO | null;
 };
 export type StrategiePassee = {
   id: number; but: string; du: JourISO | null; au: JourISO | null; verdict: Verdict | null; bilan: Bilan | null; lecon: string | null; facon: Facon | null;

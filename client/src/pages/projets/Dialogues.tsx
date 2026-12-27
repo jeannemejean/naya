@@ -5,13 +5,12 @@ import { useTranslation } from "react-i18next";
 import { apiRequest } from "@/lib/queryClient";
 import { rafraichir } from "@/lib/strategies";
 import { useToast } from "@/hooks/use-toast";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Fenetre } from "@/components/strategies/Fenetre";
 import { BOUTON, BOUTON_FORT } from "@/components/strategies/formes";
 
 type Projet = { id: number; nom: string };
 type Apercu = { taches: number; campagnes: { id: number; nom: string }[]; posts: number };
 type Fait = { taches: number; campagnes: number; echecs: string[] };
-const FENETRE = "gap-5 bg-card p-6 sm:max-w-[560px]";
 
 export function DialoguePause({ projet, onFermer }: { projet: Projet; onFermer: () => void }) {
   const { t } = useTranslation();
@@ -27,12 +26,7 @@ export function DialoguePause({ projet, onFermer }: { projet: Projet; onFermer: 
     },
   });
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) onFermer(); }}>
-      <DialogContent className={FENETRE}>
-        <DialogHeader>
-          <DialogTitle>{t("strategies.pause.titre", { nom: projet.nom })}</DialogTitle>
-          <DialogDescription className="text-[16px] text-foreground">{t("strategies.pause.texte")}</DialogDescription>
-        </DialogHeader>
+    <Fenetre titre={t("strategies.pause.titre", { nom: projet.nom })} texte={t("strategies.pause.texte")} onFermer={onFermer}>
         <div aria-live="polite" className="min-h-[24px]">
           {a ? (
             <>
@@ -49,8 +43,7 @@ export function DialoguePause({ projet, onFermer }: { projet: Projet; onFermer: 
           <button type="button" className={BOUTON} onClick={onFermer}>{t("common.cancel")}</button>
           <button type="button" className={BOUTON_FORT} disabled={!a || pause.isPending} onClick={() => pause.mutate()}>{t("strategies.pause.confirmer")}</button>
         </div>
-      </DialogContent>
-    </Dialog>
+    </Fenetre>
   );
 }
 
@@ -75,12 +68,7 @@ export function DialogueReprise({ projet, onFermer }: { projet: Projet & { campa
   const [campagnes, setCampagnes] = useState(false);
   const reprendre = useReprendre(onFermer);
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) onFermer(); }}>
-      <DialogContent className={FENETRE}>
-        <DialogHeader>
-          <DialogTitle>{t("strategies.reprise.titre", { nom: projet.nom })}</DialogTitle>
-          <DialogDescription className="text-[16px] text-foreground">{t("strategies.reprise.texte")}</DialogDescription>
-        </DialogHeader>
+    <Fenetre titre={t("strategies.reprise.titre", { nom: projet.nom })} texte={t("strategies.reprise.texte")} onFermer={onFermer}>
         <label className="flex min-h-[44px] cursor-pointer items-start gap-3">
           <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--primary)]" checked={campagnes} onChange={(e) => setCampagnes(e.target.checked)} />
           <span>{t("strategies.reprise.campagnes", { count: projet.campagnes })}</span>
@@ -89,8 +77,7 @@ export function DialogueReprise({ projet, onFermer }: { projet: Projet & { campa
           <button type="button" className={BOUTON} onClick={onFermer}>{t("common.cancel")}</button>
           <button type="button" className={BOUTON_FORT} disabled={reprendre.isPending} onClick={() => reprendre.mutate({ projet, campagnes })}>{t("strategies.reprise.confirmer")}</button>
         </div>
-      </DialogContent>
-    </Dialog>
+    </Fenetre>
   );
 }
 
@@ -104,17 +91,11 @@ export function DialogueSuppression({ projet, onFermer }: { projet: Projet; onFe
     onError: () => toast({ title: t("strategies.suppression.echec"), variant: "destructive" }),
   });
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) onFermer(); }}>
-      <DialogContent className={FENETRE} role="alertdialog">
-        <DialogHeader>
-          <DialogTitle>{t("strategies.suppression.titre", { nom: projet.nom })}</DialogTitle>
-          <DialogDescription className="text-[16px] text-foreground">{t("strategies.suppression.texte")}</DialogDescription>
-        </DialogHeader>
+    <Fenetre titre={t("strategies.suppression.titre", { nom: projet.nom })} texte={t("strategies.suppression.texte")} grave onFermer={onFermer}>
         <div className="flex flex-wrap justify-end gap-3">
           <button type="button" autoFocus className={BOUTON} onClick={onFermer}>{t("common.cancel")}</button>
           <button type="button" className={`${BOUTON} border-destructive text-destructive`} disabled={supprimer.isPending} onClick={() => supprimer.mutate()}>{t("strategies.suppression.confirmer")}</button>
         </div>
-      </DialogContent>
-    </Dialog>
+    </Fenetre>
   );
 }

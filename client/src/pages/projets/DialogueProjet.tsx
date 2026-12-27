@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { apiRequest } from "@/lib/queryClient";
 import { rafraichir } from "@/lib/strategies";
 import { useToast } from "@/hooks/use-toast";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Fenetre } from "@/components/strategies/Fenetre";
 import { BOUTON, BOUTON_FORT, CHAMP } from "@/components/strategies/formes";
 import { COULEURS, corpsProjet, erreursProjet, PRIORITES, REVENUS, TYPES_PROJET, VIDE, valeursDe, type ErreursProjet, type ValeursProjet } from "./formulaire";
 
@@ -131,13 +131,10 @@ export default function DialogueProjet({ projectId, onFait, onFermer }: { projec
   const { t } = useTranslation();
   const { data, isError } = useQuery<Record<string, unknown>>({ queryKey: [`/api/projects/${projectId}`], enabled: projectId !== null, throwOnError: false });
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) onFermer(); }}>
-      <DialogContent aria-describedby={undefined} className="gap-5 bg-card p-6 sm:max-w-[620px]">
-        <DialogHeader><DialogTitle>{t(projectId ? "strategies.formulaire.modifier" : "strategies.formulaire.nouveau")}</DialogTitle></DialogHeader>
+    <Fenetre titre={t(projectId ? "strategies.formulaire.modifier" : "strategies.formulaire.nouveau")} onFermer={onFermer}>
         {projectId === null ? <Formulaire depart={VIDE} projectId={null} onFait={onFait} onFermer={onFermer} />
           : data ? <Formulaire key={projectId} depart={valeursDe(data)} projectId={projectId} onFait={onFait} onFermer={onFermer} />
           : <p role="status">{t(isError ? "strategies.projets.illisible" : "common.loading")}</p>}
-      </DialogContent>
-    </Dialog>
+    </Fenetre>
   );
 }

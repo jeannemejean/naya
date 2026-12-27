@@ -7,6 +7,7 @@ import { aujourdhuiParis } from "../repack-from";
 import type { ChampsStrategie } from "./depot";
 import { depsAnnuler } from "./poser-deps";
 import { refus, type RefusGeste } from "./refus";
+import { finDe } from "./suivre";
 
 type ChampsObjectif = { title: string; status: string; dueDate: Date | null; targetValue: string | null };
 export interface DepsAnnuler {
@@ -15,13 +16,15 @@ export interface DepsAnnuler {
   majObjectifs: (userId: string, ids: number[], champs: Partial<ChampsObjectif>) => Promise<void>;
   /** Toutes les étapes de l'objectif, finies comprises. */
   etapes: (userId: string, goalId: number) => Promise<{ id: number; status: string }[]>;
-  majEtapes: (userId: string, ids: number[], champs: { status: string }) => Promise<void>;
-  majTaches: (userId: string, ids: number[], champs: { milestoneId?: number | null; archivedAt?: Date | null }) => Promise<void>;
+  majEtapes: (userId: string, ids: number[], champs: { status?: string; targetDate?: string | null; critique?: boolean }) => Promise<void>;
+  majTaches: (userId: string, ids: number[], champs: { milestoneId?: number | null; archivedAt?: Date | null; scheduledDate?: string | null; scheduledTime?: string | null; scheduledEndTime?: string | null }) => Promise<void>;
   plansValides: (userId: string, goalId: number) => Promise<number[]>;
-  majPlan: (userId: string, planId: number, champs: { statut?: "valide" | "remplace"; reglages?: unknown; retirees?: string[] }) => Promise<void>;
+  majPlan: (userId: string, planId: number, champs: { statut?: "valide" | "remplace"; reglages?: unknown; retirees?: string[]; echeance?: string; echeanceSuggeree?: string | null }) => Promise<void>;
   placees: (userId: string, planId: number) => Promise<Map<string, TachePlacee>>;
   /** Les campagnes que Naya proposait pour cet objectif : retirées, rien n'avait été créé. */
   retirerPropositions: (userId: string, goalId: number) => Promise<void>;
+  /** La première heure libre à partir de ce jour. */
+  premierLibre: (userId: string, depuis: string, minutes: number) => Promise<{ jour: string; heure: string }>;
   /** Une tâche qui revient peut tomber sur l'heure d'une autre. */
   replacerJournees: (userId: string, depuis: string) => Promise<unknown>;
 }
@@ -46,7 +49,7 @@ const grouper = <T, K>(l: T[], cle: (x: T) => K): [K, T[]][] => {
 };
 
 /** Tout ce que la pose a changé reprend son état ; la stratégie redevient un brouillon. */
-export async function defairePose(userId: string, st: Strategie, avant: AvantPose, deps: Omit<DepsAnnuler, "strategie" | "replacerJournees">): Promise<void> {
+export async function defairePose(userId: string, st: Strategie, avant: AvantPose, deps: Omit<DepsAnnuler, "strategie" | "replacerJournees" | "premierLibre">): Promise<void> {
   const { goalId } = avant;
   if (goalId) {
     const siens = (await deps.plansValides(userId, goalId)).filter((p) => !avant.plans.includes(p));
@@ -82,6 +85,37 @@ async function defaireRetrait(userId: string, st: Strategie, avant: AvantRetrait
   if (avant.taches.length) await deps.replacerJournees(userId, aujourdhuiParis(maintenant));
 }
 
+/** Les dates d'avant une modification. `plan` null : seul le point d'arrêt avait changé. */
+export type AvantModification = {
+  strategie: Pick<Strategie, "echeance" | "heuresSemaine" | "arretDate" | "arretSeuil" | "reference" | "changements">;
+  plan: { echeance: string; reglages: unknown; echeanceSuggeree: string | null; objectifDate: string | null; /** Les tâches qui existaient. */ cles: string[] } | null;
+  etapes: { id: number; targetDate: string | null; critique: boolean }[];
+  taches: { id: number; scheduledDate: string | null; scheduledTime: string | null; scheduledEndTime: string | null }[];
+  dessous: Annulation | null;
+};
+const DUREE_TACHE = 45;
+
+export async function defaireModification(userId: string, st: Strategie, avant: AvantModification, maintenant: Date, deps: Pick<DepsAnnuler, "maj" | "majPlan" | "majObjectifs" | "majEtapes" | "majTaches" | "placees" | "premierLibre" | "replacerJournees">): Promise<void> {
+  if (avant.plan && st.planId) {
+    const { objectifDate, cles, ...plan } = avant.plan;
+    await deps.majPlan(userId, st.planId, plan);
+    if (st.goalId) await deps.majObjectifs(userId, [st.goalId], { dueDate: objectifDate ? new Date(objectifDate) : null });
+    for (const { id, ...champs } of avant.etapes) await deps.majEtapes(userId, [id], champs);
+    const placees = [...(await deps.placees(userId, st.planId))], faites = new Set(placees.filter(([, t]) => t.completed).map(([, t]) => t.id));
+    for (const { id, ...champs } of avant.taches) if (!faites.has(id)) await deps.majTaches(userId, [id], champs);
+    // Une tâche entrée dans le planning depuis reprend le jour que le plan lui donnait.
+    const connues = new Set(cles), aujourdhui = aujourdhuiParis(maintenant), jours = new Map(avant.strategie.reference.map((i) => [i.cle, i.jour]));
+    for (const [cle, t] of placees) {
+      const jour = jours.get(cle);
+      if (connues.has(cle) || t.completed || t.archivee || !jour || jour <= aujourdhui || jour === t.jour) continue;
+      const libre = await deps.premierLibre(userId, jour, DUREE_TACHE);
+      await deps.majTaches(userId, [t.id], { scheduledDate: libre.jour, scheduledTime: libre.heure, scheduledEndTime: finDe(libre.heure, DUREE_TACHE) });
+    }
+    if (avant.taches.length) await deps.replacerJournees(userId, aujourdhui);
+  }
+  await deps.maj(st.id, userId, { ...avant.strategie, annulation: avant.dessous });
+}
+
 export async function annuler(userId: string, id: number, maintenant: Date, deps: DepsAnnuler = depsAnnuler): Promise<{ ok: true; geste: GesteAnnulable } | RefusGeste> {
   const st = await deps.strategie(userId, id);
   if (!st) return refus(404, "introuvable", "Stratégie introuvable.");
@@ -92,6 +126,7 @@ export async function annuler(userId: string, id: number, maintenant: Date, deps
     if (st.planId && [...(await deps.placees(userId, st.planId)).values()].some((t) => t.completed)) return refus(409, "entamee", "Une tâche de cette stratégie est déjà faite.");
     await defairePose(userId, st, a.avant as AvantPose, deps);
   } else if (a.geste === "retrait") await defaireRetrait(userId, st, a.avant as unknown as AvantRetrait, maintenant, deps);
+  else if (a.geste === "modification") await defaireModification(userId, st, a.avant as unknown as AvantModification, maintenant, deps);
   else return refus(409, "rien", "Il n'y a plus rien à annuler.");
   return { ok: true, geste: a.geste };
 }

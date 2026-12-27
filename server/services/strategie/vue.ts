@@ -12,7 +12,7 @@ import type { TachePlacee } from "../fil/plan-placement-deps";
 import type { Frise } from "../methodes/frise";
 import { aujourdhuiParis } from "../repack-from";
 import { etapesAvant, lireMesure, mesuresPossibles, type SourcesMesures } from "./mesures";
-import { compterACote, etapeOuverte, etapesDuPlan, prochaineTache, tachesDuCompte, tachesEnRetard, tachesLaissees, type EtapeReelle, type Jalon } from "./plan-lu";
+import { compterACote, dateProposee, etapeOuverte, etapesDuPlan, prochaineTache, tachesDuCompte, tachesEnRetard, tachesLaissees, type EtapeReelle, type Jalon } from "./plan-lu";
 import { depsVue } from "./vue-deps";
 
 export type ProjetLu = { id: number; name: string; client: boolean; principal: boolean; enPause: boolean };
@@ -25,7 +25,7 @@ export interface DepsVue {
   strategies: (userId: string, projectId: number) => Promise<Strategie[]>;
   objectifs: (userId: string, projectId: number) => Promise<ObjectifLu[]>;
   /** null : supprimé, ou illisible. */
-  plan: (userId: string, planId: number) => Promise<{ frise: Frise; jalons: Jalon[] } | null>;
+  plan: (userId: string, planId: number) => Promise<{ frise: Frise; jalons: Jalon[]; /** La date de fin que la reprise a déjà suggérée. */ suggeree?: JourISO | null } | null>;
   etapes: (userId: string, goalId: number) => Promise<EtapeReelle[]>;
   placees: (userId: string, planId: number) => Promise<Map<string, TachePlacee>>;
   /** Tâches cochées depuis ce jour pour cet objectif. */
@@ -176,6 +176,8 @@ export async function vueStrategie(
       arret: st.arretDate && st.arretSeuil !== null
         ? { date: st.arretDate, initial: st.arretInitial ?? st.arretDate, mesure: (st.arretMesure ?? st.mesure ?? "main") as Mesure, seuil: st.arretSeuil, valeur: valeurArret } : null,
       changements: st.changements, annulable: st.annulation && new Date(st.annulation.jusqua) > maintenant ? st.annulation.geste : null,
+      dateProposee: etat.geste === "decaler" && plan
+        ? dateProposee({ echeance: st.echeance ?? plan.frise.echeance, suggeree: plan.suggeree ?? null, phases: plan.frise.phases, ouverte: etapeOuverte(plan.jalons, etapes), aujourdhui }) : null,
     } : null,
     miseEnPlace: mep, resultat, avant, etapes: etapesVues, aReplacer, attente, autresPlans: plans.filter((p) => p.id !== st?.goalId),
     aCompleter: aCompleter ? { signesVus } : null,

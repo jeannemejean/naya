@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ItemPhoto } from "@shared/strategie/types";
 import { miseEnPlace } from "@shared/strategie/mise-en-place";
 import type { TachePlacee } from "../fil/plan-placement-deps";
-import { compterACote, etapeOuverte, etapesDuPlan, prochaineTache, tachesDuCompte, tachesEnRetard, tachesLaissees, type EtapeReelle } from "./plan-lu";
+import { compterACote, dateProposee, etapeOuverte, etapesDuPlan, prochaineTache, tachesDuCompte, tachesEnRetard, tachesLaissees, type EtapeReelle } from "./plan-lu";
 
 const PHASES = [
   { numero: 1, debut: "2027-01-04", fin: "2027-01-17" }, { numero: 2, debut: "2027-01-18", fin: "2027-01-31" }, { numero: 3, debut: "2027-02-01", fin: "2027-02-28" },
@@ -144,5 +144,18 @@ describe("prochaineTache", () => {
   it("la plus proche encore à faire, aujourd'hui compris", () => {
     expect(prochaineTache(lire(), "2027-01-14")).toEqual({ titre: "Écrire l'offre", jour: "2027-01-15", heure: "10:00" });
     expect(prochaineTache(lire(), "2027-01-16")).toBeNull();
+  });
+});
+
+describe("dateProposee", () => {
+  const phases = [{ numero: 1, debut: "2027-01-01", fin: "2027-01-31" }, { numero: 2, debut: "2027-02-01", fin: "2027-04-30" }];
+  const o = { echeance: "2027-04-30", suggeree: null, phases, ouverte: 1, aujourdhui: "2027-02-10" };
+  it("celle que la reprise suggère déjà, si elle est plus loin", () => {
+    expect(dateProposee({ ...o, suggeree: "2027-05-21" })).toBe("2027-05-21");
+    expect(dateProposee({ ...o, suggeree: "2027-04-01" })).toBe("2027-05-14");
+  });
+  it("sinon la fin plus le retard de l'étape, en semaines entières, une au moins", () => {
+    expect(dateProposee(o)).toBe("2027-05-14"); // 10 jours de retard : deux semaines
+    expect(dateProposee({ ...o, aujourdhui: "2027-01-20" })).toBe("2027-05-07");
   });
 });

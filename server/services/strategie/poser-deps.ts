@@ -10,11 +10,12 @@ import { enCours, lire, maj, passerEnCours } from "./depot";
 import { preparerPlanDeFacon } from "./facons";
 import { mesuresPossibles } from "./mesures";
 import type { DepsPoser } from "./poser";
+import { depsSuivre } from "./suivre-deps";
 import { depsVue } from "./vue-deps";
 
 const doublon = (e: any) => (e?.code ?? e?.cause?.code) === "23505";
 
-const communs: Omit<DepsAnnuler, "replacerJournees"> = {
+const communs: Omit<DepsAnnuler, "replacerJournees" | "premierLibre"> = {
   strategie: lire,
   maj,
   async majObjectifs(userId, ids, champs) {
@@ -41,7 +42,11 @@ const communs: Omit<DepsAnnuler, "replacerJournees"> = {
   },
 };
 
-export const depsAnnuler: DepsAnnuler = { ...communs, replacerJournees: (userId, depuis) => storage.fixOverlappingTasks(userId, depuis) };
+export const depsAnnuler: DepsAnnuler = {
+  ...communs,
+  replacerJournees: (userId, depuis) => storage.fixOverlappingTasks(userId, depuis),
+  premierLibre: depsSuivre.premierLibre,
+};
 
 export const depsPoser: DepsPoser = {
   ...communs,

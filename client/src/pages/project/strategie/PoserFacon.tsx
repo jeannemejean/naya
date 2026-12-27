@@ -1,22 +1,20 @@
 // Étape 2 : une seule façon d'y arriver, et le temps que la personne y mettra. Son idée à elle s'écrit
 // sans attendre celles de Naya.
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { faconChoisie } from "@shared/strategie/brouillon";
 import type { Brouillon, Facon } from "@shared/strategie/types";
-import { ChampNombre } from "@/components/strategies/ChampNombre";
+import { ChoixHeures } from "@/components/strategies/ChoixHeures";
 import { BOUTON, BOUTON_FORT, CHAMP, CHOIX, CONSEIL, GRIS, LIEN, RADIO } from "@/components/strategies/formes";
 import { complementFacon, nb } from "@/lib/strategies-textes";
 import type { CodePose } from "./poser-logique";
 
-const HEURES = [3, 5, 8];
 type Props = {
   b: Brouillon; facons: Facon[]; libres: number | null; attente: boolean; echec: string | null; probleme: CodePose | null;
   reessayer: () => void; changer: (c: Partial<Brouillon>, toutDeSuite?: boolean) => void; retour: () => void; suivant: () => void;
 };
 export default function PoserFacon({ b, facons, libres, attente, echec, probleme, reessayer, changer, retour, suivant }: Props) {
   const { t, i18n } = useTranslation();
-  const l = i18n.language, [autre, setAutre] = useState(b.heures !== null && !HEURES.includes(b.heures));
+  const l = i18n.language;
   const trop = libres !== null && b.heures !== null && b.heures > libres ? b.heures - libres : 0;
   // Une autre façon a un autre plan : ce qui avait été retiré du premier n'a plus de sens.
   const choisir = (choix: Brouillon["choix"]) => changer({ choix, retirees: [] }, true);
@@ -59,18 +57,7 @@ export default function PoserFacon({ b, facons, libres, attente, echec, probleme
       <fieldset>
         <legend className="font-semibold">{t("strategies.poser.temps.titre")}</legend>
         {libres !== null && <p className={`text-[14px] ${GRIS}`}>{t("strategies.poser.temps.libres", { n: nb(libres, l) })}</p>}
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          {[...HEURES, null].map((h) => {
-            const choisi = h === null ? autre : !autre && b.heures === h;
-            return (
-              <label key={h ?? "autre"} className="flex min-h-[44px] cursor-pointer items-center rounded-full border-[1.5px] border-[var(--contour)] bg-card px-5 has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:font-semibold has-[:checked]:text-primary-foreground has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2">
-                <input type="radio" name="heures" className="sr-only" checked={choisi} onChange={() => { setAutre(h === null); if (h !== null) changer({ heures: h }, true); }} />
-                {h === null ? t("strategies.poser.temps.autre") : t("strategies.poser.temps.heures", { n: h })}
-              </label>
-            );
-          })}
-          {autre && <ChampNombre id="poser-heures" aria-label={t("strategies.poser.temps.combien")} className="max-w-[110px]" valeur={b.heures} onValeur={(n) => { if (n === null || (Number.isInteger(n) && n >= 1 && n <= 40)) changer({ heures: n }); }} />}
-        </div>
+        <ChoixHeures id="poser-heures" heures={b.heures} onHeures={(heures, toutDeSuite) => changer({ heures }, toutDeSuite)} />
         {trop > 0 && <p className="mt-2 text-destructive">{t("strategies.poser.temps.trop", { n: nb(trop, l) })}</p>}
       </fieldset>
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">

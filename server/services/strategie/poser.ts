@@ -14,7 +14,7 @@ import { refus, type RefusGeste } from "./refus";
 import { annulable, cibleEcrite } from "./suivre";
 
 export type ObjectifPose = { id: number; title: string; status: string; dueDate: Date | null; targetValue: string | null };
-export interface DepsPoser extends Omit<DepsAnnuler, "replacerJournees"> {
+export interface DepsPoser extends Omit<DepsAnnuler, "replacerJournees" | "premierLibre"> {
   enCours: (userId: string, projectId: number) => Promise<Strategie | null>;
   /** null : un autre geste l'a déjà posée. */
   passerEnCours: (id: number, userId: string, champs: ChampsStrategie) => Promise<Strategie | null>;

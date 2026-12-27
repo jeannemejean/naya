@@ -14,10 +14,12 @@ const p = vi.hoisted(() => ({
   mettreEnPause: vi.fn(async () => ({ ok: true, taches: 4, campagnes: 1, echecs: [] })), reprendreProjet: vi.fn(async () => ({ ok: true, taches: 4, campagnes: 0, echecs: [] })),
 }));
 const g = vi.hoisted(() => ({
+  modifier: vi.fn(async () => ({ ok: true, decalees: 2 })), apercuModification: vi.fn(async () => ({ ok: true, decalees: 2 })),
   poser: vi.fn(async () => ({ ok: true, taches: 5, placementReporte: false })), annuler: vi.fn(async () => ({ ok: true, geste: "pose" })),
   ouvrirBrouillon: vi.fn(async () => ({ ok: true, id: 7, brouillon: { but: "Signer", plan: { secret: 1 } } })), ecrireBrouillon: vi.fn(async () => ({ ok: true, id: 7, brouillon: { but: "Signer", plan: { secret: 1 } } })),
   faconsDuBrouillon: vi.fn(async () => ({ ok: true, id: 7, libres: 6, brouillon: { but: "Signer", plan: { secret: 1 } } })), planDuBrouillon: vi.fn(async () => ({ ok: true, apercu: { taches: 5 } })),
 }));
+vi.mock("./services/strategie/modifier", () => ({ modifier: g.modifier, apercuModification: g.apercuModification }));
 vi.mock("./services/strategie/poser", () => ({ poser: g.poser }));
 vi.mock("./services/strategie/annuler", () => ({ annuler: g.annuler }));
 vi.mock("./services/strategie/brouillon", () => ({ ouvrirBrouillon: g.ouvrirBrouillon, ecrireBrouillon: g.ecrireBrouillon, faconsDuBrouillon: g.faconsDuBrouillon, planDuBrouillon: g.planDuBrouillon }));
@@ -94,6 +96,14 @@ describe("routes des stratégies", () => {
     expect((await patch({ but: "Signer", heures: 5 })).status).toBe(200);
     for (const corps of [{ facons: [] }, { plan: {} }, { heures: 4.5 }, { etape: 4 }, { echeance: "demain" }]) expect((await patch(corps)).status).toBe(400);
     expect(g.ecrireBrouillon).toHaveBeenCalledTimes(1);
+  });
+  it("modifier : l'aperçu n'applique rien ; une réponse mal formée est refusée", async () => {
+    expect(await (await poster("/strategies/7/modifier/apercu", { echeance: "2027-03-31" })).json()).toMatchObject({ decalees: 2 });
+    expect(g.modifier).not.toHaveBeenCalled();
+    await poster("/strategies/7/modifier", { heures: 8, raison: "les fêtes" });
+    expect(g.modifier).toHaveBeenCalledWith("user-1", 7, { heures: 8, raison: "les fêtes" }, expect.any(Date));
+    for (const corps of [{ heures: 0 }, { heures: 4.5 }, { echeance: "demain" }, { statut: "conclue" }, { arret: { date: "2027-03-31" } }]) expect((await poster("/strategies/7/modifier", corps)).status).toBe(400);
+    expect(g.modifier).toHaveBeenCalledTimes(1);
   });
   it("projet d'un autre compte, ou numéro illisible : 404", async () => {
     expect((await get("/projects/99/strategie")).status).toBe(404);

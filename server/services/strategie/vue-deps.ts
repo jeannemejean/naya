@@ -42,7 +42,7 @@ export const depsVue: DepsVue = {
     const ligne = await depsPlacementPlan.lirePlan(userId, planId);
     if (!ligne) return null;
     try {
-      return { frise: friseDuPlan(planPrepareDe(ligne)), jalons: (ligne.jalons as Jalon[] | null) ?? [] };
+      return { frise: friseDuPlan(planPrepareDe(ligne)), jalons: (ligne.jalons as Jalon[] | null) ?? [], suggeree: ligne.echeanceSuggeree ? String(ligne.echeanceSuggeree) : null };
     } catch (e: any) {
       console.error(`[strategie] plan ${planId} illisible :`, e?.message ?? e);
       return null;

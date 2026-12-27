@@ -71,6 +71,8 @@ describe("vueStrategie : en cours", () => {
     const v = await lire({ placees: async () => new Map() });
     expect(v.etat).toMatchObject({ code: "a_surveiller", geste: "decaler", besoin: true });
     expect(v.phrase).toEqual({ cle: "a_surveiller_bloquee", valeurs: { n: 3 } });
+    expect(v.strategie!.dateProposee! > v.strategie!.echeance).toBe(true);
+    expect((await lire()).strategie!.dateProposee).toBeNull();
   });
   it("étape passée à la suite : ce qu'elle a laissé n'alerte plus", async () => {
     const etapes = async () => [{ id: 11, title: "Écrire", status: "completed", order: 0, completedAt: new Date("2027-01-21T10:00:00Z") }, { id: 12, title: "Signer", status: "active", order: 1 }];

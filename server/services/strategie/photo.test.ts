@@ -3,6 +3,7 @@ import { friseDuPlan, type PlanPrepare } from "../methodes/preparer";
 import { joursDePlacement, photoDuPlan, refairePhoto } from "./photo";
 import { jourPlus, ecart } from "@shared/strategie/jours";
 import { tachesDeLaFenetre } from "../fil/plan-placement";
+import { estRepetition } from "@shared/strategie/mise-en-place";
 import type { ItemPhoto } from "@shared/strategie/types";
 
 const AUJ = "2026-12-07"; // lundi
@@ -54,7 +55,7 @@ describe("refairePhoto", () => {
   const plusLongue = friseDuPlan({ ...PLAN, echeance: jourPlus(AUJ, 34 * 7) });
   const jour = jourPlus(AUJ, 30);
   const passees = photo.filter((i) => i.jour < jour).map((i) => i.cle);
-  const refaite = refairePhoto({ ancienne: photo, frise: plusLongue, faites: new Set([passees[0]]), creees: new Set(passees), aujourdhui: jour });
+  const refaite = refairePhoto({ ancienne: photo, frise: plusLongue, figees: new Set([passees[0]]), creees: new Set(passees), aujourdhui: jour });
 
   it("le passé ne bouge pas : le retard ne s'efface pas", () => {
     for (const cle of passees) expect(refaite.photo.find((i) => i.cle === cle)?.jour).toBe(photo.find((i) => i.cle === cle)!.jour);
@@ -67,22 +68,35 @@ describe("refairePhoto", () => {
   });
   it("une plus courte durée en retire", () => {
     const courte = friseDuPlan({ ...PLAN, echeance: jourPlus(AUJ, 20 * 7) });
-    const r = refairePhoto({ ancienne: photo, frise: courte, faites: new Set(), creees: new Set(passees), aujourdhui: jour });
+    const r = refairePhoto({ ancienne: photo, frise: courte, figees: new Set(), creees: new Set(passees), aujourdhui: jour });
     expect(r.retirees).toBeGreaterThan(0);
     expect(r.photo.length).toBe(photo.length - r.retirees);
   });
   it("une tâche passée, ni faite ni créée, reçoit un jour à partir d'aujourd'hui", () => {
-    const r = refairePhoto({ ancienne: photo, frise: plusLongue, faites: new Set(), creees: new Set(), aujourdhui: jour });
+    const r = refairePhoto({ ancienne: photo, frise: plusLongue, figees: new Set(), creees: new Set(), aujourdhui: jour });
     expect(r.photo.every((i) => i.jour >= jour)).toBe(true);
     expect(r.photo.filter((i) => i.cle.endsWith("|etape"))).toHaveLength(photo.filter((i) => i.cle.endsWith("|etape")).length);
   });
   it("sans rien changer, rien n'est décalé", () => {
-    expect(refairePhoto({ ancienne: photo, frise, faites: new Set(), creees: new Set(passees), aujourdhui: jour })).toMatchObject({ decalees: 0, ajoutees: 0, retirees: 0, photo });
+    expect(refairePhoto({ ancienne: photo, frise, figees: new Set(), creees: new Set(passees), aujourdhui: jour })).toMatchObject({ decalees: 0, ajoutees: 0, retirees: 0, photo });
+  });
+  it("un geste régulier : ses fois déjà créées restent, la suite reprend après elles, au nouveau rythme", () => {
+    const geste = photo.filter((i) => estRepetition(i.cle)).map((i) => i.noeud)[0], fois = photo.filter((i) => i.noeud === geste), creees = fois.slice(0, fois.filter((i) => i.jour < jour).length + 2);
+    // Les clés créées peuvent porter d'autres dates (une étape ouverte plus tôt) : elles comptent par rang.
+    const r = refairePhoto({ ancienne: photo, frise: plusLongue, figees: new Set(), creees: new Set(creees.map((i) => `${geste}|${jourPlus(i.jour, -1)}`)), aujourdhui: jour });
+    const apres = r.photo.filter((i) => i.noeud === geste);
+    expect(apres.slice(0, creees.length)).toEqual(creees);
+    expect(apres[creees.length].jour > creees.at(-1)!.jour).toBe(true);
+    expect(new Set(apres.map((i) => i.cle)).size).toBe(apres.length);
+  });
+  it("une tâche dont le jour est tenu (choisi à la main, étape close) ne bouge pas, même à venir", () => {
+    const t = photo.find((i) => !estRepetition(i.cle) && i.jour > jour)!;
+    expect(refairePhoto({ ancienne: photo, frise: plusLongue, figees: new Set([t.cle]), creees: new Set(passees), aujourdhui: jour }).photo.find((i) => i.cle === t.cle)).toEqual(t);
   });
   it("ce qui était retiré le reste, ce qui était ajouté reste", () => {
     const ajoutee: ItemPhoto = { noeud: "couche:a", cle: "couche|a|2027-02-01|lancer", titre: "Lancer la vague", etape: 2, jour: "2027-02-01", ajoutee: true };
     const ancienne = [...photo.map((i) => (i.noeud === "premier-devis" ? { ...i, retiree: true as const } : i)), ajoutee];
-    const r = refairePhoto({ ancienne, frise: plusLongue, faites: new Set(), creees: new Set(passees), aujourdhui: jour });
+    const r = refairePhoto({ ancienne, frise: plusLongue, figees: new Set(), creees: new Set(passees), aujourdhui: jour });
     expect(r.photo.find((i) => i.noeud === "premier-devis")?.retiree).toBe(true);
     expect(r.photo.find((i) => i.cle === ajoutee.cle)).toEqual(ajoutee);
   });

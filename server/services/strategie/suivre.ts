@@ -63,7 +63,7 @@ export const annulable = (geste: Annulation["geste"], maintenant: Date, avant: R
   ({ geste, le: maintenant.toISOString(), jusqua: new Date(maintenant.getTime() + ANNULABLE_MS).toISOString(), avant });
 
 /** La pose reste annulable sous un retrait : « tout retirer d'un seul geste » tient 24 h. */
-const poseDessous = (a: Annulation | null): Annulation | null => (a?.geste === "pose" ? a : ((a?.avant.dessous as Annulation | undefined) ?? null));
+export const poseDessous = (a: Annulation | null): Annulation | null => (a?.geste === "pose" ? a : ((a?.avant.dessous as Annulation | undefined) ?? null));
 
 const estRefus = (x: object): x is RefusGeste => "ok" in x && (x as { ok: unknown }).ok === false;
 async function enCours(userId: string, id: number, deps: Pick<DepsSuivre, "strategie">): Promise<Strategie | RefusGeste> {
@@ -71,7 +71,7 @@ async function enCours(userId: string, id: number, deps: Pick<DepsSuivre, "strat
   if (!st) return refus(404, "introuvable", "Stratégie introuvable.");
   return st.statut === "en_cours" ? st : refus(409, "pas_en_cours", "Cette stratégie n'est plus en cours.");
 }
-const finDe = (heure: string, minutes: number) => {
+export const finDe = (heure: string, minutes: number) => {
   const [h, m] = heure.split(":").map(Number), fin = Math.min(23 * 60 + 59, h * 60 + m + minutes);
   return `${String(Math.floor(fin / 60)).padStart(2, "0")}:${String(fin % 60).padStart(2, "0")}`;
 };

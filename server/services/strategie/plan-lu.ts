@@ -1,6 +1,6 @@
 // PUR. Ce que les écrans montrent d'un plan posé : ses étapes, ses tâches avec leur jour ou leur semaine, et
 // celles en retard. Les comptes par étape s'additionnent exactement à la mise en place.
-import { lundiDe } from "@shared/strategie/jours";
+import { ecart, jourPlus, lundiDe } from "@shared/strategie/jours";
 import { estRepetition, joursEffectifs, type TacheDuPlan } from "@shared/strategie/mise-en-place";
 import type { ItemPhoto, JourISO } from "@shared/strategie/types";
 import type { EtapeVue, TacheVue } from "@shared/strategie/vue";
@@ -19,6 +19,14 @@ export function etapeOuverte(jalons: Jalon[], etapes: EtapeReelle[]): number {
   const statut = new Map(etapes.map((e) => [e.id, e.status]));
   const numeros = (s: ReadonlySet<string>) => jalons.filter((j) => s.has(statut.get(j.milestoneId) ?? "")).map((j) => j.phase).sort((a, b) => a - b);
   return numeros(OUVERTES)[0] ?? numeros(FINIES).at(-1) ?? 0;
+}
+
+/** La date de fin que « Décaler la suite » propose : celle que la reprise suggère, sinon la fin plus le retard de l'étape ouverte. */
+export function dateProposee(o: { echeance: JourISO; suggeree: JourISO | null; phases: PhaseLue[]; ouverte: number; aujourdhui: JourISO }): JourISO {
+  if (o.suggeree && o.suggeree > o.echeance && o.suggeree > o.aujourdhui) return o.suggeree;
+  const fin = o.phases.find((p) => p.numero === o.ouverte)?.fin ?? o.aujourdhui;
+  const base = o.echeance > o.aujourdhui ? o.echeance : o.aujourdhui;
+  return jourPlus(base, 7 * Math.max(1, Math.ceil(ecart(fin, o.aujourdhui) / 7)));
 }
 
 /** Les tâches du plan, comme la mise en place les compte. */

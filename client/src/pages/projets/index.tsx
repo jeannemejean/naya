@@ -66,7 +66,7 @@ export function TableauProjets() {
   const nouveau = <button type="button" className={tb && !tb.projets.length ? BOUTON_FORT : BOUTON} onClick={() => setOuvert({ quoi: "nouveau" })}>{t("strategies.projets.nouveau")}</button>;
 
   return (
-    <div className="mx-auto max-w-[1080px]">
+    <div className="relative mx-auto max-w-[1080px]">
       <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className={TITRE_PAGE}>{t("strategies.projets.titre")}</h1>

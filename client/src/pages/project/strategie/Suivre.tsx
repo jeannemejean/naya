@@ -1,7 +1,8 @@
 // Suivre une stratégie : ce qui est fait du plan, ce que ça donne, et le geste qui aide maintenant.
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { useLocation, useSearch } from "wouter";
 import type { Changement } from "@shared/strategie/types";
 import type { TacheVue, VueStrategie } from "@shared/strategie/vue";
 import { BOUTON, BOUTON_FORT, CARTE, CHAMP, GRIS, LIEN } from "@/components/strategies/formes";
@@ -19,10 +20,12 @@ import LivrablesPanel from "../LivrablesPanel";
 import CeQuiAttend from "./CeQuiAttend";
 import { cocherDansLaVue } from "./cocher";
 import Completer from "./Completer";
+import DialogueModifier from "./DialogueModifier";
 import CourbeFaitPrevu from "./CourbeFaitPrevu";
 import { nombre } from "./completer-logique";
 import Etapes from "./Etapes";
 import EtapesEnPlace from "./EtapesEnPlace";
+import { prolonger } from "./modifier-logique";
 import Passees from "./Passees";
 
 const BLOC = `min-w-0 p-5 sm:p-6 ${CARTE}`;
@@ -71,10 +74,21 @@ export default function Suivre({ projectId, vue }: { projectId: number; vue: Vue
   const annuler = useGeste<void>(() => ["POST", `/api/strategies/${st.id}/annuler`], () => toast({ title: t("strategies.gestes.annule") }));
   const replacer = useReplacer(vue.aujourdhui), suite = useSuite(st.id);
 
+  // Le bouton du tableau des projets ouvre ici ce qu'il annonce, une fois.
+  const [, naviguer] = useLocation(), demande = new URLSearchParams(useSearch()).get("geste");
+  const [modifie, setModifie] = useState<{ proposee: string | null } | null>(null);
+  useEffect(() => {
+    if (!demande) return;
+    if (demande === "decaler") setModifie({ proposee: st.dateProposee });
+    naviguer(`/projects/${projectId}`, { replace: true });
+  }, [demande]);
+  const prolonge = vue.etat.code === "arret_atteint" ? prolonger(st, vue.aujourdhui) : null;
+  const continuer = useGeste<{ date: string; seuil: number }>((arret) => ["POST", `/api/strategies/${st.id}/modifier`, { arret }], (_r, a) => annoncer(t, qc, t("strategies.modifier.continue", { jour: jour(a.date, true) }), annulerGeste));
+
   // Une pose entamée ne s'annule plus : elle se conclut.
   const annulable = st.annulable === "pose" && m.faites > 0 ? null : st.annulable;
   const manque = st.arret ? st.arret.seuil - (st.arret.valeur ?? 0) : 0;
-  const changement = (c: Changement) => t(`strategies.changements.${c.genre}`, {
+  const changement = (c: Changement) => t(`strategies.changements.${c.genre === "heures" && c.avant === null ? "heuresChoisies" : c.genre}`, {
     avant: c.genre === "date" || c.genre === "arret" ? jour(c.avant!) : c.avant, apres: c.genre === "date" || c.genre === "arret" ? jour(c.apres!) : c.apres, defaultValue: c.apres ?? c.avant ?? "",
   });
   const enCartes = (x: ReactNode) => <div className={`px-5 sm:px-6 ${CARTE}`}>{x}</div>;
@@ -91,7 +105,9 @@ export default function Suivre({ projectId, vue }: { projectId: number; vue: Vue
           </p>
           {annulable && <button type="button" className={LIEN} disabled={annuler.isPending} onClick={() => annuler.mutate()}>{t(`strategies.annulables.${annulable}`)}</button>}
         </div>
+        <div className="flex flex-wrap gap-2"><button type="button" className={BOUTON} onClick={() => setModifie({ proposee: null })}>{t("strategies.suivre.modifier")}</button></div>
       </header>
+      {modifie && <DialogueModifier vue={vue} proposee={modifie.proposee} onFermer={() => setModifie(null)} />}
 
       <section aria-label={t("strategies.suivre.ouTuEnEs")} className="flex flex-wrap items-center justify-between gap-4 rounded-carte bg-accent p-5 text-foreground sm:p-6">
         <div className="min-w-0 max-w-[66ch]" aria-live="polite">
@@ -99,6 +115,8 @@ export default function Suivre({ projectId, vue }: { projectId: number; vue: Vue
           <p className="mt-1 [overflow-wrap:anywhere]">{phraseEtat(t, l, vue.aujourdhui, vue.phrase)}</p>
         </div>
         {vue.etat.geste === "replacer" && <button type="button" className={BOUTON_FORT} disabled={replacer.isPending} onClick={() => replacer.mutate(st.id)}>{t("strategies.gestes.replacer", { count: vue.aReplacer })}</button>}
+        {vue.etat.geste === "decaler" && <button type="button" className={BOUTON_FORT} onClick={() => setModifie({ proposee: st.dateProposee })}>{t("strategies.gestes.decaler")}</button>}
+        {prolonge && <button type="button" className={BOUTON} disabled={continuer.isPending} onClick={() => continuer.mutate(prolonge)}>{t("strategies.modifier.continuer")}</button>}
       </section>
 
       {vue.aCompleter && <Completer vue={vue} />}

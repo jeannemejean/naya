@@ -53,15 +53,23 @@ export function photoDeLaCouche(couche: Couche | null | undefined, phases: { num
 
 /**
  * La photo après un changement de date ou de rythme : seul l'avenir est réécrit. Ce qui était prévu et créé
- * avant aujourd'hui garde son jour (le retard ne s'efface pas) ; ce qui est fait ne bouge pas. Les répétitions se comparent par
- * rang, pas par date : décaler un geste d'un jour n'en retire pas dix pour en ajouter dix.
+ * avant aujourd'hui garde son jour (le retard ne s'efface pas), comme ce que `figees` tient : fait, étape close,
+ * jour choisi à la main. Un geste régulier garde les fois déjà créées, par rang ; la suite reprend après elles.
  */
 export function refairePhoto(o: {
-  ancienne: ItemPhoto[]; frise: Frise; faites: ReadonlySet<string>; creees: ReadonlySet<string>; aujourdhui: JourISO; ouvre?: Ouvre;
+  ancienne: ItemPhoto[]; frise: Frise; figees: ReadonlySet<string>; creees: ReadonlySet<string>; aujourdhui: JourISO; ouvre?: Ouvre; vacances?: ReadonlySet<JourISO>;
 }): { photo: ItemPhoto[]; decalees: number; ajoutees: number; retirees: number } {
   const neuve = photoDuPlan(o.frise, o.ouvre);
-  const fige = (i: ItemPhoto) => !!i.ajoutee || !!i.retiree || o.faites.has(i.cle) || (i.jour < o.aujourdhui && o.creees.has(i.cle));
-  const gardees = o.ancienne.filter(fige), libres = o.ancienne.filter((i) => !fige(i));
+  const dejaLa = new Map<string, number>();
+  for (const cle of o.creees) if (estRepetition(cle)) dejaLa.set(cle.split("|")[0], (dejaLa.get(cle.split("|")[0]) ?? 0) + 1);
+  const gardees: ItemPhoto[] = [], libres: ItemPhoto[] = [], reprise = new Map<string, JourISO>();
+  for (const i of [...o.ancienne].sort(ordre)) {
+    const repetition = estRepetition(i.cle), reste = dejaLa.get(i.noeud) ?? 0;
+    if (i.ajoutee || i.retiree || (repetition && i.jour < o.aujourdhui && o.vacances?.has(i.jour))) gardees.push(i);
+    else if (repetition && reste) { gardees.push(i); dejaLa.set(i.noeud, reste - 1); reprise.set(i.noeud, i.jour); }
+    else if (!repetition && (o.figees.has(i.cle) || (i.jour < o.aujourdhui && o.creees.has(i.cle)))) gardees.push(i);
+    else libres.push(i);
+  }
   const connues = new Set(gardees.map((i) => i.cle));
   const photo = [...gardees];
   let decalees = 0, ajoutees = 0, retirees = 0;
@@ -79,7 +87,10 @@ export function refairePhoto(o: {
   const gestes = new Set([...libres, ...neuve].filter((i) => estRepetition(i.cle)).map((i) => i.noeud));
   for (const noeud of gestes) {
     const de = (l: ItemPhoto[]) => l.filter((i) => i.noeud === noeud && estRepetition(i.cle)).sort(ordre);
-    const avant = de(libres), apres = de(neuve).filter((i) => i.jour >= o.aujourdhui && !connues.has(i.cle));
+    const avant = de(libres), prevues = de(neuve), derniere = reprise.get(noeud);
+    const pas = prevues.length > 1 ? Math.min(...prevues.slice(1).map((i, k) => ecart(prevues[k].jour, i.jour))) : 1;
+    // Pas deux fois la même semaine : la première nouvelle attend au moins la moitié du rythme.
+    const apres = prevues.filter((i) => i.jour >= o.aujourdhui && !connues.has(i.cle) && (!derniere || (i.jour > derniere && ecart(derniere, i.jour) * 2 > pas)));
     apres.forEach((i, k) => { if (avant[k] && avant[k].jour !== i.jour) decalees++; });
     ajoutees += Math.max(0, apres.length - avant.length);
     retirees += Math.max(0, avant.length - apres.length);

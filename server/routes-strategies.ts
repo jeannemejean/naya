@@ -9,6 +9,7 @@ import { adopterPlans } from "./services/strategie/adopter";
 import type { RefusGeste } from "./services/strategie/refus";
 import { ecrireBrouillon, faconsDuBrouillon, ouvrirBrouillon, planDuBrouillon } from "./services/strategie/brouillon";
 import { annuler } from "./services/strategie/annuler";
+import { apercuModification, modifier } from "./services/strategie/modifier";
 import { poser } from "./services/strategie/poser";
 import { ajouterIdee, changerIdee, completer, donnerChiffre, passerALaSuite, replacer, retirer } from "./services/strategie/suivre";
 import { tableauProjets } from "./services/strategie/tableau";
@@ -35,6 +36,9 @@ const CORPS_BROUILLON = z.object({
   depart: nombre, cible: nombre, echeance: jour.nullable(), choix: z.union([z.number().int().min(0).max(2), z.literal("toi")]).nullable(), idee: z.string().max(400),
   heures: z.number().int().min(1).max(40).nullable(), retirees: z.array(z.string().max(80)).max(200),
   arret: z.object({ date: jour, mesure, seuil: z.number().finite() }).nullable(), attente: z.array(id).max(200),
+}).partial().strict();
+const CORPS_MODIFIER = z.object({
+  echeance: jour, heures: z.number().int().min(1).max(40), arret: z.object({ date: jour, seuil: z.number().finite() }), raison: z.string().max(300),
 }).partial().strict();
 const CORPS_IDEE = z.object({ titre: z.string().max(400).optional(), statut: z.enum(["active", "paused", "completed"]).optional() });
 /** Le plan préparé reste au serveur : l'écran n'en lit que l'aperçu. */
@@ -81,6 +85,15 @@ export function registerStrategiesRoutes(app: Express) {
     if (!corps.success) return res.status(400).json({ message: "Il manque quelque chose pour suivre cette stratégie.", code: "cible_manque" });
     completer(req.userId, num(req.params.id), corps.data, new Date()).then((r) => rendre(res, r)).catch(echec(res, "compléter"));
   });
+
+  // Modifier : l'effet se lit d'abord, avec le même calcul que l'application.
+  for (const [chemin, faire] of [["modifier/apercu", apercuModification], ["modifier", modifier]] as const) {
+    app.post(`/api/strategies/:id/${chemin}`, isAuthenticated, actif, (req: any, res) => {
+      const corps = CORPS_MODIFIER.safeParse(req.body);
+      if (!corps.success) return res.status(400).json({ message: "Cette modification n'a pas pu être lue.", code: "champ" });
+      faire(req.userId, num(req.params.id), corps.data, new Date()).then((r) => rendre(res, r)).catch(echec(res, chemin));
+    });
+  }
 
   // Une stratégie qui se prépare : rien n'est encore dans le planning.
   app.post("/api/projects/:id/strategie/brouillon", isAuthenticated, actif, (req: any, res) => {

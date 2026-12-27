@@ -70,6 +70,6 @@ export function monde(o: { b?: Partial<Brouillon>; objectifs?: any[]; panne?: "e
     },
     proposerCouche: async (_u, goalId) => { w.couches.push(goalId); },
   };
-  const annuler: DepsAnnuler = { ...communs, replacerJournees: async () => { w.replaces++; } };
+  const annuler: DepsAnnuler = { ...communs, replacerJournees: async () => { w.replaces++; }, premierLibre: async (_u, jour) => ({ jour, heure: "10:00" }) };
   return { w, poser, annuler };
 }
