@@ -27,6 +27,7 @@ import { ErrorBoundary, oublierLecturesRatees } from "@/components/ErrorBoundary
 import NouvelleVersionBanner from "@/components/NouvelleVersionBanner";
 import { AmbianceSaison } from "@/components/AmbianceSaison";
 import { useAccueilV2Actif } from "@/lib/accueil";
+import { useStrategiesActif } from "@/lib/strategies";
 
 // Écran de chargement neutre — affiché tant que l'auth se résout (jamais Landing ni 404).
 function LoadingScreen({ label = "Naya" }: { label?: string }) {
@@ -48,6 +49,7 @@ const Analytics = lazy(() => import("@/pages/analytics"));
 const Strategy = lazy(() => import("@/pages/strategy"));
 const Onboarding = lazy(() => import("@/pages/onboarding"));
 const Projects = lazy(() => import("@/pages/projects"));
+const PageProjets = lazy(() => import("@/pages/projets"));
 const Settings = lazy(() => import("@/pages/settings"));
 const Savoir = lazy(() => import("@/pages/savoir"));
 const AdminProfilsVeille = lazy(() => import("@/pages/admin-profils-veille"));
@@ -77,6 +79,11 @@ function ClasseThemeV2() {
  return () => document.documentElement.classList.remove("theme-v2");
  }, [v2]);
  return null;
+}
+
+/** Sous interrupteur, le tableau des projets remplace l'ancienne grille. */
+function EcranProjets(p: { onSearchClick?: () => void }) {
+ return useStrategiesActif() ? <PageProjets {...p} /> : <Projects {...p} />;
 }
 
 function Router() {
@@ -148,7 +155,7 @@ function Router() {
  {() => <Strategy onSearchClick={openSearch} />}
  </Route>
  <Route path="/projects">
- {() => <Projects onSearchClick={openSearch} />}
+ {() => <EcranProjets onSearchClick={openSearch} />}
  </Route>
  <Route path="/projects/:id">
  {(p) => <ProjectPage id={Number(p.id)} onSearchClick={openSearch} />}

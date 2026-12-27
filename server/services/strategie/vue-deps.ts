@@ -16,9 +16,9 @@ type LigneProjetLue = Pick<typeof projects.$inferSelect, "id" | "name" | "projec
 const colonnes = { id: projects.id, name: projects.name, projectKind: projects.projectKind, isPrimary: projects.isPrimary, projectStatus: projects.projectStatus, pause: projects.pause };
 const projetLu = (p: LigneProjetLue): ProjetLu => ({ id: p.id, name: p.name, client: p.projectKind === "client", principal: !!p.isPrimary, enPause: p.projectStatus === "paused" });
 
-export async function projetsDuCompte(userId: string): Promise<(ProjetLu & { enPauseDepuis: JourISO | null })[]> {
+export async function projetsDuCompte(userId: string): Promise<(ProjetLu & { enPauseDepuis: JourISO | null; campagnesArretees: number })[]> {
   const l = await db.select(colonnes).from(projects).where(eq(projects.userId, userId)).orderBy(asc(projects.id));
-  return l.map((p) => ({ ...projetLu(p), enPauseDepuis: p.pause?.depuis?.slice(0, 10) ?? null }));
+  return l.map((p) => ({ ...projetLu(p), enPauseDepuis: p.pause?.depuis?.slice(0, 10) ?? null, campagnesArretees: p.pause?.campagnes.length ?? 0 }));
 }
 
 export const depsVue: DepsVue = {

@@ -1162,6 +1162,8 @@ export class DatabaseStorage implements IStorage {
       // Ses rapports aussi : leurs liens cessent de répondre.
       await tx.delete(rapportsClient).where(and(eq(rapportsClient.projectId, id), eq(rapportsClient.userId, userId)));
       await tx.delete(linkedinSendAttempts).where(and(eq(linkedinSendAttempts.projectId, id), eq(linkedinSendAttempts.userId, userId)));
+      // Le projet ouvert en dernier est noté dans les préférences : sans ça, la base refuse de le supprimer.
+      await tx.update(userPreferences).set({ activeProjectId: null }).where(and(eq(userPreferences.userId, userId), eq(userPreferences.activeProjectId, id)));
       const result = await tx.delete(projects)
         .where(and(eq(projects.id, id), eq(projects.userId, userId)));
       return (result.rowCount ?? 0) > 0;

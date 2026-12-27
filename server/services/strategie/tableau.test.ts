@@ -7,9 +7,9 @@ const vue = (o: Record<string, unknown> = {}) => ({
   aujourdhui: "2027-01-22", statut: "en_cours", etat: { code: "en_bonne_voie", besoin: false, geste: "ouvrir" }, phrase: { cle: "en_bonne_voie", valeurs: {} },
   strategie: { id: 5, but: "Signer 3 clients", echeance: "2027-03-08", cible: 3, unite: "", mesure: "clients" }, miseEnPlace: { faites: 16, total: 34, prevues: 20, retard: 4, bloquees: 0, aCote: 6, semaines: [] },
   resultat: { valeur: 0, le: "2027-01-22", indisponible: null, part: 0 }, avant: [{ cle: "messages", valeur: 45, attendu: 75 }, { cle: "rendez_vous", valeur: 2, attendu: null }],
-  attente: [], joursSansNouvelles: 1, dernierMouvement: "2027-01-21", ...o,
+  attente: [], aReplacer: 3, joursSansNouvelles: 1, dernierMouvement: "2027-01-21", ...o,
 });
-const projet = (id: number, name: string, o = {}) => ({ id, name, client: false, principal: false, enPause: false, enPauseDepuis: null, ...o });
+const projet = (id: number, name: string, o = {}) => ({ id, name, client: false, principal: false, enPause: false, enPauseDepuis: null, campagnesArretees: 0, ...o });
 const deps = (projets: any[], vues: Record<number, any>): DepsTableau => ({
   projets: async () => projets,
   vue: vi.fn(async (_u, id) => { const v = vues[id]; if (v instanceof Error) throw v; return v; }),
@@ -22,7 +22,7 @@ describe("tableauProjets", () => {
       id: 1, nom: "Agence", client: false, principal: true, indisponible: false, strategieId: 5, but: "Signer 3 clients", echeance: "2027-03-08",
       etat: { code: "en_bonne_voie", besoin: false, geste: "ouvrir" }, phrase: { cle: "en_bonne_voie", valeurs: {} },
       resultat: { valeur: 0, le: "2027-01-22", indisponible: null, part: 0, cible: 3, unite: "", mesure: "clients" }, avant: { cle: "rendez_vous", valeur: 2, attendu: null },
-      miseEnPlace: { faites: 16, total: 34, prevues: 20 }, dernierMouvement: "2027-01-21", joursSansNouvelles: 1,
+      miseEnPlace: { faites: 16, total: 34, prevues: 20 }, aReplacer: 3, dernierMouvement: "2027-01-21", joursSansNouvelles: 1,
     }]);
     expect(t).toMatchObject({ aujourdhui: "2027-01-22", besoins: 0, enPause: [] });
   });
@@ -40,9 +40,9 @@ describe("tableauProjets", () => {
     expect(t.projets.find((p) => p.id === 2)).toMatchObject({ indisponible: false, strategieId: 5 });
   });
   it("un projet en pause n'est pas lu : il est rangé en bas, avec son jour", async () => {
-    const d = deps([projet(1, "A"), projet(2, "B", { enPause: true, enPauseDepuis: "2027-01-10" })], { 1: vue() });
+    const d = deps([projet(1, "A"), projet(2, "B", { enPause: true, enPauseDepuis: "2027-01-10", campagnesArretees: 2 })], { 1: vue() });
     const t = await tableauProjets("u", maintenant, d);
-    expect(t.enPause).toEqual([{ id: 2, nom: "B", depuis: "2027-01-10" }]);
+    expect(t.enPause).toEqual([{ id: 2, nom: "B", depuis: "2027-01-10", campagnes: 2 }]);
     expect(d.vue).toHaveBeenCalledTimes(1);
   });
   it("sans stratégie : le but de l'objectif en cours, aucun chiffre inventé", async () => {

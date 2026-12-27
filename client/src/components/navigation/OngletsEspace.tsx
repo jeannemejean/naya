@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { ESPACES, espaceDuChemin, estPageProjet, ongletsVisibles } from "@/lib/espaces";
+import { useStrategiesActif } from "@/lib/strategies";
 import { cn } from "@/lib/utils";
 import SelecteurProjet from "./SelecteurProjet";
 
@@ -18,6 +19,7 @@ export default function OngletsEspace() {
   const { data: viePerso } = useQuery<{ active: boolean }>({ queryKey: ["/api/vie-perso/etat"], throwOnError: false, staleTime: 10 * 60_000 });
   const { data: communaute } = useQuery<{ actif: boolean }>({ queryKey: ["/api/communaute/actif"], throwOnError: false, staleTime: 10 * 60_000 });
   const { data: edito } = useQuery<{ actif: boolean }>({ queryKey: ["/api/edition/actif"], throwOnError: false, staleTime: 10 * 60_000 });
+  const strategies = useStrategiesActif();
   // La requête compte : /projects/4?onglet=veille appartient à l'espace Veille.
   const position = espaceDuChemin(recherche ? `${location}?${recherche}` : location);
   const espace = position ? ESPACES.find((e) => e.id === position.espace) : undefined;
@@ -33,8 +35,9 @@ export default function OngletsEspace() {
 
   if (!position || !espace) return null;
 
-  const options = new Set([...(viePerso?.active ? ["viePerso"] : []), ...(communaute?.actif ? ["communaute"] : []), ...(edito?.actif ? ["edito"] : [])]);
+  const options = new Set([...(viePerso?.active ? ["viePerso"] : []), ...(communaute?.actif ? ["communaute"] : []), ...(edito?.actif ? ["edito"] : []), ...(strategies ? ["strategies"] : [])]);
   const onglets = ongletsVisibles(espace, user?.role === "owner", options);
+  if (!onglets.length) return null;
 
   return (
     <div className="flex shrink-0 items-center gap-3 px-4 pb-2 pt-4 sm:px-6">

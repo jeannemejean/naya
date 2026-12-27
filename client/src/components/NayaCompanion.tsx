@@ -15,6 +15,8 @@ import { ActionsFaites } from "@/components/companion/ActionsFaites";
 import { Propositions, type SuiviProposition } from "@/components/companion/Propositions";
 import { SeanceBandeau, type EtatSeance } from "@/components/companion/SeanceBandeau";
 import { useToast } from "@/hooks/use-toast";
+import { useAccueilV2Actif } from "@/lib/accueil";
+import { useStrategiesActif } from "@/lib/strategies";
 import { LigneRecherches } from "@/components/companion/LigneRecherches";
 import { aValiderParBouton, avecHistorique, avecMessagesEnAttente, doitInvalider, messageDepuisHistorique, propositionsAAjuster, raisonDeErreur, uneFoisALaFois, type MessageEnAttente } from "@/components/companion/companion-logique";
 
@@ -702,6 +704,9 @@ export default function NayaCompanion() {
  const { open, setOpen, input, setInput, messages, activeProject, chatMutation, handleSend, handleKeyDown, unreadCount, suiviPropositions, validerProposition, annulerProposition, etatSeance, demarrerSeance, demarrage, abandonnerSeance, noterSelection } = useCompanionChat();
  const [seanceMiseDeCote, setSeanceMiseDeCote] = useState(false);
  const { t } = useTranslation();
+ // Avec les stratégies, « Demander à Naya » est dans le menu : plus de bouton posé sur le contenu.
+ const [v2, strategies] = [useAccueilV2Actif(), useStrategiesActif()];
+ const dansLeMenu = v2 && strategies;
  const messagesEndRef = useRef<HTMLDivElement>(null);
  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -722,7 +727,7 @@ export default function NayaCompanion() {
  return (
  <>
  {/* Bouton flottant Naya — sous 768 px, remonté au-dessus de la pilule de navigation du bas */}
- {!open && (
+ {!open && !dansLeMenu && (
  <div className="fixed bottom-[88px] md:bottom-6 right-6 z-50">
  <div className="relative">
  <button

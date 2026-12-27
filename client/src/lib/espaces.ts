@@ -9,6 +9,8 @@ export interface Onglet {
   prefixes: string[]; // adresses (et leurs sous-adresses) qui activent l'onglet
   proprietaire?: true; // visible seulement par la propriétaire
   option?: "viePerso" | "communaute" | "edito"; // visible seulement si l'option est active pour l'utilisatrice
+  /** Rangé dans la page de chaque projet quand les stratégies sont actives. */
+  avantStrategies?: true;
 }
 
 export interface Espace {
@@ -42,12 +44,12 @@ export const ESPACES: Espace[] = [
     onglet("aujourdhui", "viePerso", "/vie-perso", { option: "viePerso" }),
   ]),
   espace("projets", "/projects", [
-    onglet("projets", "projets", "/projects"),
-    onglet("projets", "strategie", "/strategy"),
-    onglet("projets", "fondations", "/fondations"),
+    onglet("projets", "projets", "/projects", { avantStrategies: true }),
+    onglet("projets", "strategie", "/strategy", { avantStrategies: true }),
+    onglet("projets", "fondations", "/fondations", { avantStrategies: true }),
     // Marchés publics de l'agence (veille appels d'offres). Propriétaire seulement : rien ne
     // les alimente encore pour les autres comptes, l'onglet serait vide.
-    onglet("projets", "appelsOffres", "/appels-offres", { proprietaire: true }),
+    onglet("projets", "appelsOffres", "/appels-offres", { proprietaire: true, avantStrategies: true }),
   ]),
   espace("creer", "/atelier", [
     onglet("creer", "atelier", "/atelier"),
@@ -115,7 +117,7 @@ export function espaceDuChemin(chemin: string): { espace: EspaceId; onglet: stri
 }
 
 export function ongletsVisibles(espace: Espace, estProprietaire: boolean, options: ReadonlySet<string> = new Set()): Onglet[] {
-  return espace.onglets.filter((o) => (!o.proprietaire || estProprietaire) && (!o.option || options.has(o.option)));
+  return espace.onglets.filter((o) => (!o.proprietaire || estProprietaire) && (!o.option || options.has(o.option)) && !(o.avantStrategies && options.has("strategies")));
 }
 
 // Anciennes adresses qui redirigent vers un onglet du projet actif (pages/project/onglets.ts),

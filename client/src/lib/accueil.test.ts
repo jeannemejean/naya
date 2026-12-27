@@ -10,6 +10,10 @@ describe("entreesBarre", () => {
     expect(e.map((x) => x.id)).toEqual(["aujourdhui", "bilan", "projets", "creer", "veille", "chiffres"]);
     expect(e[1]).toMatchObject({ id: "bilan", cle: "navigation.bilan", href: "/bilan" });
   });
+  it("avec les stratégies : le Bilan sort du menu", () => {
+    expect(entreesBarre(ESPACES, true, true).map((x) => x.id)).toEqual(["aujourdhui", "projets", "creer", "veille", "chiffres"]);
+    expect(entreesBarre(ESPACES, true, false).map((x) => x.id)).toContain("bilan");
+  });
   it("hors v2 : les espaces tels quels", () => {
     expect(entreesBarre(ESPACES, false).map((x) => x.id)).toEqual(["aujourdhui", "projets", "creer", "veille", "chiffres"]);
   });

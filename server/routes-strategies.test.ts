@@ -9,6 +9,11 @@ vi.mock("./services/fil/interrupteur", () => ({ strategiesActivesPour: () => dra
 const m = vi.hoisted(() => ({
   adopterPlans: vi.fn(async () => 0), tableauProjets: vi.fn(async () => ({ projets: [] })), vueStrategie: vi.fn(async (_u: string, id: number) => (id === 1 ? { statut: "aucune" } : null)),
 }));
+const p = vi.hoisted(() => ({
+  apercuPause: vi.fn(async (_u: string, id: number) => (id === 1 ? { ok: true, taches: 4, campagnes: [], posts: 0 } : { ok: false, status: 404, message: "Projet introuvable." })),
+  mettreEnPause: vi.fn(async () => ({ ok: true, taches: 4, campagnes: 1, echecs: [] })), reprendreProjet: vi.fn(async () => ({ ok: true, taches: 4, campagnes: 0, echecs: [] })),
+}));
+vi.mock("./services/projets/pause", () => p);
 vi.mock("./services/strategie/adopter", () => ({ adopterPlans: m.adopterPlans }));
 vi.mock("./services/strategie/tableau", () => ({ tableauProjets: m.tableauProjets }));
 vi.mock("./services/strategie/vue", () => ({ vueStrategie: m.vueStrategie }));
@@ -22,6 +27,8 @@ await new Promise<void>((r) => server.listen(0, r));
 const port = (server.address() as any).port;
 afterAll(() => { server.close(); });
 const get = (chemin: string) => fetch(`http://127.0.0.1:${port}/api${chemin}`);
+
+const poster = (chemin: string, corps: unknown = {}) => fetch(`http://127.0.0.1:${port}/api${chemin}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps) });
 
 beforeEach(() => { vi.clearAllMocks(); drapeau.actif = true; });
 
@@ -46,6 +53,23 @@ describe("routes des stratégies", () => {
     expect(m.adopterPlans.mock.invocationCallOrder[0]).toBeLessThan(m.tableauProjets.mock.invocationCallOrder[0]);
     m.adopterPlans.mockRejectedValueOnce(new Error("panne"));
     expect((await get("/projects/1/strategie")).status).toBe(200);
+  });
+  it("mettre en pause : l'aperçu d'abord, puis le geste ; reprendre ne relance une campagne que si on le demande", async () => {
+    expect(await (await get("/projects/1/pause/apercu")).json()).toMatchObject({ taches: 4, posts: 0 });
+    expect(p.mettreEnPause).not.toHaveBeenCalled();
+    expect(await (await poster("/projects/1/pause")).json()).toMatchObject({ taches: 4, campagnes: 1 });
+    await poster("/projects/1/reprendre");
+    expect(p.reprendreProjet).toHaveBeenLastCalledWith("user-1", 1, { campagnes: false }, expect.any(Date));
+    await poster("/projects/1/reprendre", { campagnes: "oui" });
+    expect(p.reprendreProjet).toHaveBeenLastCalledWith("user-1", 1, { campagnes: false }, expect.any(Date));
+    await poster("/projects/1/reprendre", { campagnes: true });
+    expect(p.reprendreProjet).toHaveBeenLastCalledWith("user-1", 1, { campagnes: true }, expect.any(Date));
+  });
+  it("pause : 404 pour un projet d'un autre compte, et rien quand c'est éteint", async () => {
+    expect((await get("/projects/9/pause/apercu")).status).toBe(404);
+    drapeau.actif = false;
+    expect((await poster("/projects/1/pause")).status).toBe(404);
+    expect(p.mettreEnPause).not.toHaveBeenCalled();
   });
   it("projet d'un autre compte, ou numéro illisible : 404", async () => {
     expect((await get("/projects/99/strategie")).status).toBe(404);

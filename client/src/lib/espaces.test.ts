@@ -99,6 +99,18 @@ describe("libellés des espaces", () => {
   });
 });
 
+describe("Projets avec les stratégies", () => {
+  const projets = ESPACES.find((e) => e.id === "projets")!;
+  it("plus aucun onglet : la liste, puis la page du projet", () => {
+    expect(ongletsVisibles(projets, true, new Set(["strategies"]))).toEqual([]);
+    expect(ongletsVisibles(projets, true).map((o) => o.id)).toEqual(["projets", "strategie", "fondations", "appelsOffres"]);
+  });
+  it("les autres espaces gardent les leurs", () => {
+    const veille = ESPACES.find((e) => e.id === "veille")!;
+    expect(ongletsVisibles(veille, false, new Set(["strategies"])).map((o) => o.id)).toEqual(["tendances", "lecture"]);
+  });
+});
+
 describe("onglet Communauté", () => {
   it("visible seulement avec l'option communaute", () => {
     const creer = ESPACES.find((e) => e.id === "creer")!;

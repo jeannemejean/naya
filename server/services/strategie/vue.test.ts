@@ -102,6 +102,11 @@ describe("vueStrategie : en cours", () => {
     expect(v.attente.map((o) => o.id)).toEqual([43]);
     expect(v.passees).toEqual([expect.objectContaining({ id: 3, verdict: "echouee", au: "2026-12-20", lecon: "L" })]);
   });
+  it("point d'arrêt atteint : la phrase sait de quel chiffre on parle", async () => {
+    const v = await lire({}, [st({ arretDate: "2027-01-21" })]);
+    expect(v.etat).toMatchObject({ code: "arret_atteint", geste: "conclure" });
+    expect(v.phrase).toEqual({ cle: "arret_atteint", valeurs: { valeur: 1, seuil: 3, jour: "2027-01-21", mesure: "rendez_vous", unite: "" } });
+  });
   it("en vacances : on ne juge pas", async () => {
     const v = await lire({ vacances: async () => new Set(["2027-01-22", "2027-01-23", "2027-01-24", "2027-02-10"]) });
     expect(v.etat.code).toBe("vacances");

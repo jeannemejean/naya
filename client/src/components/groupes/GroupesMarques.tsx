@@ -2,6 +2,7 @@
 // piloté ensemble. Ici : la liste des groupes (hook partagé) et la fenêtre de gestion — créer,
 // renommer, changer la couleur, choisir les marques, supprimer.
 import { useState } from "react";
+import { LIEN } from "@/components/strategies/formes";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Layers, Loader2, Plus, Trash2 } from "lucide-react";
@@ -136,16 +137,18 @@ function ContenuGestion({ projets }: { projets: MarqueMin[] }) {
   );
 }
 
-/** Bouton « Groupes de marques » et sa fenêtre de gestion. */
-export function GestionGroupesMarques({ projets, compact = false }: { projets: MarqueMin[]; compact?: boolean }) {
+/** Bouton « Groupes de marques » et sa fenêtre de gestion. `lien` : un lien discret sous une liste. */
+export function GestionGroupesMarques({ projets, compact = false, lien = false }: { projets: MarqueMin[]; compact?: boolean; lien?: boolean }) {
   const { t } = useTranslation();
   const [ouvert, setOuvert] = useState(false);
   return (
     <Dialog open={ouvert} onOpenChange={setOuvert}>
       <DialogTrigger asChild>
-        <Button type="button" variant="outline" size={compact ? "sm" : "default"} className="gap-2" data-testid="ouvrir-groupes-marques">
-          <Layers className="h-4 w-4" />{t("groupesMarques.ouvrir")}
-        </Button>
+        {lien ? <button type="button" className={LIEN}>{t("groupesMarques.ouvrir")}</button> : (
+          <Button type="button" variant="outline" size={compact ? "sm" : "default"} className="gap-2" data-testid="ouvrir-groupes-marques">
+            <Layers className="h-4 w-4" />{t("groupesMarques.ouvrir")}
+          </Button>
+        )}
       </DialogTrigger>
       {ouvert && <ContenuGestion projets={projets} />}
     </Dialog>

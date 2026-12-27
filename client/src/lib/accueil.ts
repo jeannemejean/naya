@@ -54,9 +54,9 @@ export function useAccueilV2Actif(): boolean {
 
 export type EntreeBarre = { id: string; cle: string; href: string };
 
-/** Les entrées de la barre latérale ; en v2, « Bilan » juste après l'accueil. */
-export function entreesBarre(espaces: Pick<Espace, "id" | "cle" | "href">[], v2: boolean): EntreeBarre[] {
+/** Les entrées de la barre latérale ; en v2, « Bilan » juste après l'accueil, sauf avec les stratégies. */
+export function entreesBarre(espaces: Pick<Espace, "id" | "cle" | "href">[], v2: boolean, strategies = false): EntreeBarre[] {
   const e: EntreeBarre[] = espaces.map(({ id, cle, href }) => ({ id, cle, href }));
-  if (v2) e.splice(1, 0, { id: "bilan", cle: "navigation.bilan", href: "/bilan" });
+  if (v2 && !strategies) e.splice(1, 0, { id: "bilan", cle: "navigation.bilan", href: "/bilan" });
   return e;
 }

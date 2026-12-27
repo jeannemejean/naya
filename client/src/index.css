@@ -95,6 +95,10 @@
   --sulphur: #A4BCC8;
   --salvia:  #3957A3;
   --mauve:   #833945;
+
+  /* ── Champs et jauges des écrans Projets et Stratégie : contour visible (3,3:1) ── */
+  --contour: #808AA3;
+  --creux:   #E6E4E8;
 }
 
 /* Les saisons ne recolorent plus l'interface (voir plus haut). */
@@ -766,6 +770,12 @@ html {
     height: calc(100vh - 88px);
     height: calc(100dvh - 88px); /* barre d'adresse mobile ; 100vh en repli */
   }
+}
+
+/* Téléphone avec les stratégies : 56 px en haut, 66 px en bas. Classe posée par BarreTelephone. */
+@media (max-width: 767px) {
+  body.barre-telephone { padding-top: 56px; padding-bottom: calc(58px + max(8px, env(safe-area-inset-bottom))); }
+  body.barre-telephone .h-screen { height: calc(100vh - 122px); height: calc(100dvh - 114px - max(8px, env(safe-area-inset-bottom))); }
 }
 
 /* Accueil v2 (spec 2026-12-06-accueil-nouveau-look) : nouveau look, sous interrupteur (classe sur <html>).

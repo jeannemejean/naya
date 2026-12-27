@@ -92,8 +92,10 @@ export type LigneProjet = {
   /** Le signe le plus proche du résultat (« 2 rendez-vous obtenus »). */
   avant: EtapeAvant | null;
   miseEnPlace: { faites: number; total: number; prevues: number } | null;
+  aReplacer: number;
   dernierMouvement: JourISO | null; joursSansNouvelles: number | null;
 };
 export type Tableau = {
-  aujourdhui: JourISO; besoins: number; projets: LigneProjet[]; enPause: { id: number; nom: string; depuis: JourISO | null }[];
+  aujourdhui: JourISO; besoins: number; projets: LigneProjet[]; /** `campagnes` : celles que la pause a arrêtées. */
+  enPause: { id: number; nom: string; depuis: JourISO | null; campagnes: number }[];
 };

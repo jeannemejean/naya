@@ -78,7 +78,7 @@ function phraseDe(etat: Etat, o: {
     case "a_finir": case "a_completer": case "chiffre_attendu": return { cle: etat.code, valeurs: {} };
     case "but_atteint": return { cle: "but_atteint", valeurs: { valeur: o.resultat!.valeur!, cible: st!.cible! } };
     case "a_conclure": return st!.echeance! < o.aujourdhui ? { cle: "a_conclure_date", valeurs: { echeance: st!.echeance! } } : { cle: "a_conclure_etapes", valeurs: {} };
-    case "arret_atteint": return { cle: "arret_atteint", valeurs: { valeur: o.valeurArret!, seuil: st!.arretSeuil!, jour: st!.arretDate! } };
+    case "arret_atteint": return { cle: "arret_atteint", valeurs: { valeur: o.valeurArret!, seuil: st!.arretSeuil!, jour: st!.arretDate!, mesure: (st!.arretMesure ?? st!.mesure)!, unite: st!.unite } };
     case "rattrapage": return { cle: "rattrapage", valeurs: { n: st!.rattrapage!.cles.length, jusquau: st!.rattrapage!.jusquau } };
     case "a_surveiller":
       if (etat.geste === "decaler") return { cle: "a_surveiller_bloquee", valeurs: { n: mep!.retard } };
