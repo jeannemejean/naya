@@ -130,6 +130,10 @@ export async function depsAnnulation(): Promise<DepsAnnulation> {
         ne(content.id, contentId), isNotNull(content.scheduledFor))).limit(1);
       return !!autre;
     },
+    async retablirRattrapage(userId, strategieId, rattrapage) {
+      const { maj } = await import("../strategie/depot");
+      await maj(strategieId, userId, { rattrapage: rattrapage as any });
+    },
     async retablirEtapes(userId, etats) {
       const [{ db }, { projectMilestones, milestoneConditions }, { and, eq, inArray }] = await Promise.all([
         import("../../db"), import("@shared/schema"), import("drizzle-orm"),

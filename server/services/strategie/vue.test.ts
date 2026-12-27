@@ -62,6 +62,11 @@ describe("vueStrategie : en cours", () => {
     expect(v.etat).toMatchObject({ code: "a_surveiller", geste: "ouvrir", besoin: false });
     expect(v.phrase).toEqual({ cle: "a_surveiller_replacees", valeurs: { n: 2, jusquau: "2027-01-28" } });
   });
+  it("une partie déjà replacée : la phrase et le bouton parlent du même nombre", async () => {
+    const v = await lire({ placees: async () => new Map([["a|etape", placee(1, { jour: "2027-01-05" })], ["b|etape", placee(2, { jour: "2027-01-12" })], ["c|etape", placee(3, { jour: "2027-01-28" })]]) as any });
+    expect(v.aReplacer).toBe(2);
+    expect(v.phrase).toEqual({ cle: "a_surveiller_partie", valeurs: { n: 3, reste: 2 } });
+  });
   it("en retard sans rien à replacer (l'étape s'est ouverte tard) : décaler la suite", async () => {
     const v = await lire({ placees: async () => new Map() });
     expect(v.etat).toMatchObject({ code: "a_surveiller", geste: "decaler", besoin: true });

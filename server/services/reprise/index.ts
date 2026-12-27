@@ -707,6 +707,8 @@ export interface DepsAnnulation {
   updateContent?(id: number, patch: any): Promise<any>;
   /** Remet les étapes d'un objectif dans l'état d'avant une avance de la frise. */
   retablirEtapes?(userId: string, etats: { id: number; status: string; completedAt: string | null; activatedAt: string | null }[]): Promise<void>;
+  /** Remet la ligne « rattrapage » d'une stratégie dans son état d'avant (spec 2026-12-27). */
+  retablirRattrapage?(userId: string, strategieId: number, rattrapage: unknown): Promise<void>;
   /** L'occurrence de ce rituel déjà en base ce jour-là (une seule par jour, archivées comprises). */
   occurrenceDuRituel?(ritualId: number, date: string): Promise<{ id: number } | undefined>;
   /** Un autre post programmé de la même campagne porte déjà ce sujet (réécrit par le budget de production). */
@@ -756,6 +758,18 @@ export async function annulerReprise(deps: DepsAnnulation, userId: string, id: n
     await deps.retablirEtapes(userId, avant.etapes);
     await deps.marquerRepriseAnnulee(id, userId);
     await deps.fixOverlappingTasks(userId, aujourdhui);
+    return true;
+  }
+  if (l.action === "rattrapage_strategie") {
+    // Les jours d'avant reviennent tels quels, passés compris. Cochée ou déplacée depuis : elle reste où elle est.
+    const posees = new Map(((apres.taches ?? []) as { id: number; scheduledDate: string }[]).map((t) => [t.id, t.scheduledDate]));
+    for (const a of (avant.taches ?? []) as { id: number; scheduledDate: string | null; scheduledTime: string | null; scheduledEndTime: string | null; archivedAt: string | Date | null }[]) {
+      const t = await deps.getTask(a.id);
+      if (!t || t.userId !== userId || t.completed || t.archivedAt || t.scheduledDate !== posees.get(a.id)) continue;
+      await deps.updateTask(a.id, { scheduledDate: a.scheduledDate, scheduledTime: a.scheduledTime, scheduledEndTime: a.scheduledEndTime, archivedAt: a.archivedAt ? new Date(a.archivedAt) : null });
+    }
+    await deps.retablirRattrapage?.(userId, avant.strategieId, avant.rattrapage ?? null);
+    await deps.marquerRepriseAnnulee(id, userId);
     return true;
   }
   if (l.taskId == null) return false;

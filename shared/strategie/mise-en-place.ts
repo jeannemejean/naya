@@ -20,6 +20,8 @@ export type MiseEnPlace = {
   aCote: number;
   /** Cumulées, une ligne par semaine. */
   semaines: { lundi: JourISO; faites: number; prevues: number }[];
+  /** Ce qui sera prévu à la fin de chaque semaine suivante, jusqu'à la dernière tâche. */
+  aVenir: { lundi: JourISO; prevues: number }[];
 };
 
 const RE_REPETITION = /^[^|]+\|\d{4}-\d{2}-\d{2}$/;
@@ -60,7 +62,7 @@ export function miseEnPlace(o: {
 }): MiseEnPlace {
   const jours = joursEffectifs(o.photo, o.vacances);
   const items = o.photo.filter((i) => jours.has(i.cle)).map((i) => ({ ...i, jour: jours.get(i.cle)! }));
-  if (!items.length) return { faites: 0, total: 0, prevues: 0, laissees: 0, retard: 0, bloquees: 0, aCote: o.aCote, semaines: [] };
+  if (!items.length) return { faites: 0, total: 0, prevues: 0, laissees: 0, retard: 0, bloquees: 0, aCote: o.aCote, semaines: [], aVenir: [] };
 
   const uniques = new Set(items.filter((i) => !estRepetition(i.cle)).map((i) => i.cle));
   const parGeste = new Map<string, number>();
@@ -87,6 +89,9 @@ export function miseEnPlace(o: {
     const enCours = suivant > o.aujourdhui;
     semaines.push({ lundi, faites: enCours ? faites : faitesAu(jourPlus(lundi, 6)), prevues: enCours ? prevues : prevuesAvant(suivant) });
   }
+  const aVenir: MiseEnPlace["aVenir"] = [];
+  const dernier = items.reduce((m, i) => (i.jour > m ? i.jour : m), items[0].jour);
+  for (let lundi = jourPlus(lundiDe(o.aujourdhui), 7); lundi <= dernier; lundi = jourPlus(lundi, 7)) aVenir.push({ lundi, prevues: prevuesAvant(jourPlus(lundi, 7)) });
   const laissees = o.laissees ?? 0;
-  return { faites, total: items.length, prevues, laissees, retard: Math.max(0, prevues - laissees - faites), bloquees, aCote: o.aCote, semaines };
+  return { faites, total: items.length, prevues, laissees, retard: Math.max(0, prevues - laissees - faites), bloquees, aCote: o.aCote, semaines, aVenir };
 }

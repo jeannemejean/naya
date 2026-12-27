@@ -22,7 +22,7 @@ export type EtapeAvant = { cle: "messages" | "reponses" | "rendez_vous" | "posts
 
 export const CLES_PHRASE = [
   "vacances", "a_poser", "a_poser_sans_but", "a_finir", "a_completer", "but_atteint", "a_conclure_date", "a_conclure_etapes",
-  "arret_atteint", "chiffre_attendu", "rattrapage", "a_surveiller", "a_surveiller_bloquee", "a_surveiller_replacees",
+  "arret_atteint", "chiffre_attendu", "rattrapage", "a_surveiller", "a_surveiller_bloquee", "a_surveiller_replacees", "a_surveiller_partie",
   "sans_nouvelles", "prochaine", "trop_tot", "en_bonne_voie",
 ] as const;
 export type ClePhrase = (typeof CLES_PHRASE)[number];

@@ -5,7 +5,7 @@ vi.mock("./mesures-deps", () => ({ sourcesMesures: {} }));
 const maintenant = new Date("2027-01-22T09:00:00Z");
 const vue = (o: Record<string, unknown> = {}) => ({
   aujourdhui: "2027-01-22", statut: "en_cours", etat: { code: "en_bonne_voie", besoin: false, geste: "ouvrir" }, phrase: { cle: "en_bonne_voie", valeurs: {} },
-  strategie: { id: 5, but: "Signer 3 clients", echeance: "2027-03-08", cible: 3, unite: "", mesure: "clients" }, miseEnPlace: { faites: 16, total: 34, prevues: 20, retard: 4, bloquees: 0, aCote: 6, semaines: [] },
+  strategie: { id: 5, but: "Signer 3 clients", echeance: "2027-03-08", cible: 3, unite: "", mesure: "clients" }, miseEnPlace: { faites: 16, total: 34, prevues: 20, retard: 4, bloquees: 0, aCote: 6, semaines: [], aVenir: [] },
   resultat: { valeur: 0, le: "2027-01-22", indisponible: null, part: 0 }, avant: [{ cle: "messages", valeur: 45, attendu: 75 }, { cle: "rendez_vous", valeur: 2, attendu: null }],
   attente: [], aReplacer: 3, joursSansNouvelles: 1, dernierMouvement: "2027-01-21", ...o,
 });

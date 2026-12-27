@@ -1,6 +1,6 @@
 import { storage } from "../storage";
 import type { ProjectMilestone, MilestoneCondition } from "@shared/schema";
-import { filActifPour } from "./fil/interrupteur";
+import { filActifPour, strategiesActivesPour } from "./fil/interrupteur";
 
 /**
  * NB : les jalons ne sont PLUS des tâches horaires dans le planning.
@@ -92,7 +92,8 @@ export async function confirmMilestone(milestoneId: number): Promise<ProjectMile
  * la suite. Ne lève jamais : appelée en tâche détachée, la confirmation du jalon n'échoue pas à cause d'elle.
  */
 export async function proposerSuiteSiChaineFranchie(projectId: number, userId: string, goalId: number): Promise<void> {
-  if (!filActifPour(userId)) return;
+  // Avec les stratégies, la page du projet dit « À conclure » : c'est la personne qui choisit la suite.
+  if (!filActifPour(userId) || strategiesActivesPour(userId)) return;
   try {
     const etapes = (await storage.getMilestones(projectId, userId)).filter((m) => m.goalId === goalId);
     if (etapes.length === 0 || !etapes.every((m) => m.status === 'completed' || m.status === 'skipped')) return;

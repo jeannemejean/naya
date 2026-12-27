@@ -8,6 +8,7 @@ import { BOUTON, BOUTON_FORT, GRIS, LIEN } from "@/components/strategies/formes"
 import { EtatProjet } from "@/components/strategies/EtatProjet";
 import { Jauge } from "@/components/strategies/Jauge";
 import { lienGeste } from "@/lib/strategies";
+import { useReplacer } from "@/lib/strategies-gestes";
 import { avantLe, phraseEtat, signeAvant, texteResultat } from "@/lib/strategies-textes";
 import MenuProjet, { type GesteProjet } from "./MenuProjet";
 
@@ -29,6 +30,7 @@ export default function LigneProjet({ ligne: p, aujourdhui, premiere, onMenu }: 
   const texte = !phrase ? "" : phraseEtat(t, l, aujourdhui, aLArret ? { cle: "sans_nouvelles", valeurs: { n: p.joursSansNouvelles!, depuis: p.dernierMouvement! } } : phrase);
   const bouton = premiere ? BOUTON_FORT : BOUTON;
   const chiffres = !!p.strategieId && !!m;
+  const replacer = useReplacer(aujourdhui);
 
   return (
     <li className={`relative grid grid-cols-2 items-start gap-x-6 gap-y-4 rounded-carte border border-[rgba(34,39,58,0.14)] bg-card px-[18px] py-5 md:rounded-none md:border-x-0 md:border-b-0 md:px-6 md:first:border-t-0 ${COLONNES}`}>
@@ -70,6 +72,8 @@ export default function LigneProjet({ ligne: p, aujourdhui, premiere, onMenu }: 
                 <button type="button" className={`mt-2 ${bouton}`} onClick={() => onMenu("pause", p)}>{t("strategies.projets.menu.pause")}</button>
                 <Link href={lienGeste(p.id, "poser")} className={LIEN}>{t("strategies.projets.poserPlusTard")}</Link>
               </>
+            ) : etat.besoin && etat.geste === "replacer" && p.strategieId ? (
+              <button type="button" className={`mt-2 ${bouton}`} disabled={replacer.isPending} onClick={() => replacer.mutate(p.strategieId!)}>{t("strategies.gestes.replacer", { count: p.aReplacer })}</button>
             ) : etat.besoin && etat.geste ? (
               <Link href={lienGeste(p.id, etat.geste)} className={`mt-2 ${bouton}`}>{t(`strategies.gestes.${etat.geste}`, { count: p.aReplacer })}</Link>
             ) : null}

@@ -4,7 +4,7 @@ import type { MiseEnPlace } from "./mise-en-place";
 import { jourPlus } from "./jours";
 
 const AUJ = "2027-01-22";
-const mep = (o: Partial<MiseEnPlace> = {}): MiseEnPlace => ({ faites: 18, total: 34, prevues: 18, laissees: 0, retard: 0, bloquees: 0, aCote: 0, semaines: [], ...o });
+const mep = (o: Partial<MiseEnPlace> = {}): MiseEnPlace => ({ faites: 18, total: 34, prevues: 18, laissees: 0, retard: 0, bloquees: 0, aCote: 0, semaines: [], aVenir: [], ...o });
 type S = NonNullable<EntreeEtat["strategie"]>;
 const etat = (s: Partial<S> | null = {}, e: Partial<EntreeEtat> = {}) => etatStrategie({
   aujourdhui: AUJ, vacancesJusquau: null, brouillon: false, joursSansNouvelles: 1,

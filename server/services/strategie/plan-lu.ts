@@ -67,6 +67,8 @@ function entrees(o: PlanLu): Entree[] {
 
 export type TacheEnRetard = {
   cle: string; id: number; titre: string; jour: JourISO | null; archivee: boolean; jourChoisi: JourISO | null;
+  /** Le jour prévu par le plan. */
+  prevue: JourISO;
   /** Faux : la reprise de la nuit lui a déjà redonné un jour. */
   aReplacer: boolean;
 };
@@ -74,10 +76,10 @@ export type TacheEnRetard = {
 /** Les tâches créées, pas cochées, dont le jour prévu est passé, dans une étape encore ouverte. */
 export function tachesEnRetard(o: PlanLu): TacheEnRetard[] {
   const finies = etapesFinies(o);
-  return entrees(o).filter((e) => e.placee && !e.placee.completed && e.jour < o.aujourdhui && !finies.has(e.etape)).map(({ cle, placee }) => {
+  return entrees(o).filter((e) => e.placee && !e.placee.completed && e.jour < o.aujourdhui && !finies.has(e.etape)).map(({ cle, placee, jour: prevue }) => {
     const t = placee!, jour = t.suite?.jour ?? t.jour ?? null, archivee = !!t.archivee;
     return {
-      cle, id: t.suite?.id ?? t.id, titre: t.suite?.titre ?? t.titre, jour, archivee, jourChoisi: t.jourChoisi ?? null,
+      cle, id: t.suite?.id ?? t.id, titre: t.suite?.titre ?? t.titre, jour, archivee, jourChoisi: t.jourChoisi ?? null, prevue,
       aReplacer: archivee || !jour || jour < o.aujourdhui,
     };
   });

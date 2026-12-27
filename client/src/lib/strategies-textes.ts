@@ -15,9 +15,9 @@ const premier = (s: string, l: Langue) => (anglais(l) ? s : s.replace(/(^|\s)1 (
 
 export const nb = (n: number, langue: Langue) => new Intl.NumberFormat(anglais(langue) ? "en-GB" : "fr-FR", { maximumFractionDigits: 1 }).format(n);
 
-/** « 8 mars », avec l'année seulement quand elle n'est pas celle du jour de lecture. */
+/** « 8 mars », avec l'année seulement à plus de six mois d'une autre année : « 4 mars » lu en décembre est clair. */
 export function jourLong(langue: Langue, aujourdhui: JourISO, jour: JourISO, semaine = false): string {
-  const autreAnnee = jour.slice(0, 4) !== aujourdhui.slice(0, 4);
+  const autreAnnee = jour.slice(0, 4) !== aujourdhui.slice(0, 4) && Math.abs(ecart(aujourdhui, jour)) > 183;
   return premier(jourAffiche(jour, langue, { ...(semaine ? { weekday: "long" } : {}), day: "numeric", month: "long", ...(autreAnnee ? { year: "numeric" } : {}) }).replace(",", ""), langue);
 }
 /** « aujourd'hui », « demain », « lundi » dans les six jours, sinon « lundi 8 février ». */

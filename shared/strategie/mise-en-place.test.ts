@@ -53,7 +53,7 @@ describe("miseEnPlace", () => {
     expect(calcul({ photo: p, taches: [faite(p[0])], etapeOuverte: 2 }).bloquees).toBe(0);
   });
   it("sans rien : tout à zéro, aucune semaine", () => {
-    expect(calcul({})).toEqual({ faites: 0, total: 0, prevues: 0, laissees: 0, retard: 0, bloquees: 0, aCote: 0, semaines: [] });
+    expect(calcul({})).toEqual({ faites: 0, total: 0, prevues: 0, laissees: 0, retard: 0, bloquees: 0, aCote: 0, semaines: [], aVenir: [] });
   });
   it("les semaines s'additionnent, du lundi de la première tâche à celui d'aujourd'hui", () => {
     const p = [etape(0, "2027-01-06"), etape(1, "2027-01-07"), etape(2, "2027-01-14"), etape(3, "2027-01-21"), etape(4, "2027-01-28")];
@@ -63,6 +63,11 @@ describe("miseEnPlace", () => {
       { lundi: "2027-01-11", faites: 2, prevues: 3 },
       { lundi: "2027-01-18", faites: 2, prevues: 4 },
     ]);
+  });
+  it("les semaines d'après : ce qui sera prévu, jusqu'à la dernière tâche", () => {
+    const p = [etape(0, "2027-01-20"), etape(1, "2027-01-26"), etape(2, "2027-02-09")];
+    expect(calcul({ photo: p }).aVenir).toEqual([{ lundi: "2027-01-25", prevues: 2 }, { lundi: "2027-02-01", prevues: 2 }, { lundi: "2027-02-08", prevues: 3 }]);
+    expect(calcul({ photo: [etape(0, "2027-01-20")] }).aVenir).toEqual([]);
   });
   it("une stratégie pas encore commencée n'a pas de semaine", () => {
     expect(calcul({ photo: [etape(0, "2027-02-03")] }).semaines).toEqual([]);

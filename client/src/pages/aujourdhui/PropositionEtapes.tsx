@@ -60,11 +60,11 @@ const boutonIcone =
   "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30";
 
 /** Les cartes de proposition ; filtrées sur un projet si `projetId` est donné. */
-export function PropositionsFil({ projetId, className, seulementId, onFini }: { projetId?: number; className?: string; /** Accueil v2 : une seule proposition. */ seulementId?: number; /** Réponse donnée : le panneau peut se fermer. */ onFini?: () => void }) {
+export function PropositionsFil({ projetId, className, seulementId, outils, onFini }: { projetId?: number; className?: string; /** Seulement ces propositions-là. */ outils?: string[]; /** Accueil v2 : une seule proposition. */ seulementId?: number; /** Réponse donnée : le panneau peut se fermer. */ onFini?: () => void }) {
   const { actif, propositions } = usePropositionsFil();
   if (!actif) return null;
   const parProjet = projetId == null ? propositions : propositions.filter((p) => p.objectif?.projetId === projetId);
-  const visibles = seulementId == null ? parProjet : parProjet.filter((p) => p.id === seulementId);
+  const visibles = parProjet.filter((p) => (seulementId == null || p.id === seulementId) && (!outils || outils.includes(p.outil)));
   if (visibles.length === 0) return null;
   return (
     <div className={cn("space-y-4", className)}>

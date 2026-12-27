@@ -25,11 +25,11 @@ const page = (t: Tableau) => {
 };
 
 describe("une ligne", () => {
-  it("dit le but, les deux chiffres, l'état et le geste, avec le même lien que le nom", () => {
+  it("dit le but, les deux chiffres, l'état et le geste ; « Replacer » agit sans quitter la liste", () => {
     const h = l();
     for (const x of ["Agence JMD", "Signer 3 nouveaux clients", "Avant le 8 mars", "0 client sur 3", "2 rendez-vous obtenus", "16 tâches sur 34", "20 étaient prévues à ce jour", "À surveiller", "4 tâches ont pris du retard.", "Replacer les 4 tâches"]) expect(h).toContain(x);
     expect(h).toContain('href="/projects/1"');
-    expect(h).toContain('href="/projects/1?geste=replacer"');
+    expect(h).toMatch(/<button[^>]*>Replacer les 4 tâches/);
     expect(h).not.toMatch(/strategies\.\w|NaN|undefined/);
   });
   it("tout va bien : aucun bouton, le nom suffit", () => {

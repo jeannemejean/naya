@@ -375,6 +375,16 @@ describe("déclencheur « chaîne franchie » (confirmMilestone)", () => {
     expect(table.lignes.get(1)).toMatchObject({ outil: "proposer_etapes", arguments: { objectifId: 1 } });
   });
 
+  it("avec les stratégies : aucune proposition, la page dit « À conclure »", async () => {
+    const { proposerSuiteSiChaineFranchie } = await import("../milestone-engine");
+    vi.stubEnv("FIL_CONDUCTEUR_USERS", "u1"); vi.stubEnv("PLAN_REBOURS_USERS", "u1"); vi.stubEnv("STRATEGIES_USERS", "u1");
+    jalons.set(50, { id: 50, projectId: 10, userId: "u1", goalId: 1, status: "completed", order: 0, title: "A" });
+    await proposerSuiteSiChaineFranchie(10, "u1", 1);
+    vi.unstubAllEnvs();
+    expect(ia.callClaudeWithContext).not.toHaveBeenCalled();
+    expect(table.lignes.size).toBe(0);
+  });
+
   it("une étape encore ouverte : rien", async () => {
     const { proposerSuiteSiChaineFranchie } = await import("../milestone-engine");
     jalons.set(50, { id: 50, projectId: 10, userId: "u1", goalId: 1, status: "completed", order: 0, title: "A" });

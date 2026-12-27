@@ -17,7 +17,7 @@ const plat = (o: unknown): string[] => (typeof o === "string" ? [o] : o && typeo
 // Des valeurs plausibles pour chaque phrase : aucune ne doit laisser une accolade ou une clé à l'écran.
 const VALEURS: Record<string, Phrase["valeurs"]> = {
   vacances: { jusquau: "2027-01-30" }, but_atteint: { valeur: 3, cible: 3 }, a_conclure_date: { echeance: "2027-01-20" },
-  arret_atteint: { valeur: 0, seuil: 3, jour: "2027-01-21", mesure: "rendez_vous", unite: "" }, rattrapage: { n: 4, jusquau: "2027-01-28" }, a_surveiller: { n: 4 },
+  arret_atteint: { valeur: 0, seuil: 3, jour: "2027-01-21", mesure: "rendez_vous", unite: "" }, rattrapage: { n: 4, jusquau: "2027-01-28" }, a_surveiller: { n: 4 }, a_surveiller_partie: { n: 11, reste: 3 },
   a_surveiller_bloquee: { n: 2 }, a_surveiller_replacees: { n: 2, jusquau: "2027-01-28" }, sans_nouvelles: { n: 12, depuis: "2027-01-10" },
   prochaine: { titre: "Relancer les marques", jour: "2027-01-26", heure: "10:00" },
 };
@@ -103,8 +103,9 @@ describe("les jours", () => {
     expect(quand(T.en, "en", "2027-01-22", { jour: "2027-01-25", heure: "14:30" })).toBe("Monday, 14:30");
     expect(quand(T.fr, "fr", "2027-01-22", {})).toBe("");
   });
-  it("l'année se dit quand ce n'est plus la même", () => {
+  it("l'année se dit seulement quand elle est loin : plus de six mois, dans une autre année", () => {
     expect(avantLe(T.fr, "fr", "2027-01-22", "2027-03-08")).toBe("Avant le 8 mars");
-    expect(avantLe(T.fr, "fr", "2026-12-27", "2027-03-01")).toBe("Avant le 1er mars 2027");
+    expect(avantLe(T.fr, "fr", "2026-12-27", "2027-03-01")).toBe("Avant le 1er mars");
+    expect(avantLe(T.fr, "fr", "2026-12-27", "2027-09-01")).toBe("Avant le 1er septembre 2027");
   });
 });

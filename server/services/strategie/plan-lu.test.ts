@@ -93,8 +93,8 @@ describe("tachesEnRetard", () => {
   const retard = (o: Partial<typeof base> = {}) => tachesEnRetard({ ...base, ...o });
   it("prévues avant aujourd'hui et pas cochées, avec le jour où elles sont maintenant", () => {
     expect(retard()).toEqual([
-      { cle: "offre|etape", id: 2, titre: "Écrire l'offre", jour: "2027-01-15", archivee: false, jourChoisi: null, aReplacer: false },
-      { cle: "relances|2027-01-13", id: 4, titre: "Relances", jour: "2027-01-13", archivee: false, jourChoisi: null, aReplacer: true },
+      { cle: "offre|etape", id: 2, titre: "Écrire l'offre", jour: "2027-01-15", archivee: false, jourChoisi: null, prevue: "2027-01-11", aReplacer: false },
+      { cle: "relances|2027-01-13", id: 4, titre: "Relances", jour: "2027-01-13", archivee: false, jourChoisi: null, prevue: "2027-01-13", aReplacer: true },
     ]);
   });
   it("rangée par la reprise : à replacer", () => {

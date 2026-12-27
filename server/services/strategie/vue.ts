@@ -39,6 +39,8 @@ export interface DepsVue {
 
 /** Au-delà, les vacances passées ne changent plus rien à ce qui se lit. */
 const RECUL_MAX = 300;
+/** Depuis quand lire les vacances : la pose, ou le recul maximal. */
+export const debutDeLecture = (poseeLe: JourISO, aujourdhui: JourISO): JourISO => [poseeLe, jourPlus(aujourdhui, -RECUL_MAX)].sort()[1];
 const jourDe = (d: Date | string | null | undefined): JourISO | null => (d ? aujourdhuiParis(new Date(d)) : null);
 
 function finDesVacances(vacances: ReadonlySet<JourISO>, aujourdhui: JourISO): JourISO | null {
@@ -69,7 +71,7 @@ function ouvertures(jalons: Jalon[], etapes: EtapeReelle[], ouverte: number, pos
 
 function phraseDe(etat: Etat, o: {
   aujourdhui: JourISO; st: Strategie | null; mep: MiseEnPlace | null; resultat: Lecture | null; valeurArret: number | null; vacances: JourISO | null; dernier: JourISO | null;
-  prochaine: ReturnType<typeof prochaineTache>; aUnBut: boolean; replacees: { n: number; jusquau: JourISO } | null;
+  prochaine: ReturnType<typeof prochaineTache>; aUnBut: boolean; replacees: { n: number; jusquau: JourISO } | null; aReplacer: number;
 }): Phrase {
   const { st, mep } = o;
   switch (etat.code) {
@@ -82,7 +84,8 @@ function phraseDe(etat: Etat, o: {
     case "rattrapage": return { cle: "rattrapage", valeurs: { n: st!.rattrapage!.cles.length, jusquau: st!.rattrapage!.jusquau } };
     case "a_surveiller":
       if (etat.geste === "decaler") return { cle: "a_surveiller_bloquee", valeurs: { n: mep!.retard } };
-      return o.replacees ? { cle: "a_surveiller_replacees", valeurs: o.replacees } : { cle: "a_surveiller", valeurs: { n: mep!.retard } };
+      if (o.replacees) return { cle: "a_surveiller_replacees", valeurs: o.replacees };
+      return o.aReplacer < mep!.retard ? { cle: "a_surveiller_partie", valeurs: { n: mep!.retard, reste: o.aReplacer } } : { cle: "a_surveiller", valeurs: { n: mep!.retard } };
     case "sans_nouvelles": return { cle: "sans_nouvelles", valeurs: { n: etat.jours!, depuis: o.dernier ?? st!.poseeLe! } };
     default: return o.prochaine ? { cle: "prochaine", valeurs: { ...o.prochaine } } : { cle: etat.code as "trop_tot" | "en_bonne_voie", valeurs: {} };
   }
@@ -99,11 +102,10 @@ export async function vueStrategie(
   const st = lignes.find((s) => s.statut === "en_cours") ?? null, brouillon = lignes.find((s) => s.statut === "brouillon") ?? null;
   const conclues = lignes.filter((s) => s.statut === "conclue");
   const poseeLe = st ? (st.poseeLe ?? jourDe(st.createdAt) ?? aujourdhui) : aujourdhui;
-  const recul = jourPlus(aujourdhui, -RECUL_MAX);
 
   const [objectifs, vacances, dernierMouvement, plan, etapes, placees, cochees, plans] = await Promise.all([
     deps.objectifs(userId, projectId),
-    deps.vacances(userId, st && poseeLe > recul ? poseeLe : recul),
+    deps.vacances(userId, st ? debutDeLecture(poseeLe, aujourdhui) : jourPlus(aujourdhui, -RECUL_MAX)),
     deps.dernierMouvement(userId, projectId),
     st?.planId ? deps.plan(userId, st.planId) : null,
     st?.goalId ? deps.etapes(userId, st.goalId) : [],
@@ -165,7 +167,7 @@ export async function vueStrategie(
   return {
     aujourdhui, statut: st ? "en_cours" : brouillon ? "brouillon" : "aucune", etat,
     phrase: phraseDe(etat, {
-      aujourdhui, st, mep, resultat, valeurArret, vacances: vacancesJusquau, dernier: dernierMouvement, prochaine: prochaineTache(etapesVues, aujourdhui), aUnBut: attente.length > 0, replacees,
+      aujourdhui, st, mep, resultat, valeurArret, vacances: vacancesJusquau, dernier: dernierMouvement, prochaine: prochaineTache(etapesVues, aujourdhui), aUnBut: attente.length > 0, replacees, aReplacer,
     }),
     strategie: st ? {
       id: st.id, goalId: st.goalId, but: st.but, facon: st.facon ?? null, unite: st.unite, mesure: st.mesure as Mesure | null, cible: st.cible, depart: st.depart,
