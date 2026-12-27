@@ -26,6 +26,9 @@ import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Sun, LogOut, RefreshCw, AlertTriangle, User, Zap, Brain, Clock, Calendar, Loader2, CheckCircle2, Link2Off, ExternalLink , AlertCircle} from "lucide-react";
 import { useLocation } from "wouter";
+import MemoireBusiness from "@/components/reglages/MemoireBusiness";
+import ReglesSiAlors from "@/components/reglages/ReglesSiAlors";
+import { useStrategiesActif } from "@/lib/strategies";
 import type { UserOperatingProfile, UserPreferences } from "@shared/schema";
 
 
@@ -346,6 +349,7 @@ function SocialConnectionsCard() {
 
 export default function Settings({ onSearchClick }: SettingsProps) {
  const { t } = useTranslation();
+ const strategies = useStrategiesActif();
  const { user, logout } = useAuth();
  const { apparence, modifier: modifierApparence } = useApparence();
  const { toast } = useToast();
@@ -913,6 +917,18 @@ export default function Settings({ onSearchClick }: SettingsProps) {
 
  {/* Email d'envoi de prospection */}
  <ProspectionSenderCard />
+ {/* Venus de l'ancienne page Stratégie : ils valent pour tous les projets. */}
+ {strategies && (
+ <section className="space-y-6">
+ <div>
+ <h2 className="text-[18px] font-semibold">{t('strategies.page.naya.titre')}</h2>
+ <p className="text-sm text-muted-foreground">{t('strategies.page.naya.aide')}</p>
+ </div>
+ <MemoireBusiness />
+ <ReglesSiAlors projectId={null} />
+ </section>
+ )}
+
 
  {/* Abonnement */}
  <Card className=" ">

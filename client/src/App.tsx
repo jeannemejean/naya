@@ -28,6 +28,7 @@ import NouvelleVersionBanner from "@/components/NouvelleVersionBanner";
 import { AmbianceSaison } from "@/components/AmbianceSaison";
 import { useAccueilV2Actif } from "@/lib/accueil";
 import { useStrategiesActif } from "@/lib/strategies";
+import RedirectionOnglet, { RedirectionAppelsOffres } from "@/pages/project/RedirectionOnglet";
 
 // Écran de chargement neutre — affiché tant que l'auth se résout (jamais Landing ni 404).
 function LoadingScreen({ label = "Naya" }: { label?: string }) {
@@ -90,6 +91,7 @@ function Router() {
  const { isAuthenticated, isLoading, hasAccess } = useAuth();
  const qc = useQueryClient();
  const { isOpen, setIsOpen, openSearch } = useGlobalSearch();
+ const strategies = useStrategiesActif();
 
  // Prefetch brand-dna as soon as auth confirms — avoids spinner on first dashboard visit
  useEffect(() => {
@@ -152,7 +154,7 @@ function Router() {
  {() => <Analytics onSearchClick={openSearch} />}
  </Route>
  <Route path="/strategy">
- {() => <Strategy onSearchClick={openSearch} />}
+ {() => (strategies ? <RedirectionOnglet onglet="strategie" /> : <Strategy onSearchClick={openSearch} />)}
  </Route>
  <Route path="/projects">
  {() => <EcranProjets onSearchClick={openSearch} />}
@@ -203,7 +205,7 @@ function Router() {
  {(params) => <ArticlePage id={Number(params.id)} onSearchClick={openSearch} />}
  </Route>
  <Route path="/appels-offres">
- {() => <AppelsOffres onSearchClick={openSearch} />}
+ {() => (strategies ? <RedirectionAppelsOffres /> : <AppelsOffres onSearchClick={openSearch} />)}
  </Route>
  <Route path="/deposer">
  {() => <DeposerPage onSearchClick={openSearch} />}

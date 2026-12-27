@@ -3903,7 +3903,7 @@ const fr = {
   client: "Client",
   resume: "Résumé",
   feuilleDeRoute: "Feuille de route (ce qui est fait / à faire)",
-  onglets: { ensemble: "Vue d'ensemble", fondations: "Fondations", veille: "Veille", mesure: "Mesure", reseaux: "Réseaux", client: "Client" },
+  onglets: { ensemble: "Vue d'ensemble", fondations: "Fondations", veille: "Veille", mesure: "Mesure", reseaux: "Réseaux", client: "Client", strategie: "Stratégie", "appels-offres": "Appels d'offres" },
  },
  rapports: {
   titre: "Rapports du client",
@@ -5944,6 +5944,12 @@ const fr = {
    confirmer: "Supprimer pour toujours",
    fait: "{{nom}} est supprimé.",
    echec: "Ce projet porte déjà des objectifs, des tâches ou des contenus. Mets-le plutôt en pause.",
+  },
+  page: {
+   pourClient: "Pour {{nom}}",
+   echec: "Ce projet ne s'est pas chargé.",
+   appelsOffres: { titre: "Ce projet répond à des appels d'offres", aide: "Un onglet de plus s'ouvre dans ce projet, avec les marchés repérés pour toi." },
+   naya: { titre: "Ce que Naya garde en tête", aide: "Ce qui compte pour toi dans tous tes projets, et ce que Naya prépare quand quelque chose arrive." },
   },
   formulaire: {
    nouveau: "Nouveau projet",

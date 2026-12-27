@@ -3,7 +3,7 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { db as dbParDefaut } from "../db";
-import { appelsOffres, type AppelOffres, type InsertAppelOffres } from "@shared/schema";
+import { appelsOffres, projects, type AppelOffres, type InsertAppelOffres } from "@shared/schema";
 import type { StatutAO } from "@shared/appels-offres";
 import { miseAJourModification, type ModificationBoamp } from "./veille-ao/modifications";
 
@@ -69,6 +69,10 @@ export async function upsertDepuisVeille(
           target: [appelsOffres.userId, appelsOffres.source, appelsOffres.sourceId],
           set: { ...veille, projectId: projectId ?? sql`${appelsOffres.projectId}`, updatedAt: new Date() },
         });
+    }
+    // Un appel d'offres relié à un projet : ce projet y répond, son onglet s'allume.
+    if (projectId !== null && lignes.length) {
+      await tx.update(projects).set({ appelsOffres: true }).where(and(eq(projects.id, projectId), eq(projects.userId, userId)));
     }
   });
   return { ecrites: lignes.length };

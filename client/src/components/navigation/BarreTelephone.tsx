@@ -8,7 +8,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useLanguageToggle } from "@/hooks/useLanguageToggle";
 import { useProject } from "@/lib/project-context";
 import { entreesBarre } from "@/lib/accueil";
-import { ESPACES, espaceDuChemin, hrefEspace } from "@/lib/espaces";
+import { ESPACES, espaceDuChemin, estPageProjet, hrefEspace } from "@/lib/espaces";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { ICONES } from "./icones";
@@ -24,7 +24,7 @@ export default function BarreTelephone({ onSearchClick }: { onSearchClick?: () =
   const { user, logout } = useAuth();
   const { activeProjectId, setActiveProjectId } = useProject();
   const { current: langue, toggle: basculerLangue } = useLanguageToggle();
-  const actif = espaceDuChemin(recherche ? `${location}?${recherche}` : location)?.espace ?? null;
+  const actif = estPageProjet(location) ? "projets" : espaceDuChemin(recherche ? `${location}?${recherche}` : location)?.espace ?? null;
   const initiale = (user?.firstName?.charAt(0) || user?.email?.charAt(0) || "N").toUpperCase();
 
   // La hauteur des deux barres est réservée par index.css.

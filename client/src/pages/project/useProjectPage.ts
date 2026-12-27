@@ -21,8 +21,9 @@ export type ProjectDetail = Project & {
 
 // ─── Queries ────────────────────────────────────────────────────────────────
 
-export const useProjectDetail = (id: number) =>
-  useQuery<ProjectDetail>({ queryKey: [`/api/projects/${id}`] });
+/** `leve` faux : la page dit elle-même qu'une lecture a échoué. */
+export const useProjectDetail = (id: number, leve?: false) =>
+  useQuery<ProjectDetail>({ queryKey: [`/api/projects/${id}`], ...(leve === false ? { throwOnError: false } : {}) });
 
 export const useProjectMilestones = (id: number) =>
   useQuery<ProjectMilestone[]>({ queryKey: [`/api/projects/${id}/milestones`] });

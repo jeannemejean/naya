@@ -75,6 +75,7 @@ describe("pickAllowedProjectFields — whitelist PATCH /api/projects/:id", () =>
       "category", "dailyTimeBudgetHours", "statusNote",
       "projectKind", "clientName", "clientContact", "clientBrief",
       "attributionWindowDays",
+      "appelsOffres",
     ]);
   });
 
@@ -157,5 +158,13 @@ describe("validateProjectPatchFields — garde serveur sur attributionWindowDays
   it("ne modifie jamais les autres champs whitelistés au passage", () => {
     const r = validateProjectPatchFields({ attributionWindowDays: "14", statusNote: "note", dailyTimeBudgetHours: 4 });
     expect(r).toEqual({ ok: true, fields: { attributionWindowDays: 14, statusNote: "note", dailyTimeBudgetHours: 4 } });
+  });
+});
+
+describe("appelsOffres : oui ou non, rien d'autre", () => {
+  it("accepté en booléen, refusé sinon en nommant le champ", () => {
+    expect(pickAllowedProjectFields({ appelsOffres: true, pause: { taches: [] } })).toEqual({ appelsOffres: true });
+    expect(validateProjectPatchFields({ appelsOffres: false })).toEqual({ ok: true, fields: { appelsOffres: false } });
+    for (const mauvais of ["oui", 1, null, {}]) expect(validateProjectPatchFields({ appelsOffres: mauvais })).toMatchObject({ ok: false, field: "appelsOffres" });
   });
 });

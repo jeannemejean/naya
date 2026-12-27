@@ -32,7 +32,9 @@ import PersonaCard from "@/components/accueil-retire/PersonaCard";
 import { VeilleProjet } from "@/pages/veille";
 import { MesureProjet } from "@/pages/mesure";
 import CommentCaSePasse from "@/components/parcours/CommentCaSePasse";
-import { lienOnglet, ongletDe, ongletPourAutreProjet, type Onglet } from "./onglets";
+import { useStrategiesActif } from "@/lib/strategies";
+import { lienOnglet, ongletDe, ongletPourAutreProjet, ongletsDuProjet, type Onglet } from "./onglets";
+import PageProjet from "./PageProjet";
 
 interface ProjectPageProps {
   id: number;
@@ -41,9 +43,14 @@ interface ProjectPageProps {
 
 interface ProjetListe { id: number; name: string; color?: string | null; projectKind?: string | null }
 
-const ICONES: Record<Onglet, typeof Compass> = { ensemble: LayoutGrid, fondations: Compass, veille: Radar, mesure: Gauge, reseaux: Share2, client: Users };
+const ICONES: Partial<Record<Onglet, typeof Compass>> = { ensemble: LayoutGrid, fondations: Compass, veille: Radar, mesure: Gauge, reseaux: Share2, client: Users };
 
-export default function ProjectPage({ id, onSearchClick }: ProjectPageProps) {
+export default function ProjectPage(p: ProjectPageProps) {
+  return useStrategiesActif() ? <PageProjet {...p} /> : <PageProjetAvant {...p} />;
+}
+
+/** La page d'avant les stratégies, sans l'interrupteur. */
+function PageProjetAvant({ id, onSearchClick }: ProjectPageProps) {
   const { t } = useTranslation();
   const [, navigate] = useLocation();
   const recherche = useSearch();
@@ -53,13 +60,13 @@ export default function ProjectPage({ id, onSearchClick }: ProjectPageProps) {
   const { data: projets = [] } = useQuery<ProjetListe[]>({ queryKey: ["/api/projects?limit=200"] });
 
   const estClient = project?.projectKind === "client";
-  const onglet = ongletDe(recherche, estClient);
-  const onglets: Onglet[] = estClient ? ["ensemble", "fondations", "veille", "mesure", "client"] : ["ensemble", "fondations", "veille", "mesure", "reseaux"];
+  const onglet = ongletDe(recherche, { estClient });
+  const onglets = ongletsDuProjet({ estClient });
   const changerOnglet = (o: string) => navigate(lienOnglet(id, o as Onglet), { replace: true });
   // Changer de projet ici en fait aussi le projet actif (comme la barre latérale).
   const changerProjet = (p: ProjetListe) => {
     setActiveProjectId(p.id);
-    navigate(lienOnglet(p.id, ongletPourAutreProjet(onglet, p.projectKind === "client")));
+    navigate(lienOnglet(p.id, ongletPourAutreProjet(onglet, { estClient: p.projectKind === "client" })));
   };
 
   return (
@@ -119,7 +126,7 @@ export default function ProjectPage({ id, onSearchClick }: ProjectPageProps) {
               <div className="mt-3">
                 <TabsList className="bg-transparent p-0 h-auto gap-1 border-0">
                   {onglets.map((o) => {
-                    const Icone = ICONES[o];
+                    const Icone = ICONES[o] ?? LayoutGrid;
                     return (
                       <TabsTrigger
                         key={o}

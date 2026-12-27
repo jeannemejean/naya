@@ -19,6 +19,7 @@ export const ALLOWED_PROJECT_PATCH_FIELDS = [
   "clientContact",
   "clientBrief",
   "attributionWindowDays",
+  "appelsOffres",
 ] as const;
 
 export function pickAllowedProjectFields(body: Record<string, any> | null | undefined): Record<string, any> {
@@ -57,6 +58,10 @@ export type ProjectPatchValidation =
  */
 export function validateProjectPatchFields(fields: Record<string, any>): ProjectPatchValidation {
   const out = { ...fields };
+
+  if ("appelsOffres" in out && typeof out.appelsOffres !== "boolean") {
+    return { ok: false, field: "appelsOffres", message: "appelsOffres doit être vrai ou faux." };
+  }
 
   if (Object.prototype.hasOwnProperty.call(out, "attributionWindowDays")) {
     const brut = out.attributionWindowDays;

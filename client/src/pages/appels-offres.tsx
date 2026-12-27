@@ -83,6 +83,19 @@ const COULEUR_STATUT: Record<StatutAO, string> = {
 };
 
 export default function AppelsOffresPage({ onSearchClick }: { onSearchClick?: () => void }) {
+  return (
+    <div className="flex h-screen bg-background">
+      <Sidebar onSearchClick={onSearchClick} />
+      <div className="flex-1 flex flex-col overflow-hidden">
+        <OngletsEspace />
+        <ListeAppelsOffres />
+      </div>
+    </div>
+  );
+}
+
+/** `enOnglet` : dans la page d'un projet, sans titre ni défilement à part. */
+export function ListeAppelsOffres({ enOnglet = false }: { enOnglet?: boolean }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language?.startsWith("en") ? "en-GB" : "fr-FR";
   const { data, isLoading, isError } = useQuery<AppelOffres[]>({ queryKey: [CLE] });
@@ -235,19 +248,19 @@ export default function AppelsOffresPage({ onSearchClick }: { onSearchClick?: ()
     );
   };
 
+  const Corps = enOnglet ? "div" : "main";
   const vide = !isLoading && !isError && (data?.length ?? 0) === 0;
   const rienAvecFiltres = !vide && data && (montrerAVenir ? aVenir.length : 0) + (montrerPasses ? passes.length : 0) === 0;
 
   return (
-    <div className="flex h-screen bg-background">
-      <Sidebar onSearchClick={onSearchClick} />
-      <div className="flex-1 flex flex-col overflow-hidden">
-        <OngletsEspace />
-        <header className="bg-card border-b border-border px-6 py-4 flex-shrink-0">
-          <h1 className="text-xl font-bold tracking-tight text-foreground flex items-center gap-2">
-            <Landmark className="h-5 w-5 text-naya-salvia" />
-            {t("appelsOffres.titre")}
-          </h1>
+    <>
+        <header className={enOnglet ? "mb-4" : "bg-card border-b border-border px-6 py-4 flex-shrink-0"}>
+          {!enOnglet && (
+            <h1 className="text-xl font-bold tracking-tight text-foreground flex items-center gap-2">
+              <Landmark className="h-5 w-5 text-naya-salvia" />
+              {t("appelsOffres.titre")}
+            </h1>
+          )}
           <div className="flex flex-wrap items-end justify-between gap-3">
             <p className="text-sm text-muted-foreground mt-0.5">{t("appelsOffres.description")}</p>
             {etatVeille?.active && (
@@ -261,8 +274,8 @@ export default function AppelsOffresPage({ onSearchClick }: { onSearchClick?: ()
           </div>
         </header>
 
-        <main className="flex-1 overflow-hidden flex">
-          <section className="flex-1 overflow-y-auto p-4 md:p-6">
+        <Corps className={enOnglet ? "flex gap-6" : "flex-1 overflow-hidden flex"}>
+          <section className={enOnglet ? "min-w-0 flex-1" : "flex-1 overflow-y-auto p-4 md:p-6"}>
             <div className="max-w-3xl mx-auto space-y-4">
               <div className="flex flex-wrap gap-3">
                 <Filtre label={t("appelsOffres.filtres.statut")} valeur={filtreStatut} onChange={(v) => setFiltreStatut(v as StatutAO | "tous")}
@@ -308,17 +321,16 @@ export default function AppelsOffresPage({ onSearchClick }: { onSearchClick?: ()
           </section>
 
           {selection ? (
-            <aside className="fixed inset-0 z-40 bg-card overflow-y-auto lg:static lg:z-auto lg:w-[440px] lg:shrink-0 lg:border-l lg:border-border">
+            <aside className={`fixed inset-0 z-40 bg-card overflow-y-auto lg:z-auto lg:w-[440px] lg:shrink-0 lg:border-border ${enOnglet ? "lg:sticky lg:bottom-auto lg:top-0 lg:max-h-[calc(100dvh-4rem)] lg:self-start lg:rounded-carte lg:border" : "lg:static lg:border-l"}`}>
               <Detail key={selection.id} ao={selection} locale={locale} onFermer={() => setChoisi(null)} formatDate={formatDate} formatMontant={formatMontant} echeance={echeance} />
             </aside>
-          ) : (
+          ) : enOnglet ? null : (
             <aside className="hidden lg:flex lg:w-[440px] lg:shrink-0 border-l border-border items-center justify-center p-6">
               <p className="text-sm text-muted-foreground text-center">{t("appelsOffres.choisir")}</p>
             </aside>
           )}
-        </main>
-      </div>
-    </div>
+        </Corps>
+    </>
   );
 }
 

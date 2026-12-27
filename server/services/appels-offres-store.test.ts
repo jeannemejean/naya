@@ -13,6 +13,7 @@ function fausseBase() {
         onConflictDoUpdate: async (conflit: any) => { appels.push({ table: getTableName(table), values, conflit }); },
       }),
     }),
+    update: (table: any) => ({ set: (set: any) => ({ where: async () => { appels.push({ table: getTableName(table), set } as any); } }) }),
   };
   const db = { transaction: vi.fn(async (fn: (t: any) => Promise<void>) => fn(tx)) };
   return { db: db as any, appels };
@@ -37,6 +38,18 @@ describe("upsertDepuisVeille", () => {
     expect(a.conflit.set).not.toHaveProperty("userId");
     expect(a.conflit.set).toMatchObject({ objet: "Communication 2027", projectId: 7 });
     expect(a.conflit.target).toHaveLength(3);
+  });
+
+  it("relié à un projet : l'onglet Appels d'offres de CE projet s'allume ; sans projet, rien ne change", async () => {
+    const { db, appels } = fausseBase();
+    await upsertDepuisVeille("user-1", [ligne()], { projectId: 7 }, db);
+    expect(appels.filter((a) => a.table === "projects")).toMatchObject([{ set: { appelsOffres: true } }]);
+    const autre = fausseBase();
+    await upsertDepuisVeille("user-1", [ligne()], {}, autre.db);
+    expect(autre.appels.filter((a) => a.table === "projects")).toEqual([]);
+    const rien = fausseBase();
+    await upsertDepuisVeille("user-1", [], { projectId: 7 }, rien.db);
+    expect(rien.appels).toEqual([]);
   });
 
   it("sans projet : garde celui déjà en base (expression SQL, pas null)", async () => {

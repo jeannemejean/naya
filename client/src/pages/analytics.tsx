@@ -13,6 +13,7 @@ import {
 import {
  AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
 } from "recharts";
+import { useStrategiesActif } from "@/lib/strategies";
 import type { Project } from "@shared/schema";
 
 interface AnalyticsProps {
@@ -76,6 +77,7 @@ function SkeletonCard({ className = "" }: { className?: string }) {
 
 export default function Analytics({ onSearchClick }: AnalyticsProps) {
  const { t } = useTranslation();
+ const strategies = useStrategiesActif();
  const { data: projects = [], isLoading: projetsEnCours } = useQuery<Project[]>({ queryKey: ["/api/projects?limit=200"] });
  const [selectedProjectId, setSelectedProjectId] = useState<number | null>(null);
 
@@ -450,7 +452,7 @@ export default function Analytics({ onSearchClick }: AnalyticsProps) {
  )}
  </CardContent>
  </Card>
- ) : (
+ ) : strategies ? null : (
  <Card className=" border-2 border-dashed">
  <CardContent className="p-6 text-center">
  <Compass className="h-8 w-8 text-naya-olive-18 mx-auto mb-2" />

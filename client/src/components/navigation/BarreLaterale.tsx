@@ -28,7 +28,8 @@ export default function BarreLaterale({ onSearchClick }: { onSearchClick?: () =>
   const { activeProjectId, setActiveProjectId } = useProject();
   const { current: langue, toggle: basculerLangue } = useLanguageToggle();
   const strategies = useStrategiesActif();
-  const actif = location === "/bilan" ? "bilan" : espaceDuChemin(recherche ? `${location}?${recherche}` : location)?.espace ?? null;
+  const pageProjet = strategies && estPageProjet(location);
+  const actif = pageProjet ? null : location === "/bilan" ? "bilan" : espaceDuChemin(recherche ? `${location}?${recherche}` : location)?.espace ?? null;
   const initiale = (user?.firstName?.charAt(0) || user?.email?.charAt(0) || "N").toUpperCase();
 
   return (
@@ -40,7 +41,7 @@ export default function BarreLaterale({ onSearchClick }: { onSearchClick?: () =>
           const espace = ESPACES.find((x) => x.id === e.id);
           const href = espace ? hrefEspace(espace, activeProjectId, user?.role === "owner") : e.href;
           // Sur la page d'un projet, c'est le projet qui s'allume dessous.
-          const estActif = e.id === actif && !(strategies && e.id === "projets" && estPageProjet(location));
+          const estActif = e.id === actif;
           return (
             <li key={e.id}>
               <Link

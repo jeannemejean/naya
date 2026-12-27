@@ -3899,7 +3899,7 @@ const en = {
   client: "Client",
   resume: "Summary",
   feuilleDeRoute: "Roadmap (done / to do)",
-  onglets: { ensemble: "Overview", fondations: "Foundations", veille: "Watch", mesure: "Measure", reseaux: "Networks", client: "Client" },
+  onglets: { ensemble: "Overview", fondations: "Foundations", veille: "Watch", mesure: "Measure", reseaux: "Networks", client: "Client", strategie: "Strategy", "appels-offres": "Tenders" },
  },
  rapports: {
   titre: "Client reports",
@@ -5940,6 +5940,12 @@ const en = {
    confirmer: "Delete for good",
    fait: "{{nom}} is deleted.",
    echec: "This project already holds goals, tasks or content. Pause it instead.",
+  },
+  page: {
+   pourClient: "For {{nom}}",
+   echec: "This project didn't load.",
+   appelsOffres: { titre: "This project answers public tenders", aide: "It gets one more tab, with the tenders spotted for you." },
+   naya: { titre: "What Naya keeps in mind", aide: "What matters to you across all your projects, and what Naya prepares when something happens." },
   },
   formulaire: {
    nouveau: "New project",
