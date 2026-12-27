@@ -987,3 +987,27 @@ select table_name, count(*) from information_schema.columns
 
 Retour arrière, sans effet sur le reste de Naya (`EDITION_USERS` retiré avant) :
 `DROP TABLE sujets_edition, editions, editions_reglages;` L'historique importé se refait depuis son fichier.
+
+## 30. Stratégies — `0080` APPLIQUÉE en prod le 27 déc. 2026
+
+Appliquée à la main à 23 h 04 par `scripts/migrate-prod.ts` (81 migrations, 140 tables), répétée avant sur la
+branche d'essai `essai-0080-2026-12-27`, avec la reprise du plan existant (aucune tâche modifiée).
+Sauvegarde Neon : `sauvegarde-avant-0080-2026-12-27`.
+
+Fichier : `migrations/0080_concerned_squadron_supreme.sql` (branche `feat/projets-strategie`). Une table neuve,
+vide : `strategies` (deux index uniques partiels : une seule stratégie en cours et un seul brouillon par projet).
+Trois colonnes ajoutées : `plans_objectif.retirees` (jsonb, `[]`), `projects.appels_offres` (booléen, faux),
+`projects.pause` (jsonb, nullable). Aucun `DROP`. Un seul `UPDATE`, ajouté à la main, qui n'écrit que
+`projects.appels_offres` : vrai sur le projet qui porte le plus d'appels d'offres du compte (le 15).
+Migration AVANT le push : la lecture des projets et des plans nomme les nouvelles colonnes.
+
+Vérification après application :
+
+```sql
+select count(*) from information_schema.columns where table_name = 'strategies';  -- 33
+select id, appels_offres, pause from projects order by id;  -- vrai sur le 15 seulement, pause vide
+```
+
+Les écrans ne changent que pour les comptes de `STRATEGIES_USERS` (avec `PLAN_REBOURS_USERS` et
+`FIL_CONDUCTEUR_USERS`). Retour arrière : vider `STRATEGIES_USERS`, les anciens écrans reviennent ; la table et
+les colonnes peuvent rester.
