@@ -4,10 +4,12 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useSearch } from "wouter";
 import { brouillonEntame } from "@shared/strategie/brouillon";
 import type { Brouillon } from "@shared/strategie/types";
-import { GRIS, LIEN } from "@/components/strategies/formes";
+import { CARTE, GRIS, LIEN } from "@/components/strategies/formes";
 import { lienGeste, useStrategie } from "@/lib/strategies";
 import type { ProjectDetail } from "../useProjectPage";
 import Conclure from "./Conclure";
+import EnPause from "./EnPause";
+import Passees from "./Passees";
 import Poser from "./Poser";
 import Suite from "./Suite";
 import Suivre from "./Suivre";
@@ -32,6 +34,13 @@ export default function OngletStrategie({ projet }: { projet: ProjectDetail }) {
   }, [ecran]);
   if (!vue) return isPending ? <p role="status" className={GRIS}>{t("common.loading")}</p>
     : <div><p>{t("strategies.suivre.echec")}</p><button type="button" className={LIEN} onClick={() => refetch()}>{t("strategies.projets.reessayer")}</button></div>;
+  // En pause, Naya ne prévoit rien : on lit, et on reprend d'abord.
+  if (vue.pause) return (
+    <div className="space-y-5">
+      <EnPause projet={projet} vue={vue} />
+      {vue.statut === "en_cours" ? <Suivre projectId={projet.id} vue={vue} /> : vue.passees.length > 0 && <div className={`px-5 sm:px-6 ${CARTE}`}><Passees passees={vue.passees} ouvert /></div>}
+    </div>
+  );
   if (ecran === "conclure") return <Conclure key={vue.strategie!.id} projectId={projet.id} st={vue.strategie!} aujourdhui={vue.aujourdhui} />;
   if (ecran === "suivre") return <Suivre projectId={projet.id} vue={vue} />;
   if (ecran === "suite") return <Suite projet={projet} vue={vue} derniere={derniere!} poser={() => naviguer(lienGeste(projet.id, "poser"))} />;

@@ -17,7 +17,7 @@ const ST: StrategieVue = {
 const VUE = {
   aujourdhui: "2027-04-16", statut: "en_cours", etat: { code: "a_conclure", besoin: true, geste: "conclure" }, phrase: { cle: "a_conclure_etapes", valeurs: {} }, strategie: ST,
   miseEnPlace: { faites: 30, total: 34, prevues: 32, laissees: 0, retard: 0, bloquees: 0, aCote: 0, semaines: [], aVenir: [] }, resultat: { valeur: 2, le: null, indisponible: null, part: 0.66 },
-  avant: [], etapes: [], aReplacer: 0, attente: [{ id: 30, titre: "Refaire le site", actif: false, depuis: null, etapes: 0 }], autresPlans: [], aCompleter: null, passees: [], brouillon: null, mesures: [], joursSansNouvelles: 1, dernierMouvement: null,
+  avant: [], etapes: [], aReplacer: 0, attente: [{ id: 30, titre: "Refaire le site", actif: false, depuis: null, etapes: 0 }], autresPlans: [], aCompleter: null, campagneAttendue: false, pause: null, passees: [], brouillon: null, mesures: [], joursSansNouvelles: 1, dernierMouvement: null,
 } as VueStrategie;
 const C: Conclusion = {
   bilan: { faites: 30, prevues: 32, total: 34, valeur: 2, cible: 3, unite: "", mesure: "clients", depart: 0 }, verdict: "partie", avant: [{ cle: "messages", valeur: 80, attendu: 75 }, { cle: "reponses", valeur: 9, attendu: null }], semaines: 12,

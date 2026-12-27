@@ -48,6 +48,8 @@ export function premieresReponses(b: Brouillon, mesures: MesureProposee[]): Brou
 export function corpsPatch(avant: Brouillon, apres: Brouillon): Champs {
   return Object.fromEntries(CHAMPS.filter((k) => !pareil(avant[k], apres[k])).map((k) => [k, apres[k]]));
 }
+/** En quittant la page : rien, tant que la personne n'a rien répondu. La mesure choisie d'avance ne compte pas. */
+export const corpsEnPartant = (avant: Brouillon, apres: Brouillon, repondu: boolean): Champs => (repondu ? corpsPatch(avant, apres) : {});
 /** La réponse du serveur, sauf ce que la personne a changé depuis `base`. */
 export function fusionner(local: Brouillon, base: Brouillon, recu: Brouillon): Brouillon {
   return { ...recu, ...corpsPatch(base, local) };

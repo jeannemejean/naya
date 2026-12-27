@@ -3,7 +3,7 @@ import type { TFunction } from "i18next";
 import { departDeBarre } from "@shared/strategie/rythme";
 import type { Bilan } from "@shared/strategie/types";
 import type { Conclusion, EtapeAvant } from "@shared/strategie/vue";
-import { ceQueCaDonne, nb, signeAvant, texteResultat, type Langue } from "@/lib/strategies-textes";
+import { ceQueCaDonne, citer, nb, signeAvant, texteResultat, type Langue } from "@/lib/strategies-textes";
 
 export const cleConclusion = (id: number) => [`/api/strategies/${id}/conclusion`];
 const C = "strategies.conclure";
@@ -30,7 +30,7 @@ export function phraseBilan(t: TFunction, langue: Langue, b: Bilan): string {
 export function phraseFaite(t: TFunction, r: { retirees: number; campagnes: number; echecs: string[] }): string {
   return [
     t(`${C}.faite`), r.retirees > 0 && t(`${C}.retirees`, { count: r.retirees }), r.campagnes > 0 && t(`${C}.arretees`, { count: r.campagnes }),
-    r.echecs.length > 0 && t(`${C}.echecs`, { count: r.echecs.length, noms: r.echecs.map((n) => `« ${n} »`).join(", ") }),
+    r.echecs.length > 0 && t(`${C}.echecs`, { count: r.echecs.length, noms: r.echecs.map((n) => citer(t, n)).join(", ") }),
   ].filter(Boolean).join(" ");
 }
 

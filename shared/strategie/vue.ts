@@ -109,6 +109,10 @@ export type VueStrategie = {
   autresPlans: { id: number; titre: string }[];
   /** Plan repris au premier jour : mesure et cible à donner. */
   aCompleter: { signesVus: number | null } | null;
+  /** Une façon par messages, et pas encore de campagne gardée. */
+  campagneAttendue: boolean;
+  /** Le projet est en pause. `campagnes` : combien elle en a arrêté. */
+  pause: { depuis: JourISO | null; campagnes: number } | null;
   passees: StrategiePassee[];
   /** Sans son plan : l'étape 3 le demande à part. */
   brouillon: (Brouillon & { id: number }) | null;

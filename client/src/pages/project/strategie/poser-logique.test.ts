@@ -4,7 +4,7 @@ import type { Brouillon } from "@shared/strategie/types";
 import type { MesureProposee } from "@shared/strategie/vue";
 import fr from "@/locales/fr";
 import en from "@/locales/en";
-import { changerMesure, choixDe, corpsPatch, fusionner, manqueA, phraseResume, phraseRythme, premieresReponses } from "./poser-logique";
+import { changerMesure, choixDe, corpsEnPartant, corpsPatch, fusionner, manqueA, phraseResume, phraseRythme, premieresReponses } from "./poser-logique";
 
 const i18n = i18next.createInstance();
 await i18n.init({ lng: "fr", resources: { fr: { translation: fr }, en: { translation: en } }, fallbackLng: false, interpolation: { escapeValue: false } });
@@ -72,6 +72,10 @@ describe("les réponses", () => {
   });
   it("n'envoie que ce qui a changé, jamais ce que le serveur prépare", () => {
     expect(corpsPatch(b(), b())).toEqual({});
+    // Ouvrir la page puis partir : la mesure choisie d'avance n'est pas une réponse de la personne.
+    const vide = b({ mesure: null, cible: null }), ouvert = premieresReponses(vide, MESURES);
+    expect(corpsEnPartant(vide, ouvert, false)).toEqual({});
+    expect(corpsEnPartant(vide, { ...ouvert, but: "Signer" }, true)).toMatchObject({ mesure: "clients", but: "Signer" });
     expect(corpsPatch(b(), b({ cible: 4, attente: [], facons: [], faconsPour: "x", plan: {} }))).toEqual({ cible: 4 });
     expect(corpsPatch(b(), b({ arret: null, retirees: ["a"] }))).toEqual({ arret: null, retirees: ["a"] });
   });

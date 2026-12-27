@@ -111,6 +111,19 @@ describe("replacer", () => {
     await replacer("u", 5, maintenant, deps);
     expect(m.taches.map((t) => t.scheduledDate)).toEqual(["2027-01-25", "2027-01-26", "2027-01-27", "2027-01-28"]);
   });
+  it("plus de tâches que de jours : l'ordre du plan tient, « valider » reste avant « lancer »", async () => {
+    const cles = ["a", "b", "c", "d", "e", "f", "g"], jours = cles.map((_, i) => `2027-01-${String(4 + i).padStart(2, "0")}`);
+    const { m, deps } = monde({ st: { reference: cles.map((c, i) => item(`${c}|etape`, jours[i])) }, taches: cles.map((c, i) => tache(i + 1, `${c}|etape`, jours[i])) });
+    expect(await replacer("u", 5, maintenant, deps)).toMatchObject({ replacees: 7, debordent: 0, jusquau: "2027-01-29" });
+    const obtenus = m.taches.map((t) => t.scheduledDate!);
+    expect(obtenus).toEqual([...obtenus].sort());
+    expect(new Set(obtenus).size).toBe(5);
+  });
+  it("les derniers jours sont pleins : les premiers servent encore, sans passer devant", async () => {
+    const { m, deps } = monde({ taches: EN_RETARD(), places: { "2027-01-25": 4, "2027-01-26": 4, "2027-01-27": 0, "2027-01-28": 0, "2027-01-29": 0 } });
+    expect(await replacer("u", 5, maintenant, deps)).toMatchObject({ replacees: 4, debordent: 0 });
+    expect(m.taches.map((t) => t.scheduledDate)).toEqual(["2027-01-25", "2027-01-26", "2027-01-26", "2027-01-26"]);
+  });
   it("placée à la main à une date à venir : pas touchée", async () => {
     const { m, deps } = monde({ taches: [tache(1, "a|etape", "2027-01-04"), tache(2, "b|etape", "2027-01-27", { jourChoisi: "2027-01-27" }), tache(3, "c|etape", "2027-01-27", { jourChoisi: "2027-01-27", archivedAt: new Date() })] });
     expect(await replacer("u", 5, maintenant, deps)).toMatchObject({ replacees: 1, debordent: 0 });

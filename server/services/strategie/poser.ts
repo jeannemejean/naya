@@ -1,5 +1,6 @@
 // Poser une stratégie : le brouillon devient la stratégie en cours, son plan crée ses étapes et ses premières
 // tâches. Un double clic ne pose qu'une fois ; une création qui échoue rend le brouillon, tel qu'il était.
+import { parMessages } from "./vue";
 import type { Strategie } from "@shared/schema";
 import type { Brouillon } from "@shared/strategie/types";
 import { validerArret, validerBut } from "@shared/strategie/valider";
@@ -31,7 +32,6 @@ export interface DepsPoser extends Omit<DepsAnnuler, "replacerJournees" | "premi
 
 const FINIES = new Set(["completed", "skipped"]);
 const DEJA = () => refus(409, "deja_posee", "Cette stratégie est déjà posée.");
-const parMessages = (plan: PlanPrepare) => friseDuPlan(plan).phases.some((p) => p.leviers.some((l) => l.module === "prospection"));
 
 /** Le chiffre au moment de la pose. Rendez-vous et réponses se comptent à partir d'elle. */
 function departDe(b: Brouillon, connue: MesureProposee | undefined): { depart: number | null; valeur: number | null } {
@@ -42,7 +42,7 @@ function departDe(b: Brouillon, connue: MesureProposee | undefined): { depart: n
 
 export async function poser(
   userId: string, id: number, maintenant: Date, deps: DepsPoser = depsPoser,
-): Promise<{ ok: true; taches: number; placementReporte: boolean } | RefusGeste> {
+): Promise<{ ok: true; taches: number; placementReporte: boolean; campagne: boolean } | RefusGeste> {
   const st = await deps.strategie(userId, id);
   if (!st) return refus(404, "introuvable", "Stratégie introuvable.");
   const b = st.brouillon;
@@ -87,10 +87,11 @@ export async function poser(
     if (avant.etapes.length) await deps.majEtapes(userId, avant.etapes.map((e) => e.id), { status: "skipped" });
     // La stratégie connaît son plan avant le placement : chaque tâche prend son jour de la photo.
     const { creees, reporte } = await deps.executer(userId, avant.goalId, p.plan, maintenant, async (planId) => { await deps.maj(id, userId, { planId }); });
-    if (parMessages(p.plan)) {
+    const campagne = parMessages(friseDuPlan(p.plan));
+    if (campagne) {
       void Promise.resolve().then(() => deps.proposerCouche(userId, avant.goalId!, maintenant)).catch((e: any) => console.error("[strategie] campagne à proposer :", e?.message ?? e));
     }
-    return { ok: true, taches: creees, placementReporte: reporte };
+    return { ok: true, taches: creees, placementReporte: reporte, campagne };
   } catch (e: any) {
     console.error(`[strategie] pose de la stratégie ${id} :`, e?.message ?? e);
     await defairePose(userId, (await deps.strategie(userId, id)) ?? posee, avant, deps);

@@ -22,7 +22,7 @@ const mesures: SourcesMesures = {
   nomsProspects: async () => ["Studio Lune"], agenda: async () => [{ titre: "Point Studio Lune", at: new Date("2027-01-12T10:00:00Z") }], releves: async () => [], comptes: async () => [],
 };
 const deps = (o: Partial<DepsVue> = {}, strategies: Strategie[] = [st()]): DepsVue => ({
-  projet: async (_u, id) => (id === 1 ? { id: 1, name: "Agence", client: false, principal: true, enPause: false } : null),
+  projet: async (_u, id) => (id === 1 ? { id: 1, name: "Agence", client: false, principal: true, enPause: false, enPauseDepuis: null, campagnesArretees: 0 } : null),
   strategies: async () => strategies,
   objectifs: async () => [
     { id: 40, title: "Signer 3 nouveaux clients", status: "active", createdAt: new Date("2026-12-01T00:00:00Z"), etapes: 2 },
@@ -56,6 +56,18 @@ describe("vueStrategie : en cours", () => {
     expect(v.avant).toEqual([{ cle: "messages", valeur: 45, attendu: null }, { cle: "reponses", valeur: 6, attendu: null }, { cle: "rendez_vous", valeur: 1, attendu: null }]);
     expect(v.etapes.map((e) => [e.statut, e.faites, e.total])).toEqual([["en_cours", 1, 4], ["a_venir", 0, 1]]);
     expect(v.etapes[1].taches[0]).toMatchObject({ id: null, quand: { semaine: "2027-03-01" } });
+  });
+  it("un projet en pause : la page le sait, avec la date et les campagnes que la pause a arrêtées", async () => {
+    const projet = async () => ({ id: 1, name: "Agence", client: false, principal: true, enPause: true, enPauseDepuis: "2027-01-10", campagnesArretees: 2 });
+    expect((await lire({ projet })).pause).toEqual({ depuis: "2027-01-10", campagnes: 2 });
+    expect((await lire()).pause).toBeNull();
+  });
+  it("une façon par messages sans campagne : la page le sait ; avec une campagne, ou sans messages, non", async () => {
+    const parMessages = { phases: [{ ...frise.phases[0], leviers: [{ id: "x", module: "prospection" }] }, frise.phases[1]] } as any;
+    const jalons = [{ phase: 1, milestoneId: 11 }, { phase: 2, milestoneId: 12 }];
+    expect((await lire({ plan: async () => ({ frise: parMessages, jalons, campagnes: 0 }) })).campagneAttendue).toBe(true);
+    expect((await lire({ plan: async () => ({ frise: parMessages, jalons, campagnes: 2 }) })).campagneAttendue).toBe(false);
+    expect((await lire()).campagneAttendue).toBe(false);
   });
   it("en retard mais déjà replacées par la nuit : une phrase, pas de bouton, rien à faire", async () => {
     const v = await lire({ placees: async () => new Map([["a|etape", placee(1, { completed: true, completedAt: "2027-01-05" })], ["b|etape", placee(2)], ["c|etape", placee(3, { jour: "2027-01-28" })]]) as any });

@@ -5,6 +5,8 @@ import { cacheNeuf, premiereLectureRatee, rendre } from "@/test/rendu";
 import { cleStrategie } from "@/lib/strategies";
 import OngletStrategie from "./OngletStrategie";
 import { cocherDansLaVue } from "./cocher";
+import { CLE_PROPOSITIONS_FIL } from "@/pages/aujourdhui/PropositionEtapes";
+import { cleCampagne } from "./Campagne";
 
 const VUE: VueStrategie = {
   aujourdhui: "2027-01-22", statut: "en_cours", etat: { code: "a_surveiller", besoin: true, geste: "replacer" }, phrase: { cle: "a_surveiller", valeurs: { n: 4 } },
@@ -23,7 +25,7 @@ const VUE: VueStrategie = {
       { id: 22, titre: "Choisir les 15 dernières marques", quand: { jour: "2027-01-27", heure: "10:00" }, faite: false, cle: "choix|etape" }] },
     { id: 3, numero: 3, titre: "Obtenir des rendez-vous", du: "2027-02-01", au: "2027-02-28", statut: "a_venir", faites: 0, total: 1, taches: [{ id: null, titre: "Préparer le premier rendez-vous", quand: { semaine: "2027-02-01" }, faite: false, cle: "rdv|etape" }] },
   ],
-  aReplacer: 4, attente: [{ id: 30, titre: "Refaire le site", actif: false, depuis: null, etapes: 0 }], autresPlans: [], aCompleter: null, passees: [], brouillon: null, mesures: [], joursSansNouvelles: 1, dernierMouvement: "2027-01-21",
+  aReplacer: 4, attente: [{ id: 30, titre: "Refaire le site", actif: false, depuis: null, etapes: 0 }], autresPlans: [], aCompleter: null, campagneAttendue: false, pause: null, passees: [], brouillon: null, mesures: [], joursSansNouvelles: 1, dernierMouvement: "2027-01-21",
 };
 const propre = (h: string) => h.replace(/&#x27;/g, "'").replace(/[  ]/g, " ");
 const page = (o: Partial<VueStrategie> = {}) => {
@@ -31,6 +33,56 @@ const page = (o: Partial<VueStrategie> = {}) => {
   cache.setQueryData(cleStrategie(1), { ...VUE, ...o });
   return propre(rendre(<OngletStrategie projet={{ id: 1, name: "Agence JMD" } as any} />, cache));
 };
+
+describe("un projet en pause", () => {
+  const pause = { depuis: "2027-01-10", campagnes: 0 };
+  it("la page le dit et propose de le reprendre, sans état ni geste du planning", () => {
+    const h = page({ pause, campagneAttendue: true });
+    expect(h).toContain("Ce projet est en pause depuis le 10 janvier");
+    expect(h).toContain("Reprendre le projet");
+    for (const x of ["À surveiller", "Replacer les 4 tâches", "geste=conclure", "Préparer la campagne"]) expect(h).not.toContain(x);
+    expect(h).toContain("16 tâches sur 34");
+  });
+  it("sans stratégie : on reprend d'abord, on ne pose pas", () => {
+    const h = page({ pause: { depuis: null, campagnes: 0 }, statut: "aucune", strategie: null, miseEnPlace: null, resultat: null, etapes: [] });
+    expect(h).toContain("Ce projet est en pause.");
+    expect(h).not.toContain("titre-poser");
+  });
+  it("après une conclusion : le bilan reste lisible, sans proposer une nouvelle pause", () => {
+    const h = page({ pause, statut: "aucune", strategie: null, miseEnPlace: null, resultat: null, etapes: [], passees: [{ id: 3, but: "Signer 2 marques", du: "2026-11-12", au: "2027-01-09", verdict: "echouee", bilan: null, lecon: null, facon: null, annulable: false }] });
+    expect(h).toContain("Signer 2 marques");
+    expect(h).not.toContain("Faire une pause");
+    expect(h).not.toContain("Et maintenant ?");
+  });
+});
+
+describe("suivre : la campagne d'une façon par messages", () => {
+  const avec = (o: { attendue?: boolean; propositions?: unknown[]; depuis?: number }) => {
+    const cache = cacheNeuf();
+    cache.setQueryData(cleStrategie(1), { ...VUE, campagneAttendue: o.attendue ?? true });
+    cache.setQueryData(CLE_PROPOSITIONS_FIL, { actif: true, propositions: o.propositions ?? [] });
+    if (o.depuis) cache.setQueryData(cleCampagne(1), o.depuis);
+    return propre(rendre(<OngletStrategie projet={{ id: 1, name: "Agence JMD" } as any} />, cache));
+  };
+  it("rien n'est prêt : la page le dit et propose de la préparer", () => {
+    const h = avec({});
+    expect(h).toContain("Cette façon de faire passe par des messages");
+    expect(h).toContain("Préparer la campagne");
+    expect(h).toContain("rien ne part sans ton accord");
+  });
+  it("juste après la pose : Naya la prépare, sans bouton", () => {
+    const h = avec({ depuis: Date.now() - 10_000 });
+    expect(h).toContain("Naya prépare ta campagne");
+    expect(h).not.toContain("Préparer la campagne");
+  });
+  it("l'attente ne dure pas toujours : le bouton revient", () => {
+    expect(avec({ depuis: Date.now() - 10 * 60_000 })).toContain("Préparer la campagne");
+  });
+  it("une campagne attend sa validation, ou le plan n'en a pas besoin : pas d'encart", () => {
+    expect(avec({ propositions: [{ id: 4, outil: "proposer_couche", objectif: { id: 9, titre: "x", projetId: 1 }, changements: [], arguments: {}, couche: { proposeeLe: "2027-01-02", campagnes: [] } }] })).not.toContain("passe par des messages");
+    expect(avec({ attendue: false })).not.toContain("passe par des messages");
+  });
+});
 
 describe("suivre", () => {
   it("dit le but, la façon, les deux chiffres, l'état et son geste", () => {

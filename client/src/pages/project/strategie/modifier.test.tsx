@@ -17,7 +17,7 @@ const ST: StrategieVue = {
 const VUE = {
   aujourdhui: "2027-01-22", statut: "en_cours", etat: { code: "en_bonne_voie", besoin: false, geste: "ouvrir" }, phrase: { cle: "en_bonne_voie", valeurs: {} }, strategie: ST,
   miseEnPlace: { faites: 1, total: 4, prevues: 1, laissees: 0, retard: 0, bloquees: 0, aCote: 0, semaines: [], aVenir: [] }, resultat: { valeur: 0, le: null, indisponible: null, part: 0 },
-  avant: [], etapes: [], aReplacer: 0, attente: [], autresPlans: [], aCompleter: null, passees: [], brouillon: null, mesures: [], joursSansNouvelles: 1, dernierMouvement: null,
+  avant: [], etapes: [], aReplacer: 0, attente: [], autresPlans: [], aCompleter: null, campagneAttendue: false, pause: null, passees: [], brouillon: null, mesures: [], joursSansNouvelles: 1, dernierMouvement: null,
 } as VueStrategie;
 const propre = (h: string) => h.replace(/&#x27;/g, "'").replace(/[\u00a0\u202f]/g, " ");
 const page = (o: Partial<VueStrategie> = {}) => { const c = cacheNeuf(); c.setQueryData(cleStrategie(1), { ...VUE, ...o }); return propre(rendre(<OngletStrategie projet={{ id: 1, name: "A" } as any} />, c)); };

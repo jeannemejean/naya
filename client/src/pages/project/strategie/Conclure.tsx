@@ -9,7 +9,7 @@ import { BOUTON_FORT, CARTE, CHAMP, CHOIX, GRIS, LIEN, RADIO } from "@/component
 import { Jauge } from "@/components/strategies/Jauge";
 import { apiRequest } from "@/lib/queryClient";
 import { annoncer, useGeste } from "@/lib/strategies-gestes";
-import { jourLong, signeAvant, texteResultat } from "@/lib/strategies-textes";
+import { citer, jourLong, signeAvant, texteResultat } from "@/lib/strategies-textes";
 import { partDeBarre, departDeBarre } from "@shared/strategie/rythme";
 import { cleConclusion, motMiseEnPlace, phraseFaite, phraseLecon } from "./conclure-logique";
 
@@ -48,7 +48,7 @@ export default function Conclure({ projectId, st, aujourdhui }: { projectId: num
     ? <div><p>{t("strategies.conclure.echec")}</p><button type="button" className={LIEN} onClick={() => refetch()}>{t("strategies.projets.reessayer")}</button></div>
     : <p role="status" className={GRIS}>{t("common.loading")}</p>);
 
-  const { bilan: b } = c, verdict = choisi ?? c.verdict, lecon = ecrite ?? phraseLecon(t, l, c), noms = c.campagnes.map((x) => `« ${x.nom} »`).join(", ");
+  const { bilan: b } = c, verdict = choisi ?? c.verdict, lecon = ecrite ?? phraseLecon(t, l, c), noms = c.campagnes.map((x) => citer(t, x.nom)).join(", ");
   const resultat = { valeur: b.valeur, cible: b.cible, unite: b.unite, mesure: b.mesure ?? null, part: 0, indisponible: b.indisponible ? "lecture" as const : null, le: b.indisponible && b.indisponible !== "jamais" ? b.indisponible : null };
   const envoyer = () => {
     if (!verdict) { setManque(true); document.querySelector<HTMLInputElement>('input[name="verdict"]')?.focus(); return; }

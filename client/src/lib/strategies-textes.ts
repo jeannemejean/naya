@@ -9,6 +9,8 @@ import { jourAffiche } from "./date-affichee";
 
 export type Langue = string | undefined;
 const anglais = (l: Langue) => !!l?.startsWith("en");
+/** Un nom dans une phrase, avec les guillemets de la langue. */
+export const citer = (t: TFunction, nom: string) => t("strategies.citer", { nom, interpolation: { escapeValue: false } });
 export const majuscule = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** « 1er mars » : le navigateur écrit « 1 mars ». */
 const premier = (s: string, l: Langue) => (anglais(l) ? s : s.replace(/(^|\s)1 (?=\p{L})/u, "$11er "));

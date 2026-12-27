@@ -5,7 +5,7 @@ import { CODES_ETAT } from "@shared/strategie/etat";
 import { CLES_PHRASE, type Phrase, type Tableau } from "@shared/strategie/vue";
 import fr from "@/locales/fr";
 import en from "@/locales/en";
-import { avantLe, ceQueCaDonne, dureeSemaine, texteFacon, libelleEtat, phraseEtat, phraseTete, quand, signeAvant, texteResultat, type Langue } from "./strategies-textes";
+import { avantLe, ceQueCaDonne, citer, dureeSemaine, texteFacon, libelleEtat, phraseEtat, phraseTete, quand, signeAvant, texteResultat, type Langue } from "./strategies-textes";
 
 const i18n = i18next.createInstance();
 await i18n.init({ lng: "fr", resources: { fr: { translation: fr }, en: { translation: en } }, fallbackLng: false, interpolation: { escapeValue: false } });
@@ -115,6 +115,10 @@ describe("les jours", () => {
     expect(quand(T.fr, "fr", "2027-01-22", { semaine: "2027-02-08" })).toBe("semaine du 8 février");
     expect(quand(T.en, "en", "2027-01-22", { jour: "2027-01-25", heure: "14:30" })).toBe("Monday, 14:30");
     expect(quand(T.fr, "fr", "2027-01-22", {})).toBe("");
+  });
+  it("un nom se cite avec les guillemets de la langue", () => {
+    expect(citer(T.fr, "Marques déco")).toBe("« Marques déco »");
+    expect(citer(T.en, "Marques déco")).toBe("“Marques déco”");
   });
   it("l'année se dit seulement quand elle est loin : plus de six mois, dans une autre année", () => {
     expect(avantLe(T.fr, "fr", "2027-01-22", "2027-03-08")).toBe("Avant le 8 mars");

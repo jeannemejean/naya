@@ -10,7 +10,7 @@ import { poser } from "./poser";
 describe("poser", () => {
   it("la stratégie part avec son but, sa façon, sa photo et son départ", async () => {
     const { w, poser: d } = monde();
-    expect(await poser("u", 7, MAINTENANT, d)).toEqual({ ok: true, taches: 2, placementReporte: false });
+    expect(await poser("u", 7, MAINTENANT, d)).toEqual({ ok: true, taches: 2, placementReporte: false, campagne: true });
     expect(w.st).toMatchObject({
       statut: "en_cours", goalId: 40, planId: 9, but: "Signer 3 clients", mesure: "clients", depart: 1, cible: 3, echeance: "2027-04-30", echeanceInitiale: "2027-04-30", heuresSemaine: 5,
       arretDate: "2027-03-12", arretInitial: "2027-03-12", arretMesure: "rendez_vous", arretSeuil: 2, attente: [43], reference: PHOTO, poseeLe: "2027-01-22", annulation: { geste: "pose" },
@@ -41,7 +41,7 @@ describe("poser", () => {
   });
   it("le placement échoue : la stratégie reste, l'écran le dit", async () => {
     const { w, poser: d } = monde({ panne: "placement" });
-    expect(await poser("u", 7, MAINTENANT, d)).toEqual({ ok: true, taches: 0, placementReporte: true });
+    expect(await poser("u", 7, MAINTENANT, d)).toMatchObject({ ok: true, taches: 0, placementReporte: true });
     expect(w.st.statut).toBe("en_cours");
   });
   it("les étapes ne se créent pas : tout revient au brouillon", async () => {
@@ -77,7 +77,7 @@ describe("poser", () => {
     await vi.waitFor(() => expect(w.couches).toEqual([40])); expect(w.campagnes).toBe(0);
     const sans = monde({ b: { retirees: [] } }); const p = sans.w.st.brouillon!.plan as any;
     sans.w.st.brouillon!.plan = { ...p, reglages: [...p.reglages, { id: "prospection-froid", actif: false }] };
-    await poser("u", 7, MAINTENANT, sans.poser); expect(sans.w.couches).toEqual([]);
+    expect(await poser("u", 7, MAINTENANT, sans.poser)).toMatchObject({ campagne: false }); expect(sans.w.couches).toEqual([]);
   });
   it("une campagne qui ne se prépare pas n'empêche pas la pose", async () => {
     const { poser: d } = monde(); d.proposerCouche = async () => { throw new Error("IA en panne"); };

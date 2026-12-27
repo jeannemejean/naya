@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ItemPhoto } from "@shared/strategie/types";
 import { miseEnPlace } from "@shared/strategie/mise-en-place";
 import type { TachePlacee } from "../fil/plan-placement-deps";
-import { compterACote, dateProposee, etapeOuverte, etapesDuPlan, prochaineTache, tachesDuCompte, tachesEnRetard, tachesLaissees, type EtapeReelle } from "./plan-lu";
+import { compterACote, dateProposee, etapeOuverte, etapesDuPlan, prochaineTache, tachesDuCompte, tachesEnRetard, tachesLaissees, type EtapeReelle, titreCourt } from "./plan-lu";
 
 const PHASES = [
   { numero: 1, debut: "2027-01-04", fin: "2027-01-17" }, { numero: 2, debut: "2027-01-18", fin: "2027-01-31" }, { numero: 3, debut: "2027-02-01", fin: "2027-02-28" },
@@ -157,5 +157,16 @@ describe("dateProposee", () => {
   it("sinon la fin plus le retard de l'étape, en semaines entières, une au moins", () => {
     expect(dateProposee(o)).toBe("2027-05-14"); // 10 jours de retard : deux semaines
     expect(dateProposee({ ...o, aujourdhui: "2027-01-20" })).toBe("2027-05-07");
+  });
+});
+
+describe("titreCourt", () => {
+  it("un titre fait de plusieurs tâches perd ses parenthèses", () => {
+    expect(titreCourt("Liste de 30 marques cibles · Offre d'entrée à faible risque (essai, mission courte) · Vitrine de 2 ou 3 preuves (projets spec compris)"))
+      .toBe("Liste de 30 marques cibles · Offre d'entrée à faible risque · Vitrine de 2 ou 3 preuves");
+  });
+  it("un titre simple, ou écrit par la personne, reste tel quel", () => {
+    expect(titreCourt("Écrire aux marques (les 15 premières)")).toBe("Écrire aux marques (les 15 premières)");
+    expect(titreCourt("Tourner · (essai)")).toBe("Tourner · (essai)");
   });
 });

@@ -15,7 +15,7 @@ import { etapesAvant, lireMesure, mesuresPossibles, type SourcesMesures } from "
 import { compterACote, dateProposee, etapeOuverte, etapesDuPlan, prochaineTache, tachesDuCompte, tachesEnRetard, tachesLaissees, type EtapeReelle, type Jalon } from "./plan-lu";
 import { depsVue } from "./vue-deps";
 
-export type ProjetLu = { id: number; name: string; client: boolean; principal: boolean; enPause: boolean };
+export type ProjetLu = { id: number; name: string; client: boolean; principal: boolean; enPause: boolean; enPauseDepuis: JourISO | null; campagnesArretees: number };
 export type ObjectifLu = { id: number; title: string; status: string | null; createdAt: Date | null; etapes: number };
 
 export interface DepsVue {
@@ -25,7 +25,7 @@ export interface DepsVue {
   strategies: (userId: string, projectId: number) => Promise<Strategie[]>;
   objectifs: (userId: string, projectId: number) => Promise<ObjectifLu[]>;
   /** null : supprimé, ou illisible. */
-  plan: (userId: string, planId: number) => Promise<{ frise: Frise; jalons: Jalon[]; /** La date de fin que la reprise a déjà suggérée. */ suggeree?: JourISO | null } | null>;
+  plan: (userId: string, planId: number) => Promise<{ frise: Frise; jalons: Jalon[]; /** La date de fin que la reprise a déjà suggérée. */ suggeree?: JourISO | null; /** Campagnes gardées pour ce plan. */ campagnes?: number } | null>;
   etapes: (userId: string, goalId: number) => Promise<EtapeReelle[]>;
   placees: (userId: string, planId: number) => Promise<Map<string, TachePlacee>>;
   /** Tâches cochées depuis ce jour pour cet objectif. */
@@ -37,6 +37,9 @@ export interface DepsVue {
   dernierMouvement: (userId: string, projectId: number) => Promise<JourISO | null>;
   mesures: SourcesMesures;
 }
+
+/** PURE. Cette façon de faire passe par des messages à des prospects : il lui faut une campagne. */
+export const parMessages = (frise: Pick<Frise, "phases">) => frise.phases.some((p) => p.leviers.some((l) => l.module === "prospection"));
 
 /** Au-delà, les vacances passées ne changent plus rien à ce qui se lit. */
 const RECUL_MAX = 300;
@@ -181,6 +184,8 @@ export async function vueStrategie(
     } : null,
     miseEnPlace: mep, resultat, avant, etapes: etapesVues, aReplacer, attente, autresPlans: plans.filter((p) => p.id !== st?.goalId),
     aCompleter: aCompleter ? { signesVus } : null,
+    pause: projet.enPause ? { depuis: projet.enPauseDepuis, campagnes: projet.campagnesArretees } : null,
+    campagneAttendue: !!st && !!plan && !plan.campagnes && parMessages(plan.frise),
     passees: conclues.map((s) => ({ id: s.id, but: s.but, du: s.poseeLe, au: s.conclueLe, verdict: s.verdict ?? null, bilan: s.bilan ?? null, lecon: s.lecon, facon: s.facon ?? null,
       annulable: !st && s.annulation?.geste === "conclusion" && new Date(s.annulation.jusqua) > maintenant })),
     brouillon: brouillon?.brouillon ? { ...brouillon.brouillon, id: brouillon.id, plan: null } : null,

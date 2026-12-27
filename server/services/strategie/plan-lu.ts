@@ -127,7 +127,7 @@ export function etapesDuPlan(o: PlanLu): EtapeVue[] {
     const reelle = reelles.get(o.jalons.find((j) => j.phase === p.numero)?.milestoneId ?? -1);
     const taches = (parEtape.get(p.numero) ?? []).sort((a, b) => a.tri.localeCompare(b.tri) || a.vue.cle.localeCompare(b.vue.cle)).map((x) => x.vue);
     return {
-      id: reelle?.id ?? null, numero: p.numero, titre: reelle?.title ?? (p.etapes ?? []).map((e) => e.titre).join(" · "), du: p.debut, au: p.fin,
+      id: reelle?.id ?? null, numero: p.numero, titre: titreCourt(reelle?.title ?? (p.etapes ?? []).map((e) => e.titre).join(" · ")), du: p.debut, au: p.fin,
       statut: finies.has(p.numero) ? "faite" as const : p.numero === ouverte ? "en_cours" as const : "a_venir" as const,
       faites: taches.filter((t) => t.faite).length, total: taches.length, taches,
     };
@@ -135,6 +135,12 @@ export function etapesDuPlan(o: PlanLu): EtapeVue[] {
 }
 
 /** La plus proche encore à faire dans le planning. */
+/** PURE. Une étape nommée par plusieurs tâches (« A (détail) · B (détail) ») : les détails se lisent sur les tâches. */
+export function titreCourt(titre: string): string {
+  const parties = titre.split(" · ");
+  return parties.length < 2 ? titre : parties.map((p) => p.replace(/\s*\([^()]*\)/g, "").trim() || p).join(" · ");
+}
+
 export function prochaineTache(etapes: EtapeVue[], aujourdhui: JourISO): { titre: string; jour: JourISO; heure?: string } | null {
   const cle = (t: TacheVue) => `${t.quand.jour} ${t.quand.heure ?? "99"}`;
   const t = etapes.flatMap((e) => e.taches).filter((x) => !x.faite && x.id !== null && x.quand.jour && x.quand.jour >= aujourdhui && !x.retard)

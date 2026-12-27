@@ -23,6 +23,7 @@ import PoserBut from "./PoserBut";
 import PoserFacon from "./PoserFacon";
 import PoserPlan from "./PoserPlan";
 import ResumePose from "./ResumePose";
+import { cleCampagne } from "./Campagne";
 import { CHAMP_DE, manqueA, valeurDuJour, type CodePose } from "./poser-logique";
 import { DEPASSE, useBrouillon } from "./useBrouillon";
 
@@ -53,9 +54,10 @@ export default function Poser({ projectId, vue, arrive = false }: { projectId: n
     queryKey: ["poser-plan", id, b && signaturePlan(b), b?.heures, b?.echeance, b?.retirees.join("|")], enabled: etape === 3, ...PREPARE, placeholderData: keepPreviousData,
     queryFn: async () => { await garder(); return (await envoyer<{ apercu: ApercuPlan }>(`/api/strategies/${id}/plan`)).apercu; },
   });
-  const poser = useMutation<{ taches: number; placementReporte: boolean }, Error>({
+  const poser = useMutation<{ taches: number; placementReporte: boolean; campagne: boolean }, Error>({
     mutationFn: async () => { await garder(); return envoyer(`/api/strategies/${id}/poser`); },
     onSuccess: (r) => {
+      if (r.campagne) qc.setQueryData(cleCampagne(projectId), Date.now());
       annoncer(t, qc, r.placementReporte ? t("strategies.poser.poseeReportee") : t("strategies.poser.posee", { count: r.taches }), () => apiRequest("POST", `/api/strategies/${id}/annuler`, {}));
       void rafraichir(qc);
     },

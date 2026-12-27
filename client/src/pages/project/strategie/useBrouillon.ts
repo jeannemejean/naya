@@ -7,7 +7,7 @@ import type { MesureProposee } from "@shared/strategie/vue";
 import { apiRequest } from "@/lib/queryClient";
 import { rafraichir } from "@/lib/strategies";
 import { codeRefus } from "@/lib/strategies-gestes";
-import { corpsPatch, fusionner, premieresReponses } from "./poser-logique";
+import { corpsEnPartant, corpsPatch, fusionner, premieresReponses } from "./poser-logique";
 
 const PAUSE = 600;
 /** La stratégie a changé ailleurs (posée dans un autre onglet) : la page se relit, sans message d'erreur. */
@@ -53,7 +53,7 @@ export function useBrouillon(projectId: number, mesures: MesureProposee[]) {
     void ouvrir();
     // Fermer l'onglet du navigateur ne perd pas la dernière phrase.
     const partir = () => {
-      const corps = reste();
+      const corps = serveur.current && local.current ? corpsEnPartant(serveur.current, local.current, minuteur.current !== undefined) : {};
       if (Object.keys(corps).length) void fetch(`/api/strategies/${id.current}/brouillon`, { method: "PATCH", keepalive: true, credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps) }).catch(() => {});
     };
     window.addEventListener("pagehide", partir);

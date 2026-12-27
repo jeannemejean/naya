@@ -1,4 +1,5 @@
 // Branchement en base de la page Stratégie (vue.ts reste testable). Toute lecture porte le userId.
+import type { Couche } from "../cerveau/couche";
 import { and, asc, count, desc, eq, gte, inArray, isNull, max, or } from "drizzle-orm";
 import { content, leads, outreachMessages, plansObjectif, projectGoals, projectMilestones, projects, tasks } from "@shared/schema";
 import type { JourISO } from "@shared/strategie/types";
@@ -14,11 +15,12 @@ import type { DepsVue, ProjetLu } from "./vue";
 
 type LigneProjetLue = Pick<typeof projects.$inferSelect, "id" | "name" | "projectKind" | "isPrimary" | "projectStatus" | "pause">;
 const colonnes = { id: projects.id, name: projects.name, projectKind: projects.projectKind, isPrimary: projects.isPrimary, projectStatus: projects.projectStatus, pause: projects.pause };
-const projetLu = (p: LigneProjetLue): ProjetLu => ({ id: p.id, name: p.name, client: p.projectKind === "client", principal: !!p.isPrimary, enPause: p.projectStatus === "paused" });
+const projetLu = (p: LigneProjetLue): ProjetLu => ({ id: p.id, name: p.name, client: p.projectKind === "client", principal: !!p.isPrimary, enPause: p.projectStatus === "paused",
+  enPauseDepuis: p.pause?.depuis?.slice(0, 10) ?? null, campagnesArretees: p.pause?.campagnes.length ?? 0 });
 
-export async function projetsDuCompte(userId: string): Promise<(ProjetLu & { enPauseDepuis: JourISO | null; campagnesArretees: number })[]> {
+export async function projetsDuCompte(userId: string): Promise<ProjetLu[]> {
   const l = await db.select(colonnes).from(projects).where(eq(projects.userId, userId)).orderBy(asc(projects.id));
-  return l.map((p) => ({ ...projetLu(p), enPauseDepuis: p.pause?.depuis?.slice(0, 10) ?? null, campagnesArretees: p.pause?.campagnes.length ?? 0 }));
+  return l.map(projetLu);
 }
 
 export const depsVue: DepsVue = {
@@ -42,7 +44,8 @@ export const depsVue: DepsVue = {
     const ligne = await depsPlacementPlan.lirePlan(userId, planId);
     if (!ligne) return null;
     try {
-      return { frise: friseDuPlan(planPrepareDe(ligne)), jalons: (ligne.jalons as Jalon[] | null) ?? [], suggeree: ligne.echeanceSuggeree ? String(ligne.echeanceSuggeree) : null };
+      return { frise: friseDuPlan(planPrepareDe(ligne)), jalons: (ligne.jalons as Jalon[] | null) ?? [], suggeree: ligne.echeanceSuggeree ? String(ligne.echeanceSuggeree) : null,
+        campagnes: (ligne.couche as Couche | null)?.campagnes?.length ?? 0 };
     } catch (e: any) {
       console.error(`[strategie] plan ${planId} illisible :`, e?.message ?? e);
       return null;

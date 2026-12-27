@@ -14,9 +14,10 @@ import { apiRequest } from "@/lib/queryClient";
 import { raisonRefusTache } from "@/lib/refus-tache";
 import { cleStrategie, lienGeste, rafraichir } from "@/lib/strategies";
 import { annoncer, useGeste, useReplacer, useSuite } from "@/lib/strategies-gestes";
-import { ceQueCaDonne, jourLong, nb, phraseEtat, texteFacon, texteResultat } from "@/lib/strategies-textes";
+import { ceQueCaDonne, citer, jourLong, nb, phraseEtat, texteFacon, texteResultat } from "@/lib/strategies-textes";
 import { PropositionsFil } from "@/pages/aujourdhui/PropositionEtapes";
 import LivrablesPanel from "../LivrablesPanel";
+import { CampagneAPreparer } from "./Campagne";
 import CeQuiAttend from "./CeQuiAttend";
 import { cocherDansLaVue } from "./cocher";
 import Completer from "./Completer";
@@ -103,15 +104,15 @@ export default function Suivre({ projectId, vue }: { projectId: number; vue: Vue
             {t("strategies.suivre.posee", { jour: jour(st.poseeLe) })}{st.heuresSemaine ? `, ${t("strategies.suivre.heures", { n: nb(st.heuresSemaine, l) })}` : ""}
             {st.echeance !== st.echeanceInitiale && `. ${t("strategies.suivre.repoussee", { avant: jour(st.echeanceInitiale), apres: jour(st.echeance) })}`}
           </p>
-          {annulable && <button type="button" className={LIEN} disabled={annuler.isPending} onClick={() => annuler.mutate()}>{t(`strategies.annulables.${annulable}`)}</button>}
+          {annulable && !vue.pause && <button type="button" className={LIEN} disabled={annuler.isPending} onClick={() => annuler.mutate()}>{t(`strategies.annulables.${annulable}`)}</button>}
         </div>
-        <div className="flex flex-wrap gap-2"><button type="button" className={BOUTON} onClick={() => setModifie({ proposee: null })}>{t("strategies.suivre.modifier")}</button>
+        {!vue.pause && <div className="flex flex-wrap gap-2"><button type="button" className={BOUTON} onClick={() => setModifie({ proposee: null })}>{t("strategies.suivre.modifier")}</button>
           {vue.etat.geste !== "conclure" && <Link href={lienGeste(projectId, "conclure")} className={BOUTON}>{t("strategies.conclure.titre")}</Link>}
-        </div>
+        </div>}
       </header>
       {modifie && <DialogueModifier vue={vue} proposee={modifie.proposee} onFermer={() => setModifie(null)} />}
 
-      <section aria-label={t("strategies.suivre.ouTuEnEs")} className="flex flex-wrap items-center justify-between gap-4 rounded-carte bg-accent p-5 text-foreground sm:p-6">
+      {!vue.pause && <section aria-label={t("strategies.suivre.ouTuEnEs")} className="flex flex-wrap items-center justify-between gap-4 rounded-carte bg-accent p-5 text-foreground sm:p-6">
         <div className="min-w-0 max-w-[66ch]" aria-live="polite">
           <EtatProjet etat={vue.etat} />
           <p className="mt-1 [overflow-wrap:anywhere]">{phraseEtat(t, l, vue.aujourdhui, vue.phrase)}</p>
@@ -124,10 +125,11 @@ export default function Suivre({ projectId, vue }: { projectId: number; vue: Vue
             {prolonge && <button type="button" className={BOUTON} disabled={continuer.isPending} onClick={() => continuer.mutate(prolonge)}>{t("strategies.modifier.continuer")}</button>}
           </div>
         )}
-      </section>
+      </section>}
 
       {vue.aCompleter && <Completer vue={vue} />}
-      <PropositionsFil projetId={projectId} outils={["proposer_couche"]} />
+      {!vue.pause && <PropositionsFil projetId={projectId} outils={["proposer_couche"]} />}
+      {vue.campagneAttendue && !vue.pause && st.goalId !== null && <CampagneAPreparer projectId={projectId} goalId={st.goalId} />}
 
       <div className="grid gap-5 lg:grid-cols-2">
         <section className={BLOC}>
@@ -175,7 +177,7 @@ export default function Suivre({ projectId, vue }: { projectId: number; vue: Vue
         </section>
       )}
 
-      {vue.autresPlans.length > 0 && <p className={`p-5 ${CARTE}`}>{t("strategies.suivre.autresPlans", { count: vue.autresPlans.length, titres: vue.autresPlans.map((p) => `« ${p.titre} »`).join(", ") })}</p>}
+      {vue.autresPlans.length > 0 && <p className={`p-5 ${CARTE}`}>{t("strategies.suivre.autresPlans", { count: vue.autresPlans.length, titres: vue.autresPlans.map((p) => citer(t, p.titre)).join(", ") })}</p>}
       {enCartes(
         <>
           <Repli titre={t("strategies.attente.titre", { n: vue.attente.length })} ouvert={vue.autresPlans.length > 0}><CeQuiAttend projectId={projectId} vue={vue} /></Repli>

@@ -13,7 +13,7 @@ import type { EtatEtape } from "../fil/plan-evenements-deps";
 import type { Reglage } from "../methodes/frise";
 import { aujourdhuiParis } from "../repack-from";
 import type { ChampsStrategie } from "./depot";
-import { tachesEnRetard } from "./plan-lu";
+import { tachesEnRetard, titreCourt } from "./plan-lu";
 import { refus, type RefusGeste } from "./refus";
 import { depsSuivre } from "./suivre-deps";
 import { debutDeLecture, type DepsVue } from "./vue";
@@ -102,19 +102,21 @@ export async function replacer(
   for (let j = jourPlus(aujourdhui, 1), i = 0; fenetre.length < JOURS_RATTRAPAGE && i < 60; j = jourPlus(j, 1), i++) if (travaille(j)) fenetre.push(j);
   const apres = jourPlus(fenetre.at(-1) ?? aujourdhui, 1);
 
-  const charge = new Map(fenetre.map((j) => [j, 0]));
+  let dernier = 0;
   const avant: Record<string, unknown>[] = [], posees: { id: number; scheduledDate: JourISO }[] = [], cles: string[] = [];
   let debordent = 0;
   const lot = `rattrapage-${randomUUID()}`;
   try {
-    for (const r of retard) {
+    for (const [i, r] of retard.entries()) {
       const t = await deps.tache(r.id);
       if (!t || t.userId !== userId || t.completed) continue;
       const minutes = t.estimatedDuration || DUREE_TACHE;
       let place: { jour: JourISO; heure: string } | null = null;
-      for (const jour of [...fenetre].sort((a, b) => charge.get(a)! - charge.get(b)! || a.localeCompare(b))) {
-        const heure = await deps.creneau(userId, jour, minutes);
-        if (heure) { place = { jour, heure }; charge.set(jour, charge.get(jour)! + 1); break; }
+      // Réparties sur la semaine sans qu'une tâche passe devant une plus ancienne.
+      const vise = Math.max(dernier, Math.floor((i * fenetre.length) / retard.length));
+      for (const n of [...fenetre.keys()].slice(vise).concat([...fenetre.keys()].slice(dernier, vise))) {
+        const heure = await deps.creneau(userId, fenetre[n], minutes);
+        if (heure) { place = { jour: fenetre[n], heure }; dernier = n; break; }
       }
       if (!place) { place = await deps.premierLibre(userId, apres, minutes); debordent++; }
       avant.push({ id: t.id, scheduledDate: t.scheduledDate, scheduledTime: t.scheduledTime, scheduledEndTime: t.scheduledEndTime, archivedAt: t.archivedAt });
@@ -193,7 +195,7 @@ export async function passerALaSuite(
   const titre = etapes.find((e) => e.id === active.id)!.title;
   await deps.confirmer(active.id);
   const apres = await deps.etapes(userId, st.goalId);
-  const suivante = apres.find((e) => e.id === etapeEnCours(apres)?.id)?.title ?? null;
+  const ouverte = apres.find((e) => e.id === etapeEnCours(apres)?.id)?.title, suivante = ouverte ? titreCourt(ouverte) : null;
   const reprise = await deps.journal({
     userId, lot: randomUUID(), taskId: null, action: "phase_avancee", raison: "Tu as fermé cette étape.", vueAt: maintenant,
     avant: { title: titre, etapes: avant }, apres: { title: suivante, scheduledDate: aujourdhuiParis(maintenant) },

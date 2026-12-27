@@ -6,7 +6,7 @@ import { projetsDuCompte } from "./vue-deps";
 import { vueStrategie, type ProjetLu } from "./vue";
 
 export interface DepsTableau {
-  projets: (userId: string) => Promise<(ProjetLu & { enPauseDepuis: JourISO | null; campagnesArretees: number })[]>;
+  projets: (userId: string) => Promise<ProjetLu[]>;
   vue: (userId: string, projectId: number, maintenant: Date) => Promise<VueStrategie | null>;
 }
 export const depsTableau: DepsTableau = {
