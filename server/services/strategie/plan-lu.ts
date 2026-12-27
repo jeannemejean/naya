@@ -77,7 +77,7 @@ export type TacheEnRetard = {
   cle: string; id: number; titre: string; jour: JourISO | null; archivee: boolean; jourChoisi: JourISO | null;
   /** Le jour prévu par le plan. */
   prevue: JourISO;
-  /** Faux : la reprise de la nuit lui a déjà redonné un jour. */
+  /** Faux : la reprise de la nuit lui a déjà redonné un jour, ou la personne lui en a choisi un à venir. */
   aReplacer: boolean;
 };
 
@@ -88,7 +88,7 @@ export function tachesEnRetard(o: PlanLu): TacheEnRetard[] {
     const t = placee!, jour = t.suite?.jour ?? t.jour ?? null, archivee = !!t.archivee;
     return {
       cle, id: t.suite?.id ?? t.id, titre: t.suite?.titre ?? t.titre, jour, archivee, jourChoisi: t.jourChoisi ?? null, prevue,
-      aReplacer: archivee || !jour || jour < o.aujourdhui,
+      aReplacer: (archivee || !jour || jour < o.aujourdhui) && !(t.jourChoisi && t.jourChoisi >= o.aujourdhui),
     };
   });
 }

@@ -1,9 +1,11 @@
 // Pause, reprise, suppression : ce qui va se passer est dit avant, avec les vrais nombres.
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { apiRequest } from "@/lib/queryClient";
 import { rafraichir } from "@/lib/strategies";
+import { citer } from "@/lib/strategies-textes";
 import { useToast } from "@/hooks/use-toast";
 import { Fenetre } from "@/components/strategies/Fenetre";
 import { BOUTON, BOUTON_FORT } from "@/components/strategies/formes";
@@ -11,6 +13,17 @@ import { BOUTON, BOUTON_FORT } from "@/components/strategies/formes";
 type Projet = { id: number; nom: string };
 type Apercu = { taches: number; campagnes: { id: number; nom: string }[]; posts: number };
 type Fait = { taches: number; campagnes: number; echecs: string[] };
+
+/** Le projet est en pause, mais une campagne a refusé : elle envoie encore, et c'est le seul fait qui compte. */
+export function EchecPause({ noms }: { noms: string[] }) {
+  const { t } = useTranslation();
+  return <p role="alert" className="rounded-champ bg-accent p-4">{t("strategies.pause.echecs", { count: noms.length, noms: noms.map((n) => citer(t, n)).join(", ") })}</p>;
+}
+/** PURE. Ce que dit une reprise : les tâches revenues, et la campagne qui n'a pas pu repartir. */
+export function messageReprise(t: TFunction, r: Fait & { nom: string }): { title: string; variant?: "destructive" } {
+  const debut = r.taches ? t("strategies.reprise.faitTaches", { count: r.taches, nom: r.nom }) : t("strategies.reprise.fait", { nom: r.nom });
+  return r.echecs.length ? { title: `${debut} ${t("strategies.reprise.echecs", { count: r.echecs.length, noms: r.echecs.map((n) => citer(t, n)).join(", ") })}`, variant: "destructive" } : { title: debut };
+}
 
 export function DialoguePause({ projet, onFermer }: { projet: Projet; onFermer: () => void }) {
   const { t } = useTranslation();
@@ -20,14 +33,17 @@ export function DialoguePause({ projet, onFermer }: { projet: Projet; onFermer: 
   const pause = useMutation({
     mutationFn: async (): Promise<Fait> => (await apiRequest("POST", `/api/projects/${projet.id}/pause`, {})).json(),
     onSuccess: (r) => {
+      if (r.echecs.length) return; // la fenêtre reste, pour réessayer : la page se relit à sa fermeture
       rafraichir(qc);
-      toast(r.echecs.length ? { title: t("strategies.pause.echecs", { noms: r.echecs.join(", ") }), variant: "destructive" } : { title: t("strategies.pause.fait", { nom: projet.nom }) });
+      toast({ title: t("strategies.pause.fait", { nom: projet.nom }) });
       onFermer();
     },
   });
+  const echecs = pause.data?.echecs ?? [];
+  const fermer = () => { if (echecs.length) rafraichir(qc); onFermer(); };
   return (
-    <Fenetre titre={t("strategies.pause.titre", { nom: projet.nom })} texte={t("strategies.pause.texte")} onFermer={onFermer}>
-        <div aria-live="polite" className="min-h-[24px]">
+    <Fenetre titre={t("strategies.pause.titre", { nom: projet.nom })} texte={t("strategies.pause.texte")} onFermer={fermer}>
+        {echecs.length > 0 ? <EchecPause noms={echecs} /> : (        <div aria-live="polite" className="min-h-[24px]">
           {a ? (
             <>
             <ul className="mb-3 list-disc space-y-2 pl-5 empty:hidden">
@@ -38,10 +54,10 @@ export function DialoguePause({ projet, onFermer }: { projet: Projet; onFermer: 
             <p>{t("strategies.pause.retour")}</p>
             </>
           ) : <p>{t(isError ? "strategies.projets.illisible" : "common.loading")}</p>}
-        </div>
+        </div>)}
         <div className="flex flex-wrap justify-end gap-3">
-          <button type="button" className={BOUTON} onClick={onFermer}>{t("common.cancel")}</button>
-          <button type="button" className={BOUTON_FORT} disabled={!a || pause.isPending} onClick={() => pause.mutate()}>{t("strategies.pause.confirmer")}</button>
+          <button type="button" className={BOUTON} onClick={fermer}>{t(echecs.length ? "common.close" : "common.cancel")}</button>
+          <button type="button" className={BOUTON_FORT} disabled={!a || pause.isPending} onClick={() => pause.mutate()}>{t(echecs.length ? "strategies.projets.reessayer" : "strategies.pause.confirmer")}</button>
         </div>
     </Fenetre>
   );
@@ -56,7 +72,7 @@ export function useReprendre(apres: () => void = () => {}) {
       ({ ...(await (await apiRequest("POST", `/api/projects/${projet.id}/reprendre`, { campagnes })).json()), nom: projet.nom }),
     onSuccess: (r) => {
       rafraichir(qc);
-      toast({ title: r.taches ? t("strategies.reprise.faitTaches", { count: r.taches, nom: r.nom }) : t("strategies.reprise.fait", { nom: r.nom }) });
+      toast(messageReprise(t, r));
       apres();
     },
   });

@@ -217,6 +217,24 @@ describe("modifierTache / heure choisie", () => {
   });
 });
 
+describe("modifierTache : une tâche du plan que Naya avait laissée tomber", () => {
+  const laissee = { ...TACHE, archivedAt: new Date("2026-10-05T04:00:00Z"), actionData: { planId: 9, cle: "liste|etape" } };
+  it("un jour donné la remet dans le planning", async () => {
+    storageMock.getTask.mockResolvedValue(laissee);
+    await modifierTache("user-1", 42, { scheduledDate: "2026-10-08" });
+    expect(storageMock.updateTask.mock.calls[0][1]).toMatchObject({ archivedAt: null, scheduledDate: "2026-10-08" });
+  });
+  it("un autre texte, une tâche déjà faite, ou une tâche hors plan : elle reste rangée", async () => {
+    storageMock.getTask.mockResolvedValue(laissee);
+    await modifierTache("user-1", 42, { title: "Autre" });
+    storageMock.getTask.mockResolvedValue({ ...laissee, completed: true });
+    await modifierTache("user-1", 42, { scheduledDate: "2026-10-08" });
+    storageMock.getTask.mockResolvedValue({ ...laissee, actionData: null });
+    await modifierTache("user-1", 42, { scheduledDate: "2026-10-08" });
+    for (const [, patch] of storageMock.updateTask.mock.calls) expect(patch).not.toHaveProperty("archivedAt");
+  });
+});
+
 describe("archiverTache", () => {
   it("pose archivedAt sur la tâche de l'utilisatrice, sans jamais la supprimer", async () => {
     const r = await archiverTache("user-1", 42);

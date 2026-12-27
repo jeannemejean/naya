@@ -132,23 +132,23 @@ describe("annuler une conclusion", () => {
     for (const taches of ["retirer", "garder"] as const) {
       const { w, deps, etat } = monde(), avant = etat();
       await conclure("u", 7, { ...CHOIX, taches }, NOW, deps);
-      expect(await annuler("u", 7, plusTard(23), deps)).toEqual({ ok: true, geste: "conclusion" });
+      expect(await annuler("u", 7, "conclusion", plusTard(23), deps)).toEqual({ ok: true, geste: "conclusion" });
       expect(etat()).toEqual(avant); expect(w.st).toMatchObject({ statut: "en_cours", verdict: null, lecon: null, bilan: null, conclueLe: null });
     }
   });
   it("une campagne déjà en pause avant, ou relancée depuis, n'est pas touchée", async () => {
     const { w, deps } = monde(); await conclure("u", 7, { ...CHOIX, campagnes: "laisser" }, NOW, deps); w.campagnes[0].statut = "completed";
-    await annuler("u", 7, plusTard(1), deps); expect(w.campagnes.map((c) => c.statut)).toEqual(["completed", "paused"]);
+    await annuler("u", 7, "conclusion", plusTard(1), deps); expect(w.campagnes.map((c) => c.statut)).toEqual(["completed", "paused"]);
   });
   it("le geste d'avant reste annulable après", async () => {
     const pose = { geste: "modification", le: "2027-04-16T08:00:00Z", jusqua: "2027-04-17T08:00:00Z", avant: { x: 1 } } as any;
-    const { w, deps } = monde({ st: { annulation: pose } }); await conclure("u", 7, CHOIX, NOW, deps); await annuler("u", 7, plusTard(1), deps); expect(w.st.annulation).toEqual(pose);
+    const { w, deps } = monde({ st: { annulation: pose } }); await conclure("u", 7, CHOIX, NOW, deps); await annuler("u", 7, "conclusion", plusTard(1), deps); expect(w.st.annulation).toEqual(pose);
   });
   it("une autre stratégie a pris la suite : refus, rien ne bouge", async () => {
     const { w, deps, etat } = monde(); await conclure("u", 7, CHOIX, NOW, deps); w.autreEnCours = true; const avant = etat();
-    expect(await annuler("u", 7, plusTard(1), deps)).toMatchObject({ ok: false, status: 409, code: "deja_en_cours" }); expect(etat()).toEqual(avant);
+    expect(await annuler("u", 7, "conclusion", plusTard(1), deps)).toMatchObject({ ok: false, status: 409, code: "deja_en_cours" }); expect(etat()).toEqual(avant);
   });
   it("après 24 heures : trop tard", async () => {
-    const { deps } = monde(); await conclure("u", 7, CHOIX, NOW, deps); expect(await annuler("u", 7, plusTard(25), deps)).toMatchObject({ ok: false, code: "expiree" });
+    const { deps } = monde(); await conclure("u", 7, CHOIX, NOW, deps); expect(await annuler("u", 7, "conclusion", plusTard(25), deps)).toMatchObject({ ok: false, code: "expiree" });
   });
 });

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { changeLeCap, objectifPorte, objectifsPortes } from "./garde";
+import { changeLeCap, horsPause, objectifPorte, objectifsPortes, projetsEnPause } from "./garde";
 
 const allumer = () => { for (const v of ["FIL_CONDUCTEUR_USERS", "PLAN_REBOURS_USERS", "STRATEGIES_USERS"]) vi.stubEnv(v, "u"); };
 beforeEach(allumer);
@@ -26,6 +26,19 @@ describe("objectifsPortes", () => {
     expect([...await objectifsPortes("u", async () => lignes)]).toEqual([1]);
     vi.stubEnv("STRATEGIES_USERS", "");
     expect((await objectifsPortes("u", async () => lignes)).size).toBe(0);
+  });
+});
+
+describe("projet en pause", () => {
+  it("les projets en pause du compte ; hors interrupteur, aucun et aucune lecture", async () => {
+    const lire = vi.fn(async () => [{ id: 1 }, { id: 4 }]);
+    expect([...await projetsEnPause("u", lire)]).toEqual([1, 4]);
+    vi.stubEnv("STRATEGIES_USERS", ""); expect((await projetsEnPause("u", lire)).size).toBe(0); expect(lire).toHaveBeenCalledTimes(1);
+  });
+  it("un geste resté ouvert ailleurs attend la reprise : refusé, rien n'est fait", async () => {
+    const faire = vi.fn(async () => ({ ok: true as const, n: 1 }));
+    expect(await horsPause("u", 7, faire, async () => true)).toMatchObject({ ok: false, status: 409, code: "en_pause" }); expect(faire).not.toHaveBeenCalled();
+    expect(await horsPause("u", 7, faire, async () => false)).toEqual({ ok: true, n: 1 });
   });
 });
 

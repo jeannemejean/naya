@@ -5,11 +5,14 @@
 import { ecart, jourPlus } from "@shared/strategie/jours";
 import type { JourISO } from "@shared/strategie/types";
 import { aujourdhuiParis } from "../repack-from";
+import { rangeeParLaPause } from "./origine";
 import { depsPause } from "./pause-deps";
+
+export { rangeeParLaPause };
 
 export type Refus = { ok: false; status: number; message: string };
 export interface PauseProjet { depuis: string; taches: number[]; campagnes: number[] }
-export interface TacheDePause { id: number; source: string | null; scheduledDate: string | null }
+export interface TacheDePause { id: number; source: string | null; scheduledDate: string | null; actionData?: unknown }
 
 export interface DepsPause {
   projet: (userId: string, projectId: number) => Promise<{ id: number; projectStatus: string | null; pause: PauseProjet | null } | undefined>;
@@ -28,16 +31,6 @@ export interface DepsPause {
 }
 
 const INTROUVABLE: Refus = { ok: false, status: 404, message: "Projet introuvable." };
-
-/**
- * Ce que la personne a écrit ou demandé reste, comme ce qu'un fait attend d'elle (quelqu'un lui a
- * répondu, un envoi a échoué) : la pause range le travail que Naya avait prévu, pas les gens.
- */
-const RESTENT = new Set([
-  "manual", "manuel", "note", "capture", "companion", "claude", "conversation", "notion_import", "import", "vie_perso",
-  "reponse_prospect", "proposition_prospect", "fil_mail", "accueil_client", "accueil_urgence", "publication_echec", "reconnexion_compte", "premier_commentaire",
-]);
-export const rangeeParLaPause = (t: { source: string | null }) => !RESTENT.has(t.source ?? "manual");
 
 const union = (a: number[], b: number[]) => [...new Set([...a, ...b])];
 

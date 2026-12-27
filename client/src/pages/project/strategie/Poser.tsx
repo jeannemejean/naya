@@ -4,10 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Check } from "lucide-react";
-import { faconsPour, signaturePlan } from "@shared/strategie/brouillon";
-import { arretPropose, seuilPropose } from "@shared/strategie/rythme";
+import { faconsPerimees, faconsPour, signaturePlan } from "@shared/strategie/brouillon";
 import type { Brouillon } from "@shared/strategie/types";
-import { validerArret } from "@shared/strategie/valider";
 import type { ApercuPlan, VueStrategie } from "@shared/strategie/vue";
 import { CARTE, GRIS, LIEN } from "@/components/strategies/formes";
 import { Repli } from "@/components/strategies/Repli";
@@ -24,7 +22,7 @@ import PoserFacon from "./PoserFacon";
 import PoserPlan from "./PoserPlan";
 import ResumePose from "./ResumePose";
 import { cleCampagne } from "./Campagne";
-import { CHAMP_DE, manqueA, valeurDuJour, type CodePose } from "./poser-logique";
+import { arretEnArrivant, CHAMP_DE, manqueA, type CodePose } from "./poser-logique";
 import { DEPASSE, useBrouillon } from "./useBrouillon";
 
 const ETAPES = ["but", "facon", "plan"] as const;
@@ -58,7 +56,7 @@ export default function Poser({ projectId, vue, arrive = false }: { projectId: n
     mutationFn: async () => { await garder(); return envoyer(`/api/strategies/${id}/poser`); },
     onSuccess: (r) => {
       if (r.campagne) qc.setQueryData(cleCampagne(projectId), Date.now());
-      annoncer(t, qc, r.placementReporte ? t("strategies.poser.poseeReportee") : t("strategies.poser.posee", { count: r.taches }), () => apiRequest("POST", `/api/strategies/${id}/annuler`, {}));
+      annoncer(t, qc, r.placementReporte ? t("strategies.poser.poseeReportee") : t("strategies.poser.posee", { count: r.taches }), () => apiRequest("POST", `/api/strategies/${id}/annuler`, { geste: "pose" }));
       void rafraichir(qc);
     },
     onError: (e) => {
@@ -80,9 +78,8 @@ export default function Poser({ projectId, vue, arrive = false }: { projectId: n
   useEffect(() => { if (probleme) document.getElementById(CHAMP_DE[probleme])?.focus(); }, [probleme, etape]);
   // Le point d'arrêt est déjà rempli en arrivant au plan ; une date ou un but changés le recalculent.
   useEffect(() => {
-    if (!b?.echeance || !b.mesure || !b.cible || etape !== 3) return;
-    if (b.arret && !validerArret(b.arret, { aujourdhui: vue.aujourdhui, echeance: b.echeance, mesure: b.mesure, cible: b.cible })) return;
-    changer({ arret: { date: arretPropose(vue.aujourdhui, b.echeance), mesure: b.mesure, seuil: seuilPropose(valeurDuJour(b, vue.mesures) ?? 0, b.cible) } });
+    const arret = b && etape === 3 ? arretEnArrivant(b, vue) : null;
+    if (arret) changer({ arret });
   }, [etape, b?.echeance]);
 
   if (br.echec) return <div><p>{t("strategies.suivre.echec")}</p><button type="button" className={LIEN} onClick={() => void br.ouvrir()}>{t("strategies.projets.reessayer")}</button></div>;
@@ -95,11 +92,9 @@ export default function Poser({ projectId, vue, arrive = false }: { projectId: n
     if (code) return setProbleme(code);
     if (b.etape < 3) return aller((b.etape + 1) as 2 | 3);
     if (plan.data?.tropCourte) return;
-    // Un nombre laissé vide : pas de point d'arrêt.
-    if (b.arret && !b.arret.seuil) changer({ arret: null });
     poser.mutate();
   };
-  const connues = b.faconsPour === undefined || b.faconsPour === faconsPour(b) ? b.facons : [];
+  const connues = faconsPerimees(b) ? [] : b.facons;
 
   return (
     <div className="space-y-6">

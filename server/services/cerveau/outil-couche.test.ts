@@ -16,6 +16,7 @@ const deps = (o: any = {}) => ({
   plan: vi.fn(async () => ({ id: 1, goalId: 7, statut: "valide" })),
   planValide: vi.fn(async () => ({ id: 1, goalId: 7, statut: "valide" })),
   projetDeLObjectif: vi.fn(async () => 15),
+  enPause: vi.fn(async () => false),
   campagne: vi.fn(async (_u: string, id: number) => ({ id, status: "active", marche: null, langue: null, userId: "u1", projectId: 15 })),
   creerCampagne: vi.fn(async (d: any) => ({ id: 42, userId: "u1", projectId: 15, ...d })),
   majCampagne: vi.fn(async () => ({})),
@@ -40,6 +41,16 @@ describe("apercu de la couche", () => {
   });
   it("plan remplacé → plan_absent", async () => {
     expect(await apercuCouche(ctx, args, deps({ plan: vi.fn(async () => ({ id: 1, goalId: 7, statut: "remplace" })) }))).toEqual({ erreur: "plan_absent" });
+  });
+});
+
+describe("projet en pause", () => {
+  it("aucune campagne ne se prépare ni ne se crée", async () => {
+    const d = deps({ enPause: vi.fn(async () => true) });
+    expect(await apercuCouche(ctx, args, d)).toEqual({ erreur: "projet_en_pause" });
+    expect(await proposerCouchePour("u1", 7, ctx.maintenant, d)).toEqual({ erreur: "projet_en_pause" }); expect(d.preparer).not.toHaveBeenCalled();
+    expect(await executerCouche(ctx, args, d)).toEqual({ reussis: [], echecs: ["Ce projet est en pause : reprends-le d'abord."] });
+    for (const f of [d.creerCampagne, d.ecrireCouche, d.placer]) expect(f).not.toHaveBeenCalled();
   });
 });
 

@@ -18,6 +18,7 @@ import { deciderJoursPosts, estPostManque, type Campagne, type PostManque, type 
 import { wallClockToInstant } from "../../utils/timezone";
 import { estPerimee } from "../orchestre/contrainte";
 import { marquesDeFusion, marquesDePartie } from "../fil/taches-du-plan";
+import { marqueDOrigine } from "../projets/origine";
 import { genrePlan, dependantsAPousser, etalerRetard, echeanceRepoussee } from "./plan";
 
 type Tache = Record<string, any> & { id: number; title: string; taskType: string; scheduledDate: string | null };
@@ -547,14 +548,14 @@ async function passage(deps: DepsReprise, o: OptionsReprise, journal: InsertRepr
 
     if (w.nouvelle) {
       const { parent, rang } = w.nouvelle;
-      const partie = marquesDePartie(parent as any, rang, w.decision!.sousTaches.length);
+      const partie = marquesDePartie(parent as any, rang, w.decision!.sousTaches.length), origine = marqueDOrigine(parent as any);
       const creee = await deps.createTask({
         userId, projectId: parent.projectId ?? undefined, goalId: parent.goalId ?? undefined, campaignId: parent.campaignId ?? undefined,
         clientId: parent.clientId ?? undefined, title: w.nouvelle.title, description: w.nouvelle.description ?? null,
         type: parent.type || "planning", category: parent.category || "planning", priority: parent.priority ?? 2,
         estimatedDuration: e.duree, taskEnergyType: parent.taskEnergyType ?? undefined, source: "replan",
         // Une tâche du plan découpée garde son étape : elle est faite quand toutes ses parties le sont.
-        ...(partie ? { milestoneId: parent.milestoneId ?? undefined, actionData: partie } : {}),
+        ...(partie ? { milestoneId: parent.milestoneId ?? undefined } : {}), ...(partie || origine ? { actionData: { ...partie, ...origine } } : {}),
         ...creneau, completed: false,
       });
       const g = creeesParParent.get(parent.id) ?? { parent, decision: w.decision!, ids: [], titres: [] };

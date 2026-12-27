@@ -38,7 +38,7 @@ export function monde(o: { b?: Partial<Brouillon>; objectifs?: any[]; panne?: "e
   const communs = {
     strategie: async (u: string, id: number) => (u === "u" && id === 7 ? w.st : null),
     maj: async (_i: number, _u: string, c: any) => { Object.assign(w.st, c); return w.st; },
-    majObjectifs: async (_u: string, v: number[], c: any) => { ids(w.objectifs, v).forEach((x) => Object.assign(x, c)); },
+    majObjectifs: async (_u: string, v: number[], c: any, si?: string) => { ids(w.objectifs, v).filter((x) => !si || x.status === si).forEach((x) => Object.assign(x, c)); },
     etapes: async (_u: string, goalId: number) => w.etapes.filter((e) => e.goalId === goalId),
     majEtapes: async (_u: string, v: number[], c: any) => { ids(w.etapes, v).forEach((x) => Object.assign(x, c)); },
     majTaches: async (_u: string, v: number[], c: any) => { ids(w.taches, v).forEach((x) => Object.assign(x, c)); },
@@ -46,7 +46,7 @@ export function monde(o: { b?: Partial<Brouillon>; objectifs?: any[]; panne?: "e
     majPlan: async (_u: string, id: number, c: any) => { ids(w.plans, [id]).forEach((x) => Object.assign(x, c)); },
     placees: async (_u: string, planId: number) => new Map(w.taches.filter((t) => t.planId === planId).map((t) => [t.cle, { id: t.id, completed: t.completed, completedAt: null, titre: t.cle, noeud: t.cle, archivee: !!t.archivedAt }])),
     retirerPropositions: async (_u: string, goalId: number) => { w.retires.push(goalId); return []; }, remettrePropositions: async () => {},
-    enCours: async () => (w.st.statut === "en_cours" ? w.st : null), campagnes: async () => [], changerCampagne: async () => {},
+    brouillon: async () => null as Strategie | null, enCours: async () => (w.st.statut === "en_cours" ? w.st : null), campagnes: async () => [], changerCampagne: async () => {},
   };
   const poser: DepsPoser = {
     ...communs,

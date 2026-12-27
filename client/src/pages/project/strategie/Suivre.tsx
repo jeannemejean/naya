@@ -54,14 +54,15 @@ export default function Suivre({ projectId, vue }: { projectId: number; vue: Vue
 
   const cocher = useMutation({
     mutationKey: ["strategie-cocher"],
-    mutationFn: (id: number) => apiRequest("POST", `/api/tasks/${id}/toggle`),
-    onMutate: async (id) => {
+    // L'état voulu part avec le geste : une tâche déjà cochée ailleurs ne se décoche pas.
+    mutationFn: (x: TacheVue) => apiRequest("POST", `/api/tasks/${x.id}/toggle`, { completed: !x.faite }),
+    onMutate: async (x) => {
       await qc.cancelQueries({ queryKey: cle });
       const avant = qc.getQueryData<VueStrategie>(cle);
-      qc.setQueryData<VueStrategie>(cle, (v) => v && cocherDansLaVue(v, id));
+      qc.setQueryData<VueStrategie>(cle, (v) => v && cocherDansLaVue(v, x.id!));
       return { avant };
     },
-    onError: (e, _id, ctx) => { if (ctx?.avant) qc.setQueryData(cle, ctx.avant); toast({ title: raisonRefusTache(t, e), variant: "destructive" }); },
+    onError: (e, _x, ctx) => { if (ctx?.avant) qc.setQueryData(cle, ctx.avant); toast({ title: raisonRefusTache(t, e), variant: "destructive" }); },
     // Plusieurs coches de suite : une seule relecture, à la dernière.
     onSettled: () => { if (qc.isMutating({ mutationKey: ["strategie-cocher"] }) === 1) rafraichir(qc); },
   });
@@ -70,9 +71,9 @@ export default function Suivre({ projectId, vue }: { projectId: number; vue: Vue
     onSuccess: () => rafraichir(qc),
     onError: (e) => { toast({ title: raisonRefusTache(t, e), variant: "destructive" }); },
   });
-  const annulerGeste = () => apiRequest("POST", `/api/strategies/${st.id}/annuler`, {});
+  const annulerGeste = () => apiRequest("POST", `/api/strategies/${st.id}/annuler`, { geste: "retrait" });
   const retirer = useGeste<TacheVue>((x) => ["POST", `/api/strategies/${st.id}/retirer`, { cle: x.cle }], (_r, x) => annoncer(t, qc, t("strategies.suivre.retiree", { titre: x.titre }), annulerGeste));
-  const annuler = useGeste<void>(() => ["POST", `/api/strategies/${st.id}/annuler`], () => toast({ title: t("strategies.gestes.annule") }));
+  const annuler = useGeste<void>(() => ["POST", `/api/strategies/${st.id}/annuler`, { geste: st.annulable }], () => toast({ title: t("strategies.gestes.annule") }));
   const replacer = useReplacer(vue.aujourdhui), suite = useSuite(st.id);
 
   // Le bouton du tableau des projets ouvre ici ce qu'il annonce, une fois.
@@ -172,8 +173,8 @@ export default function Suivre({ projectId, vue }: { projectId: number; vue: Vue
       {vue.etapes.length > 0 && (
         <section className={BLOC}>
           <h2 className="mb-2 text-[20px] font-semibold">{t("strategies.suivre.etapes")}</h2>
-          <Etapes vue={vue} g={{ cocher: (id) => cocher.mutate(id), ecrire: (id, champs) => ecrire.mutateAsync({ id, champs }), retirer: (x) => retirer.mutate(x), suite: () => suite.mutate(), occupe: retirer.isPending || suite.isPending }} />
-          <p className={`mt-3 text-[14px] ${GRIS}`}>{t("strategies.suivre.fenetre")}</p>
+          <Etapes vue={vue} g={{ lecture: !!vue.pause, cocher: (x) => cocher.mutate(x), ecrire: (id, champs) => ecrire.mutateAsync({ id, champs }), retirer: (x) => retirer.mutate(x), suite: (etape) => suite.mutate(etape), occupe: retirer.isPending || suite.isPending }} />
+          {!vue.pause && <p className={`mt-3 text-[14px] ${GRIS}`}>{t("strategies.suivre.fenetre")}</p>}
         </section>
       )}
 

@@ -7,7 +7,7 @@ import { storage } from "../../storage";
 import { depot } from "../agent/depot";
 import { depsPause } from "../projets/pause-deps";
 import type { DepsAnnuler } from "./annuler";
-import { enCours, lire, maj, passerEnCours } from "./depot";
+import { brouillon, enCours, lire, maj, passerEnCours } from "./depot";
 import { preparerPlanDeFacon } from "./facons";
 import { mesuresPossibles } from "./mesures";
 import type { DepsPoser } from "./poser";
@@ -19,8 +19,8 @@ const doublon = (e: any) => (e?.code ?? e?.cause?.code) === "23505";
 const communs: Omit<DepsAnnuler, "replacerJournees" | "premierLibre"> = {
   strategie: lire,
   maj,
-  async majObjectifs(userId, ids, champs) {
-    await db.update(projectGoals).set(champs).where(and(inArray(projectGoals.id, ids), inArray(projectGoals.projectId, db.select({ id: projects.id }).from(projects).where(eq(projects.userId, userId)))));
+  async majObjectifs(userId, ids, champs, si) {
+    await db.update(projectGoals).set(champs).where(and(inArray(projectGoals.id, ids), si ? eq(projectGoals.status, si) : undefined, inArray(projectGoals.projectId, db.select({ id: projects.id }).from(projects).where(eq(projects.userId, userId)))));
   },
   etapes: (userId, goalId) => db.select({ id: projectMilestones.id, status: projectMilestones.status }).from(projectMilestones)
     .where(and(eq(projectMilestones.userId, userId), eq(projectMilestones.goalId, goalId))).orderBy(asc(projectMilestones.id)),
@@ -46,6 +46,7 @@ const communs: Omit<DepsAnnuler, "replacerJournees" | "premierLibre"> = {
   async remettrePropositions(userId, ids) {
     await db.update(agentPropositions).set({ statut: "en_attente" }).where(and(eq(agentPropositions.userId, userId), inArray(agentPropositions.id, ids), eq(agentPropositions.statut, "annulee")));
   },
+  brouillon,
   enCours,
   campagnes: (userId, ids) => db.select({ id: prospectionCampaigns.id, nom: prospectionCampaigns.name, statut: prospectionCampaigns.status }).from(prospectionCampaigns)
     .where(and(eq(prospectionCampaigns.userId, userId), inArray(prospectionCampaigns.id, ids))).orderBy(asc(prospectionCampaigns.id)),

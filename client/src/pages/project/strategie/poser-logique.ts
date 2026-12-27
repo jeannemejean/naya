@@ -1,8 +1,8 @@
 // PUR. Les réponses d'une stratégie qui se prépare : ce qui manque, ce qui change, la phrase qui les résume.
 import type { TFunction } from "i18next";
 import { faconChoisie } from "@shared/strategie/brouillon";
-import { rythmeNecessaire } from "@shared/strategie/rythme";
-import type { Brouillon, JourISO } from "@shared/strategie/types";
+import { arretPropose, rythmeNecessaire, seuilPropose } from "@shared/strategie/rythme";
+import type { Arret, Brouillon, JourISO } from "@shared/strategie/types";
 import { validerArret, validerBut, type CodeArret, type CodeBut } from "@shared/strategie/valider";
 import type { MesureProposee } from "@shared/strategie/vue";
 import { ceQueCaDonne, jourLong, nb, texteFacon, type Langue } from "@/lib/strategies-textes";
@@ -30,6 +30,15 @@ export function manqueA(b: Brouillon, ctx: Contexte): CodePose | null {
   if (b.etape === 1) return validerBut({ ...b, valeur: valeurDuJour(b, ctx.mesures), aujourdhui: ctx.aujourdhui });
   if (b.etape === 2) return faconChoisie(b) ? null : "facon_manque";
   return b.echeance && b.arret?.seuil ? validerArret(b.arret, { aujourdhui: ctx.aujourdhui, echeance: b.echeance, mesure: b.mesure, cible: b.cible }) : null;
+}
+
+/** Le point d'arrêt à écrire en arrivant au plan, ou null s'il tient. Un nombre effacé exprès (0) ne revient pas. */
+export function arretEnArrivant(b: Brouillon, ctx: Contexte): Arret | null {
+  if (!b.echeance || !b.mesure || !b.cible) return null;
+  const efface = !!b.arret && !b.arret.seuil;
+  const code = b.arret ? validerArret(b.arret, { aujourdhui: ctx.aujourdhui, echeance: b.echeance, mesure: b.mesure, cible: b.cible }) : "arret_date";
+  if (!code || (efface && code === "arret_seuil")) return null;
+  return { date: arretPropose(ctx.aujourdhui, b.echeance), mesure: b.mesure, seuil: efface ? 0 : seuilPropose(valeurDuJour(b, ctx.mesures) ?? 0, b.cible) };
 }
 
 /** « Autre chose » ne reprend pas l'unité d'une mesure connue. */

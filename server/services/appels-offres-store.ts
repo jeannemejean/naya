@@ -60,6 +60,9 @@ export async function upsertDepuisVeille(
   }
   const projectId = opts.projectId ?? null;
   await db.transaction(async (tx) => {
+    // Avant d'écrire : le premier appel d'offres d'un projet allume son onglet ; ensuite, l'éteindre tient.
+    const nouveau = projectId !== null && lignes.length > 0
+      && !(await tx.select({ id: appelsOffres.id }).from(appelsOffres).where(and(eq(appelsOffres.userId, userId), eq(appelsOffres.projectId, projectId))).limit(1)).length;
     for (const l of lignes) {
       // Statut, notes et premier jet vivent dans Naya : jamais réécrits par la veille (ni un ré-import).
       // Historique des modifications et n° liés : écrits seulement par appliquerModification.
@@ -70,8 +73,7 @@ export async function upsertDepuisVeille(
           set: { ...veille, projectId: projectId ?? sql`${appelsOffres.projectId}`, updatedAt: new Date() },
         });
     }
-    // Un appel d'offres relié à un projet : ce projet y répond, son onglet s'allume.
-    if (projectId !== null && lignes.length) {
+    if (nouveau) {
       await tx.update(projects).set({ appelsOffres: true }).where(and(eq(projects.id, projectId), eq(projects.userId, userId)));
     }
   });

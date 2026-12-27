@@ -31,7 +31,7 @@ export default function Conclure({ projectId, st, aujourdhui }: { projectId: num
   const [choisi, setVerdict] = useState<Verdict | null>(null), [ecrite, setLecon] = useState<string | null>(null), [manque, setManque] = useState(false);
   const [taches, setTaches] = useState<"retirer" | "garder">("retirer"), [campagnes, setCampagnes] = useState<"pause" | "laisser">("pause");
   const conclure = useGeste<object, Fait>((corps) => ["POST", `/api/strategies/${st.id}/conclure`, corps], (r) => {
-    annoncer(t, qc, phraseFaite(t, r), () => apiRequest("POST", `/api/strategies/${st.id}/annuler`, {}));
+    annoncer(t, qc, phraseFaite(t, r), () => apiRequest("POST", `/api/strategies/${st.id}/annuler`, { geste: "conclusion" }));
     naviguer(`/projects/${projectId}`, { replace: true });
   });
   const { data: c, isError, refetch } = useQuery<Conclusion>({ queryKey: cleConclusion(st.id), staleTime: 30_000, throwOnError: false, enabled: conclure.isIdle || conclure.isError });

@@ -222,6 +222,9 @@ export async function modifierTache(
     updates.actionData = { ...ad, ...(heureDonnee ? { heureChoisie: jour } : {}), ...(jourDonne ? { jourChoisi: jour } : {}) };
   }
 
+  // Une tâche du plan que la nuit avait rangée faute de temps : lui donner un jour, c'est la reprendre.
+  if (jourDonne && currentTask.archivedAt && !currentTask.completed && (currentTask.actionData as { planId?: unknown } | null)?.planId) updates.archivedAt = null;
+
   // Normalise completedAt : si completed=true, on force un vrai Date (pas une string ISO)
   const safeUpdates: any = { ...updates };
   if (safeUpdates.completed === true) {

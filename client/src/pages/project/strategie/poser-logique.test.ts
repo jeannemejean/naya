@@ -4,7 +4,7 @@ import type { Brouillon } from "@shared/strategie/types";
 import type { MesureProposee } from "@shared/strategie/vue";
 import fr from "@/locales/fr";
 import en from "@/locales/en";
-import { changerMesure, choixDe, corpsEnPartant, corpsPatch, fusionner, manqueA, phraseResume, phraseRythme, premieresReponses } from "./poser-logique";
+import { arretEnArrivant, changerMesure, choixDe, corpsEnPartant, corpsPatch, fusionner, manqueA, phraseResume, phraseRythme, premieresReponses } from "./poser-logique";
 
 const i18n = i18next.createInstance();
 await i18n.init({ lng: "fr", resources: { fr: { translation: fr }, en: { translation: en } }, fallbackLng: false, interpolation: { escapeValue: false } });
@@ -57,6 +57,25 @@ describe("manqueA", () => {
     expect(m({ etape: 3, arret: null })).toBeNull();
     expect(m({ etape: 3, arret: { date: "2027-03-17", mesure: "clients", seuil: 0 } })).toBeNull();
   });
+});
+
+describe("arretEnArrivant", () => {
+  const a = (o: Partial<Brouillon>) => arretEnArrivant(b({ etape: 3, ...o }), { aujourdhui: AUJ, mesures: MESURES });
+  it("proposé la première fois, recalculé quand il ne tient plus, laissé tel quel sinon", () => {
+    expect(a({ arret: null })).toMatchObject({ mesure: "clients", seuil: 1 });
+    expect(a({ arret: { date: "2027-08-01", mesure: "clients", seuil: 1 } })!.date < "2027-05-10").toBe(true);
+    expect(a({ arret: { date: "2027-03-17", mesure: "clients", seuil: 1 } })).toBeNull();
+  });
+  it("un nombre effacé exprès ne revient pas, même si la date change", () => {
+    expect(a({ arret: { date: "2027-03-17", mesure: "clients", seuil: 0 } })).toBeNull();
+    expect(a({ arret: { date: "2027-08-01", mesure: "clients", seuil: 0 } })).toMatchObject({ seuil: 0 });
+  });
+});
+
+it("le but réécrit : la façon choisie pour l'ancien ne compte plus, sauf la sienne", () => {
+  const facons = [{ titre: "Écrire", complement: "", source: "naya" as const, noeuds: null }], ctx = { aujourdhui: AUJ, mesures: MESURES };
+  expect(manqueA(b({ etape: 2, facons, choix: 0, faconsPour: "Autre|clients|" }), ctx)).toBe("facon_manque");
+  expect(manqueA(b({ etape: 2, facons, choix: "toi", idee: "Tourner", faconsPour: "Autre|clients|" }), ctx)).toBeNull();
 });
 
 describe("les réponses", () => {

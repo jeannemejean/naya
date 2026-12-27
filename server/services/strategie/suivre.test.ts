@@ -229,23 +229,28 @@ describe("retirer", () => {
 describe("passerALaSuite", () => {
   it("ferme l'étape, ouvre la suivante, place ses tâches, et s'annule comme une reprise", async () => {
     const { m, deps } = monde();
-    expect(await passerALaSuite("u", 5, maintenant, deps)).toMatchObject({ ok: true, suivante: "Signer", reprise: 100 });
+    expect(await passerALaSuite("u", 5, 11, maintenant, deps)).toMatchObject({ ok: true, suivante: "Signer", reprise: 100 });
     expect(m.etapes.map((e) => e.status)).toEqual(["completed", "unlocked"]);
     expect(m.placements).toBe(1);
     expect(m.journal[0]).toMatchObject({ action: "phase_avancee", avant: { title: "Écrire", etapes: [{ id: 11, status: "active" }, { id: 12, status: "locked" }] }, apres: { title: "Signer" } });
   });
   it("la dernière : plus d'étape à ouvrir ; ensuite, plus rien à passer", async () => {
     const { m, deps } = monde();
-    await passerALaSuite("u", 5, maintenant, deps);
-    expect(await passerALaSuite("u", 5, maintenant, deps)).toMatchObject({ ok: true, suivante: null });
+    await passerALaSuite("u", 5, 11, maintenant, deps);
+    expect(await passerALaSuite("u", 5, 12, maintenant, deps)).toMatchObject({ ok: true, suivante: null });
     expect(m.etapes.map((e) => e.status)).toEqual(["completed", "completed"]);
-    expect(await passerALaSuite("u", 5, maintenant, deps)).toMatchObject({ ok: false, code: "tout_est_fait" });
+    expect(await passerALaSuite("u", 5, 12, maintenant, deps)).toMatchObject({ ok: false, code: "tout_est_fait" });
+  });
+  it("un autre onglet, ou le matin, vient de fermer cette étape : la suivante n'est pas fermée à sa place", async () => {
+    const { m, deps } = monde(); await passerALaSuite("u", 5, 11, maintenant, deps); const avant = structuredClone(m.etapes);
+    expect(await passerALaSuite("u", 5, 11, maintenant, deps)).toMatchObject({ ok: false, status: 409, code: "autre_etape" });
+    expect(m.etapes).toEqual(avant); expect(m.placements).toBe(1);
   });
   it("le placement échoue : l'étape est passée quand même, les tâches viendront au matin", async () => {
     const { m, deps } = monde();
     deps.placer = async () => { throw new Error("base"); };
     const muet = vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(await passerALaSuite("u", 5, maintenant, deps)).toMatchObject({ ok: true });
+    expect(await passerALaSuite("u", 5, 11, maintenant, deps)).toMatchObject({ ok: true });
     expect(m.etapes[1].status).toBe("unlocked");
     muet.mockRestore();
   });

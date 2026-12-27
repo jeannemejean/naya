@@ -170,7 +170,9 @@ export async function modifier(
         if (!t) continue;
         const minutes = t.estimatedDuration || DUREE_TACHE, libre = await deps.premierLibre(userId, jour, minutes);
         await deps.majTaches(userId, [tache], { scheduledDate: libre.jour, scheduledTime: libre.heure, scheduledEndTime: finDe(libre.heure, minutes) });
+        avant.taches.find((x) => x.id === tache)!.pose = libre.jour;
       }
+      if (plan.deplacer.length) await deps.maj(id, userId, { annulation: annulable("modification", maintenant, avant) });
     }
   } catch (e: any) {
     console.error(`[strategie] modification de la stratégie ${id} :`, e?.message ?? e);

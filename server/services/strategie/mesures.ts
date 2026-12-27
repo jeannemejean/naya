@@ -25,6 +25,8 @@ export interface SourcesMesures {
   comptes: (userId: string, projectId: number) => Promise<{ id: number; plateforme: string; nom: string }[]>;
 }
 
+/** Un relevé quotidien plus vieux que cela n'est plus « le chiffre du jour ». */
+const JOURS_RELEVE = 3;
 /** Fenêtre du rythme actuel. */
 const SEMAINES_RYTHME = 4;
 const cleAbonnes = (compteId: number) => `audience_abonnes_${compteId}`;
@@ -53,7 +55,7 @@ export async function lireMesure(
     const compteId = compteDe(mesure);
     if (compteId != null) {
       const r = (await s.releves(st.userId, cleAbonnes(compteId), jourPlus(aujourdhui, -365))).at(-1);
-      return r ? { valeur: r.valeur, le: r.jour, indisponible: null } : { valeur: null, le: null, indisponible: "releve" };
+      return r && ecart(r.jour, aujourdhui) <= JOURS_RELEVE ? { valeur: r.valeur, le: r.jour, indisponible: null } : { valeur: null, le: r?.jour ?? null, indisponible: "releve" };
     }
     const valeur = mesure === "clients" ? Math.max(0, (await s.signes(st.userId, st.projectId)) - (st.depart ?? 0))
       : mesure === "rendez_vous" ? await rendezVous(st.userId, st.projectId, depuis, maintenant, s)

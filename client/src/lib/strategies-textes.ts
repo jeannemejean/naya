@@ -47,14 +47,14 @@ export function dureeSemaine(langue: Langue, minutes: number): string {
   const m = Math.max(15, Math.round(minutes / 15) * 15), h = Math.floor(m / 60), reste = m % 60;
   return !h ? `${reste} min` : !reste ? `${h} h` : `${h} h ${reste}${anglais(langue) ? " min" : ""}`;
 }
-/** « avec des messages courts » : le complément se lit après « avec », sans le répéter. */
-export function complementFacon(f: Pick<Facon, "complement">): string {
+/** « avec des messages courts » : le complément se lit après « avec » (« with »), sans le répéter. */
+export function complementFacon(f: Pick<Facon, "complement">, langue: Langue): string {
   const c = f.complement.trim().replace(/[.,\s]+$/, "");
-  return !c || /^(avec|with|en|sur|par|dans|chez|pour|sans)\s/i.test(c) ? c : `avec ${c}`;
+  return !c || /^(avec|with|en|sur|par|dans|chez|pour|sans|by|through|on|for|without)\s/i.test(c) ? c : `${anglais(langue) ? "with" : "avec"} ${c}`;
 }
 /** « Écrire à des marques, avec des messages aux marques que tu vises ». */
 export function texteFacon(f: Pick<Facon, "titre" | "complement">, langue: Langue, dansUnePhrase = false): string {
-  const net = (s: string) => s.trim().replace(/[.,\s]+$/, ""), titre = net(f.titre), c = complementFacon(f);
+  const net = (s: string) => s.trim().replace(/[.,\s]+$/, ""), titre = net(f.titre), c = complementFacon(f, langue);
   const debut = dansUnePhrase && !anglais(langue) && /^\p{Lu}\p{Ll}/u.test(titre) ? titre.charAt(0).toLowerCase() + titre.slice(1) : titre;
   return c ? `${debut}, ${c}` : debut;
 }

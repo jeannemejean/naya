@@ -41,11 +41,13 @@ describe("reprendreTaches", () => {
       { id: 10, title: "Vitrine", scheduledDate: AUJ, estimatedDuration: 120, source: "plan_rebours", goalId: 4, milestoneId: 70, actionData: { planId: 9, noeud: "vitrine", cle: "vitrine|etape" } },
       { id: 30, title: "Relancer Léa", scheduledDate: AUJ, estimatedDuration: 20 },
       { id: 31, title: "Contacts chauds", scheduledDate: AUJ, estimatedDuration: 45, source: "plan_rebours", goalId: 4, milestoneId: 70, actionData: { planId: 9, noeud: "contacts", cle: "contacts|etape" } },
-      { id: 40, title: "Hors plan", scheduledDate: AUJ, estimatedDuration: 120, milestoneId: 12 },
+      { id: 40, title: "Hors plan", scheduledDate: AUJ, estimatedDuration: 120, milestoneId: 12, source: "auto" },
+      { id: 41, title: "À moi", scheduledDate: AUJ, estimatedDuration: 120, source: "manual" },
     ], { avis: { taches: [
       { id: 10, action: "decouper", titre: null, description: null, duree: null, fusionAvec: [], priorite: 1, auPlusTard: null, raison: "Trop gros.", sousTaches: [{ titre: "Choisir les projets", duree: 30 }, { titre: "Écrire les textes", duree: 45 }] },
       { id: 30, action: "fusionner", titre: "Relancer Léa et les autres", description: null, duree: 30, sousTaches: [], fusionAvec: [31], priorite: 1, auPlusTard: null, raison: "Même geste." },
       { id: 40, action: "decouper", titre: null, description: null, duree: null, fusionAvec: [], priorite: 2, auPlusTard: null, raison: "Trop gros.", sousTaches: [{ titre: "Un", duree: 30 }, { titre: "Deux", duree: 30 }] },
+      { id: 41, action: "decouper", titre: null, description: null, duree: null, fusionAvec: [], priorite: 2, auPlusTard: null, raison: "Trop gros.", sousTaches: [{ titre: "Trois", duree: 30 }, { titre: "Quatre", duree: 30 }] },
     ] } as any });
 
     await reprendreTaches(deps, opts);
@@ -55,6 +57,7 @@ describe("reprendreTaches", () => {
     expect(de("Écrire les textes").actionData.partieDe).toEqual({ cle: "vitrine|etape", rang: 2, sur: 2 });
     expect(de("Relancer Léa et les autres").actionData).toEqual({ clesAbsorbees: [{ planId: 9, cle: "contacts|etape" }] });
     expect(de("Un").actionData).toBeUndefined();
+    expect(de("Trois").actionData).toEqual({ origine: "manual" }); // écrite par la personne : la pause d'un projet la laisse
     expect(de("Un").milestoneId).toBeUndefined();
   });
 

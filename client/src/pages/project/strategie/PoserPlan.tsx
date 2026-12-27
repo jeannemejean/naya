@@ -1,6 +1,7 @@
 // Étape 3 : tout le plan avant de le poser, étape par étape. Rien n'est encore dans le planning.
 import { useTranslation } from "react-i18next";
 import { ChevronDown } from "lucide-react";
+import { arretPropose } from "@shared/strategie/rythme";
 import type { Brouillon } from "@shared/strategie/types";
 import type { ApercuPlan, EtapeVue, TacheVue, VueStrategie } from "@shared/strategie/vue";
 import { ChampNombre } from "@/components/strategies/ChampNombre";
@@ -22,6 +23,9 @@ export default function PoserPlan({ b, vue, apercu, attente, echec, probleme, en
   const l = i18n.language, jour = (j: string) => jourLong(l, vue.aujourdhui, j);
   const retirer = (noeud: string) => { changer({ retirees: [...b.retirees, noeud] }, true); document.getElementById("titre-poser")?.focus({ preventScroll: true }); };
   const remettre = (noeud: string) => changer({ retirees: b.retirees.filter((x) => x !== noeud) }, true);
+  const repousser = () => changer({ echeance: apercu!.tropCourte, arret: b.arret && !b.arret.seuil ? b.arret : null }, true);
+  // Sans point d'arrêt encore : le remplir en crée un.
+  const arret = b.arret ?? { date: arretPropose(vue.aujourdhui, b.echeance ?? vue.aujourdhui), mesure: b.mesure ?? "main" as const, seuil: 0 };
   const quitter = <button type="button" className={BOUTON} onClick={retour} disabled={enPose}>{t("strategies.poser.retour")}</button>;
   const erreur = (code: CodePose) => probleme === code && <p id="erreur-pose" role="alert" className="mt-2 text-destructive">{t(`strategies.refus.${code}`)}</p>;
 
@@ -79,7 +83,7 @@ export default function PoserPlan({ b, vue, apercu, attente, echec, probleme, en
       {apercu.tropCourte && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-carte bg-accent p-5">
           <p className="min-w-0 max-w-[52ch]">{t("strategies.poser.plan.tropCourte", { jour: jour(b.echeance ?? vue.aujourdhui) })}</p>
-          <button type="button" className={BOUTON} onClick={() => changer({ echeance: apercu.tropCourte, arret: null }, true)}>{t("strategies.poser.plan.repousser", { jour: jour(apercu.tropCourte) })}</button>
+          <button type="button" className={BOUTON} onClick={repousser}>{t("strategies.poser.plan.repousser", { jour: jour(apercu.tropCourte) })}</button>
         </div>
       )}
       <div className="!mt-2 space-y-1">
@@ -102,8 +106,8 @@ export default function PoserPlan({ b, vue, apercu, attente, echec, probleme, en
         <legend className="font-semibold">{t("strategies.poser.arret.titre")}</legend>
         <p className={`text-[14px] ${GRIS}`}>{t("strategies.poser.arret.aide")} {t("strategies.poser.arret.sans")}</p>
         <div className="mt-2 flex flex-wrap gap-4">
-          <label className="text-[14px] font-semibold">{t("strategies.poser.arret.date")}<input id="poser-arret-date" type="date" min={vue.aujourdhui} max={b.echeance ?? undefined} className={`mt-1 font-normal ${CHAMP}`} value={b.arret?.date ?? ""} aria-invalid={probleme === "arret_date" || undefined} onChange={(e) => b.arret && changer({ arret: { ...b.arret, date: e.target.value || b.arret.date } })} disabled={!b.arret} /></label>
-          <label className="text-[14px] font-semibold">{t("strategies.poser.arret.seuil")}<ChampNombre id="poser-arret-seuil" className="mt-1 max-w-[180px]" valeur={b.arret?.seuil || null} aria-invalid={probleme === "arret_seuil" || undefined} disabled={!b.arret} onValeur={(seuil) => b.arret && changer({ arret: { ...b.arret, seuil: seuil ?? 0 } })} /></label>
+          <label className="text-[14px] font-semibold">{t("strategies.poser.arret.date")}<input id="poser-arret-date" type="date" min={vue.aujourdhui} max={b.echeance ?? undefined} className={`mt-1 font-normal ${CHAMP}`} value={arret.date} aria-invalid={probleme === "arret_date" || undefined} onChange={(e) => changer({ arret: { ...arret, date: e.target.value || arret.date } })} /></label>
+          <label className="text-[14px] font-semibold">{t("strategies.poser.arret.seuil")}<ChampNombre id="poser-arret-seuil" className="mt-1 max-w-[180px]" valeur={arret.seuil || null} aria-invalid={probleme === "arret_seuil" || undefined} onValeur={(seuil) => changer({ arret: { ...arret, seuil: seuil ?? 0 } })} /></label>
         </div>
         {erreur("arret_date")}{erreur("arret_seuil")}
       </fieldset>
@@ -122,10 +126,11 @@ export default function PoserPlan({ b, vue, apercu, attente, echec, probleme, en
         </fieldset>
       )}
       <div>
-        <p className="mb-3">{t("strategies.poser.plan.rien")}</p>
+        <p className="mb-3">{apercu.tropCourte ? t("strategies.poser.plan.tropCourte", { jour: jour(b.echeance ?? vue.aujourdhui) }) : t("strategies.poser.plan.rien")}</p>
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
           {quitter}
-          <button type="submit" className={BOUTON_FORT} disabled={attente || enPose || !apercu.taches}>{t(enPose ? "strategies.poser.plan.enPose" : "strategies.poser.plan.poser")}</button>
+          {apercu.tropCourte ? <button type="button" className={BOUTON_FORT} disabled={attente} onClick={repousser}>{t("strategies.poser.plan.repousser", { jour: jour(apercu.tropCourte) })}</button>
+            : <button type="submit" className={BOUTON_FORT} disabled={attente || enPose || !apercu.taches}>{t(enPose ? "strategies.poser.plan.enPose" : "strategies.poser.plan.poser")}</button>}
         </div>
       </div>
     </form>

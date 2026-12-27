@@ -77,15 +77,17 @@ export async function chargerLignesNaya(userId: string, maintenant: Date): Promi
   };
   const propositionsP = prudent("propositions", async () => {
     const liste = await depot.propositionsEnAttente(userId, [...outilsDuFil(userId), "retenir_regle", "reprendre_regles"], maintenant);
-    return Promise.all(liste.map(async (p) => {
+    const pauses = await (await import("../strategie/garde")).projetsEnPause(userId);
+    return (await Promise.all(liste.map(async (p) => {
       const o = ["proposer_etapes", "proposer_plan", "proposer_couche"].includes(p.outil) ? await objectifDe(userId, (p.arguments as any)?.objectifId).catch(() => undefined) : undefined;
       const args = (p.arguments ?? {}) as { projetId?: unknown; portee?: unknown };
       return {
         id: p.id, outil: p.outil, changements: p.changements, objectif: o ? { titre: o.objectif.title } : null,
         projetId: typeof args.projetId === "number" ? args.projetId : null,
         portee: args.portee === "communaute" ? "communaute" as const : "contenu" as const,
+        attend: !!o && pauses.has(o.objectif.projectId),
       };
-    }));
+    }))).filter((p) => !p.attend);
   }, [] as PropositionLue[]);
   const matinP = prudent("matin", () => construireMatin(userId, aujourdhuiParis(maintenant), maintenant), null as any);
   const demanderProfilP = prudent("profil", async () => {

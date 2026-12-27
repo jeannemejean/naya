@@ -20,6 +20,8 @@ export interface DepsOutilCouche {
   plan(userId: string, planId: number): Promise<{ id: number; goalId: number; statut: string } | undefined>;
   planValide(userId: string, goalId: number): Promise<{ id: number; goalId: number; statut: string } | undefined>;
   projetDeLObjectif(userId: string, objectifId: number): Promise<number | null>;
+  /** Un projet en pause ne reçoit ni campagne ni tâche. */
+  enPause(userId: string, objectifId: number): Promise<boolean>;
   campagne(userId: string, id: number): Promise<{ id: number; status: string; marche?: string | null; langue?: string | null; userId: string } | undefined>;
   creerCampagne(d: Record<string, unknown>): Promise<{ id: number; userId: string; projectId?: number | null }>;
   majCampagne(id: number, userId: string, patch: Record<string, unknown>): Promise<unknown>;
@@ -46,6 +48,7 @@ function ligne(c: CampagneCouche): Changement {
 
 export async function apercuCouche(ctx: ContexteOutil, args: ArgsCouche, deps: DepsOutilCouche = depsOutilCouche): Promise<Apercu | RefusApercu> {
   if (!args?.couche || !Array.isArray(args.couche.campagnes)) return erreur("couche_invalide");
+  if (await deps.enPause(ctx.userId, args.objectifId)) return erreur("projet_en_pause");
   const plan = await deps.plan(ctx.userId, args.planId);
   if (!plan || plan.statut !== "valide" || plan.goalId !== args.objectifId) return erreur("plan_absent");
   const empreinte: Empreinte = [{ table: "plans_objectif", id: plan.id, champs: { statut: "valide" } }];
@@ -57,6 +60,7 @@ export async function apercuCouche(ctx: ContexteOutil, args: ArgsCouche, deps: D
 
 export async function executerCouche(ctx: ContexteOutil, args: ArgsCouche, deps: DepsOutilCouche = depsOutilCouche): Promise<BilanExecution> {
   const bilan: BilanExecution = { reussis: [], echecs: [] };
+  if (await deps.enPause(ctx.userId, args.objectifId)) return { ...bilan, echecs: ["Ce projet est en pause : reprends-le d'abord."] };
   const retenues = args.lignesRetenues ? new Set(args.lignesRetenues) : null;
   const projectId = await deps.projetDeLObjectif(ctx.userId, args.objectifId);
   const gardees: CampagneCouche[] = [];
@@ -110,6 +114,7 @@ export async function executerCouche(ctx: ContexteOutil, args: ArgsCouche, deps:
 export async function proposerCouchePour(
   userId: string, objectifId: number, maintenant: Date, deps: DepsOutilCouche = depsOutilCouche, o: { ignorer?: number } = {},
 ): Promise<PropositionVue | { erreur: string }> {
+  if (await deps.enPause(userId, objectifId)) return erreur("projet_en_pause");
   const attente = await deps.enAttente(userId, maintenant);
   // « Refaire » : la proposition remplacée (`ignorer`) reste en attente jusqu'à ce que la nouvelle existe.
   if (attente.some((p) => p.id !== o.ignorer && Number((p.arguments as any)?.objectifId) === objectifId)) return erreur("deja_en_attente");
@@ -151,6 +156,11 @@ export const depsOutilCouche: DepsOutilCouche = {
   async projetDeLObjectif(userId, objectifId) {
     const { objectifDe } = await import("../fil/etapes");
     return (await objectifDe(userId, objectifId))?.objectif.projectId ?? null;
+  },
+  async enPause(userId, objectifId) {
+    const { projetsEnPause } = await import("../strategie/garde");
+    const pauses = await projetsEnPause(userId);
+    return pauses.size > 0 && pauses.has((await depsOutilCouche.projetDeLObjectif(userId, objectifId)) ?? 0);
   },
   async campagne(_userId, id) {
     const { storage } = await import("../../storage");

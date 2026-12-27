@@ -1,5 +1,7 @@
 // La page Projets : ce qu'une ligne montre selon l'état du projet, et ce que le formulaire envoie.
 import { describe, expect, it } from "vitest";
+import i18next from "i18next";
+import fr from "@/locales/fr";
 import { cacheNeuf, premiereLectureRatee, rendre } from "@/test/rendu";
 import { ProjectProvider } from "@/lib/project-context";
 import type { LigneProjet as Ligne, Tableau } from "@shared/strategie/vue";
@@ -7,6 +9,7 @@ import { CLE_TABLEAU } from "@/lib/strategies";
 import LigneProjet from "./LigneProjet";
 import { TableauProjets } from "./index";
 import { corpsProjet, erreursProjet, VIDE } from "./formulaire";
+import { EchecPause, messageReprise } from "./Dialogues";
 import { choisirProjets } from "@/components/navigation/ProjetsDuMenu";
 
 const ligne = (o: Partial<Ligne> = {}): Ligne => ({
@@ -16,6 +19,9 @@ const ligne = (o: Partial<Ligne> = {}): Ligne => ({
   miseEnPlace: { faites: 16, total: 34, prevues: 20 }, aReplacer: 4, dernierMouvement: "2027-01-20", joursSansNouvelles: 2, ...o,
 });
 const tableau = (projets: Ligne[], enPause: Tableau["enPause"] = []): Tableau => ({ aujourdhui: "2027-01-22", besoins: projets.filter((p) => p.etat?.besoin).length, projets, enPause });
+const i18n = i18next.createInstance();
+await i18n.init({ lng: "fr", resources: { fr: { translation: fr } }, interpolation: { escapeValue: false } });
+const t = i18n.getFixedT("fr") as any;
 const propre = (h: string) => h.replace(/&#x27;/g, "'").replace(/[\u00a0\u202f]/g, " ");
 const l = (o: Partial<Ligne> = {}) => propre(rendre(<LigneProjet ligne={ligne(o)} aujourdhui="2027-01-22" premiere onMenu={() => {}} />));
 const page = (t: Tableau) => {
@@ -98,6 +104,22 @@ describe("le formulaire d'un projet", () => {
     expect(c).not.toHaveProperty("clientName");
     expect(c).not.toHaveProperty("dailyTimeBudgetHours");
     expect(corpsProjet({ ...VIDE, name: "Lumi", projectKind: "client", clientName: "Lumi SARL", dailyTimeBudgetHours: "3" })).toMatchObject({ clientName: "Lumi SARL", dailyTimeBudgetHours: 3, type: "Client Project" });
+  });
+});
+
+describe("ce que dit une reprise", () => {
+  const dire = (r: { taches: number; echecs: string[] }) => messageReprise(t, { ...r, campagnes: 0, nom: "Lumi" });
+  it("les tâches revenues ; une campagne qui n'a pas pu repartir est nommée, jamais tue", () => {
+    expect(dire({ taches: 0, echecs: [] })).toEqual({ title: "Lumi reprend." });
+    expect(dire({ taches: 3, echecs: [] }).title).toBe("Lumi reprend. 3 tâches sont revenues dans ton planning.");
+    expect(dire({ taches: 0, echecs: ["Hôtels"] })).toEqual({ title: "Lumi reprend. « Hôtels » n'a pas pu repartir : relance-la depuis sa page.", variant: "destructive" });
+  });
+});
+describe("une campagne ne s'arrête pas", () => {
+  it("la fenêtre le dit, nomme la campagne et propose de réessayer, pas de refaire une pause", () => {
+    const h = propre(rendre(<EchecPause noms={["Hôtels"]} />));
+    expect(h).toMatch(/role="alert"/);
+    expect(h).toContain("Le projet est en pause, mais « Hôtels » n'a pas pu s'arrêter : elle envoie encore.");
   });
 });
 

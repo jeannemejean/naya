@@ -10,7 +10,7 @@ import { phraseBilan } from "./conclure-logique";
 
 export default function Passees({ passees, ouvert }: { passees: StrategiePassee[]; ouvert?: boolean }) {
   const { t, i18n } = useTranslation(), l = i18n.language;
-  const annuler = useGeste<number>((id) => ["POST", `/api/strategies/${id}/annuler`], () => toast({ title: t("strategies.gestes.annule") }));
+  const annuler = useGeste<number>((id) => ["POST", `/api/strategies/${id}/annuler`, { geste: "conclusion" }], () => toast({ title: t("strategies.gestes.annule") }));
   if (!passees.length) return null;
   const jour = (p: StrategiePassee, j: string) => jourLong(l, p.au ?? j, j);
   return (

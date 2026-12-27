@@ -67,6 +67,11 @@ describe("étape 2 : la façon", () => {
     const h = page({ choix: null }, { facons: [], echec: "indisponible" });
     expect(h).toContain("Naya n'a pas pu répondre"); expect(h).toContain("Réessayer"); expect(h).toContain("J'ai une autre idée");
   });
+  it("le but a changé : la façon d'avant ne compte plus, le bouton attend les nouvelles", () => {
+    const h = page({ faconsPour: "Un autre but|clients|" }, { facons: [], attente: true });
+    expect(h).toMatch(/<button type="submit"[^>]*disabled=""/);
+    expect(page()).not.toMatch(/<button type="submit"[^>]*disabled=""/);
+  });
   it("un autre nombre d'heures garde son champ", () => { expect(page({ heures: 12 })).toMatch(/id="poser-heures"[^>]*value="12"/); });
 });
 
@@ -85,6 +90,13 @@ describe("étape 3 : le plan", () => {
   it("un nombre laissé vide : pas de point d'arrêt, et le champ reste ouvert", () => { expect(page({ arret: { date: "2027-03-17", mesure: "clients", seuil: 0 } })).toMatch(/id="poser-arret-seuil"[^>]*value=""/); });
   it("une tâche retirée disparaît tout de suite", () => { expect(page({ retirees: ["liste"] })).not.toContain("Lister 30 marques"); });
   it("date trop courte : la première possible, en un clic", () => { expect(page({}, { apercu: { ...APERCU, tropCourte: "2027-06-04" } })).toContain("Repousser au 4 juin"); });
+  it("date trop courte : le bouton du bas repousse la date, il ne reste jamais sans effet", () => {
+    const h = page({}, { apercu: { ...APERCU, tropCourte: "2027-06-04" } });
+    expect(h).not.toContain("Poser cette stratégie");
+    expect(h.match(/Repousser au 4 juin/g)).toHaveLength(2);
+    expect(h.match(/Ce plan ne tient pas avant le 10 mai/g)).toHaveLength(2);
+  });
+  it("aucun point d'arrêt : les deux champs restent ouverts", () => { expect(page({ arret: null })).not.toMatch(/id="poser-arret-(date|seuil)"[^>]*disabled/); });
   it("trop de travail pour les heures choisies : c'est dit", () => { expect(page({}, { apercu: { ...APERCU, depasse: true, minutes: 390 } })).toContain("6 h 30 par semaine"); });
   it("en préparation, ou en échec : jamais une page vide", () => {
     expect(page({}, { apercu: null, attente: true })).toContain("Naya écrit ton plan");

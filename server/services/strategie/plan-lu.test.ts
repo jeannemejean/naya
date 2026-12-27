@@ -91,6 +91,10 @@ describe("etapesDuPlan", () => {
 
 describe("tachesEnRetard", () => {
   const retard = (o: Partial<typeof base> = {}) => tachesEnRetard({ ...base, ...o });
+  it("rangée alors que la personne lui avait choisi un jour à venir : jamais comptée « à replacer »", () => {
+    const placees = new Map([["liste|etape", placee({ id: 1, jour: "2027-01-20", jourChoisi: "2027-01-20", archivee: true })], ["offre|etape", placee({ id: 2, jour: "2027-01-11", archivee: true })]]);
+    expect(retard({ placees }).map((t) => [t.id, t.aReplacer])).toEqual([[1, false], [2, true]]);
+  });
   it("prévues avant aujourd'hui et pas cochées, avec le jour où elles sont maintenant", () => {
     expect(retard()).toEqual([
       { cle: "offre|etape", id: 2, titre: "Écrire l'offre", jour: "2027-01-15", archivee: false, jourChoisi: null, prevue: "2027-01-11", aReplacer: false },

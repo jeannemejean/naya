@@ -20,7 +20,7 @@ import { storage } from "./storage";
 import { friseDuPlan, type PlanPrepare } from "./services/methodes/preparer";
 import { depsPlan } from "./services/fil/plan-deps";
 import { trancherEcheance } from "./services/fil/plan-echeance";
-import { objectifPorte } from "./services/strategie/garde";
+import { objectifPorte, projetsEnPause } from "./services/strategie/garde";
 import { z } from "zod";
 import { db } from "./db";
 import { eq } from "drizzle-orm";
@@ -73,7 +73,9 @@ export function registerFilRoutes(app: Express): void {
           objectif: objectif ? { id: objectif.id, titre: objectif.title, projetId: objectif.projectId } : null,
         };
       }));
-      res.json(sortie);
+      // Un projet en pause n'attend aucune réponse : ses propositions reviennent avec lui.
+      const pauses = await projetsEnPause(userId);
+      res.json(sortie.filter((p) => !p.objectif || !pauses.has(p.objectif.projetId)));
     } catch (error: any) {
       console.error("Propositions du fil :", error?.message || error);
       res.status(500).json({ message: "Erreur lors de la lecture des propositions" });

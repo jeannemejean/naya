@@ -132,6 +132,8 @@ describe("vueStrategie : en cours", () => {
     expect((await lire({}, [conclue(demain)])).passees[0].annulable).toBe(true);
     expect((await lire({}, [conclue("2020-01-01T00:00:00Z")])).passees[0].annulable).toBe(false);
     expect((await lire({}, [st(), conclue(demain)])).passees[0].annulable).toBe(false);
+    const projet = async () => ({ id: 1, name: "Agence", client: false, principal: true, enPause: true, enPauseDepuis: "2027-01-10", campagnesArretees: 0 });
+    expect((await lire({ projet }, [conclue(demain)])).passees[0].annulable).toBe(false); // elle relancerait les campagnes
   });
   it("point d'arrêt atteint : la phrase sait de quel chiffre on parle", async () => {
     const v = await lire({}, [st({ arretDate: "2027-01-21" })]);

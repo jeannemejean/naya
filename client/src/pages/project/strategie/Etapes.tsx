@@ -9,11 +9,13 @@ import { jourLong, quand } from "@/lib/strategies-textes";
 import { regrouper, type LigneEtape } from "./regrouper";
 
 export type GestesTache = {
-  cocher: (id: number) => void;
+  cocher: (t: TacheVue) => void;
   ecrire: (id: number, champs: { title?: string; scheduledDate?: string }) => Promise<unknown>;
   retirer: (t: TacheVue) => void;
-  suite: () => void;
+  suite: (etape: number) => void;
   occupe: boolean;
+  /** Projet en pause : on coche, rien d'autre. */
+  lecture: boolean;
 };
 const PETIT = "min-h-[44px] shrink-0 rounded-sm px-1 text-[14px] text-primary underline underline-offset-[3px] hover:text-[#2D4683] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-[32px]";
 
@@ -36,7 +38,7 @@ function Tache({ tache: x, vue, g }: { tache: TacheVue; vue: VueStrategie; g: Ge
     <li className="border-t border-[rgba(34,39,58,0.1)] py-1 first:border-t-0">
       <div className="flex items-center gap-x-3">
         {x.id !== null ? (
-          <button type="button" onClick={() => g.cocher(x.id!)} aria-pressed={x.faite}
+          <button type="button" onClick={() => g.cocher(x)} aria-pressed={x.faite}
             aria-label={t(x.faite ? "strategies.suivre.decocher" : "strategies.suivre.cocher", { titre: x.titre })}
             className="-ml-2.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <span className={`flex h-6 w-6 items-center justify-center rounded-full border-[1.5px] transition-colors duration-150 motion-reduce:transition-none ${x.faite ? "border-primary bg-primary text-primary-foreground" : "border-[var(--contour)] bg-card"}`}>
@@ -48,13 +50,13 @@ function Tache({ tache: x, vue, g }: { tache: TacheVue; vue: VueStrategie; g: Ge
           <span className={`[overflow-wrap:anywhere] ${x.faite ? GRIS : ""}`}>{x.titre}</span>
           <span className={`text-[14px] sm:shrink-0 sm:text-right ${x.retard ? "text-destructive" : GRIS}`}>{texte}</span>
         </div>
-        {x.faite ? null : x.id === null ? retirer
+        {x.faite || g.lecture ? null : x.id === null ? retirer
           : <button type="button" className={PETIT} aria-expanded={ouvert} aria-label={t("strategies.suivre.modifierX", { titre: x.titre })} onClick={() => { setTitre(x.titre); setJour(x.quand.jour ?? ""); setOuvert(!ouvert); }}>{t("strategies.suivre.modifier")}</button>}
       </div>
-      {ouvert && x.id !== null && !x.faite && (
+      {ouvert && x.id !== null && !x.faite && !g.lecture && (
         <form className="mb-3 mt-1 grid gap-3 rounded-champ bg-accent p-4 sm:ml-10 sm:grid-cols-[1fr_auto]" onSubmit={(e) => { e.preventDefault(); void enregistrer(); }}>
           <label className="text-[14px] font-semibold">{t("strategies.suivre.texte")}<input className={`mt-1 font-normal ${CHAMP}`} value={titre} maxLength={200} onChange={(e) => setTitre(e.target.value)} /></label>
-          <label className="text-[14px] font-semibold">{t("strategies.suivre.jour")}<input type="date" className={`mt-1 font-normal ${CHAMP}`} value={jour} min={vue.aujourdhui} onChange={(e) => setJour(e.target.value)} /></label>
+          <label className="text-[14px] font-semibold">{t("strategies.suivre.jour")}<input type="date" className={`mt-1 font-normal ${CHAMP}`} value={jour} min={x.quand.jour && x.quand.jour < vue.aujourdhui ? x.quand.jour : vue.aujourdhui} onChange={(e) => setJour(e.target.value)} /></label>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:col-span-2">
             <button type="submit" className={BOUTON_FORT} disabled={attente || !titre.trim()}>{t("common.save")}</button>
             <button type="button" className={BOUTON} onClick={() => setOuvert(false)}>{t("common.cancel")}</button>
@@ -79,7 +81,7 @@ function Geste({ x, vue, g }: { x: Extract<LigneEtape, { genre: "geste" }>; vue:
           {x.retard > 0 && <span className="text-destructive">{t("strategies.suivre.dontRetard", { count: x.retard })}</span>}
         </span>
       </div>
-      <button type="button" className={PETIT} disabled={g.occupe} aria-label={t("strategies.suivre.arreterX", { titre: x.titre })} onClick={() => g.retirer({ ...x.tache, titre: x.titre })}>{t("strategies.suivre.arreterRegulier")}</button>
+      {!g.lecture && <button type="button" className={PETIT} disabled={g.occupe} aria-label={t("strategies.suivre.arreterX", { titre: x.titre })} onClick={() => g.retirer({ ...x.tache, titre: x.titre })}>{t("strategies.suivre.arreterRegulier")}</button>}
     </li>
   );
 }
@@ -111,7 +113,7 @@ export default function Etapes({ vue, g }: { vue: VueStrategie; g: GestesTache }
             </button>
             <div id={id} hidden={!ouverte} className="pb-4 sm:pl-11">
               {e.taches.length ? <ul>{regrouper(e.taches).map((x) => (x.genre === "geste" ? <Geste key={x.tache.cle} x={x} vue={vue} g={g} /> : <Tache key={x.tache.id ?? x.tache.cle} tache={x.tache} vue={vue} g={g} />))}</ul> : <p className={GRIS}>{t("strategies.suivre.sansTache")}</p>}
-              {e.statut === "en_cours" && <button type="button" className={LIEN} disabled={g.occupe} onClick={g.suite}>{t("strategies.suivre.suite")}</button>}
+              {e.statut === "en_cours" && !g.lecture && <button type="button" className={LIEN} disabled={g.occupe} onClick={() => g.suite(e.id!)}>{t("strategies.suivre.suite")}</button>}
             </div>
           </li>
         );

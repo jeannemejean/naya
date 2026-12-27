@@ -147,16 +147,25 @@ describe("annuler une modification", () => {
     await modifier("u", 7, { echeance: jourPlus(PLAN.echeance, 70) }, tot, deps);
     expect(etat().taches).not.toEqual(avant.taches);
     w.taches.push({ ...w.taches[0], id: 900, cle: plusTard.cle, noeud: plusTard.noeud, completed: false, scheduledDate: "2027-01-28" });
-    await annuler("u", 7, tot, annulerDeps);
+    await annuler("u", 7, "modification", tot, annulerDeps);
     expect(w.taches.pop()).toMatchObject({ id: 900, scheduledDate: plusTard.jour, scheduledTime: "10:00" });
     expect(etat()).toEqual(avant);
+  });
+  it("un jour choisi, ou donné par « Replacer », depuis la modification reste", async () => {
+    const tot = new Date("2027-01-25T09:00:00Z"), { w, deps, annulerDeps } = monde({ debut: true }), avant = new Map(w.taches.map((t) => [t.id, t.scheduledDate])), plusTard = PHOTO.find((i) => i.etape === 2 && !estRepetition(i.cle))!;
+    await modifier("u", 7, { echeance: jourPlus(PLAN.echeance, 70) }, tot, deps);
+    const [main, naya] = w.taches.filter((t) => t.scheduledDate !== avant.get(t.id)); expect(naya).toBeDefined();
+    Object.assign(main, { scheduledDate: "2027-02-10", jourChoisi: "2027-02-10" }); naya.scheduledDate = "2027-02-08";
+    w.taches.push({ ...w.taches[0], id: 900, cle: plusTard.cle, noeud: plusTard.noeud, completed: false, scheduledDate: "2027-02-11", jourChoisi: "2027-02-11" });
+    await annuler("u", 7, "modification", tot, annulerDeps);
+    expect([main.scheduledDate, naya.scheduledDate, w.taches.at(-1)!.scheduledDate]).toEqual(["2027-02-10", "2027-02-08", "2027-02-11"]);
   });
   it("rend l'état exact d'avant, et l'annulation de la pose qui était dessous", async () => {
     const dessous = { geste: "pose" as const, le: NOW.toISOString(), jusqua: "2027-02-13T09:00:00Z", avant: {} };
     const { w, deps, etat, annulerDeps } = monde({ st: { annulation: dessous as any } }), avant = etat();
     await modifier("u", 7, { echeance: PLUS_TARD, heures: 3, raison: "x" }, NOW, deps);
     expect(etat()).not.toEqual(avant); expect(w.st.annulation).toMatchObject({ geste: "modification" });
-    expect(await annuler("u", 7, NOW, annulerDeps)).toEqual({ ok: true, geste: "modification" });
+    expect(await annuler("u", 7, "modification", NOW, annulerDeps)).toEqual({ ok: true, geste: "modification" });
     expect(etat()).toEqual(avant); expect(w.st.annulation).toEqual(dessous);
   });
   it("une écriture qui échoue remet tout, et le dit", async () => {

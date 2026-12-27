@@ -9,6 +9,7 @@ import { adopterPlans } from "./services/strategie/adopter";
 import type { RefusGeste } from "./services/strategie/refus";
 import { ecrireBrouillon, faconsDuBrouillon, ouvrirBrouillon, ouvrirSuite, planDuBrouillon } from "./services/strategie/brouillon";
 import { annuler } from "./services/strategie/annuler";
+import { horsPause } from "./services/strategie/garde";
 import { conclure, preparerConclusion } from "./services/strategie/conclure";
 import { apercuModification, modifier } from "./services/strategie/modifier";
 import { poser } from "./services/strategie/poser";
@@ -80,9 +81,11 @@ export function registerStrategiesRoutes(app: Express) {
   // Les gestes sur une stratégie en cours.
   const geste = (chemin: string, quoi: string, faire: (req: any) => Promise<{ ok: true } | Refus | RefusGeste>) =>
     app.post(`/api/strategies/:id/${chemin}`, isAuthenticated, actif, (req: any, res) => { faire(req).then((r) => rendre(res, r)).catch(echec(res, quoi)); });
-  geste("replacer", "replacer", (req) => replacer(req.userId, num(req.params.id), new Date()));
-  geste("retirer", "retirer une tâche", (req) => retirer(req.userId, num(req.params.id), String(req.body?.cle ?? ""), new Date()));
-  geste("suite", "étape suivante", (req) => passerALaSuite(req.userId, num(req.params.id), new Date()));
+  /** Un projet en pause se lit et se coche ; tout autre geste attend sa reprise. */
+  const attend = (faire: (req: any) => Promise<{ ok: true } | Refus | RefusGeste>) => (req: any) => horsPause(req.userId, num(req.params.id), () => faire(req));
+  geste("replacer", "replacer", attend((req) => replacer(req.userId, num(req.params.id), new Date())));
+  geste("retirer", "retirer une tâche", attend((req) => retirer(req.userId, num(req.params.id), String(req.body?.cle ?? ""), new Date())));
+  geste("suite", "étape suivante", attend((req) => passerALaSuite(req.userId, num(req.params.id), num(req.body?.etape), new Date())));
   geste("chiffre", "chiffre donné", (req) => donnerChiffre(req.userId, num(req.params.id), typeof req.body?.valeur === "number" ? req.body.valeur : Number.NaN, new Date()));
   app.post("/api/strategies/:id/completer", isAuthenticated, actif, (req: any, res) => {
     const corps = CORPS_COMPLETER.safeParse(req.body);
@@ -95,7 +98,7 @@ export function registerStrategiesRoutes(app: Express) {
     app.post(`/api/strategies/:id/${chemin}`, isAuthenticated, actif, (req: any, res) => {
       const corps = CORPS_MODIFIER.safeParse(req.body);
       if (!corps.success) return res.status(400).json({ message: "Cette modification n'a pas pu être lue.", code: "champ" });
-      faire(req.userId, num(req.params.id), corps.data, new Date()).then((r) => rendre(res, r)).catch(echec(res, chemin));
+      horsPause(req.userId, num(req.params.id), () => faire(req.userId, num(req.params.id), corps.data, new Date())).then((r) => rendre(res, r)).catch(echec(res, chemin));
     });
   }
 
@@ -106,7 +109,7 @@ export function registerStrategiesRoutes(app: Express) {
   app.post("/api/strategies/:id/conclure", isAuthenticated, actif, (req: any, res) => {
     const corps = CORPS_CONCLURE.safeParse(req.body);
     if (!corps.success) return res.status(400).json({ message: "Choisis un verdict.", code: "verdict_manque" });
-    conclure(req.userId, num(req.params.id), corps.data, new Date()).then((r) => rendre(res, r)).catch(echec(res, "conclusion"));
+    horsPause(req.userId, num(req.params.id), () => conclure(req.userId, num(req.params.id), corps.data, new Date())).then((r) => rendre(res, r)).catch(echec(res, "conclusion"));
   });
   app.post("/api/projects/:id/strategie/suite", isAuthenticated, actif, (req: any, res) => {
     ouvrirSuite(req.userId, num(req.params.id), num(req.body?.de), req.body?.meme === true, new Date()).then((r) => rendre(res, leger(r))).catch(echec(res, "suite"));
@@ -121,8 +124,8 @@ export function registerStrategiesRoutes(app: Express) {
     if (!corps.success) return res.status(400).json({ message: "Cette réponse n'a pas pu être gardée.", code: "champ" });
     ecrireBrouillon(req.userId, num(req.params.id), corps.data).then((r) => rendre(res, leger(r))).catch(echec(res, "réponse gardée"));
   });
-  geste("poser", "pose", (req) => poser(req.userId, num(req.params.id), new Date()));
-  geste("annuler", "annulation", (req) => annuler(req.userId, num(req.params.id), new Date()));
+  geste("poser", "pose", attend((req) => poser(req.userId, num(req.params.id), new Date())));
+  geste("annuler", "annulation", attend((req) => annuler(req.userId, num(req.params.id), String(req.body?.geste ?? ""), new Date())));
   geste("facons", "façons d'y arriver", (req) => faconsDuBrouillon(req.userId, num(req.params.id), new Date()).then(leger));
   geste("plan", "plan proposé", (req) => planDuBrouillon(req.userId, num(req.params.id), new Date()));
 

@@ -21,7 +21,7 @@ export interface DepsConclure extends DepsAnnuler {
   vue: (userId: string, projectId: number, maintenant: Date) => Promise<VueStrategie | null>;
   objectif: (userId: string, goalId: number) => Promise<{ status: string | null } | null>;
   /** Les tâches de ce but, ni faites ni rangées. */
-  tachesOuvertes: (userId: string, goalId: number) => Promise<{ id: number; milestoneId: number | null; source: string | null }[]>;
+  tachesOuvertes: (userId: string, goalId: number) => Promise<{ id: number; milestoneId: number | null; source: string | null; actionData?: unknown }[]>;
   /** Les campagnes de prospection reliées à ce plan. */
   campagnesDuPlan: (userId: string, planId: number) => Promise<{ id: number; nom: string; statut: string }[]>;
 }

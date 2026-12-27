@@ -66,6 +66,11 @@ describe("poser", () => {
     const court = monde(); court.poser.preparer = async () => ({ plan: court.w.st.brouillon!.plan as any, photo: PHOTO, minutes: 0, depasse: false, tropCourte: "2027-05-14", remplace: 0, pour: "p", retirees: [], horsPlan: [], etapes: [], outils: [] });
     expect(await poser("u", 7, MAINTENANT, court.poser)).toMatchObject({ code: "date_courte" });
   });
+  it("un nombre laissé vide : posée sans point d'arrêt", async () => {
+    const { w, poser: d } = monde({ b: { arret: { date: "2027-03-01", mesure: "clients", seuil: 0 } } });
+    expect(await poser("u", 7, MAINTENANT, d)).toMatchObject({ ok: true });
+    expect(w.st).toMatchObject({ arretDate: null, arretInitial: null, arretMesure: null, arretSeuil: null });
+  });
   it("« Autre chose » : le départ est celui de la personne ; abonnés : le chiffre du jour", async () => {
     const a = monde({ b: { mesure: "main", unite: "ventes", depart: 4, cible: 10, arret: null } }); await poser("u", 7, MAINTENANT, a.poser);
     expect(a.w.st).toMatchObject({ depart: 4, unite: "ventes", arretDate: null }); expect(a.w.objectifs[0].targetValue).toBe("10 ventes");
@@ -92,31 +97,45 @@ describe("annuler une pose", () => {
   it("tout redevient comme avant, le brouillon est retrouvé, et on peut reposer", async () => {
     const { w, poser: d, annuler: a } = monde(), avant = structuredClone({ o: w.objectifs, e: w.etapes, t: w.taches });
     await poser("u", 7, MAINTENANT, d);
-    expect(await annuler("u", 7, plus(2), a)).toEqual({ ok: true, geste: "pose" });
+    expect(await annuler("u", 7, "pose", plus(2), a)).toEqual({ ok: true, geste: "pose" });
     expect(w.objectifs).toEqual(avant.o); expect(w.etapes.slice(0, 4)).toEqual(avant.e); expect(w.taches.slice(0, 2)).toEqual(avant.t);
     expect(w.etapes.slice(4).map((e) => e.status)).toEqual(["skipped", "skipped"]);
     expect(w.taches.slice(2).every((t) => t.archivedAt)).toBe(true);
     expect(w.plans.map((p) => [p.id, p.statut])).toEqual([[3, "valide"], [9, "remplace"]]);
     expect(w.st).toMatchObject({ statut: "brouillon", planId: null, goalId: null, reference: [], annulation: null, poseeLe: null, brouillon: { cible: 3, goalId: 40 } });
     expect(w.retires).toEqual([40]);
-    expect(await annuler("u", 7, plus(2), a)).toMatchObject({ code: "rien" });
+    expect(await annuler("u", 7, "pose", plus(2), a)).toMatchObject({ code: "rien" });
     expect(await poser("u", 7, plus(3), d)).toMatchObject({ ok: true });
   });
   it("l'objectif créé par la pose reste, en attente, et le brouillon le garde", async () => {
     const { w, poser: d, annuler: a } = monde({ b: { goalId: null, attente: [] } }); await poser("u", 7, MAINTENANT, d);
-    await annuler("u", 7, plus(1), a);
+    await annuler("u", 7, "pose", plus(1), a);
     expect(w.objectifs.at(-1)).toMatchObject({ id: 90, status: "paused" }); expect(w.st.brouillon!.goalId).toBe(90);
   });
   it("une tâche déjà cochée, ou 24 h passées : refus, rien ne bouge", async () => {
     const { w, poser: d, annuler: a } = monde(); await poser("u", 7, MAINTENANT, d);
-    expect(await annuler("u", 7, plus(25), a)).toMatchObject({ ok: false, code: "expiree" });
+    expect(await annuler("u", 7, "pose", plus(25), a)).toMatchObject({ ok: false, code: "expiree" });
     w.taches.at(-1)!.completed = true;
-    expect(await annuler("u", 7, plus(1), a)).toMatchObject({ ok: false, code: "entamee" });
+    expect(await annuler("u", 7, "pose", plus(1), a)).toMatchObject({ ok: false, code: "entamee" });
     expect(w.st.statut).toBe("en_cours");
+  });
+  it("un objectif terminé depuis ne se rouvre pas", async () => {
+    const { w, poser: d, annuler: a } = monde(); await poser("u", 7, MAINTENANT, d);
+    expect(w.objectifs[1]).toMatchObject({ id: 43, status: "paused" }); w.objectifs[1].status = "completed";
+    await annuler("u", 7, "pose", plus(2), a); expect(w.objectifs[1].status).toBe("completed");
+  });
+  it("une autre stratégie se prépare déjà : refus, rien ne change à moitié", async () => {
+    const { w, poser: d, annuler: a } = monde(); await poser("u", 7, MAINTENANT, d); const avant = structuredClone(w);
+    a.brouillon = async () => ({ id: 8 }) as any;
+    expect(await annuler("u", 7, "pose", plus(2), a)).toMatchObject({ ok: false, status: 409, code: "autre_brouillon" }); expect(w).toEqual(avant);
   });
 });
 
 describe("annuler un retrait", () => {
+  it("le retrait vient d'être annulé dans un autre onglet : la pose restée dessous n'est pas touchée", async () => {
+    const { w, poser: d, annuler: a } = monde(); await poser("u", 7, MAINTENANT, d); const avant = structuredClone(w);
+    expect(await annuler("u", 7, "retrait", plus(1), a)).toMatchObject({ ok: false, status: 409, code: "autre_geste" }); expect(w).toEqual(avant);
+  });
   it("la tâche revient dans le plan et dans le planning ; la pose s'annule encore ensuite", async () => {
     const { w, poser: d, annuler: a } = monde(); await poser("u", 7, MAINTENANT, d);
     const pose = w.st.annulation; w.taches.at(-1)!.archivedAt = plus(1);
@@ -124,9 +143,9 @@ describe("annuler un retrait", () => {
       reference: PHOTO.map((p, i) => (i ? { ...p, retiree: true } : p)), changements: [{ genre: "retiree" }],
       annulation: { geste: "retrait", le: "", jusqua: plus(25).toISOString(), avant: { reference: PHOTO, reglages: [{ id: "x", actif: false }], retirees: [], taches: [201], changements: [], dessous: pose } },
     });
-    expect(await annuler("u", 7, plus(2), a)).toEqual({ ok: true, geste: "retrait" });
+    expect(await annuler("u", 7, "retrait", plus(2), a)).toEqual({ ok: true, geste: "retrait" });
     expect(w.st).toMatchObject({ statut: "en_cours", reference: PHOTO, changements: [], annulation: { geste: "pose" } });
     expect(w.taches.at(-1)!.archivedAt).toBeNull(); expect(w.plans.at(-1)).toMatchObject({ reglages: [{ id: "x", actif: false }], retirees: [] }); expect(w.replaces).toBe(1);
-    expect(await annuler("u", 7, plus(2), a)).toEqual({ ok: true, geste: "pose" });
+    expect(await annuler("u", 7, "pose", plus(2), a)).toEqual({ ok: true, geste: "pose" });
   });
 });

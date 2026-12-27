@@ -54,7 +54,7 @@ export function useReplacer(aujourdhui: string) {
 export function useSuite(id: number) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  return useGeste<void, { suivante: string | null; reprise: number }>(
-    () => ["POST", `/api/strategies/${id}/suite`],
+  return useGeste<number, { suivante: string | null; reprise: number }>(
+    (etape) => ["POST", `/api/strategies/${id}/suite`, { etape }],
     (r) => annoncer(t, qc, r.suivante ? t("strategies.suivre.suiteFaite", { titre: r.suivante }) : t("strategies.suivre.toutFait"), annulerReprise(r.reprise)));
 }

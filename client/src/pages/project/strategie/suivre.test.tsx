@@ -43,6 +43,11 @@ describe("un projet en pause", () => {
     for (const x of ["À surveiller", "Replacer les 4 tâches", "geste=conclure", "Préparer la campagne"]) expect(h).not.toContain(x);
     expect(h).toContain("16 tâches sur 34");
   });
+  it("on coche encore, mais rien ne se déplace, ne se retire ni n'avance", () => {
+    const h = page({ pause });
+    expect(h).toContain("Marquer comme faite : Relancer la semaine 3");
+    for (const x of ["Passer à la suite", "Modifier : ", "Retirer du plan", "ont une heure dans ton planning"]) { expect(h).not.toContain(x); expect(page()).toContain(x); }
+  });
   it("sans stratégie : on reprend d'abord, on ne pose pas", () => {
     const h = page({ pause: { depuis: null, campagnes: 0 }, statut: "aucune", strategie: null, miseEnPlace: null, resultat: null, etapes: [] });
     expect(h).toContain("Ce projet est en pause.");

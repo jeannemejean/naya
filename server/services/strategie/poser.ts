@@ -49,9 +49,11 @@ export async function poser(
   if (st.statut !== "brouillon" || !b || (await deps.enCours(userId, st.projectId))) return DEJA();
 
   const aujourdhui = aujourdhuiParis(maintenant), connue = (await deps.mesures(userId, st.projectId, maintenant)).find((m) => m.mesure === b.mesure);
+  // Un nombre laissé vide : pas de point d'arrêt.
+  const arret = b.arret?.seuil ? b.arret : null;
   const unite = b.mesure === "main" ? b.unite.trim() : connue?.unite ?? "", { depart, valeur } = departDe(b, connue), facon = faconChoisie(b);
   const code = validerBut({ ...b, mesure: connue ? b.mesure : null, unite, valeur, aujourdhui })
-    ?? (!facon ? "facon_manque" : !b.plan || b.planPour !== signaturePlan(b) ? "plan_a_revoir" : validerArret(b.arret, { aujourdhui, echeance: b.echeance!, mesure: b.mesure, cible: b.cible }));
+    ?? (!facon ? "facon_manque" : !b.plan || b.planPour !== signaturePlan(b) ? "plan_a_revoir" : validerArret(arret, { aujourdhui, echeance: b.echeance!, mesure: b.mesure, cible: b.cible }));
   if (code) return refus(400, code, "Il manque quelque chose avant de poser cette stratégie.");
   // Recalculé pour aujourd'hui : le brouillon peut dater d'hier. Même façon, donc aucun appel à l'IA.
   const p = await deps.preparer(userId, b, st.projectId, maintenant);
@@ -71,7 +73,7 @@ export async function poser(
 
   const posee = await deps.passerEnCours(id, userId, {
     goalId: avant.goalId, but: b.but.trim(), mesure: b.mesure, unite, depart, cible: b.cible, echeance: b.echeance, echeanceInitiale: b.echeance, facon, heuresSemaine: b.heures ?? null,
-    arretDate: b.arret?.date ?? null, arretInitial: b.arret?.date ?? null, arretMesure: b.arret?.mesure ?? null, arretSeuil: b.arret?.seuil ?? null,
+    arretDate: arret?.date ?? null, arretInitial: arret?.date ?? null, arretMesure: arret?.mesure ?? null, arretSeuil: arret?.seuil ?? null,
     attente: avant.attente, reference: p.photo, poseeLe: aujourdhui, annulation: annulable("pose", maintenant, avant),
   });
   if (!posee) return DEJA();

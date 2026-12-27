@@ -29,7 +29,7 @@ export default function PoserFacon({ b, facons, libres, attente, echec, probleme
               <input type="radio" name="facon" className={RADIO} checked={b.choix === i} onChange={() => choisir(i)} />
               <span className="min-w-0 [overflow-wrap:anywhere]">
                 <strong className="font-semibold">{f.titre}</strong>{i === 0 && <span className={CONSEIL}>{t("strategies.poser.conseille")}</span>}
-                {f.complement && <span className="block">{complementFacon(f)}</span>}
+                {f.complement && <span className="block">{complementFacon(f, l)}</span>}
                 {f.detail && <span className={`block text-[14px] ${GRIS}`}>{f.detail}</span>}
               </span>
             </label>

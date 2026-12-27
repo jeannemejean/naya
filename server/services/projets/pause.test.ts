@@ -8,7 +8,7 @@ function base(o: { statut?: string; refuse?: number[] } = {}) {
   const t = (id: number, source: string, plus = {}) => ({ id, source, projectId: 7, completed: false, archivedAt: null as Date | null, scheduledDate: "2027-01-05", actionData: null, ...plus });
   const taches: any[] = [
     t(1, "plan_rebours"), t(2, "auto", { scheduledDate: "2027-01-12" }), t(3, "replan"), t(4, "ritual"), t(5, "campaign", { scheduledDate: "2027-02-10" }), t(6, "generated", { scheduledDate: null }),
-    t(7, "manual"), t(8, "manual"), t(9, "auto", { completed: true }), t(10, "reponse_prospect"), t(11, "companion"),
+    t(7, "manual"), t(8, "replan", { actionData: { origine: "manual" } }), t(9, "auto", { completed: true }), t(10, "reponse_prospect"), t(11, "companion"),
   ];
   const campagnes: any[] = [{ id: 40, name: "Créateurs", status: "active" }, { id: 41, name: "Agences", status: "active" }, { id: 42, name: "Ancienne", status: "paused" }];
   const refuse = new Set(o.refuse ?? []);

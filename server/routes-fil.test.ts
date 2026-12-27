@@ -38,7 +38,8 @@ vi.mock("./services/fil/cloture", async (orig) => ({ ...(await orig<any>()), oub
 vi.mock("./services/methodes/preparer", () => ({ friseDuPlan: h.friseDuPlan }));
 vi.mock("./services/fil/plan-deps", () => ({ depsPlan: { planValide: h.planValide } }));
 vi.mock("./services/fil/plan-echeance", () => ({ trancherEcheance: h.trancherEcheance }));
-vi.mock("./services/strategie/garde", () => ({ objectifPorte: h.objectifPorte }));
+const pauses = vi.hoisted(() => new Set<number>());
+vi.mock("./services/strategie/garde", () => ({ objectifPorte: h.objectifPorte, projetsEnPause: async () => pauses }));
 
 const { registerFilRoutes } = await import("./routes-fil");
 const app = express();
@@ -98,7 +99,8 @@ describe("routes du fil", () => {
     h.propositionsEnAttente.mockResolvedValue([{ id: 5, outil: "proposer_etapes", arguments: { objectifId: 1 }, changements: [], expireA: new Date() }]);
     const r = await appel("GET", "/api/fil/propositions");
     expect(h.propositionsEnAttente).toHaveBeenCalledWith("u1", ["proposer_etapes", "rattacher_chaine"], expect.any(Date));
-    expect((await r.json())[0]).toMatchObject({ id: 5, objectif: { id: 1, titre: "3 clients" } });
+    const [recue] = await r.json(); expect(recue).toMatchObject({ id: 5, objectif: { id: 1, titre: "3 clients" } });
+    pauses.add(recue.objectif.projetId); expect(await (await appel("GET", "/api/fil/propositions")).json()).toEqual([]); pauses.clear(); // en pause, elle attend
   });
 
   it("proposer-etapes : objectif d'une autre → 404 ; note transmise", async () => {

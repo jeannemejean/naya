@@ -13,7 +13,8 @@ type ChampsObjectif = { title: string; status: string; dueDate: Date | null; tar
 export interface DepsAnnuler {
   strategie: (userId: string, id: number) => Promise<Strategie | null>;
   maj: (id: number, userId: string, champs: ChampsStrategie) => Promise<unknown>;
-  majObjectifs: (userId: string, ids: number[], champs: Partial<ChampsObjectif>) => Promise<void>;
+  /** `si` : seulement ceux qui ont encore ce statut. */
+  majObjectifs: (userId: string, ids: number[], champs: Partial<ChampsObjectif>, si?: string) => Promise<void>;
   /** Toutes les étapes de l'objectif, finies comprises. */
   etapes: (userId: string, goalId: number) => Promise<{ id: number; status: string }[]>;
   majEtapes: (userId: string, ids: number[], champs: { status?: string; targetDate?: string | null; critique?: boolean }) => Promise<void>;
@@ -24,6 +25,7 @@ export interface DepsAnnuler {
   /** Les campagnes que Naya proposait pour cet objectif : retirées, rien n'avait été créé. */
   retirerPropositions: (userId: string, goalId: number) => Promise<number[]>;
   remettrePropositions: (userId: string, ids: number[]) => Promise<void>;
+  brouillon: (userId: string, projectId: number) => Promise<Strategie | null>;
   enCours: (userId: string, projectId: number) => Promise<Strategie | null>;
   campagnes: (userId: string, ids: number[]) => Promise<{ id: number; nom: string; statut: string }[]>;
   changerCampagne: (userId: string, id: number, statut: "paused" | "active") => Promise<unknown>;
@@ -74,7 +76,8 @@ export async function defairePose(userId: string, st: Strategie, avant: AvantPos
     const { dueDate, ...champs } = avant.objectif.champs;
     await deps.majObjectifs(userId, [goalId], { ...champs, dueDate: dueDate ? new Date(dueDate) : null });
   }
-  if (avant.attente.length) await deps.majObjectifs(userId, avant.attente, { status: "active" });
+  // Un objectif que la personne a terminé depuis reste terminé.
+  if (avant.attente.length) await deps.majObjectifs(userId, avant.attente, { status: "active" }, "paused");
   await deps.maj(st.id, userId, {
     statut: "brouillon", goalId: null, planId: null, poseeLe: null, reference: [], changements: [], releves: [], attente: [], rattrapage: null, annulation: null,
     brouillon: st.brouillon ? { ...st.brouillon, goalId: goalId ?? st.brouillon.goalId } : null,
@@ -94,7 +97,8 @@ export type AvantModification = {
   strategie: Pick<Strategie, "echeance" | "heuresSemaine" | "arretDate" | "arretSeuil" | "reference" | "changements">;
   plan: { echeance: string; reglages: unknown; echeanceSuggeree: string | null; objectifDate: string | null; /** Les tâches qui existaient. */ cles: string[] } | null;
   etapes: { id: number; targetDate: string | null; critique: boolean }[];
-  taches: { id: number; scheduledDate: string | null; scheduledTime: string | null; scheduledEndTime: string | null }[];
+  /** `pose` : le jour que la modification leur a donné. */
+  taches: { id: number; scheduledDate: string | null; scheduledTime: string | null; scheduledEndTime: string | null; pose?: string }[];
   dessous: Annulation | null;
 };
 const DUREE_TACHE = 45;
@@ -105,13 +109,17 @@ export async function defaireModification(userId: string, st: Strategie, avant: 
     await deps.majPlan(userId, st.planId, plan);
     if (st.goalId) await deps.majObjectifs(userId, [st.goalId], { dueDate: objectifDate ? new Date(objectifDate) : null });
     for (const { id, ...champs } of avant.etapes) await deps.majEtapes(userId, [id], champs);
-    const placees = [...(await deps.placees(userId, st.planId))], faites = new Set(placees.filter(([, t]) => t.completed).map(([, t]) => t.id));
-    for (const { id, ...champs } of avant.taches) if (!faites.has(id)) await deps.majTaches(userId, [id], champs);
+    const placees = [...(await deps.placees(userId, st.planId))], parId = new Map(placees.map(([, t]) => [t.id, t]));
+    for (const { id, pose, ...champs } of avant.taches) {
+      // Faite, placée à la main ou replacée depuis : elle reste où elle est.
+      const t = parId.get(id);
+      if (!t || (!t.completed && !t.jourChoisi && (!pose || t.jour === pose))) await deps.majTaches(userId, [id], champs);
+    }
     // Une tâche entrée dans le planning depuis reprend le jour que le plan lui donnait.
     const connues = new Set(cles), aujourdhui = aujourdhuiParis(maintenant), jours = new Map(avant.strategie.reference.map((i) => [i.cle, i.jour]));
     for (const [cle, t] of placees) {
       const jour = jours.get(cle);
-      if (connues.has(cle) || t.completed || t.archivee || !jour || jour <= aujourdhui || jour === t.jour) continue;
+      if (connues.has(cle) || t.completed || t.archivee || t.jourChoisi || !jour || jour <= aujourdhui || jour === t.jour) continue;
       const libre = await deps.premierLibre(userId, jour, DUREE_TACHE);
       await deps.majTaches(userId, [t.id], { scheduledDate: libre.jour, scheduledTime: libre.heure, scheduledEndTime: finDe(libre.heure, DUREE_TACHE) });
     }
@@ -138,14 +146,17 @@ export async function defaireConclusion(userId: string, st: Strategie, avant: Av
   await deps.maj(st.id, userId, { statut: "en_cours", verdict: null, lecon: null, bilan: null, conclueLe: null, rattrapage: avant.rattrapage, annulation: avant.dessous });
 }
 
-export async function annuler(userId: string, id: number, maintenant: Date, deps: DepsAnnuler = depsAnnuler): Promise<{ ok: true; geste: GesteAnnulable } | RefusGeste> {
+/** `geste` : celui que la page montrait. Un autre onglet a pu l'annuler déjà : on ne défait pas ce qui était dessous. */
+export async function annuler(userId: string, id: number, geste: string, maintenant: Date, deps: DepsAnnuler = depsAnnuler): Promise<{ ok: true; geste: GesteAnnulable } | RefusGeste> {
   const st = await deps.strategie(userId, id);
   if (!st) return refus(404, "introuvable", "Stratégie introuvable.");
   const a = st.annulation;
   if (!a) return refus(409, "rien", "Il n'y a plus rien à annuler.");
+  if (a.geste !== geste) return refus(409, "autre_geste", "Ce geste a déjà été annulé.");
   if (new Date(a.jusqua) <= maintenant) return refus(409, "expiree", "Ce geste date de plus de 24 heures : il ne s'annule plus.");
   if (a.geste === "pose") {
     if (st.planId && [...(await deps.placees(userId, st.planId)).values()].some((t) => t.completed)) return refus(409, "entamee", "Une tâche de cette stratégie est déjà faite.");
+    if (await deps.brouillon(userId, st.projectId)) return refus(409, "autre_brouillon", "Une autre stratégie se prépare déjà dans ce projet.");
     await defairePose(userId, st, a.avant as AvantPose, deps);
   } else if (a.geste === "retrait") await defaireRetrait(userId, st, a.avant as unknown as AvantRetrait, maintenant, deps);
   else if (a.geste === "modification") await defaireModification(userId, st, a.avant as unknown as AvantModification, maintenant, deps);

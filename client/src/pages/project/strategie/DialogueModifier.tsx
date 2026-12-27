@@ -32,7 +32,7 @@ export function FormulaireModifier({ vue, proposee, onFermer }: Props) {
   const pret = !!corps && cle === pose && !isFetching && !!data && !error && !data.tropCourte;
   const appliquer = useGeste<CorpsModification & { raison?: string }, ApercuModification>(
     (c) => ["POST", `/api/strategies/${st.id}/modifier`, c],
-    (r) => { onFermer(); annoncer(t, qc, `${t("strategies.modifier.fait")} ${effetEnPhrases(t, l, vue.aujourdhui, { ...r, minutes: null, arret: null }, null)[0]}`, () => apiRequest("POST", `/api/strategies/${st.id}/annuler`, {})); });
+    (r) => { onFermer(); annoncer(t, qc, `${t("strategies.modifier.fait")} ${effetEnPhrases(t, l, vue.aujourdhui, { ...r, minutes: null, arret: null }, null)[0]}`, () => apiRequest("POST", `/api/strategies/${st.id}/annuler`, { geste: "modification" })); });
 
   return (
     <form className="space-y-5" noValidate onSubmit={(e) => { e.preventDefault(); if (corps && pret && !appliquer.isPending) appliquer.mutate({ ...corps, ...(raison.trim() ? { raison: raison.trim() } : {}) }); }}>

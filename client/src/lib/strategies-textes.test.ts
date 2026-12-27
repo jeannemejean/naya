@@ -26,6 +26,7 @@ describe("une façon et un temps", () => {
   it("le complément se lit après « avec », sans le répéter ; la majuscule tombe dans une phrase, pas celle d'un sigle", () => {
     expect(texteFacon({ titre: "Écrire à des marques.", complement: "des messages courts" }, "fr")).toBe("Écrire à des marques, avec des messages courts");
     expect(texteFacon({ titre: "Écrire à des marques", complement: "avec une offre" }, "fr", true)).toBe("écrire à des marques, avec une offre");
+    expect(texteFacon({ titre: "Write to brands", complement: "short, personal messages" }, "en")).toBe("Write to brands, with short, personal messages");
     expect(texteFacon({ titre: "Publier", complement: "sur LinkedIn" }, "fr")).toBe("Publier, sur LinkedIn");
     expect(texteFacon({ titre: "SEO chaque semaine", complement: "" }, "fr", true)).toBe("SEO chaque semaine");
   });

@@ -5,7 +5,7 @@ import { getTableName, type SQL } from "drizzle-orm";
 vi.mock("../db", () => ({ db: {} }));
 const { upsertDepuisVeille } = await import("./appels-offres-store");
 
-function fausseBase() {
+function fausseBase(dejaRelies = 0) {
   const appels: Array<{ table: string; values: any; conflit: any }> = [];
   const tx = {
     insert: (table: any) => ({
@@ -13,6 +13,7 @@ function fausseBase() {
         onConflictDoUpdate: async (conflit: any) => { appels.push({ table: getTableName(table), values, conflit }); },
       }),
     }),
+    select: () => ({ from: () => ({ where: () => ({ limit: async () => (dejaRelies ? [{ id: 1 }] : []) }) }) }),
     update: (table: any) => ({ set: (set: any) => ({ where: async () => { appels.push({ table: getTableName(table), set } as any); } }) }),
   };
   const db = { transaction: vi.fn(async (fn: (t: any) => Promise<void>) => fn(tx)) };
@@ -50,6 +51,12 @@ describe("upsertDepuisVeille", () => {
     const rien = fausseBase();
     await upsertDepuisVeille("user-1", [], { projectId: 7 }, rien.db);
     expect(rien.appels).toEqual([]);
+  });
+
+  it("option éteinte par la personne : la veille du matin ne la rallume pas", async () => {
+    const { db, appels } = fausseBase(3);
+    await upsertDepuisVeille("user-1", [ligne()], { projectId: 7 }, db);
+    expect(appels.map((a) => a.table)).toEqual(["appels_offres"]);
   });
 
   it("sans projet : garde celui déjà en base (expression SQL, pas null)", async () => {

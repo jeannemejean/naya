@@ -94,7 +94,7 @@ export async function replacer(
   ]);
   if (vacances.has(aujourdhui)) return refus(409, "en_vacances", "Tu es en vacances : rien ne se replace avant ton retour.");
   const retard = tachesEnRetard({ phases: plan.frise.phases, jalons: plan.jalons, etapes, photo: st.reference, placees, vacances, aujourdhui })
-    .filter((t) => t.aReplacer && !(t.jourChoisi && t.jourChoisi >= aujourdhui)).sort((a, b) => a.prevue.localeCompare(b.prevue));
+    .filter((t) => t.aReplacer).sort((a, b) => a.prevue.localeCompare(b.prevue));
   if (!retard.length) return refus(409, "rien_a_replacer", "Ces tâches ont déjà une date.");
 
   const travaille = await deps.joursTravailles(userId, aujourdhui);
@@ -182,15 +182,16 @@ export async function retirer(
 
 const iso = (d: Date | null) => (d ? new Date(d).toISOString() : null);
 
-/** Ferme l'étape en cours et ouvre la suivante. Ses tâches encore ouvertes restent ; rien n'est coché. */
+/** Ferme l'étape en cours (`etape` : celle que la page montrait) et ouvre la suivante. Ses tâches encore ouvertes restent ; rien n'est coché. */
 export async function passerALaSuite(
-  userId: string, id: number, maintenant: Date, deps: DepsSuivre = depsSuivre,
+  userId: string, id: number, etape: number, maintenant: Date, deps: DepsSuivre = depsSuivre,
 ): Promise<{ ok: true; suivante: string | null; reprise: number } | RefusGeste> {
   const st = await enCours(userId, id, deps);
   if (estRefus(st)) return st;
   if (!st.goalId) return refus(409, "sans_plan", "Cette stratégie n'a plus d'objectif.");
   const etapes = await deps.etapes(userId, st.goalId), active = etapeEnCours(etapes);
   if (!active) return refus(409, "tout_est_fait", "Toutes les étapes sont faites.");
+  if (active.id !== etape) return refus(409, "autre_etape", "Cette étape est déjà terminée.");
   const avant = etapes.map((e) => ({ id: e.id, status: e.status, completedAt: iso(e.completedAt), activatedAt: iso(e.activatedAt) }));
   const titre = etapes.find((e) => e.id === active.id)!.title;
   await deps.confirmer(active.id);

@@ -34,6 +34,11 @@ describe("lireMesure", () => {
     expect(releves).toHaveBeenCalledWith("u", "audience_abonnes_12", expect.any(String));
     expect(await lireMesure(st({ mesure: "abonnes:12" }), MAINTENANT, rien())).toEqual({ valeur: null, le: null, indisponible: "releve" });
   });
+  it("abonnés : plus de relevé depuis trois jours, l'ancien chiffre ne passe pas pour celui du jour", async () => {
+    const vieux = (jour: string) => rien({ releves: async () => [{ jour, valeur: 1240 }] });
+    expect(await lireMesure(st({ mesure: "abonnes:12" }), MAINTENANT, vieux("2027-01-19"))).toEqual({ valeur: 1240, le: "2027-01-19", indisponible: null });
+    expect(await lireMesure(st({ mesure: "abonnes:12" }), MAINTENANT, vieux("2027-01-18"))).toEqual({ valeur: null, le: "2027-01-18", indisponible: "releve" });
+  });
   it("autre chose : le dernier chiffre donné, sinon le départ", async () => {
     expect(await lireMesure(st({ mesure: "main", depart: 0, releves: [{ jour: "2027-01-08", valeur: 2 }, { jour: "2027-01-15", valeur: 5 }] }), MAINTENANT, rien())).toEqual({ valeur: 5, le: "2027-01-15", indisponible: null });
     expect(await lireMesure(st({ mesure: "main", depart: 7 }), MAINTENANT, rien())).toEqual({ valeur: 7, le: "2026-12-14", indisponible: null });

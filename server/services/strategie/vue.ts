@@ -187,7 +187,7 @@ export async function vueStrategie(
     pause: projet.enPause ? { depuis: projet.enPauseDepuis, campagnes: projet.campagnesArretees } : null,
     campagneAttendue: !!st && !!plan && !plan.campagnes && parMessages(plan.frise),
     passees: conclues.map((s) => ({ id: s.id, but: s.but, du: s.poseeLe, au: s.conclueLe, verdict: s.verdict ?? null, bilan: s.bilan ?? null, lecon: s.lecon, facon: s.facon ?? null,
-      annulable: !st && s.annulation?.geste === "conclusion" && new Date(s.annulation.jusqua) > maintenant })),
+      annulable: !st && !projet.enPause && s.annulation?.geste === "conclusion" && new Date(s.annulation.jusqua) > maintenant })),
     brouillon: brouillon?.brouillon ? { ...brouillon.brouillon, id: brouillon.id, plan: null } : null,
     mesures, joursSansNouvelles, dernierMouvement,
   };
