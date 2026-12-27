@@ -18,4 +18,7 @@ export function signaturePlan(b: Brouillon): string | null {
 }
 
 /** Ouvrir la page prépare un brouillon ; sans aucune réponse, il ne reste rien « à finir ». */
-export const brouillonEntame = (b: Brouillon): boolean => b.etape > 1 || !!b.mesure;
+export const brouillonEntame = (b: Brouillon): boolean => b.etape > 1 || !!b.mesure || !!b.suite;
+/** Un brouillon écrit avant cette conclusion (annulée, puis refaite) ne passe plus devant elle. */
+export const brouillonDepasse = (b: { updatedAt?: Date | null }, conclue: { updatedAt?: Date | null } | undefined): boolean =>
+  !!b.updatedAt && !!conclue?.updatedAt && conclue.updatedAt > b.updatedAt;

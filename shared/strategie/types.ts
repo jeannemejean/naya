@@ -52,6 +52,8 @@ export type Bilan = {
   valeur: number | null;
   cible: number | null;
   unite: string;
+  mesure?: Mesure | null;
+  depart?: number | null;
   /** Dernier jour où le chiffre était lisible, ou « jamais », quand la source est en panne. */
   indisponible?: string;
 };
@@ -68,6 +70,10 @@ export type Brouillon = {
   cible: number | null;
   echeance: JourISO | null;
   facons: Facon[];
+  /** La stratégie conclue dont celle-ci prend la suite. */
+  suite?: number;
+  /** « Continuer sur la même lancée » : cette façon reste proposée la première. */
+  garder?: Facon;
   /** Le but pour lequel ces façons, puis ce plan, ont été préparés : inchangé, l'IA n'est pas rappelée. */
   faconsPour?: string;
   planPour?: string;

@@ -2,7 +2,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { useLocation, useSearch } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import type { Changement } from "@shared/strategie/types";
 import type { TacheVue, VueStrategie } from "@shared/strategie/vue";
 import { BOUTON, BOUTON_FORT, CARTE, CHAMP, GRIS, LIEN } from "@/components/strategies/formes";
@@ -12,7 +12,7 @@ import { Repli } from "@/components/strategies/Repli";
 import { toast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { raisonRefusTache } from "@/lib/refus-tache";
-import { cleStrategie, rafraichir } from "@/lib/strategies";
+import { cleStrategie, lienGeste, rafraichir } from "@/lib/strategies";
 import { annoncer, useGeste, useReplacer, useSuite } from "@/lib/strategies-gestes";
 import { ceQueCaDonne, jourLong, nb, phraseEtat, texteFacon, texteResultat } from "@/lib/strategies-textes";
 import { PropositionsFil } from "@/pages/aujourdhui/PropositionEtapes";
@@ -105,7 +105,9 @@ export default function Suivre({ projectId, vue }: { projectId: number; vue: Vue
           </p>
           {annulable && <button type="button" className={LIEN} disabled={annuler.isPending} onClick={() => annuler.mutate()}>{t(`strategies.annulables.${annulable}`)}</button>}
         </div>
-        <div className="flex flex-wrap gap-2"><button type="button" className={BOUTON} onClick={() => setModifie({ proposee: null })}>{t("strategies.suivre.modifier")}</button></div>
+        <div className="flex flex-wrap gap-2"><button type="button" className={BOUTON} onClick={() => setModifie({ proposee: null })}>{t("strategies.suivre.modifier")}</button>
+          {vue.etat.geste !== "conclure" && <Link href={lienGeste(projectId, "conclure")} className={BOUTON}>{t("strategies.conclure.titre")}</Link>}
+        </div>
       </header>
       {modifie && <DialogueModifier vue={vue} proposee={modifie.proposee} onFermer={() => setModifie(null)} />}
 
@@ -116,7 +118,12 @@ export default function Suivre({ projectId, vue }: { projectId: number; vue: Vue
         </div>
         {vue.etat.geste === "replacer" && <button type="button" className={BOUTON_FORT} disabled={replacer.isPending} onClick={() => replacer.mutate(st.id)}>{t("strategies.gestes.replacer", { count: vue.aReplacer })}</button>}
         {vue.etat.geste === "decaler" && <button type="button" className={BOUTON_FORT} onClick={() => setModifie({ proposee: st.dateProposee })}>{t("strategies.gestes.decaler")}</button>}
-        {prolonge && <button type="button" className={BOUTON} disabled={continuer.isPending} onClick={() => continuer.mutate(prolonge)}>{t("strategies.modifier.continuer")}</button>}
+        {vue.etat.geste === "conclure" && (
+          <div className="flex flex-wrap gap-2">
+            <Link href={lienGeste(projectId, "conclure")} className={BOUTON_FORT}>{t(vue.etat.code === "arret_atteint" ? "strategies.conclure.essayerAutre" : "strategies.gestes.conclure")}</Link>
+            {prolonge && <button type="button" className={BOUTON} disabled={continuer.isPending} onClick={() => continuer.mutate(prolonge)}>{t("strategies.modifier.continuer")}</button>}
+          </div>
+        )}
       </section>
 
       {vue.aCompleter && <Completer vue={vue} />}

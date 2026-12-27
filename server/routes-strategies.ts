@@ -7,8 +7,9 @@ import { strategiesActivesPour } from "./services/fil/interrupteur";
 import { apercuPause, mettreEnPause, reprendreProjet, type Refus } from "./services/projets/pause";
 import { adopterPlans } from "./services/strategie/adopter";
 import type { RefusGeste } from "./services/strategie/refus";
-import { ecrireBrouillon, faconsDuBrouillon, ouvrirBrouillon, planDuBrouillon } from "./services/strategie/brouillon";
+import { ecrireBrouillon, faconsDuBrouillon, ouvrirBrouillon, ouvrirSuite, planDuBrouillon } from "./services/strategie/brouillon";
 import { annuler } from "./services/strategie/annuler";
+import { conclure, preparerConclusion } from "./services/strategie/conclure";
 import { apercuModification, modifier } from "./services/strategie/modifier";
 import { poser } from "./services/strategie/poser";
 import { ajouterIdee, changerIdee, completer, donnerChiffre, passerALaSuite, replacer, retirer } from "./services/strategie/suivre";
@@ -40,6 +41,9 @@ const CORPS_BROUILLON = z.object({
 const CORPS_MODIFIER = z.object({
   echeance: jour, heures: z.number().int().min(1).max(40), arret: z.object({ date: jour, seuil: z.number().finite() }), raison: z.string().max(300),
 }).partial().strict();
+const CORPS_CONCLURE = z.object({
+  verdict: z.enum(["reussie", "partie", "echouee", "arretee"]), lecon: z.string().max(500).default(""), taches: z.enum(["retirer", "garder"]).default("garder"), campagnes: z.enum(["pause", "laisser"]).default("pause"),
+}).strict();
 const CORPS_IDEE = z.object({ titre: z.string().max(400).optional(), statut: z.enum(["active", "paused", "completed"]).optional() });
 /** Le plan préparé reste au serveur : l'écran n'en lit que l'aperçu. */
 const leger = <T extends { ok: true; brouillon: Brouillon } | RefusGeste>(r: T): T => (r.ok ? { ...r, brouillon: { ...r.brouillon, plan: null } } : r);
@@ -94,6 +98,19 @@ export function registerStrategiesRoutes(app: Express) {
       faire(req.userId, num(req.params.id), corps.data, new Date()).then((r) => rendre(res, r)).catch(echec(res, chemin));
     });
   }
+
+  // Conclure : la page se lit d'abord, sans rien écrire ; puis la personne tranche.
+  app.get("/api/strategies/:id/conclusion", isAuthenticated, actif, (req: any, res) => {
+    preparerConclusion(req.userId, num(req.params.id), new Date()).then((r) => rendre(res, r)).catch(echec(res, "bilan"));
+  });
+  app.post("/api/strategies/:id/conclure", isAuthenticated, actif, (req: any, res) => {
+    const corps = CORPS_CONCLURE.safeParse(req.body);
+    if (!corps.success) return res.status(400).json({ message: "Choisis un verdict.", code: "verdict_manque" });
+    conclure(req.userId, num(req.params.id), corps.data, new Date()).then((r) => rendre(res, r)).catch(echec(res, "conclusion"));
+  });
+  app.post("/api/projects/:id/strategie/suite", isAuthenticated, actif, (req: any, res) => {
+    ouvrirSuite(req.userId, num(req.params.id), num(req.body?.de), req.body?.meme === true, new Date()).then((r) => rendre(res, leger(r))).catch(echec(res, "suite"));
+  });
 
   // Une stratégie qui se prépare : rien n'est encore dans le planning.
   app.post("/api/projects/:id/strategie/brouillon", isAuthenticated, actif, (req: any, res) => {

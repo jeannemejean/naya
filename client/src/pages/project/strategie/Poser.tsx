@@ -31,12 +31,13 @@ const ETAPES = ["but", "facon", "plan"] as const;
 const PREPARE = { staleTime: Infinity, gcTime: 0, retry: false, refetchOnReconnect: false, throwOnError: false } as const;
 const envoyer = async <T,>(url: string): Promise<T> => (await apiRequest("POST", url, {})).json();
 
-export default function Poser({ projectId, vue }: { projectId: number; vue: VueStrategie }) {
+/** `arrive` : on vient d'un autre écran de la page ; le titre prend le focus dès qu'il est là. */
+export default function Poser({ projectId, vue, arrive = false }: { projectId: number; vue: VueStrategie; arrive?: boolean }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const br = useBrouillon(projectId, vue.mesures), { id, b, garder, changer } = br;
   const [probleme, setProbleme] = useState<CodePose | null>(null);
-  const titre = useRef<HTMLHeadingElement>(null), etapeVue = useRef<number | null>(null);
+  const titre = useRef<HTMLHeadingElement>(null), etapeVue = useRef<number | null>(arrive ? 0 : null);
   const etape = b?.etape ?? 0;
 
   const facons = useQuery<{ libres: number | null }>({

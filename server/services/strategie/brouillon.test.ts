@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Brouillon } from "@shared/strategie/types";
 vi.mock("./brouillon-deps", () => ({ depsBrouillon: {} }));
-import { ecrireBrouillon, faconsDuBrouillon, ouvrirBrouillon, planDuBrouillon, type DepsBrouillon } from "./brouillon";
+import { ecrireBrouillon, faconsDuBrouillon, ouvrirBrouillon, ouvrirSuite, planDuBrouillon, type DepsBrouillon } from "./brouillon";
 import { occupeParSemaine } from "./libre";
 
 const AUJ = new Date("2027-01-22T09:00:00Z");
@@ -50,6 +50,53 @@ describe("ouvrirBrouillon", () => {
     expect(await ouvrirBrouillon("u", 15, AUJ, d)).toMatchObject({ id: 7, brouillon: { but: "Signer" } });
     expect(d.inserer).toHaveBeenCalledTimes(1);
     expect(await ouvrirBrouillon("u", 15, AUJ, deps({ enCours: async () => ({ id: 3 }) as any }))).toMatchObject({ ok: false, code: "deja_en_cours" });
+  });
+});
+
+describe("ouvrirSuite : après une conclusion", () => {
+  const FACON = { titre: "Écrire à 15 marques", complement: "avec une offre", source: "methode" as const, noeuds: ["x"] };
+  const passee = (o = {}) => ({ id: 3, userId: "u", projectId: 15, statut: "conclue", goalId: 3, but: "Signer 3 clients", mesure: "clients", unite: "", cible: 3, heuresSemaine: 6, facon: FACON, poseeLe: "2026-10-22", echeance: "2027-01-22", echeanceInitiale: "2027-01-14", verdict: "partie", bilan: { valeur: 2, cible: 3 }, ...o });
+  const avec = (o = {}, d = {}) => { const x = deps(d), lire = x.lire; x.lire = async (u, id) => (id === 3 ? (passee(o) as any) : lire(u, id)); return x; };
+  it("continuer : même but, même chiffre, même façon, même durée ; un nouveau but quand l'ancien est tenu", async () => {
+    const r = await ouvrirSuite("u", 15, 3, true, AUJ, avec());
+    expect(r).toMatchObject({ ok: true, brouillon: { etape: 1, goalId: null, but: "Signer 3 clients", mesure: "clients", cible: 3, heures: 6, echeance: "2027-04-16", facons: [FACON], garder: FACON, choix: 0, attente: [1, 2], plan: null } });
+  });
+  it("continuer après un échec : le même objectif reprend", async () => {
+    expect(await ouvrirSuite("u", 15, 3, true, AUJ, avec({ verdict: "arretee" }))).toMatchObject({ brouillon: { goalId: 3, attente: [1, 2] } });
+  });
+  it("une façon écrite par elle reste la sienne ; un but déjà dépassé demande un nouveau chiffre", async () => {
+    const toi = { titre: "Animer un atelier", complement: "", source: "toi" as const, noeuds: null };
+    const r = await ouvrirSuite("u", 15, 3, true, AUJ, avec({ facon: toi, bilan: { valeur: 4 } }));
+    expect(r).toMatchObject({ brouillon: { choix: "toi", idee: "Animer un atelier", facons: [], cible: null } }); expect((r as any).brouillon.garder).toBeUndefined();
+  });
+  it("essayer autre chose après un échec : le même but, aucune façon reprise ; après une réussite : l'objectif suivant", async () => {
+    expect(await ouvrirSuite("u", 15, 3, false, AUJ, avec({ verdict: "echouee" }))).toMatchObject({ brouillon: { goalId: 3, but: "Signer 3 clients", mesure: "clients", cible: 3, facons: [], choix: null } });
+    expect(await ouvrirSuite("u", 15, 3, false, AUJ, avec({ verdict: "reussie" }))).toMatchObject({ brouillon: { goalId: 1, but: "But 1", mesure: null, facons: [] } });
+  });
+  it("sans chiffre à mesurer (plan repris) : la page s'ouvre quand même sur ce but, pas sur un autre", async () => {
+    const d = avec({ verdict: "arretee", mesure: null, cible: null, facon: null }); await ouvrirSuite("u", 15, 3, true, AUJ, d);
+    expect(await ouvrirBrouillon("u", 15, AUJ, d)).toMatchObject({ id: 7, brouillon: { goalId: 3, but: "Signer 3 clients", suite: 3 } });
+  });
+  it("les réponses déjà données ne sont pas écrasées ; une stratégie d'ailleurs, ou encore en cours : refus", async () => {
+    const d = avec(); await ouvrirBrouillon("u", 15, AUJ, d); await ecrireBrouillon("u", 7, { but: "Autre", mesure: "main" }, d);
+    expect(await ouvrirSuite("u", 15, 3, true, AUJ, d)).toMatchObject({ id: 7, brouillon: { but: "Autre" } });
+    expect(await ouvrirSuite("u", 15, 3, true, AUJ, avec({ projectId: 16 }))).toMatchObject({ ok: false, status: 404 });
+    expect(await ouvrirSuite("u", 15, 3, true, AUJ, avec({ statut: "en_cours" }))).toMatchObject({ ok: false });
+  });
+  it("un brouillon d'avant cette conclusion (annulée puis refaite) laisse la place", async () => {
+    const d = avec({ updatedAt: new Date("2027-01-22T08:00:00Z") }), dater = async (iso: string) => { (await d.brouillon("u", 15) as any).updatedAt = new Date(iso); };
+    await ouvrirBrouillon("u", 15, AUJ, d); await ecrireBrouillon("u", 7, { but: "Ancien", mesure: "main" }, d);
+    await dater("2027-01-22T08:30:00Z"); expect(await ouvrirSuite("u", 15, 3, true, AUJ, d)).toMatchObject({ brouillon: { but: "Ancien" } });
+    await dater("2027-01-22T07:30:00Z"); expect(await ouvrirSuite("u", 15, 3, true, AUJ, d)).toMatchObject({ id: 7, brouillon: { but: "Signer 3 clients" } });
+  });
+  it("un chiffre qu'elle donne elle-même repart d'où il en est", async () => {
+    expect(await ouvrirSuite("u", 15, 3, true, AUJ, avec({ mesure: "main", unite: "devis", bilan: { valeur: 2 } }))).toMatchObject({ brouillon: { depart: 2, cible: 3 } });
+    expect(await ouvrirSuite("u", 15, 3, true, AUJ, avec())).toMatchObject({ brouillon: { depart: null } });
+  });
+  it("les nouvelles façons s'ajoutent à celle qu'elle garde, qui reste la première", async () => {
+    const d = avec(); await ouvrirSuite("u", 15, 3, true, AUJ, d);
+    const r = await faconsDuBrouillon("u", 7, AUJ, d);
+    expect(r.ok && r.brouillon.facons.map((f) => f.titre)).toEqual(["Écrire à 15 marques", "Écrire", "Tourner"]); expect(r.ok && r.brouillon.choix).toBe(0);
   });
 });
 

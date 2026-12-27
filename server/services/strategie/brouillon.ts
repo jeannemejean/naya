@@ -1,7 +1,8 @@
 // Une stratégie qui se prépare : ses réponses sont gardées à chaque changement, rien n'est encore dans le
 // planning. Un seul brouillon par projet, garanti par la base.
 import type { InsertStrategie, Strategie } from "@shared/schema";
-import { brouillonEntame } from "@shared/strategie/brouillon";
+import { brouillonDepasse, brouillonEntame } from "@shared/strategie/brouillon";
+import { ecart, jourPlus } from "@shared/strategie/jours";
 import type { Brouillon, Facon, JourISO } from "@shared/strategie/types";
 import { validerBut } from "@shared/strategie/valider";
 import type { ApercuPlan } from "@shared/strategie/vue";
@@ -69,7 +70,11 @@ export async function ouvrirBrouillon(
   if (existant?.brouillon && brouillonEntame(existant.brouillon)) return goalId && goalId !== existant.brouillon.goalId ? ecrireBrouillon(userId, existant.id, { goalId }, deps, maintenant) : { ok: true, id: existant.id, brouillon: existant.brouillon };
   const aujourdhui = aujourdhuiParis(maintenant), objectifs = await deps.objectifs(userId, projectId);
   if (goalId && !objectifs.some((o) => o.id === goalId)) return refus(404, "but_inconnu", "Ce but n'est plus dans ce projet.");
-  const brouillon: Brouillon = { ...VIDE, ...depuisObjectif(objectifs, goalId ?? objectifParDefaut(objectifs, aujourdhui), aujourdhui) };
+  return ecrirePremier(userId, projectId, existant, { ...VIDE, ...depuisObjectif(objectifs, goalId ?? objectifParDefaut(objectifs, aujourdhui), aujourdhui) }, deps);
+}
+
+/** Le brouillon du projet, prérempli : écrit à la place d'un brouillon resté sans réponse, ou créé. */
+async function ecrirePremier(userId: string, projectId: number, existant: Strategie | null, brouillon: Brouillon, deps: DepsBrouillon): Promise<Ouvert | RefusGeste> {
   if (existant) { // ouvert puis quitté sans rien répondre : il suit les objectifs d'aujourd'hui
     await deps.maj(existant.id, userId, { but: brouillon.but, brouillon });
     return { ok: true, id: existant.id, brouillon };
@@ -78,6 +83,31 @@ export async function ouvrirBrouillon(
   // Un autre clic l'a créé entre-temps : le même brouillon.
   const st = cree ?? await deps.brouillon(userId, projectId);
   return st?.brouillon ? { ok: true, id: st.id, brouillon: st.brouillon } : refus(409, "deja_en_cours", "Ce projet a déjà une stratégie en cours.");
+}
+
+const SEMAINE = 7, DUREE_DEFAUT = 12 * SEMAINE;
+/**
+ * Après une conclusion. `meme` : la même façon, déjà choisie, avec les mêmes heures et la même durée.
+ * Sinon : le même but s'il n'a pas été tenu, et de nouvelles propositions.
+ */
+export async function ouvrirSuite(
+  userId: string, projectId: number, strategieId: number, meme: boolean, maintenant: Date, deps: DepsBrouillon = depsBrouillon,
+): Promise<Ouvert | RefusGeste> {
+  if (!(await deps.projetAMoi(userId, projectId))) return refus(404, "introuvable", "Introuvable");
+  if (await deps.enCours(userId, projectId)) return refus(409, "deja_en_cours", "Ce projet a déjà une stratégie en cours.");
+  const [st, existant] = await Promise.all([deps.lire(userId, strategieId), deps.brouillon(userId, projectId)]);
+  if (!st || st.projectId !== projectId || st.statut !== "conclue") return refus(404, "introuvable", "Introuvable");
+  if (existant?.brouillon && brouillonEntame(existant.brouillon) && !brouillonDepasse(existant, st)) return { ok: true, id: existant.id, brouillon: existant.brouillon };
+  const aujourdhui = aujourdhuiParis(maintenant), objectifs = await deps.objectifs(userId, projectId), manquee = st.verdict === "echouee" || st.verdict === "arretee";
+  if (!meme && !manquee) return ecrirePremier(userId, projectId, existant, { ...VIDE, ...depuisObjectif(objectifs, objectifParDefaut(objectifs, aujourdhui), aujourdhui) }, deps);
+
+  const fin = st.echeanceInitiale ?? st.echeance, duree = st.poseeLe && fin ? Math.max(SEMAINE, ecart(st.poseeLe, fin)) : DUREE_DEFAUT;
+  const goalId = manquee && objectifs.some((o) => o.id === st.goalId) ? st.goalId : null, { attente } = depuisObjectif(objectifs, goalId, aujourdhui);
+  const facon = meme ? st.facon ?? null : null, atteint = st.cible !== null && (st.bilan?.valeur ?? 0) >= st.cible;
+  return ecrirePremier(userId, projectId, existant, {
+    ...VIDE, suite: st.id, goalId, attente, but: st.but, mesure: st.mesure, unite: st.unite, depart: st.mesure === "main" ? st.bilan?.valeur ?? null : null, cible: atteint ? null : st.cible, echeance: jourPlus(aujourdhui, duree), heures: st.heuresSemaine,
+    ...(facon?.source === "toi" ? { choix: "toi" as const, idee: facon.titre } : facon ? { choix: 0, facons: [facon], garder: facon } : {}),
+  }, deps);
 }
 
 async function lire(userId: string, id: number, deps: DepsBrouillon): Promise<{ st: Strategie; b: Brouillon } | RefusGeste> {
@@ -126,10 +156,11 @@ export async function faconsDuBrouillon(
     l.b.faconsPour === pour ? null : deps.proposer(userId, l.b, l.st.projectId), deps.libres(userId, l.st.projectId, maintenant).catch(() => null),
   ]);
   if (facons && "erreur" in facons) return refusIA(facons.erreur);
+  const garde = l.b.garder, liste = facons && garde ? [garde, ...facons.filter((f) => f.titre !== garde.titre)].slice(0, 3) : facons;
   const r = await fusionner(userId, id, (b) => ({
     heures: b.heures ?? heuresConseillees(libres),
-    ...(facons ? {
-      facons, faconsPour: facons.length < 3 ? undefined : pour, plan: null, planPour: undefined, retirees: [],
+    ...(liste ? {
+      facons: liste, faconsPour: liste.length < 3 ? undefined : pour, plan: null, planPour: undefined, retirees: [],
       // Sa propre idée reste choisie ; une façon d'avant n'existe plus.
       choix: b.choix === "toi" ? "toi" as const : 0,
     } : {}),

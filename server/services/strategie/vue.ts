@@ -1,7 +1,7 @@
 // Tout ce que la page Stratégie d'un projet montre, lu une seule fois. Rien n'est écrit ici, et aucun chiffre
 // ne vient d'un texte d'IA. Le tableau des projets se sert de la même lecture, allégée.
 import type { Strategie } from "@shared/schema";
-import { brouillonEntame } from "@shared/strategie/brouillon";
+import { brouillonDepasse, brouillonEntame } from "@shared/strategie/brouillon";
 import { etatStrategie, type Etat } from "@shared/strategie/etat";
 import { ecart, jourPlus } from "@shared/strategie/jours";
 import { miseEnPlace, type MiseEnPlace } from "@shared/strategie/mise-en-place";
@@ -100,8 +100,8 @@ export async function vueStrategie(
   if (!projet) return null;
   const aujourdhui = aujourdhuiParis(maintenant);
   const lignes = await deps.strategies(userId, projectId);
-  const st = lignes.find((s) => s.statut === "en_cours") ?? null, brouillon = lignes.find((s) => s.statut === "brouillon") ?? null;
-  const conclues = lignes.filter((s) => s.statut === "conclue");
+  const st = lignes.find((s) => s.statut === "en_cours") ?? null, conclues = lignes.filter((s) => s.statut === "conclue");
+  const brouillon = lignes.find((s) => s.statut === "brouillon" && !brouillonDepasse(s, conclues[0])) ?? null;
   const poseeLe = st ? (st.poseeLe ?? jourDe(st.createdAt) ?? aujourdhui) : aujourdhui;
 
   const [objectifs, vacances, dernierMouvement, plan, etapes, placees, cochees, plans] = await Promise.all([
@@ -181,7 +181,8 @@ export async function vueStrategie(
     } : null,
     miseEnPlace: mep, resultat, avant, etapes: etapesVues, aReplacer, attente, autresPlans: plans.filter((p) => p.id !== st?.goalId),
     aCompleter: aCompleter ? { signesVus } : null,
-    passees: conclues.map((s) => ({ id: s.id, but: s.but, du: s.poseeLe, au: s.conclueLe, verdict: s.verdict ?? null, bilan: s.bilan ?? null, lecon: s.lecon, facon: s.facon ?? null })),
+    passees: conclues.map((s) => ({ id: s.id, but: s.but, du: s.poseeLe, au: s.conclueLe, verdict: s.verdict ?? null, bilan: s.bilan ?? null, lecon: s.lecon, facon: s.facon ?? null,
+      annulable: !st && s.annulation?.geste === "conclusion" && new Date(s.annulation.jusqua) > maintenant })),
     brouillon: brouillon?.brouillon ? { ...brouillon.brouillon, id: brouillon.id, plan: null } : null,
     mesures, joursSansNouvelles, dernierMouvement,
   };

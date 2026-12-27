@@ -33,6 +33,11 @@ export async function passerEnCours(id: number, userId: string, champs: ChampsSt
   return (await db.update(strategies).set({ ...champs, statut: "en_cours", updatedAt: new Date() })
     .where(and(eq(strategies.id, id), eq(strategies.userId, userId), eq(strategies.statut, "brouillon"))).returning())[0] ?? null;
 }
+/** null : un autre geste l'a déjà conclue. */
+export async function conclure(id: number, userId: string, champs: ChampsStrategie): Promise<Strategie | null> {
+  return (await db.update(strategies).set({ ...champs, statut: "conclue", updatedAt: new Date() })
+    .where(and(eq(strategies.id, id), eq(strategies.userId, userId), eq(strategies.statut, "en_cours"))).returning())[0] ?? null;
+}
 export async function maj(id: number, userId: string, champs: ChampsStrategie): Promise<Strategie | null> {
   return (await db.update(strategies).set({ ...champs, updatedAt: new Date() })
     .where(and(eq(strategies.id, id), eq(strategies.userId, userId))).returning())[0] ?? null;

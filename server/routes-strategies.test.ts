@@ -14,15 +14,17 @@ const p = vi.hoisted(() => ({
   mettreEnPause: vi.fn(async () => ({ ok: true, taches: 4, campagnes: 1, echecs: [] })), reprendreProjet: vi.fn(async () => ({ ok: true, taches: 4, campagnes: 0, echecs: [] })),
 }));
 const g = vi.hoisted(() => ({
+  preparerConclusion: vi.fn(async () => ({ ok: true, verdict: "partie" })), conclure: vi.fn(async () => ({ ok: true, echecs: [] })), ouvrirSuite: vi.fn(async () => ({ ok: true, id: 7, brouillon: { but: "Signer", plan: null } })),
   modifier: vi.fn(async () => ({ ok: true, decalees: 2 })), apercuModification: vi.fn(async () => ({ ok: true, decalees: 2 })),
   poser: vi.fn(async () => ({ ok: true, taches: 5, placementReporte: false })), annuler: vi.fn(async () => ({ ok: true, geste: "pose" })),
   ouvrirBrouillon: vi.fn(async () => ({ ok: true, id: 7, brouillon: { but: "Signer", plan: { secret: 1 } } })), ecrireBrouillon: vi.fn(async () => ({ ok: true, id: 7, brouillon: { but: "Signer", plan: { secret: 1 } } })),
   faconsDuBrouillon: vi.fn(async () => ({ ok: true, id: 7, libres: 6, brouillon: { but: "Signer", plan: { secret: 1 } } })), planDuBrouillon: vi.fn(async () => ({ ok: true, apercu: { taches: 5 } })),
 }));
 vi.mock("./services/strategie/modifier", () => ({ modifier: g.modifier, apercuModification: g.apercuModification }));
+vi.mock("./services/strategie/conclure", () => ({ preparerConclusion: g.preparerConclusion, conclure: g.conclure }));
 vi.mock("./services/strategie/poser", () => ({ poser: g.poser }));
 vi.mock("./services/strategie/annuler", () => ({ annuler: g.annuler }));
-vi.mock("./services/strategie/brouillon", () => ({ ouvrirBrouillon: g.ouvrirBrouillon, ecrireBrouillon: g.ecrireBrouillon, faconsDuBrouillon: g.faconsDuBrouillon, planDuBrouillon: g.planDuBrouillon }));
+vi.mock("./services/strategie/brouillon", () => ({ ouvrirSuite: g.ouvrirSuite, ouvrirBrouillon: g.ouvrirBrouillon, ecrireBrouillon: g.ecrireBrouillon, faconsDuBrouillon: g.faconsDuBrouillon, planDuBrouillon: g.planDuBrouillon }));
 vi.mock("./services/projets/pause", () => p);
 vi.mock("./services/strategie/adopter", () => ({ adopterPlans: m.adopterPlans, joursOuvres: async () => () => true }));
 vi.mock("./services/strategie/tableau", () => ({ tableauProjets: m.tableauProjets }));
@@ -104,6 +106,18 @@ describe("routes des stratégies", () => {
     expect(g.modifier).toHaveBeenCalledWith("user-1", 7, { heures: 8, raison: "les fêtes" }, expect.any(Date));
     for (const corps of [{ heures: 0 }, { heures: 4.5 }, { echeance: "demain" }, { statut: "conclue" }, { arret: { date: "2027-03-31" } }]) expect((await poster("/strategies/7/modifier", corps)).status).toBe(400);
     expect(g.modifier).toHaveBeenCalledTimes(1);
+  });
+  it("conclure : lire n'écrit rien ; un verdict inconnu est refusé ; sans réponse, les campagnes s'arrêtent", async () => {
+    expect(await (await get("/strategies/7/conclusion")).json()).toMatchObject({ verdict: "partie" }); expect(g.conclure).not.toHaveBeenCalled();
+    const corps = { verdict: "partie", lecon: "40 marques", taches: "retirer", campagnes: "laisser" };
+    await poster("/strategies/7/conclure", corps); expect(g.conclure).toHaveBeenLastCalledWith("user-1", 7, corps, expect.any(Date));
+    await poster("/strategies/7/conclure", { verdict: "partie" }); expect(g.conclure).toHaveBeenLastCalledWith("user-1", 7, { verdict: "partie", lecon: "", taches: "garder", campagnes: "pause" }, expect.any(Date));
+    for (const c of [{}, { verdict: "bof" }, { ...corps, taches: "supprimer" }]) expect((await poster("/strategies/7/conclure", c)).status).toBe(400);
+    expect(g.conclure).toHaveBeenCalledTimes(2);
+  });
+  it("la suite d'une stratégie : la même façon seulement si c'est demandé", async () => {
+    await poster("/projects/1/strategie/suite", { de: 5, meme: true }); expect(g.ouvrirSuite).toHaveBeenLastCalledWith("user-1", 1, 5, true, expect.any(Date));
+    await poster("/projects/1/strategie/suite", { de: 5 }); expect(g.ouvrirSuite).toHaveBeenLastCalledWith("user-1", 1, 5, false, expect.any(Date));
   });
   it("projet d'un autre compte, ou numéro illisible : 404", async () => {
     expect((await get("/projects/99/strategie")).status).toBe(404);

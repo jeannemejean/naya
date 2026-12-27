@@ -107,7 +107,19 @@ describe("vueStrategie : en cours", () => {
   it("l'objectif d'une stratégie échouée ou arrêtée n'attend pas", async () => {
     const v = await lire({}, [st(), st({ id: 3, goalId: 42, statut: "conclue", verdict: "echouee", conclueLe: "2026-12-20", lecon: "L" })]);
     expect(v.attente.map((o) => o.id)).toEqual([43]);
-    expect(v.passees).toEqual([expect.objectContaining({ id: 3, verdict: "echouee", au: "2026-12-20", lecon: "L" })]);
+    expect(v.passees).toEqual([expect.objectContaining({ id: 3, verdict: "echouee", au: "2026-12-20", lecon: "L", annulable: false })]);
+  });
+  it("un brouillon d'avant la dernière conclusion ne passe pas devant « Et maintenant ? »", async () => {
+    const b = { etape: 2, mesure: "clients", facons: [], retirees: [], attente: [] } as any, le = (h: string) => new Date(`2027-01-21T${h}:00:00Z`);
+    const lignes = (h: string) => [st({ id: 9, statut: "brouillon", brouillon: b, updatedAt: le(h) }), st({ id: 3, goalId: 42, statut: "conclue", verdict: "partie", conclueLe: "2027-01-21", updatedAt: le("10") })];
+    expect((await lire({}, lignes("09"))).brouillon).toBeNull(); expect((await lire({}, lignes("11"))).brouillon).toMatchObject({ etape: 2 });
+  });
+  it("une conclusion s'annule 24 h, tant qu'aucune autre stratégie n'est en cours", async () => {
+    const conclue = (jusqua: string) => st({ id: 3, goalId: 42, statut: "conclue", verdict: "partie", conclueLe: "2027-01-21", annulation: { geste: "conclusion", le: "x", jusqua, avant: {} } });
+    const demain = "2999-01-01T00:00:00Z";
+    expect((await lire({}, [conclue(demain)])).passees[0].annulable).toBe(true);
+    expect((await lire({}, [conclue("2020-01-01T00:00:00Z")])).passees[0].annulable).toBe(false);
+    expect((await lire({}, [st(), conclue(demain)])).passees[0].annulable).toBe(false);
   });
   it("point d'arrêt atteint : la phrase sait de quel chiffre on parle", async () => {
     const v = await lire({}, [st({ arretDate: "2027-01-21" })]);

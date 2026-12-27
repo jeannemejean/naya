@@ -73,8 +73,17 @@ export type StrategieVue = {
   /** Quand « Décaler la suite » est le geste qui aide : la date de fin que Naya propose. */
   dateProposee: JourISO | null;
 };
+/** Ce que la page « Conclure » montre avant de trancher. `verdict` null : le chiffre manque, Naya ne propose rien. */
+export type Conclusion = {
+  bilan: Bilan; verdict: Verdict | null; avant: EtapeAvant[]; semaines: number;
+  /** Prévues par Naya, encore dans le planning ; et celles que la personne a écrites, qui restent toujours. */
+  tachesRestantes: number; tachesGardees: number;
+  campagnes: { id: number; nom: string }[];
+};
 export type StrategiePassee = {
   id: number; but: string; du: JourISO | null; au: JourISO | null; verdict: Verdict | null; bilan: Bilan | null; lecon: string | null; facon: Facon | null;
+  /** La conclusion peut encore s'annuler. */
+  annulable: boolean;
 };
 export type ObjectifVue = {
   id: number; titre: string; actif: boolean; depuis: JourISO | null;

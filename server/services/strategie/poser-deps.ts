@@ -1,10 +1,11 @@
 // Branchement en base de la pose et de son annulation (poser.ts et annuler.ts restent testables).
 // Toute écriture porte le userId ; un objectif passe par son projet.
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { plansObjectif, projectGoals, projectMilestones, projects, tasks } from "@shared/schema";
+import { agentPropositions, plansObjectif, projectGoals, projectMilestones, projects, prospectionCampaigns, tasks } from "@shared/schema";
 import { db } from "../../db";
 import { storage } from "../../storage";
 import { depot } from "../agent/depot";
+import { depsPause } from "../projets/pause-deps";
 import type { DepsAnnuler } from "./annuler";
 import { enCours, lire, maj, passerEnCours } from "./depot";
 import { preparerPlanDeFacon } from "./facons";
@@ -36,10 +37,19 @@ const communs: Omit<DepsAnnuler, "replacerJournees" | "premierLibre"> = {
   },
   placees: depsVue.placees as DepsAnnuler["placees"],
   async retirerPropositions(userId, goalId) {
+    const retirees: number[] = [];
     for (const p of await depot.propositionsEnAttente(userId, ["proposer_couche"], new Date())) {
-      if (Number((p.arguments as { objectifId?: unknown } | null)?.objectifId) === goalId) await depot.reclamerProposition(p.id, userId, "annulee");
+      if (Number((p.arguments as { objectifId?: unknown } | null)?.objectifId) === goalId && await depot.reclamerProposition(p.id, userId, "annulee")) retirees.push(p.id);
     }
+    return retirees;
   },
+  async remettrePropositions(userId, ids) {
+    await db.update(agentPropositions).set({ statut: "en_attente" }).where(and(eq(agentPropositions.userId, userId), inArray(agentPropositions.id, ids), eq(agentPropositions.statut, "annulee")));
+  },
+  enCours,
+  campagnes: (userId, ids) => db.select({ id: prospectionCampaigns.id, nom: prospectionCampaigns.name, statut: prospectionCampaigns.status }).from(prospectionCampaigns)
+    .where(and(eq(prospectionCampaigns.userId, userId), inArray(prospectionCampaigns.id, ids))).orderBy(asc(prospectionCampaigns.id)),
+  changerCampagne: depsPause.changerCampagne,
 };
 
 export const depsAnnuler: DepsAnnuler = {
@@ -50,7 +60,6 @@ export const depsAnnuler: DepsAnnuler = {
 
 export const depsPoser: DepsPoser = {
   ...communs,
-  enCours,
   async passerEnCours(id, userId, champs) {
     // Deux brouillons ne peuvent pas être posés sur le même projet : la base refuse le second.
     try { return await passerEnCours(id, userId, champs); } catch (e) { if (doublon(e)) return null; throw e; }

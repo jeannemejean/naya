@@ -67,17 +67,20 @@ function lireFacons(brut: string, prises: readonly string[]): Facon[] {
 export async function proposerFacons(userId: string, b: Brouillon, projectId: number, deps: DepsFacons = depsFacons): Promise<Facon[] | { erreur: "indisponible" | "ia_bloquee" }> {
   const bloquee = await deps.iaBloquee(userId);
   const famille = await familleDe(userId, projectId, b, deps);
-  const documentees: Facon[] = BIBLIOTHEQUE.filter((m) => m.famille === famille).flatMap((m) => m.facons ?? [])
+  const passees = await deps.lecons(userId, projectId).catch(() => []);
+  // Celle qui vient d'échouer sur ce projet n'est pas reproposée ; sans IA, mieux vaut elle que rien.
+  const ratee = (titre: string) => !bloquee && passees.find((l) => l.facon === titre)?.verdict === "echouee";
+  const documentees: Facon[] = BIBLIOTHEQUE.filter((m) => m.famille === famille).flatMap((m) => m.facons ?? []).filter((f) => !ratee(f.titre))
     .slice(0, 1).map((f) => ({ titre: f.titre, complement: f.complement, detail: f.detail, source: "methode", noeuds: f.noeuds }));
   if (bloquee) return documentees.length ? documentees : { erreur: "ia_bloquee" };
 
-  const n = NB_FACONS - documentees.length, lecons = (await deps.lecons(userId, projectId).catch(() => [])).slice(0, NB_LECONS);
+  const n = NB_FACONS - documentees.length, lecons = passees.slice(0, NB_LECONS);
   const consigne = [
     `Propose ${n} façons différentes d'atteindre ce but. La personne en choisira UNE et s'y tiendra jusqu'à la date.`,
     "", `BUT : ${b.but}`, `CHIFFRE : ${butChiffre(b)}`,
     ...(documentees.length ? ["", "DÉJÀ PROPOSÉE, à ne pas répéter :", ...documentees.map((f) => `- ${f.titre}, ${f.complement}`)] : []),
     ...(lecons.length ? ["", "CE QUE SES STRATÉGIES PASSÉES ONT APPRIS (tiens-en compte) :",
-      ...lecons.map((l) => `- ${l.but}${l.facon ? `, avec « ${l.facon} »` : ""} : ${l.verdict ? VERDICT[l.verdict] : "conclue"}. ${l.lecon}`)] : []),
+      ...lecons.map((l) => `- ${l.but}${l.facon ? `, avec « ${l.facon} »` : ""} : ${l.verdict ? VERDICT[l.verdict] : "conclue"}.${l.lecon ? ` ${l.lecon}` : ""}`)] : []),
     "", "Chaque façon est un pari net, faisable par une personne seule en 3 à 8 heures par semaine, tiré de SON contexte (métier, réseaux, ressources). Pas de mélange de canaux. La plus prometteuse d'abord.",
     'Réponds UNIQUEMENT par un objet JSON : { "facons": [{ "titre", "complement", "detail" }] }.',
     "- titre : 3 à 8 mots, commence par un verbe à l'infinitif, sans point.",

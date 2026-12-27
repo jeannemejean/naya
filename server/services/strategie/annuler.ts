@@ -22,7 +22,11 @@ export interface DepsAnnuler {
   majPlan: (userId: string, planId: number, champs: { statut?: "valide" | "remplace"; reglages?: unknown; retirees?: string[]; echeance?: string; echeanceSuggeree?: string | null }) => Promise<void>;
   placees: (userId: string, planId: number) => Promise<Map<string, TachePlacee>>;
   /** Les campagnes que Naya proposait pour cet objectif : retirées, rien n'avait été créé. */
-  retirerPropositions: (userId: string, goalId: number) => Promise<void>;
+  retirerPropositions: (userId: string, goalId: number) => Promise<number[]>;
+  remettrePropositions: (userId: string, ids: number[]) => Promise<void>;
+  enCours: (userId: string, projectId: number) => Promise<Strategie | null>;
+  campagnes: (userId: string, ids: number[]) => Promise<{ id: number; nom: string; statut: string }[]>;
+  changerCampagne: (userId: string, id: number, statut: "paused" | "active") => Promise<unknown>;
   /** La première heure libre à partir de ce jour. */
   premierLibre: (userId: string, depuis: string, minutes: number) => Promise<{ jour: string; heure: string }>;
   /** Une tâche qui revient peut tomber sur l'heure d'une autre. */
@@ -116,6 +120,24 @@ export async function defaireModification(userId: string, st: Strategie, avant: 
   await deps.maj(st.id, userId, { ...avant.strategie, annulation: avant.dessous });
 }
 
+/** Ce que la conclusion a trouvé, et ce qu'elle a vraiment arrêté. */
+export type AvantConclusion = {
+  objectif: string | null; plans: number[]; etapes: { id: number; status: string }[]; archivees: number[]; detachees: { id: number; milestoneId: number }[];
+  campagnes: number[]; propositions: number[]; rattrapage: Strategie["rattrapage"]; dessous: Annulation | null;
+};
+export async function defaireConclusion(userId: string, st: Strategie, avant: AvantConclusion, deps: Omit<DepsAnnuler, "strategie">): Promise<void> {
+  for (const p of avant.plans) await deps.majPlan(userId, p, { statut: "valide" });
+  for (const [status, l] of grouper(avant.etapes, (e) => e.status)) await deps.majEtapes(userId, l.map((e) => e.id), { status });
+  if (st.goalId && avant.objectif) await deps.majObjectifs(userId, [st.goalId], { status: avant.objectif });
+  if (avant.archivees.length) await deps.majTaches(userId, avant.archivees, { archivedAt: null });
+  for (const [milestoneId, l] of grouper(avant.detachees, (t) => t.milestoneId)) await deps.majTaches(userId, l.map((t) => t.id), { milestoneId });
+  if (avant.propositions.length) await deps.remettrePropositions(userId, avant.propositions);
+  // Une campagne que la personne a changée entre-temps garde son nouvel état.
+  const arretees = avant.campagnes.length ? (await deps.campagnes(userId, avant.campagnes)).filter((c) => c.statut === "paused") : [];
+  for (const c of arretees) await deps.changerCampagne(userId, c.id, "active");
+  await deps.maj(st.id, userId, { statut: "en_cours", verdict: null, lecon: null, bilan: null, conclueLe: null, rattrapage: avant.rattrapage, annulation: avant.dessous });
+}
+
 export async function annuler(userId: string, id: number, maintenant: Date, deps: DepsAnnuler = depsAnnuler): Promise<{ ok: true; geste: GesteAnnulable } | RefusGeste> {
   const st = await deps.strategie(userId, id);
   if (!st) return refus(404, "introuvable", "Stratégie introuvable.");
@@ -127,6 +149,9 @@ export async function annuler(userId: string, id: number, maintenant: Date, deps
     await defairePose(userId, st, a.avant as AvantPose, deps);
   } else if (a.geste === "retrait") await defaireRetrait(userId, st, a.avant as unknown as AvantRetrait, maintenant, deps);
   else if (a.geste === "modification") await defaireModification(userId, st, a.avant as unknown as AvantModification, maintenant, deps);
-  else return refus(409, "rien", "Il n'y a plus rien à annuler.");
+  else if (a.geste === "conclusion") {
+    if (await deps.enCours(userId, st.projectId)) return refus(409, "deja_en_cours", "Ce projet a déjà une stratégie en cours.");
+    await defaireConclusion(userId, st, a.avant as unknown as AvantConclusion, deps);
+  } else return refus(409, "rien", "Il n'y a plus rien à annuler.");
   return { ok: true, geste: a.geste };
 }

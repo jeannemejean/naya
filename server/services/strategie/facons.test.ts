@@ -21,6 +21,15 @@ describe("proposerFacons", () => {
     expect(f.map((x) => [x.titre, x.source])).toEqual([["Écrire à des marques", "methode"], ["Publier des analyses", "naya"], ["Demander des recommandations", "naya"]]);
     expect(f[0].noeuds).toEqual(m.facons![0].noeuds); expect(f[1].noeuds).toBeNull();
   });
+  it("la méthode a échoué la dernière fois sur ce projet : elle n'est plus proposée d'abord ; budget épuisé, elle reste là", async () => {
+    const lecons = async () => [{ but: "Signer 3 clients", facon: "Écrire à des marques", verdict: "echouee" as const, lecon: "" }], d = deps({ lecons });
+    const f = (await proposerFacons("u", b(), 15, d)) as Facon[];
+    expect(f.map((x) => x.source)).toEqual(["naya", "naya", "naya"]);
+    expect(d.demander.mock.calls[0][0].consigne).toContain("« Écrire à des marques » : échouée.");
+    expect(await proposerFacons("u", b(), 15, deps({ lecons, iaBloquee: async () => true }))).toHaveLength(1);
+    // Réussie depuis : elle revient.
+    expect(((await proposerFacons("u", b(), 15, deps({ lecons: async () => [{ ...(await lecons())[0], verdict: "reussie" as const }, ...(await lecons())] }))) as Facon[])[0].source).toBe("methode");
+  });
   it("autre but : trois de l'IA, sans la méthode", async () => {
     const f = (await proposerFacons("u", b({ mesure: "abonnes:12", unite: "Instagram" }), 15, deps())) as Facon[];
     expect(f.map((x) => x.source)).toEqual(["naya", "naya", "naya"]);
