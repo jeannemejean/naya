@@ -160,6 +160,11 @@ describe("retirer", () => {
     expect(m.st.annulation).toMatchObject({ geste: "retrait", avant: { reference: avant, retirees: [], reglages: [], taches: [2], changements: [] } });
     expect(new Date(m.st.annulation!.jusqua).getTime() - maintenant.getTime()).toBe(24 * 3600_000);
   });
+  it("juste après la pose, deux retraits : la pose reste annulable dessous", async () => {
+    const pose = { geste: "pose" as const, le: "", jusqua: "2027-01-23T00:00:00.000Z", avant: { goalId: 40 } }, { m, deps } = monde({ st: { annulation: pose }, taches: EN_RETARD() });
+    await retirer("u", 5, "b|etape", maintenant, deps); await retirer("u", 5, "c|etape", maintenant, deps);
+    expect(m.st.annulation!.geste).toBe("retrait"); expect(m.st.annulation!.avant.dessous).toEqual(pose);
+  });
   it("un geste régulier : éteint, ses tâches ouvertes archivées, ce qui est fait reste compté", async () => {
     const { m, deps } = monde({ st: { reference: relances }, taches: [
       tache(1, "relances|2027-01-06", "2027-01-06", { completed: true }), tache(2, "relances|2027-01-13", "2027-01-13"), tache(3, "relances|2027-01-20", "2027-01-20", { archivedAt: new Date() }),

@@ -101,9 +101,18 @@ describe("validation (executerPlan)", () => {
     expect(bilan.reussis.at(-1)).toMatch(/4 tâches placées/);
   });
 
+  it("rend le plan créé et le nombre de tâches ; la stratégie est reliée avant le placement", async () => {
+    const ordre: string[] = []; deps.placer.mockImplementationOnce(async () => { ordre.push("placer"); return { creees: 4 }; });
+    const bilan = await executerPlan(ctx, { objectifId: 1, plan: PLAN as any }, { avantPlacement: async (id) => { ordre.push(`relier ${id}`); } });
+    expect(ordre).toEqual(["relier 55", "placer"]); expect(bilan).toMatchObject({ planId: 55, creees: 4 });
+    deps.insererPlan.mockRejectedValueOnce(new Error("panne"));
+    expect((await executerPlan(ctx, { objectifId: 1, plan: PLAN as any })).planId).toBeUndefined();
+  });
+
   it("un échec du placement n'annule pas le plan : il est signalé", async () => {
     deps.placer.mockRejectedValueOnce(new Error("panne"));
     const bilan = await executerPlan(ctx, { objectifId: 1, plan: PLAN as any });
+    expect(bilan.planId).toBe(55); expect(bilan.creees).toBeUndefined();
     expect(deps.insererPlan).toHaveBeenCalled();
     expect(bilan.echecs.join(" ")).toMatch(/Placement/);
   });

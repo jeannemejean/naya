@@ -25,6 +25,8 @@ export interface DepsOutilCouche {
   majCampagne(id: number, userId: string, patch: Record<string, unknown>): Promise<unknown>;
   ensureRoutine(r: Record<string, unknown>): Promise<unknown>;
   ecrireCouche(userId: string, planId: number, couche: Couche): Promise<void>;
+  /** Stratégies : les tâches de la campagne entrent dans la mise en place. */
+  noterStrategie?(userId: string, planId: number, couche: Couche, maintenant: Date): Promise<void>;
   placer(userId: string, planId: number, maintenant: Date): Promise<{ creees: number }>;
   enAttente(userId: string, maintenant: Date): Promise<{ id: number; arguments: unknown }[]>;
   preparer(userId: string, objectifId: number, maintenant: Date): Promise<Couche | { erreur: string }>;
@@ -89,7 +91,11 @@ export async function executerCouche(ctx: ContexteOutil, args: ArgsCouche, deps:
     }
   }
   // Rien de gardé : la couche précédente reste (sinon ses tâches seraient archivées sans remplaçante).
-  if (gardees.length > 0) await deps.ecrireCouche(ctx.userId, args.planId, { proposeeLe: args.couche.proposeeLe, campagnes: gardees });
+  if (gardees.length > 0) {
+    const couche = { proposeeLe: args.couche.proposeeLe, campagnes: gardees };
+    await deps.ecrireCouche(ctx.userId, args.planId, couche);
+    await deps.noterStrategie?.(ctx.userId, args.planId, couche, ctx.maintenant).catch((e: any) => console.error("[cerveau/couche] mise en place :", e?.message ?? e));
+  }
   try {
     const { creees } = await deps.placer(ctx.userId, args.planId, ctx.maintenant);
     if (creees) bilan.reussis.push(`${creees} tâche${creees > 1 ? "s" : ""} placée${creees > 1 ? "s" : ""}`);
@@ -165,6 +171,10 @@ export const depsOutilCouche: DepsOutilCouche = {
   async ecrireCouche(userId, planId, couche) {
     const { depsPlan } = await import("../fil/plan-deps");
     return depsPlan.ecrireCouche(userId, planId, couche);
+  },
+  async noterStrategie(userId, planId, couche, maintenant) {
+    const { noterCampagne } = await import("../strategie/campagne-validee");
+    await noterCampagne(userId, planId, couche, maintenant);
   },
   async placer(userId, planId, maintenant) {
     const { placerFenetre } = await import("../fil/plan-placement");

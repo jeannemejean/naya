@@ -106,6 +106,12 @@ export function faconChoisie(b: Brouillon): Facon | null {
   return b.choix === null ? null : b.facons[b.choix] ?? null;
 }
 
+/** PURE : ce qui rend un plan périmé : le but, ou la façon. */
+export function signaturePlan(b: Brouillon): string | null {
+  const f = faconChoisie(b);
+  return f && signature(faconsPour(b), f.source, f.titre, f.complement);
+}
+
 export type PlanDeFacon = {
   plan: PlanPrepare; photo: ItemPhoto[]; minutes: number; depasse: boolean; tropCourte: JourISO | null; remplace: number;
   /** La façon et le but de ce plan : à garder dans le brouillon. */
@@ -128,7 +134,7 @@ export async function preparerPlanDeFacon(
   const facon = faconChoisie(b), aujourdhui = aujourdhuiParis(maintenant), heures = b.heures ?? HEURES_DEFAUT;
   if (!facon) return { erreur: "facon_manque" };
   if (!b.echeance) return { erreur: "date_manque" };
-  const pour = signature(faconsPour(b), facon.source, facon.titre, facon.complement), garde = !!b.plan && b.planPour === pour;
+  const pour = signaturePlan(b)!, garde = !!b.plan && b.planPour === pour;
   let brut = b.plan as PlanPrepare | null;
   if (!garde) {
     const famille = facon.source === "methode" ? "premier_client" : await familleDe(userId, projectId, b, deps);

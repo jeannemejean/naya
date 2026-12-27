@@ -62,6 +62,9 @@ const ANNULABLE_MS = 24 * 3600_000;
 export const annulable = (geste: Annulation["geste"], maintenant: Date, avant: Record<string, unknown>): Annulation =>
   ({ geste, le: maintenant.toISOString(), jusqua: new Date(maintenant.getTime() + ANNULABLE_MS).toISOString(), avant });
 
+/** La pose reste annulable sous un retrait : « tout retirer d'un seul geste » tient 24 h. */
+const poseDessous = (a: Annulation | null): Annulation | null => (a?.geste === "pose" ? a : ((a?.avant.dessous as Annulation | undefined) ?? null));
+
 const estRefus = (x: object): x is RefusGeste => "ok" in x && (x as { ok: unknown }).ok === false;
 async function enCours(userId: string, id: number, deps: Pick<DepsSuivre, "strategie">): Promise<Strategie | RefusGeste> {
   const st = await deps.strategie(userId, id);
@@ -169,7 +172,7 @@ export async function retirer(
     strategie: {
       reference: st.reference.map((i) => (sorties.has(i.cle) ? { ...i, retiree: true as const } : i)),
       changements: [...st.changements, { le: aujourdhui, genre: "retiree", avant: nom, apres: null }],
-      annulation: annulable("retrait", maintenant, { reference: st.reference, reglages, retirees, taches: archiver, changements: st.changements }),
+      annulation: annulable("retrait", maintenant, { reference: st.reference, reglages, retirees, taches: archiver, changements: st.changements, dessous: poseDessous(st.annulation) }),
     },
   });
   return { ok: true, taches: archiver.length };

@@ -52,6 +52,11 @@ describe("exécution de la couche", () => {
     const ecrite = d.ecrireCouche.mock.calls[0][2] as Couche;
     expect(ecrite.campagnes.find((c) => c.cle === "uk")!.prospectionCampaignId).toBe(42);
   });
+  it("la stratégie en cours reçoit la campagne gardée ; si elle ne peut pas la noter, la validation passe quand même", async () => {
+    const noterStrategie = vi.fn(async () => { throw new Error("panne"); }), d = deps({ noterStrategie });
+    const b = await executerCouche(ctx, args, d);
+    expect(noterStrategie).toHaveBeenCalledWith("u1", 1, d.ecrireCouche.mock.calls[0][2], ctx.maintenant); expect(b.echecs).toEqual([]); expect(d.placer).toHaveBeenCalled();
+  });
   it("une existante mise en pause entre-temps est ignorée, le reste passe", async () => {
     const d = deps({ campagne: vi.fn(async (_u: string, id: number) => ({ id, status: "paused", userId: "u1" })) });
     const b = await executerCouche(ctx, args, d);

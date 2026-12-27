@@ -34,7 +34,7 @@ export const depsPlan: DepsPlan = {
     const [l] = await db.insert(plansObjectif).values({
       userId, goalId, methodeId: plan.methodeId, methodeVersion: plan.methodeVersion, provisoire: plan.provisoire,
       methode: plan.methode, pointDeDepart: plan.pointDeDepart, ajouts: plan.ajouts, reglages: plan.reglages,
-      echeance: plan.echeance, aujourdhui: plan.aujourdhui, jalons, statut: "valide",
+      echeance: plan.echeance, aujourdhui: plan.aujourdhui, jalons, retirees: plan.retirees ?? [], statut: "valide",
     }).returning({ id: plansObjectif.id });
     return l;
   },

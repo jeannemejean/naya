@@ -8,6 +8,8 @@ import { apercuPause, mettreEnPause, reprendreProjet, type Refus } from "./servi
 import { adopterPlans } from "./services/strategie/adopter";
 import type { RefusGeste } from "./services/strategie/refus";
 import { ecrireBrouillon, faconsDuBrouillon, ouvrirBrouillon, planDuBrouillon } from "./services/strategie/brouillon";
+import { annuler } from "./services/strategie/annuler";
+import { poser } from "./services/strategie/poser";
 import { ajouterIdee, changerIdee, completer, donnerChiffre, passerALaSuite, replacer, retirer } from "./services/strategie/suivre";
 import { tableauProjets } from "./services/strategie/tableau";
 import { vueStrategie } from "./services/strategie/vue";
@@ -89,6 +91,8 @@ export function registerStrategiesRoutes(app: Express) {
     if (!corps.success) return res.status(400).json({ message: "Cette réponse n'a pas pu être gardée.", code: "champ" });
     ecrireBrouillon(req.userId, num(req.params.id), corps.data).then((r) => rendre(res, leger(r))).catch(echec(res, "réponse gardée"));
   });
+  geste("poser", "pose", (req) => poser(req.userId, num(req.params.id), new Date()));
+  geste("annuler", "annulation", (req) => annuler(req.userId, num(req.params.id), new Date()));
   geste("facons", "façons d'y arriver", (req) => faconsDuBrouillon(req.userId, num(req.params.id), new Date()).then(leger));
   geste("plan", "plan proposé", (req) => planDuBrouillon(req.userId, num(req.params.id), new Date()));
 

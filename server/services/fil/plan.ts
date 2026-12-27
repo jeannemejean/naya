@@ -74,8 +74,10 @@ export const OUTIL_PLAN: OutilPropose = outilAValider<ArgsPlan>({
   executer: (ctx, args) => executerPlan(ctx, args),
 });
 
-export async function executerPlan(ctx: ContexteOutil, argsBruts: ArgsPlan): Promise<BilanExecution> {
-  const bilan: BilanExecution = { reussis: [], echecs: [] };
+/** `planId` : le plan créé. `creees` : tâches placées, absent si le placement est à reprendre. */
+export type BilanPlan = BilanExecution & { planId?: number; creees?: number };
+export async function executerPlan(ctx: ContexteOutil, argsBruts: ArgsPlan, o2: { avantPlacement?: (planId: number) => Promise<void> } = {}): Promise<BilanPlan> {
+  const bilan: BilanPlan = { reussis: [], echecs: [] };
   // La frise part du jour de la validation, pas de celui où la proposition a été préparée.
   const args: ArgsPlan = { ...argsBruts, plan: { ...argsBruts.plan, aujourdhui: aujourdhuiParis(ctx.maintenant) } };
   try {
@@ -105,8 +107,11 @@ export async function executerPlan(ctx: ContexteOutil, argsBruts: ArgsPlan): Pro
     }
     await depsPlan.remplacerPlans(ctx.userId, o.objectif.id);
     const { id } = await depsPlan.insererPlan({ userId: ctx.userId, goalId: o.objectif.id, plan: args.plan, jalons });
+    await o2.avantPlacement?.(id);
+    bilan.planId = id;
     try {
       const { creees: n } = await depsPlan.placer(ctx.userId, id, ctx.maintenant);
+      bilan.creees = n;
       bilan.reussis.push(`${n} tâche${n > 1 ? "s" : ""} placée${n > 1 ? "s" : ""} sur les 2 prochaines semaines`);
     } catch (e: any) {
       console.error("[fil/plan] placement :", e?.message ?? e);
