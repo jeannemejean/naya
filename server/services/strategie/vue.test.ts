@@ -154,6 +154,14 @@ describe("vueStrategie : rien en cours", () => {
     const v = await lire({}, [st({ id: 8, statut: "brouillon", brouillon: { etape: 2, but: "Écrire" } as any })]);
     expect(v).toMatchObject({ statut: "brouillon", etat: { code: "a_finir" }, brouillon: { id: 8, etape: 2, but: "Écrire" } });
   });
+  it("le chiffre de la semaine ne se redemande pas la semaine de la pose : le départ vient d'être donné", async () => {
+    const avec = async (poseeLe: string) => (await lire({}, [st({ mesure: "main", unite: "inscrits", depart: 5, cible: 40, releves: [], poseeLe, arretDate: null, arretSeuil: null })])).etat.code;
+    expect(await avec("2027-01-04")).toBe("chiffre_attendu");
+    expect(await avec("2027-01-20")).not.toBe("chiffre_attendu");
+  });
+  it("un brouillon ouvert sans aucune réponse : toujours à poser", async () => {
+    expect(await lire({}, [st({ id: 8, statut: "brouillon", brouillon: { etape: 1, but: "Écrire", mesure: null } as any })])).toMatchObject({ statut: "brouillon", etat: { code: "a_poser" } });
+  });
   it("projet d'un autre compte : rien", async () => {
     expect(await vueStrategie("u", 99, maintenant, deps())).toBeNull();
   });

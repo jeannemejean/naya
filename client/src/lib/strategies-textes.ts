@@ -3,7 +3,7 @@
 import type { TFunction } from "i18next";
 import { ecart, jourPlus } from "@shared/strategie/jours";
 import type { Etat } from "@shared/strategie/etat";
-import type { JourISO, Mesure } from "@shared/strategie/types";
+import type { Facon, JourISO, Mesure } from "@shared/strategie/types";
 import type { EtapeAvant, LigneProjet, Phrase, QuandTache, Tableau } from "@shared/strategie/vue";
 import { jourAffiche } from "./date-affichee";
 
@@ -40,6 +40,22 @@ export function quand(t: TFunction, langue: Langue, aujourdhui: JourISO, q: Quan
 }
 export const avantLe = (t: TFunction, langue: Langue, aujourdhui: JourISO, jour: JourISO) => t("strategies.quand.avantLe", { jour: jourLong(langue, aujourdhui, jour) });
 
+/** « 4 h 45 » ; en anglais, « 4 h 45 min ». Au quart d'heure : c'est une estimation. */
+export function dureeSemaine(langue: Langue, minutes: number): string {
+  const m = Math.max(15, Math.round(minutes / 15) * 15), h = Math.floor(m / 60), reste = m % 60;
+  return !h ? `${reste} min` : !reste ? `${h} h` : `${h} h ${reste}${anglais(langue) ? " min" : ""}`;
+}
+/** « avec des messages courts » : le complément se lit après « avec », sans le répéter. */
+export function complementFacon(f: Pick<Facon, "complement">): string {
+  const c = f.complement.trim().replace(/[.,\s]+$/, "");
+  return !c || /^(avec|with|en|sur|par|dans|chez|pour|sans)\s/i.test(c) ? c : `avec ${c}`;
+}
+/** « Écrire à des marques, avec des messages aux marques que tu vises ». */
+export function texteFacon(f: Pick<Facon, "titre" | "complement">, langue: Langue, dansUnePhrase = false): string {
+  const net = (s: string) => s.trim().replace(/[.,\s]+$/, ""), titre = net(f.titre), c = complementFacon(f);
+  const debut = dansUnePhrase && !anglais(langue) && /^\p{Lu}\p{Ll}/u.test(titre) ? titre.charAt(0).toLowerCase() + titre.slice(1) : titre;
+  return c ? `${debut}, ${c}` : debut;
+}
 /** « 3 rendez-vous », « 1 240 abonnés Instagram », « 6 personnes ». */
 export function ceQueCaDonne(t: TFunction, langue: Langue, mesure: Mesure | null, unite: string, valeur: number): string {
   const cle = mesure?.startsWith("abonnes") ? "abonnes" : mesure ?? "main";

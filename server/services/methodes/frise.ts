@@ -118,7 +118,8 @@ export function construireFrise(a: MethodeAdaptee, echeance: string, aujourdhui:
     let p = 1;
     for (const d of l.dependDe) {
       const pe = phaseEtape.get(d);
-      if (pe != null) p = Math.max(p, Math.min(pe + 1, derniere));
+      // La phase d'après, même si son numéro ne suit pas.
+      if (pe != null) p = Math.max(p, bornes.find((b) => b.numero > pe)?.numero ?? derniere);
       const ld = leviersParId.get(d);
       if (ld) p = Math.max(p, phaseDebut(ld, vus));
     }

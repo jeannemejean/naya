@@ -76,6 +76,7 @@ describe("preparerPlanDeFacon", () => {
     expect(d.preparer).toHaveBeenCalledTimes(1);
     expect(deux.photo.some((i) => i.noeud === "offre-entree" || i.noeud === "relances")).toBe(false);
     expect(deux.plan.echeance).toBe("2027-06-30");
+    expect(deux.horsPlan.map((x) => x.noeud)).toEqual(["offre-entree", "relances"]); expect(deux.horsPlan.every((x) => x.titre !== x.noeud)).toBe(true);
     // Remettre : la tâche revient.
     const trois = await preparerPlanDeFacon("u", { ...suite, retirees: [] }, 15, MAINTENANT, d);
     expect("photo" in trois && trois.photo.some((i) => i.noeud === "offre-entree")).toBe(true);

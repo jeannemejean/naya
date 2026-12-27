@@ -49,7 +49,8 @@ export type ApercuPlan = {
   remplace: number;
   /** Ce que Naya prépare elle-même, à valider : pas des tâches. */
   outils: { noeud: string; nom: string; n: number; par: "jour" | "semaine" | "deux_semaines" | "mois"; unite: string; etape: number }[];
-  retirees: string[];
+  /** Ce qui a été retiré du plan proposé, avec de quoi le remettre. */
+  retirees: { noeud: string; titre: string }[];
 };
 
 export type StrategieVue = {

@@ -1,6 +1,7 @@
 // Une stratégie qui se prépare : ses réponses sont gardées à chaque changement, rien n'est encore dans le
 // planning. Un seul brouillon par projet, garanti par la base.
 import type { InsertStrategie, Strategie } from "@shared/schema";
+import { brouillonEntame } from "@shared/strategie/brouillon";
 import type { Brouillon, Facon, JourISO } from "@shared/strategie/types";
 import { validerBut } from "@shared/strategie/valider";
 import type { ApercuPlan } from "@shared/strategie/vue";
@@ -65,10 +66,14 @@ export async function ouvrirBrouillon(
   if (!(await deps.projetAMoi(userId, projectId))) return refus(404, "introuvable", "Introuvable");
   if (await deps.enCours(userId, projectId)) return refus(409, "deja_en_cours", "Ce projet a déjà une stratégie en cours.");
   const existant = await deps.brouillon(userId, projectId);
-  if (existant?.brouillon) return goalId && goalId !== existant.brouillon.goalId ? ecrireBrouillon(userId, existant.id, { goalId }, deps, maintenant) : { ok: true, id: existant.id, brouillon: existant.brouillon };
+  if (existant?.brouillon && brouillonEntame(existant.brouillon)) return goalId && goalId !== existant.brouillon.goalId ? ecrireBrouillon(userId, existant.id, { goalId }, deps, maintenant) : { ok: true, id: existant.id, brouillon: existant.brouillon };
   const aujourdhui = aujourdhuiParis(maintenant), objectifs = await deps.objectifs(userId, projectId);
   if (goalId && !objectifs.some((o) => o.id === goalId)) return refus(404, "but_inconnu", "Ce but n'est plus dans ce projet.");
   const brouillon: Brouillon = { ...VIDE, ...depuisObjectif(objectifs, goalId ?? objectifParDefaut(objectifs, aujourdhui), aujourdhui) };
+  if (existant) { // ouvert puis quitté sans rien répondre : il suit les objectifs d'aujourd'hui
+    await deps.maj(existant.id, userId, { but: brouillon.but, brouillon });
+    return { ok: true, id: existant.id, brouillon };
+  }
   const cree = await deps.inserer({ userId, projectId, statut: "brouillon", but: brouillon.but, brouillon });
   // Un autre clic l'a créé entre-temps : le même brouillon.
   const st = cree ?? await deps.brouillon(userId, projectId);
@@ -144,6 +149,6 @@ export async function planDuBrouillon(
   if ("erreur" in p) return refusIA(p.erreur);
   const r = await fusionner(userId, id, () => ({ plan: p.plan, planPour: p.pour, retirees: p.retirees }), deps);
   if (estRefus(r)) return r;
-  const { etapes, outils, minutes, depasse, tropCourte, remplace, retirees } = p;
-  return { ok: true, apercu: { etapes, taches: p.photo.length, minutes, depasse, tropCourte, remplace, outils, retirees } };
+  const { etapes, outils, minutes, depasse, tropCourte, remplace, horsPlan } = p;
+  return { ok: true, apercu: { etapes, taches: p.photo.length, minutes, depasse, tropCourte, remplace, outils, retirees: horsPlan } };
 }

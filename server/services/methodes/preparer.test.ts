@@ -59,6 +59,12 @@ describe("preparerPlan", () => {
     expect(m.leviers[0].declenche[0].nonSource).toBe(true);
   });
 
+  it("l'IA saute un numéro de phase : les phases se suivent quand même", async () => {
+    const m = JSON.parse(methodeProvisoire); m.etapes[0].phase = 2; m.etapes[1].phase = 5;
+    const p = await preparerPlan(objectif, MAINTENANT, deps({ famille: "lancer_newsletter", provisoire: [JSON.stringify(m)] }));
+    if ("erreur" in p) throw new Error(p.erreur);
+    expect(p.methode!.etapes.map((e) => e.phase)).toEqual([1, 2]);
+  });
   it("méthode provisoire illisible deux fois : erreur methode_indisponible", async () => {
     expect(await preparerPlan(objectif, MAINTENANT, deps({ famille: "lancer_newsletter", provisoire: ["???", "{}"] })))
       .toEqual({ erreur: "methode_indisponible" });

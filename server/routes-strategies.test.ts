@@ -13,8 +13,16 @@ const p = vi.hoisted(() => ({
   apercuPause: vi.fn(async (_u: string, id: number) => (id === 1 ? { ok: true, taches: 4, campagnes: [], posts: 0 } : { ok: false, status: 404, message: "Projet introuvable." })),
   mettreEnPause: vi.fn(async () => ({ ok: true, taches: 4, campagnes: 1, echecs: [] })), reprendreProjet: vi.fn(async () => ({ ok: true, taches: 4, campagnes: 0, echecs: [] })),
 }));
+const g = vi.hoisted(() => ({
+  poser: vi.fn(async () => ({ ok: true, taches: 5, placementReporte: false })), annuler: vi.fn(async () => ({ ok: true, geste: "pose" })),
+  ouvrirBrouillon: vi.fn(async () => ({ ok: true, id: 7, brouillon: { but: "Signer", plan: { secret: 1 } } })), ecrireBrouillon: vi.fn(async () => ({ ok: true, id: 7, brouillon: { but: "Signer", plan: { secret: 1 } } })),
+  faconsDuBrouillon: vi.fn(async () => ({ ok: true, id: 7, libres: 6, brouillon: { but: "Signer", plan: { secret: 1 } } })), planDuBrouillon: vi.fn(async () => ({ ok: true, apercu: { taches: 5 } })),
+}));
+vi.mock("./services/strategie/poser", () => ({ poser: g.poser }));
+vi.mock("./services/strategie/annuler", () => ({ annuler: g.annuler }));
+vi.mock("./services/strategie/brouillon", () => ({ ouvrirBrouillon: g.ouvrirBrouillon, ecrireBrouillon: g.ecrireBrouillon, faconsDuBrouillon: g.faconsDuBrouillon, planDuBrouillon: g.planDuBrouillon }));
 vi.mock("./services/projets/pause", () => p);
-vi.mock("./services/strategie/adopter", () => ({ adopterPlans: m.adopterPlans }));
+vi.mock("./services/strategie/adopter", () => ({ adopterPlans: m.adopterPlans, joursOuvres: async () => () => true }));
 vi.mock("./services/strategie/tableau", () => ({ tableauProjets: m.tableauProjets }));
 vi.mock("./services/strategie/vue", () => ({ vueStrategie: m.vueStrategie }));
 
@@ -70,6 +78,22 @@ describe("routes des stratégies", () => {
     drapeau.actif = false;
     expect((await poster("/projects/1/pause")).status).toBe(404);
     expect(p.mettreEnPause).not.toHaveBeenCalled();
+  });
+  it("poser et annuler : au nom de la personne, avec le code du refus", async () => {
+    expect(await (await poster("/strategies/7/poser")).json()).toMatchObject({ taches: 5 });
+    expect(g.poser).toHaveBeenCalledWith("user-1", 7, expect.any(Date));
+    g.annuler.mockResolvedValueOnce({ ok: false, status: 409, code: "entamee", message: "Une tâche est faite." } as any);
+    const r = await poster("/strategies/7/annuler");
+    expect(r.status).toBe(409); expect(await r.json()).toMatchObject({ code: "entamee" });
+    drapeau.actif = false; expect((await poster("/strategies/7/poser")).status).toBe(404); expect(g.poser).toHaveBeenCalledTimes(1);
+  });
+  it("le brouillon : le plan reste au serveur ; un champ réservé ou un temps à virgule est refusé", async () => {
+    const patch = (corps: unknown) => fetch(`http://127.0.0.1:${port}/api/strategies/7/brouillon`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps) });
+    expect((await (await poster("/projects/1/strategie/brouillon")).json()).brouillon).toEqual({ but: "Signer", plan: null });
+    expect((await (await poster("/strategies/7/facons")).json())).toMatchObject({ libres: 6, brouillon: { plan: null } });
+    expect((await patch({ but: "Signer", heures: 5 })).status).toBe(200);
+    for (const corps of [{ facons: [] }, { plan: {} }, { heures: 4.5 }, { etape: 4 }, { echeance: "demain" }]) expect((await patch(corps)).status).toBe(400);
+    expect(g.ecrireBrouillon).toHaveBeenCalledTimes(1);
   });
   it("projet d'un autre compte, ou numéro illisible : 404", async () => {
     expect((await get("/projects/99/strategie")).status).toBe(404);

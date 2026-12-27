@@ -33,7 +33,7 @@ const id = z.number().int().positive(), nombre = z.number().finite().nullable();
 const CORPS_BROUILLON = z.object({
   etape: z.union([z.literal(1), z.literal(2), z.literal(3)]), goalId: id.nullable(), but: z.string().max(400), mesure: mesure.nullable(), unite: z.string().max(60),
   depart: nombre, cible: nombre, echeance: jour.nullable(), choix: z.union([z.number().int().min(0).max(2), z.literal("toi")]).nullable(), idee: z.string().max(400),
-  heures: z.number().min(1).max(40).nullable(), retirees: z.array(z.string().max(80)).max(200),
+  heures: z.number().int().min(1).max(40).nullable(), retirees: z.array(z.string().max(80)).max(200),
   arret: z.object({ date: jour, mesure, seuil: z.number().finite() }).nullable(), attente: z.array(id).max(200),
 }).partial().strict();
 const CORPS_IDEE = z.object({ titre: z.string().max(400).optional(), statut: z.enum(["active", "paused", "completed"]).optional() });

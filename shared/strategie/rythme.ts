@@ -15,6 +15,9 @@ export function arretPropose(poseeLe: JourISO, echeance: JourISO): JourISO {
   return jourPlus(poseeLe, Math.min(duree, Math.max(28, Math.floor(duree / 2))));
 }
 
+/** Au point d'arrêt, à mi-parcours : un tiers du chemin, en entiers, jamais plus que le but. */
+export const seuilPropose = (depart: number, cible: number): number => Math.min(cible, Math.ceil(depart + (cible - depart) / 3));
+
 /** Les clients, rendez-vous et réponses sont déjà comptés depuis la pose : leur barre part de zéro. */
 export function departDeBarre(mesure: Mesure | null, depart: number | null): number {
   return mesure === "main" || mesure?.startsWith("abonnes:") ? depart ?? 0 : 0;

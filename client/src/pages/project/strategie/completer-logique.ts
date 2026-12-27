@@ -1,10 +1,11 @@
 // PUR. Ce que « Compléter » envoie, ou ce qui manque.
+import { nombre } from "@/lib/nombre";
 import { validerArret, validerBut, type CodeArret, type CodeBut } from "@shared/strategie/valider";
 import type { Arret, Mesure } from "@shared/strategie/types";
 import type { VueStrategie } from "@shared/strategie/vue";
 
 export type FormeCompleter = { mesure: Mesure | null; unite: string; depuis: string; depart: string; cible: string; arretDate: string; arretSeuil: string };
-export const nombre = (s: string): number | null => { const n = Number(s.replace(/[\s\u00a0\u202f]/g, "").replace(",", ".")); return s.trim() && Number.isFinite(n) ? n : null; };
+export { nombre };
 
 export type CorpsCompleter = { mesure: Mesure; unite: string; depart: number | null; cible: number; arret: Arret | null };
 export function corpsCompleter(f: FormeCompleter, v: VueStrategie): { corps: CorpsCompleter } | { erreur: CodeBut | CodeArret } {

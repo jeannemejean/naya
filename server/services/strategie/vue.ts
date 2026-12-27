@@ -1,6 +1,7 @@
 // Tout ce que la page Stratégie d'un projet montre, lu une seule fois. Rien n'est écrit ici, et aucun chiffre
 // ne vient d'un texte d'IA. Le tableau des projets se sert de la même lecture, allégée.
 import type { Strategie } from "@shared/schema";
+import { brouillonEntame } from "@shared/strategie/brouillon";
 import { etatStrategie, type Etat } from "@shared/strategie/etat";
 import { ecart, jourPlus } from "@shared/strategie/jours";
 import { miseEnPlace, type MiseEnPlace } from "@shared/strategie/mise-en-place";
@@ -150,11 +151,11 @@ export async function vueStrategie(
   const joursSansNouvelles = sansNouvelles(st ? [dernierMouvement ?? poseeLe, poseeLe].sort().at(-1)! : dernierMouvement, aujourdhui, vacances);
   const vacancesJusquau = finDesVacances(vacances, aujourdhui);
   let etat = etatStrategie({
-    aujourdhui, vacancesJusquau, brouillon: !!brouillon, joursSansNouvelles,
+    aujourdhui, vacancesJusquau, brouillon: !!brouillon?.brouillon && brouillonEntame(brouillon.brouillon), joursSansNouvelles,
     strategie: st && mep ? {
       mesure: st.mesure as Mesure | null, cible: st.cible, valeur: resultat?.valeur ?? null, echeance: st.echeance ?? plan?.frise.echeance ?? aujourdhui, poseeLe, etapesFinies,
       arret: st.arretDate && st.arretSeuil !== null ? { date: st.arretDate, seuil: st.arretSeuil, valeur: valeurArret } : null,
-      chiffreAttendu: st.mesure === "main" && chiffreAttendu(st.releves, aujourdhui), rattrapage: st.rattrapage, mep,
+      chiffreAttendu: st.mesure === "main" && chiffreAttendu([...(st.releves ?? []), { jour: poseeLe }], aujourdhui), rattrapage: st.rattrapage, mep,
     } : null,
   });
   // La nuit leur a déjà redonné un jour : rien à faire, l'écran le dit. Rien de créé à replacer : c'est l'étape qui a pris du retard.

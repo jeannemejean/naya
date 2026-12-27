@@ -52,7 +52,7 @@ export function monde(o: { b?: Partial<Brouillon>; objectifs?: any[]; panne?: "e
     enCours: async () => (w.st.statut === "en_cours" ? w.st : null),
     passerEnCours: async (_i, _u, c) => (w.st.statut === "brouillon" ? Object.assign(w.st, c, { statut: "en_cours" }) : null),
     mesures: async () => [{ mesure: "clients", unite: "", valeur: o.valeur ?? 1, parSemaine: null, conseillee: true }, { mesure: "abonnes:12", unite: "Instagram", valeur: o.valeur ?? 1240, parSemaine: 5, conseillee: false }, { mesure: "main", unite: "", valeur: null, parSemaine: null, conseillee: false }],
-    preparer: async (_u, b) => ({ plan: b.plan as PlanPrepare, photo: PHOTO, minutes: 200, depasse: false, tropCourte: null, remplace: 3, pour: "p", retirees: [], etapes: [], outils: [] }),
+    preparer: async (_u, b) => ({ plan: b.plan as PlanPrepare, photo: PHOTO, minutes: 200, depasse: false, tropCourte: null, remplace: 3, pour: "p", retirees: [], horsPlan: [], etapes: [], outils: [] }),
     objectifs: async () => w.objectifs.map((x) => ({ ...x })),
     creerObjectif: async (_p, c) => { const id = 90; w.objectifs.push({ id, ...c }); return id; },
     tachesOuvertes: async (_u, v) => w.taches.filter((t) => t.milestoneId !== null && v.includes(t.milestoneId) && !t.completed).map((t) => ({ id: t.id, milestoneId: t.milestoneId! })),

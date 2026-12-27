@@ -22,6 +22,11 @@ describe("construireFrise", () => {
     expect(f.phases.at(-1)!.fin).toBe(f.echeance);
   });
 
+  it("un numéro de phase sauté : le geste régulier commence à la phase suivante, il ne disparaît pas", () => {
+    const trouee = { ...a, etapes: [{ ...a.etapes[0], id: "lieux", phase: 1, dependDe: [] }, { ...a.etapes[0], id: "bilan", phase: 3, dependDe: ["lieux"] }], leviers: [{ ...a.leviers[0], id: "tournage", dependDe: ["lieux"], declenche: [] }] };
+    const p = construireFrise(trouee, plus(AUJ, 70), AUJ).phases;
+    expect(p.map((x) => x.numero)).toEqual([1, 3]); expect(p[0].leviers).toEqual([]); expect(p[1].leviers[0]).toMatchObject({ id: "tournage", phaseDebut: 3 });
+  });
   it("assez de temps (26 sem.) : ni serrée ni trop courte, réparti au prorata des durées max", () => {
     expect(f).toMatchObject({ serree: false, tropCourte: false });
     expect(f.phases.map((p) => p.semaines)).toEqual([4, 12, 8, 2]);

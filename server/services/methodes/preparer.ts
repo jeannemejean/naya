@@ -69,9 +69,10 @@ function nonSourcee<T extends { sources: string[]; nonSource?: boolean }>(v: T):
 }
 
 function rendreProvisoire(m: Methode, famille: Famille): Methode {
+  const phases = [...new Set(m.etapes.map((e) => e.phase))].sort((a, b) => a - b);
   return {
     ...m, id: `provisoire-${famille}`, version: 1, famille, sources: [],
-    etapes: m.etapes.map((e) => ({ ...nonSourcee(e), dureeNonSourcee: true })),
+    etapes: m.etapes.map((e) => ({ ...nonSourcee(e), phase: phases.indexOf(e.phase) + 1, dureeNonSourcee: true })),
     leviers: m.leviers.map((l) => ({ ...nonSourcee(l), declenche: l.declenche.map((d) => ({ ...d, nonSource: true })) })),
     debloque: m.debloque.map(nonSourcee), echoue: m.echoue.map(nonSourcee), delais: m.delais.map(nonSourcee),
   };

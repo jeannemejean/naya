@@ -14,7 +14,7 @@ const deps = (o: Partial<DepsBrouillon> = {}) => {
     inserer: vi.fn(async (s: any) => { if (lignes.length) return null; lignes.push({ id: 7, ...s }); return lignes[0]; }),
     lire: async (_u: string, id: number) => lignes.find((l) => l.id === id) ?? null,
     proposer: vi.fn(async () => [{ titre: "Écrire", complement: "", source: "naya" as const, noeuds: null }, { titre: "Tourner", complement: "", source: "naya" as const, noeuds: null }, { titre: "Aller voir", complement: "", source: "naya" as const, noeuds: null }]),
-    preparer: vi.fn(async () => ({ plan: { id: "p" }, pour: "x", retirees: ["b"], photo: [{}, {}], etapes: [], outils: [], minutes: 200, depasse: false, tropCourte: null, remplace: 2 }) as any),
+    preparer: vi.fn(async () => ({ plan: { id: "p" }, pour: "x", retirees: ["b"], horsPlan: [{ noeud: "b", titre: "Écrire l'offre" }], photo: [{}, {}], etapes: [], outils: [], minutes: 200, depasse: false, tropCourte: null, remplace: 2 }) as any),
     libres: async () => 6,
     maj: vi.fn(async (id: number, _u: string, c: any) => Object.assign(lignes.find((l) => l.id === id), c)), ...o,
   };
@@ -37,9 +37,16 @@ describe("ouvrirBrouillon", () => {
   it("projet d'un autre compte : introuvable", async () => {
     expect(await ouvrirBrouillon("u", 15, AUJ, deps({ projetAMoi: async () => false }))).toMatchObject({ ok: false, status: 404 });
   });
+  it("ouvert puis quitté sans rien répondre : il suit les objectifs du projet", async () => {
+    const d = deps(); await ouvrirBrouillon("u", 15, AUJ, d);
+    d.objectifs = async () => [but(8)];
+    expect(await ouvrirBrouillon("u", 15, AUJ, d)).toMatchObject({ id: 7, brouillon: { goalId: 8, but: "But 8", attente: [] } });
+    await ecrireBrouillon("u", 7, { mesure: "clients" }, d); d.objectifs = async () => [but(9)];
+    expect(await ouvrirBrouillon("u", 15, AUJ, d)).toMatchObject({ brouillon: { goalId: 8 } });
+  });
   it("deux clics : le même brouillon, avec ses réponses ; une stratégie en cours : refus", async () => {
     const d = deps(); await ouvrirBrouillon("u", 15, AUJ, d);
-    await ecrireBrouillon("u", 7, { but: "Signer" }, d);
+    await ecrireBrouillon("u", 7, { but: "Signer", mesure: "clients" }, d);
     expect(await ouvrirBrouillon("u", 15, AUJ, d)).toMatchObject({ id: 7, brouillon: { but: "Signer" } });
     expect(d.inserer).toHaveBeenCalledTimes(1);
     expect(await ouvrirBrouillon("u", 15, AUJ, deps({ enCours: async () => ({ id: 3 }) as any }))).toMatchObject({ ok: false, code: "deja_en_cours" });
@@ -98,7 +105,7 @@ describe("planDuBrouillon", () => {
     const d = deps(); await ouvrirBrouillon("u", 15, AUJ, d);
     await ecrireBrouillon("u", 7, { but: "Signer 3 clients", mesure: "clients", cible: 3, echeance: "2027-04-30", choix: "toi", idee: "Écrire" }, d);
     const r = await planDuBrouillon("u", 7, AUJ, d);
-    expect(r).toEqual({ ok: true, apercu: { etapes: [], taches: 2, minutes: 200, depasse: false, tropCourte: null, remplace: 2, outils: [], retirees: ["b"] } });
+    expect(r).toEqual({ ok: true, apercu: { etapes: [], taches: 2, minutes: 200, depasse: false, tropCourte: null, remplace: 2, outils: [], retirees: [{ noeud: "b", titre: "Écrire l'offre" }] } });
     expect(d.maj.mock.calls.at(-1)![2].brouillon).toMatchObject({ plan: { id: "p" }, planPour: "x", retirees: ["b"] });
   });
   it("pas de façon, ou pas de plan : dit pourquoi", async () => {

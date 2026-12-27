@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arretPropose, chiffreAttendu, departDeBarre, partDeBarre, rythmeNecessaire } from "./rythme";
+import { arretPropose, chiffreAttendu, departDeBarre, partDeBarre, rythmeNecessaire, seuilPropose } from "./rythme";
 import { jourPlus } from "./jours";
 
 describe("rythmeNecessaire", () => {
@@ -19,6 +19,12 @@ describe("arretPropose", () => {
   it("à mi-chemin", () => expect(arretPropose("2027-01-25", "2027-06-07")).toBe("2027-04-01"));
   it("jamais avant quatre semaines", () => expect(arretPropose("2027-01-25", jourPlus("2027-01-25", 35))).toBe(jourPlus("2027-01-25", 28)));
   it("jamais après la fin", () => expect(arretPropose("2027-01-25", jourPlus("2027-01-25", 21))).toBe(jourPlus("2027-01-25", 21)));
+});
+
+describe("seuilPropose", () => {
+  it("un tiers du chemin à mi-parcours, un nombre entier, jamais au-dessus du but", () => {
+    expect(seuilPropose(0, 3)).toBe(1); expect(seuilPropose(1240, 2000)).toBe(1494); expect(seuilPropose(0, 1)).toBe(1); expect(seuilPropose(0, 40)).toBe(14); expect(seuilPropose(0, 0.5)).toBe(0.5);
+  });
 });
 
 describe("partDeBarre", () => {

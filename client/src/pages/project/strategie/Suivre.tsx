@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { Changement } from "@shared/strategie/types";
 import type { TacheVue, VueStrategie } from "@shared/strategie/vue";
-import { BOUTON, BOUTON_FORT, CARTE, CHAMP, GRIS } from "@/components/strategies/formes";
+import { BOUTON, BOUTON_FORT, CARTE, CHAMP, GRIS, LIEN } from "@/components/strategies/formes";
 import { EtatProjet } from "@/components/strategies/EtatProjet";
 import { Jauge } from "@/components/strategies/Jauge";
 import { Repli } from "@/components/strategies/Repli";
@@ -13,7 +13,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { raisonRefusTache } from "@/lib/refus-tache";
 import { cleStrategie, rafraichir } from "@/lib/strategies";
 import { annoncer, useGeste, useReplacer, useSuite } from "@/lib/strategies-gestes";
-import { ceQueCaDonne, jourLong, nb, phraseEtat, texteResultat } from "@/lib/strategies-textes";
+import { ceQueCaDonne, jourLong, nb, phraseEtat, texteFacon, texteResultat } from "@/lib/strategies-textes";
 import { PropositionsFil } from "@/pages/aujourdhui/PropositionEtapes";
 import LivrablesPanel from "../LivrablesPanel";
 import CeQuiAttend from "./CeQuiAttend";
@@ -23,6 +23,7 @@ import CourbeFaitPrevu from "./CourbeFaitPrevu";
 import { nombre } from "./completer-logique";
 import Etapes from "./Etapes";
 import EtapesEnPlace from "./EtapesEnPlace";
+import Passees from "./Passees";
 
 const BLOC = `min-w-0 p-5 sm:p-6 ${CARTE}`;
 const TITRE = "text-[18px] font-semibold";
@@ -65,9 +66,13 @@ export default function Suivre({ projectId, vue }: { projectId: number; vue: Vue
     onSuccess: () => rafraichir(qc),
     onError: (e) => { toast({ title: raisonRefusTache(t, e), variant: "destructive" }); },
   });
-  const retirer = useGeste<TacheVue>((x) => ["POST", `/api/strategies/${st.id}/retirer`, { cle: x.cle }], (_r, x) => annoncer(t, qc, t("strategies.suivre.retiree", { titre: x.titre })));
+  const annulerGeste = () => apiRequest("POST", `/api/strategies/${st.id}/annuler`, {});
+  const retirer = useGeste<TacheVue>((x) => ["POST", `/api/strategies/${st.id}/retirer`, { cle: x.cle }], (_r, x) => annoncer(t, qc, t("strategies.suivre.retiree", { titre: x.titre }), annulerGeste));
+  const annuler = useGeste<void>(() => ["POST", `/api/strategies/${st.id}/annuler`], () => toast({ title: t("strategies.gestes.annule") }));
   const replacer = useReplacer(vue.aujourdhui), suite = useSuite(st.id);
 
+  // Une pose entamée ne s'annule plus : elle se conclut.
+  const annulable = st.annulable === "pose" && m.faites > 0 ? null : st.annulable;
   const manque = st.arret ? st.arret.seuil - (st.arret.valeur ?? 0) : 0;
   const changement = (c: Changement) => t(`strategies.changements.${c.genre}`, {
     avant: c.genre === "date" || c.genre === "arret" ? jour(c.avant!) : c.avant, apres: c.genre === "date" || c.genre === "arret" ? jour(c.apres!) : c.apres, defaultValue: c.apres ?? c.avant ?? "",
@@ -78,12 +83,13 @@ export default function Suivre({ projectId, vue }: { projectId: number; vue: Vue
     <div className="space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 max-w-[62ch]">
-          <h2 className="text-[22px] font-semibold leading-snug [overflow-wrap:anywhere]">{t("strategies.suivre.titre", { but: st.but.replace(/[.\s]+$/, ""), jour: jour(st.echeance) })}</h2>
-          {st.facon && <p className="mt-1 [overflow-wrap:anywhere]">{[st.facon.titre, st.facon.complement].map((x) => x.trim().replace(/[.,\s]+$/, "")).filter(Boolean).join(", ")}.</p>}
+          <h2 id="titre-strategie" tabIndex={-1} className="text-[22px] font-semibold leading-snug [overflow-wrap:anywhere] focus:outline-none">{t("strategies.suivre.titre", { but: st.but.replace(/[.\s]+$/, ""), jour: jour(st.echeance) })}</h2>
+          {st.facon && <p className="mt-1 [overflow-wrap:anywhere]">{texteFacon(st.facon, l)}.</p>}
           <p className={`mt-1 text-[14px] ${GRIS}`}>
             {t("strategies.suivre.posee", { jour: jour(st.poseeLe) })}{st.heuresSemaine ? `, ${t("strategies.suivre.heures", { n: nb(st.heuresSemaine, l) })}` : ""}
             {st.echeance !== st.echeanceInitiale && `. ${t("strategies.suivre.repoussee", { avant: jour(st.echeanceInitiale), apres: jour(st.echeance) })}`}
           </p>
+          {annulable && <button type="button" className={LIEN} disabled={annuler.isPending} onClick={() => annuler.mutate()}>{t(`strategies.annulables.${annulable}`)}</button>}
         </div>
       </header>
 
@@ -154,11 +160,7 @@ export default function Suivre({ projectId, vue }: { projectId: number; vue: Vue
               <ul className="space-y-1">{[...st.changements].reverse().map((c, i) => <li key={i} className="[overflow-wrap:anywhere]">{t("strategies.changements.ligne", { jour: jour(c.le), texte: changement(c) })}{c.raison ? ` ${t("strategies.changements.raison", { raison: c.raison })}` : ""}</li>)}</ul>
             </Repli>
           )}
-          {vue.passees.length > 0 && (
-            <Repli titre={t("strategies.passees.titre", { n: vue.passees.length })}>
-              <ul className="space-y-1">{vue.passees.map((p) => <li key={p.id} className="[overflow-wrap:anywhere]">{p.but}{p.verdict ? ` : ${t(`strategies.verdicts.${p.verdict}`)}` : ""}</li>)}</ul>
-            </Repli>
-          )}
+          <Passees passees={vue.passees} />
           <Repli titre={t("strategies.suivre.fichiers")}><LivrablesPanel projectId={projectId} /></Repli>
         </>,
       )}

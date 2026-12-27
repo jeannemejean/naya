@@ -61,9 +61,9 @@ describe("poser", () => {
       expect(await poser("u", 7, MAINTENANT, d)).toMatchObject({ ok: false, code });
       expect(w.st.statut).toBe("brouillon"); expect(w.etapes).toHaveLength(4);
     }
-    const vide = monde(); vide.poser.preparer = async () => ({ plan: vide.w.st.brouillon!.plan as any, photo: [], minutes: 0, depasse: false, tropCourte: null, remplace: 0, pour: "p", retirees: [], etapes: [], outils: [] });
+    const vide = monde(); vide.poser.preparer = async () => ({ plan: vide.w.st.brouillon!.plan as any, photo: [], minutes: 0, depasse: false, tropCourte: null, remplace: 0, pour: "p", retirees: [], horsPlan: [], etapes: [], outils: [] });
     expect(await poser("u", 7, MAINTENANT, vide.poser)).toMatchObject({ code: "plan_vide" });
-    const court = monde(); court.poser.preparer = async () => ({ plan: court.w.st.brouillon!.plan as any, photo: PHOTO, minutes: 0, depasse: false, tropCourte: "2027-05-14", remplace: 0, pour: "p", retirees: [], etapes: [], outils: [] });
+    const court = monde(); court.poser.preparer = async () => ({ plan: court.w.st.brouillon!.plan as any, photo: PHOTO, minutes: 0, depasse: false, tropCourte: "2027-05-14", remplace: 0, pour: "p", retirees: [], horsPlan: [], etapes: [], outils: [] });
     expect(await poser("u", 7, MAINTENANT, court.poser)).toMatchObject({ code: "date_courte" });
   });
   it("« Autre chose » : le départ est celui de la personne ; abonnés : le chiffre du jour", async () => {

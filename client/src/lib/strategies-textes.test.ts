@@ -5,7 +5,7 @@ import { CODES_ETAT } from "@shared/strategie/etat";
 import { CLES_PHRASE, type Phrase, type Tableau } from "@shared/strategie/vue";
 import fr from "@/locales/fr";
 import en from "@/locales/en";
-import { avantLe, ceQueCaDonne, libelleEtat, phraseEtat, phraseTete, quand, signeAvant, texteResultat, type Langue } from "./strategies-textes";
+import { avantLe, ceQueCaDonne, dureeSemaine, texteFacon, libelleEtat, phraseEtat, phraseTete, quand, signeAvant, texteResultat, type Langue } from "./strategies-textes";
 
 const i18n = i18next.createInstance();
 await i18n.init({ lng: "fr", resources: { fr: { translation: fr }, en: { translation: en } }, fallbackLng: false, interpolation: { escapeValue: false } });
@@ -21,6 +21,19 @@ const VALEURS: Record<string, Phrase["valeurs"]> = {
   a_surveiller_bloquee: { n: 2 }, a_surveiller_replacees: { n: 2, jusquau: "2027-01-28" }, sans_nouvelles: { n: 12, depuis: "2027-01-10" },
   prochaine: { titre: "Relancer les marques", jour: "2027-01-26", heure: "10:00" },
 };
+
+describe("une façon et un temps", () => {
+  it("le complément se lit après « avec », sans le répéter ; la majuscule tombe dans une phrase, pas celle d'un sigle", () => {
+    expect(texteFacon({ titre: "Écrire à des marques.", complement: "des messages courts" }, "fr")).toBe("Écrire à des marques, avec des messages courts");
+    expect(texteFacon({ titre: "Écrire à des marques", complement: "avec une offre" }, "fr", true)).toBe("écrire à des marques, avec une offre");
+    expect(texteFacon({ titre: "Publier", complement: "sur LinkedIn" }, "fr")).toBe("Publier, sur LinkedIn");
+    expect(texteFacon({ titre: "SEO chaque semaine", complement: "" }, "fr", true)).toBe("SEO chaque semaine");
+  });
+  it("des minutes par semaine, au quart d'heure", () => {
+    expect([285, 390, 300, 40, 3].map((m) => dureeSemaine("fr", m))).toEqual(["4 h 45", "6 h 30", "5 h", "45 min", "15 min"]);
+    expect(dureeSemaine("en", 390)).toBe("6 h 30 min");
+  });
+});
 
 describe("phrase d'en-tête", () => {
   it("compte les projets qui attendent un geste, avec la date du jour", () => {

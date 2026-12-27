@@ -1,6 +1,7 @@
 // Les façons d'atteindre un but, et le plan de celle qui est choisie (spec 2026-12-27, « Façons »).
 // L'IA propose et rédige ; les jours, les durées et les comptes viennent du code.
 import { z } from "zod";
+import { faconChoisie, faconsPour, signaturePlan } from "@shared/strategie/brouillon";
 import { jourPlus } from "@shared/strategie/jours";
 import type { Brouillon, Facon, ItemPhoto, JourISO, Mesure, Verdict } from "@shared/strategie/types";
 import type { ApercuPlan } from "@shared/strategie/vue";
@@ -15,6 +16,7 @@ import { photoDuPlan } from "./photo";
 import { etapesDuPlan } from "./plan-lu";
 import { reglagesPourTemps } from "./temps";
 
+export { faconChoisie, faconsPour, signaturePlan };
 export type LeconPassee = { but: string; facon: string | null; verdict: Verdict | null; lecon: string };
 export interface DepsFacons {
   iaBloquee: (userId: string) => Promise<boolean>;
@@ -47,10 +49,6 @@ const nomMesure = (m: Mesure | null, unite: string) => (!m ? "" : m.startsWith("
 export function butChiffre(b: Brouillon): string {
   return [`${b.cible ?? "?"} ${nomMesure(b.mesure, b.unite)}`.trim(), b.echeance ? `avant le ${jourLong(b.echeance)}` : "", b.depart !== null ? `(départ : ${b.depart})` : ""].filter(Boolean).join(" ");
 }
-
-const signature = (...t: (string | null)[]) => t.map((x) => (x ?? "").trim()).join("|");
-/** Ce qui rend des façons périmées : le but et ce qu'on mesure, pas le nombre ni la date. */
-export const faconsPour = (b: Brouillon): string => signature(b.but, b.mesure, b.unite);
 
 const texte = (max: number) => z.string().transform((s) => s.trim().replace(/[\s.]+$/, "").slice(0, max));
 const PROPOSITION = z.object({ titre: texte(80).pipe(z.string().min(3)), complement: texte(120).catch(""), detail: z.string().trim().max(400).catch("") });
@@ -100,22 +98,10 @@ export async function proposerFacons(userId: string, b: Brouillon, projectId: nu
   return facons.length ? facons : { erreur: "indisponible" };
 }
 
-/** PURE : la façon choisie, ou null. */
-export function faconChoisie(b: Brouillon): Facon | null {
-  if (b.choix === "toi") return b.idee.trim() ? { titre: b.idee.trim(), complement: "", source: "toi", noeuds: null } : null;
-  return b.choix === null ? null : b.facons[b.choix] ?? null;
-}
-
-/** PURE : ce qui rend un plan périmé : le but, ou la façon. */
-export function signaturePlan(b: Brouillon): string | null {
-  const f = faconChoisie(b);
-  return f && signature(faconsPour(b), f.source, f.titre, f.complement);
-}
-
 export type PlanDeFacon = {
   plan: PlanPrepare; photo: ItemPhoto[]; minutes: number; depasse: boolean; tropCourte: JourISO | null; remplace: number;
   /** La façon et le but de ce plan : à garder dans le brouillon. */
-  pour: string; retirees: string[]; etapes: ApercuPlan["etapes"]; outils: ApercuPlan["outils"];
+  pour: string; retirees: string[]; horsPlan: ApercuPlan["retirees"]; etapes: ApercuPlan["etapes"]; outils: ApercuPlan["outils"];
 };
 
 /** PURE : ce que Naya fait elle-même chaque semaine (messages, posts) : pas des tâches, mais la personne doit le savoir. */
@@ -159,11 +145,12 @@ export async function preparerPlanDeFacon(
   const [ouvre, vacances, remplace] = await Promise.all([
     deps.ouvre(userId), deps.vacances(userId, aujourdhui).catch(() => new Set<JourISO>()), b.goalId ? deps.etapesOuvertes(userId, b.goalId) : 0,
   ]);
+  const noms = new Map([...methode.etapes.map((e) => [e.id, e.titre] as const), ...methode.leviers.map((l) => [l.id, l.nom] as const)]);
   const photo = photoDuPlan(frise, ouvre), bientot = jourPlus(aujourdhui, 14), jours = new Map(photo.map((i) => [i.cle, i.jour]));
   const etapes = etapesDuPlan({ phases: frise.phases, jalons: [], etapes: [], photo, placees: new Map(), vacances, aujourdhui }).map((e) => ({
     ...e, taches: e.taches.map((t) => (jours.get(t.cle)! < bientot && !vacances.has(jours.get(t.cle)!) ? { ...t, quand: { jour: jours.get(t.cle)! } } : t)),
   }));
   return {
-    plan, photo, minutes: temps.minutes, depasse: temps.depasse, tropCourte: frise.tropCourte ? frise.echeanceMinimale : null, remplace, pour, retirees, etapes, outils: outilsDe(frise),
+    plan, photo, minutes: temps.minutes, depasse: temps.depasse, tropCourte: frise.tropCourte ? frise.echeanceMinimale : null, remplace, pour, retirees, horsPlan: retirees.map((noeud) => ({ noeud, titre: noms.get(noeud) ?? noeud })), etapes, outils: outilsDe(frise),
   };
 }
