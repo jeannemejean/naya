@@ -115,3 +115,15 @@ describe("lectureCampagnesActivePour", () => {
     expect(lectureCampagnesActivePour("u", { FIL_CONDUCTEUR_USERS: "u", CAMPAGNES_LECTURE_USERS: "u" } as NodeJS.ProcessEnv)).toBe(false);
   });
 });
+
+describe("strategiesActivesPour", () => {
+  it("exige le fil, le plan à rebours et STRATEGIES_USERS", async () => {
+    const { strategiesActivesPour } = await import("./interrupteur");
+    const tout = { FIL_CONDUCTEUR_USERS: "u", PLAN_REBOURS_USERS: "u", STRATEGIES_USERS: " u , v" };
+    expect(strategiesActivesPour("u", tout as unknown as NodeJS.ProcessEnv)).toBe(true);
+    expect(strategiesActivesPour("v", tout as unknown as NodeJS.ProcessEnv)).toBe(false);
+    for (const manque of Object.keys(tout)) {
+      expect(strategiesActivesPour("u", { ...tout, [manque]: "" } as unknown as NodeJS.ProcessEnv)).toBe(false);
+    }
+  });
+});

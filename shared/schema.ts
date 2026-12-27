@@ -23,6 +23,7 @@ import { relations, sql } from "drizzle-orm";
 import { APPARENCE_DEFAUT, type Apparence } from "./saisons";
 import type { ProfilJournee } from "./profil-journee";
 import type { EnvoiMetricool } from "./envoi-metricool";
+import type { Annulation, Bilan, Brouillon, Changement, Facon, ItemPhoto, Mesure, Rattrapage, Releve, StatutStrategie, Verdict } from "./strategie/types";
 import { lireOptionsReseau, type OptionsReseau } from "./options-reseau";
 
 // Session storage table.
@@ -87,6 +88,10 @@ export const projects = pgTable("projects", {
   // Budget de production (spec 2026-12-04) : contenus SOURCES à produire par semaine, au plus.
   // `habituel` en temps normal, `max` pendant un lancement ou un essai. null = pas de budget.
   budgetProduction: jsonb("budget_production").$type<{ habituel: number; max: number } | null>(),
+  // Ce projet répond à des appels d'offres : il porte l'onglet (spec 2026-12-27).
+  appelsOffres: boolean("appels_offres").notNull().default(false),
+  // Projet en pause : ce que Naya a rangé et arrêté, pour le remettre exactement.
+  pause: jsonb("pause").$type<{ depuis: string; taches: number[]; campagnes: number[] } | null>(),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -1561,10 +1566,58 @@ export const plansObjectif = pgTable("plans_objectif", {
   echeanceSuggeree: date("echeance_suggeree"),
   // Cerveau, lot 2 (spec 2026-12-08) : couche prospection validée (campagnes, vagues prévues, pistes).
   couche: jsonb("couche"),
+  // Tâches de méthode retirées par la personne (clés de nœuds) : jamais recréées (spec 2026-12-27).
+  retirees: jsonb("retirees").$type<string[]>().notNull().default([]),
   createdAt: timestamp("created_at").defaultNow(),
 }, (t) => [index("plans_objectif_user_goal_idx").on(t.userId, t.goalId)]);
 
 export type PlanObjectif = typeof plansObjectif.$inferSelect;
+
+// Une stratégie (spec 2026-12-27) : ce qu'un projet essaie, une à la fois. Elle relie un objectif et
+// son plan, garde la photo du plan à la pose, ce que ça donne, et le verdict à la fin.
+// `depart`, `cible`, `arret_seuil` et les relevés sont des chiffres de la mesure choisie.
+export const strategies = pgTable("strategies", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  goalId: integer("goal_id").references(() => projectGoals.id, { onDelete: "set null" }),
+  planId: integer("plan_id").references(() => plansObjectif.id, { onDelete: "set null" }),
+  statut: text("statut").$type<StatutStrategie>().notNull().default("brouillon"),
+  but: text("but").notNull().default(""),
+  mesure: text("mesure").$type<Mesure>(),
+  unite: text("unite").notNull().default(""),
+  depart: doublePrecision("depart"),
+  cible: doublePrecision("cible"),
+  echeance: date("echeance"),
+  echeanceInitiale: date("echeance_initiale"),
+  facon: jsonb("facon").$type<Facon | null>(),
+  heuresSemaine: integer("heures_semaine"),
+  arretDate: date("arret_date"),
+  arretMesure: text("arret_mesure").$type<Mesure>(),
+  arretSeuil: doublePrecision("arret_seuil"),
+  arretInitial: date("arret_initial"),
+  attente: jsonb("attente").$type<number[]>().notNull().default([]),
+  reference: jsonb("reference").$type<ItemPhoto[]>().notNull().default([]),
+  rattrapage: jsonb("rattrapage").$type<Rattrapage | null>(),
+  releves: jsonb("releves").$type<Releve[]>().notNull().default([]),
+  changements: jsonb("changements").$type<Changement[]>().notNull().default([]),
+  annulation: jsonb("annulation").$type<Annulation | null>(),
+  brouillon: jsonb("brouillon").$type<Brouillon | null>(),
+  poseeLe: date("posee_le"),
+  conclueLe: date("conclue_le"),
+  verdict: text("verdict").$type<Verdict>(),
+  lecon: text("lecon"),
+  bilan: jsonb("bilan").$type<Bilan | null>(),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (t) => [
+  // Une seule stratégie en cours par projet, un seul brouillon : garanti par la base.
+  uniqueIndex("strategies_une_en_cours").on(t.projectId).where(sql`${t.statut} = 'en_cours'`),
+  uniqueIndex("strategies_un_brouillon").on(t.projectId).where(sql`${t.statut} = 'brouillon'`),
+  index("strategies_user_statut_idx").on(t.userId, t.statut),
+]);
+export type Strategie = typeof strategies.$inferSelect;
+export type InsertStrategie = typeof strategies.$inferInsert;
 
 export const milestoneConditions = pgTable("milestone_conditions", {
   id: serial("id").primaryKey(),
@@ -1905,6 +1958,8 @@ export const insertProjectSchema = createInsertSchema(projects).omit({
   updatedAt: true,
   // Réglé par sa propre route, validé par budgetValide (campagne/budget).
   budgetProduction: true,
+  // Écrit par la pause et la reprise seulement (services/projets/pause.ts).
+  pause: true,
 });
 
 export const insertProjectGoalSchema = createInsertSchema(projectGoals).omit({

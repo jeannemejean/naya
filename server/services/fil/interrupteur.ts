@@ -20,6 +20,15 @@ export function planReboursActifPour(userId: string, env: NodeJS.ProcessEnv = pr
 }
 
 /**
+ * Projets et Stratégie (spec 2026-12-27) : une stratégie à la fois par projet, et les écrans qui
+ * vont avec. Suppose le fil et le plan à rebours : c'est leur plan qu'elle pose et qu'elle suit.
+ */
+export function strategiesActivesPour(userId: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  const ids = (env.STRATEGIES_USERS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  return planReboursActifPour(userId, env) && ids.includes(userId);
+}
+
+/**
  * Campagnes dans un budget de production (spec 2026-12-04) : posts écrits semaine après semaine,
  * déclinés, au plus N sources par projet. Pour une utilisatrice listée dans CAMPAGNES_BUDGET_USERS
  * dont le fil est actif.
