@@ -186,7 +186,8 @@ réglages existants).
 
 ## Calculs
 
-Tous sont des fonctions pures, testées, dans `shared/strategie/`. Aucun ne lit un texte d'IA.
+Tous sont des fonctions pures, testées, dans `shared/strategie/` (ou `server/services/strategie/` quand ils
+lisent la frise d'un plan). Aucun ne lit un texte d'IA.
 
 ### Photo du plan
 À la pose : chaque tâche de méthode reçoit un jour, réparti régulièrement dans son étape ; chaque levier sans
@@ -201,7 +202,8 @@ Au placement, les tâches de méthode non critiques prennent leur jour de photo 
 premier jour. Une étape ouverte en avance avance ses jours d'autant : une bonne réponse sert tout de suite.
 
 ### Mise en place
-- **Faites** : tâches de la photo cochées, une par clé. Une tâche découpée compte quand toutes ses parties le
+- **Faites** : tâches de la photo cochées, une par clé ; pour un levier qui se répète, le nombre de fois
+  cochées, sans dépasser le nombre prévu (ses dates bougent si une étape s'ouvre plus tôt). Une tâche découpée compte quand toutes ses parties le
   sont ; une tâche fusionnée, quand celle qui l'absorbe l'est.
 - **Total** : les tâches de la photo non retirées. Ce que la reprise a abandonné y reste. Il ne monte jamais
   parce qu'une tâche a été cochée.
