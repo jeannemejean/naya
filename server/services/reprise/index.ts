@@ -17,6 +17,7 @@ import { placerElements, type ElementAPlacer } from "./placement";
 import { deciderJoursPosts, estPostManque, type Campagne, type PostManque, type SortiePosts } from "./posts";
 import { wallClockToInstant } from "../../utils/timezone";
 import { estPerimee } from "../orchestre/contrainte";
+import { marquesDeFusion, marquesDePartie } from "../fil/taches-du-plan";
 import { genrePlan, dependantsAPousser, etalerRetard, echeanceRepoussee } from "./plan";
 
 type Tache = Record<string, any> & { id: number; title: string; taskType: string; scheduledDate: string | null };
@@ -546,11 +547,14 @@ async function passage(deps: DepsReprise, o: OptionsReprise, journal: InsertRepr
 
     if (w.nouvelle) {
       const { parent, rang } = w.nouvelle;
+      const partie = marquesDePartie(parent as any, rang, w.decision!.sousTaches.length);
       const creee = await deps.createTask({
         userId, projectId: parent.projectId ?? undefined, goalId: parent.goalId ?? undefined, campaignId: parent.campaignId ?? undefined,
         clientId: parent.clientId ?? undefined, title: w.nouvelle.title, description: w.nouvelle.description ?? null,
         type: parent.type || "planning", category: parent.category || "planning", priority: parent.priority ?? 2,
         estimatedDuration: e.duree, taskEnergyType: parent.taskEnergyType ?? undefined, source: "replan",
+        // Une tâche du plan découpée garde son étape : elle est faite quand toutes ses parties le sont.
+        ...(partie ? { milestoneId: parent.milestoneId ?? undefined, actionData: partie } : {}),
         ...creneau, completed: false,
       });
       const g = creeesParParent.get(parent.id) ?? { parent, decision: w.decision!, ids: [], titres: [] };
@@ -579,6 +583,8 @@ async function passage(deps: DepsReprise, o: OptionsReprise, journal: InsertRepr
       if (d!.titre) patch.title = d!.titre;
       if (d!.description) patch.description = d!.description;
       patch.estimatedDuration = e.duree;
+      const fusion = d!.absorbe.length ? marquesDeFusion(t as any, libres.filter((x) => d!.absorbe.includes(x.id)) as any) : undefined;
+      if (fusion) patch.actionData = fusion;
     }
     if (!await ecrire(t.id, patch)) continue;
     noter(t, w.action, w.raison, { ...etat({ ...t, ...patch }), absorbees: d?.absorbe ?? [] });

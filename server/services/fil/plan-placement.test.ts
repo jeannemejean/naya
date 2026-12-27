@@ -645,6 +645,16 @@ describe("placerFenetre — couche du cerveau", () => {
     await placerFenetre("u", 9, MAINTENANT, d);
     expect(d.archiverTache).not.toHaveBeenCalled();
   });
+  it("couche remplacée : les parties encore ouvertes sont archivées, jamais la tâche qui en a absorbé une", async () => {
+    const d = avecCouche();
+    d.archiverTache = vi.fn(async () => {});
+    await placerFenetre("u", 9, MAINTENANT, d);
+    const [premiere, seconde] = [...(await d.tachesPlacees("u", 9))].filter(([c]) => c.startsWith("couche|"));
+    d.tachesPlacees = async () => new Map([[premiere[0], { ...premiere[1], porteur: 502, parties: [501, 502] }], [seconde[0], { ...seconde[1], porteur: 600, parties: [] }]]);
+    d.ligne.couche = null;
+    await placerFenetre("u", 9, MAINTENANT, d);
+    expect((d.archiverTache as any).mock.calls.map((c: any[]) => c[1])).toEqual([501, 502]);
+  });
   it("une couche nulle ne change rien au placement actuel", async () => {
     const a = deps(); await placerFenetre("u", 9, MAINTENANT, a);
     expect(deCouche(a)).toEqual([]);

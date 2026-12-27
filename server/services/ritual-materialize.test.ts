@@ -6,6 +6,7 @@ vi.mock("./fil/carte", async (importOriginal) => ({ ...(await importOriginal<typ
 vi.mock("../storage", () => ({
   storage: {
     getActiveRituals: vi.fn(),
+    getProjects: vi.fn(async () => []),
     getDayAvailability: vi.fn(),
     getRitualTaskForDate: vi.fn(),
     getDerniereTacheRituel: vi.fn(),
@@ -36,6 +37,13 @@ beforeEach(() => {
 });
 
 describe("materializeRituals", () => {
+  it("projet en pause : son créneau régulier ne crée rien, les autres oui", async () => {
+    (storage.getActiveRituals as any).mockResolvedValue([RITUAL, { ...RITUAL, id: 2, projectId: 4 }, { ...RITUAL, id: 3, projectId: null }]);
+    (storage.getProjects as any).mockResolvedValueOnce([{ id: 3, projectStatus: "paused" }, { id: 4, projectStatus: "active" }]);
+    (storage.getRitualTaskForDate as any).mockResolvedValue(undefined);
+    await materializeRituals("u1", "2026-10-12");
+    expect((storage.createTask as any).mock.calls.map((c: any[]) => c[0].ritualId)).toEqual([2, 3]);
+  });
   it("crée la tâche du jour pour un rituel actif", async () => {
     (storage.getActiveRituals as any).mockResolvedValue([RITUAL]);
     (storage.getRitualTaskForDate as any).mockResolvedValue(undefined);

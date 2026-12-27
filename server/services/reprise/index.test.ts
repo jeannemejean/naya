@@ -36,6 +36,28 @@ function base(taches: any[], { posts = [] as any[], avis = null as SortieReprise
 const opts = { userId: "u", aujourdhui: AUJ, cible: DEMAIN, inclureAujourdhui: true };
 
 describe("reprendreTaches", () => {
+  it("une tâche du plan découpée ou fusionnée garde son étape et sa place dans le plan", async () => {
+    const { deps, t } = base([
+      { id: 10, title: "Vitrine", scheduledDate: AUJ, estimatedDuration: 120, source: "plan_rebours", goalId: 4, milestoneId: 70, actionData: { planId: 9, noeud: "vitrine", cle: "vitrine|etape" } },
+      { id: 30, title: "Relancer Léa", scheduledDate: AUJ, estimatedDuration: 20 },
+      { id: 31, title: "Contacts chauds", scheduledDate: AUJ, estimatedDuration: 45, source: "plan_rebours", goalId: 4, milestoneId: 70, actionData: { planId: 9, noeud: "contacts", cle: "contacts|etape" } },
+      { id: 40, title: "Hors plan", scheduledDate: AUJ, estimatedDuration: 120, milestoneId: 12 },
+    ], { avis: { taches: [
+      { id: 10, action: "decouper", titre: null, description: null, duree: null, fusionAvec: [], priorite: 1, auPlusTard: null, raison: "Trop gros.", sousTaches: [{ titre: "Choisir les projets", duree: 30 }, { titre: "Écrire les textes", duree: 45 }] },
+      { id: 30, action: "fusionner", titre: "Relancer Léa et les autres", description: null, duree: 30, sousTaches: [], fusionAvec: [31], priorite: 1, auPlusTard: null, raison: "Même geste." },
+      { id: 40, action: "decouper", titre: null, description: null, duree: null, fusionAvec: [], priorite: 2, auPlusTard: null, raison: "Trop gros.", sousTaches: [{ titre: "Un", duree: 30 }, { titre: "Deux", duree: 30 }] },
+    ] } as any });
+
+    await reprendreTaches(deps, opts);
+
+    const de = (titre: string) => Array.from(t.values()).find((x) => x.title === titre)!;
+    expect(de("Choisir les projets")).toMatchObject({ goalId: 4, milestoneId: 70, actionData: { planId: 9, noeud: "vitrine", partieDe: { cle: "vitrine|etape", rang: 1, sur: 2 } } });
+    expect(de("Écrire les textes").actionData.partieDe).toEqual({ cle: "vitrine|etape", rang: 2, sur: 2 });
+    expect(de("Relancer Léa et les autres").actionData).toEqual({ clesAbsorbees: [{ planId: 9, cle: "contacts|etape" }] });
+    expect(de("Un").actionData).toBeUndefined();
+    expect(de("Un").milestoneId).toBeUndefined();
+  });
+
   it("le cas du 26 oct. : l'atelier d'une semaine passée s'archive, la validation repasse après l'atelier", async () => {
     const { deps, t, journal } = base([
       { id: 922, title: "Atelier contenu — semaine du 12 oct.", taskType: "atelier_contenu", scheduledDate: AUJ, scheduledTime: "10:21", estimatedDuration: 60, actionData: { semaine: "2026-10-12", partie: 1 } },

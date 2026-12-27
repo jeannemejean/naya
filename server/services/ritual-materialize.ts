@@ -18,7 +18,11 @@ const decalerJour = (ds: string, n: number) => {
 
 export async function materializeRituals(userId: string, date: string): Promise<number> {
   if (await enVacances(userId, date)) return 0; // vacances : pas de créneau régulier ce jour-là
-  const rituals = await storage.getActiveRituals(userId);
+  const actifs = await storage.getActiveRituals(userId);
+  // Un projet en pause : ses créneaux réguliers s'arrêtent avec lui.
+  const enPause = new Set(actifs.some((r) => r.projectId != null)
+    ? (await (async () => storage.getProjects(userId))().catch(() => [])).filter((p) => p.projectStatus === "paused").map((p) => p.id) : []);
+  const rituals = actifs.filter((r) => r.projectId == null || !enPause.has(r.projectId));
   let created = 0;
   // Fil conducteur (spec §8, point 6) : un rituel de CRÉATION (titre reconnu par
   // estRituelDeCreation, ex. « Encore Merci : 3 recettes de la semaine ») est rattaché à l'objectif

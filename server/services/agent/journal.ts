@@ -197,7 +197,10 @@ const GESTIONS: Partial<Record<LigneJournal["table"], Gestion>> = {
       return (await gestes()).contenuAjoute("projects", userId, Number(id));
     },
     async restaurer(userId, ligne) {
-      await storage.updateProject(Number(ligne.id), userId, await remise(ligne.avant, "projects") as any);
+      const { projectStatus, ...champs } = await remise(ligne.avant, "projects") as Record<string, any>;
+      // Le statut d'avant revient par la vraie pause ou la vraie reprise (spec 2026-12-27).
+      if (typeof projectStatus === "string") await (await import("../projets/pause")).changerStatut(userId, Number(ligne.id), projectStatus, new Date());
+      if (Object.keys(champs).length) await storage.updateProject(Number(ligne.id), userId, champs as any);
     },
     async supprimer(userId, id) {
       await (await gestes()).supprimer("projects", userId, Number(id));

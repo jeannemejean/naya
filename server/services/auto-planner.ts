@@ -272,7 +272,8 @@ async function generateForUser(userId: string, dateStr: string, fil?: { carte: C
   if (dejaPreparee && !placeLibre) return;
 
   // 6. Load active milestones to enforce conditional blocking
-  const projects = await storage.getProjects(userId);
+  // Un projet en pause ne reçoit rien (spec 2026-12-27) : ni génération, ni place d'un objectif, ni repli.
+  const projects = (await storage.getProjects(userId)).filter((p) => p.projectStatus !== "paused");
   const activeMilestoneProjectIds = new Set<number>();
   const allMilestones = await Promise.all(
     projects.map(p => storage.getMilestones(p.id, userId).catch(() => [] as any[]))

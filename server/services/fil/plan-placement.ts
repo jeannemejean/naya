@@ -139,13 +139,7 @@ export function tachesDeLaFenetre(
   return prevues.sort((x, y) => x.date.localeCompare(y.date));
 }
 
-/**
- * PURE. Une tâche déjà créée compte comme placée (pas recréée), sauf si l'annulation d'une avance
- * de la frise l'a retirée : elle reviendra quand la phase sera de nouveau active.
- */
-export function compteCommePlacee(t: { archivedAt: unknown; actionData: unknown }): boolean {
-  return !(t.archivedAt && (t.actionData as { annulee?: unknown } | null)?.annulee === true);
-}
+export { compteCommePlacee } from "./taches-du-plan";
 
 const RE_OCCURRENCE = /^[^|]+\|\d{4}-\d{2}-\d{2}$/;
 
@@ -160,7 +154,7 @@ export function repetitionsPassees(frise: Frise, placees: Map<string, TachePlace
   const noms = new Map<string, string>();
   for (const p of frise.phases) for (const l of p.leviers) noms.set(l.id, l.nom);
   return [...placees].filter(([cle, t]) => {
-    if (!RE_OCCURRENCE.test(cle) || t.completed || t.archivee) return false;
+    if (!RE_OCCURRENCE.test(cle) || t.completed || t.archivee || t.porteur) return false; // découpée ou fusionnée : un vrai travail
     const [noeud, date] = cle.split("|");
     const nom = noms.get(noeud);
     if (!nom || (jourTravailleSuivant(date, ouvre) ?? date) >= lundi || (t.jourChoisi && t.jourChoisi >= aujourdhui)) return false;
@@ -266,7 +260,7 @@ export async function placerFenetre(
 
   const frise = friseDuPlan(planPrepareDe(ligne));
   const placees = await deps.tachesPlacees(userId, planId);
-  const ids = new Map<string, number>([...placees].map(([cle, t]) => [cle, t.id]));
+  const ids = new Map<string, number>([...placees].map(([cle, t]) => [cle, t.porteur ?? t.id]));
   const nouvelles = new Set<string>();
   const vacances = await deps.joursVacances?.(userId, aujourdhui) ?? new Set<string>();
   let creees = 0;
@@ -335,7 +329,7 @@ export async function placerFenetre(
       : []);
     for (const [cle, t] of placees) {
       if (!cle.startsWith("couche|") || t.completed || t.archivee || actuelles.has(cle)) continue;
-      await deps.archiverTache(userId, t.id).catch((e: any) => console.error("[cerveau] archivage d'une tâche de couche :", e?.message ?? e));
+      for (const id of t.parties ?? [t.id]) await deps.archiverTache(userId, id).catch((e: any) => console.error("[cerveau] archivage d'une tâche de couche :", e?.message ?? e));
       ids.delete(cle);
     }
   }

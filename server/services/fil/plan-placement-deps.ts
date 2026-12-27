@@ -1,15 +1,18 @@
 // Branchement en base du placement glissant du plan à rebours (plan-placement.ts reste testable).
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { db } from "../../db";
-import { plansObjectif, projectGoals, projectMilestones, strategies, tasks, type InsertRepriseTache, type PlanObjectif } from "@shared/schema";
+import { plansObjectif, projectGoals, projectMilestones, projects, strategies, tasks, type InsertRepriseTache, type PlanObjectif } from "@shared/schema";
 import { creerTache, type Refus } from "../taches/ecrire-tache";
 import { aujourdhuiParis } from "../repack-from";
 import type { Task } from "@shared/schema";
 import type { ItemPhoto } from "@shared/strategie/types";
-import { compteCommePlacee, etapeEnCours } from "./plan-placement";
+import { etapeEnCours } from "./plan-placement";
+import { regrouperTachesDuPlan } from "./taches-du-plan";
 import { ajouterDependance } from "../dependances";
 
-export type TachePlacee = { id: number; completed: boolean; completedAt: string | null; titre: string; noeud: string; archivee?: boolean; jour?: string | null; jourChoisi?: string | null };
+export type TachePlacee = { id: number; completed: boolean; completedAt: string | null; titre: string; noeud: string; archivee?: boolean; jour?: string | null; jourChoisi?: string | null;
+  /** Découpée ou fusionnée : la tâche qui la porte aujourd'hui, et ses parties encore ouvertes. */
+  porteur?: number; parties?: number[] };
 
 export interface DepsPlacementPlan {
   lirePlan: (userId: string, planId: number) => Promise<PlanObjectif | undefined>;
@@ -44,8 +47,12 @@ export const depsPlacementPlan: DepsPlacementPlan = {
     return l;
   },
   async plansValides(userId) {
+    // Un objectif en attente ou un projet en pause ne reçoit plus de tâches (spec 2026-12-27).
     const l = await db.select({ id: plansObjectif.id }).from(plansObjectif)
-      .where(and(eq(plansObjectif.userId, userId), eq(plansObjectif.statut, "valide")));
+      .innerJoin(projectGoals, eq(projectGoals.id, plansObjectif.goalId))
+      .innerJoin(projects, eq(projects.id, projectGoals.projectId))
+      .where(and(eq(plansObjectif.userId, userId), eq(plansObjectif.statut, "valide"),
+        sql`coalesce(${projectGoals.status}, 'active') = 'active'`, sql`coalesce(${projects.projectStatus}, 'active') <> 'paused'`));
     return l.map((x) => x.id);
   },
   async etapeActive(userId, goalId) {
@@ -63,18 +70,10 @@ export const depsPlacementPlan: DepsPlacementPlan = {
   },
   async tachesPlacees(userId, planId) {
     const l = await db.select({ id: tasks.id, title: tasks.title, completed: tasks.completed, completedAt: tasks.completedAt, actionData: tasks.actionData, archivedAt: tasks.archivedAt, scheduledDate: tasks.scheduledDate })
-      .from(tasks).where(and(eq(tasks.userId, userId), eq(tasks.source, "plan_rebours")));
-    const m = new Map<string, TachePlacee>();
-    for (const t of l) {
-      const a = t.actionData as any;
-      if (a?.planId !== planId || typeof a?.cle !== "string" || !compteCommePlacee(t)) continue;
-      m.set(a.cle, {
-        id: t.id, completed: !!t.completed, titre: t.title, noeud: String(a.noeud ?? ""), archivee: t.archivedAt != null,
-        completedAt: t.completed && t.completedAt ? aujourdhuiParis(new Date(t.completedAt)) : null,
-        jour: t.scheduledDate, jourChoisi: typeof a.jourChoisi === "string" ? a.jourChoisi : null,
-      });
-    }
-    return m;
+      .from(tasks).where(and(eq(tasks.userId, userId), or(
+        eq(tasks.source, "plan_rebours"), sql`${tasks.actionData} ? 'partieDe'`, sql`${tasks.actionData} ? 'clesAbsorbees'`,
+      )));
+    return regrouperTachesDuPlan(l, planId);
   },
   lier: (userId, taskId, dependsOnTaskId) => ajouterDependance(userId, taskId, dependsOnTaskId),
   creer: (userId, donnees) => creerTache(userId, donnees),

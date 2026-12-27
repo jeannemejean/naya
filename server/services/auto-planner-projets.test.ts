@@ -100,6 +100,20 @@ describe("auto-planner — tous les projets, journée entamée complétée, proj
     );
   });
 
+  it("un projet en pause ne reçoit rien, même quand il est le seul", async () => {
+    storageMock.getProjects.mockResolvedValue([
+      { id: 7, name: "Agence JMD", dailyTimeBudgetHours: 4, projectStatus: "paused" },
+      { id: 8, name: "Encore Merci", dailyTimeBudgetHours: 2, projectStatus: "active" },
+    ]);
+    await runDailyAutoPlanner(LUNDI);
+    expect(creees().length).toBeGreaterThan(0);
+    expect(creees().every((t: any) => t.projectId === 8)).toBe(true);
+    storageMock.createTask.mockClear();
+    storageMock.getProjects.mockResolvedValue([{ id: 7, name: "Agence JMD", dailyTimeBudgetHours: 4, projectStatus: "paused" }]);
+    await runDailyAutoPlanner(LUNDI);
+    expect(storageMock.createTask).not.toHaveBeenCalled();
+  });
+
   it("génère pour tous les projets actifs, pas seulement celui de la barre latérale", async () => {
     await runDailyAutoPlanner(LUNDI);
     const projets = new Set(creees().map((t: any) => t.projectId));

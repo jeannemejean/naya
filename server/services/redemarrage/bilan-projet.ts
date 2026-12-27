@@ -166,7 +166,8 @@ export const appliquerBilanProjet = outilAValider<ArgsBilanProjet>({
             const actuel: any = await storage.getProject(projet.id, ctx.userId);
             const champ = op.type === "note_projet" ? "statusNote" : "projectStatus";
             const valeur = op.type === "note_projet" ? op.texte.trim() : op.statut;
-            await storage.updateProject(projet.id, ctx.userId, { [champ]: valeur } as any);
+            if (op.type === "note_projet") await storage.updateProject(projet.id, ctx.userId, { [champ]: valeur } as any);
+            else await (await import("../projets/pause")).changerStatut(ctx.userId, projet.id, valeur, ctx.maintenant);
             lignes.push({ table: "projects", id: projet.id, avant: { [champ]: actuel?.[champ] ?? null }, apres: { [champ]: valeur } });
             bilan.reussis.push(op.type === "note_projet" ? "Note du projet mise à jour" : `Projet ${STATUTS[op.statut]}`);
             break;

@@ -96,7 +96,16 @@ export async function modifierProjet(
     const ctl = await controleChangementNature({ userId, projectId: avant.id, avant: (avant as any).projectKind, corps: validated.fields });
     if (!ctl.ok) return { ok: false, status: ctl.status, message: ctl.message };
   }
-  const project = await storage.updateProject(projectId, userId, validated.fields);
+  // Le statut passe par la pause et la reprise : « en pause » arrête vraiment les tâches et les campagnes.
+  const { projectStatus, ...autres } = validated.fields as Record<string, any>;
+  if (typeof projectStatus === "string") {
+    const { changerStatut } = await import("./pause");
+    const r = await changerStatut(userId, projectId, projectStatus, new Date());
+    if (!r.ok) return r;
+  }
+  const project = Object.keys(autres).length || typeof projectStatus !== "string"
+    ? await storage.updateProject(projectId, userId, autres)
+    : await storage.getProject(projectId, userId);
   if (!project) return { ok: false, status: 404, message: "Project not found" };
   return { ok: true, projet: project };
 }

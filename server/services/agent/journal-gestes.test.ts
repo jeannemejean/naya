@@ -104,7 +104,8 @@ describe("annuler une modification", () => {
     d.getAction.mockResolvedValue(action([{ table: "projects", id: 4, avant: { name: "A", projectStatus: "active" }, apres: { name: "B", projectStatus: "paused" } }]));
     s.getProject.mockResolvedValue({ id: 4, userId: "u1", name: "B", projectStatus: "paused" });
     expect(await annulerAction("u1", 9, MAINTENANT)).toEqual({ ok: true });
-    expect(s.updateProject).toHaveBeenCalledWith(4, "u1", { name: "A", projectStatus: "active" });
+    expect(s.updateProject).toHaveBeenCalledWith(4, "u1", { name: "A" });
+    expect(s.updateProject).toHaveBeenCalledWith(4, "u1", { projectStatus: "active", pause: null }); // par la vraie reprise
   });
 
   it("objectif : remet le titre, le statut et l'échéance", async () => {
