@@ -94,7 +94,7 @@ export default function MediasFenetre({ postId, medias, reseau, format, modifiab
     <div className="space-y-2">
       {!plusieurs && <Label>{t("contentCalendar.mediaOptional")}</Label>}
       {plusieurs && (
-        <VisuelsDuPost postId={postId} medias={medias} modifiable={modifiable && !envoi} onRetirer={(id) => { void retirer(id); }}
+        <VisuelsDuPost postId={postId} medias={medias} modifiable={modifiable && !envoi} publie={!modifiable && !valide} onRetirer={(id) => { void retirer(id); }}
           onOrdre={(ids) => { void onChange(ids.map((id) => medias.find((m) => m.id === id)!).filter(Boolean)); }} />
       )}
       {valide && <p className="text-xs text-naya-olive-70">{t("contentCalendar.visuelsPostValide")}</p>}

@@ -10,6 +10,9 @@ import { compteDePublication } from "./services/connexions/comptes";
 import { journaliser, journaliserChangement } from "./services/gestion-posts/historique";
 import { raisonLisible } from "./services/publication/fiabilite";
 import { champsRelanceValidation, journaliserRelanceSiEdite } from "./services/validation/relance";
+import { etatPost } from "@shared/atelier";
+import { formatMontre } from "@shared/options-reseau";
+import { estStory } from "@shared/stories-du-jour";
 import {
   formatDePublication, plateformeDe, problemesProgrammation, type GenreMedia,
 } from "@shared/programmation";
@@ -17,6 +20,10 @@ import {
 const EN_COURS = ["posting", "uploading", "processing"];
 /** Les échecs que l'écran sait dire dans la langue du compte ; les autres partent en clair d'ici. */
 const ERREURS_DE_L_ECRAN = new Set(["plateforme_non_supportee", "compte_absent", "compte_expire", "media_required"]);
+
+/** Son texte est encore la consigne de Naya. (Une story sans texte ni consigne n'a rien à rédiger.) */
+const aRediger = (post: any) =>
+  etatPost(post) === "a_rediger" && !(estStory(post.postFormat) && !(post.body ?? "").trim() && post.consigne == null);
 
 async function etatProgrammation(userId: string, post: any) {
   const ids = Array.isArray(post.mediaIds) ? (post.mediaIds as unknown[]).map(Number) : [];
@@ -31,8 +38,12 @@ async function etatProgrammation(userId: string, post: any) {
   if (medias.length === 0 && post.mediaUrl) medias.push("image");
   // Le compte du périmètre du post (projet client → ses comptes seulement, jamais ceux de
   // l'utilisatrice) : même résolution que le worker qui publiera.
-  const choix = await compteDePublication({ ...post, userId });
-  const compte = "compte" in choix ? choix.compte : null;
+  // Un projet qui publie par Metricool n'utilise jamais ce compte : on annonce celui de sa marque.
+  const { annoncePost } = await import("./services/metricool/envoi/deps");
+  const metricool = await annoncePost(userId, post);
+  const choix = metricool ? null : await compteDePublication({ ...post, userId });
+  const compte = choix && "compte" in choix ? choix.compte : null;
+  const rediger = aRediger(post);
   return {
     programme: post.autoPost === true && post.postStatus !== "posted",
     etat: post.postStatus ?? "pending",
@@ -46,7 +57,11 @@ async function etatProgrammation(userId: string, post: any) {
     nbVisuels: medias.length,
     // Des visuels ont quitté la médiathèque : ceux qui restent (programmer garde ce que l'écran montre).
     ...(presents.length < ids.length ? { visuelsRestants: presents } : {}),
-    problemes: problemesProgrammation({ post, medias, compte, maintenant: new Date() }),
+    metricool,
+    postFormat: formatMontre(post.platform, post.postFormat, post.linkedinDocument),
+    aRediger: rediger,
+    texte: post.body ?? "",
+    problemes: [...(rediger ? ["a_rediger" as const] : []), ...problemesProgrammation({ post, medias, compte, maintenant: new Date() })],
   };
 }
 
@@ -86,6 +101,12 @@ export function registerProgrammationRoutes(app: Express): void {
       const { body, title, scheduledFor } = req.body ?? {};
       const maj: Record<string, unknown> = {};
       if (typeof body === "string") maj.body = body;
+      // Un vrai texte à la place de la consigne : le post devient un brouillon (consigne mise de côté),
+      // comme à la validation dans l'atelier.
+      if (aRediger(post) && typeof body === "string" && body.trim() && body.trim() !== (post.body ?? "").trim()) {
+        maj.contentStatus = "draft";
+        if (post.consigne == null) maj.consigne = (post.body ?? "").trim() || post.title || "—";
+      }
       if (typeof title === "string" && title.trim()) maj.title = title;
       if (scheduledFor !== undefined) {
         const d = scheduledFor ? new Date(scheduledFor) : null;

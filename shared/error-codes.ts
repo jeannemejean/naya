@@ -26,6 +26,7 @@ export const ERROR_CODES = [
   "publication_echouee",
   "publication_occupee",
   "publication_impossible",
+  "par_metricool",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

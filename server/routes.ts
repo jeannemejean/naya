@@ -6888,6 +6888,11 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       // jamais un post qui part en échec à l'heure dite.
       const auto = autoPost === true;
       if (auto) {
+        // Un projet Metricool ne passe jamais par le worker : le post resterait en attente sans rien dire.
+        const { projetParMetricool } = await import('./services/metricool/envoi/deps');
+        for (const i of targets.keys()) {
+          if (await projetParMetricool(userId, marqueDe(i))) return res.status(422).json({ message: 'programmation_impossible', texte: "Ce projet publie par Metricool : enregistre sans publication automatique, puis ouvre le post pour le programmer.", problemes: [{ cible: null, problemes: ['par_metricool'] }] });
+        }
         if (!when || Number.isNaN(when.getTime())) return res.status(422).json({ message: 'programmation_impossible', texte: 'Choisis une date pour la publication automatique.', problemes: [{ cible: null, problemes: ['date_manquante'] }] });
         const genres: GenreMedia[] = [];
         for (const mid of (Array.isArray(mediaIds) ? mediaIds : [])) {
@@ -6917,7 +6922,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
           const MOTS: Record<string, string> = {
             texte_vide: 'texte vide', date_manquante: 'date manquante', date_passee: 'date passée',
             plateforme_non_supportee: 'Naya ne publie pas encore seule sur ce réseau', compte_absent: 'aucun compte connecté',
-            compte_expire: 'connexion expirée, à reconnecter', visuel_requis: 'un visuel est requis', trop_de_visuels: 'trop de visuels (10 au plus)',
+            compte_expire: 'connexion expirée, à reconnecter', visuel_requis: 'un visuel est requis', trop_de_visuels: 'trop de visuels pour ce réseau',
             deja_publie: 'déjà publié',
           };
           const texte = problemes.map((p) => `${p.cible} : ${p.problemes.map((x: string) => MOTS[x] ?? x).join(', ')}`).join(' · ');

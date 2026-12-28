@@ -5,19 +5,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
   storage: { getContentById: vi.fn(), getMediaItemById: vi.fn(), updateContent: vi.fn() },
+  metricool: null as any,
 }));
 vi.mock("./storage", () => ({ storage: h.storage }));
 vi.mock("./auth", () => ({ isAuthenticated: (req: any, _res: any, next: any) => { req.userId = "user-1"; next(); } }));
 vi.mock("./services/connexions/comptes", () => ({ compteDePublication: vi.fn(async () => ({ compte: { id: 40, platform: "linkedin", accountName: "Page", isActive: true, expiresAt: null } })) }));
 vi.mock("./services/gestion-posts/historique", () => ({ journaliser: vi.fn(async () => {}), journaliserChangement: vi.fn(async () => {}) }));
 vi.mock("./services/validation/relance", () => ({ champsRelanceValidation: () => ({}), journaliserRelanceSiEdite: vi.fn(async () => {}) }));
+vi.mock("./services/metricool/envoi/deps", () => ({ projetParMetricool: async () => h.metricool != null, annoncePost: async () => h.metricool }));
 const { registerProgrammationRoutes } = await import("./routes-programmation");
 
 let post: any;
 let server: http.Server; let port: number;
 beforeEach(async () => {
   vi.clearAllMocks();
-  post = { id: 5, userId: "user-1", body: "Texte", platform: "linkedin", mediaIds: [1, 2], scheduledFor: new Date(Date.now() + 86_400_000), postStatus: "pending", autoPost: false, lastError: null };
+  h.metricool = null;
+  post = { id: 5, userId: "user-1", campaignId: null, body: "Texte", platform: "linkedin", mediaIds: [1, 2], scheduledFor: new Date(Date.now() + 86_400_000), postStatus: "pending", autoPost: false, lastError: null };
   h.storage.getContentById.mockImplementation(async () => post);
   h.storage.updateContent.mockImplementation(async (_id: number, patch: any) => Object.assign(post, patch));
   h.storage.getMediaItemById.mockImplementation(async (id: number) => (id === 1 ? { url: "https://x/1.jpg", mimeType: "image/jpeg" } : undefined));
@@ -44,5 +47,21 @@ describe("programmation d'un post", () => {
   it("un visuel disparu de la médiathèque est retiré quand on programme", async () => {
     expect((await req("POST", {})).status).toBe(200);
     expect(h.storage.updateContent).toHaveBeenLastCalledWith(5, expect.objectContaining({ autoPost: true, mediaIds: [1] }));
+  });
+  it("un projet qui publie par Metricool : le compte de Naya n'est jamais annoncé", async () => {
+    h.metricool = { par: "metricool", marque: "Agence JMD", compte: "page", carte: { etat: null } };
+    const e = await (await req("GET")).json() as any;
+    expect(e.metricool).toMatchObject({ marque: "Agence JMD", compte: "page" });
+    expect(e.compte).toBeNull();
+    expect((await req("POST", {})).status).toBe(409);
+    expect(h.storage.updateContent).not.toHaveBeenCalled();
+  });
+  it("un post pas encore rédigé ne part jamais avec sa consigne", async () => {
+    Object.assign(post, { campaignId: 3, contentStatus: "idea", consigne: null, body: "Montrer les trois offres" });
+    expect((await (await req("GET")).json() as any)).toMatchObject({ aRediger: true, problemes: expect.arrayContaining(["a_rediger"]) });
+    const r = await req("POST", { body: "Montrer les trois offres" });
+    expect(r.status).toBe(422);
+    expect(h.storage.updateContent).not.toHaveBeenCalledWith(5, expect.objectContaining({ autoPost: true }));
+    expect((await req("POST", { body: "Le vrai texte du post" })).status).toBe(200);
   });
 });

@@ -9,6 +9,8 @@ export const PLATEFORMES_PUBLIABLES = ["instagram", "linkedin", "facebook"] as c
 const FORMATS_MANUELS = ["trial_reel", "poll"];
 /** Instagram refuse un carrousel de plus de 10 éléments. */
 export const MAX_CARROUSEL = 10;
+/** LinkedIn, en document PDF ou en plusieurs images (même limite que shared/formats-reseaux). */
+const MAX_LINKEDIN = 20;
 /** Marge minimale avant l'heure de publication, pour que le worker (chaque minute) la voie. */
 export const MARGE_MINUTES = 2;
 
@@ -36,6 +38,8 @@ export function formatDePublication(postFormat: string | null | undefined, media
 
 export type ProblemeProgrammation =
   | "deja_publie"
+  /** Son texte est encore la consigne de Naya : jamais publiée (posé par la route, qui connaît l'état du post). */
+  | "a_rediger"
   | "texte_vide"
   | "date_manquante"
   | "date_passee"
@@ -96,6 +100,6 @@ export function problemesProgrammation(args: {
   if (!compte) problemes.push("compte_absent");
   else if (compte.expiresAt && new Date(compte.expiresAt).getTime() <= maintenant.getTime()) problemes.push("compte_expire");
   if (plateforme !== "linkedin" && medias.length === 0) problemes.push("visuel_requis");
-  if (medias.length > MAX_CARROUSEL) problemes.push("trop_de_visuels");
+  if (medias.length > (plateforme === "linkedin" ? MAX_LINKEDIN : MAX_CARROUSEL)) problemes.push("trop_de_visuels");
   return problemes;
 }

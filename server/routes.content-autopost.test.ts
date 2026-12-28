@@ -17,8 +17,12 @@ vi.mock("./auth", () => ({
 }));
 const storageMock = {
   createContent: vi.fn(async (c: any) => ({ id: 1, ...c })),
+  getSocialAccounts: vi.fn(async () => []),
+  getProject: vi.fn(async () => ({ id: 15, userId: "user-1", name: "Agence" })),
 };
 vi.mock("./storage", () => ({ storage: storageMock }));
+const projetParMetricool = vi.fn(async (_u: string, _p: number | null | undefined) => false);
+vi.mock("./services/metricool/envoi/deps", async (orig) => ({ ...(await orig<object>()), projetParMetricool }));
 
 const { registerRoutes } = await import("./routes");
 
@@ -52,5 +56,20 @@ describe("POST /api/content — publication automatique sur demande explicite se
   it("autoPost: true explicite → true", async () => {
     await creer({ ...base, autoPost: true });
     expect(storageMock.createContent).toHaveBeenCalledWith(expect.objectContaining({ autoPost: true }));
+  });
+});
+
+describe("POST /api/content/cross-post — un projet qui publie par Metricool", () => {
+  const composer = (body: any) => fetch(`http://127.0.0.1:${port}/api/content/cross-post`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ targets: [{ platform: "linkedin" }], caption: "Texte", projectId: 15, scheduledFor: new Date(Date.now() + 86_400_000).toISOString(), ...body }),
+  });
+  it("la publication automatique est refusée, avec le bon chemin, et rien n'est créé", async () => {
+    projetParMetricool.mockResolvedValue(true);
+    const r = await composer({ autoPost: true });
+    expect(r.status).toBe(422);
+    expect(((await r.json()) as any).texte).toContain("publie par Metricool");
+    expect(projetParMetricool).toHaveBeenCalledWith("user-1", 15);
+    expect(storageMock.createContent).not.toHaveBeenCalled();
   });
 });

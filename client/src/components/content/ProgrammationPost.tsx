@@ -10,7 +10,9 @@ import { apiRequest } from "@/lib/queryClient";
 import {
   problemesProgrammation, type CompteSocial, type GenreMedia, type ProblemeProgrammation,
 } from "@shared/programmation";
+import type { AnnonceMetricool } from "@shared/envoi-metricool";
 import { confirmerMalgreValidation, useEtatValidation } from "@/components/validation/ValidationPost";
+import ProgrammationMetricool from "./ProgrammationMetricool";
 
 interface EtatProgrammation {
   programme: boolean;
@@ -24,6 +26,11 @@ interface EtatProgrammation {
   format: string;
   nbVisuels: number;
   problemes: ProblemeProgrammation[];
+  /** Le projet publie par Metricool (ou le post se publie autrement) ; null : Naya le publie elle-même. */
+  metricool: AnnonceMetricool | null;
+  postFormat: string | null;
+  aRediger: boolean;
+  texte: string;
 }
 
 const NOMS: Record<string, string> = { instagram: "Instagram", linkedin: "LinkedIn", facebook: "Facebook", tiktok: "TikTok", twitter: "X", pinterest: "Pinterest" };
@@ -33,13 +40,15 @@ const CODES_CONNUS = new Set(["plateforme_non_supportee", "compte_absent", "comp
 export const cleProgrammation = (postId: number) => ["/api/content", postId, "programmation"];
 
 export default function ProgrammationPost({
-  postId, body, title, scheduledFor, onComptes,
+  postId, body, title, scheduledFor, onComptes, onValide, onModifier,
 }: {
   postId: number;
   body: string;
   title: string;
   scheduledFor?: Date;
   onComptes: () => void;
+  onValide: () => void;
+  onModifier: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const { toast } = useToast();
@@ -91,16 +100,29 @@ export default function ProgrammationPost({
     return <div className="rounded-lg border border-naya-olive-18 p-3 text-xs text-naya-olive-55"><Loader2 className="inline h-3.5 w-3.5 animate-spin" /></div>;
   }
 
+  if (etat.metricool) {
+    return (
+      <div className="rounded-lg border border-naya-olive-18 bg-naya-olive-06 p-3 space-y-2" data-testid="publication-metricool">
+        <p className="text-xs text-muted-foreground">{t("programmation.titre")}</p>
+        <ProgrammationMetricool annonce={etat.metricool} body={body} title={title} scheduledFor={scheduledFor} quand={quand}
+          post={{ id: postId, reseau: etat.plateforme, postFormat: etat.postFormat, medias: etat.medias, aRediger: etat.aRediger, texte: etat.texte, publieLe: etat.publieLe }}
+          onChange={() => { qc.invalidateQueries({ queryKey: ["/api/content"] }); qc.invalidateQueries({ queryKey: ["/api/atelier"] }); }}
+          onValide={onValide} onModifier={onModifier} />
+      </div>
+    );
+  }
+
   const plateforme = nomPlateforme(etat.plateforme);
   const compte = etat.compte?.accountName ? `${plateforme} · ${etat.compte.accountName}` : plateforme;
   const format = etat.format === "carousel"
     ? t("programmation.format.carousel", { count: etat.nbVisuels })
     : t(`programmation.format.${etat.format}`, { defaultValue: etat.format });
   // Recalculé sur ce qui est à l'écran (texte et date pas encore enregistrés compris).
-  const problemes = problemesProgrammation({
+  const pasRedige: ProblemeProgrammation[] = etat.aRediger && body.trim() === etat.texte.trim() ? ["a_rediger"] : [];
+  const problemes = [...pasRedige, ...problemesProgrammation({
     post: { body, platform: etat.plateforme, scheduledFor: scheduledFor ?? null, postStatus: etat.etat, publishedAt: etat.publieLe },
     medias: etat.medias, compte: etat.compte, maintenant: new Date(),
-  });
+  })];
   const libelleProbleme = (p: ProblemeProgrammation) => t(`programmation.probleme.${p}`, { plateforme });
   const versComptes = (p: ProblemeProgrammation) => p === "compte_absent" || p === "compte_expire";
 

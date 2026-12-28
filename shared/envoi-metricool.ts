@@ -114,6 +114,19 @@ export function etatCarteMetricool(p: Record<string, any>, parMetricool: boolean
   return { ...base, etat: "a_envoyer" };
 }
 
+/**
+ * Ce que la fenêtre du calendrier dit d'un post que Naya n'envoie pas elle-même au réseau : écrit
+ * dans Metricool, à publier à la main, refusé (avec la raison), ou envoyé à la marque du projet.
+ */
+export type AnnonceMetricool =
+  | { par: "externe" }
+  | { par: "a_la_main" }
+  /** Déjà publié, par un compte que Naya ne connaît pas avec certitude. */
+  | { par: "publie" }
+  | { par: "refus"; message: string }
+  /** `compte` : page ou profil LinkedIn ; null : un autre réseau, ou Metricool ne le dit pas. */
+  | { par: "metricool"; marque: string; compte: "page" | "profil" | null; carte: CarteMetricool };
+
 const TEXTE_MAX = 200;
 const texte = (v: unknown): string | null => (typeof v === "string" && v.trim() && v.trim().length <= TEXTE_MAX ? v.trim() : null);
 

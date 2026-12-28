@@ -125,7 +125,7 @@ export async function enregistrer(id: number, patch: { body?: string; scheduledF
   if (status >= 400) throw echec(status, data);
 }
 
-export async function valider(id: number, patch: { body?: string } = {}): Promise<ResultatValider> {
+export async function valider(id: number, patch: { body?: string; title?: string; scheduledFor?: string } = {}): Promise<ResultatValider> {
   const { status, data } = await envoyer("POST", `/api/atelier/posts/${id}/valider`, patch);
   if (status === 422) return data as ResultatValider;
   if (status >= 400) throw echec(status, data);

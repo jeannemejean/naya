@@ -4,7 +4,7 @@
 import { instantMc, type ConnexionMarquesMc, type MarqueMc } from "../client";
 import { estEnvoyeParNaya, MARGE_ENVOI_MS, PREFIXE_UUID_MC, type EnvoiMetricool } from "@shared/envoi-metricool";
 import { etatPost } from "@shared/atelier";
-import { optionsRetirees, type ComptesMarque } from "@shared/envoi-metricool";
+import { etatCarteMetricool, optionsRetirees, type AnnonceMetricool, type ComptesMarque } from "@shared/envoi-metricool";
 import { nomReseau as nomDuReseau } from "@shared/formats-reseaux";
 import { chargeMetricool, empreinteEnvoi, problemesEnvoi, messageProbleme, reseauEnvoi, typeInstagram, RESEAUX_ENVOI, type MediaEnvoi } from "./charge";
 import { confirmerEnvoi } from "./confirmation";
@@ -116,6 +116,32 @@ export async function compteDuPost(deps: DepsEnvoi, userId: string, post: any): 
   }
   const r = await routageMetricool(deps, userId, post);
   return r.par === "metricool" ? compteDe(deps, cxDe(r.cx, r.marque.blogId)) : null;
+}
+
+/**
+ * Ce que la fenêtre du calendrier annonce d'un post ; null : Naya le publie elle-même (projet sans
+ * marque, ou envoi éteint). Le compte relié à Naya n'est jamais annoncé pour un projet Metricool.
+ */
+export async function annonceMetricool(deps: DepsEnvoi, userId: string, post: any): Promise<AnnonceMetricool | null> {
+  const publie = etatPost(post) === "publie";
+  if ((post.origine ?? "").startsWith("metricool")) return { par: publie ? "publie" : "externe" };
+  if (!publie && (post.finirSurTelephone === true || post.postFormat === "article")) return { par: "a_la_main" };
+  const cx = deps.actif(userId) && post.projectId != null ? await deps.connexion(userId) : null;
+  const marques = (cx?.marques ?? []).filter((m) => m.projectId === post.projectId);
+  if (!cx || !marques.length) return null;
+  const carte = { ...etatCarteMetricool(post, true)!, enBrouillon: deps.brouillon(userId, post.platform) };
+  // Déjà parti : la marque de son envoi, même si le projet en a changé depuis.
+  const envoyeA = cx.marques.find((m) => m.blogId === envoiDe(post).blogId);
+  // Publié sans être passé par Metricool : le compte relié à Naya s'il l'a envoyé, sinon le réseau seul.
+  if (publie && !envoyeA) return post.socialAccountId != null ? null : { par: "publie" };
+  let marque = envoyeA ?? null;
+  if (!marque) {
+    const r = await routageMetricool(deps, userId, post);
+    if (r.par === "refus") return { par: "refus", message: r.message };
+    marque = r.par === "metricool" ? r.marque : marques[0];
+  }
+  const compte = reseauEnvoi(post.platform) === "linkedin" ? (await compteDe(deps, cxDe(cx, marque.blogId)))?.linkedin ?? null : null;
+  return { par: "metricool", marque: marque.nom, compte, carte };
 }
 
 /**

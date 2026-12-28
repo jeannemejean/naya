@@ -11,12 +11,14 @@ import { apiRequest } from "@/lib/queryClient";
 import { deplacer, estVideo, type MediaDuPost } from "@/pages/content-calendar-medias";
 
 export default function VisuelsDuPost({
-  postId, medias, modifiable, onOrdre, onRetirer,
+  postId, medias, modifiable, publie = !modifiable, onOrdre, onRetirer,
 }: {
   /** null : un nouveau post, dont l'ordre part à l'enregistrement. */
   postId: number | null;
   medias: MediaDuPost[];
   modifiable: boolean;
+  /** Figé parce que publié (et non validé, ou pendant un envoi de fichiers) : c'est dit. */
+  publie?: boolean;
   onOrdre: (mediaIds: number[]) => void;
   onRetirer?: (mediaId: number) => void;
 }) {
@@ -113,9 +115,11 @@ export default function VisuelsDuPost({
           </div>
         ))}
       </div>
-      <p className="text-xs text-naya-olive-55 mt-1">
-        {t(modifiable ? "contentCalendar.visuelsDuPostAide" : "contentCalendar.visuelsDuPostVerrouille")}
-      </p>
+      {(modifiable || publie) && (
+        <p className="text-xs text-naya-olive-55 mt-1">
+          {t(modifiable ? "contentCalendar.visuelsDuPostAide" : "contentCalendar.visuelsDuPostVerrouille")}
+        </p>
+      )}
     </div>
   );
 }

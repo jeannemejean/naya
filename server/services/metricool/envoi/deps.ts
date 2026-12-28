@@ -16,7 +16,7 @@ import { sqlProjetRelie } from "./interrupteur";
 import { passage } from "../../../arret-propre";
 import { sqlBloqueParValidation } from "../../validation/garde-publication";
 import { topDuJour } from "./musique-deps";
-import { envoyerPost, problemesAvantEnvoi, retirerPost, retirerPostPublie, routageMetricool, mettreAJourPost, type DepsEnvoi } from "./service";
+import { annonceMetricool, envoyerPost, problemesAvantEnvoi, retirerPost, retirerPostPublie, routageMetricool, mettreAJourPost, type DepsEnvoi } from "./service";
 import type { PasserelleMetricool } from "../../atelier/validation";
 
 export const SOURCE_ALERTE_ENVOI = "metricool_envoi";
@@ -137,6 +137,9 @@ export async function projetParMetricool(userId: string, projectId: number | nul
   const cx = await lireConnexionMetricool(userId).catch(() => null);
   return !!cx?.marques.some((m) => m.projectId === projectId);
 }
+
+/** Ce que la fenêtre du calendrier annonce de ce post ; null : Naya le publie elle-même. */
+export const annoncePost = (userId: string, post: any) => annonceMetricool(depsEnvoi, userId, post);
 
 /** Après un geste hors de l'atelier (corbeille, calendrier) : retrait ou mise à jour, sans jamais casser le geste. */
 export async function suivreChangement(userId: string, id: number): Promise<void> {

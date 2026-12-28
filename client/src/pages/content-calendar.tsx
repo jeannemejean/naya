@@ -1140,8 +1140,8 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  <DialogHeader>
  <DialogTitle>{selectedPost ? t('contentCalendar.editPost') : t('contentCalendar.createNewPost')}</DialogTitle>
  </DialogHeader>
- <div className="grid grid-cols-2 gap-6 h-full">
- <div className="space-y-4">
+ <div className="grid grid-cols-1 gap-6 h-full md:grid-cols-2">
+ <div className="min-w-0 space-y-4">
  {/* Groupe de marques : un nouveau post se range dans la marque choisie ici. */}
  {groupe && !selectedPost && marquesGroupe.length > 0 && (
  <div>
@@ -1384,6 +1384,11 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  title={formData.title}
  scheduledFor={formData.scheduledFor}
  onComptes={() => { setShowCreateDialog(false); resetForm(); setView('accounts'); }}
+ onValide={() => { setShowCreateDialog(false); resetForm(); }}
+ onModifier={() => {
+ setFormData(prev => ({ ...prev, contentStatus: 'draft' }));
+ setSelectedPost(p => p && ({ ...p, contentStatus: 'draft', autoPost: false, postStatus: 'pending' } as Content));
+ }}
  />
  )}
 

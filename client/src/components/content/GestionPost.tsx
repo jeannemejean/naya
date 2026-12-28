@@ -97,7 +97,8 @@ export default function GestionPost({ postId, projets, projetCourantId }: { post
   return (
     <div className="border border-naya-olive-18 rounded-lg p-3" data-testid="gestion-post">
       <Tabs defaultValue="notes">
-        <TabsList>
+        {/* Cinq onglets dans une demi-fenêtre : ils passent à la ligne au lieu de sortir du cadre. */}
+        <TabsList className="flex h-auto w-full flex-wrap justify-start gap-y-1 rounded-2xl [&>button]:px-2.5">
           <TabsTrigger value="notes" className="flex items-center gap-1.5"><StickyNote className="h-3.5 w-3.5" />{t("gestionPost.onglets.notes")}</TabsTrigger>
           <TabsTrigger value="historique" className="flex items-center gap-1.5"><History className="h-3.5 w-3.5" />{t("gestionPost.onglets.historique")}</TabsTrigger>
           <TabsTrigger value="dupliquer" className="flex items-center gap-1.5"><Copy className="h-3.5 w-3.5" />{t("gestionPost.onglets.dupliquer")}</TabsTrigger>

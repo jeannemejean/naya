@@ -73,5 +73,9 @@ describe("problemesProgrammation", () => {
   it("un post publié ne se programme plus ; pas plus de 10 visuels", () => {
     expect(problemesProgrammation({ post: { ...post, postStatus: "posted" }, medias: ["image"], compte: ig, maintenant })).toEqual(["deja_publie"]);
     expect(problemesProgrammation({ post, medias: Array(11).fill("image"), compte: ig, maintenant })).toEqual(["trop_de_visuels"]);
+    // LinkedIn en prend 20 (document PDF ou plusieurs images) : la même limite que la fenêtre annonce.
+    const li = { ...ig, platform: "linkedin" };
+    expect(problemesProgrammation({ post: { ...post, platform: "linkedin", postFormat: "document" }, medias: Array(20).fill("image"), compte: li, maintenant })).toEqual([]);
+    expect(problemesProgrammation({ post: { ...post, platform: "linkedin", postFormat: "document" }, medias: Array(21).fill("image"), compte: li, maintenant })).toEqual(["trop_de_visuels"]);
   });
 });

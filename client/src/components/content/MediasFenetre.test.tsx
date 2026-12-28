@@ -25,12 +25,18 @@ describe("les visuels dans la fenêtre du calendrier", () => {
     expect(html).toContain('aria-label="Retirer le visuel 2"');
     expect(html).toContain('data-testid="zone-depot"');
   });
+  it("validé ou en cours d'envoi : jamais dit « publié »", () => {
+    const html = fenetre({ medias: [image(1), image(2)], modifiable: false, valide: true });
+    expect(html).toContain("Ce post est validé : clique sur « Modifier », ici ou dans l&#x27;atelier, pour changer ses visuels.");
+    expect(html).not.toContain("Post publié");
+    expect(fenetre({ medias: [image(1), image(2)], modifiable: false })).toContain("Post publié");
+  });
   it("au maximum du format, plus rien à ajouter", () => {
     expect(fenetre({ medias: Array.from({ length: 20 }, (_, i) => image(i + 1)) })).not.toContain('data-testid="zone-depot"');
   });
   it("un post validé dit où le rouvrir, sans zone de dépôt", () => {
     const html = fenetre({ modifiable: false, valide: true });
-    expect(html).toContain("Ce post est validé : dans l&#x27;atelier, clique sur « Modifier » pour changer ses visuels.");
+    expect(html).toContain("Ce post est validé : clique sur « Modifier », ici ou dans l&#x27;atelier, pour changer ses visuels.");
     expect(html).not.toContain("Choisir un fichier");
   });
   it("un post publié sans visuel n'affiche rien à déposer", () => {

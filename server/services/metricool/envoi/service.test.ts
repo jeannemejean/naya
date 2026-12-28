@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fauxMetricool, type OptionsFaux } from "./faux-metricool";
 import { reseauxDesMarques } from "./api";
-import { routageMetricool, envoyerPost, retirerPost, retirerPostPublie, mettreAJourPost, renvoyerPost, compteDuPost, type DepsEnvoi } from "./service";
+import { routageMetricool, envoyerPost, retirerPost, retirerPostPublie, mettreAJourPost, renvoyerPost, compteDuPost, annonceMetricool, type DepsEnvoi } from "./service";
 
 const MAINTENANT = new Date("2026-12-21T10:00:00.000Z");
 const DEMAIN_14H = "2026-12-22T13:00:00.000Z";
@@ -447,5 +447,42 @@ describe("compteDuPost", () => {
   it("hors Metricool : rien", async () => {
     const m = monde({ actif: false });
     expect(await compteDuPost(m.deps, "u1", m.ajouter({}))).toBeNull();
+  });
+});
+
+describe("annonceMetricool : ce que la fenêtre du calendrier dit d'un post", () => {
+  const marque = (champs: Record<string, unknown>) => ({ marques: { "6238443": { nom: "Agence JMD", reseaux: ["instagram", "linkedin"], champs } } });
+  const marques = [{ blogId: "6238443", nom: "Agence JMD", projectId: 15 }];
+  const linkedin = { platform: "linkedin", postFormat: "document", contentStatus: "draft" };
+
+  it("le compte de la marque du projet, page ou profil, et si le post part en brouillon", async () => {
+    const m = monde({ marques, faux: marque({ linkedinCompany: "urn:li:organization:1" }), brouillon: (r) => r !== "linkedin" });
+    expect(await annonceMetricool(m.deps, "u1", m.ajouter(linkedin))).toMatchObject({ par: "metricool", marque: "Agence JMD", compte: "page", carte: { etat: null, enBrouillon: false } });
+    expect(await annonceMetricool(m.deps, "u1", m.ajouter({ id: 8, contentStatus: "draft" }))).toMatchObject({ par: "metricool", carte: { etat: null, enBrouillon: true } });
+  });
+  it("un réseau que la marque n'a pas : la raison, jamais un autre compte", async () => {
+    const m = monde({ marques });
+    expect(await annonceMetricool(m.deps, "u1", m.ajouter({ platform: "substack", postFormat: "text" }))).toMatchObject({ par: "refus", message: expect.stringContaining("ne part pas par Metricool") });
+  });
+  it("à finir sur le téléphone, article, écrit dans Metricool : pas de programmation ici", async () => {
+    const m = monde({ marques });
+    expect(await annonceMetricool(m.deps, "u1", m.ajouter({ ...linkedin, finirSurTelephone: true }))).toEqual({ par: "a_la_main" });
+    expect(await annonceMetricool(m.deps, "u1", m.ajouter({ ...linkedin, postFormat: "article" }))).toEqual({ par: "a_la_main" });
+    expect(await annonceMetricool(m.deps, "u1", m.ajouter({ ...linkedin, origine: "metricool" }))).toEqual({ par: "externe" });
+  });
+  it("un projet sans marque, ou l'envoi éteint : rien, Naya publie elle-même", async () => {
+    const m = monde({ marques });
+    expect(await annonceMetricool(m.deps, "u1", m.ajouter({ ...linkedin, projectId: 99 }))).toBeNull();
+    const eteint = monde({ marques, actif: false });
+    expect(await annonceMetricool(eteint.deps, "u1", eteint.ajouter(linkedin))).toBeNull();
+  });
+  it("déjà publié : la marque de son envoi ; sinon le réseau seul, jamais un compte supposé", async () => {
+    const m = monde({ marques });
+    const publie = { ...linkedin, publishedAt: "2026-12-20T08:00:00.000Z", postStatus: "posted" };
+    expect(await annonceMetricool(m.deps, "u1", m.ajouter({ ...publie, envoiMetricool: { blogId: "6238443" } }))).toMatchObject({ par: "metricool", marque: "Agence JMD", carte: { etat: null } });
+    expect(await annonceMetricool(m.deps, "u1", m.ajouter(publie))).toEqual({ par: "publie" });
+    expect(await annonceMetricool(m.deps, "u1", m.ajouter({ ...publie, origine: "metricool" }))).toEqual({ par: "publie" });
+    // Parti par le compte relié à Naya, avant Metricool : c'est lui qui est dit.
+    expect(await annonceMetricool(m.deps, "u1", m.ajouter({ ...publie, socialAccountId: 4 }))).toBeNull();
   });
 });
