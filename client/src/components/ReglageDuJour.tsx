@@ -37,7 +37,7 @@ export function ReglageDuJour({ date, reglage, passe, ouvre = true, serre, onCho
       <span className={`truncate ${serre ? "max-md:hidden" : ""}`}>{vacances ? nom : t(`planning.jour.courts.${type}`)}</span>
     </span>
   );
-  if (passe || (!ouvre && !reglage)) return <div className="flex min-w-0 max-w-full flex-col items-center gap-1">{children}{etiquette}</div>;
+  if (passe || (!ouvre && !reglage)) return <div className="flex min-w-0 max-w-full flex-col items-center gap-1 px-1.5 py-1">{children}{etiquette}</div>;
 
   return (
     <DropdownMenu>
