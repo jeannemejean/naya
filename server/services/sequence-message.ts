@@ -17,7 +17,7 @@ import { sanitizeMessage, sanitizeEmailBody } from "./prospection-audit";
 import { parseJsonObject, enrichmentText, noteUtilisatrice } from "./prospection/textes";
 import { roleEtapeLinkedin, premierConflit, normaliserTexte, branchesExclusives } from "./sequence-distinct";
 import { blocDoctrine, limitePour, type RoleTouche, type Canal } from "./prospection/doctrine";
-import { controlerMessage, type Defaut } from "./prospection/qualite";
+import { controlerMessage, estBloquant, resteARevoir, type Defaut } from "./prospection/qualite";
 import { relire } from "./prospection/relecture";
 import { articleDeStructure, completerNomStructure } from "./prospection/nom-structure";
 import { lireBrief, briefActionnable, briefPerime, angleDeTouche, genererBrief, appliquerEditionBrief, type BriefProspect } from "./prospection/brief";
@@ -372,7 +372,7 @@ export async function generateStepMessage(
   const gardable = async () => !premierConflit(cached.body, anterieurs, ctx)
     || !premierConflit(cached.body, anterieurs, { ...ctx, structure: (await structureDe(userId, opts.campaign)).nom });
   if (cached && (await gardable())) {
-    const aRevoir = cached.qualite === "a_revoir";
+    const aRevoir = resteARevoir(cached);
     return {
       subject: cached.subject ?? null, body: cached.body,
       ...(aRevoir ? { aRevoir: true, defauts: Array.isArray(cached.defauts) ? cached.defauts : [] } : {}),
@@ -526,7 +526,7 @@ export async function redigerTouche(userId: string, a: {
       entreprise: a.lead?.company ?? null, liensAutorises, premiereTouche, nomStructure: projectName || null, langue, sourcesChiffres,
     });
     if (code.length) return code;
-    return relire({ userId, projectId, role: a.role, body: m.body, subject: m.subject, brief, premiereTouche, langue });
+    return relire({ userId, projectId, role: a.role, body: m.body, subject: m.subject, brief, premiereTouche, langue, intention: a.intention });
   };
 
   const ctx = { ...(a.conflitCtx ?? { neutres: [] }), structure: projectName };
@@ -537,13 +537,20 @@ export async function redigerTouche(userId: string, a: {
     if (premierConflit(m.body, a.previousTexts, ctx)) return { ...m, defauts: [], aRevoir: false, tropProche: true };
   }
   let defauts = await controler(m);
+  // Dernière version sans vraie faute : elle reste si la réécriture demandée pour une réserve est pire.
+  let secours: { subject: string | null; body: string; defauts: Defaut[] } | null = null;
   // Une réécriture avec les raisons ; une seconde seulement si le message LinkedIn reste trop long.
   for (let essai = 0; defauts.length && (essai === 0 || (essai === 1 && tropLong(defauts))); essai++) {
+    if (!defauts.some(estBloquant)) secours = { ...m, defauts };
     m = await ecrire(null, defauts, tropLong(defauts) ? m.body : null);
-    if (premierConflit(m.body, a.previousTexts, ctx)) return { ...m, defauts: [], aRevoir: false, tropProche: true };
+    if (premierConflit(m.body, a.previousTexts, ctx)) {
+      return secours ? { ...secours, aRevoir: false, tropProche: false } : { ...m, defauts: [], aRevoir: false, tropProche: true };
+    }
     defauts = await controler(m);
   }
-  return { ...m, defauts, aRevoir: defauts.length > 0, tropProche: false };
+  const fautif = defauts.some(estBloquant);
+  if (fautif && secours) return { ...secours, aRevoir: false, tropProche: false };
+  return { ...m, defauts, aRevoir: fautif, tropProche: false };
 }
 
 function safeAudit(auditNotes: any): Record<string, string> {

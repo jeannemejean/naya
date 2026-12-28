@@ -31,6 +31,8 @@ export interface ElementFil {
   accepteeLe: string | null;
   conditionAVenir: "si_acceptee" | "si_non_acceptee" | null;
   edite: boolean; qualite: "ok" | "a_revoir" | null;
+  /** Ce que le contrôle qualité a relevé sur un message à venir : sans ses raisons, un refus de valider ne s'explique pas. */
+  defauts: { code: string; raison: string }[];
   action: ActionSuivi | null;
   reaction?: Reaction;
 }
@@ -45,7 +47,7 @@ export interface EntreeSuivi {
   etat: { status: string; currentStep: number; nextRunAt: Date | null; lastStepSentAt: Date | null; repliedAt: Date | null } | null;
   envois: { stepOrder: number; channel: string; status: string; sentAt: Date | null }[];
   messages: { id: number; messageType: string; subject: string | null; body: string; sentAt: Date | null; platform?: string }[];
-  aVenir: { stepId: number; subject: string | null; body: string | null; edited: boolean; qualite: "ok" | "a_revoir" | null }[];
+  aVenir: { stepId: number; subject: string | null; body: string | null; edited: boolean; qualite: "ok" | "a_revoir" | null; defauts?: { code: string; raison: string }[] | null }[];
   conversations: { id: number; channel: string; statut: string; messages: { sens: string; nature: string; subject: string | null; body: string; sentAt: Date }[] }[];
   reactions?: ReactionProspect[];
   maintenant: Date;
@@ -77,7 +79,7 @@ const extrait = (s: string) => { const t = norm(s); return t.length > EXTRAIT_MA
 function element(p: Partial<ElementFil> & Pick<ElementFil, "type" | "canal">): ElementFil {
   return {
     date: null, dateEstimee: false, stepId: null, stepOrder: null, role: null, texte: "", sujet: null,
-    sansNote: false, accepteeLe: null, conditionAVenir: null, edite: false, qualite: null, action: null, ...p,
+    sansNote: false, accepteeLe: null, conditionAVenir: null, edite: false, qualite: null, defauts: [], action: null, ...p,
   };
 }
 
@@ -177,7 +179,7 @@ export function construireSuivi(e: EntreeSuivi): Suivi {
         stepId: s.id, stepOrder: s.stepOrder, role: roles[i], texte: corps ?? "",
         sujet: brouillon ? brouillon.subject : av?.subject ?? null,
         sansNote: roles[i] === "invitation" && s.channel === "linkedin" && corps != null && !norm(corps),
-        conditionAVenir: cond, edite: !!av?.edited, qualite: av?.qualite ?? null,
+        conditionAVenir: cond, edite: !!av?.edited, qualite: av?.qualite ?? null, defauts: av?.defauts ?? [],
         action: brouillon ? { type: "linkedin_a_envoyer", outreachMessageId: brouillon.id } : null,
       }));
     }

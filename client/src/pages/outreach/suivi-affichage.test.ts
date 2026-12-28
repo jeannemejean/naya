@@ -5,7 +5,7 @@ import { grouperFil, libelleElement, messagesManquants, type ElementFil } from "
 
 const base: ElementFil = {
   type: "a_venir", canal: "linkedin", date: null, dateEstimee: false, stepId: 11, stepOrder: 1, role: "invitation",
-  texte: "", sujet: null, sansNote: false, accepteeLe: null, conditionAVenir: null, edite: false, qualite: null, action: null,
+  texte: "", sujet: null, sansNote: false, accepteeLe: null, conditionAVenir: null, edite: false, qualite: null, defauts: [], action: null,
 };
 
 describe("libelleElement", () => {

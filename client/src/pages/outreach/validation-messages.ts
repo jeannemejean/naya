@@ -92,6 +92,23 @@ export function estRefusARevoir(err: unknown): boolean {
   return msg.startsWith("409:") && msg.includes("messages_a_revoir");
 }
 
+/** Message qui a fait refuser la validation, et ce que le contrôle qualité lui reproche. */
+export interface TouchePasValidee { stepId: number; canal: string; raisons: string[] }
+
+/** Les raisons du refus, telles que le serveur les donne dans la réponse 409. */
+export function lireRefus(err: unknown): TouchePasValidee[] {
+  if (!estRefusARevoir(err)) return [];
+  try {
+    const liste = JSON.parse((err as Error).message.slice("409:".length)).aRevoir;
+    return (Array.isArray(liste) ? liste : []).map((x: any) => ({
+      stepId: x.stepId, canal: x.canal,
+      raisons: (Array.isArray(x.defauts) ? x.defauts : []).map((d: any) => d?.raison).filter(Boolean),
+    }));
+  } catch {
+    return [];
+  }
+}
+
 /** Message d'une étape de séquence, tel que GET /api/leads/:id/step-messages le rend. */
 export interface EtapeAValider {
   stepId: number;

@@ -2495,7 +2495,8 @@ export const leadStepMessages = pgTable("lead_step_messages", {
   subject: text("subject"),          // email uniquement
   body: text("body").notNull(),
   edited: boolean("edited").notNull().default(false), // true si Jeanne a édité à la main
-  // Contrôle qualité : ok | a_revoir. Un message a_revoir non édité n'est jamais envoyé.
+  // Contrôle qualité : ok | a_revoir. Un message a_revoir non édité n'est jamais envoyé, sauf si
+  // ses `defauts` ne sont que des réserves de la relecture (voir resteARevoir, prospection/qualite.ts).
   qualite: text("qualite").notNull().default("ok"),
   defauts: jsonb("defauts"),  // [{ code, raison }]
   generatedAt: timestamp("generated_at").defaultNow(),

@@ -60,6 +60,20 @@ describe("messages à revoir à la validation", () => {
     const r = await messagesARevoir("u1", avant);
     expect(r).toEqual([expect.objectContaining({ stepId: 11, defauts: [{ code: "tic", raison: "Formule d'IA" }] })]);
   });
+  it("une simple réserve de la relecture ne retient pas la validation", async () => {
+    storageMock.getLeadStepMessage.mockResolvedValue({ body: "x", edited: false, qualite: "a_revoir", defauts: [{ code: "relecture", raison: "Ton trop vague." }] } as any);
+    expect(await messagesARevoir("u1", avant)).toEqual([]);
+  });
+  it("une vraie faute retient la validation, et seule la faute est donnée comme raison", async () => {
+    storageMock.getLeadStepMessage.mockImplementation(async (_l: number, stepId: number) =>
+      stepId === 12 ? ({ body: "x", edited: false, qualite: "a_revoir", defauts: [{ code: "relecture", raison: "Ton." }, { code: "objet", raison: "Objet trop long." }] }) as any : undefined as any);
+    expect(await messagesARevoir("u1", avant)).toEqual([{ stepId: 12, canal: "email", defauts: [{ code: "objet", raison: "Objet trop long." }] }]);
+  });
+  it("un message validé malgré une réserve ne devient pas un exemple", async () => {
+    storageMock.getLeadStepMessage.mockResolvedValue({ body: "x", edited: false, qualite: "ok", defauts: [{ code: "relecture", raison: "Ton." }] } as any);
+    await tracerValidation("u1", avant);
+    expect(storageMock.addMessageFeedback).not.toHaveBeenCalled();
+  });
   it("une touche éditée n'est jamais à revoir", async () => {
     storageMock.getLeadStepMessage.mockResolvedValue({ body: "x", edited: true, qualite: "a_revoir" } as any);
     expect(await messagesARevoir("u1", avant)).toEqual([]);

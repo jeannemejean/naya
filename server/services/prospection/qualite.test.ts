@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { controlerMessage, type Defaut } from "./qualite";
+import { controlerMessage, resteARevoir, type Defaut } from "./qualite";
 
 const codes = (d: Defaut[]) => d.map((x) => x.code);
 const ctx = (over: Partial<Parameters<typeof controlerMessage>[1]> = {}) => ({
@@ -226,5 +226,27 @@ describe("contrôle qualité : les chiffres inventés", () => {
 
   it("un texte écrit à la main (sources non fournies) n'est jamais jugé là-dessus", () => {
     expect(codes(controlerMessage(m, ctx()))).not.toContain("chiffre_invente");
+  });
+});
+
+// 28 déc. 2026 : la relecture IA refusait 13 invitations sur 14, et sa réserve de style bloquait la
+// validation de Jeanne autant qu'une vraie faute.
+describe("resteARevoir : une faute bloque, une réserve de la relecture s'affiche", () => {
+  const msg = (codes: string[], p: object = {}) => ({ qualite: "a_revoir", edited: false, defauts: codes.map((code) => ({ code, raison: "r" })), ...p });
+  it("une réserve de la relecture seule ne bloque pas", () => {
+    expect(resteARevoir(msg(["relecture", "relecture"]))).toBe(false);
+  });
+  it("une faute relevée par le code bloque, seule ou avec une réserve", () => {
+    expect(resteARevoir(msg(["objet"]))).toBe(true);
+    expect(resteARevoir(msg(["relecture", "chiffre_invente"]))).toBe(true);
+  });
+  it("à revoir sans raison connue : bloque", () => {
+    expect(resteARevoir(msg([]))).toBe(true);
+    expect(resteARevoir(msg([], { defauts: null }))).toBe(true);
+  });
+  it("un texte écrit à la main, ou jugé bon, ne bloque jamais", () => {
+    expect(resteARevoir(msg(["objet"], { edited: true }))).toBe(false);
+    expect(resteARevoir(msg(["objet"], { qualite: "ok" }))).toBe(false);
+    expect(resteARevoir(null)).toBe(false);
   });
 });

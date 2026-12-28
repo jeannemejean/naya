@@ -399,12 +399,39 @@ describe("generateStepMessage — brief et contrôle qualité", () => {
     expect(storage.upsertLeadStepMessage).toHaveBeenCalledWith(expect.objectContaining({ qualite: "a_revoir" }));
   });
 
-  it("les défauts de la relecture IA comptent aussi", async () => {
+  it("une réserve de la relecture fait réécrire une fois ; si elle reste, elle est gardée sans retenir l'envoi", async () => {
     (claude.callClaudeWithContext as any).mockResolvedValue(JSON.stringify({ body: bon }));
     (relecture.relire as any).mockResolvedValue([{ code: "relecture", raison: "Le déclencheur n'est pas utilisé." }]);
     const r = await generateStepMessage("u1", { lead, campaign, step: steps[0], steps });
-    expect(r.aRevoir).toBe(true);
-    expect(r.defauts?.[0].raison).toContain("déclencheur");
+    expect(claude.callClaudeWithContext).toHaveBeenCalledTimes(2);
+    expect(r.aRevoir).toBeUndefined();
+    expect(storage.upsertLeadStepMessage).toHaveBeenCalledWith(expect.objectContaining({
+      qualite: "ok", defauts: [{ code: "relecture", raison: "Le déclencheur n'est pas utilisé." }],
+    }));
+  });
+
+  it("réécrit pour une simple réserve et devenu fautif : la première version, envoyable, reste", async () => {
+    const reserve = [{ code: "relecture", raison: "Ton trop vague." }];
+    (claude.callClaudeWithContext as any)
+      .mockResolvedValueOnce(JSON.stringify({ body: bon }))
+      .mockResolvedValueOnce(JSON.stringify({ body: mauvais }));
+    (relecture.relire as any).mockResolvedValue(reserve);
+    const r = await generateStepMessage("u1", { lead, campaign, step: steps[0], steps });
+    expect(r).toEqual({ subject: null, body: bon, redige: true });
+    expect(storage.upsertLeadStepMessage).toHaveBeenCalledWith(expect.objectContaining({ body: bon, qualite: "ok", defauts: reserve }));
+  });
+
+  it("un ancien message retenu pour une simple réserve part, sans nouvel appel", async () => {
+    (storage.getLeadStepMessage as any).mockResolvedValue({ body: bon, subject: null, edited: false, qualite: "a_revoir", defauts: [{ code: "relecture", raison: "x" }] });
+    const r = await generateStepMessage("u1", { lead, campaign, step: steps[0], steps });
+    expect(r).toEqual({ subject: null, body: bon });
+    expect(claude.callClaudeWithContext).not.toHaveBeenCalled();
+  });
+
+  it("la relecture reçoit la consigne de l'étape, celle que l'auteur a suivie", async () => {
+    (claude.callClaudeWithContext as any).mockResolvedValue(JSON.stringify({ body: bon }));
+    await generateStepMessage("u1", { lead, campaign, step: { ...steps[0], intention: "Demander qui voir sur le stand" }, steps });
+    expect(relecture.relire).toHaveBeenCalledWith(expect.objectContaining({ intention: "Demander qui voir sur le stand" }));
   });
 
   it("un cache « à revoir » non édité est resservi avec son drapeau, sans nouvel appel", async () => {

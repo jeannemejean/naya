@@ -24,6 +24,8 @@ export function parseRelecture(raw: string): Defaut[] {
 
 interface Relecture {
   role: RoleTouche; body: string; subject?: string | null; brief: BriefProspect; premiereTouche: boolean;
+  /** Consigne de l'étape, celle que l'auteur a suivie : sans elle, la relecture reprochait au message de l'avoir suivie. */
+  intention?: string | null;
 }
 
 const TON = "Le ton est-il celui d'une personne qui écrit vite et juste, sans lyrisme ni formule d'IA ?";
@@ -66,19 +68,20 @@ export function promptDeRelecture(a: Relecture): string {
   const premier = a.premiereTouche
     ? ["Le déclencheur du brief est-il nommé, au point que ce début de message ne pourrait pas être envoyé à n'importe qui ?"]
     : [];
+  const consigne = a.intention?.trim();
   return `Tu relis un message de prospection avant envoi. Tu ne le réécris pas : tu signales seulement ce qui empêche de l'envoyer tel quel. Une amélioration possible, une nuance ou une préférence n'est pas un défaut. Dans le doute, il est bon.
 
 BRIEF : déclencheur « ${a.brief.declencheur?.fait ?? ""} » ; raison « ${a.brief.raison} » ; proposition « ${a.brief.proposition.contenu} ».
 RÈGLE DE CETTE TOUCHE${a.premiereTouche ? " (premier contact)" : ""} : ${regleDuRole(a.role)}
-${a.subject ? `OBJET : ${a.subject}\n` : ""}MESSAGE :
+${consigne ? `CONSIGNE DE CETTE ÉTAPE, donnée à l'auteur : ${consigne}\n` : ""}${a.subject ? `OBJET : ${a.subject}\n` : ""}MESSAGE :
 ${a.body}
 
 QUESTIONS
 ${[...premier, ...questions].map((q, i) => `${i + 1}. ${q}`).join("\n")}
 
-NORMAL, À NE JAMAIS SIGNALER : ${normal} La langue du message, sa longueur et le nom de la structure sont déjà contrôlés : ne les juge pas.
+NORMAL, À NE JAMAIS SIGNALER : ${normal} La langue du message, sa longueur et le nom de la structure sont déjà contrôlés : ne les juge pas.${consigne ? " Ce que la consigne de cette étape demande n'est jamais un défaut, même si une question semble dire le contraire." : ""}
 
-Réponds UNIQUEMENT avec ce JSON (un défaut par question dont la réponse est non ; raison = ce qu'il faut corriger, en une phrase) :
+Réponds UNIQUEMENT avec ce JSON (un défaut par question dont la réponse est non ; raison = ce qu'il faut corriger, en une phrase, toujours en français) :
 {"ok":true,"defauts":[]}  ou  {"ok":false,"defauts":[{"raison":"..."}]}`;
 }
 

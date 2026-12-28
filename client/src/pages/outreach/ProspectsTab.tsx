@@ -44,6 +44,8 @@ import { FenetreSalve } from './SalvesPanel';
 import { ajoutSelection, raisonsSelectionVide } from './salves';
 import { FILTRES, filtrerProspects, idsAValider, type EtatListe, type Filtre } from './filtres-prospects';
 import { estLeadTest } from './mode-test';
+import { RefusValidation } from './RefusValidation';
+import type { TouchePasValidee } from './validation-messages';
 
 interface ProspectsTabProps {
   campaignId: number;
@@ -145,13 +147,22 @@ export default function ProspectsTab({ campaignId, filtre, ids, onFiltre, ouvrir
   const selectedAValider = idsAValider(selectedList, etats, retenus);
   // ~4 s par prospect, l'un après l'autre : le bouton compte, sinon une sélection de 10 semble figée.
   const [avancement, setAvancement] = useState<{ faits: number; total: number } | null>(null);
+  // Ceux que la validation n'a pas pris, avec leurs raisons : restent à l'écran jusqu'à être réglés.
+  const [refus, setRefus] = useState<{ id: number; touches: TouchePasValidee[] }[]>([]);
+  const encoreAValider = new Set(idsAValider(refus.map((r) => r.id), etats, retenus));
+  const refusAffiches = refus.filter((r) => encoreAValider.has(r.id))
+    .map((r) => ({ ...r, nom: prospects.find((p) => p.id === r.id)?.name ?? `#${r.id}` }));
+  const validerQuandMeme = (id: number) => validate.mutate({ ids: [id], forcer: true }, {
+    onSuccess: () => { setRefus((r) => r.filter((x) => x.id !== id)); toast({ title: t('outreach.validation.valides') }); },
+    onError: () => toast({ title: t('outreach.validation.erreur'), description: t('outreach.validation.erreurValidation'), variant: 'destructive' }),
+  });
   const validerSelection = () => validate.mutate({
     ids: selectedAValider, onAvance: (faits) => setAvancement({ faits, total: selectedAValider.length }),
   }, {
     onSettled: () => setAvancement(null),
     onSuccess: ({ valides, aRevoir }) => {
       if (valides > 0) toast({ title: t('outreach.validation.valides'), description: t('outreach.validation.resume', { count: valides }) });
-      if (aRevoir.length > 0) toast({ title: t('ecriture.validation.aRevoirTitre'), description: t('ecriture.validation.aRevoir', { count: aRevoir.length }), variant: 'destructive' });
+      setRefus(aRevoir);
       clearSelection();
     },
     onError: () => toast({ title: t('outreach.validation.erreur'), description: t('outreach.validation.erreurValidation'), variant: 'destructive' }),
@@ -336,6 +347,14 @@ export default function ProspectsTab({ campaignId, filtre, ids, onFiltre, ouvrir
           </button>
         </div>
       )}
+
+      <RefusValidation
+        refus={refusAffiches}
+        enCours={validate.isPending}
+        onOuvrir={(id) => setSelectedLead(prospects.find((p) => p.id === id) ?? null)}
+        onForcer={validerQuandMeme}
+        onFermer={() => setRefus([])}
+      />
 
       <FenetreSalve
         ouvert={salveSelection !== null}

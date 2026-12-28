@@ -64,7 +64,7 @@ describe("depasseLimite", () => {
   });
 });
 
-import { estRefusARevoir } from "./validation-messages";
+import { estRefusARevoir, lireRefus } from "./validation-messages";
 
 describe("estRefusARevoir", () => {
   it("reconnaît le refus « messages à revoir » du serveur", () => {
@@ -74,6 +74,19 @@ describe("estRefusARevoir", () => {
     expect(estRefusARevoir(new Error("409: {\"message\":\"autre\"}"))).toBe(false);
     expect(estRefusARevoir(new Error("500: boom"))).toBe(false);
     expect(estRefusARevoir("x")).toBe(false);
+  });
+});
+
+describe("lireRefus : pourquoi le serveur n'a pas validé", () => {
+  const refus = (aRevoir: unknown) => new Error(`409: ${JSON.stringify({ message: "messages_a_revoir", aRevoir })}`);
+  it("garde chaque message en cause, avec ses raisons", () => {
+    expect(lireRefus(refus([{ stepId: 9, canal: "email", defauts: [{ code: "objet", raison: "Objet trop long." }] }])))
+      .toEqual([{ stepId: 9, canal: "email", raisons: ["Objet trop long."] }]);
+  });
+  it("raisons absentes ou réponse illisible : une liste, jamais une erreur", () => {
+    expect(lireRefus(refus([{ stepId: 9, canal: "linkedin", defauts: null }]))).toEqual([{ stepId: 9, canal: "linkedin", raisons: [] }]);
+    expect(lireRefus(new Error("409: messages_a_revoir pas du JSON"))).toEqual([]);
+    expect(lireRefus("x")).toEqual([]);
   });
 });
 

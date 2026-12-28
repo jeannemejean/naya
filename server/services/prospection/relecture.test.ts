@@ -77,4 +77,15 @@ describe("promptDeRelecture : le message est jugé sur les règles de SA touche"
     expect(normal(prompt("cloture"))).toMatch(/langue/);
     expect(normal(prompt("cloture"))).toMatch(/longueur/);
   });
+
+  it("la consigne donnée à l'auteur pour cette étape l'emporte sur les questions", () => {
+    const p = promptDeRelecture({ role: "premier_message", body: "Who should I speak to on the day?", brief, premiereTouche: false, intention: "Confirm the stand visit and ask who to speak to." });
+    expect(p).toContain("Confirm the stand visit and ask who to speak to.");
+    expect(normal(p)).toMatch(/consigne/i);
+    expect(prompt("premier_message")).not.toMatch(/consigne de cette étape/i);
+  });
+
+  it("les raisons sont écrites en français, même pour un message en anglais", () => {
+    expect(prompt("invitation")).toMatch(/raison[^\n]*en français/);
+  });
 });

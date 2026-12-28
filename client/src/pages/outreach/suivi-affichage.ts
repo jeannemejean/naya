@@ -26,6 +26,8 @@ export interface ElementFil {
   accepteeLe: string | null;
   conditionAVenir: "si_acceptee" | "si_non_acceptee" | null;
   edite: boolean; qualite: "ok" | "a_revoir" | null;
+  /** Ce que le contrôle qualité a relevé : une vraie faute (« à revoir ») ou une simple remarque. */
+  defauts: { code: string; raison: string }[];
   action: ActionSuivi | null;
   reaction?: Reaction;
 }

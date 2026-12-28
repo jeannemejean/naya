@@ -33,6 +33,20 @@ export type CodeDefaut =
 
 export interface Defaut { code: CodeDefaut; raison: string }
 
+/**
+ * Une faute relevée par le code retient le message. Une réserve de la relecture IA est un avis de
+ * style : elle s'affiche, sans retenir ni la validation ni l'envoi (28 déc. 2026 : elle refusait
+ * 13 invitations sur 14, et des prospects validés par Jeanne restaient « à valider »).
+ */
+export const estBloquant = (d: { code?: string } | null | undefined): boolean => d?.code !== "relecture";
+
+/** Message gardé qui ne peut pas partir tel quel. Sans raison connue, il est retenu. */
+export function resteARevoir(m: { qualite?: string | null; edited?: boolean | null; defauts?: unknown } | null | undefined): boolean {
+  if (!m || m.edited || m.qualite !== "a_revoir") return false;
+  const defauts = Array.isArray(m.defauts) ? m.defauts : [];
+  return defauts.length === 0 || defauts.some(estBloquant);
+}
+
 export interface MessageAControler {
   role: RoleTouche;
   canal: Canal;

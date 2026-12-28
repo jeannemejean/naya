@@ -7,6 +7,7 @@
 import { storage } from "../../storage";
 import { roleDeTouche } from "../sequence-message";
 import { extraireSiPret } from "./regles-apprises";
+import { estBloquant, resteARevoir } from "./qualite";
 import { estLeadTest } from "../prospection-mode-test";
 import { messageHorsLangue, raisonHorsLangue } from "@shared/language";
 import { langueDuProspect } from "@shared/langue-prospect";
@@ -61,7 +62,8 @@ export async function tracerValidation(userId: string, lead: any): Promise<void>
       const step = c.steps[index];
       const cache: any = await storage.getLeadStepMessage(lead.id, step.id);
       if (!cache?.body || cache.edited) continue; // une édition est déjà tracée comme « modifié »
-      if (cache.qualite === "a_revoir") continue; // un message fautif ne devient jamais un exemple
+      // Un message fautif, ou sur lequel la relecture garde une réserve, ne devient jamais un exemple.
+      if (cache.qualite === "a_revoir" || cache.defauts?.length) continue;
       await storage.addMessageFeedback({
         userId, projectId: c.projectId, campaignId: c.campaign.id, leadId: lead.id, stepId: step.id,
         role: roleDeTouche(c.steps, index), action: "valide_tel_quel", original: cache.body, final: cache.body,
@@ -89,8 +91,8 @@ export async function messagesARevoir(userId: string, lead: any): Promise<Touche
     for (const step of c.steps) {
       const cache: any = await storage.getLeadStepMessage(lead.id, step.id);
       if (!cache?.body) continue;
-      const signales = premieres.has(step.id) && !cache.edited && cache.qualite === "a_revoir";
-      const defauts = signales && Array.isArray(cache.defauts) ? [...cache.defauts] : [];
+      const signales = premieres.has(step.id) && resteARevoir(cache);
+      const defauts = signales && Array.isArray(cache.defauts) ? cache.defauts.filter(estBloquant) : [];
       const horsLangue = !!langue && !partis.has(step.stepOrder) && messageHorsLangue(cache.body, langue);
       if (horsLangue && !defauts.some((d: any) => d?.code === "langue")) defauts.push({ code: "langue", raison: raisonHorsLangue(langue!) });
       if (signales || horsLangue) out.push({ stepId: step.id, canal: step.channel, defauts });

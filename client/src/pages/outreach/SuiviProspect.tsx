@@ -15,6 +15,7 @@ import {
 import { channelMeta } from './channels';
 import { urlReponses } from './reponses-logique';
 import { BriefPanel, MessageCarte } from './MessagesProspect';
+import { RaisonsRefus } from './RefusValidation';
 import LangueProspect from './LangueProspect';
 import { SuitesProspect } from './suites/SuitesProspect';
 import { gesteEnAttenteDeRelecture, grouperFil, libelleElement, messagesManquants, type CodeEtatSuivi, type ElementFil } from './suivi-affichage';
@@ -167,7 +168,7 @@ function ElementDuFil({ lead, e, prochain, montrerCondition, lecture }: { lead: 
             sansEntete
             m={{
               stepId: e.stepId!, stepOrder: e.stepOrder ?? 0, channel: e.canal, role: (e.role ?? 'relance') as any,
-              subject: e.sujet, body: e.texte, edited: e.edite, qualite: e.qualite, defauts: [],
+              subject: e.sujet, body: e.texte, edited: e.edite, qualite: e.qualite, defauts: e.defauts,
             }}
           />
         ) : !e.texte ? (
@@ -264,7 +265,8 @@ function ValidationMessages({ lead, code, ecritureEnCours, lecture }: { lead: Le
   const validate = useValidateLeads();
   const unvalidate = useUnvalidateLead();
   const updateLead = useUpdateLead();
-  const [aRevoir, setARevoir] = useState(false);
+  // Refus du serveur : les raisons restent sous les yeux, à côté du geste qui passe outre.
+  const refus = validate.data?.aRevoir.find((r) => r.id === lead.id)?.touches;
   // « À revoir » n'est pas une validation : « Valider quand même » reste cliquable tout de suite.
   const fait = (validate.data?.valides ?? 0) > 0 || updateLead.isSuccess || unvalidate.isSuccess;
   if (gesteEnAttenteDeRelecture(fait, lecture)) return <GesteNote lecture={lecture} />;
@@ -273,6 +275,12 @@ function ValidationMessages({ lead, code, ecritureEnCours, lecture }: { lead: Le
     return (
       <div className="rounded-lg border border-naya-mauve/40 bg-naya-mauve/5 p-3 space-y-2">
         <p className="text-xs text-foreground">{t('outreach.validation.detailAValider')}</p>
+        {refus && (
+          <div role="alert" className="space-y-1">
+            <p className="text-xs font-semibold text-foreground">{t('ecriture.validation.pasValide')}</p>
+            <RaisonsRefus touches={refus} />
+          </div>
+        )}
         <div className="flex items-center gap-2 justify-end flex-wrap">
           {code === 'a_valider' && (
             <Button size="sm" variant="ghost" className="h-8 text-xs gap-1 text-muted-foreground" disabled={updateLead.isPending || validate.isPending}
@@ -287,21 +295,13 @@ function ValidationMessages({ lead, code, ecritureEnCours, lecture }: { lead: Le
             size="sm"
             className="h-8 text-xs bg-primary text-primary-foreground hover:opacity-90"
             disabled={validate.isPending || updateLead.isPending || ecritureEnCours}
-            onClick={() => validate.mutate(aRevoir ? { ids: [lead.id], forcer: true } : [lead.id], {
-              onSuccess: (r) => {
-                if (r.aRevoir.length > 0) {
-                  setARevoir(true);
-                  toast({ title: t('ecriture.validation.aRevoirTitre'), description: t('ecriture.validation.aRevoirDetail'), variant: 'destructive' });
-                } else {
-                  setARevoir(false);
-                  toast({ title: t('outreach.validation.valides') });
-                }
-              },
+            onClick={() => validate.mutate(refus ? { ids: [lead.id], forcer: true } : [lead.id], {
+              onSuccess: (r) => { if (r.valides > 0) toast({ title: t('outreach.validation.valides') }); },
               onError: () => toast({ title: t('outreach.validation.erreur'), description: t('outreach.validation.erreurValidation'), variant: 'destructive' }),
             })}
           >
             {validate.isPending && <Loader2 className="w-3 h-3 animate-spin mr-1" />}
-            {aRevoir ? t('ecriture.validation.validerQuandMeme') : t('outreach.validation.valider')}
+            {refus ? t('ecriture.validation.validerQuandMeme') : t('outreach.validation.valider')}
           </Button>
         </div>
       </div>

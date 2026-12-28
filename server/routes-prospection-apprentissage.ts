@@ -6,7 +6,7 @@ import type { Express } from "express";
 import { isAuthenticated } from "./auth";
 import { storage } from "./storage";
 import { roleDeTouche } from "./services/sequence-message";
-import { controlerMessage } from "./services/prospection/qualite";
+import { controlerMessage, resteARevoir } from "./services/prospection/qualite";
 import { appliquerEditionBrief, briefActionnable, briefPerime, lireBrief } from "./services/prospection/brief";
 import { extraireSiPret, validerRaisonEcart } from "./services/prospection/regles-apprises";
 import { estLeadTest } from "./services/prospection-mode-test";
@@ -56,7 +56,7 @@ export async function messagesEtapesAffichables(c: NonNullable<Awaited<ReturnTyp
     out.push({
       stepId: s.id, stepOrder: s.stepOrder, channel: s.channel, role: roleDeTouche(c.steps, i),
       subject: m?.subject ?? null, body: m?.body ?? null, edited: !!m?.edited,
-      qualite: m?.qualite ?? null, defauts: m?.defauts ?? [],
+      qualite: m ? (resteARevoir(m) ? "a_revoir" : "ok") : null, defauts: m?.defauts ?? [],
     });
   }
   return out;

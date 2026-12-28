@@ -172,7 +172,7 @@ export function MessageCarte({ leadId, m, sansEntete = false }: { leadId: number
       {m.defauts.length > 0 && (
         <div className="rounded-md bg-naya-mauve/5 border border-naya-mauve/30 p-2 space-y-1">
           <p className="text-[11px] font-semibold text-foreground flex items-center gap-1">
-            <AlertTriangle className="w-3 h-3" />{aRevoir ? t("ecriture.messages.aRevoirAide") : t("ecriture.messages.avertissement")}
+            <AlertTriangle className="w-3 h-3 flex-shrink-0" />{aRevoir ? t("ecriture.messages.aRevoirAide") : t("ecriture.messages.avertissement")}
           </p>
           <ul className="text-[11px] text-foreground/80 list-disc pl-4">
             {m.defauts.map((d, i) => <li key={i}>{d.raison}</li>)}

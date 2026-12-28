@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { estRefusARevoir } from "./validation-messages";
+import { estRefusARevoir, lireRefus, type TouchePasValidee } from "./validation-messages";
 import type { Lead } from "@shared/schema";
 import {
   lotsDe, urlSuppressionCampagne, issueSuppressionCampagneDepuisErreur, type IssueSuppressionCampagne,
@@ -339,19 +339,19 @@ const rafraichirApresValidation = () => {
 };
 
 // Valide un lot. Un prospect dont un message est encore « à revoir » est refusé par le serveur
-// (409) : il est compté à part, le reste du lot est validé. `forcer` = « valider quand même ».
+// (409) : il est rendu à part avec les raisons, le reste du lot est validé. `forcer` = « valider quand même ».
 export const useValidateLeads = () =>
-  useMutation<{ valides: number; aRevoir: number[] }, Error, number[] | { ids: number[]; forcer?: boolean; onAvance?: (faits: number) => void }>({
+  useMutation<{ valides: number; aRevoir: { id: number; touches: TouchePasValidee[] }[] }, Error, number[] | { ids: number[]; forcer?: boolean; onAvance?: (faits: number) => void }>({
     mutationFn: async (arg) => {
       const { ids, forcer, onAvance } = Array.isArray(arg) ? { ids: arg, forcer: false, onAvance: undefined } : { ids: arg.ids, forcer: !!arg.forcer, onAvance: arg.onAvance };
       let valides = 0;
-      const aRevoir: number[] = [];
+      const aRevoir: { id: number; touches: TouchePasValidee[] }[] = [];
       for (const id of ids) {
         try {
           await apiRequest("POST", `/api/leads/${id}/validate`, forcer ? { forcer: true } : undefined);
           valides++;
         } catch (e) {
-          if (estRefusARevoir(e)) aRevoir.push(id);
+          if (estRefusARevoir(e)) aRevoir.push({ id, touches: lireRefus(e) });
           else throw e;
         }
         onAvance?.(valides + aRevoir.length);

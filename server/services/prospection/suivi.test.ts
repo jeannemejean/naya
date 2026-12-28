@@ -40,6 +40,15 @@ describe("à valider", () => {
   });
 });
 
+describe("remarques du contrôle qualité", () => {
+  it("la fiche reçoit les raisons de chaque message à venir, pas seulement son statut", () => {
+    const defauts = [{ code: "objet", raison: "Objet trop long." }];
+    const s = construireSuivi(entree({ aVenir: [{ stepId: 11, subject: null, body: "Hello", edited: false, qualite: "a_revoir", defauts }] }));
+    expect(s.fil.find((e) => e.stepId === 11)?.defauts).toEqual(defauts);
+    expect(s.fil.find((e) => e.stepId === 12)?.defauts).toEqual([]);
+  });
+});
+
 describe("invitation sans note", () => {
   it("un corps vide est une invitation sans note, pas un message manquant", () => {
     const s = construireSuivi(entree({ aVenir: [{ stepId: 11, subject: null, body: "", edited: true, qualite: "ok" }] }));

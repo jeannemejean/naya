@@ -9,6 +9,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db } from "../../db";
 import { engagementPersonnes, engagementPosts, leads, prospectionCampaigns, tasks } from "@shared/schema";
 import { cochee } from "../taches/jour-fait";
+import { resteARevoir } from "../prospection/qualite";
 
 export type MessageRevue = { canal: "linkedin" | "email"; stepId: number | null; texte: string; aRevoir: boolean };
 export type LigneRevue = {
@@ -120,7 +121,7 @@ export const depsRevue: DepsRevue = {
       const step = steps.find((s) => s.channel === canal);
       const cache: any = step ? await storage.getLeadStepMessage(lead.id, step.id).catch(() => undefined) : undefined;
       const texte = cache?.body ?? (canal === "linkedin" ? lead.linkedinMessage : lead.emailMessage);
-      if (texte) out.push({ canal, stepId: step?.id ?? null, texte, aRevoir: cache?.qualite === "a_revoir" && !cache?.edited });
+      if (texte) out.push({ canal, stepId: step?.id ?? null, texte, aRevoir: resteARevoir(cache) });
     }
     return out;
   },
