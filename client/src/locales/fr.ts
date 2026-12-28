@@ -5622,7 +5622,7 @@ const fr = {
     moyenne_other: "En moyenne {{n}} vues par post.",
     sansMoyenne: "Trop tôt pour comparer : il faut au moins 3 posts mesurés.",
     peuVu: "Moins de {{min}} vues par post : trop peu pour en tirer une leçon.",
-    nonDonnes: "LinkedIn ne donne pas pour ce compte : {{liste}}.",
+    nonDonnes: "Aucun chiffre reçu pour ce compte : {{liste}}. Zéro ou non transmis, Metricool ne le précise pas.",
     aucunPost: "Aucun post mesuré depuis 30 jours.",
     absent: "Metricool ne donne pas les chiffres LinkedIn de ce compte.",
     erreur: "Impossible de lire les chiffres LinkedIn pour l'instant.",

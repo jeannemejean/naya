@@ -28,9 +28,9 @@ describe("PostsLinkedin", () => {
     expect(t).toContain("commentaires : non donnés");
     expect(t).not.toMatch(/\b0 (vue|réaction|commentaire)/);
   });
-  it("ce que LinkedIn ne donne jamais pour un compte est dit une fois, pas à chaque ligne", () => {
+  it("ce qui n'est jamais reçu pour un compte est dit une fois, sans affirmer que c'est zéro ni que LinkedIn le refuse", () => {
     const t = liste(donnees([compte({ nonDonnes: ["personnes"], posts: [ligne({ personnes: null }), ligne({ cle: "b", personnes: null })] })]));
-    expect(t).toContain("LinkedIn ne donne pas pour ce compte : personnes.");
+    expect(t).toContain("Aucun chiffre reçu pour ce compte : personnes. Zéro ou non transmis, Metricool ne le précise pas.");
     expect(t).not.toContain("personnes : non données");
   });
   it("un compte peu vu : aucune leçon à en tirer, dit une fois", () => {

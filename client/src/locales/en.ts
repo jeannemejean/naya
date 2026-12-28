@@ -5618,7 +5618,7 @@ const en = {
     moyenne_other: "{{n}} views per post on average.",
     sansMoyenne: "Too early to compare: at least 3 measured posts are needed.",
     peuVu: "Under {{min}} views per post: too few to draw any lesson.",
-    nonDonnes: "LinkedIn doesn't give for this account: {{liste}}.",
+    nonDonnes: "No figure received for this account: {{liste}}. Zero or not passed on, Metricool doesn't say.",
     aucunPost: "No measured post in the last 30 days.",
     absent: "Metricool doesn't give LinkedIn figures for this account.",
     erreur: "Couldn't read the LinkedIn figures right now.",

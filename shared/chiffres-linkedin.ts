@@ -1,5 +1,6 @@
 // Les chiffres de chaque post LinkedIn, lus par Metricool (spec 2026-12-28-chiffres-linkedin).
-// null partout veut dire « LinkedIn ne le donne pas » : jamais affiché comme un zéro.
+// null : aucun chiffre reçu. Metricool n'écrit pas les zéros (vérifié le 28 déc. 2026 avec la vraie clé) :
+// c'est peut-être zéro, peut-être un chiffre que LinkedIn ne donne pas. Jamais affiché comme un zéro.
 
 export const METRIQUES_LINKEDIN = ["personnes", "reactions", "commentaires", "partages"] as const;
 export type MetriqueLinkedin = (typeof METRIQUES_LINKEDIN)[number];
@@ -22,7 +23,7 @@ export interface CompteLinkedin {
   /** « absent » : Metricool ne donne pas LinkedIn pour ce compte. « illisible » : panne passagère. */
   statut: "ok" | "absent" | "illisible";
   moyenne: number | null;
-  /** Ce que LinkedIn ne donne pour aucun post de ce compte : dit une fois, pas à chaque ligne. */
+  /** Ce qui n'est reçu pour aucun post de ce compte : dit une fois, pas à chaque ligne. */
   nonDonnes: MetriqueLinkedin[];
   /** Les 30 derniers jours, le plus récent d'abord. */
   posts: PostLinkedin[];
