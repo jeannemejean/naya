@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { ALT_TEXTE_MAX, NOM_AUDIO_MAX, lireCollaborateurs } from "@shared/options-post";
-import { ObjectUploader } from "@/components/ObjectUploader";
+import { BoutonFichiers } from "@/components/BoutonFichiers";
+import { deposerDansMediatheque } from "@/lib/mediatheque";
 import TextesEnregistres from "@/components/content/TextesEnregistres";
 import { MeilleursCreneaux } from "@/components/content/MeilleuresHeures";
 import { useToast } from "@/hooks/use-toast";
@@ -100,7 +101,7 @@ export function SocialComposer({ open, onClose, projectId, groupe = null }: {
   const [scheduledFor, setScheduledFor] = useState("");
   // Publication automatique sur demande seulement (le serveur ne l'active plus par défaut).
   const [autoPost, setAutoPost] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [envoi, setEnvoi] = useState<{ fait: number; total: number } | null>(null);
 
   const mediaInputs: MediaInput[] = media.map((m) => ({ kind: m.kind, durationSec: m.durationSec }));
 
@@ -128,32 +129,22 @@ export function SocialComposer({ open, onClose, projectId, groupe = null }: {
   // compte choisi, sinon la première marque du groupe.
   const projetReference = groupe ? (validations[0]?.acc.marqueId ?? groupe.marques[0]?.id ?? null) : projectId;
 
-  async function handleUpload(result: any) {
-    setUploading(true);
+  async function ajouterMedias(fichiers: File[]) {
+    const gardes = fichiers.slice(0, Math.max(0, 10 - media.length));
+    if (gardes.length < fichiers.length) toast({ title: t("atelier.carte.refus.trop"), variant: "destructive" });
     try {
-      for (const f of result.successful || []) {
-        const url = f.meta?.publicUrl || f.uploadURL;
-        const kind: "image" | "video" = (f.type || "").startsWith("video/") ? "video" : "image";
-        let durationSec: number | undefined, width: number | undefined, height: number | undefined;
-        if (kind === "video") {
-          const meta = await probeVideo(url).catch(() => null);
-          if (meta) { durationSec = meta.duration; width = meta.width; height = meta.height; }
-        }
-        // Refusé : on s'arrête là. Avant, le visuel s'affichait sans numéro et la publication partait sans lui.
-        const saved = await fetchJson<{ id: number }>("/api/media-library", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            filename: f.name || "media", originalName: f.name || "media",
-            mimeType: f.type || "application/octet-stream", size: f.size || 0, url,
-            duration: durationSec ? Math.round(durationSec) : undefined, width, height,
-          }),
-        });
-        setMedia((prev) => [...prev, { id: saved.id, url, kind, durationSec, name: f.name || "média" }]);
+      for (const [n, f] of gardes.entries()) {
+        setEnvoi({ fait: n, total: gardes.length });
+        let mesure: { duration: number } | null = null;
+        const range = await deposerDansMediatheque(f, async (url) => (mesure = await probeVideo(url)));
+        const durationSec = (mesure as { duration: number } | null)?.duration;
+        setMedia((prev) => [...prev, { id: range.id, url: range.url, kind: f.type.startsWith("video/") ? "video" : "image", durationSec, name: f.name }]);
       }
-    } catch {
-      toast({ title: "Erreur à l'enregistrement du média", variant: "destructive" });
+    } catch (e: any) {
+      // Refusé : on s'arrête là. Ce qui est déjà rangé reste.
+      toast({ title: t(`atelier.erreurs.${e?.message}`, { defaultValue: t("atelier.erreurs.inconnue") }), variant: "destructive" });
     } finally {
-      setUploading(false);
+      setEnvoi(null);
     }
   }
 
@@ -268,14 +259,9 @@ export function SocialComposer({ open, onClose, projectId, groupe = null }: {
                   )}
                 </div>
               ))}
-              <ObjectUploader maxNumberOfFiles={10} onGetUploadParameters={async (file) => {
-                const r = await fetch("/api/media/upload-url", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ filename: file.name || "media", contentType: file.type || "application/octet-stream" }) });
-                if (!r.ok) throw new Error("upload_url_failed");
-                const d = await r.json();
-                return { method: "PUT" as const, url: d.uploadUrl, publicUrl: d.publicUrl };
-              }} onComplete={handleUpload} buttonClassName="!bg-naya-olive-06 !text-naya-olive hover:!bg-naya-olive-10">
-                <span className="flex items-center gap-1.5 text-xs"><Upload className="w-3.5 h-3.5" />{uploading ? "…" : "Ajouter"}</span>
-              </ObjectUploader>
+              <BoutonFichiers onFichiers={(f) => { void ajouterMedias(f); }} envoi={envoi} className="!bg-naya-olive-06 !text-naya-olive hover:!bg-naya-olive-10">
+                <span className="flex items-center gap-1.5 text-xs"><Upload className="w-3.5 h-3.5" />Ajouter</span>
+              </BoutonFichiers>
             </div>
           </div>
 
@@ -425,7 +411,7 @@ export function SocialComposer({ open, onClose, projectId, groupe = null }: {
 
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="ghost" onClick={onClose}>Annuler</Button>
-            <Button disabled={!allValid || submit.isPending || uploading} onClick={() => submit.mutate()}>
+            <Button disabled={!allValid || submit.isPending || !!envoi} onClick={() => submit.mutate()}>
               {submit.isPending ? "…" : scheduledFor ? "Programmer" : "Enregistrer"}
             </Button>
           </div>

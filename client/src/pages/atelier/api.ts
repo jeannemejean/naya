@@ -179,11 +179,13 @@ export async function marquerPublie(id: number, publiee: boolean): Promise<"publ
   return data?.statut;
 }
 
-export async function joindreVisuel(id: number, fichier: { url: string; name: string; type: string; size: number }): Promise<void> {
+/** Rend le numéro du visuel dans la médiathèque. */
+export async function joindreVisuel(id: number, fichier: { url: string; name: string; type: string; size: number }): Promise<number> {
   const { status, data } = await envoyer("POST", `/api/atelier/posts/${id}/visuels`, {
     url: fichier.url, fileName: fichier.name, mimeType: fichier.type, size: fichier.size,
   });
   if (status >= 400) throw echec(status, data);
+  return data.mediaId;
 }
 
 export async function retirerVisuel(id: number, mediaId: number): Promise<void> {

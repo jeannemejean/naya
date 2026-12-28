@@ -4,19 +4,21 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, GripVertical } from "lucide-react";
+import { ChevronLeft, ChevronRight, GripVertical, X } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { deplacer, estVideo, type MediaDuPost } from "@/pages/content-calendar-medias";
 
 export default function VisuelsDuPost({
-  postId, medias, modifiable, onOrdre,
+  postId, medias, modifiable, onOrdre, onRetirer,
 }: {
-  postId: number;
+  /** null : un nouveau post, dont l'ordre part à l'enregistrement. */
+  postId: number | null;
   medias: MediaDuPost[];
   modifiable: boolean;
   onOrdre: (mediaIds: number[]) => void;
+  onRetirer?: (mediaId: number) => void;
 }) {
   const { t } = useTranslation();
   const { toast } = useToast();
@@ -46,14 +48,16 @@ export default function VisuelsDuPost({
     const suivant = deplacer(ordre, de, vers);
     if (suivant === ordre) return;
     setOrdre(suivant);
-    enregistrer.mutate(suivant.map((m) => m.id));
+    const ids = suivant.map((m) => m.id);
+    if (postId == null) onOrdre(ids);
+    else enregistrer.mutate(ids);
   };
 
   if (ordre.length === 0) return null;
   return (
     <div>
       <Label>{t("contentCalendar.visuelsDuPost", { count: ordre.length })}</Label>
-      <div className="mt-2 grid grid-cols-4 gap-2">
+      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {ordre.map((m, i) => (
           <div
             key={m.id}
@@ -73,7 +77,17 @@ export default function VisuelsDuPost({
             <span className="absolute top-1 left-1 text-[10px] font-medium px-1.5 rounded bg-white/90 text-naya-olive-70">{i + 1}</span>
             {modifiable && (
               <>
-                <GripVertical className="absolute top-1 right-1 h-3.5 w-3.5 text-white drop-shadow [@media(hover:hover)]:opacity-0 group-hover:opacity-100" />
+                <GripVertical className={`absolute top-1 h-3.5 w-3.5 text-white drop-shadow [@media(hover:hover)]:opacity-0 group-hover:opacity-100 ${onRetirer ? "left-1/2 -translate-x-1/2" : "right-1"}`} />
+                {onRetirer && (
+                  <button
+                    type="button"
+                    onClick={() => onRetirer(m.id)}
+                    aria-label={t("atelier.carte.retirerN", { n: i + 1 })}
+                    className="absolute right-0 top-0 flex h-10 w-10 items-start justify-end p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <span className="rounded-full bg-black/65 p-1 text-white"><X className="h-3 w-3" /></span>
+                  </button>
+                )}
                 <div className="absolute bottom-1 inset-x-1 flex justify-between [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
                   <button
                     type="button"

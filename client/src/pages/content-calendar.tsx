@@ -3,8 +3,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useLocation } from 'wouter';
 import { fetchJson } from '@/lib/fetchJson';
 import { tenterUneFois } from '@/lib/one-shot-guard';
-import { mediasDuPost, estVideo, type MediaDuPost } from "./content-calendar-medias";
-import VisuelsDuPost from "@/components/content/VisuelsDuPost";
+import { mediasDuPost, estVideo, formatNouveauPost, type MediaDuPost } from "./content-calendar-medias";
 import ProgrammationPost from "@/components/content/ProgrammationPost";
 import GestionPost from "@/components/content/GestionPost";
 import ValidationPost, { BadgeValidation } from "@/components/validation/ValidationPost";
@@ -46,7 +45,11 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
-import { ObjectUploader } from '@/components/ObjectUploader';
+import { BoutonFichiers } from '@/components/BoutonFichiers';
+import MediasFenetre from '@/components/content/MediasFenetre';
+import { deposerDansMediatheque } from '@/lib/mediatheque';
+import { formatMontre } from '@shared/options-reseau';
+import { etatPost } from '@shared/atelier';
 
 import type { Content, ContentReception, SocialAccount, MediaLibrary, TargetPersona, PersonaAnalysisResult, Project } from '@shared/schema';
 import { PLATFORMS, CONTENT_TYPES } from './content-calendar-platforms';
@@ -91,8 +94,6 @@ interface PostFormData {
  intent: string;
  contentStatus: string;
  scheduledFor?: Date;
- mediaUrl?: string;
- mediaFileName?: string;
 }
 
 type StrategyReportResponse = {
@@ -310,7 +311,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  headers: { 'Content-Type': 'application/json' },
  // '' (non renseignée dans le formulaire) devient `null` : jamais une chaîne vide en
  // base, jamais une intention devinée.
- body: JSON.stringify({ ...data, intent: data.intent || null, projectId: selectedProjectId }),
+ body: JSON.stringify({ ...data, ...visuelsACreer(), intent: data.intent || null, projectId: selectedProjectId }),
  }),
  onSuccess: (data) => {
  queryClient.invalidateQueries({ queryKey: ['/api/content'] });
@@ -436,24 +437,44 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  queryKey: ['/api/media-library'],
  queryFn: () => fetchJson<any[]>('/api/media-library'),
  });
- // Premier visuel rattaché au post ouvert : sert d'aperçu quand aucun média n'est ajouté à la main.
- const apercuMedia = selectedPost ? mediasDuPost(selectedPost as any, mediaLibrary).find(m => !estVideo(m))?.url : undefined;
-
- const uploadMediaMutation = useMutation({
- mutationFn: async (data: { fileUrl: string; fileName: string; fileType: string; fileSize: number }) =>
- fetchJson<any>('/api/media-library', {
- method: 'PUT',
- headers: { 'Content-Type': 'application/json' },
- body: JSON.stringify(data),
- }),
- onSuccess: () => {
- queryClient.invalidateQueries({ queryKey: ['/api/media-library'] });
- toast({ title: t('contentCalendar.mediaUploaded') });
- },
- onError: () => {
- toast({ title: t('contentCalendar.failedToCreate'), variant: 'destructive' });
- },
+ // Les visuels de la fenêtre ouverte : ceux du post, ou ceux posés sur un post pas encore enregistré.
+ const [visuelsNouveau, setVisuelsNouveau] = useState<MediaDuPost[]>([]);
+ const [envoiVisuels, setEnvoiVisuels] = useState(false);
+ const visuelsACreer = () => ({
+ mediaIds: visuelsNouveau.map(m => m.id),
+ postFormat: formatNouveauPost(formData.platform, formData.contentType, visuelsNouveau.map(m => (estVideo(m) ? 'video' : 'image'))),
  });
+ const visuelsOuverts = selectedPost ? mediasDuPost(selectedPost as any, mediaLibrary) : visuelsNouveau;
+ const apercuMedia = visuelsOuverts.find(m => !estVideo(m))?.url;
+ const etatOuvert = selectedPost ? etatPost(selectedPost as any) : null;
+ const changerVisuels = async (medias: MediaDuPost[], format?: string) => {
+ if (!selectedPost) { setVisuelsNouveau(medias); return; }
+ const id = selectedPost.id;
+ // La médiathèque d'abord : c'est elle qui donne l'image d'un numéro.
+ await queryClient.invalidateQueries({ queryKey: ['/api/media-library'] });
+ queryClient.invalidateQueries({ queryKey: ['/api/content'] });
+ const ancien = medias.find(m => m.id === 0);
+ setSelectedPost(p => (p && p.id === id ? {
+ ...p, mediaIds: medias.filter(m => m.id !== 0).map(m => m.id), mediaUrl: ancien?.url ?? null, ...(format ? { postFormat: format } : {}),
+ } as any : p));
+ };
+
+ const [envoiMedias, setEnvoiMedias] = useState<{ fait: number; total: number } | null>(null);
+ const ajouterALaMediatheque = async (fichiers: File[]) => {
+ try {
+ for (const [n, f] of fichiers.entries()) {
+ setEnvoiMedias({ fait: n, total: fichiers.length });
+ await deposerDansMediatheque(f);
+ }
+ toast({ title: t('contentCalendar.mediaUploaded') });
+ } catch (e: any) {
+ toast({ title: t(`atelier.erreurs.${e?.message}`, { defaultValue: t('atelier.erreurs.inconnue') }), variant: 'destructive' });
+ } finally {
+ // Ce qui est déjà rangé se voit, même si la suite a échoué.
+ setEnvoiMedias(null);
+ queryClient.invalidateQueries({ queryKey: ['/api/media-library'] });
+ }
+ };
 
  const deleteMediaMutation = useMutation({
  mutationFn: (id: number) =>
@@ -760,9 +781,9 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  setFormData({
  title: '', body: '', platform: 'instagram', contentType: 'post',
  pillar: '', goal: 'engagement', intent: '', contentStatus: 'idea',
- mediaUrl: undefined, mediaFileName: undefined,
  });
  setSelectedPost(null);
+ setVisuelsNouveau([]);
  setShowStrategyRecs(false);
  };
 
@@ -788,7 +809,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  const response = await fetch('/api/content', {
  method: 'POST',
  headers: { 'Content-Type': 'application/json' },
- body: JSON.stringify({ ...formData, projectId: selectedProjectId }),
+ body: JSON.stringify({ ...formData, ...visuelsACreer(), projectId: selectedProjectId }),
  });
  if (!response.ok) throw new Error('Failed to create content');
  const createdContent = await response.json();
@@ -832,8 +853,6 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  intent: event.resource.intent || '',
  contentStatus: event.resource.contentStatus || 'idea',
  scheduledFor: event.resource.scheduledFor ? new Date(event.resource.scheduledFor) : undefined,
- mediaUrl: event.resource.mediaUrl || undefined,
- mediaFileName: event.resource.mediaFileName || undefined,
  });
  setShowCreateDialog(true);
  };
@@ -865,39 +884,6 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  platform: formData.platform, goal: formData.goal, pillar: formData.pillar,
  topic: formData.title || 'general business topic',
  });
- };
-
- const handleGetUploadParameters = async (file: { name?: string; type?: string }) => {
- try {
- const response = await fetch('/api/media/upload-url', {
- method: 'POST',
- headers: { 'Content-Type': 'application/json' },
- body: JSON.stringify({ filename: file.name || 'media', contentType: file.type || 'application/octet-stream' }),
- });
- if (!response.ok) throw new Error('upload_url_failed');
- const data = await response.json();
- return { method: 'PUT' as const, url: data.uploadUrl, publicUrl: data.publicUrl };
- } catch (error) {
- toast({ title: t('contentCalendar.failedToGetUploadUrl'), variant: 'destructive' });
- throw error;
- }
- };
-
- const handleUploadComplete = (result: any) => {
- if (result.successful && result.successful.length > 0) {
- const file = result.successful[0];
- const url = file.meta?.publicUrl || file.uploadURL;
- uploadMediaMutation.mutate({ fileUrl: url, fileName: file.name || 'Uploaded file', fileType: file.type || 'unknown', fileSize: file.size || 0 });
- }
- };
-
- const handlePostMediaUpload = (result: any) => {
- if (result.successful && result.successful.length > 0) {
- const file = result.successful[0];
- const url = file.meta?.publicUrl || file.uploadURL;
- setFormData(prev => ({ ...prev, mediaUrl: url, mediaFileName: file.name || 'Uploaded media' }));
- toast({ title: t('contentCalendar.mediaUploaded') });
- }
  };
 
  const handleDeleteMedia = (id: number) => {
@@ -978,8 +964,6 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  intent: item.intent || '',
  contentStatus: item.contentStatus || 'idea',
  scheduledFor: item.scheduledFor ? new Date(item.scheduledFor) : undefined,
- mediaUrl: item.mediaUrl || undefined,
- mediaFileName: item.mediaFileName || undefined,
  });
  setShowCreateDialog(true);
  };
@@ -1364,58 +1348,19 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  )}
  </div>
 
- {selectedPost && (
- <VisuelsDuPost
- postId={selectedPost.id}
- medias={mediasDuPost(selectedPost as any, mediaLibrary).filter(m => m.id !== 0)}
- modifiable={!['posted', 'uploading', 'processing', 'posting'].includes((selectedPost as any).postStatus ?? '')}
- onOrdre={(mediaIds) => setSelectedPost(p => (p && p.id === selectedPost.id ? { ...p, mediaIds } as any : p))}
+ <MediasFenetre
+ key={selectedPost?.id ?? 'nouveau'}
+ postId={selectedPost?.id ?? null}
+ medias={visuelsOuverts}
+ reseau={formData.platform}
+ format={selectedPost
+ ? (formData.platform === selectedPost.platform ? formatMontre(selectedPost.platform, (selectedPost as any).postFormat, (selectedPost as any).linkedinDocument) : null)
+ : formData.contentType === 'story' ? 'story' : null}
+ modifiable={!selectedPost || (!estExterne(selectedPost) && !['valide', 'publie'].includes(etatOuvert!) && !['uploading', 'processing', 'posting'].includes((selectedPost as any).postStatus ?? ''))}
+ valide={etatOuvert === 'valide'}
+ onChange={changerVisuels}
+ onEnvoi={setEnvoiVisuels}
  />
- )}
-
- <div>
- <Label htmlFor="media">{t('contentCalendar.mediaOptional')}</Label>
- <div className="mt-2 space-y-3">
- {formData.mediaUrl ? (
- <div className="relative border-2 border-naya-olive-18 bg-naya-olive-06 rounded-lg p-4">
- <div className="flex items-center justify-between">
- <div className="flex items-center gap-3">
- <div className="w-10 h-10 bg-naya-olive-10 rounded-lg flex items-center justify-center">
- <Image className="h-5 w-5 text-naya-olive" />
- </div>
- <div>
- <p className="text-sm text-naya-olive">{formData.mediaFileName || t('contentCalendar.uploadedMedia')}</p>
- <p className="text-xs text-naya-olive">{t('contentCalendar.mediaUploadedLabel')}</p>
- </div>
- </div>
- <Button size="sm" variant="ghost" onClick={() => setFormData(prev => ({ ...prev, mediaUrl: undefined, mediaFileName: undefined }))} className="text-naya-olive hover:text-naya-olive">
- <X className="h-4 w-4" />
- </Button>
- </div>
- </div>
- ) : (
- <div className="border-2 border-dashed border-naya-olive-18 rounded-lg p-4 text-center hover:border-gray-400 transition-colors">
- <div className="text-naya-cream0 mb-3">
- <Image className="mx-auto h-8 w-8 mb-2" />
- <p className="text-sm">{t('contentCalendar.uploadImagesOrVideos')}</p>
- <p className="text-xs text-naya-olive-35 mt-1">{t('contentCalendar.fileFormats')}</p>
- </div>
- <ObjectUploader
- maxNumberOfFiles={1}
- maxFileSize={10485760}
- onGetUploadParameters={handleGetUploadParameters}
- onComplete={handlePostMediaUpload}
- buttonClassName="mx-auto"
- >
- <div className="flex items-center gap-2">
- <Upload className="h-4 w-4" />
- {t('contentCalendar.uploadMedia')}
- </div>
- </ObjectUploader>
- </div>
- )}
- </div>
- </div>
 
  <div>
  <Label htmlFor="scheduledFor">{t('contentCalendar.scheduleDateAndTime')}</Label>
@@ -1486,8 +1431,6 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  intent: formData.intent || null,
  contentStatus: formData.contentStatus,
  scheduledFor: formData.scheduledFor,
- mediaUrl: formData.mediaUrl || null,
- mediaFileName: formData.mediaFileName || null,
  },
  });
  setShowCreateDialog(false);
@@ -1499,12 +1442,12 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  </Button>
  ) : (
  <>
- <Button onClick={handleCreatePost} disabled={createContentMutation.isPending}>
+ <Button onClick={handleCreatePost} disabled={createContentMutation.isPending || envoiVisuels}>
  {createContentMutation.isPending ? t('contentCalendar.creating') : t('common.save')}
  </Button>
  <Button
  onClick={handleCreateAndPublish}
- disabled={createContentMutation.isPending || publishContentMutation.isPending || creationEtPublicationEnCours}
+ disabled={createContentMutation.isPending || publishContentMutation.isPending || creationEtPublicationEnCours || envoiVisuels}
  className="bg-naya-olive hover:opacity-90"
  >
  {publishContentMutation.isPending ? t('contentCalendar.publishing') : t('contentCalendar.publishNow')}
@@ -1532,8 +1475,8 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  </div>
  </div>
  <div className="aspect-square bg-gradient-to-br from-gray-100 to-gray-200 flex items-center justify-center relative">
- {(formData.mediaUrl || apercuMedia) ? (
- <img src={formData.mediaUrl || apercuMedia} alt={t('affichage.apercuPost')} className="w-full h-full object-cover" />
+ {apercuMedia ? (
+ <img src={apercuMedia} alt={t('affichage.apercuPost')} className="w-full h-full object-cover" />
  ) : (
  <div className="text-naya-olive-35 text-center">
  <p className="text-xs">{t('contentCalendar.yourMediaWillAppear')}</p>
@@ -2110,16 +2053,10 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  <h2 className="text-xl text-foreground mb-2">{t('contentCalendar.mediaLibrary')}</h2>
  <p className="text-naya-olive-55">{t('contentCalendar.mediaLibraryDescription')}</p>
  </div>
- <ObjectUploader
- maxNumberOfFiles={1}
- maxFileSize={10485760}
- onGetUploadParameters={handleGetUploadParameters}
- onComplete={handleUploadComplete}
- buttonClassName="flex items-center gap-2"
- >
+ <BoutonFichiers onFichiers={ajouterALaMediatheque} envoi={envoiMedias} className="flex items-center gap-2">
  <Upload className="h-4 w-4" />
  {t('contentCalendar.uploadMedia')}
- </ObjectUploader>
+ </BoutonFichiers>
  </div>
  {mediaLoading ? (
  <div className="text-center py-12">
@@ -2131,18 +2068,12 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  <Image className="h-12 w-12 text-naya-olive-35 mx-auto mb-4" />
  <h3 className="text-lg text-foreground mb-2">{t('contentCalendar.noMediaFiles')}</h3>
  <p className="text-naya-olive-55 mb-4">{t('contentCalendar.noMediaDescription')}</p>
- <ObjectUploader
- maxNumberOfFiles={1}
- maxFileSize={10485760}
- onGetUploadParameters={handleGetUploadParameters}
- onComplete={handleUploadComplete}
- buttonClassName="mx-auto"
- >
+ <BoutonFichiers onFichiers={ajouterALaMediatheque} envoi={envoiMedias} className="mx-auto">
  <div className="flex items-center gap-2">
  <Upload className="h-4 w-4" />
  {t('contentCalendar.uploadFirstMedia')}
  </div>
- </ObjectUploader>
+ </BoutonFichiers>
  </div>
  ) : (
  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-4">
