@@ -29,15 +29,14 @@ export const depsChiffresLinkedin: DepsChiffresLinkedin = {
 async function duProjet(deps: DepsChiffresLinkedin, userId: string, p: { id: number; nom: string }, maintenant: Date): Promise<Omit<ChiffresLinkedin, "depuis">> {
   const vide = (cle: string, nom: string, statut: CompteLinkedin["statut"]): CompteLinkedin => ({ cle, projectId: p.id, nom, statut, moyenne: null, nonDonnes: [], posts: [] });
   try {
-    const [lus, posts] = await Promise.all([
-      deps.linkedin(userId, p.id),
-      deps.postsNaya(userId, p.id).catch((e: any) => { console.error("[chiffres-linkedin] posts :", e?.message ?? e); return [] as PostNaya[]; }),
-    ]);
+    const lus = await deps.linkedin(userId, p.id);
+    if (!lus?.length) return { comptes: [], parPost: {} };
+    const posts = await deps.postsNaya(userId, p.id).catch((e: any) => { console.error("[chiffres-linkedin] posts :", e?.message ?? e); return [] as PostNaya[]; });
     const comptes: CompteLinkedin[] = [];
     let parPost: ChiffresLinkedin["parPost"] = {};
-    for (const c of lus ?? []) {
+    for (const c of lus) {
       const cle = `${p.id}:${c.blogId}`;
-      const nom = lus!.length > 1 ? c.nom : p.nom;
+      const nom = lus.length > 1 ? c.nom : p.nom;
       if (c.statut === "ok") {
         const r = compteLinkedin({ cle, projectId: p.id, nom }, c.posts, posts, maintenant);
         comptes.push(r.compte);

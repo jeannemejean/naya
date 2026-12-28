@@ -39,6 +39,10 @@ describe("chiffres LinkedIn — route", () => {
     expect(r.parPost).toEqual({ 258: { vues: 268, personnes: null, moyenne: null } });
     expect(r.depuis).toBe("2026-07-01T10:00:00.000Z");
   });
+  it("un projet sans marque reliée : ses posts ne sont même pas lus", async () => {
+    await lire("tout");
+    expect(deps.postsNaya.mock.calls.map((c) => c[1])).toEqual([15, 16]);
+  });
   it("un projet : lui seul", async () => {
     const r: any = await (await lire("16")).json();
     expect(r.comptes.map((c: any) => c.projectId)).toEqual([16]);
