@@ -1,6 +1,8 @@
 // Atelier v2 (spec 2026-12-06-atelier-board) : interrupteur, « Ce qui marche », « Tes envies ».
 import { useQuery } from "@tanstack/react-query";
 import type { PropositionVue } from "@shared/agent";
+import type { PostBoard } from "@shared/atelier-board";
+import type { ChiffresLinkedin, ChiffresPostLinkedin } from "@shared/chiffres-linkedin";
 
 /** Léger : l'interrupteur seul, pour choisir l'écran de l'atelier. undefined tant qu'on ne sait pas. */
 export function useAtelierV2Actif(): boolean | undefined {
@@ -34,6 +36,34 @@ export function useCeQuiMarche(projet: number | "tout") {
     },
     staleTime: 10 * 60_000, retry: 1,
   });
+}
+
+export const cleChiffresLinkedin = (projet: number | "tout") => ["/api/atelier-v2/chiffres-linkedin", String(projet)];
+
+/** Les chiffres de chaque post LinkedIn : la liste sous « Ce qui marche » et les cartes lisent la même réponse. */
+export function useChiffresLinkedin(projet: number | "tout") {
+  return useQuery<ChiffresLinkedin>({
+    queryKey: cleChiffresLinkedin(projet),
+    queryFn: async () => {
+      const r = await fetch(`/api/atelier-v2/chiffres-linkedin?projet=${projet}`, { credentials: "include" });
+      if (!r.ok) throw new Error(`chiffres_linkedin_${r.status}`);
+      return r.json();
+    },
+    // Une panne de LinkedIn se dit dans son bloc : elle ne remplace jamais l'atelier par un écran d'erreur.
+    staleTime: 10 * 60_000, retry: 1, throwOnError: false,
+  });
+}
+
+/**
+ * Ce qu'une carte dit de ses chiffres LinkedIn. Des vues à null : publié, mais non mesuré (« non
+ * données »). null : rien à dire (pas publié, autre réseau, compte non lu, post trop ancien).
+ */
+export function chiffresDeLaCarte(p: PostBoard, d: ChiffresLinkedin | undefined): ChiffresPostLinkedin | null {
+  if (!d || p.etat !== "publie" || p.platform.toLowerCase() !== "linkedin") return null;
+  const lus = d.parPost[p.id];
+  if (lus) return lus;
+  const compteLu = d.comptes.some((c) => c.projectId === p.projectId && c.statut === "ok");
+  return compteLu && Date.parse(p.scheduledFor) >= Date.parse(d.depuis) ? { vues: null, personnes: null, moyenne: null } : null;
 }
 
 export type StatutEssai = "propose" | "en_cours" | "bilan" | "garde" | "arrete" | "annule";

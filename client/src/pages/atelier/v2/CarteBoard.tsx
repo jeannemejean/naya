@@ -4,13 +4,16 @@
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, ExternalLink, Upload } from "lucide-react";
+import type { ChiffresLinkedin } from "@shared/chiffres-linkedin";
 import type { CarteBoard as Carte, ColonneBoard, PostBoard } from "@shared/atelier-board";
+import { chiffresDeLaCarte } from "@/lib/atelier-v2";
 import { cn } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
 import { caseAMontrer, motsPublie } from "../publie-a-la-main";
 import { nomReseau as nomDuReseau } from "@shared/formats-reseaux";
 import { teintePastilleProjet } from "./projet-pastille";
 import { PointRaison } from "./PointRaison";
+import { ChiffresPost } from "./ChiffresLinkedin";
 
 const RESEAUX: Record<string, string> = { instagram: "Instagram", linkedin: "LinkedIn", tiktok: "TikTok", facebook: "Facebook", pinterest: "Pinterest", substack: "Substack", "instagram-dm": "Instagram (DM)" };
 export const nomReseau = (p: string) => RESEAUX[p.toLowerCase()] ?? (nomDuReseau(p) || p);
@@ -25,15 +28,18 @@ export function jourCourt(iso: string, langue: string, avecHeure = false) {
 }
 
 // Mémorisée : prendre ou lâcher une carte ne redessine pas tout le board (21 déc. 2026, à-coups au glisser).
-export const CarteBoard = memo(function CarteBoard({ carte, colonne, actif, occupe = false, avecProjet = false, choixEnCours = false, onOuvrir, onCocherVideo, onChoisirRemplacement, onMarquerPubliee }: {
+export const CarteBoard = memo(function CarteBoard({ carte, colonne, actif, occupe = false, avecProjet = false, choixEnCours = false, onOuvrir, onCocherVideo, onChoisirRemplacement, onMarquerPubliee, linkedin }: {
   carte: Carte; colonne: ColonneBoard | "publie"; actif: boolean; occupe?: boolean; avecProjet?: boolean; choixEnCours?: boolean;
   onOuvrir: (id: number) => void; onCocherVideo: (p: PostBoard, etape: "tourner" | "monter") => void;
   onChoisirRemplacement?: (idExterne: number, contentId: number | null) => void;
   /** Un post publié directement dans l'app se coche ici (décoché : à publier de nouveau). */
   onMarquerPubliee?: (p: PostBoard, publiee: boolean) => void;
+  /** Les chiffres LinkedIn lus par Metricool, pour les posts publiés. */
+  linkedin?: ChiffresLinkedin;
 }) {
   const { t, i18n } = useTranslation();
   const p = carte.post;
+  const chiffres = chiffresDeLaCarte(p, linkedin);
   const externe = p.externe === true;
   const cochable = !externe && caseAMontrer(p);
   const mots = motsPublie(p.postFormat);
@@ -41,7 +47,7 @@ export const CarteBoard = memo(function CarteBoard({ carte, colonne, actif, occu
   // Un post externe ne s'ouvre pas dans l'éditeur : son contenu se lit, sans bouton.
   const Entete = externe ? "div" : "button";
   return (
-    <div className={cn("relative rounded-xl border border-border bg-card p-3 text-left transition-shadow", p.raison && "pr-7", actif && "ring-2 ring-[var(--v2-vert)]", colonne === "publie" && "opacity-60")}>
+    <div className={cn("relative rounded-xl border border-border bg-card p-3 text-left transition-shadow", p.raison && "pr-7", actif && "ring-2 ring-[var(--v2-vert)]", colonne === "publie" && !chiffres && "opacity-60")}>
       <PointRaison raison={p.raison} />
       <Entete {...(externe ? {} : { type: "button" as const, onClick: () => onOuvrir(p.id), "aria-label": t("atelierV2.board.ouvrir", { titre: p.titre }) })}
         className="block w-full rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)]">
@@ -65,9 +71,12 @@ export const CarteBoard = memo(function CarteBoard({ carte, colonne, actif, occu
         )}
         {p.regle && <p className="mt-2 line-clamp-2 text-[11px] italic text-muted-foreground">{t("atelierV2.board.regle", { texte: p.regle })}</p>}
       </Entete>
+      {chiffres && <ChiffresPost chiffres={chiffres} />}
       {carte.declinaisons.length > 0 && (
         <ul className="mt-2 space-y-1 border-t border-border/60 pt-2">
-          {carte.declinaisons.map((d) => (
+          {carte.declinaisons.map((d) => {
+            const sesChiffres = chiffresDeLaCarte(d, linkedin);
+            return (
             <li key={d.id}>
               {d.externe ? (
                 <>
@@ -82,8 +91,10 @@ export const CarteBoard = memo(function CarteBoard({ carte, colonne, actif, occu
                   ↳ {t("atelierV2.board.declinaison", { reseau: nomReseau(d.platform), jour: jourCourt(d.scheduledFor, i18n.language) })}
                 </button>
               )}
+              {sesChiffres && <ChiffresPost chiffres={sesChiffres} />}
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
       {externe && p.aConfirmer && onChoisirRemplacement && (
