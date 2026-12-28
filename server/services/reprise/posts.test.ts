@@ -17,6 +17,26 @@ describe("estPostManque", () => {
   });
 });
 
+describe("estPostManque — les posts qui sortent par Metricool", () => {
+  // 20 et 27 déc. 2026 : deux carrousels sortis à 20 h, retirés du calendrier à minuit, avant le
+  // tour de suivi de 8 h qui les aurait notés publiés.
+  it("un post programmé dans Metricool n'est jamais « manqué » : son sort se lit là-bas", () => {
+    const p = { scheduledFor: "2026-12-27T19:00:00Z", postStatus: "pending", contentStatus: "ready", origine: "metricool", metricoolRef: "487956139:instagram" };
+    expect(estPostManque(p, "2026-12-27", "2026-12-27")).toBe(false);
+    expect(estPostManque(p, "2026-12-20", "2026-12-27")).toBe(false);
+  });
+
+  it("un post que Naya a confié à Metricool attend une journée de suivi avant d'être jugé", () => {
+    const p = { scheduledFor: "2026-12-27T19:00:00Z", postStatus: "pending", contentStatus: "ready", origine: null, metricoolRef: "9:linkedin" };
+    expect(estPostManque(p, "2026-12-27", "2026-12-27")).toBe(false);
+    expect(estPostManque(p, "2026-12-26", "2026-12-27")).toBe(true); // trois tours sont passés : il n'est pas sorti
+  });
+
+  it("refusé par Metricool : manqué tout de suite", () => {
+    expect(estPostManque({ scheduledFor: "2026-12-27T19:00:00Z", postStatus: "failed", metricoolRef: "9:linkedin" }, "2026-12-27", "2026-12-27")).toBe(true);
+  });
+});
+
 describe("deciderJoursPosts", () => {
   const base = { cible: "2026-10-27", fin: "2026-11-09", dejaPrevus: [], jourDe };
 

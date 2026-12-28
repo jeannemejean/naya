@@ -18,7 +18,7 @@ import { proposerRegleDuRemplacement } from "./apprendre";
 import { suiviMetricoolActifPour, utilisatricesSuiviMetricool } from "./interrupteur";
 import { depsRemplacementDe, type DepsSuivi } from "./planificateur";
 import type { DepsAtelierExterne } from "./atelier";
-import type { LigneExterne } from "./synchro";
+import type { LigneLue } from "./synchro";
 import type { PostNaya } from "./rapprochement";
 
 const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
@@ -52,11 +52,11 @@ export const depsSuivi: DepsSuivi = {
         ? or(and(gte(content.scheduledFor, debut), lte(content.scheduledFor, fin)), inArray(content.metricoolRef, refs))
         : and(gte(content.scheduledFor, debut), lte(content.scheduledFor, fin)),
     ));
-    const sortie: LigneExterne[] = [];
+    const sortie: LigneLue[] = [];
     for (const l of lignes) {
-      if (!l.metricoolRef || !l.scheduledFor) continue;
+      if (!l.metricoolRef) continue;
       sortie.push({
-        id: l.id, metricoolRef: l.metricoolRef, texte: l.body, scheduledFor: l.scheduledFor.toISOString(),
+        id: l.id, metricoolRef: l.metricoolRef, texte: l.body, scheduledFor: iso(l.scheduledFor),
         postStatus: l.postStatus ?? "pending", sourceId: l.sourceId, remplaceContentId: l.remplaceContentId,
         rapprochement: l.rapprochement, supprimeLe: iso(l.supprimeLe),
       });

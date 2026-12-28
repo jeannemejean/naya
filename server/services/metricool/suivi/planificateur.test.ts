@@ -236,6 +236,21 @@ describe("tour du suivi Metricool", () => {
     expect(r.utilisatrices[0].projets[0].rapprochements.fait).toBe(1);
   });
 
+  it("post sorti hier soir, retiré du calendrier dans Naya avant ce tour : noté publié, à sa vraie date", async () => {
+    const d = deps({
+      lire: vi.fn(async () => ({ ok: true as const, posts: [mc({ id: "1", prevuLe: "2026-12-09T19:00:00.000Z", statut: "PUBLISHED" })] })),
+      lignesExternes: vi.fn(async () => [{ ...ligne({ id: 50, metricoolRef: "1:instagram", rapprochement: "aucun" }), scheduledFor: null }]),
+    });
+    await executerTour(d, T);
+    expect(d.mettreAJour).toHaveBeenCalledTimes(1);
+    expect(d.mettreAJour).toHaveBeenCalledWith("u1", 50, expect.objectContaining({
+      scheduledFor: new Date("2026-12-09T19:00:00.000Z"), publishedAt: new Date("2026-12-09T19:00:00.000Z"),
+      postStatus: "posted", status: "published", contentStatus: "published",
+    }));
+    expect(d.inserer).not.toHaveBeenCalled();
+    expect(d.corbeille).not.toHaveBeenCalled();
+  });
+
   it("ligne existante non lue mais à venir et jamais rapprochée : jugée sur ses données en base", async () => {
     const d = deps({
       lignesExternes: vi.fn(async () => [ligne({ id: 50, metricoolRef: "1:instagram", scheduledFor: "2026-12-30T09:00:00.000Z" })]),

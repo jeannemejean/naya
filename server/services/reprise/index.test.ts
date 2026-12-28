@@ -275,6 +275,18 @@ describe("reprendreTaches", () => {
     expect(deps.placerAteliers).toHaveBeenCalledWith("u", [expect.objectContaining({ id: 216 })], AUJ);
   });
 
+  it("un post sorti hier par Metricool, pas encore relu par le suivi : ni retiré, ni déplacé", async () => {
+    const quand = new Date("2026-10-25T19:00:00Z");
+    const posts = [{ id: 430, title: "Les meilleures campagnes", platform: "instagram", scheduledFor: quand, contentStatus: "ready", postStatus: "pending", origine: "metricool", metricoolRef: "1:instagram" }];
+    const { deps, journal } = base([], { posts, avisPosts: { posts: [{ id: 430, action: "retirer", jour: null, raison: "Son moment est passé." }] } });
+
+    const bilan = await reprendreTaches(deps, opts);
+
+    expect(bilan).toMatchObject({ postsReprogrammes: 0, postsRetires: 0 });
+    expect(posts[0].scheduledFor).toBe(quand);
+    expect(journal.filter((l) => l.contentId)).toEqual([]);
+  });
+
   // Chef d'orchestre (spec 2026-11-19 §3) : le vieux retard repoussé vers l'avant n'est jamais
   // « en retard » ; il bouchait les semaines à venir. Naya le trie maintenant.
   it("vivier : une tâche à venir dont l'échéance est dépassée de plus de 14 jours passe au jugement de Naya", async () => {

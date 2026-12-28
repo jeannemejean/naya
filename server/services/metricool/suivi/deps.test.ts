@@ -3,9 +3,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { PgDialect } from "drizzle-orm/pg-core";
 
-const h = vi.hoisted(() => ({ set: null as any, where: null as any, rendu: [] as any[] }));
+const h = vi.hoisted(() => ({ set: null as any, where: null as any, rendu: [] as any[], lignes: [] as any[] }));
 vi.mock("../../../db", () => ({
   db: {
+    select: () => ({ from: () => ({ where: async (w: any) => { h.where = w; return h.lignes; } }) }),
     update: () => ({ set: (s: any) => { h.set = s; return { where: (w: any) => { h.where = w; return { returning: async () => h.rendu }; } }; } }),
   },
 }));
@@ -19,6 +20,15 @@ const { depsSuivi, depsAtelierExterne } = await import("./deps");
 const sqlDe = (w: any) => { const q = new PgDialect().sqlToQuery(w); return { sql: q.sql, params: q.params }; };
 
 beforeEach(() => { h.set = null; h.where = null; h.rendu = []; });
+
+describe("lignes externes du projet", () => {
+  it("une ligne sans date dont la référence vient d'être lue est rendue, sans date", async () => {
+    h.lignes = [{ id: 430, metricoolRef: "7:instagram", body: "x", scheduledFor: null, postStatus: "pending", sourceId: null, remplaceContentId: null, rapprochement: "aucun", supprimeLe: null }];
+    const lignes = await depsSuivi.lignesExternes("u1", 15, new Date("2026-12-27T23:00:00Z"), new Date("2027-01-11T22:59:59Z"), ["7:instagram"]);
+    expect(lignes).toEqual([expect.objectContaining({ id: 430, metricoolRef: "7:instagram", scheduledFor: null })]);
+    expect(sqlDe(h.where).params).toEqual(expect.arrayContaining(["u1", 15, "7:instagram"]));
+  });
+});
 
 describe("réservations du rapprochement", () => {
   it("le tour réserve une ligne jamais jugée en « en_jugement »", async () => {

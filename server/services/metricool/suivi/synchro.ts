@@ -5,7 +5,9 @@
 import type { PostPlanifieMc } from "../client";
 import { jourParis } from "../../communaute/pur";
 
-export interface LigneExterne { id: number; metricoolRef: string; texte: string; scheduledFor: string; postStatus: string; sourceId: number | null; remplaceContentId: number | null; rapprochement: string | null; supprimeLe: string | null }
+export interface LigneExterne { id: number; metricoolRef: string; texte: string; scheduledFor: string; postStatus: string; sourceId: number | null; remplaceContentId: number | null; rapprochement: string | null; supprimeLe: string | null; /** Avait perdu sa date dans Naya (daterLignes) : à réécrire. */ dateRetrouvee?: true }
+/** Telle que lue en base : sa date a pu être effacée dans Naya. */
+export type LigneLue = Omit<LigneExterne, "scheduledFor" | "dateRetrouvee"> & { scheduledFor: string | null };
 
 export interface PlanSynchro {
   /** Ordre chronologique : une source vient toujours avant ses déclinaisons. */
@@ -40,6 +42,20 @@ export function premierePhrase(texte: string): string {
 
 /** Une famille (source + déclinaisons) connue pendant le tour, candidate au rattachement. */
 interface Famille { ref: string; phrase: string; instant: number; reseaux: Set<string> }
+
+/**
+ * Une ligne externe sans date reprend celle de Metricool, qui fait foi, et sera réécrite : sans
+ * ça, un post retiré du calendrier avant d'être relu n'était plus jamais noté publié. Absente de
+ * la lecture, on n'en sait rien : elle est laissée de côté.
+ */
+export function daterLignes(lignes: LigneLue[], lus: PostPlanifieMc[]): LigneExterne[] {
+  const dates = new Map(lus.map((p) => [refDe(p), p.prevuLe]));
+  return lignes.flatMap((l): LigneExterne[] => {
+    if (l.scheduledFor) return [l as LigneExterne];
+    const prevuLe = dates.get(l.metricoolRef);
+    return prevuLe ? [{ ...l, scheduledFor: prevuLe, dateRetrouvee: true }] : [];
+  });
+}
 
 const PLAN_VIDE = (): PlanSynchro => ({ inserer: [], mettreAJour: [], corbeille: [], restaurer: [], revenir: [], recorbeille: [], essais: [] });
 
@@ -87,7 +103,7 @@ export function planifierSynchro(
         plan.recorbeille.push(l.remplaceContentId!);
       }
     }
-    if (l.texte !== p.texte || instant(l.scheduledFor) !== instant(p.prevuLe) || l.postStatus !== statutNaya(p.statut)) {
+    if (l.dateRetrouvee || l.texte !== p.texte || instant(l.scheduledFor) !== instant(p.prevuLe) || l.postStatus !== statutNaya(p.statut)) {
       plan.mettreAJour.push({ id: l.id, post: p });
     }
   }

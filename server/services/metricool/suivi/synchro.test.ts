@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { planifierSynchro, premierePhrase, type LigneExterne } from "./synchro";
+import { daterLignes, planifierSynchro, premierePhrase, type LigneExterne } from "./synchro";
 import type { PostPlanifieMc } from "../client";
 
 const MAINTENANT = new Date("2026-12-10T08:00:00Z");
@@ -14,6 +14,29 @@ function ligne(l: Partial<LigneExterne> & { id: number; metricoolRef: string; sc
 }
 
 const SANS_NAYA = new Map<number, { supprimeLe: string | null; scheduledFor: string }>();
+
+describe("daterLignes — une ligne externe qui a perdu sa date", () => {
+  const PERDUE = { ...ligne({ id: 430, metricoolRef: "7:instagram", scheduledFor: "" }), scheduledFor: null };
+
+  it("elle reprend celle de Metricool, et elle est remise à jour même si rien d'autre n'a changé", () => {
+    const p = post({ id: "7", reseau: "instagram", prevuLe: "2026-12-12T19:00:00.000Z" });
+    const lignes = daterLignes([PERDUE], [p]);
+    expect(lignes).toEqual([{ ...PERDUE, scheduledFor: "2026-12-12T19:00:00.000Z", dateRetrouvee: true }]);
+    const plan = planifierSynchro(lignes, [p], MAINTENANT, FIN, SANS_NAYA);
+    expect(plan.mettreAJour).toEqual([{ id: 430, post: p }]);
+    expect(plan.inserer).toEqual([]);
+    expect(plan.corbeille).toEqual([]);
+  });
+
+  it("absente de la lecture : rien à en dire, elle est laissée de côté", () => {
+    expect(daterLignes([PERDUE], [])).toEqual([]);
+  });
+
+  it("une ligne datée ne change pas", () => {
+    const l = ligne({ id: 1, metricoolRef: "1:linkedin", scheduledFor: "2026-12-11T10:00:00.000Z" });
+    expect(daterLignes([l], [post({ id: "1", reseau: "linkedin", prevuLe: "2026-12-13T10:00:00.000Z" })])).toEqual([l]);
+  });
+});
 
 describe("planifierSynchro — insertion et mise à jour", () => {
   it("un post nouveau est inséré, source de lui-même", () => {

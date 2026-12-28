@@ -5,7 +5,7 @@
 // Règle d'or : une lecture refusée ou illisible n'écrit RIEN. Toutes les E/S passent par DepsSuivi
 // (le câblage réel est dans deps.ts) ; une erreur est journalisée et comptée, jamais levée.
 import type { ConnexionMarquesMc, ConnexionMc, MarqueMc, PostPlanifieMc, RefusMc } from "../client";
-import { planifierSynchro, statutNaya, type LigneExterne, type PlanSynchro } from "./synchro";
+import { daterLignes, planifierSynchro, statutNaya, type LigneLue, type PlanSynchro } from "./synchro";
 import { appliquer, candidats, jourSemaine, juger, type DepsRemplacement, type EtatRapprochement, type PostNaya } from "./rapprochement";
 import { heureParis, jourParis } from "../../communaute/pur";
 import { lundiDe } from "../../campagne/budget/budget";
@@ -37,7 +37,7 @@ export interface DepsSuivi {
   connexion(userId: string): Promise<ConnexionMarquesMc | null>;
   lire(cx: ConnexionMc, debut: Date, fin: Date): Promise<{ ok: true; posts: PostPlanifieMc[] } | RefusMc>;
   /** Lignes externes du projet datées dans la fenêtre (corbeille comprise), plus celles dont la référence vient d'être lue. */
-  lignesExternes(userId: string, projectId: number, debut: Date, fin: Date, refs: string[]): Promise<LigneExterne[]>;
+  lignesExternes(userId: string, projectId: number, debut: Date, fin: Date, refs: string[]): Promise<LigneLue[]>;
   etatNaya(userId: string, ids: number[]): Promise<Map<number, { supprimeLe: string | null; scheduledFor: string }>>;
   /** L'id inséré, ou null si la référence existe déjà (index unique : un autre tour l'a posée). */
   inserer(ligne: NouvelleLigneExterne): Promise<number | null>;
@@ -186,8 +186,9 @@ async function suivreProjet(deps: DepsSuivi, userId: string, cx: ConnexionMarque
 
   // 2. État en base. Une lecture de base en échec → rien n'est écrit.
   const refs = Array.from(new Set(lus.map((p) => `${p.id}:${p.reseau}`)));
-  const existantes = await essayer("lignes externes", () => deps.lignesExternes(userId, projectId, debut, fin, refs));
-  if (!existantes) return rp;
+  const lignes = await essayer("lignes externes", () => deps.lignesExternes(userId, projectId, debut, fin, refs));
+  if (!lignes) return rp;
+  const existantes = daterLignes(lignes, lus);
   const remplaces = Array.from(new Set(existantes.map((l) => l.remplaceContentId).filter((id): id is number => id != null)));
   const naya = await essayer("posts remplacés", () => deps.etatNaya(userId, remplaces));
   if (!naya) return rp;

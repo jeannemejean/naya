@@ -8,6 +8,7 @@
 // lendemain avec de quoi annuler.
 import { z } from "zod/v4";
 import { plusJours } from "@shared/atelier";
+import { estEnvoyeParNaya } from "@shared/envoi-metricool";
 
 export const SCHEMA_POSTS = z.object({
   posts: z.array(z.object({
@@ -36,14 +37,21 @@ const STATUTS_PARTIS = ["posted", "uploading", "processing", "posting"];
 const jourValide = (j: unknown): j is string => typeof j === "string" && /^\d{4}-\d{2}-\d{2}$/.test(j) && !Number.isNaN(Date.parse(j));
 const plateforme = (p?: string | null) => (p ?? "").trim().toLowerCase();
 
-/** Un post daté d'avant `jusquA` (jour Paris compris) qui n'est jamais parti. PUR. */
+/**
+ * Un post daté d'avant `jusquA` (jour Paris compris) qui n'est jamais parti. PUR.
+ * Ce qui sort par Metricool n'est noté « publié » qu'au tour de suivi suivant (8 h, 13 h, 19 h) :
+ * un post programmé là-bas n'est jamais jugé ici, un post que Naya y a envoyé seulement après une
+ * journée entière de suivi (ou tout de suite si Metricool l'a refusé).
+ */
 export function estPostManque(
-  p: { scheduledFor?: Date | string | null; publishedAt?: unknown; postStatus?: string | null; contentStatus?: string | null },
+  p: { scheduledFor?: Date | string | null; publishedAt?: unknown; postStatus?: string | null; contentStatus?: string | null; origine?: string | null; metricoolRef?: string | null },
   jourDuPost: string, jusquA: string,
 ): boolean {
   if (!p.scheduledFor || (p.publishedAt !== null && p.publishedAt !== undefined)) return false;
   if (STATUTS_PARTIS.includes((p.postStatus ?? "").trim().toLowerCase())) return false;
   if ((p.contentStatus ?? "").trim().toLowerCase() === "published") return false;
+  if ((p.origine ?? "").startsWith("metricool")) return false;
+  if (estEnvoyeParNaya(p) && p.postStatus === "pending") return jourDuPost < jusquA;
   return jourDuPost <= jusquA;
 }
 
