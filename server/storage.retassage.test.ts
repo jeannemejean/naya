@@ -352,6 +352,30 @@ describe("demi-journée : l'autre moitié reste libre", () => {
     expect(await storage.findFirstFreeSlot("u1", "2026-12-15", 60)).toEqual({ date: "2026-12-15", time: "14:00" });
   });
 
+  // Relecture du 28 déc. 2026 : ramenées à aujourd'hui à chaque passage, les tâches en retard
+  // prenaient la date du jour, passaient devant celles de demain, et échangeaient leurs jours sans fin.
+  it("des tâches en retard et des matinées pleines : chacune trouve sa place et n'en bouge plus", async () => {
+    h.demi = { "2026-12-15": "half-am", "2026-12-16": "half-am" };
+    h.taches = [1, 2, 3, 4, 5, 6].map((id) => tache(id, a(null, 60, { dueDate: new Date("2026-12-14T17:00:00Z") })));
+    for (let i = 0; i < 3; i++) await storage.fixOverlappingTasks("u1", "2026-12-15");
+    const avant = places();
+    h.ecritures = [];
+    const changes = new Map();
+    for (let i = 0; i < 3; i++) expect(await storage.fixOverlappingTasks("u1", "2026-12-15", { changes })).toBe(0);
+    expect(places()).toEqual(avant);
+    expect(h.ecritures).toEqual([]);
+    expect([...changes.values()]).toEqual([]);
+  });
+
+  it("une tâche en retard partie loin revient dès qu'une matinée a de la place, et le geste dit d'où elle vient", async () => {
+    h.demi = MATIN;
+    h.taches = [tache(1, a("10:00", 60, { scheduledDate: "2026-12-18", scheduledEndTime: "11:00", dueDate: new Date("2026-12-14T17:00:00Z") }))];
+    const changes = new Map();
+    await storage.fixOverlappingTasks("u1", "2026-12-15", { changes });
+    expect(places()).toEqual({ 1: "15 10:00" });
+    expect(changes.get(1)).toMatchObject({ jourAvant: "2026-12-18", jour: "2026-12-15", heure: "10:00" });
+  });
+
   it("un second passage ne change plus rien", async () => {
     h.demi = MATIN;
     h.taches = [tache(1, a("11:00", 60)), tache(2, a("14:00", 45)), tache(3, a(null, 60)), tache(4, a("16:00", 90))];

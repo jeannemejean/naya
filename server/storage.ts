@@ -5035,7 +5035,10 @@ export class DatabaseStorage implements IStorage {
 
     // Chef d'orchestre (spec 2026-11-19) : une tâche partie après son échéance revient aujourd'hui ;
     // le rangement par rang ci-dessous décide ensuite si elle garde sa place.
-    let ramenees = 0;
+    // Sa place d'avant est retenue, rien n'est écrit ici : elle n'est réécrite que si sa place finale
+    // change, et son rang garde sa date. Sans ça, deux tâches en retard échangeaient leurs jours à
+    // chaque passage dès que les journées étaient pleines (relecture du 28 déc. 2026).
+    const venueDe = new Map<number, { jour: string; heure: string | null; fin: string | null }>();
     // Partie à plus d'un an parce qu'aucune journée ne peut l'accueillir (débordement sans fin
     // corrigé le 16 déc. 2026) : elle revient aussi, « à caser ».
     const plage = plusLonguePlage({ dayStartMin, dayEndMin, lunchStartMin, lunchEndMin, lunchEnabled });
@@ -5047,13 +5050,12 @@ export class DatabaseStorage implements IStorage {
       // Au-delà du prochain jour ouvré seulement : une tâche ramenée qui déborde à demain ne
       // repart pas en boucle à chaque tour du re-tassage.
       if (!egaree(t) && (!aRamener(t, parisToday) || (t.scheduledDate ?? '') <= nextWorkDay(jourRamenee))) continue;
-      const jour = jourRamenee;
-      await db.update(tasks).set({ scheduledDate: jour, scheduledTime: null, scheduledEndTime: null })
-        .where(and(eq(tasks.id, t.id), eq(tasks.userId, userId)));
-      t.scheduledDate = jour; t.scheduledTime = null; t.scheduledEndTime = null;
-      ramenees++;
+      venueDe.set(t.id, { jour: t.scheduledDate!, heure: t.scheduledTime, fin: t.scheduledEndTime });
+      t.scheduledDate = jourRamenee; t.scheduledTime = null; t.scheduledEndTime = null;
     }
-    if (ramenees > 0) console.log(`[orchestre] ${ramenees} tâche(s) partie(s) après leur échéance ramenée(s) au ${jourRamenee} user=${userId}`);
+    // Sans heure, elles se placent dans l'ordre reçu : toujours le même, celui où elles étaient.
+    const ordreDe = (id: number) => { const p = venueDe.get(id); return p ? `${p.jour} ${p.heure ?? "99:99"}` : ""; };
+    if (venueDe.size > 0) toFix.sort((a, b) => ordreDe(a.id).localeCompare(ordreDe(b.id)) || (venueDe.has(a.id) && venueDe.has(b.id) ? a.id - b.id : 0));
 
     // Grouper par date. Les tâches SANS créneau sont incluses (marquées `unplaced`) :
     // exigence produit — aucune tâche ne doit rester « non planifiée ».
@@ -5267,7 +5269,7 @@ export class DatabaseStorage implements IStorage {
         const rangs = dayTasks
           .map((x) => {
             const t = parId.get(x.id)!;
-            return { id: x.id, priority: t.priority, scheduledDate: t.scheduledDate, critique: (t as any).critique === true,
+            return { id: x.id, priority: t.priority, scheduledDate: venueDe.get(t.id)?.jour ?? t.scheduledDate, critique: (t as any).critique === true,
               contrainte: contrainteDe(t, { aujourdhui: parisToday, jourPost: t.contentId != null ? jourParPost.get(t.contentId) : null }) };
           })
           .sort(comparerRang);
@@ -5280,22 +5282,24 @@ export class DatabaseStorage implements IStorage {
     if (sansPlace.length > 0) {
       console.warn(`[fixOverlappingTasks] sans place, gardée(s) à leur jour sans heure : ${sansPlace.slice(0, 10).join(', ')} user=${userId}`);
     }
+    // Une tâche ramenée que rien n'a pu accueillir : à son nouveau jour, « à caser ».
+    for (const id of Array.from(venueDe.keys())) if (!positions.has(id)) positions.set(id, { jour: parId.get(id)!.scheduledDate!, debut: null, fin: null });
     // Une écriture par tâche, à sa place finale.
+    let ecrites = 0, ramenees = 0;
     for (const [id, pos] of Array.from(positions)) {
+      const avant = venueDe.get(id);
+      const jourAvant = avant?.jour ?? parId.get(id)!.scheduledDate;
+      const heure = pos.debut == null ? null : formatTime(pos.debut), fin = pos.fin == null ? null : formatTime(pos.fin);
+      if (avant && avant.jour === pos.jour && avant.heure === heure && avant.fin === fin) continue;
       await db.update(tasks)
-        .set({
-          ...(pos.jour !== parId.get(id)!.scheduledDate ? { scheduledDate: pos.jour } : {}),
-          scheduledTime: pos.debut == null ? null : formatTime(pos.debut),
-          scheduledEndTime: pos.fin == null ? null : formatTime(pos.fin),
-        })
+        .set({ ...(pos.jour !== jourAvant ? { scheduledDate: pos.jour } : {}), scheduledTime: heure, scheduledEndTime: fin })
         .where(eq(tasks.id, id));
-      geste?.changes.set(id, {
-        id, titre: parId.get(id)!.title,
-        jourAvant: geste.changes.get(id)?.jourAvant ?? parId.get(id)!.scheduledDate,
-        jour: pos.jour, heure: pos.debut == null ? null : formatTime(pos.debut), fin: pos.fin == null ? null : formatTime(pos.fin),
-      });
+      ecrites++;
+      if (avant && pos.jour < avant.jour) ramenees++;
+      geste?.changes.set(id, { id, titre: parId.get(id)!.title, jourAvant: geste.changes.get(id)?.jourAvant ?? jourAvant, jour: pos.jour, heure, fin });
     }
-    return positions.size;
+    if (ramenees > 0) console.log(`[orchestre] ${ramenees} tâche(s) partie(s) après leur échéance ramenée(s) plus tôt user=${userId}`);
+    return ecrites;
   }
 
   async archiveIncompleteFutureTasks(userId: string, fromDate: string): Promise<number> {
