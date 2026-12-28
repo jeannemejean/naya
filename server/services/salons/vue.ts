@@ -1,5 +1,5 @@
 // La page d'un salon et son résumé, assemblés depuis ce qui est en base. PUR.
-import { momentDe, nommeLeSalon, type ResumeSalon, type VuePostSalon, type VueSalon } from "@shared/salons";
+import { momentDe, nommeLeSalon, type ResumeSalon, type Suite, type VuePostSalon, type VueSalon } from "@shared/salons";
 import { parisTodayString } from "../../utils/timezone";
 import { rafraichir, type FicheSalon } from "./geste";
 import { aEcrire, type Rencontre } from "./rencontres";
@@ -14,7 +14,18 @@ export interface DonneesVue {
   prospects: ProspectDuSalon[];
   /** Messages partis vers eux, tous sujets confondus. */
   envoyes: { leadId: number; texte: string; le: Date }[];
-  rencontres: Rencontre[]; medias: Map<number, string>; posts: VuePostSalon[];
+  rencontres: Rencontre[]; medias: Map<number, string>;
+  /** Ses posts ; annulé, ceux qu'elle avait prévus elle-même et qui restent au calendrier. */
+  posts: VuePostSalon[]; tacheRestante?: VueSalon["tacheRestante"];
+}
+
+/** Annulé : Naya n'a rangé que ce qu'elle avait ajouté. */
+export function quiReste(suite: Suite | null): { posts: number[]; tacheId: number | null } {
+  const siennes = (suite?.lignes ?? []).flatMap((l) => (l.genre !== "jour" && l.repris ? [l] : []));
+  return {
+    posts: siennes.flatMap((l) => (l.genre === "post" && l.contentId !== null ? [l.contentId] : [])),
+    tacheId: siennes.flatMap((l) => (l.genre === "messages" ? [l.tacheId] : []))[0] ?? null,
+  };
 }
 
 const nomDe = (p: ProspectDuSalon) => p.entreprise?.trim() || p.nom;
@@ -64,7 +75,7 @@ export function assemblerVue(o: DonneesVue): VueSalon {
       }).sort(alpha),
       enAttente: annonces.length, retenus: retenus.map(lien), aValider: aValider.map(lien),
     },
-    rencontres, photos: photos(f.photos), posts: o.posts, aEcrire: faire.messages.length + faire.posts.length, enTrain: o.enTrain,
+    rencontres, photos: photos(f.photos), posts: o.posts, aEcrire: faire.messages.length + faire.posts.length, enTrain: o.enTrain, tacheRestante: o.tacheRestante ?? null,
   };
 }
 

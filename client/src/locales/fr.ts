@@ -6334,7 +6334,7 @@ const fr = {
   fait: {
    valide: "C'est en place",
    jour: "Le nouveau jour est noté partout",
-   annule: "Posts et tâches rangés, ta journée est rendue",
+   annule: "C'est annulé, ta journée est rendue",
    ecarte: "C'est noté, Naya ne t'en parle plus",
    revenu: "C'est remis en place",
    messages_one: "{{count}} message prêt annonce l'ancien jour : il attend ta correction.",
@@ -6447,7 +6447,9 @@ const fr = {
    ecrire_other: "Leur écrire",
   },
   annule: {
-   texte: "Tu n'y vas plus. Les posts prévus sont dans la corbeille de l'atelier et ta journée est rendue.",
+   texte: "Tu n'y vas plus. Les posts ajoutés par Naya sont dans la corbeille de l'atelier et ta journée est rendue.",
+   posts: "Ces posts sont encore prévus",
+   tache: "Ta tâche « {{titre}} » reste au {{jour}}.",
    ecarte: "Naya ne te propose rien autour de ce salon.",
    revenir: "Finalement, j'y vais",
   },

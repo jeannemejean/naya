@@ -24,7 +24,7 @@ const base: VueSalon = {
     { id: null, leadId: 7, campagneId: 11, nom: "Maison Léa", personne: "Léa Martin", vue: false, notes: "", photos: [], prevenue: true, message: null, canal: null, envoyeLe: null },
     { id: 2, leadId: null, campagneId: null, nom: "Petite Main", personne: null, vue: true, notes: "Cherche un photographe", photos: [{ id: 3, url: "https://x/3.jpg" }], prevenue: false, message: null, canal: null, envoyeLe: null },
   ],
-  photos: [], posts: [{ id: 290, role: "apres", titre: "Ce que j'ai vu", reseau: "instagram", projet: "Agence JMD", jour: "2027-01-21", heure: "19:00", etat: "a_rediger" }], aEcrire: 0, enTrain: false,
+  photos: [], posts: [{ id: 290, role: "apres", titre: "Ce que j'ai vu", reseau: "instagram", projet: "Agence JMD", jour: "2027-01-21", heure: "19:00", etat: "a_rediger" }], aEcrire: 0, enTrain: false, tacheRestante: null,
 };
 const page = (o: Partial<VueSalon> = {}) => rendre(<FicheSalon salon={{ ...base, ...o }} onRelire={() => {}} />, cacheNeuf()).replace(/&#x27;/g, "'").replace(/[\u00a0\u202f]/g, " ");
 const propre = (h: string) => { expect(h).not.toMatch(/salons\.\w|undefined|NaN|\{\{/); expect(h.replace(/<[^>]*>/g, " ")).not.toMatch(/\b(jalon|phase|levier|pipeline|KPI|générer)\b/i); return h; };
@@ -81,6 +81,12 @@ describe("une fois en place", () => {
     for (const x of ["sait que tu viens", "ne sait encore", "l'annoncent, pas encore"]) expect(tout).not.toContain(x);
     const mele = avec({ enAttente: 3, retenus: [{ leadId: 8, campagneId: 11 }], prevenues: [...base.prospection.prevenues, { ...base.prospection.prevenues[0], leadId: 12, avant: false }] });
     expect(mele).toContain("1 marque sait que tu viens. 2 messages prêts l'annoncent, pas encore envoyés.");
+  });
+  it("annulé : les posts et la tâche qu'elle avait prévus sont nommés, avec leur lien", () => {
+    const o = { statut: "annule" as const, moment: "annule" as const, changement: { genre: "annulation" as const, le: "x", anciens: ["2027-01-16"] } };
+    const h = propre(page({ ...o, tacheRestante: { titre: "Envoyer l'idée développée", jour: "2027-01-18" } }));
+    for (const x of ["Ces posts sont encore prévus", "post=290", "Ta tâche « Envoyer l'idée développée » reste au lundi 18 janvier."]) expect(h).toContain(x);
+    expect(page({ ...o, posts: [] })).not.toMatch(/encore prévus|Ta tâche/);
   });
   it("des messages prêts attendent sa validation : le nombre et le lien", () => {
     const h = propre(page({ statut: "suivi", moment: "avant", prospection: { ...base.prospection, aValider: [{ leadId: 8, campagneId: 11 }] } }));

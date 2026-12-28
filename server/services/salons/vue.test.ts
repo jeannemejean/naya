@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assemblerVue, resumer, type DonneesVue } from "./vue";
+import { quiReste, assemblerVue, resumer, type DonneesVue } from "./vue";
 
 const base = (x: Partial<DonneesVue> = {}): DonneesVue => ({
   fiche: { id: 1, nom: "Who's Next", genre: "salon", lieu: "Paris", debut: "2027-01-16", fin: "2027-01-18", jours: ["2027-01-16"], statut: "suivi", campagnes: [{ id: 11, extrait: "le samedi 16" }], suite: { lignes: [] }, changement: null, signal: null, notes: "", photos: [] },
@@ -21,6 +21,13 @@ describe("la page d'un salon", () => {
     // Encore faux : c'est une correction qu'on lui demande, pas une validation.
     const change = assemblerVue({ ...b, prospects, fiche: { ...b.fiche, jours: ["2027-01-17"], changement: { genre: "jour", le: "2027-01-08T10:00:00.000Z", anciens: ["2027-01-16"] } } }).prospection;
     expect([change.retenus.length, change.aValider]).toEqual([enAttente, []]);
+  });
+  it("annulé : ce qu'elle avait prévu elle-même reste, et se dit", () => {
+    const poste = (cle: string, contentId: number | null, repris: boolean) => ({ cle, genre: "post", role: "apres", contentId, repris }) as any;
+    const lignes = [poste("a", 335, true), poste("b", 1002, false), poste("c", null, true), { cle: "messages", genre: "messages", jour: "2027-01-18", titre: "Écrire", tacheId: 1347, repris: true } as any];
+    expect(quiReste({ lignes })).toEqual({ posts: [335], tacheId: 1347 });
+    expect(quiReste({ lignes: [{ ...lignes[3], repris: false }] })).toEqual({ posts: [], tacheId: null });
+    expect(quiReste(null)).toEqual({ posts: [], tacheId: null });
   });
   it("dit qui sait déjà, et qui recevra encore le message", () => {
     const v = assemblerVue(base());

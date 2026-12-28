@@ -24,7 +24,7 @@ import { choisirComptes, preparerSuite, SCHEMA_COMPTE, type CompteLu, type DepsP
 import { apresSalon, memeNom, type DepsRencontres, type Rencontre } from "./rencontres";
 import { raisonSalon } from "./retenue";
 import { creerFiche, ecrireRencontre, lireFiche, lireFiches, lireRencontres, ecrireSuite, majFiche, mediasDe, roleLu } from "./stockage";
-import { assemblerVue, type ProspectDuSalon } from "./vue";
+import { assemblerVue, quiReste, type ProspectDuSalon } from "./vue";
 
 const aujourdhui = () => parisTodayString(new Date());
 const nuit = (jour: string) => new Date(`${jour}T00:00:00Z`);
@@ -280,9 +280,10 @@ export const depsRencontres: DepsRencontres = {
   },
 };
 
-async function postsDe(userId: string, salonId: number): Promise<VuePostSalon[]> {
+async function postsDe(userId: string, quels: number | number[]): Promise<VuePostSalon[]> {
+  if (Array.isArray(quels) && !quels.length) return [];
   const [l, projets] = await Promise.all([
-    db.select().from(content).where(and(eq(content.userId, userId), eq(content.salonId, salonId), isNull(content.supprimeLe))).orderBy(content.scheduledFor),
+    db.select().from(content).where(and(eq(content.userId, userId), Array.isArray(quels) ? inArray(content.id, quels) : eq(content.salonId, quels), isNull(content.supprimeLe))).orderBy(content.scheduledFor),
     storage.getProjects(userId, 1000),
   ]);
   const noms = new Map(projets.map((p) => [p.id, p.name]));
@@ -356,7 +357,12 @@ export async function lignesAccueil(userId: string, jour: string): Promise<Ligne
 export async function vueDe(userId: string, id: number): Promise<VueSalon | null> {
   const f = await lireFiche(userId, id);
   if (!f) return null;
-  const [campagnes, { prospects, envoyes }, rencontres, posts] = await Promise.all([campagnesDe(userId, f), prospectsDe(userId, f), lireRencontres(userId, [id]), postsDe(userId, id)]);
+  const reste = f.statut === "annule" ? quiReste(f.suite) : null;
+  const [campagnes, { prospects, envoyes }, rencontres, tousPosts, tache] = await Promise.all([
+    campagnesDe(userId, f), prospectsDe(userId, f), lireRencontres(userId, [id]), postsDe(userId, reste ? reste.posts : id), reste?.tacheId != null ? storage.getTask(reste.tacheId) : null,
+  ]);
+  const posts = reste ? tousPosts.filter((p) => p.etat !== "publie") : tousPosts;
+  const tacheRestante = tache && tache.userId === userId && !tache.completed && !tache.archivedAt && tache.scheduledDate ? { titre: tache.title, jour: tache.scheduledDate } : null;
   const medias = await mediasDe(userId, Array.from(new Set([...f.photos, ...rencontres.flatMap((r) => r.photos)])));
-  return assemblerVue({ fiche: f, aujourdhui: aujourdhui(), campagnes: new Map(campagnes.map((c) => [c.id, c.name])), enTrain: enTrain.has(`${userId}|${id}`), prospects, envoyes, rencontres, medias, posts });
+  return assemblerVue({ fiche: f, aujourdhui: aujourdhui(), campagnes: new Map(campagnes.map((c) => [c.id, c.name])), enTrain: enTrain.has(`${userId}|${id}`), prospects, envoyes, rencontres, medias, posts, tacheRestante });
 }

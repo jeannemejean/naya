@@ -186,6 +186,8 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
     if (noms === undefined) { toast({ title: t("atelier.collaborateursInvalides"), variant: "destructive" }); return; }
     if ((noms ?? []).join(",") !== (post.collaborateurs ?? []).join(",")) void changerChamp({ collaborateurs: noms });
   };
+  /** Ce post attend ce qu'elle aura vu sur un salon : rien ne manque de son fait. */
+  const attendNotes = !!post.attendNotes && post.etat === "a_rediger" && !ecritSoi && !enRedaction;
   const manques = modifiable
     ? manquesPourValider({ genre: genreDuPost({ postFormat: format }), body: texte, scheduledFor: date, medias: genresMedias, maintenant: new Date() })
     : [];
@@ -462,12 +464,12 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
           <Etape n={avecZone ? 3 : 2} titre={t(`atelier.carte.etapeTexte.${texteDe}`)} testId="etape-texte"
             droite={enregistre === "encours" ? t("atelier.enregistrement") : enregistre === "ok" ? t("atelier.enregistre") : enregistre === "erreur" ? t("atelier.nonEnregistre") : ""}>
             {texteDe === "story" && <p className="-mt-1 text-[13px] text-muted-foreground">{t("atelier.carte.storyTexteAide")}</p>}
-            {post.attendNotes && post.etat === "a_rediger" && !ecritSoi && !enRedaction ? (
+            {attendNotes ? (
               <div className="space-y-2.5 rounded-2xl border border-border p-4">
-                <p className="text-sm text-foreground">{t("salons.atelier.attend", { nom: post.attendNotes.nom })}</p>
+                <p className="text-sm text-foreground">{t("salons.atelier.attend", { nom: post.attendNotes!.nom })}</p>
                 {(post.consigne || post.body)?.trim() ? <p className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground">{(post.consigne || post.body).trim()}</p> : null}
                 <div className="flex flex-wrap gap-2">
-                  <Button asChild size="sm" variant="outline" className="min-h-10"><Link href={`/salons/${post.attendNotes.id}`}>{t("salons.atelier.noter")}</Link></Button>
+                  <Button asChild size="sm" variant="outline" className="min-h-10"><Link href={`/salons/${post.attendNotes!.id}`}>{t("salons.atelier.noter")}</Link></Button>
                   <Button size="sm" variant="ghost" className="min-h-10" onClick={() => { setTexte(""); setEcritSoi(true); }}>{t("salons.atelier.soi")}</Button>
                 </div>
               </div>
@@ -658,7 +660,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
         <footer className={cn("sticky bottom-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-border bg-card px-5 py-3.5 sm:px-7", !enPanneau && "rounded-b-2xl")} data-testid="pied-carte">
           <div className="min-w-0 flex-1 basis-56 text-[13px] leading-snug text-muted-foreground" aria-live="polite">
             {manques.length > 0 && !enRedaction ? (
-              <ul className="space-y-0.5 text-naya-mauve">{manques.map((m) => <li key={m}>{t(m === "visuel" && !formatsDu(post.platform).includes("text") ? "atelier.carte.visuelManque" : `atelier.manques.${m}`)}</li>)}</ul>
+              <ul className="space-y-0.5 text-naya-mauve">{manques.map((m) => m === "texte" && attendNotes ? <li key={m} className="text-muted-foreground">{t("salons.posts.etat.attend_notes")}</li> : <li key={m}>{t(m === "visuel" && !formatsDu(post.platform).includes("text") ? "atelier.carte.visuelManque" : `atelier.manques.${m}`)}</li>)}</ul>
             ) : <p>{suite}</p>}
             {/* Une story pas sortie garde sa journée : son heure passée n'est ni un retard ni un manqué. */}
             {storyDuJour({ postFormat: format, scheduledFor: date }, new Date()) && (

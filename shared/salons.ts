@@ -55,6 +55,8 @@ export interface VueSalon {
   aEcrire: number;
   /** Naya prépare la suite ou écrit, en ce moment. */
   enTrain: boolean;
+  /** Salon annulé : sa propre tâche « écrire aux marques », restée dans son Planning. */
+  tacheRestante: { titre: string; jour: string } | null;
 }
 /** GET /api/salons : ce que le Planning et la page d'une campagne affichent. */
 export interface ResumeSalon { id: number; nom: string; genre: GenreSalon; jours: string[]; statut: StatutSalon; moment: MomentSalon; campagnes: number[] }

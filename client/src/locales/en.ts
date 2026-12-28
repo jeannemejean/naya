@@ -6330,7 +6330,7 @@ const en = {
   fait: {
    valide: "It's all set",
    jour: "The new day is noted everywhere",
-   annule: "Posts and tasks put away, your day is free again",
+   annule: "Cancelled, your day is free again",
    ecarte: "Noted, Naya won't mention it again",
    revenu: "It's back in place",
    messages_one: "{{count}} message ready to go gives the old day: it's waiting for your correction.",
@@ -6443,7 +6443,9 @@ const en = {
    ecrire_other: "Write to them",
   },
   annule: {
-   texte: "You're no longer going. The planned posts are in the studio's bin and your day is free again.",
+   texte: "You're no longer going. The posts Naya added are in the studio's bin and your day is free again.",
+   posts: "These posts are still planned",
+   tache: "Your task “{{titre}}” stays on {{jour}}.",
    ecarte: "Naya isn't suggesting anything around this show.",
    revenir: "I'm going after all",
   },

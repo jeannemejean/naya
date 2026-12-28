@@ -27,14 +27,14 @@ export function etatPostSalon(p: VuePostSalon, salon: Pick<VueSalon, "aEcrire" |
   return p.etat === "a_rediger" && p.role !== "annonce" && !desNotes ? "attend_notes" : p.etat;
 }
 
-function Posts({ salon, roles }: { salon: VueSalon; roles: VuePostSalon["role"][] }) {
+function Posts({ salon, roles, titre = "salons.posts.titre" }: { salon: VueSalon; roles: VuePostSalon["role"][]; titre?: string }) {
   const { t } = useTranslation();
   const langue = useLangue();
   const posts = salon.posts.filter((p) => roles.includes(p.role));
   if (!posts.length) return null;
   return (
     <section className={PAVE} aria-labelledby={`salon-posts-${roles[0]}`}>
-      <Titre id={`salon-posts-${roles[0]}`}>{t("salons.posts.titre")}</Titre>
+      <Titre id={`salon-posts-${roles[0]}`}>{t(titre)}</Titre>
       <ul className="mt-1 divide-y divide-border">
         {posts.map((p) => {
           const jour = p.jour ? phraseJours([p.jour], langue) : "";
@@ -193,9 +193,12 @@ export function FicheSalon({ salon, onRelire }: { salon: VueSalon; onRelire: () 
         {(moment === "annule" || moment === "ecarte") && (
           <section className={PAVE}>
             <p>{t(moment === "annule" ? "salons.annule.texte" : "salons.annule.ecarte")}</p>
+            {salon.tacheRestante && <p className="mt-2">{t("salons.annule.tache", { titre: salon.tacheRestante.titre, jour: phraseJours([salon.tacheRestante.jour], langue) })}</p>}
             {salon.fin >= formatLocalDate(new Date()) && <button type="button" className={`${BOUTON} mt-3`} disabled={occupe} onClick={() => agir("/revenir", undefined, "salons.fait.revenu")}>{t("salons.annule.revenir")}</button>}
           </section>
         )}
+
+        {moment === "annule" && <Posts salon={salon} roles={["annonce", "jour", "apres"]} titre="salons.annule.posts" />}
 
         {!changer && (moment === "a_dater" || moment === "a_valider" || moment === "avant" || moment === "jour") && (
           <div className="flex flex-wrap gap-3">
