@@ -34,7 +34,8 @@ export function useCeQuiMarche(projet: number | "tout") {
       if (!r.ok) throw new Error(`ce_qui_marche_${r.status}`);
       return r.json();
     },
-    staleTime: 10 * 60_000, retry: 1,
+    // Une panne se dit dans le bloc : elle ne remplace jamais l'atelier par un écran d'erreur.
+    staleTime: 10 * 60_000, retry: 1, throwOnError: false,
   });
 }
 
