@@ -9,7 +9,7 @@ const VIDEO = { url: "https://media.naya.test/reel.mp4", genre: "video" as const
 const IMAGE = { url: "https://media.naya.test/i.jpg", genre: "image" as const };
 
 /** Une utilisatrice, ses posts en mémoire, sa connexion et un faux Metricool. */
-function monde(o: { faux?: OptionsFaux; actif?: boolean; brouillon?: boolean; marques?: Array<{ blogId: string; nom: string; projectId: number | null }>; top?: any } = {}) {
+function monde(o: { faux?: OptionsFaux; actif?: boolean; brouillon?: boolean | ((reseau: string) => boolean); marques?: Array<{ blogId: string; nom: string; projectId: number | null }>; top?: any } = {}) {
   const faux = fauxMetricool({ marques: { "6238443": { nom: "jeanne__md", reseaux: ["instagram", "facebook", "linkedin", "tiktok"] } }, ...o.faux });
   const posts = new Map<number, any>();
   const taches: Array<{ postId: number; message: string }> = [];
@@ -20,7 +20,7 @@ function monde(o: { faux?: OptionsFaux; actif?: boolean; brouillon?: boolean; ma
     f: faux.f,
     maintenant: () => MAINTENANT,
     actif: () => o.actif !== false,
-    brouillon: () => o.brouillon === true,
+    brouillon: (_u, reseau) => (typeof o.brouillon === "function" ? o.brouillon(String(reseau).toLowerCase()) : o.brouillon === true),
     connexion: async () => ({ jeton: "jeton-factice", mcUserId: "42", marques: o.marques ?? [{ blogId: "6238443", nom: "jeanne__md", projectId: 15 }] }),
     profils: async (cx) => { const r = await reseauxDesMarques(cx.jeton, cx.mcUserId, faux.f); return r.ok ? r.parMarque : null; },
     comptes: async (cx) => { const r = await reseauxDesMarques(cx.jeton, cx.mcUserId, faux.f); return r.ok ? r.comptes : null; },
@@ -312,6 +312,31 @@ describe("mettreAJourPost", () => {
     await m.deps.majPost(7, "u1", { body: "Autre" });
     expect(await mettreAJourPost(m.deps, "u1", m.posts.get(7))).toEqual({ envoi: "brouillon" });
     expect(m.faux.appels.filter((a) => a.methode === "PUT")[0].corps.draft).toBe(true);
+  });
+
+  it("LinkedIn seul en envoi normal : il est programmé, Instagram reste en brouillon", async () => {
+    const m = monde({ brouillon: (r) => r !== "linkedin" });
+    expect(await envoyerSur(m, m.ajouter({ id: 8, platform: "LinkedIn", postFormat: "feed_image" }, [IMAGE]))).toEqual({ envoi: "programme" });
+    expect(await envoyerSur(m, m.ajouter({ id: 9, platform: "instagram", postFormat: "feed_image" }, [IMAGE]))).toEqual({ envoi: "brouillon" });
+    expect(m.faux.appels.filter((a) => a.methode === "POST").map((a) => [a.corps.providers[0].network, a.corps.draft, a.corps.autoPublish]))
+      .toEqual([["linkedin", false, true], ["instagram", true, true]]);
+    expect(m.posts.get(8).envoiMetricool.brouillon).toBe(false);
+  });
+
+  it("programmé sur LinkedIn puis passé sur Instagram, encore en brouillon : il ne se publie pas seul", async () => {
+    const m = monde({ brouillon: (r) => r !== "linkedin" });
+    await envoyerSur(m, m.ajouter({ platform: "linkedin", postFormat: "feed_image" }, [IMAGE]));
+    await m.deps.majPost(7, "u1", { platform: "instagram" });
+    await mettreAJourPost(m.deps, "u1", m.posts.get(7));
+    expect(m.faux.appels.filter((a) => a.methode === "PUT").at(-1)!.corps).toMatchObject({ draft: true, providers: [{ network: "instagram" }] });
+  });
+
+  it("un brouillon Instagram passé sur LinkedIn reste un brouillon : seul un geste le programme", async () => {
+    const m = monde({ brouillon: (r) => r !== "linkedin" });
+    await envoyerSur(m, m.ajouter({ platform: "instagram", postFormat: "feed_image" }, [IMAGE]));
+    await m.deps.majPost(7, "u1", { platform: "linkedin" });
+    await mettreAJourPost(m.deps, "u1", m.posts.get(7));
+    expect(m.faux.appels.filter((a) => a.methode === "PUT").at(-1)!.corps.draft).toBe(true);
   });
 
   it("modification refusée : l'échec prévient que l'ancienne version partirait", async () => {

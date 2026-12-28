@@ -81,7 +81,7 @@ async function vuePost(userId: string, p: any, noms: Map<number, string>, compte
     programme: p.autoPost === true && etat === "valide" && p.finirSurTelephone !== true && !parMetricool.has(p.projectId),
     // Envoi à Metricool (spec 2026-12-21-metricool-envoi) : null hors d'un projet relié à une marque.
     // Le même réglage que l'envoi, jamais la trace d'un ancien envoi : le bouton dit ce qui va partir.
-    metricool: carteMetricool && { ...carteMetricool, enBrouillon: brouillonMetricoolPour(userId) },
+    metricool: carteMetricool && { ...carteMetricool, enBrouillon: brouillonMetricoolPour(userId, p.platform) },
     erreurPublication: p.postStatus === "failed" && p.lastError ? raisonLisible(p.lastError) : null,
     premierCommentaire: p.premierCommentaire ?? null,
     couvertureOffsetMs: p.couvertureOffsetMs ?? null,

@@ -1,9 +1,12 @@
 // Envoi à Metricool (spec 2026-12-21-metricool-envoi, § 1) : activé par utilisatrice via
 // METRICOOL_ENVOI_USERS (ids séparés par des virgules), relue à chaque appel. Vide : rien ne change.
 // METRICOOL_ENVOI_BROUILLON_USERS : les envois partent en brouillon (premier vrai envoi).
+// METRICOOL_ENVOI_NORMAL_RESEAUX : les réseaux déjà contrôlés, qui partent normalement malgré le mode
+// brouillon (« linkedin », oui de Jeanne du 28 déc. 2026). Vide : tous les réseaux restent en brouillon.
 // Jamais sans le suivi (METRICOOL_SUIVI_USERS) : c'est lui qui marque le post publié, ou en erreur.
 import { sql, type SQL } from "drizzle-orm";
 import { utilisatricesSuiviMetricool } from "../suivi/interrupteur";
+import { reseauEnvoi } from "./charge";
 
 const liste = (v: string | undefined) => (v ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 
@@ -14,8 +17,11 @@ export function utilisatricesEnvoiMetricool(env: NodeJS.ProcessEnv = process.env
 export function envoiMetricoolActifPour(userId: string, env: NodeJS.ProcessEnv = process.env): boolean {
   return utilisatricesEnvoiMetricool(env).includes(userId);
 }
-export function brouillonMetricoolPour(userId: string, env: NodeJS.ProcessEnv = process.env): boolean {
-  return liste(env.METRICOOL_ENVOI_BROUILLON_USERS).includes(userId);
+/** Ce réseau part-il en brouillon ? Un réseau illisible y reste : jamais publié par défaut. */
+export function brouillonMetricoolPour(userId: string, plateforme: string | null | undefined, env: NodeJS.ProcessEnv = process.env): boolean {
+  if (!liste(env.METRICOOL_ENVOI_BROUILLON_USERS).includes(userId)) return false;
+  const reseau = reseauEnvoi(plateforme);
+  return !reseau || !liste(env.METRICOOL_ENVOI_NORMAL_RESEAUX).some((r) => reseauEnvoi(r) === reseau);
 }
 
 /**

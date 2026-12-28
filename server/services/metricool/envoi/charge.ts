@@ -105,6 +105,21 @@ function donneesInstagram(post: PostEnvoi, medias: MediaEnvoi[], type: ReturnTyp
   return d;
 }
 
+const TITRE_DOCUMENT_MAX = 58;
+/**
+ * Le titre d'un document LinkedIn (58 signes au plus) : coupé à la fin d'une phrase ou aux deux-points,
+ * sinon entre deux mots. Un titre de carte trop long ne fait jamais refuser le post.
+ */
+function titreDocument(titre: string): string {
+  const signes = Array.from(titre);
+  if (signes.length <= TITRE_DOCUMENT_MAX) return titre || "Document";
+  const debut = signes.slice(0, TITRE_DOCUMENT_MAX - 1).join("");
+  const phrase = debut.match(/^(.{20,}?)\s?[:.!?—]\s/)?.[1];
+  if (phrase) return phrase.trim();
+  const finMot = /\s/.test(signes[TITRE_DOCUMENT_MAX - 1]) ? debut : debut.replace(/\s+\S*$/, "");
+  return `${finMot.trim() || debut}…`;
+}
+
 /** Les champs vides ne partent pas (Metricool les lirait comme un choix). */
 const sansVides = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== ""));
 
@@ -146,7 +161,7 @@ export function chargeMetricool(post: PostEnvoi, medias: MediaEnvoi[], o: { brou
     const sondage = format === "poll" ? options?.sondage : undefined;
     c.linkedinData = {
       type: format === "poll" ? "poll" : "post", previewIncluded: true, publishImagesAsPDF: pdf,
-      ...(pdf ? { documentTitle: titre || "Document" } : {}),
+      ...(pdf ? { documentTitle: titreDocument(titre) } : {}),
       ...(sondage ? { poll: {
         question: sondage.question ?? "", options: sondage.choix.map((text) => ({ text })), settings: { duration: DUREES_LINKEDIN[sondage.jours] ?? "SEVEN_DAYS" },
       } } : {}),

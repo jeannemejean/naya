@@ -49,7 +49,7 @@ export const depsEnvoi: DepsEnvoi = {
   f: (...a) => fetch(...a),
   maintenant: () => new Date(),
   actif: (userId) => envoiMetricoolActifPour(userId),
-  brouillon: (userId) => brouillonMetricoolPour(userId),
+  brouillon: (userId, plateforme) => brouillonMetricoolPour(userId, plateforme),
   connexion: (userId) => lireConnexionMetricool(userId),
   async profils(cx: ConnexionMarquesMc) {
     return (await marquesLues(cx))?.parMarque ?? null;

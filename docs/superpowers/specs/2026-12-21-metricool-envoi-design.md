@@ -67,6 +67,11 @@ sur la carte.
   pas. La carte dit alors « Brouillon dans Metricool ». Le mode est gardé dans
   `envoi_metricool.brouillon` et n'entre pas dans l'empreinte : un post parti en brouillon le
   reste à chaque mise à jour, et ne devient jamais publiable sans un geste dans Metricool.
+- **Envoi normal, réseau par réseau** (28 déc. 2026, oui de Jeanne pour LinkedIn, profil et page).
+  `METRICOOL_ENVOI_NORMAL_RESEAUX` (« linkedin ») liste les réseaux déjà contrôlés : malgré le mode
+  brouillon, ils partent programmés, et Metricool les publie à l'heure. Vide : tout reste en
+  brouillon. Un post qui change de réseau après l'envoi suit le mode de son nouveau réseau ; un
+  brouillon, lui, reste un brouillon.
 - **Choix de la marque.** Si le projet a une seule marque, c'est elle. S'il en a plusieurs,
   Naya prend celle dont le profil (`/admin/simpleProfiles`) a le réseau du post. Si aucune
   marque ne l'a, ou si plusieurs l'ont, la validation est refusée avec un message clair.

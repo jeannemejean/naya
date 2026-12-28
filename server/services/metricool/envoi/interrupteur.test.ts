@@ -7,8 +7,20 @@ describe("interrupteur de l'envoi", () => {
     const suivi = { METRICOOL_SUIVI_USERS: "u0,u1,u2" };
     expect(envoiMetricoolActifPour("u1", suivi)).toBe(false);
     expect(envoiMetricoolActifPour("u1", { ...suivi, METRICOOL_ENVOI_USERS: " u0, u1 " })).toBe(true);
-    expect(brouillonMetricoolPour("u1", { METRICOOL_ENVOI_BROUILLON_USERS: "u1" })).toBe(true);
-    expect(brouillonMetricoolPour("u2", { METRICOOL_ENVOI_BROUILLON_USERS: "u1" })).toBe(false);
+    expect(brouillonMetricoolPour("u1", "instagram", { METRICOOL_ENVOI_BROUILLON_USERS: "u1" })).toBe(true);
+    expect(brouillonMetricoolPour("u2", "instagram", { METRICOOL_ENVOI_BROUILLON_USERS: "u1" })).toBe(false);
+  });
+
+  it("un réseau contrôlé part normalement, les autres restent en brouillon", () => {
+    const env = { METRICOOL_ENVOI_BROUILLON_USERS: "u1", METRICOOL_ENVOI_NORMAL_RESEAUX: " LinkedIn , tiktok" };
+    expect(brouillonMetricoolPour("u1", "linkedin", env)).toBe(false);
+    expect(brouillonMetricoolPour("u1", "LinkedIn", env)).toBe(false);
+    expect(brouillonMetricoolPour("u1", "tiktok", env)).toBe(false);
+    expect(brouillonMetricoolPour("u1", "instagram", env)).toBe(true);
+    expect(brouillonMetricoolPour("u1", "Instagram", env)).toBe(true);
+    // Un post sans réseau lisible ne part jamais seul.
+    expect(brouillonMetricoolPour("u1", null, env)).toBe(true);
+    expect(brouillonMetricoolPour("u1", "", { ...env, METRICOOL_ENVOI_NORMAL_RESEAUX: "" })).toBe(true);
   });
 
   it("garde du worker : faux sans personne ; sinon le projet relié à une marque, colonnes qualifiées", () => {

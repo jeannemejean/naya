@@ -17,8 +17,8 @@ export interface DepsEnvoi {
   maintenant(): Date;
   /** Interrupteur METRICOOL_ENVOI_USERS. */
   actif(userId: string): boolean;
-  /** METRICOOL_ENVOI_BROUILLON_USERS : les envois partent en brouillon. */
-  brouillon(userId: string): boolean;
+  /** METRICOOL_ENVOI_BROUILLON_USERS : les envois partent en brouillon, sauf les réseaux déjà contrôlés. */
+  brouillon(userId: string, plateforme: string | null | undefined): boolean;
   connexion(userId: string): Promise<ConnexionMarquesMc | null>;
   /** blogId → réseaux connectés ; null si Metricool n'a pas pu le dire. */
   profils(cx: ConnexionMarquesMc): Promise<Map<string, string[]> | null>;
@@ -179,7 +179,7 @@ export async function envoyerPost(deps: DepsEnvoi, userId: string, post: any, r:
     return attente ? { envoi: "attente_client" } : { envoi: "echec", message: "Un envoi de ce post est déjà en cours." };
   }
   const medias = await deps.fichiers(userId, post);
-  const brouillon = deps.brouillon(userId);
+  const brouillon = deps.brouillon(userId, post.platform);
   const cx = cxDe(r.cx, r.marque.blogId);
   const compte = await compteDe(deps, cx);
   const e = await avecMusique(deps, userId, post, medias, { ...envoiDe(post), blogId: r.marque.blogId, brouillon, attendClient: false }, compte);
@@ -310,7 +310,10 @@ export async function mettreAJourPost(deps: DepsEnvoi, userId: string, post: any
   }
   const e = envoiDe(post);
   const medias = await deps.fichiers(userId, post);
-  const brouillon = e.brouillon ?? deps.brouillon(userId);
+  // Un brouillon le reste. Un post programmé dont le réseau a changé suit le mode de son nouveau
+  // réseau : passé de LinkedIn à Instagram encore en brouillon, il ne se publie pas seul.
+  const reseauChange = String(post.metricoolRef ?? "").split(":")[1] !== reseauEnvoi(post.platform);
+  const brouillon = e.brouillon === true || ((e.brouillon == null || reseauChange) && deps.brouillon(userId, post.platform));
   const empreinte = empreinteDe(post, medias, brouillon);
   if (e.empreinte && empreinte === e.empreinte && post.postStatus !== "failed") return { rien: true };
   const cx = await connexionDuPost(deps, userId, post);

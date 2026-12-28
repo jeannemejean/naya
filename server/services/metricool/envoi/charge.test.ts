@@ -70,6 +70,16 @@ describe("chargeMetricool", () => {
     expect(c).not.toHaveProperty("instagramData");
   });
 
+  it("un titre de document trop long pour LinkedIn est coupé entre deux mots, jamais refusé", () => {
+    const long = "Trois façons de travailler avec l'agence en 2027 : IN SITU, IN SCENA, IN LINEA, avec les prix";
+    const titre = (title: string) => chargeMetricool(base({ platform: "linkedin", postFormat: "document", title }), [IMG(1), IMG(2)], { brouillon: false }).linkedinData.documentTitle;
+    expect(titre(long)).toBe("Trois façons de travailler avec l'agence en 2027");
+    expect(titre("Ce qu'une marque peut garder en interne, et ce qu'elle ne peut pas")).toBe("Ce qu'une marque peut garder en interne, et ce qu'elle ne…");
+    expect(titre("a".repeat(70))).toBe(`${"a".repeat(57)}…`);
+    expect(titre("b".repeat(58))).toBe("b".repeat(58));
+    expect(titre("")).toBe("Document");
+  });
+
   it("TikTok, YouTube Short, Reel Facebook : les données de chaque réseau", () => {
     expect(chargeMetricool(base({ platform: "tiktok", postFormat: "reel" }), [VID], { brouillon: false }).tiktokData)
       .toMatchObject({ privacyOption: "PUBLIC_TO_EVERYONE", disableComment: false, autoAddMusic: false });
