@@ -19,14 +19,15 @@ export interface DepsGeste {
   majFiche(userId: string, id: number, patch: Partial<FicheSalon> & { valideLe?: Date }): Promise<unknown>;
   creerPost(userId: string, salonId: number, l: LignePost): Promise<number>;
   lierPost(userId: string, id: number, salonId: number, role: RoleSalon): Promise<boolean>;
+  // Ces quatre gestes dévalident un post validé. Ils rendent un message si un envoi déjà fait à Metricool n'a pas pu être retiré.
   /** Le post ne parle plus de ce salon ; validé, il redevient « à relire ». Son texte reste. */
-  delierPost(userId: string, id: number): Promise<unknown>;
+  delierPost(userId: string, id: number): Promise<string | void>;
   /** `libre` : ni validé, ni en cours d'envoi. null : introuvable ou à la corbeille. */
   etatPost(userId: string, id: number): Promise<{ jour: string | null; publie: boolean; libre: boolean } | null>;
   /** Garde son heure ; validé, il redevient « à relire ». */
-  deplacerPost(userId: string, id: number, jour: string): Promise<unknown>;
-  relirePost(userId: string, id: number): Promise<unknown>;
-  rangerPost(userId: string, id: number): Promise<unknown>;
+  deplacerPost(userId: string, id: number, jour: string): Promise<string | void>;
+  relirePost(userId: string, id: number): Promise<string | void>;
+  rangerPost(userId: string, id: number): Promise<string | void>;
   restaurerPost(userId: string, id: number): Promise<unknown>;
   placerAteliers(userId: string, ids: number[]): Promise<unknown>;
   fermerJours(userId: string, jours: string[], salonId: number): Promise<unknown>;
@@ -42,7 +43,12 @@ export interface DepsGeste {
 }
 
 export type RefusGeste = { ok: false; raison: "introuvable" | "pas_prete" | "dates" | "occupe" };
-type Bilan = { ok: true; messages: number };
+/** `messages` : premiers messages à revalider. `alertes` : ce qu'elle doit vérifier elle-même, ailleurs. */
+export type Bilan = { ok: true; messages: number; alertes?: string[] };
+const bilan = (messages: number, dits: (string | void)[]): Bilan => {
+  const alertes = Array.from(new Set(dits.filter((m): m is string => !!m)));
+  return { ok: true, messages, ...(alertes.length ? { alertes } : {}) };
+};
 
 const JOURS_MAX = 30;
 const dateReelle = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && plusJours(v, 0) === v;
@@ -125,6 +131,7 @@ export const changerJours = (d: DepsGeste, userId: string, id: number, demandes:
   const ecart = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
   const demain = plusJours(aujourdhui, 1);
   const lignes: LigneSuite[] = [];
+  const dits: (string | void)[] = [];
   for (const l of f.suite?.lignes ?? []) {
     if (l.genre === "jour") continue;
     if (l.genre === "messages") {
@@ -144,11 +151,11 @@ export const changerJours = (d: DepsGeste, userId: string, id: number, demandes:
     }
     // Plus le temps d'annoncer : le post créé par Naya est rangé, celui qu'elle avait prévu lui reste.
     if (l.role === "annonce" && jour < demain && jour !== actuel) {
-      if (l.repris) await d.delierPost(userId, l.contentId!); else await d.rangerPost(userId, l.contentId!);
+      dits.push(await (l.repris ? d.delierPost(userId, l.contentId!) : d.rangerPost(userId, l.contentId!)));
       continue;
     }
-    if (jour !== actuel) await d.deplacerPost(userId, l.contentId!, jour);
-    else if (!p.libre) await d.relirePost(userId, l.contentId!);
+    if (jour !== actuel) dits.push(await d.deplacerPost(userId, l.contentId!, jour));
+    else if (!p.libre) dits.push(await d.relirePost(userId, l.contentId!));
     lignes.push({ ...l, jour });
   }
   const restent = (f.suite?.lignes ?? []).filter((l) => l.genre === "jour" && jours.includes(l.jour));
@@ -168,7 +175,7 @@ export const changerJours = (d: DepsGeste, userId: string, id: number, demandes:
     changement: anciens.length ? { genre: "jour", le: d.maintenant().toISOString(), anciens } : null,
   };
   await d.majFiche(userId, id, { ...dates, suite: nouvelle.suite, changement: nouvelle.changement });
-  return { ok: true, messages: await d.relireMessages(userId, nouvelle) };
+  return bilan(await d.relireMessages(userId, nouvelle), dits);
 });
 
 /** Elle n'y va plus. Une proposition est seulement écartée. */
@@ -181,15 +188,16 @@ export const annuler = (d: DepsGeste, userId: string, id: number) => geste<Bilan
   // Le statut d'abord : dès cet instant, aucun message qui nomme ce salon ne part.
   const changement: ChangementSalon = { genre: "annulation", le: d.maintenant().toISOString(), anciens: Array.from(new Set([...(f.changement?.anciens ?? []), ...f.jours])).sort() };
   await d.majFiche(userId, id, { statut: "annule", changement, signal: null });
+  const dits: (string | void)[] = [];
   for (const l of f.suite?.lignes ?? []) {
     if (l.genre === "messages" && l.tacheId !== null && !l.repris) await d.rangerTache(userId, l.tacheId, true);
     if (l.genre !== "post" || l.contentId === null) continue;
     const p = await d.etatPost(userId, l.contentId);
     if (!p || p.publie) continue;
-    if (l.repris) await d.delierPost(userId, l.contentId); else await d.rangerPost(userId, l.contentId);
+    dits.push(await (l.repris ? d.delierPost(userId, l.contentId) : d.rangerPost(userId, l.contentId)));
   }
   await d.rendreJours(userId, f.jours.filter((j) => j >= d.aujourdhui()), id);
-  return { ok: true, messages: await d.relireMessages(userId, { ...f, statut: "annule", changement }) };
+  return bilan(await d.relireMessages(userId, { ...f, statut: "annule", changement }), dits);
 });
 
 /** « Finalement, j'y vais » : défait l'annulation. */

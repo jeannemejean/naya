@@ -102,6 +102,7 @@ async function vuePost(userId: string, p: any, noms: Map<number, string>, compte
     // Atelier v2 : source, essai et étapes vidéo (null hors interrupteur).
     sourceId: p.sourceId ?? null,
     essaiId: p.essaiId ?? null,
+    salonId: p.salonId ?? null,
     tourner: video?.tourner ?? null,
     monter: video?.monter ?? null,
     reglesAppliquees: (Array.isArray(p.reglesAppliquees) ? p.reglesAppliquees as number[] : [])
@@ -198,7 +199,14 @@ export function registerAtelierRoutes(app: Express): void {
       const parMetricool = envoiMetricoolActifPour(userId)
         ? await (await import("./services/metricool/envoi/deps")).projetsParMetricool(userId).catch(() => new Set<number>())
         : new Set<number>();
-      const vues = await Promise.all(posts.map((p) => vuePost(userId, p, noms, comptes, regles, videos.get(p.id) ?? null, aConfirmer.get(p.id), parMetricool)));
+      // Posts d'un salon qui attendent les notes prises sur place : ni rédigés, ni « Naya rédige… ».
+      const attentes = posts.some((p: any) => p.salonId != null)
+        ? await (await import("./services/salons/deps")).attentesDeNotes(userId, posts as any).catch((e: any) => { console.warn("[Atelier] notes de salon:", e?.message); return new Map<number, { id: number; nom: string }>(); })
+        : new Map<number, { id: number; nom: string }>();
+      const vues = await Promise.all(posts.map(async (p) => ({
+        ...(await vuePost(userId, p, noms, comptes, regles, videos.get(p.id) ?? null, aConfirmer.get(p.id), parMetricool)),
+        ...(attentes.has(p.id) ? { attendNotes: attentes.get(p.id)! } : {}),
+      })));
       res.json({
         semaine,
         posts: vues,
@@ -253,6 +261,7 @@ export function registerAtelierRoutes(app: Express): void {
     const r = await refairePost(depsRedaction, req.userId, id, consigne);
     if (r.statut === "introuvable") return res.status(404).json({ message: "not_found" });
     if (r.statut === "deja") return res.status(409).json({ message: "post_valide" });
+    if (r.statut === "attend_notes") return res.status(409).json({ message: "attend_notes" });
     if (r.statut === "refus") return res.status(402).json({ message: "budget" });
     if (r.statut === "erreur") return res.status(502).json({ message: "redaction_failed" });
     res.json(r);

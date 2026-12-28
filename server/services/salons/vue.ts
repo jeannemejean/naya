@@ -1,0 +1,66 @@
+// La page d'un salon et son résumé, assemblés depuis ce qui est en base. PUR.
+import { momentDe, nommeLeSalon, type ResumeSalon, type VuePostSalon, type VueSalon } from "@shared/salons";
+import { parisTodayString } from "../../utils/timezone";
+import { rafraichir, type FicheSalon } from "./geste";
+import { aEcrire, type Rencontre } from "./rencontres";
+import { matiereDuSalon } from "./matiere";
+import { raisonSalon } from "./retenue";
+
+export interface FicheComplete extends FicheSalon { lieu: string | null; notes: string; photos: number[] }
+export interface ProspectDuSalon { id: number; nom: string; entreprise: string | null; messages: string[] }
+export interface DonneesVue {
+  fiche: FicheComplete; aujourdhui: string; campagnes: Map<number, { nom: string; texte: string }>; enTrain: boolean;
+  /** Prospects non archivés des campagnes liées, avec leurs premiers messages déjà écrits. */
+  prospects: ProspectDuSalon[];
+  /** Messages partis vers eux, tous sujets confondus. */
+  envoyes: { leadId: number; texte: string; le: Date }[];
+  rencontres: Rencontre[]; medias: Map<number, string>; posts: VuePostSalon[];
+}
+
+const nomDe = (p: ProspectDuSalon) => p.entreprise?.trim() || p.nom;
+const alpha = (a: { nom: string }, b: { nom: string }) => a.nom.localeCompare(b.nom, "fr", { sensitivity: "base" });
+
+export function assemblerVue(o: DonneesVue): VueSalon {
+  const { fiche: f, aujourdhui } = o;
+  const photos = (ids: number[]) => ids.flatMap((id) => (o.medias.has(id) ? [{ id, url: o.medias.get(id)! }] : []));
+  const contactes = new Set(o.envoyes.map((e) => e.leadId));
+  const premiere = new Map<number, Date>();
+  for (const e of o.envoyes) {
+    if (!nommeLeSalon(e.texte, f.nom)) continue;
+    const deja = premiere.get(e.leadId);
+    if (!deja || e.le < deja) premiere.set(e.leadId, e.le);
+  }
+  const annonces = o.prospects.filter((p) => !contactes.has(p.id) && p.messages.some((m) => nommeLeSalon(m, f.nom)));
+  const retenus = annonces.filter((p) => p.messages.some((m) => raisonSalon(m, [f], { premierContact: true, aujourdhui })));
+
+  const parLead = new Map(o.prospects.map((p) => [p.id, p]));
+  const cochees = new Set(o.rencontres.flatMap((r) => (r.leadId != null ? [r.leadId] : [])));
+  const personne = (p: ProspectDuSalon | undefined) => (p && p.entreprise?.trim() && p.entreprise.trim() !== p.nom ? p.nom : null);
+  const rencontres = [
+    ...o.rencontres.map((r) => ({
+      id: r.id, leadId: r.leadId, nom: r.nom, personne: personne(r.leadId != null ? parLead.get(r.leadId) : undefined), vue: r.vue, notes: r.notes, photos: photos(r.photos),
+      prevenue: r.leadId != null && premiere.has(r.leadId), message: r.message, canal: r.canal, envoyeLe: r.envoyeLe ? parisTodayString(r.envoyeLe) : null,
+    })),
+    ...o.prospects.filter((p) => premiere.has(p.id) && !cochees.has(p.id)).map((p) => ({
+      id: null, leadId: p.id, nom: nomDe(p), personne: personne(p), vue: false, notes: "", photos: [], prevenue: true, message: null, canal: null, envoyeLe: null,
+    })),
+  ].sort(alpha);
+
+  const sansNotes = matiereDuSalon(f, o.rencontres, "apres").attend;
+  const faire = aEcrire(f, aujourdhui, o.rencontres, sansNotes ? [] : o.posts.filter((p) => p.etat === "a_rediger"));
+  return {
+    id: f.id, nom: f.nom, genre: f.genre, lieu: f.lieu, debut: f.debut, fin: f.fin, jours: [...f.jours].sort(), statut: f.statut, moment: momentDe(f, aujourdhui), notes: f.notes,
+    campagnes: f.campagnes.flatMap((c) => (o.campagnes.has(c.id) ? [{ id: c.id, nom: o.campagnes.get(c.id)!.nom, extrait: c.extrait, aCorriger: !!raisonSalon(o.campagnes.get(c.id)!.texte, [f], { premierContact: false, aujourdhui }) }] : [])),
+    suite: f.suite && f.statut === "propose" ? rafraichir(f.suite, f.jours, aujourdhui) : f.suite,
+    signal: f.signal && { ...f.signal, campagne: o.campagnes.get(f.signal.campagneId)?.nom ?? "" }, changement: f.changement,
+    prospection: {
+      prevenues: Array.from(premiere, ([leadId, le]) => ({ leadId, nom: parLead.has(leadId) ? nomDe(parLead.get(leadId)!) : "", le: parisTodayString(le) })).filter((p) => p.nom).sort(alpha),
+      enAttente: annonces.length, retenus: retenus.length,
+    },
+    rencontres, photos: photos(f.photos), posts: o.posts, aEcrire: faire.messages.length + faire.posts.length, enTrain: o.enTrain,
+  };
+}
+
+export const resumer = (fiches: FicheSalon[], aujourdhui: string): ResumeSalon[] =>
+  fiches.filter((f) => f.statut === "propose" || f.statut === "suivi")
+    .map((f) => ({ id: f.id, nom: f.nom, genre: f.genre, jours: [...f.jours].sort(), statut: f.statut, moment: momentDe(f, aujourdhui), campagnes: f.campagnes.map((c) => c.id) }));

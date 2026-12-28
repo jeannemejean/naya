@@ -75,6 +75,7 @@ export const depsRedaction: DepsRedaction = {
     const { reglesActives } = await import("../regles/stockage");
     return (await reglesActives(userId, projectId)).map((r) => r.id);
   },
+  matiere: async (userId, post) => (await import("../salons/deps")).matierePour(userId, post),
   async ecrireBrouillon(id, userId, body, { siCorps, annexe, reglesAppliquees }) {
     // Jamais par-dessus un post validé, programmé ou publié entre-temps ; et, pour une rédaction
     // automatique, jamais par-dessus ce que l'utilisatrice a écrit pendant ce temps (`siCorps`).

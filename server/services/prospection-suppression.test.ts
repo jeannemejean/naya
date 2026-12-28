@@ -87,7 +87,7 @@ describe("supprimerLeadDansTransaction — cascade", () => {
     // Garde : si une nouvelle table référence leads, ce test tombe tant qu'elle n'est pas traitée.
     expect(fk).toEqual([
       "inbox_conversations", "lead_sequence_state", "lead_step_messages", "linkedin_send_attempts",
-      "outreach_messages", "outreach_step_sends", "prospection_usage", "tasks",
+      "outreach_messages", "outreach_step_sends", "prospection_usage", "salon_rencontres", "tasks",
     ]);
     const traitees = new Set<string>([...TABLES_SUPPRIMEES, ...TABLES_DETACHEES]);
     for (const t of fk) expect(traitees.has(t), t).toBe(true);

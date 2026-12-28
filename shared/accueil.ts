@@ -35,7 +35,7 @@ export type ActionLigne =
   | { kind: "lien"; href: string }
   /** Équipe : ce que Naya doit savoir d'un projet pour bien le mener (une question par jour au plus). */
   | { kind: "repondre"; question: QuestionNaya };
-export type LigneNaya = { cle: string; genre: "question" | "geste"; titre: string; raison: string; duree: 2 | 5; action: ActionLigne };
+export type LigneNaya = { cle: string; genre: "question" | "geste"; titre: string; raison: string; duree: number; action: ActionLigne };
 
 export type FamilleCarte = "reseaux" | "fonctionnement" | "prospection";
 export type Carte = { cle: CleCarte; famille: FamilleCarte; libelle: string; valeur: string; evolution: string | null; teinte: "rose" | "sauge" | "sable" };

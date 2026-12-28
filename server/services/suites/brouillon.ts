@@ -101,7 +101,7 @@ export function separerObjet(brut: string): Brouillon {
   return m ? { sujet: m[1].trim(), texte: brut.slice(m[0].length).trim() } : { sujet: null, texte: brut.trim() };
 }
 
-const depsReelles: DepsBrouillon = {
+export const depsBrouillon: DepsBrouillon = {
   lead: async (userId, id) => (await import("../../storage")).storage.getLead(id, userId),
   desinscrit: async (userId, id) => (await import("../../storage")).storage.isLeadUnsubscribed(id, userId),
   prefs: async (userId) => (await import("../../storage")).storage.getUserPreferences(userId),
@@ -121,7 +121,7 @@ const depsReelles: DepsBrouillon = {
 
 /** Écrit le message d'une suite. N'envoie jamais rien. Lève si le prospect ne doit plus être contacté. */
 export async function redigerSuite(
-  userId: string, leadId: number, demande: DemandeSuite, deps: DepsBrouillon = depsReelles,
+  userId: string, leadId: number, demande: DemandeSuite, deps: DepsBrouillon = depsBrouillon,
 ): Promise<Brouillon> {
   const lead = await deps.lead(userId, leadId);
   if (!lead) throw new ProspectIntrouvableError();

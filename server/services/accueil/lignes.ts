@@ -14,6 +14,8 @@ export interface EntreeLignes {
   essaisEnBilan?: { id: number; titre: string }[];
   /** Équipe : la question du jour, choisie parmi tous les projets. */
   question?: QuestionNaya | null;
+  /** Suivi des salons : datées, elles passent d'abord. */
+  salons?: LigneNaya[];
 }
 
 /** Déjà trois choses à trancher : la question du jour attend demain. */
@@ -42,7 +44,7 @@ function titreDe(p: PropositionLue): string | null {
 
 /** PURE. Questions d'abord (2 min), puis gestes (5 min). */
 export function lignesNaya(e: EntreeLignes): LigneNaya[] {
-  const lignes: LigneNaya[] = [];
+  const lignes: LigneNaya[] = [...(e.salons ?? [])];
   for (const p of e.propositions) {
     const titre = titreDe(p);
     if (!titre) continue;
@@ -110,9 +112,13 @@ export async function chargerLignesNaya(userId: string, maintenant: Date): Promi
     const [etats, m, langue] = await Promise.all([chargerEtats(userId), masques(userId), langueDuCompte(userId)]);
     return questionDuJour(etats, m, aujourdhuiParis(maintenant), maintenant, langue);
   }, null as QuestionNaya | null);
-  const [propositions, matin, demanderProfil, essaisEnBilan, question] = await Promise.all([propositionsP, matinP, demanderProfilP, essaisEnBilanP, questionP]);
+  const salonsP = prudent("salons", async () => {
+    const { salonsActifsPour } = await import("../fil/interrupteur");
+    return salonsActifsPour(userId) ? (await import("../salons/deps")).lignesAccueil(userId, aujourdhuiParis(maintenant)) : [];
+  }, [] as LigneNaya[]);
+  const [propositions, matin, demanderProfil, essaisEnBilan, question, salons] = await Promise.all([propositionsP, matinP, demanderProfilP, essaisEnBilanP, questionP, salonsP]);
   return lignesNaya({
-    propositions, question,
+    propositions, question, salons,
     essaisEnBilan,
     allegementId: matin?.allegement?.propositionId ?? null,
     demanderProfil,

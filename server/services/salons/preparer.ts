@@ -21,7 +21,8 @@ export interface DepsPreparer {
   /** Le contexte complet du projet et la voix de Naya entrent là. */
   lireCompte(userId: string, projetId: number, consignes: string, prompt: string): Promise<ReponseCompte>;
   estTravaille(userId: string): Promise<(iso: string) => boolean>;
-  majFiche(userId: string, id: number, patch: { suite: Suite }): Promise<unknown>;
+  /** Écrit seulement si la fiche est toujours proposée, aux mêmes jours : elle a pu en changer pendant l'appel. */
+  ecrireSuite(userId: string, f: FicheSalon, suite: Suite): Promise<unknown>;
 }
 
 /** PURE. Le compte des campagnes, ses projets liés qui publient, puis tout compte dont un post nomme déjà le salon. */
@@ -80,6 +81,6 @@ export async function preparerSuite(d: DepsPreparer, userId: string, f: FicheSal
     return { ...c, lecture: { ...r, annonce: propre(r.annonce), apres: propre(r.apres), apresAnglais: propre(r.apresAnglais) } };
   }));
   const suite = construireSuite({ salon: f, aujourdhui, comptes: lus, estTravaille });
-  await d.majFiche(userId, f.id, { suite });
+  await d.ecrireSuite(userId, f, suite);
   return suite;
 }

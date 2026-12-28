@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { assemblerVue, resumer, type DonneesVue } from "./vue";
+
+const base = (x: Partial<DonneesVue> = {}): DonneesVue => ({
+  fiche: { id: 1, nom: "Who's Next", genre: "salon", lieu: "Paris", debut: "2027-01-16", fin: "2027-01-18", jours: ["2027-01-16"], statut: "suivi", campagnes: [{ id: 11, extrait: "le samedi 16" }], suite: { lignes: [] }, changement: null, signal: null, notes: "", photos: [] },
+  aujourdhui: "2027-01-10", campagnes: new Map([[11, { nom: "Salons de janvier", texte: "Je serai à Who's Next le samedi 16 janvier" }]]), enTrain: false, medias: new Map([[3, "https://x/3.jpg"]]), rencontres: [], posts: [],
+  prospects: [
+    { id: 7, nom: "Léa Martin", entreprise: "Maison Léa", messages: ["Je serai à Who's Next le samedi 16 janvier"] },
+    { id: 8, nom: "Tom", entreprise: null, messages: ["Je serai à Who's Next le samedi 16 janvier"] },
+    { id: 9, nom: "Ana", entreprise: "Autre", messages: ["Une idée pour ta marque"] },
+  ],
+  envoyes: [{ leadId: 7, texte: "Je serai à Who’s Next samedi", le: new Date("2027-01-06T09:00:00Z") }], ...x,
+});
+
+describe("la page d'un salon", () => {
+  it("dit qui sait déjà, et qui recevra encore le message", () => {
+    const v = assemblerVue(base());
+    expect(v.moment).toBe("avant");
+    expect(v.prospection).toEqual({ prevenues: [{ leadId: 7, nom: "Maison Léa", le: "2027-01-06" }], enAttente: 1, retenus: 0 });
+    expect(v.campagnes).toEqual([{ id: 11, nom: "Salons de janvier", extrait: "le samedi 16", aCorriger: false }]);
+  });
+  it("jour changé : les messages pas partis qui disent l'ancien jour sont retenus, corrigés ils ne le sont plus", () => {
+    const f = { ...base().fiche, jours: ["2027-01-17"], changement: { genre: "jour" as const, le: "x", anciens: ["2027-01-16"] } };
+    expect(assemblerVue(base({ fiche: f })).prospection).toMatchObject({ enAttente: 1, retenus: 1 });
+    expect(assemblerVue(base({ fiche: f })).campagnes[0].aCorriger).toBe(true);
+    const p = base().prospects.map((x) => ({ ...x, messages: ["Je serai à Who's Next dimanche 17"] }));
+    expect(assemblerVue(base({ fiche: f, prospects: p })).prospection.retenus).toBe(0);
+  });
+  it("sur place : les marques prévenues sont listées, celles déjà cochées gardent leurs notes, sans doublon", () => {
+    const v = assemblerVue(base({ aujourdhui: "2027-01-16", rencontres: [{ id: 1, leadId: 7, nom: "Maison Léa", vue: true, notes: "Lin", photos: [3, 4], canal: null, message: null, envoyeLe: null }, { id: 2, leadId: null, nom: "Croisée", vue: true, notes: "", photos: [], canal: null, message: null, envoyeLe: null }] }));
+    expect(v.moment).toBe("jour");
+    expect(v.rencontres.map((r) => [r.nom, r.vue, r.prevenue, r.id])).toEqual([["Croisée", true, false, 2], ["Maison Léa", true, true, 1]]);
+    expect(v.rencontres[1]).toMatchObject({ personne: "Léa Martin", photos: [{ id: 3, url: "https://x/3.jpg" }] });
+  });
+  it("proposition vieillie : l'annonce passée glisse à demain avant qu'elle la voie", () => {
+    const annonce: any = { cle: "annonce-15", genre: "post", role: "annonce", jour: "2027-01-08", contentId: null, remplace: null };
+    const v = assemblerVue(base({ fiche: { ...base().fiche, statut: "propose", suite: { lignes: [annonce] } } }));
+    expect(v.suite!.lignes[0].jour).toBe("2027-01-11");
+  });
+  it("après : ce que Naya peut écrire ; un post en attente de notes n'est pas compté", () => {
+    const r = { id: 1, leadId: 7, nom: "Maison Léa", vue: true, notes: "Lin", photos: [], canal: null, message: null, envoyeLe: null };
+    const posts = [{ id: 52, role: "apres" as const, titre: "T", reseau: "linkedin", projet: "A", jour: "2027-01-20", heure: "08:30", etat: "a_rediger" as const }];
+    expect(assemblerVue(base({ aujourdhui: "2027-01-19", rencontres: [r], posts })).aEcrire).toBe(2);
+    expect(assemblerVue(base({ aujourdhui: "2027-01-19", rencontres: [{ ...r, notes: "" }], posts })).aEcrire).toBe(0);
+  });
+  it("résumé pour le Planning : les fiches écartées ou annulées n'y sont pas", () => {
+    const f = base().fiche;
+    expect(resumer([f, { ...f, id: 2, statut: "ecarte" }, { ...f, id: 3, statut: "annule" }], "2027-01-10")).toEqual([{ id: 1, nom: "Who's Next", genre: "salon", jours: ["2027-01-16"], statut: "suivi", moment: "avant", campagnes: [11] }]);
+  });
+});

@@ -1,0 +1,32 @@
+// Ce que l'accueil et le contexte de Naya disent des salons. PUR.
+import type { LigneNaya } from "@shared/accueil";
+import { dernierJour, momentDe, phraseJours, plusJours } from "@shared/salons";
+import type { FicheSalon } from "./geste";
+
+const RAPPEL_JOURS = 7, MEMOIRE_JOURS = 14;
+
+export function lignesSalons(fiches: (FicheSalon & { aDesNotes: boolean })[], aujourdhui: string, campagnes: Map<number, string>): LigneNaya[] {
+  return fiches.flatMap((f): LigneNaya[] => {
+    const moment = momentDe(f, aujourdhui), dernier = dernierJour(f);
+    const ligne = (titre: string, raison: string, duree: number): LigneNaya[] =>
+      [{ cle: `salon-${f.id}`, genre: "question", titre: `${f.nom} : ${titre}`, raison: `${raison} · ${duree} min`, duree, action: { kind: "lien", href: `/salons/${f.id}` } }];
+    if (moment === "a_dater" && f.fin >= aujourdhui) return ligne("dire quel jour tu y vas", "Naya prépare la suite dès qu'elle le sait", 1);
+    if (moment === "a_valider" && f.suite && dernier >= aujourdhui) return ligne("valider ce que Naya a préparé", `Tu y vas ${phraseJours(f.jours, "fr")}`, 3);
+    if ((moment === "avant" || moment === "jour") && f.signal) return ligne("confirmer ton jour", `« ${campagnes.get(f.signal.campagneId) ?? "Ta campagne"} » annonce ${phraseJours(f.signal.jours, "fr")}`, 1);
+    if (moment === "jour") return ligne("noter qui tu vois", "Un mot par rencontre suffit, Naya écrit la suite", 2);
+    if (moment === "apres" && !f.aDesNotes && aujourdhui <= plusJours(dernier, RAPPEL_JOURS)) return ligne("noter qui tu as vu", "Tes notes servent aux messages et aux posts d'après", 5);
+    return [];
+  });
+}
+
+/** `seulementChangements` : pour un message à un inconnu, seul ce qui contredit les anciens textes compte. */
+export function blocSalons(fiches: FicheSalon[], aujourdhui: string, seulementChangements: boolean): string | null {
+  const l = fiches.filter((f) => (f.statut === "suivi" || f.statut === "annule") && aujourdhui <= plusJours(dernierJour(f), MEMOIRE_JOURS) && (f.changement || (!seulementChangements && f.statut === "suivi")))
+    .map((f) => {
+      if (f.statut === "annule") return `- ${f.nom} : annulé, l'utilisatrice n'y va plus. N'annonce jamais sa venue.`;
+      const passe = aujourdhui > dernierJour(f) ? " (passé)" : "";
+      const anciens = f.changement?.anciens.length ? ` ; ce n'est plus ${phraseJours(f.changement.anciens, "fr")}, même si un ancien texte le dit` : "";
+      return `- ${f.nom} : ${phraseJours(f.jours, "fr")}${passe}${anciens}.`;
+    });
+  return l.length ? `## Salons et voyages de l'utilisatrice (ces jours l'emportent sur tout autre texte)\n${l.join("\n")}` : null;
+}

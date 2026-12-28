@@ -37,7 +37,7 @@ export interface PostSource {
   id: number; title?: string | null; consigne?: string | null; platform: string; postFormat?: string | null;
   scheduledFor: Date | string | null; publishedAt?: Date | string | null; postStatus?: string | null; contentStatus?: string | null;
   autoPost?: boolean | null; campaignId?: number | null; projectId?: number | null; body?: string | null;
-  tendanceProjetId?: number | null; essaiId?: number | null; origine?: string | null; sourceId?: number | null;
+  tendanceProjetId?: number | null; essaiId?: number | null; salonId?: number | null; origine?: string | null; sourceId?: number | null;
   tourner?: { completed: boolean } | null; monter?: { completed: boolean } | null;
 }
 

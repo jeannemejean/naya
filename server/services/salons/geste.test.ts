@@ -158,6 +158,11 @@ describe("ne plus y aller", () => {
     expect(fermes.size).toBe(0);
     expect([...taches.values()]).toEqual([{ jour: "2027-01-18", range: true }]);
   });
+  it("déjà parti à Metricool et impossible à retirer : elle est prévenue, une seule fois", async () => {
+    const ranger = d.rangerPost;
+    d.rangerPost = async (u, id) => { await ranger(u, id); return "Retire-le dans Metricool."; };
+    expect(await annuler(d, "u", 1)).toEqual({ ok: true, messages: 9, alertes: ["Retire-le dans Metricool."] });
+  });
   it("un post déjà publié n'est pas touché", async () => {
     posts.get(900)!.publie = true;
     await annuler(d, "u", 1);

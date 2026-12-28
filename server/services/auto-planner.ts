@@ -49,7 +49,7 @@ import { donneesEquipe, etapesDuPlan } from "./equipe/plan";
 import { DUREE_MAX_PLACE, choisirObjectif, objectifTravaillable, placeARemplir, quiCedeSaPlace } from "./equipe/place-objectif";
 import { cederLaPlace, jourSuivant, tachesGenereesPour, tachesLiees } from "./equipe/place-objectif-deps";
 import { parisTodayString, parisWallClockToInstant } from "../utils/timezone";
-import { atelierV2ActifPour, budgetProductionActifPour, filActifPour, mailsActifsPour, miseEnRoute, planReboursActifPour } from "./fil/interrupteur";
+import { atelierV2ActifPour, budgetProductionActifPour, filActifPour, mailsActifsPour, miseEnRoute, planReboursActifPour, salonsActifsPour } from "./fil/interrupteur";
 import { proposerPostsPresence } from "./fil/presence";
 import { synchroniserMailsEnAttente } from "./fil/mails-attente";
 import { releverUneFois } from "./fil/indicateurs";
@@ -760,6 +760,13 @@ export async function runDailyAutoPlanner(dateStr?: string, moment?: Date): Prom
         continue;
       }
       try {
+        // Salons annoncés dans la prospection : même un jour sans planification (le lendemain d'un
+        // salon est souvent un jour fermé). Détaché : il ne retarde ni n'arrête le passage.
+        if (salonsActifsPour(userId)) {
+          void Promise.all([import('./salons/passage'), import('./salons/deps')])
+            .then(([{ passageSalons }, { depsPassage }]) => passageSalons(depsPassage, userId))
+            .catch((e: any) => console.error(`[AutoPlanner] Salons failed for ${userId}:`, e?.message));
+        }
         // En vacances : Naya ne prépare rien. Le matin du retour, elle reprend tout d'un coup.
         if (await enVacances(userId, startDate)) {
           console.log(`[AutoPlanner] ${userId} — en vacances, rien à préparer`);

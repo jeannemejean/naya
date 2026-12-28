@@ -46,7 +46,7 @@ import { and, eq, gt, gte, inArray, isNotNull, lt, or, sql, type SQL } from "dri
 import {
   leads, leadSequenceState, inboxConversations, inboxMessages, leadStepMessages,
   outreachStepSends, outreachMessages, tasks, prospectionMessageFeedback,
-  linkedinSendAttempts, prospectionUsage, prospectsBloques, prospectsSupprimes, envoisPlafond,
+  linkedinSendAttempts, prospectionUsage, salonRencontres, prospectsBloques, prospectsSupprimes, envoisPlafond,
 } from "@shared/schema";
 import type { DbExecutor } from "../db";
 import { clesPersonne } from "./reponses/rattachement";
@@ -221,6 +221,8 @@ export async function supprimerLeadDansTransaction(
   await tx.update(tasks).set({ leadId: null }).where(eq(tasks.leadId, leadId));
   await tx.update(linkedinSendAttempts).set({ leadId: null }).where(eq(linkedinSendAttempts.leadId, leadId));
   await tx.update(prospectionUsage).set({ prospectId: null }).where(eq(prospectionUsage.prospectId, leadId));
+  // Ses notes prises sur un salon restent à elle.
+  await tx.update(salonRencontres).set({ leadId: null }).where(eq(salonRencontres.leadId, leadId));
 
   // 7. La fiche, en dernier (une clé étrangère oubliée ferait échouer ici, donc tout annuler).
   await tx.delete(leads).where(and(eq(leads.id, leadId), eq(leads.userId, userId)));
@@ -282,5 +284,5 @@ export const TABLES_SUPPRIMEES = [
   "outreach_messages", "lead_sequence_state", "prospection_message_feedback", "tasks", "leads",
 ] as const;
 export const TABLES_DETACHEES = [
-  "tasks", "linkedin_send_attempts", "prospection_usage",
+  "tasks", "linkedin_send_attempts", "prospection_usage", "salon_rencontres",
 ] as const;

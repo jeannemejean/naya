@@ -44,13 +44,13 @@ describe("préparer la suite", () => {
     d = {
       comptes: vi.fn(async () => [compte()]), estTravaille: async () => () => true,
       lireCompte: vi.fn(async () => ({ ...RIEN, posts: [2, 999], messages: 7, annonce: { titre: "On y sera", idee: "Dire le jour" } })),
-      majFiche: async (_u, _i, p) => { ecrit.push(p); },
+      ecrireSuite: async (_u, f, suite) => { ecrit.push([f.id, suite]); },
     };
   });
   it("relie ce qui existe, propose ce qui manque, l'écrit sur la fiche", async () => {
     const s = await preparerSuite(d, "u", fiche, "2026-12-28");
     expect(s!.lignes.map((l) => l.cle)).toEqual(["annonce-15", "jour-2027-01-16", "messages", "post-2"]);
-    expect(ecrit).toEqual([{ suite: s }]);
+    expect(ecrit).toEqual([[1, s]]);
   });
   it("l'IA échoue sur un compte : rien n'est écrit, l'erreur remonte pour un nouvel essai", async () => {
     d.lireCompte = async () => { throw new Error("structure_invalide"); };

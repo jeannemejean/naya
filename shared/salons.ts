@@ -46,13 +46,16 @@ export interface VuePostSalon { id: number; role: RoleSalon; titre: string; rese
 export interface VueSalon {
   id: number; nom: string; genre: GenreSalon; lieu: string | null; debut: string; fin: string; jours: string[];
   statut: StatutSalon; moment: MomentSalon; notes: string;
-  campagnes: { id: number; nom: string; extrait: string }[];
+  /** `aCorriger` : son texte annonce encore un ancien jour, ou un salon annulé. */
+  campagnes: { id: number; nom: string; extrait: string; aCorriger: boolean }[];
   suite: Suite | null; signal: (SignalSalon & { campagne: string }) | null; changement: ChangementSalon | null;
   /** `prevenues` : un message parti nomme le salon. `retenus` : messages pas partis, à relire avant l'envoi. */
   prospection: { prevenues: { leadId: number; nom: string; le: string }[]; enAttente: number; retenus: number };
   rencontres: VueRencontre[]; photos: { id: number; url: string }[]; posts: VuePostSalon[];
   /** Messages et posts que Naya peut écrire maintenant, avec les notes déjà prises. */
   aEcrire: number;
+  /** Naya prépare la suite ou écrit, en ce moment. */
+  enTrain: boolean;
 }
 /** GET /api/salons : ce que le Planning et la page d'une campagne affichent. */
 export interface ResumeSalon { id: number; nom: string; genre: GenreSalon; jours: string[]; statut: StatutSalon; moment: MomentSalon; campagnes: number[] }

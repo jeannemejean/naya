@@ -19,7 +19,7 @@ export const depsCreation: DepsCreation = {
         scheduledFor: content.scheduledFor, publishedAt: content.publishedAt, postStatus: content.postStatus,
         contentStatus: content.contentStatus, autoPost: content.autoPost, consigne: content.consigne,
         campaignId: content.campaignId, body: content.body, tendanceProjetId: content.tendanceProjetId, projectId: content.projectId,
-        essaiId: content.essaiId,
+        essaiId: content.essaiId, salonId: content.salonId,
       }).from(content).where(and(
         eq(content.userId, userId), isNull(content.supprimeLe),
         or(and(gte(content.scheduledFor, debut), lte(content.scheduledFor, fin)), and(gte(content.publishedAt, debut), lte(content.publishedAt, fin))),

@@ -13,7 +13,8 @@ import { blocVeille } from "./veille/contexte";
 import { blocFondations } from "./fondations/contexte";
 import { blocMesure } from "./mesure/bilan";
 import { formaterJalonsDuProjet } from "./fil/contexte-jalons";
-import { strategiesActivesPour } from "./fil/interrupteur";
+import { salonsActifsPour, strategiesActivesPour } from "./fil/interrupteur";
+import { parisTodayString } from "../utils/timezone";
 
 const TYPES_VOC_CONTEXTE = ["objection", "vocabulaire", "attente", "sujet"];
 
@@ -69,6 +70,11 @@ export async function buildNayaContext(
     const strategiePromise: Promise<string | null> = !tiers && projectId && strategiesActivesPour(userId)
       ? import("./strategie/contexte").then((m) => m.blocDuProjet(userId, projectId, new Date()))
         .catch((e: any) => { console.error("[strategie] contexte :", e?.message ?? e); return null; })
+      : Promise.resolve(null);
+    // Où elle sera en personne, et les jours qui ont changé. Au mieux, comme le dossier.
+    const salonsPromise: Promise<string | null> = salonsActifsPour(userId)
+      ? Promise.all([import("./salons/stockage"), import("./salons/dire")]).then(async ([s, d]) => d.blocSalons(await s.lireFiches(userId), parisTodayString(new Date()), tiers))
+        .catch((e: any) => { console.error("[salons] contexte :", e?.message ?? e); return null; })
       : Promise.resolve(null);
     const tousPromise = !tiers && !projectId
       ? chargerEtats(userId).catch((e: any) => { console.error("[equipe] projets :", e?.message ?? e); return []; })
@@ -211,6 +217,8 @@ Mode opératoire : ${stratProfile?.operatingMode || 'Non renseigné'}${statusNot
 
     const strategie = project ? await strategiePromise : null;
     if (strategie) sections.push(strategie);
+    const salons = await salonsPromise;
+    if (salons) sections.push(salons);
 
     // Section 2c : ce qu'elle a répondu, puis ce qui vient de se passer (services/equipe/dossier.ts).
     const dossier = project ? await dossierPromise : null;
