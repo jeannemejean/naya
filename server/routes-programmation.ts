@@ -10,7 +10,7 @@ import { compteDePublication } from "./services/connexions/comptes";
 import { journaliser, journaliserChangement } from "./services/gestion-posts/historique";
 import { raisonLisible } from "./services/publication/fiabilite";
 import { champsRelanceValidation, journaliserRelanceSiEdite } from "./services/validation/relance";
-import { etatPost } from "@shared/atelier";
+import { champsPremierTexte, etatPost } from "@shared/atelier";
 import { formatMontre } from "@shared/options-reseau";
 import { estStory } from "@shared/stories-du-jour";
 import {
@@ -103,10 +103,7 @@ export function registerProgrammationRoutes(app: Express): void {
       if (typeof body === "string") maj.body = body;
       // Un vrai texte à la place de la consigne : le post devient un brouillon (consigne mise de côté),
       // comme à la validation dans l'atelier.
-      if (aRediger(post) && typeof body === "string" && body.trim() && body.trim() !== (post.body ?? "").trim()) {
-        maj.contentStatus = "draft";
-        if (post.consigne == null) maj.consigne = (post.body ?? "").trim() || post.title || "—";
-      }
+      if (aRediger(post)) Object.assign(maj, champsPremierTexte(post, body));
       if (typeof title === "string" && title.trim()) maj.title = title;
       if (scheduledFor !== undefined) {
         const d = scheduledFor ? new Date(scheduledFor) : null;

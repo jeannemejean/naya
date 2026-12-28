@@ -21,8 +21,9 @@ vi.mock("./db", () => ({ db: h.db, pool: { query: vi.fn(), on: vi.fn() } }));
 vi.mock("./storage", () => ({ storage: h.storage }));
 vi.mock("./auth", () => ({ isAuthenticated: (req: any, _res: any, next: any) => { req.userId = "user-1"; next(); } }));
 const note = vi.hoisted(() => ({ refuser: vi.fn(async () => ({ statut: "refuse", remplacement: null })) }));
+const red = vi.hoisted(() => ({ lirePost: vi.fn(), garde: vi.fn(async () => null as unknown), ia: vi.fn(async () => "Le texte proposé.") }));
 vi.mock("./services/atelier/deps", () => ({
-  depsRedaction: {}, depsValidation: {}, mediasDuPost: vi.fn(async () => []), compteDuPost: vi.fn(async () => null),
+  depsRedaction: red, depsValidation: {}, mediasDuPost: vi.fn(async () => []), compteDuPost: vi.fn(async () => null),
   depsNote: { lirePost: (id: number, userId: string) => h.storage.getContentById(id, userId), refuser: note.refuser },
 }));
 vi.mock("./services/livrables/deps", () => ({ livrablesDeps: {} }));
@@ -405,5 +406,28 @@ describe("posts écrits hors de Naya (Metricool)", () => {
     expect(mc.poser.mock.calls).toEqual([["user-1", 40, { rapprochement: "a_confirmer" }]]);
     expect(mc.message).not.toHaveBeenCalled();
     expect(mc.apprendre).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/atelier/posts/:id/proposer : un texte pour la fenêtre du calendrier", () => {
+  const post = { id: 9, projectId: 4, campaignId: 3, title: "T", body: "", platform: "linkedin", postFormat: "document", contentStatus: "idea", postStatus: "pending", publishedAt: null };
+  it("rend le texte sans rien enregistrer", async () => {
+    red.lirePost.mockResolvedValue(post);
+    const r = await req("POST", "/api/atelier/posts/9/proposer", { texte: "", titre: "Trois façons" });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ body: "Le texte proposé." });
+    expect(red.lirePost).toHaveBeenCalledWith(9, "user-1");
+    expect(h.db.update).not.toHaveBeenCalled();
+  });
+  it("chaque refus a son code", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const lire = async (p: any) => { red.lirePost.mockResolvedValue(p); const r = await req("POST", "/api/atelier/posts/9/proposer", {}); return [r.status, ((await r.json()) as any).message]; };
+    expect(await lire(undefined)).toEqual([404, "not_found"]);
+    expect(await lire({ ...post, contentStatus: "ready" })).toEqual([409, "post_valide"]);
+    red.garde.mockResolvedValueOnce({ bloque: true });
+    expect(await lire(post)).toEqual([402, "budget"]);
+    red.ia.mockRejectedValueOnce(new Error("panne"));
+    expect(await lire(post)).toEqual([502, "redaction_failed"]);
+    expect((await req("POST", "/api/atelier/posts/abc/proposer", {})).status).toBe(404);
   });
 });

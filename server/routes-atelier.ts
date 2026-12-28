@@ -13,7 +13,7 @@ import { content } from "@shared/schema";
 import { etatPost, genreDuPost, lundiDe, manquesPourValider, plusJours } from "@shared/atelier";
 import { postModifiable } from "@shared/livrables";
 import { jourDuPost } from "./services/campagne/production";
-import { redigerPost, refairePost } from "./services/atelier/redaction";
+import { proposerTexte, redigerPost, refairePost } from "./services/atelier/redaction";
 import { validerPost, devaliderPost, lireModifications, marquerPublie, reponsePublie } from "./services/atelier/validation";
 import { formatPermis, reseauDe } from "@shared/formats-reseaux";
 import { compteDuPost, depsNote, depsRedaction, depsValidation, mediasDuPost } from "./services/atelier/deps";
@@ -265,6 +265,19 @@ export function registerAtelierRoutes(app: Express): void {
     if (r.statut === "refus") return res.status(402).json({ message: "budget" });
     if (r.statut === "erreur") return res.status(502).json({ message: "redaction_failed" });
     res.json(r);
+  });
+
+  // « Générer par IA » dans la fenêtre du calendrier : le texte revient au formulaire, rien n'est enregistré.
+  app.post("/api/atelier/posts/:id/proposer", isAuthenticated, async (req: any, res) => {
+    const id = idPositif(req.params.id);
+    if (id == null) return res.status(404).json({ message: "not_found" });
+    const mot = (v: unknown) => (typeof v === "string" ? v.slice(0, 5000) : "");
+    const r = await proposerTexte(depsRedaction, req.userId, id, { texte: mot(req.body?.texte), titre: mot(req.body?.titre) });
+    if (r.statut === "propose") return res.json({ body: r.body });
+    if (r.statut === "introuvable") return res.status(404).json({ message: "not_found" });
+    if (r.statut === "refus") return res.status(402).json({ message: "budget" });
+    if (r.statut === "erreur") return res.status(502).json({ message: "redaction_failed" });
+    return res.status(409).json({ message: r.statut === "attend_notes" ? "attend_notes" : "post_valide" });
   });
 
   // Enregistrement au fil de la frappe (texte, titre, date, format). Un post validé se dévalide d'abord.

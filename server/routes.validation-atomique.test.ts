@@ -151,3 +151,31 @@ describe("post écrit hors de Naya (metricool)", () => {
     expect(h.historique.journaliser).not.toHaveBeenCalled();
   });
 });
+
+describe("PATCH /api/content/:id : un vrai texte à la place de la consigne", () => {
+  const aEcrire = (o: Record<string, unknown> = {}) => enValidation({ validationStatut: null, campaignId: 3, contentStatus: "idea", body: "", consigne: null, ...o });
+  it("le post devient un brouillon, sa consigne de côté : Naya ne le réécrira pas toute seule", async () => {
+    h.storage.getContentById.mockResolvedValue(aEcrire({ body: "L'idée du plan" }));
+    await req("PATCH", "/api/content/9", { body: "Mon texte", contentStatus: "idea" });
+    expect(h.storage.updateContent.mock.calls[0][1]).toMatchObject({ body: "Mon texte", contentStatus: "draft", consigne: "L'idée du plan" });
+  });
+  it("sans consigne ni texte d'avant : le titre la remplace (jamais vide)", async () => {
+    h.storage.getContentById.mockResolvedValue(aEcrire());
+    await req("PATCH", "/api/content/9", { body: "Mon texte", contentStatus: "idea" });
+    expect(h.storage.updateContent.mock.calls[0][1]).toMatchObject({ contentStatus: "draft", consigne: "T" });
+  });
+  it("mis « Prêt » dans le même geste : l'état demandé est gardé", async () => {
+    h.storage.getContentById.mockResolvedValue(aEcrire());
+    await req("PATCH", "/api/content/9", { body: "Mon texte", contentStatus: "ready" });
+    expect(h.storage.updateContent.mock.calls[0][1]).toMatchObject({ contentStatus: "ready", consigne: "T" });
+  });
+  it("texte inchangé, vide, ou post déjà écrit : rien de plus", async () => {
+    for (const [post, body] of [[aEcrire({ body: "L'idée" }), "L'idée"], [aEcrire({ body: "L'idée" }), " "], [aEcrire({ body: "Écrit", consigne: "x", contentStatus: "draft" }), "Autre"]] as const) {
+      h.storage.updateContent.mockClear();
+      h.storage.getContentById.mockResolvedValue(post);
+      await req("PATCH", "/api/content/9", { body });
+      expect(h.storage.updateContent.mock.calls[0][1]).not.toHaveProperty("consigne");
+      expect(h.storage.updateContent.mock.calls[0][1]).not.toHaveProperty("contentStatus");
+    }
+  });
+});

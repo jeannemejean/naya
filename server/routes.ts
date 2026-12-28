@@ -5,6 +5,7 @@ import type { Express } from "express";
 import { saisonEffective, normaliserApparence } from "@shared/saisons";
 import { estExterne } from "@shared/posts-externes";
 import { estEnvoyeParNaya } from "@shared/envoi-metricool";
+import { champsPremierTexte } from "@shared/atelier";
 import { consigneMotDuMatin, phraseDeSecours, LONGUEUR_MAX_MOT } from "./services/brief-saison";
 import { createServer, type Server } from "http";
 import crypto from "node:crypto";
@@ -7004,6 +7005,11 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
         updates.publishedAt = new Date(updates.publishedAt);
       }
       
+      // Un vrai texte à la place de la consigne : un brouillon, que Naya ne réécrira plus toute seule.
+      const premier = champsPremierTexte(existing as any, updates.body);
+      if (premier.contentStatus && (updates.contentStatus ?? 'idea') !== 'idea') delete premier.contentStatus;
+      Object.assign(updates, premier);
+
       // Texte, médias, date ou options modifiés : le client revoit le post (repasse « à valider »),
       // dans la MÊME écriture que la modification.
       const content = await storage.updateContent(parseInt(id), { ...updates, ...champsRelanceValidation(existing, updates) });
@@ -7511,12 +7517,10 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
         if (!Number.isFinite(projectId) || projectId <= 0) return res.status(400).json({ message: "Invalid projectId" });
       }
       
-      const brandDna = projectId !== undefined
-        ? await storage.getBrandDnaForProject(userId, projectId)
-        : await storage.getBrandDna(userId);
-      if (!brandDna) {
-        return res.status(400).json({ message: "Brand DNA not configured. Please complete onboarding first." });
-      }
+      // La fiche de marque du projet, sinon la générale (le projet principal n'en a pas à lui).
+      const brandDna = (projectId !== undefined ? await storage.getBrandDnaForProject(userId, projectId) : undefined)
+        ?? await storage.getBrandDna(userId);
+      if (!brandDna) return res.status(400).json({ message: "marque_absente" });
 
       const { projectContext: contentProjCtx, personaContext: contentPersonaCtx } = await fetchAIContext(userId,
         projectId
@@ -7564,7 +7568,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       res.json(aiResponse);
     } catch (error) {
       console.error("Error generating content:", error);
-      res.status(500).json({ message: "Failed to generate content" });
+      res.status(500).json({ message: "redaction_failed" });
     }
   });
 

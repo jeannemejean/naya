@@ -54,6 +54,7 @@ import { etatPost } from '@shared/atelier';
 import type { Content, ContentReception, SocialAccount, MediaLibrary, TargetPersona, PersonaAnalysisResult, Project } from '@shared/schema';
 import { PLATFORMS, CONTENT_TYPES } from './content-calendar-platforms';
 import { reseauDuCalendrier } from './content-calendar-reseau';
+import { demanderTexte } from './content-calendar-texte';
 import { normalizeReceptionImportErrors, type ReceptionImportRawError } from '@/lib/reception-import-errors';
 import { apiRequest } from '@/lib/queryClient';
 import RefusPostModal from '@/components/refus-post-modal';
@@ -498,29 +499,28 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  },
  });
 
+ // « Générer par IA » : le texte arrive dans le formulaire, enregistré seulement ensuite. Le jeton
+ // change dès qu'on ferme ou change de post : un texte arrivé trop tard n'entre jamais dans un autre.
+ const [jeton, setJeton] = useState(0);
+ const jetonTexte = useRef(jeton);
+ jetonTexte.current = jeton;
+ const [texteAvant, setTexteAvant] = useState<string | null>(null);
+ useEffect(() => { setJeton(n => n + 1); setTexteAvant(null); }, [selectedPost?.id, showCreateDialog]);
  const generateContentMutation = useMutation({
- mutationFn: (params: { platform: string; goal: string; pillar: string; topic: string }) =>
- fetchJson<any>('/api/content/generate', {
- method: 'POST',
- headers: { 'Content-Type': 'application/json' },
- body: JSON.stringify({
- ...params,
- projectId: selectedProjectId,
- }),
- }),
- onSuccess: (data: { title: string; content: string; pillar: string; intent: string | null }) => {
- setFormData(prev => ({
- ...prev,
- title: data.title,
- body: data.content,
- pillar: data.pillar,
- // Le modèle a pu déduire l'intention du contexte ; `null` (pas déduite) redevient le
- // sentinel UI '' — jamais une valeur devinée à sa place.
- intent: data.intent || '',
- }));
+ mutationFn: ({ postId, form }: { jeton: number; postId: number | null; form: PostFormData }) =>
+ demanderTexte({ postId, projectId: selectedProjectId, form }),
+ onSuccess: (data, { jeton, form }) => {
+ if (jeton !== jetonTexte.current) return;
+ setTexteAvant(form.body.trim() ? form.body : null);
+ setFormData(prev => ({ ...prev, ...data }));
  toast({ title: t('contentCalendar.aiContentGenerated') });
  },
+ onError: (e: Error, { jeton }) => {
+ if (jeton !== jetonTexte.current) return;
+ toast({ title: t(`atelier.erreurs.${e.message}`, { defaultValue: t('common.gesteRate') }), variant: 'destructive' });
+ },
  });
+ const texteEnCours = generateContentMutation.isPending && generateContentMutation.variables?.jeton === jeton;
 
  // Porte l'alerte de collision entre la création « créer et publier » (qui la reçoit
  // dans la réponse de POST /api/content) et publishContentMutation (seul endroit de ce
@@ -876,14 +876,11 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  };
 
  const handleGenerateContent = () => {
- if (!formData.platform || !formData.goal || !formData.pillar) {
+ if (!formData.platform) {
  toast({ title: t('contentCalendar.fillFieldsFirst'), variant: 'destructive' });
  return;
  }
- generateContentMutation.mutate({
- platform: formData.platform, goal: formData.goal, pillar: formData.pillar,
- topic: formData.title || 'general business topic',
- });
+ generateContentMutation.mutate({ jeton, postId: selectedPost?.id ?? null, form: formData });
  };
 
  const handleDeleteMedia = (id: number) => {
@@ -1317,18 +1314,26 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  <div>
  <div className="flex items-center justify-between mb-2">
  <Label htmlFor="body">{t('contentCalendar.contentLabel')}</Label>
- <Button variant="outline" size="sm" onClick={handleGenerateContent} disabled={generateContentMutation.isPending}>
- {generateContentMutation.isPending ? t('common.generating') : (
+ <Button variant="outline" size="sm" onClick={handleGenerateContent} disabled={texteEnCours}>
+ {texteEnCours ? t('common.generating') : (
  <><Sparkles className="w-3.5 h-3.5 mr-1" /> {t('contentCalendar.aiGenerate')}</>
  )}
  </Button>
  </div>
  <Textarea
+ id="body"
+ readOnly={texteEnCours}
  placeholder={t('contentCalendar.writePlaceholder')}
  value={formData.body}
  onChange={(e) => setFormData(prev => ({ ...prev, body: e.target.value }))}
  rows={6}
  />
+ {texteAvant != null && !texteEnCours && (
+ <button type="button" data-testid="remettre-texte" className="mt-1 min-h-6 text-xs text-naya-olive underline underline-offset-2"
+ onClick={() => { setFormData(prev => ({ ...prev, body: texteAvant })); setTexteAvant(null); }}>
+ {t('contentCalendar.remettreTexte')}
+ </button>
+ )}
  {formData.platform && (
  <div className="flex justify-between items-center mt-1 text-xs">
  <div className="text-naya-cream0">{t('contentCalendar.mentionTip')}</div>
@@ -1463,7 +1468,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  </div>
 
  <div className="bg-naya-olive-06 rounded-lg p-4">
- <div className="sticky top-0 bg-naya-olive-06 pb-4 border-b border-naya-olive-18 mb-4">
+ <div className="pb-4 border-b border-naya-olive-18 mb-4">
  <h3 className="text-lg text-foreground">{t('contentCalendar.preview')}</h3>
  <p className="text-sm text-naya-olive-55">{t('contentCalendar.previewDescription', { platform: getPlatformInfo(formData.platform).label })}</p>
  </div>

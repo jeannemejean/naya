@@ -179,6 +179,17 @@ export function etatPost(p: {
   return "a_rediger";
 }
 
+/**
+ * Un vrai texte arrive à la place de la consigne : le post devient un brouillon et la consigne est
+ * mise de côté (jamais vide : elle dit « déjà rédigé », Naya ne le réécrira pas toute seule).
+ * Rien si le texte n'a pas changé, ou si le post est déjà écrit.
+ */
+export function champsPremierTexte(post: Parameters<typeof etatPost>[0] & { title?: string | null }, body: unknown): { contentStatus?: "draft"; consigne?: string } {
+  const avant = (post.body ?? "").trim();
+  if (typeof body !== "string" || !body.trim() || body.trim() === avant || etatPost(post) !== "a_rediger") return {};
+  return { contentStatus: "draft", ...(post.consigne == null ? { consigne: avant || post.title || "—" } : {}) };
+}
+
 export type Manque = "texte" | "date" | "visuel" | "visuels" | "video" | "format_incoherent" | "redaction";
 
 /**

@@ -91,7 +91,7 @@ export function separerLegende(texte: string): { legende: string; annexe: string
  * `sansScript` (chantier D) : l'utilisatrice tourne ses propres scripts, Naya n'écrit que la légende
  * d'une vidéo (le script tourné est collé à part, dans `content.script`).
  */
-export function consigneRedaction(post: PostARediger, idee: string, actuel: string | null, retouche: string | null, avecRegles = false, sansScript = false, matiere = ""): string {
+export function consigneRedaction(post: PostARediger, idee: string, actuel: string | null, retouche: string | null, avecRegles = false, sansScript = false, matiere = "", legendeSeule = false): string {
   const format = FORMATS[(post.postFormat || "").toLowerCase()] ?? "post";
   const lignes = [
     `Écris le texte d'un ${format} pour ${post.platform || "les réseaux sociaux"}.`,
@@ -105,7 +105,10 @@ export function consigneRedaction(post: PostARediger, idee: string, actuel: stri
   const annexeBrute = ANNEXES[(post.postFormat || "").toLowerCase()];
   // Le script existe déjà : elle ne demande que la légende, écrite d'après lui.
   const script = annexeBrute === "SCRIPT" ? (post.script ?? "").replace(/[<>]/g, " ").trim().slice(0, SCRIPT_MAX) : "";
-  const annexe = (sansScript || script) && annexeBrute === "SCRIPT" ? undefined : annexeBrute;
+  const annexe = legendeSeule || ((sansScript || script) && annexeBrute === "SCRIPT") ? undefined : annexeBrute;
+  if (legendeSeule && !script && (annexeBrute || (post.postFormat || "").toLowerCase() === "document")) {
+    lignes.push("N'écris que la légende, celle qui s'affiche avec la publication : ni script, ni texte des pages.");
+  }
   if ((post.postFormat || "").toLowerCase() === "trial_reel") {
     lignes.push("C'est un Reel d'essai : il est montré d'abord à des gens qui ne la suivent pas encore. La légende se comprend sans rien savoir d'elle.");
   }
@@ -239,4 +242,35 @@ export async function refairePost(deps: DepsRedaction, userId: string, id: numbe
   }
   const idee = (post.consigne ?? "").trim() || (post.title ?? "").trim();
   return ecrire(deps, userId, post, consigneRedaction(post, idee, (post.body ?? "").trim() || null, retouche || null, reglesIds.length > 0, articlesActifPour(userId), matiere.texte), { liberer: false, separer: false, reglesIds });
+}
+
+export type PropositionTexte = { statut: "propose"; body: string } | { statut: Exclude<ResultatRedaction["statut"], "redige"> };
+
+/**
+ * « Générer par IA » dans la fenêtre du calendrier : un texte proposé dans le formulaire, jamais
+ * enregistré (« Mettre à jour » ou « Programmer » le fait). Un texte déjà écrit dans la fenêtre,
+ * même pas enregistré, est réécrit ; sinon Naya part de l'idée du post, ou de son titre.
+ */
+export async function proposerTexte(deps: DepsRedaction, userId: string, id: number, fenetre: { texte: string; titre?: string }): Promise<PropositionTexte> {
+  const post = await deps.lirePost(id, userId);
+  if (!post) return { statut: "introuvable" };
+  if (!modifiable(post) || post.postFormat === "article") return { statut: "deja" };
+  const matiere = await lireMatiere(deps, userId, post);
+  if ("statut" in matiere) return matiere;
+  if (await deps.garde(userId)) return { statut: "refus" };
+  const aEcrire = etatPost(post) === "a_rediger";
+  const titre = (fenetre.titre ?? "").trim() || (post.title ?? "").trim();
+  const enregistre = (post.body ?? "").trim(), texte = fenetre.texte.trim();
+  const idee = (post.consigne ?? "").trim() || (aEcrire ? enregistre : "") || titre;
+  const actuel = texte && !(aEcrire && (texte === enregistre || texte === idee)) ? texte : null;
+  try {
+    const brut = await deps.ia(userId, post.projectId ?? null, consigneRedaction({ ...post, title: titre }, idee, actuel, null, false, true, matiere.texte, true),
+      { plateformes: post.platform ? [post.platform] : [], ...(post.langue === "en" ? { langue: "en" as const } : {}) });
+    const body = separerLegende(extraireReglesAppliquees(extraireTendance(nettoyerTexte(brut)).texte, []).texte).legende.slice(0, 5000);
+    if (!body) throw new Error("reponse_vide");
+    return { statut: "propose", body };
+  } catch (e: any) {
+    console.error(`[atelier] texte proposé pour le post ${id} :`, e?.message ?? e);
+    return { statut: "erreur" };
+  }
 }
