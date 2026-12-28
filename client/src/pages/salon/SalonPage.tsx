@@ -98,14 +98,19 @@ function EnPlace({ salon }: { salon: VueSalon }) {
   const { t } = useTranslation();
   const langue = useLangue();
   // Celles qui ont l'ancien jour, et les messages retenus, ont déjà leur carte (ApresChangement).
-  const { prevenues, retenus } = salon.prospection, aJour = prevenues.filter((p) => !salon.changement || !p.avant).length, enAttente = salon.prospection.enAttente - retenus.length;
+  const { prevenues, retenus, aValider } = salon.prospection, aJour = prevenues.filter((p) => !salon.changement || !p.avant).length, enAttente = salon.prospection.enAttente - retenus.length;
   const quiSait = [aJour > 0 ? t("salons.avant.prevenues", { count: aJour }) : !prevenues.length && t("salons.avant.personne"), enAttente > 0 && t("salons.avant.enAttente", { count: enAttente })].filter(Boolean).join(" ");
   const messages = salon.suite?.lignes.find((l) => l.genre === "messages");
   return (
     <section className={PAVE} aria-labelledby="salon-place">
       <Titre id="salon-place">{t("salons.avant.titre")}</Titre>
       <ul className="mt-2 space-y-2">
-        {quiSait && <li>{quiSait}</li>}
+        {(quiSait || aValider.length > 0) && (
+          <li>
+            {quiSait && <p>{quiSait}</p>}
+            {aValider.length > 0 && <LiensMarques salon={salon} marques={aValider} texte={t("salons.avant.valider", { count: aValider.length })} />}
+          </li>
+        )}
         <li>{t("salons.avant.surPlace")}</li>
         {messages && <li>{t("salons.avant.messages", { jour: phraseJours([messages.jour], langue) })}</li>}
       </ul>

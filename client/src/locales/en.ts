@@ -6370,6 +6370,8 @@ const en = {
    prevenues_other: "{{count}} brands know you're coming.",
    enAttente_one: "{{count}} message is ready to say so, not sent yet.",
    enAttente_other: "{{count}} messages are ready to say so, not sent yet.",
+   valider_one: "Approve {{count}} message",
+   valider_other: "Approve {{count}} messages",
    surPlace: "Once there, open this page: tick the brands you see and dictate your notes.",
    messages: "Your messages to the brands you met will be ready to review on {{jour}}.",
   },
@@ -6393,6 +6395,7 @@ const en = {
    oubli: "Forgot a brand?",
   },
   notes: {
+   dicter: "Dictate",
    generales: "What you're taking away from the show",
    aide: "Trends, a scene, something you overheard…",
    photo: "Add a photo",

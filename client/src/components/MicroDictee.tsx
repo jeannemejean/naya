@@ -8,8 +8,9 @@ import { formatEnregistrement } from "./micro-logique";
 
 type Etat = "pret" | "ecoute" | "transcription";
 
-export function MicroDictee({ onTexte, desactive = false }: { onTexte: (t: string) => void; desactive?: boolean }) {
+export function MicroDictee({ onTexte, desactive = false, parler }: { onTexte: (t: string) => void; desactive?: boolean; parler?: string }) {
   const { t, i18n } = useTranslation();
+  const dire = parler ?? t("relais.micro.parler");
   const [etat, setEtat] = useState<Etat>("pret");
   const [erreur, setErreur] = useState<string | null>(null);
   const rec = useRef<MediaRecorder | null>(null);
@@ -65,13 +66,13 @@ export function MicroDictee({ onTexte, desactive = false }: { onTexte: (t: strin
   return (
     <div className="flex flex-wrap items-center gap-2">
       <button type="button" disabled={desactive || etat === "transcription"} onClick={etat === "ecoute" ? arreter : demarrer}
-        aria-label={t(etat === "ecoute" ? "relais.micro.arreter" : "relais.micro.parler")}
+        aria-label={etat === "ecoute" ? t("relais.micro.arreter") : dire}
         className={cn("flex h-11 w-11 items-center justify-center rounded-full text-white shadow-sm transition-colors disabled:opacity-50",
           etat === "ecoute" ? "bg-destructive animate-pulse" : "bg-[#3957A3] hover:bg-[#2f4a8c]")}>
         {etat === "transcription" ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : etat === "ecoute" ? <Square className="h-4 w-4" aria-hidden /> : <Mic className="h-5 w-5" aria-hidden />}
       </button>
       <span className="text-[13px] text-muted-foreground" aria-live="polite">
-        {etat === "ecoute" ? t("relais.micro.ecoute") : etat === "transcription" ? t("relais.micro.transcription") : t("relais.micro.parler")}
+        {etat === "ecoute" ? t("relais.micro.ecoute") : etat === "transcription" ? t("relais.micro.transcription") : dire}
       </span>
       {erreur && <p role="alert" className="w-full text-[13px] text-destructive">{erreur}</p>}
     </div>

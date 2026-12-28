@@ -49,7 +49,7 @@ export interface VueSalon {
   campagnes: { id: number; nom: string; extrait: string }[];
   suite: Suite | null; signal: (SignalSalon & { campagne: string }) | null; changement: ChangementSalon | null;
   /** `prevenues` : un message parti nomme le salon (`avant` : parti avant le changement de jour ou l'annulation). `retenus` : messages pas partis, à corriger avant l'envoi. */
-  prospection: { prevenues: { leadId: number; campagneId: number; nom: string; le: string; avant: boolean }[]; enAttente: number; retenus: { leadId: number; campagneId: number }[] };
+  prospection: { prevenues: { leadId: number; campagneId: number; nom: string; le: string; avant: boolean }[]; enAttente: number; retenus: { leadId: number; campagneId: number }[]; aValider: { leadId: number; campagneId: number }[] };
   rencontres: VueRencontre[]; photos: { id: number; url: string }[]; posts: VuePostSalon[];
   /** Messages et posts que Naya peut écrire maintenant, avec les notes déjà prises. */
   aEcrire: number;

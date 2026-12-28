@@ -168,7 +168,7 @@ const campagnesDe = async (userId: string, f: FicheSalon) => {
   return l.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
 };
 
-async function prospectsDe(userId: string, f: FicheSalon): Promise<{ prospects: (ProspectDuSalon & { valide: boolean })[]; envoyes: { leadId: number; texte: string; le: Date }[] }> {
+async function prospectsDe(userId: string, f: FicheSalon): Promise<{ prospects: ProspectDuSalon[]; envoyes: { leadId: number; texte: string; le: Date }[] }> {
   const ids = f.campagnes.map((c) => c.id);
   if (!ids.length) return { prospects: [], envoyes: [] };
   const l = await db.select({ id: leads.id, campagneId: leads.prospectionCampaignId, nom: leads.name, entreprise: leads.company, linkedin: leads.linkedinMessage, email: leads.emailMessage, validatedAt: leads.validatedAt })

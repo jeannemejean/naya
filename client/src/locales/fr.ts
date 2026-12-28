@@ -6374,6 +6374,8 @@ const fr = {
    prevenues_other: "{{count}} marques savent que tu viens.",
    enAttente_one: "{{count}} message prêt l'annonce, pas encore envoyé.",
    enAttente_other: "{{count}} messages prêts l'annoncent, pas encore envoyés.",
+   valider_one: "Valider {{count}} message",
+   valider_other: "Valider {{count}} messages",
    surPlace: "Sur place, ouvre cette page : tu coches les marques que tu vois et tu dictes tes notes.",
    messages: "Tes messages aux marques rencontrées seront à relire {{jour}}.",
   },
@@ -6397,6 +6399,7 @@ const fr = {
    oubli: "Une marque oubliée ?",
   },
   notes: {
+   dicter: "Dicter",
    generales: "Ce que tu retiens du salon",
    aide: "Les tendances, une scène, une phrase entendue…",
    photo: "Ajouter une photo",

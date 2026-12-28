@@ -19,7 +19,7 @@ const base: VueSalon = {
     { cle: "apres-15", genre: "post", role: "apres", projetId: 15, projet: "Agence JMD", reseau: "instagram", format: "carousel", jour: "2027-01-21", heure: "19:00", titre: "Ce que j'ai vu", idee: "", langue: null, contentId: 290, repris: true, remplace: null },
     { cle: "messages", genre: "messages", jour: "2027-01-18", tacheId: 1347, repris: true, titre: "Envoyer l'idée développée" },
   ] },
-  prospection: { prevenues: [{ leadId: 7, campagneId: 11, nom: "Maison Léa", le: "2027-01-06", avant: true }], enAttente: 2, retenus: [] },
+  prospection: { prevenues: [{ leadId: 7, campagneId: 11, nom: "Maison Léa", le: "2027-01-06", avant: true }], enAttente: 2, retenus: [], aValider: [] },
   rencontres: [
     { id: null, leadId: 7, campagneId: 11, nom: "Maison Léa", personne: "Léa Martin", vue: false, notes: "", photos: [], prevenue: true, message: null, canal: null, envoyeLe: null },
     { id: 2, leadId: null, campagneId: null, nom: "Petite Main", personne: null, vue: true, notes: "Cherche un photographe", photos: [{ id: 3, url: "https://x/3.jpg" }], prevenue: false, message: null, canal: null, envoyeLe: null },
@@ -81,6 +81,11 @@ describe("une fois en place", () => {
     for (const x of ["sait que tu viens", "ne sait encore", "l'annoncent, pas encore"]) expect(tout).not.toContain(x);
     const mele = avec({ enAttente: 3, retenus: [{ leadId: 8, campagneId: 11 }], prevenues: [...base.prospection.prevenues, { ...base.prospection.prevenues[0], leadId: 12, avant: false }] });
     expect(mele).toContain("1 marque sait que tu viens. 2 messages prêts l'annoncent, pas encore envoyés.");
+  });
+  it("des messages prêts attendent sa validation : le nombre et le lien", () => {
+    const h = propre(page({ statut: "suivi", moment: "avant", prospection: { ...base.prospection, aValider: [{ leadId: 8, campagneId: 11 }] } }));
+    for (const x of ["2 messages prêts l'annoncent, pas encore envoyés.", "Valider 1 message", "/outreach/campaigns/11?onglet=prospects&amp;ids=8"]) expect(h).toContain(x);
+    expect(page({ statut: "suivi", moment: "avant" })).not.toMatch(/Valider \d/);
   });
   it("après : « J'ai fini mes notes », puis l'attente qui dit où elle en est, puis les messages à envoyer soi-même", () => {
     const o = { statut: "suivi" as const, moment: "apres" as const, aEcrire: 2 };

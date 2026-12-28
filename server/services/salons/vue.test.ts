@@ -5,18 +5,27 @@ const base = (x: Partial<DonneesVue> = {}): DonneesVue => ({
   fiche: { id: 1, nom: "Who's Next", genre: "salon", lieu: "Paris", debut: "2027-01-16", fin: "2027-01-18", jours: ["2027-01-16"], statut: "suivi", campagnes: [{ id: 11, extrait: "le samedi 16" }], suite: { lignes: [] }, changement: null, signal: null, notes: "", photos: [] },
   aujourdhui: "2027-01-10", campagnes: new Map([[11, "Salons de janvier"]]), enTrain: false, medias: new Map([[3, "https://x/3.jpg"]]), rencontres: [], posts: [],
   prospects: [
-    { id: 7, campagneId: 11, nom: "Léa Martin", entreprise: "Maison Léa", messages: ["Je serai à Who's Next le samedi 16 janvier"] },
-    { id: 8, campagneId: 11, nom: "Tom", entreprise: null, messages: ["Je serai à Who's Next le samedi 16 janvier"] },
-    { id: 9, campagneId: 11, nom: "Ana", entreprise: "Autre", messages: ["Une idée pour ta marque"] },
+    { id: 7, campagneId: 11, nom: "Léa Martin", entreprise: "Maison Léa", valide: true, messages: ["Je serai à Who's Next le samedi 16 janvier"] },
+    { id: 8, campagneId: 11, nom: "Tom", entreprise: null, valide: true, messages: ["Je serai à Who's Next le samedi 16 janvier"] },
+    { id: 9, campagneId: 11, nom: "Ana", entreprise: "Autre", valide: true, messages: ["Une idée pour ta marque"] },
   ],
   envoyes: [{ leadId: 7, texte: "Je serai à Who’s Next samedi", le: new Date("2027-01-06T09:00:00Z") }], ...x,
 });
 
 describe("la page d'un salon", () => {
+  it("après un « finalement, j'y vais » : les messages retenus attendent à nouveau sa validation", () => {
+    const b = base(), prospects = b.prospects.map((p) => ({ ...p, valide: false }));
+    const { aValider, enAttente, retenus } = assemblerVue({ ...b, prospects }).prospection;
+    expect(aValider).toHaveLength(enAttente);
+    expect(retenus).toEqual([]);
+    // Encore faux : c'est une correction qu'on lui demande, pas une validation.
+    const change = assemblerVue({ ...b, prospects, fiche: { ...b.fiche, jours: ["2027-01-17"], changement: { genre: "jour", le: "2027-01-08T10:00:00.000Z", anciens: ["2027-01-16"] } } }).prospection;
+    expect([change.retenus.length, change.aValider]).toEqual([enAttente, []]);
+  });
   it("dit qui sait déjà, et qui recevra encore le message", () => {
     const v = assemblerVue(base());
     expect(v.moment).toBe("avant");
-    expect(v.prospection).toEqual({ prevenues: [{ leadId: 7, campagneId: 11, nom: "Maison Léa", le: "2027-01-06", avant: false }], enAttente: 1, retenus: [] });
+    expect(v.prospection).toEqual({ prevenues: [{ leadId: 7, campagneId: 11, nom: "Maison Léa", le: "2027-01-06", avant: false }], enAttente: 1, retenus: [], aValider: [] });
     expect(v.campagnes).toEqual([{ id: 11, nom: "Salons de janvier", extrait: "le samedi 16" }]);
   });
   it("jour changé : les messages pas partis qui disent l'ancien jour sont retenus, corrigés ils ne le sont plus", () => {

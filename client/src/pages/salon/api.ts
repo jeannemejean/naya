@@ -95,6 +95,8 @@ export function useNote(cle: string, valeur: string, enregistrer: ((texte: strin
   useEffect(() => {
     if (!sale.current || !pret) return;
     const m = setTimeout(async () => {
+      // Sans réseau, le geste resterait en suspens et l'écran dirait « J'enregistre… » sans fin.
+      if (navigator.onLine === false) { setEtat("hors_ligne"); return; }
       setEtat("en_cours");
       try {
         await envoi.current!(texte);

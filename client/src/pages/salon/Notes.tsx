@@ -35,7 +35,7 @@ export function Notes({ cle, titre, titreCache, aide, valeur, photos, onNotes, o
       <label htmlFor={id} className={titreCache ? "sr-only" : "block font-semibold"}>{titre}</label>
       <textarea id={id} value={texte} onChange={(e) => ecrire(e.target.value)} placeholder={aide} rows={3} maxLength={6000} className={`${CHAMP} resize-y placeholder:text-muted-foreground`} />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <MicroDictee onTexte={(dit) => ecrire([dernier.current.trim(), dit.trim()].filter(Boolean).join("\n"))} />
+        <MicroDictee parler={t("salons.notes.dicter")} onTexte={(dit) => ecrire([dernier.current.trim(), dit.trim()].filter(Boolean).join("\n"))} />
         {onPhotos && (
           <>
             <input ref={fichier} id={`${id}-photo`} type="file" accept="image/jpeg,image/png,image/webp" multiple className="peer sr-only" onChange={(e) => void ajouter(e.target.files)} />

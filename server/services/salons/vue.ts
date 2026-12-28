@@ -7,7 +7,7 @@ import { matiereDuSalon } from "./matiere";
 import { raisonSalon } from "./retenue";
 
 export interface FicheComplete extends FicheSalon { lieu: string | null; notes: string; photos: number[] }
-export interface ProspectDuSalon { id: number; campagneId: number; nom: string; entreprise: string | null; messages: string[] }
+export interface ProspectDuSalon { id: number; campagneId: number; nom: string; entreprise: string | null; valide: boolean; messages: string[] }
 export interface DonneesVue {
   fiche: FicheComplete; aujourdhui: string; campagnes: Map<number, string>; enTrain: boolean;
   /** Prospects non archivés des campagnes liées, avec leurs premiers messages déjà écrits. */
@@ -32,6 +32,10 @@ export function assemblerVue(o: DonneesVue): VueSalon {
   }
   const annonces = o.prospects.filter((p) => !contactes.has(p.id) && p.messages.some((m) => nommeLeSalon(m, f.nom)));
   const retenus = annonces.filter((p) => p.messages.some((m) => raisonSalon(m, [f], { premierContact: true, aujourdhui })));
+
+  // Prêts et justes, mais plus validés (après un retour en arrière) ou pas encore.
+  const aValider = annonces.filter((p) => !p.valide && !retenus.includes(p));
+  const lien = (p: ProspectDuSalon) => ({ leadId: p.id, campagneId: p.campagneId });
 
   const parLead = new Map(o.prospects.map((p) => [p.id, p]));
   const cochees = new Set(o.rencontres.flatMap((r) => (r.leadId != null ? [r.leadId] : [])));
@@ -58,7 +62,7 @@ export function assemblerVue(o: DonneesVue): VueSalon {
         const le = premiere.get(p.id)!;
         return { leadId: p.id, campagneId: p.campagneId, nom: nomDe(p), le: parisTodayString(le), avant: !!f.changement && le.toISOString() < f.changement.le };
       }).sort(alpha),
-      enAttente: annonces.length, retenus: retenus.map((p) => ({ leadId: p.id, campagneId: p.campagneId })),
+      enAttente: annonces.length, retenus: retenus.map(lien), aValider: aValider.map(lien),
     },
     rencontres, photos: photos(f.photos), posts: o.posts, aEcrire: faire.messages.length + faire.posts.length, enTrain: o.enTrain,
   };
