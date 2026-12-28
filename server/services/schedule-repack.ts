@@ -68,6 +68,11 @@ export interface RepackTask {
    * Le 16 déc. 2026, étirer une tâche de 60 à 90 min l'envoyait, elle, au lendemain.
    */
   posee?: boolean;
+  /**
+   * Son heure en base (null : aucune) quand `startMin` vient d'être recalculé
+   * (`rentrerDansLaDemiJournee`) : c'est à elle que se compare la nouvelle heure.
+   */
+  avant?: number | null;
 }
 
 export interface RepackOptions {
@@ -96,6 +101,16 @@ export interface RepackOptions {
    * appartiennent pas.
    */
   blockedRanges?: { start: number; end: number }[];
+  /**
+   * Demi-journée : la moitié où elle ne travaille pas. Un créneau régulier qui y tombe vient au plus
+   * près dans l'autre moitié, s'il y a la place ; sinon il reste à son heure.
+   */
+  partieFermee?: { start: number; end: number } | null;
+  /**
+   * Demi-journée : la plus longue plage d'une journée complète. Une tâche plus longue que la moitié
+   * ouverte part à une journée où elle tient, au lieu de rester là sans heure.
+   */
+  plageOrdinaire?: number;
 }
 
 /** Ce qu'un geste à la main a changé : la tâche touchée (null : un jour choisi, sans heure) et ce qui a bougé. */
@@ -173,6 +188,8 @@ export function repackDay(tasks: RepackTask[], opts: RepackOptions): RepackResul
 
   const externes = reservedBlocks.slice();
   const surExterne = (s: number, d: number) => externes.some((b) => s < b.end && s + d > b.start);
+  const fermee = opts.partieFermee;
+  const surFermee = (s: number, d: number) => !!fermee && s < fermee.end && s + d > fermee.start;
   const aDeplacer: RepackTask[] = [];
   for (const anchor of anchoredSorted) {
     const end = anchor.startMin + anchor.durationMin;
@@ -183,16 +200,19 @@ export function repackDay(tasks: RepackTask[], opts: RepackOptions): RepackResul
     }
     // Un créneau régulier posé sur un rendez-vous de l'agenda (ou une tâche faite) glisse au
     // créneau libre le plus proche du même jour, une fois les autres ancres réservées (3 déc. 2026).
-    if (anchor.rituel && surExterne(anchor.startMin, anchor.durationMin)) { aDeplacer.push(anchor); continue; }
+    if (anchor.rituel && (surExterne(anchor.startMin, anchor.durationMin) || surFermee(anchor.startMin, anchor.durationMin))) { aDeplacer.push(anchor); continue; }
     reservedBlocks.push({ start: anchor.startMin, end });
   }
   const debutMin = Math.max(opts.dayStartMin, opts.floorMin ?? opts.dayStartMin);
+  // L'après-midi est fermé : le dernier créneau se pose d'abord, au plus tard, et les autres devant
+  // lui. Le montage reste après la séance.
+  if (fermee && fermee.start >= opts.dayEndMin) aDeplacer.reverse();
   for (const anchor of aDeplacer) {
     const d = anchor.durationMin;
     const libre = (x: number) => x >= debutMin && x + d <= opts.dayEndMin
       && !reservedBlocks.some((b) => x < b.end && x + d > b.start)
       && !(opts.lunchEnabled && x < opts.lunchEndMin && x + d > opts.lunchStartMin);
-    const candidats = [debutMin, ...(opts.lunchEnabled ? [opts.lunchEndMin, opts.lunchStartMin - d] : []),
+    const candidats = [debutMin, ...(fermee ? [opts.dayEndMin - d] : []), ...(opts.lunchEnabled ? [opts.lunchEndMin, opts.lunchStartMin - d] : []),
       ...reservedBlocks.flatMap((b) => [b.end, b.start - d])].filter(libre);
     const cible = candidats.sort((a, b) => Math.abs(a - anchor.startMin) - Math.abs(b - anchor.startMin) || a - b)[0];
     if (cible == null) { reservedBlocks.push({ start: anchor.startMin, end: anchor.startMin + d }); continue; }
@@ -299,7 +319,7 @@ export function repackDay(tasks: RepackTask[], opts: RepackOptions): RepackResul
     }
 
     // Une tâche sans créneau doit TOUJOURS produire un move : elle n'a pas d'heure.
-    if (task.unplaced || start !== task.startMin) {
+    if (task.unplaced || start !== (task.avant !== undefined ? task.avant : task.startMin)) {
       moves.push({ id: task.id, newStartMin: start, newEndMin: start + task.durationMin });
     }
     cursor = start + task.durationMin + (opts.bufferMin ?? 0);
@@ -412,8 +432,9 @@ export function repackDayParRang(
   ];
   const conflit = (debut: number, duree: number) => occupees.find((o) => debut < o.end && debut + duree > o.start);
   for (const t of forceesT) {
-    if (!t.unplaced && !conflit(t.startMin, t.durationMin)) {
-      occupees.push({ start: t.startMin, end: t.startMin + t.durationMin });
+    const sienne = t.avant !== undefined ? t.avant : t.unplaced ? null : t.startMin;
+    if (sienne != null && !conflit(sienne, t.durationMin)) {
+      occupees.push({ start: sienne, end: sienne + t.durationMin });
       continue;
     }
     let debut = Math.max(opts.dayStartMin, opts.floorMin ?? opts.dayStartMin);
@@ -448,6 +469,44 @@ export function plusLonguePlage(o: Pick<RepackOptions, "dayStartMin" | "dayEndMi
   return pauseDansLaJournee
     ? Math.max(o.lunchStartMin - o.dayStartMin, o.dayEndMin - o.lunchEndMin)
     : o.dayEndMin - o.dayStartMin;
+}
+
+/**
+ * Demi-journée : ce qui était posé hors de la moitié ouverte, ou sans heure, y prend le premier trou, les
+ * mieux classées d'abord ; ce qui y est déjà garde son heure. Sans trou : sans heure, et le rang décide
+ * ensuite qui part au jour suivant. Les étapes « au plus tôt » ouvrent déjà la journée. PUR.
+ */
+function rentrerDansLaDemiJournee(taches: TacheCascade[], o: RepackOptions): TacheCascade[] {
+  const dehors = (t: TacheCascade) => !t.anchored && !t.posee && !t.auPlusTot
+    && (!!t.unplaced || t.startMin < o.dayStartMin || t.startMin + t.durationMin > o.dayEndMin);
+  const dedans = taches.filter((t) => !dehors(t));
+  const r = repackDay(dedans, o);
+  const debuts = new Map(r.moves.map((m) => [m.id, m.newStartMin]));
+  const parties = new Set(r.overflow);
+  const tampon = o.bufferMin ?? 0;
+  const occupees = [
+    ...(o.blockedRanges ?? []),
+    ...(o.lunchEnabled ? [{ start: o.lunchStartMin, end: o.lunchEndMin }] : []),
+    ...dedans.filter((t) => !parties.has(t.id)).map((t) => {
+      const debut = debuts.get(t.id) ?? t.startMin, marge = t.anchored ? 0 : tampon;
+      return { start: debut - marge, end: debut + t.durationMin + marge };
+    }),
+  ].filter((b) => b.end > b.start);
+  const plancher = Math.max(o.dayStartMin, o.floorMin ?? o.dayStartMin);
+  const places = new Map<number, number | null>();
+  const rang = (t: TacheCascade) => t.rang ?? Number.MAX_SAFE_INTEGER;
+  for (const t of taches.filter(dehors).sort((a, b) => rang(a) - rang(b))) {
+    const libre = (s: number) => s >= plancher && s + t.durationMin <= o.dayEndMin && !occupees.some((b) => s < b.end && s + t.durationMin > b.start);
+    const debut = [plancher, ...occupees.map((b) => b.end)].filter(libre).sort((a, b) => a - b)[0] ?? null;
+    places.set(t.id, debut);
+    if (debut != null) occupees.push({ start: debut - tampon, end: debut + t.durationMin + tampon });
+  }
+  return taches.map((t) => {
+    if (!places.has(t.id)) return t;
+    const debut = places.get(t.id)!;
+    const { unplaced, ...reste } = t;
+    return { ...reste, avant: unplaced ? null : t.startMin, startMin: debut ?? 0, ...(debut == null ? { unplaced: true } : {}) };
+  });
 }
 
 /**
@@ -486,8 +545,8 @@ export function repackEnCascade(e: {
   for (let i = 0; i < file.length; i++) {
     const jour = file[i];
     const opts = e.options(jour);
-    const plage = plusLonguePlage(opts);
-    const ordinaires: TacheCascade[] = [];
+    const plage = opts.plageOrdinaire ?? plusLonguePlage(opts);
+    let ordinaires: TacheCascade[] = [];
     const tenues: { start: number; end: number }[] = [];
     for (const t of parJour.get(jour)!) {
       if (t.rituel || t.durationMin <= plage) { ordinaires.push(t); continue; }
@@ -499,7 +558,9 @@ export function repackEnCascade(e: {
     e.preparer?.(ordinaires);
 
     const suivant = e.jourSuivant(jour);
-    const r = repackDayParRang(ordinaires, { ...opts, blockedRanges: [...(opts.blockedRanges ?? []), ...tenues] }, jour, suivant);
+    const occupe = { ...opts, blockedRanges: [...(opts.blockedRanges ?? []), ...tenues] };
+    if (opts.partieFermee) ordinaires = rentrerDansLaDemiJournee(ordinaires, occupe);
+    const r = repackDayParRang(ordinaires, occupe, jour, suivant);
     if (r.forcees.length > 0) forcees.push({ jour, n: r.forcees.length });
     for (const mv of r.moves) positions.set(mv.id, { jour, debut: mv.newStartMin, fin: mv.newEndMin });
 
@@ -511,7 +572,7 @@ export function repackEnCascade(e: {
       positions.set(t.id, { jour: suivant, debut: null, fin: null });
       if (!parJour.has(suivant)) { parJour.set(suivant, []); file.push(suivant); file.sort(); }
       // Sans heure, elle se range derrière les tâches déjà horodatées ; et plus rien à ancrer.
-      const { anchored: _ancre, posee: _geste, ...reste } = t;
+      const { anchored: _ancre, posee: _geste, avant: _avant, ...reste } = t;
       parJour.get(suivant)!.push({ ...reste, startMin: 0, unplaced: true });
     }
   }

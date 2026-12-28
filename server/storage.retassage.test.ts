@@ -4,14 +4,15 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { getTableName } from "drizzle-orm";
 
-const h = vi.hoisted(() => ({ taches: [] as any[], ecritures: [] as Array<{ id: number; set: any }>, dependances: [] as any[], off: [] as string[], note: "vacances" as string | null, posts: [] as any[] }));
+const h = vi.hoisted(() => ({ taches: [] as any[], ecritures: [] as Array<{ id: number; set: any }>, dependances: [] as any[], off: [] as string[], demi: {} as Record<string, string>, note: "vacances" as string | null, posts: [] as any[] }));
 vi.mock("./services/google-calendar", () => ({ getCalendarEvents: async () => [], getCalendarBlockedRanges: async () => [] }));
 vi.mock("./db", () => {
   const sql = (w: any) => new PgDialect().sqlToQuery(w);
   const lignes = (table: string, where: any): any[] => {
     if (table === "user_preferences") return [{ workDayStart: "10:00", workDayEnd: "18:00", lunchBreakStart: "12:00", lunchBreakEnd: "14:00", lunchBreakEnabled: true, workDays: "mon,tue,wed,thu,fri", bufferMin: 10 }];
     if (table === "task_dependencies") return h.dependances;
-    if (table === "day_availability") return h.off.map((date) => ({ userId: "u1", date, dayType: "off", notes: h.note }));
+    if (table === "day_availability") return [...h.off.map((date) => ({ userId: "u1", date, dayType: "off", notes: h.note })),
+      ...Object.entries(h.demi).map(([date, dayType]) => ({ userId: "u1", date, dayType, notes: null }))];
     if (table === "content") return h.posts;
     if (table !== "tasks") return [];
     const q = where ? sql(where) : { sql: "", params: [] };
@@ -47,7 +48,7 @@ const tache = (id: number, x: any) => ({
 });
 
 beforeEach(() => {
-  h.taches = []; h.ecritures = []; h.dependances = []; h.off = []; h.note = "vacances"; h.posts = [];
+  h.taches = []; h.ecritures = []; h.dependances = []; h.off = []; h.demi = {}; h.note = "vacances"; h.posts = [];
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-15T07:00:00Z") }); // mardi, 8 h à Paris
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "log").mockImplementation(() => {});
@@ -247,5 +248,116 @@ describe("vacances : rien n'y reste", () => {
     h.taches = [tache(1, { scheduledDate: "2026-12-17" })];
     await storage.fixOverlappingTasks("u1", "2026-12-15");
     expect(h.taches[0]).toMatchObject({ scheduledDate: "2026-12-17", scheduledTime: "10:00" });
+  });
+});
+
+// 28 déc. 2026 : « cette semaine, je vais travailler le matin ». La demi-journée n'était respectée
+// qu'au rééquilibrage de la semaine ; chaque re-tassage suivant remplissait l'après-midi.
+describe("demi-journée : l'autre moitié reste libre", () => {
+  const places = () => Object.fromEntries(h.taches.map((t) => [t.id, `${t.scheduledDate.slice(8)} ${t.scheduledTime}`]));
+  const a = (heure: string | null, duree: number, x: any = {}) => ({ scheduledTime: heure, estimatedDuration: duree, ...x });
+  const MATIN = { "2026-12-15": "half-am" };
+
+  it("matin seulement : une tâche de l'après-midi vient dans la matinée libre", async () => {
+    h.demi = MATIN;
+    h.taches = [tache(1, a("15:00", 60, { scheduledEndTime: "16:00" }))];
+    await storage.fixOverlappingTasks("u1", "2026-12-15");
+    expect(h.taches[0]).toMatchObject({ scheduledDate: "2026-12-15", scheduledTime: "10:00", scheduledEndTime: "11:00" });
+  });
+
+  it("celles du matin gardent leur heure, celle de l'après-midi prend le trou qui reste", async () => {
+    h.demi = MATIN;
+    h.taches = [tache(1, a("11:00", 60)), tache(2, a("14:00", 45)), tache(3, a(null, 60))];
+    await storage.fixOverlappingTasks("u1", "2026-12-15");
+    expect(places()).toEqual({ 1: "15 11:00", 2: "15 10:00", 3: "16 10:00" });
+  });
+
+  it("matinée pleine : la suite passe au jour suivant, jamais à l'après-midi", async () => {
+    h.demi = MATIN;
+    h.taches = [tache(1, a("10:00", 120, { priority: 1 })), tache(2, a("14:00", 60, { priority: 4 })), tache(3, a(null, 60, { priority: 4 }))];
+    await storage.fixOverlappingTasks("u1", "2026-12-15");
+    expect(places()).toEqual({ 1: "15 10:00", 2: "16 10:00", 3: "16 14:00" });
+  });
+
+  it("semaine de matinées : une tâche de 4 h attend la première journée complète", async () => {
+    h.demi = { "2026-12-15": "half-am", "2026-12-16": "half-am", "2026-12-17": "half-am" };
+    h.taches = [tache(1, a("14:00", 240))];
+    await storage.fixOverlappingTasks("u1", "2026-12-15");
+    expect(places()).toEqual({ 1: "18 14:00" });
+  });
+
+  it("après-midi seulement : ce qui était le matin passe après le déjeuner", async () => {
+    h.demi = { "2026-12-15": "half-pm" };
+    h.taches = [tache(1, a("10:00", 60)), tache(2, a("15:00", 60))];
+    await storage.fixOverlappingTasks("u1", "2026-12-15");
+    expect(places()).toEqual({ 1: "15 16:10", 2: "15 15:00" });
+  });
+
+  it("les créneaux réguliers de la moitié fermée viennent dans l'autre, dans leur ordre", async () => {
+    h.demi = MATIN;
+    const fixe = { schedulingMode: "fixed" };
+    h.taches = [tache(1, a("14:00", 60, { ...fixe, ritualId: 4 })), tache(2, a("15:00", 45, { ...fixe, ritualId: 5 })), tache(3, a("19:00", 30, { ...fixe, ritualId: 6 }))];
+    await storage.fixOverlappingTasks("u1", "2026-12-15");
+    expect(places()).toEqual({ 1: "15 10:15", 2: "15 11:15", 3: "15 19:00" });
+  });
+
+  it("sans place dans la matinée, un créneau régulier reste à son heure : jamais reporté", async () => {
+    h.demi = MATIN;
+    h.taches = [tache(1, a("14:00", 150, { schedulingMode: "fixed", ritualId: 4 }))];
+    await storage.fixOverlappingTasks("u1", "2026-12-15");
+    expect(h.ecritures).toEqual([]);
+  });
+
+  it("une heure fixe choisie par elle, la vie perso et « Publier » ne bougent pas", async () => {
+    h.demi = MATIN;
+    h.posts = [{ id: 9, userId: "u1", scheduledFor: new Date("2026-12-15T17:00:00Z"), title: "P", postFormat: "post", contentType: "post", publishedAt: null, postStatus: "scheduled" }];
+    h.taches = [
+      tache(1, a("15:00", 60, { schedulingMode: "fixed" })),
+      tache(2, a("16:00", 60, { schedulingMode: "fixed", source: "vie_perso" })),
+      tache(3, a("18:00", 15, { contentId: 9, title: "Publier — P", scheduledEndTime: "18:15" })),
+    ];
+    await storage.fixOverlappingTasks("u1", "2026-12-15");
+    expect(h.ecritures).toEqual([]);
+  });
+
+  it("une échéance ce jour-là, matinée pleine : la tâche garde une heure, jamais sans place", async () => {
+    h.demi = MATIN;
+    h.posts = [{ id: 9, userId: "u1", scheduledFor: new Date("2026-12-16T09:00:00Z"), title: "P", postFormat: "carousel", contentType: "carousel", publishedAt: null, postStatus: "pending" }];
+    h.taches = [tache(1, a("10:00", 100, { contentId: 9, title: "Rédiger — P" })), tache(2, a("14:00", 60, { contentId: 9, title: "Visuel — P" }))];
+    await storage.fixOverlappingTasks("u1", "2026-12-15");
+    expect(places()).toEqual({ 1: "15 10:00", 2: "15 14:00" });
+  });
+
+  it("une tâche qui en attend une autre passe au lendemain, pas à l'après-midi", async () => {
+    h.demi = MATIN;
+    h.dependances = [{ taskId: 2, dependsOnTaskId: 1 }];
+    h.taches = [tache(1, a("10:00", 100)), tache(2, a("10:00", 60, { scheduledDate: "2026-12-15" }))];
+    await storage.fixOverlappingTasks("u1", "2026-12-15");
+    expect(places()).toEqual({ 1: "15 10:00", 2: "16 10:00" });
+  });
+
+  it("un geste à la main dans la moitié fermée : elle vient dans la moitié ouverte", async () => {
+    h.demi = MATIN;
+    h.taches = [tache(1, a("15:00", 45, { actionData: { heureChoisie: "2026-12-15" } }))];
+    await storage.fixOverlappingTasks("u1", "2026-12-15", { posee: 1, changes: new Map() });
+    expect(places()).toEqual({ 1: "15 11:15" });
+  });
+
+  it("premier créneau libre : dans la moitié ouverte, sinon le jour suivant", async () => {
+    h.demi = MATIN;
+    h.taches = [tache(1, a("10:00", 90))];
+    expect(await storage.findFirstFreeSlot("u1", "2026-12-15", 30)).toEqual({ date: "2026-12-15", time: "11:30" });
+    expect(await storage.findFirstFreeSlot("u1", "2026-12-15", 60)).toEqual({ date: "2026-12-16", time: "10:00" });
+    h.demi = { "2026-12-15": "half-pm" };
+    expect(await storage.findFirstFreeSlot("u1", "2026-12-15", 60)).toEqual({ date: "2026-12-15", time: "14:00" });
+  });
+
+  it("un second passage ne change plus rien", async () => {
+    h.demi = MATIN;
+    h.taches = [tache(1, a("11:00", 60)), tache(2, a("14:00", 45)), tache(3, a(null, 60)), tache(4, a("16:00", 90))];
+    await storage.fixOverlappingTasks("u1", "2026-12-15");
+    h.ecritures = [];
+    await storage.fixOverlappingTasks("u1", "2026-12-15");
+    expect(h.ecritures).toEqual([]);
   });
 });

@@ -8,7 +8,11 @@
 // seulement quelles tâches doivent partir plus tard, et où au plus tôt.
 
 export interface TachePlanifiable { id: number; scheduledDate: string | null; scheduledTime: string | null; estimatedDuration: number | null; completed: boolean }
-export interface Calendrier { joursTravailles: Set<string>; debutJournee: string; finJournee: string; tamponMin: number }
+export interface Calendrier {
+  joursTravailles: Set<string>; debutJournee: string; finJournee: string; tamponMin: number;
+  /** La fenêtre de travail de ce jour-là, en minutes (demi-journée). Absente : les mêmes horaires tous les jours. */
+  fenetre?: (date: string) => { debut: number; fin: number };
+}
 export interface Deplacement { id: number; scheduledDate: string; scheduledTime: string }
 
 const JOURS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
@@ -39,8 +43,8 @@ export function respecterPrecedences(e: {
   calendrier: Calendrier;
 }): Deplacement[] {
   const cal = e.calendrier;
-  const ouverture = enMin(cal.debutJournee);
-  const fermeture = enMin(cal.finJournee);
+  const ordinaire = { debut: enMin(cal.debutJournee), fin: enMin(cal.finJournee) };
+  const fenetre = (date: string) => cal.fenetre?.(date) ?? ordinaire;
 
   // Position courante des tâches non terminées ET planifiées.
   const pos = new Map<number, { date: string; debut: number; duree: number }>();
@@ -97,11 +101,11 @@ export function respecterPrecedences(e: {
     if (date === moi.date && debut === moi.debut) continue; // déjà dans l'ordre
 
     // Jour non travaillé ou journée qui déborde → ouverture du jour travaillé suivant.
-    if (!estTravaille(date, cal) || debut + moi.duree > fermeture) {
+    if (!estTravaille(date, cal) || debut + moi.duree > fenetre(date).fin) {
       date = jourTravailleSuivant(date, cal);
-      debut = ouverture;
+      debut = fenetre(date).debut;
     }
-    debut = Math.max(debut, ouverture);
+    debut = Math.max(debut, fenetre(date).debut);
 
     pos.set(id, { ...moi, date, debut });
     deplaces.set(id, { id, scheduledDate: date, scheduledTime: enHHMM(debut) });

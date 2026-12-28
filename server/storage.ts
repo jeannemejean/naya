@@ -215,6 +215,7 @@ import { aRamener, contrainteDe, comparerRang, echeanceFixe, jourDeRamenee } fro
 import { TYPE_ATELIER, TYPE_VALIDATION, echeanceAtelier } from "@shared/atelier";
 import { estTachePerso, SOURCE_VIE_PERSO } from "@shared/vie-perso";
 import { jourHorsVacances, joursVacancesDe } from "@shared/vacances";
+import { dansLaFenetre, demiJourneesDe, horairesDe, journeeDe, type DemiJournee } from "@shared/journee";
 import { jourDuPost, echeanceTache, estTachePublier, joursEtapesEnOrdre, majEtape, postAProduire, rangEtape } from "./services/campagne/production";
 import { clesRetirees } from "./services/fondations/sections";
 import { agregerAvancement } from "./services/fil/avancement";
@@ -1325,13 +1326,23 @@ export class DatabaseStorage implements IStorage {
       ));
   }
 
-  /** Les jours de vacances à partir de `depuis`, sur un an. Illisibles : aucun, le planning continue. */
-  async joursVacances(userId: string, depuis: string): Promise<Set<string>> {
+  /** Les jours réglés à la main à partir de `depuis`, sur un an. Illisibles : aucun, le planning continue. */
+  private async joursRegles(userId: string, depuis: string): Promise<DayAvailability[]> {
     const jusqua = `${Number(depuis.slice(0, 4)) + 1}${depuis.slice(4)}`;
-    return joursVacancesDe(await this.getDayAvailabilityRange(userId, depuis, jusqua).catch((e: any) => {
+    return this.getDayAvailabilityRange(userId, depuis, jusqua).catch((e: any) => {
       console.error('[vacances] jours illisibles :', e?.message ?? e);
       return [];
-    }));
+    });
+  }
+
+  /** Les jours de vacances à partir de `depuis`, sur un an. */
+  async joursVacances(userId: string, depuis: string): Promise<Set<string>> {
+    return joursVacancesDe(await this.joursRegles(userId, depuis));
+  }
+
+  /** Les demi-journées à partir de `depuis`, sur un an (shared/journee.ts dit ce qu'elles laissent au travail). */
+  async demiJournees(userId: string, depuis: string): Promise<Map<string, DemiJournee>> {
+    return demiJourneesDe(await this.joursRegles(userId, depuis));
   }
 
   async upsertDayAvailability(userId: string, date: string, data: Partial<InsertDayAvailability>): Promise<DayAvailability> {
@@ -4720,8 +4731,7 @@ export class DatabaseStorage implements IStorage {
     const parseMin = (hhmm: string): number => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + (m || 0); };
     const formatMin = (min: number): string => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 
-    const DAY_START = parseMin(prefs?.workDayStart || '09:00');
-    const DAY_END = parseMin(prefs?.workDayEnd || '18:00');
+    const horaires = horairesDe(prefs);
     const LUNCH_START = parseMin(prefs?.lunchBreakStart || '12:00');
     const LUNCH_END = parseMin(prefs?.lunchBreakEnd || '13:00');
     const lunchEnabled = prefs?.lunchBreakEnabled !== false;
@@ -4731,7 +4741,8 @@ export class DatabaseStorage implements IStorage {
     const workDaySet = new Set(workDaysCsv.split(',').map((d: string) => d.trim().toLowerCase()));
     // Use UTC to avoid timezone-shift bugs with toISOString()
     const parseDateUTC = (ds: string) => { const [y,m,d] = ds.split('-').map(Number); return new Date(Date.UTC(y,m-1,d)); };
-    const off = await this.joursVacances(userId, fromDate);
+    const regles = await this.joursRegles(userId, fromDate);
+    const off = joursVacancesDe(regles), demi = demiJourneesDe(regles);
     const isWorkDay = (ds: string) => workDaySet.has(DAY_ABBRS_LOCAL[parseDateUTC(ds).getUTCDay()]) && !off.has(ds);
     const nextDay = (ds: string): string => {
       const d = parseDateUTC(ds);
@@ -4742,9 +4753,10 @@ export class DatabaseStorage implements IStorage {
     const { aujourdhui, maintenantMin } = maintenantParis();
     let currentDate = fromDate;
     let premierOuvre: string | null = null; // plus longue que tout créneau : ce jour-là, jamais pendant des vacances
-    for (let guard = 0; guard < 14 + off.size; guard++) {
+    for (let guard = 0; guard < 14 + off.size + demi.size; guard++) {
       if (!isWorkDay(currentDate)) { currentDate = nextDay(currentDate); continue; }
       premierOuvre ??= currentDate;
+      const { debut: DAY_START, fin: DAY_END } = journeeDe(demi.get(currentDate), horaires);
 
       // Mêmes règles que checkSlotAvailability : une tâche TERMINÉE occupe toujours son
       // créneau (elle reste affichée), une tâche ARCHIVÉE n'occupe plus rien.
@@ -4776,7 +4788,7 @@ export class DatabaseStorage implements IStorage {
       currentDate = nextDay(currentDate);
     }
 
-    return { date: premierOuvre ?? fromDate, time: formatMin(DAY_START) };
+    return { date: premierOuvre ?? fromDate, time: formatMin(journeeDe(demi.get(premierOuvre ?? fromDate), horaires).debut) };
   }
 
   /**
@@ -4834,6 +4846,7 @@ export class DatabaseStorage implements IStorage {
 
         durees = new Map(visibles.map((t) => [t.id, t.estimatedDuration || 30]));
         for (const t of visibles) connues.set(t.id, { titre: t.title, jour: t.scheduledDate });
+        const demi = await this.demiJournees(userId, maintenantParis().aujourdhui);
         const proposes = respecterPrecedences({
           taches: visibles.map((t) => ({
             id: t.id,
@@ -4843,7 +4856,10 @@ export class DatabaseStorage implements IStorage {
             completed: t.completed,
           })),
           dependances,
-          calendrier: calendrierDepuisPreferences(prefs, BUFFER_MIN_CEILING),
+          calendrier: {
+            ...calendrierDepuisPreferences(prefs, BUFFER_MIN_CEILING),
+            ...(demi.size > 0 ? { fenetre: (date: string) => journeeDe(demi.get(date), horairesDe(prefs)) } : {}),
+          },
         });
         const { aujourdhui, maintenantMin } = maintenantParis();
         return deplacementsAdmissibles(proposes, {
@@ -5002,7 +5018,10 @@ export class DatabaseStorage implements IStorage {
       (prefs?.workDays || 'mon,tue,wed,thu,fri').split(',').map((d: string) => d.trim().toLowerCase()),
     );
     const DAY_ABBRS_FIX = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-    const off = await this.joursVacances(userId, parisToday);
+    const regles = await this.joursRegles(userId, parisToday);
+    const off = joursVacancesDe(regles), demi = demiJourneesDe(regles);
+    const horaires = horairesDe(prefs);
+    const journee = (ds: string) => journeeDe(demi.get(ds), horaires);
     const estOuvre = (ds: string) => workDaySet.has(DAY_ABBRS_FIX[new Date(`${ds}T12:00:00Z`).getUTCDay()]) && !off.has(ds);
     const nextWorkDay = (ds: string): string => {
       const [y, m, d] = ds.split('-').map(Number);
@@ -5081,11 +5100,18 @@ export class DatabaseStorage implements IStorage {
       .filter((t) => !estPublierFixe(t) && gardeSonHeurePassee(t, { aujourdhui: parisToday, maintenantMin: parisNowMin }))
       .map((t) => t.id));
 
+    // Demi-journée : une heure fixe choisie dans la moitié fermée reste un choix, comme un rendez-vous.
+    const tenueDansLaMoitieFermee = (t: typeof toFix[number]) => {
+      const j = t.schedulingMode === 'fixed' && t.ritualId == null && t.scheduledDate ? journee(t.scheduledDate) : null;
+      return !!j?.fermee && /^\d{2}:\d{2}$/.test(t.scheduledTime ?? '') && !dansLaFenetre(parseTime(t.scheduledTime!), t.estimatedDuration || 30, j);
+    };
+
     const byDate = new Map<string, Array<{ id: number; startMin: number; durationMin: number; unplaced?: boolean; anchored?: boolean; echeance?: string | null; apres?: number[]; depend?: number[]; auPlusTot?: boolean; rang?: number; epinglee?: boolean; posee?: boolean }>>();
     for (const t of toFix) {
       if (!t.scheduledDate) continue;
       if (estPublierFixe(t)) continue;
       if (passees.has(t.id)) continue;
+      if (tenueDansLaMoitieFermee(t)) continue;
       const hasTime = t.scheduledTime && /^\d{2}:\d{2}$/.test(t.scheduledTime);
       if (!byDate.has(t.scheduledDate)) byDate.set(t.scheduledDate, []);
       byDate.get(t.scheduledDate)!.push({
@@ -5118,7 +5144,7 @@ export class DatabaseStorage implements IStorage {
       blockedByDate.get(date)!.push({ start, end });
     };
     for (const t of toFix) {
-      if (!passees.has(t.id)) continue;
+      if (!passees.has(t.id) && !tenueDansLaMoitieFermee(t)) continue;
       const debut = parseTime(t.scheduledTime!);
       addBlocked(t.scheduledDate!, debut, debut + (t.estimatedDuration || 30));
     }
@@ -5228,7 +5254,8 @@ export class DatabaseStorage implements IStorage {
       parJour: byDate,
       jourSuivant: nextWorkDay,
       options: (date) => ({
-        dayStartMin, dayEndMin, lunchStartMin, lunchEndMin, lunchEnabled,
+        dayStartMin: journee(date).debut, dayEndMin: journee(date).fin, lunchStartMin, lunchEndMin, lunchEnabled,
+        ...(journee(date).fermee ? { partieFermee: journee(date).fermee, plageOrdinaire: plage } : {}),
         floorMin: date === parisToday ? parisNowMin : undefined,
         blockedRanges: blockedByDate.get(date) ?? [],
         bufferMin,
