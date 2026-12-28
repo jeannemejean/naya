@@ -186,8 +186,8 @@ export async function marquesMetricool(jeton: string, mcUserId: string, f: typeo
 }
 
 // Statistiques par post : endpoints du Swagger public lié depuis la documentation officielle
-// (https://app.metricool.com/api/swagger.json, lu le 2 déc. 2026). LinkedIn n'y est fourni qu'en
-// CSV : pour LinkedIn, Naya ne compte que la régularité (posts programmés et publiés).
+// (https://app.metricool.com/api/swagger.json, lu le 2 déc. 2026). LinkedIn se lit à part
+// (statsLinkedinMetricool) : ses petites audiences fausseraient les taux d'engagement.
 export type ReseauStatsMc = "instagram" | "instagram_reels" | "tiktok";
 export interface StatPostMc {
   reseau: string; publieLe: string; texte: string; url: string | null;
@@ -230,6 +230,48 @@ export async function statsPostsMetricool(cx: ConnexionMc, reseau: ReseauStatsMc
       portee: nombre(p?.reach), vues: nombre(p?.views), interactions: nombre(p?.interactions),
       enregistrements: nombre(p?.saved), partages: nombre(p?.shares),
     });
+  return { ok: true, posts };
+}
+
+// LinkedIn : GET /v2/analytics/posts/linkedin (même Swagger public, relu le 28 déc. 2026). Les
+// personnes ne sont données que pour un profil, et un profil n'a que ses posts partis par Metricool.
+// Un chiffre que Metricool ne rend pas reste null : jamais un zéro inventé.
+export interface StatLinkedinMc {
+  id: string | null; publieLe: string; texte: string; url: string | null;
+  vues: number | null; personnes: number | null; reactions: number | null; commentaires: number | null; partages: number | null;
+}
+const DELAI_LINKEDIN_MS = 15_000;
+
+export async function statsLinkedinMetricool(cx: ConnexionMc, debut: Date, fin: Date, f: typeof fetch = fetch): Promise<{ ok: true; posts: StatLinkedinMc[] } | RefusMc> {
+  const q = new URLSearchParams({ userId: cx.mcUserId, blogId: cx.blogId, from: heureMurale(debut), to: heureMurale(fin), timezone: FUSEAU });
+  let res: Response;
+  try {
+    res = await f(`${urlApiMetricool()}/v2/analytics/posts/linkedin?${q}`, { headers: { "X-Mc-Auth": cx.jeton, Accept: "application/json" }, signal: AbortSignal.timeout(DELAI_LINKEDIN_MS) });
+  } catch {
+    return { ok: false, raison: "erreur" };
+  }
+  if (res.status === 401 || res.status === 403) return { ok: false, raison: "refuse" };
+  if (res.status === 400 || res.status === 404) return { ok: false, raison: "indisponible" };
+  if (!res.ok) return { ok: false, raison: "erreur" };
+  const corps: any = await res.json().catch(() => null);
+  const liste = Array.isArray(corps?.data) ? corps.data : null;
+  if (!liste) return { ok: false, raison: "indisponible" };
+  const vus = new Set<string>();
+  const posts: StatLinkedinMc[] = [];
+  for (const p of liste) {
+    const publieLe = dateMc(p?.created);
+    if (Number.isNaN(Date.parse(publieLe))) continue;
+    const texte = [p?.comment, p?.title, p?.description].find((x): x is string => typeof x === "string" && x.trim() !== "") ?? "";
+    const id = p?.postId != null ? String(p.postId) : null;
+    const cle = id ?? `${publieLe}|${texte.slice(0, 60)}`;
+    if (vus.has(cle)) continue;
+    vus.add(cle);
+    posts.push({
+      id, publieLe, texte, url: typeof p?.url === "string" && p.url.startsWith("https://") ? p.url : null,
+      vues: nombre(p?.impressions), personnes: nombre(p?.uniqueImpressions), reactions: nombre(p?.likes),
+      commentaires: nombre(p?.comments), partages: nombre(p?.shares),
+    });
+  }
   return { ok: true, posts };
 }
 

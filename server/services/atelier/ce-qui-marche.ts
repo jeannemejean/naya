@@ -45,15 +45,24 @@ const FORMATS: Record<string, string> = {
 };
 const reseauDe = (platform: string) => (platform.toLowerCase().startsWith("instagram") ? "instagram" : platform.toLowerCase());
 
-export function rapprocher(stats: StatType[], posts: PostNaya[]): Mesure[] {
+/** Pour chaque stat, le post de Naya qui lui correspond : même réseau, même jour, même début de texte. */
+export function retrouveur(posts: PostNaya[]): (s: { reseau: string; publieLe: string; texte: string }) => PostNaya | undefined {
   // Un post publié à la main est daté du moment où il a été coché : son jour prévu compte aussi.
   const naya = posts.map((p) => ({ p, jours: [p.scheduledFor, p.prevuLe ?? p.scheduledFor].map(jourParis), reseau: reseauDe(p.platform), debut: normaliserDebut(p.body) }));
+  return (s) => {
+    const jour = jourParis(s.publieLe);
+    const debut = normaliserDebut(s.texte);
+    return naya.find((n) => n.jours.includes(jour) && n.reseau === s.reseau && memeTexte(n.debut, debut))?.p;
+  };
+}
+
+export function rapprocher(stats: StatType[], posts: PostNaya[]): Mesure[] {
+  const retrouver = retrouveur(posts);
   const mesures: Mesure[] = [];
   for (const s of stats) {
     if (!s.portee || s.interactions == null) continue;
     const jour = jourParis(s.publieLe);
-    const debut = normaliserDebut(s.texte);
-    const trouve = naya.find((n) => n.jours.includes(jour) && n.reseau === s.reseau && memeTexte(n.debut, debut))?.p;
+    const trouve = retrouver(s);
     mesures.push({
       reseau: s.reseau,
       format: trouve ? FORMATS[trouve.postFormat ?? ""] ?? s.type : s.type,
