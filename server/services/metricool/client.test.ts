@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { lirePostsPlanifies, marquesMetricool, storiesMetricool, postsMetricool, postsPlanifiesMetricool, statsPostsMetricool, URL_API_METRICOOL } from "./client";
+import { lirePostsPlanifies, marquesMetricool, storiesMetricool, postsMetricool, postsPlanifiesMetricool, statsLinkedinMetricool, statsPostsMetricool, URL_API_METRICOOL } from "./client";
 
 const cx = { jeton: "tok", mcUserId: "11", blogId: "22" };
 const D = new Date("2026-11-10T00:00:00Z"); const F = new Date("2026-11-25T09:00:00Z");
@@ -64,6 +64,54 @@ describe("statsPostsMetricool (Swagger public, 2 déc. 2026)", () => {
   it("refus et réponses illisibles comme pour les posts programmés", async () => {
     expect(await statsPostsMetricool(cx, "instagram", D, F, (async () => rep(403, {})) as any)).toEqual({ ok: false, raison: "refuse" });
     expect(await statsPostsMetricool(cx, "instagram", D, F, (async () => rep(200, {})) as any)).toEqual({ ok: false, raison: "indisponible" });
+  });
+});
+
+describe("statsLinkedinMetricool (Swagger public, 28 déc. 2026)", () => {
+  const li = (o: any = {}) => ({
+    postId: "urn:li:share:1", created: { dateTime: "2026-12-09T09:00:00", timezone: "Europe/Paris" }, comment: "On a enterré les influenceurs un peu vite.\nLa suite.",
+    url: "https://www.linkedin.com/feed/update/urn:li:share:1", impressions: 268, uniqueImpressions: 202, likes: 4, comments: 1, shares: 0, ...o,
+  });
+  const lire = (data: unknown, status = 200) => statsLinkedinMetricool(cx, D, F, (async () => rep(status, data)) as any);
+
+  it("l'endpoint documenté, le jeton en en-tête, les chiffres lus", async () => {
+    const f = vi.fn(async () => rep(200, { data: [li()] }));
+    const r = await statsLinkedinMetricool(cx, D, F, f as any);
+    const [url, init] = (f.mock.calls[0] as any);
+    expect(String(url)).toMatch(new RegExp(`^${URL_API_METRICOOL}/v2/analytics/posts/linkedin\\?`));
+    expect(String(url)).toContain("blogId=22");
+    expect(String(url)).toContain("from=2026-11-10T01%3A00%3A00");
+    expect(String(url)).not.toContain("tok");
+    expect(init.headers["X-Mc-Auth"]).toBe("tok");
+    expect(init.method ?? "GET").toBe("GET");
+    expect(r).toEqual({ ok: true, posts: [{
+      id: "urn:li:share:1", publieLe: "2026-12-09T08:00:00.000Z", texte: "On a enterré les influenceurs un peu vite.\nLa suite.",
+      url: "https://www.linkedin.com/feed/update/urn:li:share:1", vues: 268, personnes: 202, reactions: 4, commentaires: 1, partages: 0,
+    }] });
+  });
+  it("un chiffre absent reste absent (null), un vrai zéro reste zéro", async () => {
+    const r: any = await lire({ data: [li({ uniqueImpressions: null, likes: undefined, comments: 0 })] });
+    expect(r.posts[0]).toMatchObject({ personnes: null, reactions: null, commentaires: 0 });
+  });
+  it("une date illisible : le post est ignoré, les autres restent", async () => {
+    const r: any = await lire({ data: [li({ created: null }), li({ created: { dateTime: "hier" }, postId: "b" }), li({ postId: "c" })] });
+    expect(r.posts.map((p: any) => p.id)).toEqual(["c"]);
+  });
+  it("le même post rendu deux fois ne compte qu'une fois", async () => {
+    const r: any = await lire({ data: [li(), li()] });
+    expect(r.posts).toHaveLength(1);
+  });
+  it("sans texte principal, le titre puis la description ; un lien qui n'est pas https est retiré", async () => {
+    const r: any = await lire({ data: [li({ comment: "", title: "Un article", url: "javascript:alert(1)" }), li({ postId: "b", comment: null, title: null, description: "Une description" })] });
+    expect(r.posts[0]).toMatchObject({ texte: "Un article", url: null });
+    expect(r.posts[1].texte).toBe("Une description");
+  });
+  it("refus, réponse illisible, panne", async () => {
+    expect(await lire({}, 403)).toEqual({ ok: false, raison: "refuse" });
+    expect(await lire({}, 400)).toEqual({ ok: false, raison: "indisponible" });
+    expect(await lire({}, 500)).toEqual({ ok: false, raison: "erreur" });
+    expect(await lire({ pas: "de data" })).toEqual({ ok: false, raison: "indisponible" });
+    expect(await statsLinkedinMetricool(cx, D, F, (async () => { throw new Error("fetch failed"); }) as any)).toEqual({ ok: false, raison: "erreur" });
   });
 });
 

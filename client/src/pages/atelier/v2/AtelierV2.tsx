@@ -28,6 +28,7 @@ import { Board } from "./Board";
 import { executerDepot } from "./depot";
 import { SansDate } from "./SansDate";
 import { CeQuiMarche } from "./CeQuiMarche";
+import { useChiffresLinkedin } from "@/lib/atelier-v2";
 import { TesEnvies } from "./TesEnvies";
 import { Tuiles, type Tuile } from "./Tuiles";
 import { phraseSemaine } from "./phrase";
@@ -60,6 +61,7 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
   const { data, isLoading, isLoadingError: isError } = useQuery<DonneesAtelier>({ queryKey: cleAtelier(semaine) });
   const posts = data?.posts ?? [];
   const { parcours } = useParcours({ du: semaine, au: plusJours(semaine, 6) });
+  const { data: linkedin } = useChiffresLinkedin(filtre);
   const rafraichir = () => {
     void qc.invalidateQueries({ queryKey: ["/api/parcours"] });
     return qc.invalidateQueries({ queryKey: cleAtelier(semaine) });
@@ -297,7 +299,7 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
                     </div>
                     <p className="hidden text-[12px] text-muted-foreground sm:block">{t("atelierV2.board.glisser")}</p>
                     <Board key={`${semaine}-${filtre}`} board={board} avecProjet={filtre === "tout"} actif={actif} occupe={cocheEnCours} onOuvrir={setActif} onCocherVideo={cocherVideoStable}
-                      essaisParJour={essais} choixEnCours={choixEnCours} onChoisirRemplacement={choisirStable} onDeposer={deposer} onMarquerPubliee={marquerPublieeStable} />
+                      essaisParJour={essais} choixEnCours={choixEnCours} onChoisirRemplacement={choisirStable} onDeposer={deposer} onMarquerPubliee={marquerPublieeStable} linkedin={linkedin} />
                     <SansDate filtre={filtre} ouvertDabord={new URLSearchParams(recherche).has("sansDate")} onPose={(lundi) => { if (lundi !== semaine) aller(lundi); }} />
                   </section>
                   <aside className="min-w-0 space-y-4">

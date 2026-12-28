@@ -9,14 +9,14 @@ import type { PostNaya } from "./ce-qui-marche";
 
 const JOUR = 86400000;
 
-/** Les posts de Naya du projet prévus ou publiés sur les 31 derniers jours (rapprochement Metricool). */
-export async function postsNaya(userId: string, projectId: number, maintenant = new Date()): Promise<PostNaya[]> {
+/** Les posts de Naya du projet prévus ou publiés sur les derniers jours, 31 par défaut (rapprochement Metricool). */
+export async function postsNaya(userId: string, projectId: number, maintenant = new Date(), jours = 31): Promise<PostNaya[]> {
   const lignes = await db.select({
     id: content.id, platform: content.platform, postFormat: content.postFormat, pillar: content.pillar,
     essaiId: content.essaiId, scheduledFor: content.scheduledFor, publishedAt: content.publishedAt, body: content.body,
   }).from(content).where(and(
     eq(content.userId, userId), eq(content.projectId, projectId), isNull(content.supprimeLe),
-    gte(content.scheduledFor, new Date(maintenant.getTime() - 31 * JOUR)), lte(content.scheduledFor, maintenant),
+    gte(content.scheduledFor, new Date(maintenant.getTime() - jours * JOUR)), lte(content.scheduledFor, maintenant),
   ));
   return lignes.filter((l) => l.scheduledFor).map((l) => ({
     id: l.id, platform: l.platform ?? "", postFormat: l.postFormat ?? null, pillar: l.pillar ?? null, essaiId: l.essaiId ?? null,

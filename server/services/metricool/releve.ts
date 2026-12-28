@@ -1,6 +1,6 @@
 // Le relevé Metricool d'un projet (2 déc. 2026) : ce que ses marques reliées publient hors de
 // Naya. La régularité (posts publiés par semaine sur 4 semaines, ce qui est déjà programmé) et
-// les chiffres par post (Instagram, Reels, TikTok ; LinkedIn n'est documenté qu'en CSV). Rien
+// les chiffres par post (Instagram, Reels, TikTok ; LinkedIn se lit dans releve-linkedin.ts). Rien
 // n'est deviné : une lecture refusée ou en échec est dite dans `limites`.
 import type { ConnexionMarquesMc, ConnexionMc, PostMc, RefusMc, ReseauStatsMc, StatPostMc } from "./client";
 

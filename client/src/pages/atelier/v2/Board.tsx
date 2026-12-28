@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { ChevronDown } from "lucide-react";
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { COLONNES_BOARD, colonneDuPost, depotVers, type Board as LeBoard, type CarteBoard as Carte, type ColonneBoard, type PostBoard } from "@shared/atelier-board";
+import type { ChiffresLinkedin } from "@shared/chiffres-linkedin";
 import { CarteBoard, jourCourt } from "./CarteBoard";
 import { cn } from "@/lib/utils";
 
@@ -29,11 +30,12 @@ function Colonne({ id, enMain, children }: { id: ColonneBoard; enMain: Carte | n
   return <>{children({ ref: setNodeRef, survol: isOver, permis, depart })}</>;
 }
 
-export function Board({ board, actif, occupe = null, avecProjet = false, essaisParJour = {}, choixEnCours = null, onOuvrir, onCocherVideo, onChoisirRemplacement, onDeposer, onMarquerPubliee }: {
+export function Board({ board, actif, occupe = null, avecProjet = false, essaisParJour = {}, choixEnCours = null, onOuvrir, onCocherVideo, onChoisirRemplacement, onDeposer, onMarquerPubliee, linkedin }: {
   board: LeBoard; avecProjet?: boolean; actif: number | null; occupe?: number | null; onOuvrir: (id: number) => void; onCocherVideo: (p: PostBoard, etape: "tourner" | "monter") => void;
   essaisParJour?: Record<string, number>; choixEnCours?: number | null; onChoisirRemplacement?: (idExterne: number, contentId: number | null) => void;
   onDeposer?: (p: PostBoard, vers: ColonneBoard) => void;
   onMarquerPubliee?: (p: PostBoard, publiee: boolean) => void;
+  linkedin?: ChiffresLinkedin;
 }) {
   const [enMain, setEnMain] = useState<Carte | null>(null);
   const capteurs = useSensors(
@@ -84,7 +86,7 @@ export function Board({ board, actif, occupe = null, avecProjet = false, essaisP
                 {cartes.map((carte) => (
                   <Glissable key={carte.post.id} carte={carte}>
                     <CarteBoard carte={carte} colonne={c} actif={actif === carte.post.id} occupe={occupe === carte.post.id} avecProjet={avecProjet}
-                      choixEnCours={choixEnCours != null && [carte.post, ...carte.declinaisons].some((x) => x.id === choixEnCours)} onOuvrir={onOuvrir} onCocherVideo={onCocherVideo} onChoisirRemplacement={onChoisirRemplacement} onMarquerPubliee={onMarquerPubliee} />
+                      choixEnCours={choixEnCours != null && [carte.post, ...carte.declinaisons].some((x) => x.id === choixEnCours)} onOuvrir={onOuvrir} onCocherVideo={onCocherVideo} onChoisirRemplacement={onChoisirRemplacement} onMarquerPubliee={onMarquerPubliee} linkedin={linkedin} />
                   </Glissable>
                 ))}
                 {c === "pret" && board.publies.length > 0 && (
@@ -95,7 +97,7 @@ export function Board({ board, actif, occupe = null, avecProjet = false, essaisP
                     </button>
                     {voirPublies && board.publies.map((carte) => (
                       <CarteBoard key={carte.post.id} carte={carte} colonne="publie" actif={actif === carte.post.id} avecProjet={avecProjet}
-                        choixEnCours={choixEnCours != null && [carte.post, ...carte.declinaisons].some((x) => x.id === choixEnCours)} onOuvrir={onOuvrir} onCocherVideo={onCocherVideo} onChoisirRemplacement={onChoisirRemplacement} onMarquerPubliee={onMarquerPubliee} />
+                        choixEnCours={choixEnCours != null && [carte.post, ...carte.declinaisons].some((x) => x.id === choixEnCours)} onOuvrir={onOuvrir} onCocherVideo={onCocherVideo} onChoisirRemplacement={onChoisirRemplacement} onMarquerPubliee={onMarquerPubliee} linkedin={linkedin} />
                     ))}
                   </>
                 )}

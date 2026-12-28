@@ -8,6 +8,7 @@ import type { PropositionVue } from "@shared/agent";
 import CarteRetenir from "@/components/regles/CarteRetenir";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
+import { PostsLinkedin } from "./ChiffresLinkedin";
 import { cleErreurConstat, constatsApi, estDejaRetenu, useCeQuiMarche, type Constat } from "@/lib/atelier-v2";
 
 const pct = (x: number, langue: string) => `${(Math.round(x * 1000) / 10).toLocaleString(langue)} %`;
@@ -99,9 +100,9 @@ export function CeQuiMarche({ projet }: { projet: number | "tout" }) {
                   : b.etat.statut === "illisible" ? t("atelierV2.ceQuiMarche.illisible") : t("atelierV2.ceQuiMarche.nonConnecte")}
               </p>
             )}
-            {b.linkedin && <p className="mt-1 text-[12px] text-muted-foreground">{t("atelierV2.ceQuiMarche.linkedin")}</p>}
           </div>
         ))}
+      <PostsLinkedin projet={projet} />
       <button type="button" onClick={() => setComprendre((v) => !v)} aria-expanded={comprendre}
         className="mt-3 flex min-h-[44px] items-center gap-1 text-[13px] font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)]">
         {t("atelierV2.ceQuiMarche.comprendre")}
@@ -109,7 +110,7 @@ export function CeQuiMarche({ projet }: { projet: number | "tout" }) {
       </button>
       {comprendre && (
         <ul className="space-y-2 text-[12px] leading-snug text-muted-foreground">
-          {(["engagement", "constats", "abonnes", "publies", "source"] as const).map((k) => <li key={k}>{t(`atelierV2.ceQuiMarche.definitions.${k}`)}</li>)}
+          {(["engagement", "constats", "abonnes", "publies", "linkedin", "source"] as const).map((k) => <li key={k}>{t(`atelierV2.ceQuiMarche.definitions.${k}`)}</li>)}
         </ul>
       )}
     </section>
