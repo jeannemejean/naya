@@ -12,7 +12,7 @@ afterAll(() => { vi.useRealTimers(); });
 
 const base: VueSalon = {
   id: 1, nom: "Who's Next", genre: "salon", lieu: "Porte de Versailles", debut: "2027-01-16", fin: "2027-01-18", jours: ["2027-01-16"], statut: "propose", moment: "a_valider", notes: "",
-  campagnes: [{ id: 11, nom: "Salons de janvier", extrait: "je serai à Who's Next le samedi 16", aCorriger: false }], signal: null, changement: null,
+  campagnes: [{ id: 11, nom: "Salons de janvier", extrait: "je serai à Who's Next le samedi 16" }], signal: null, changement: null,
   suite: { lignes: [
     { cle: "annonce-15", genre: "post", role: "annonce", projetId: 15, projet: "Agence JMD", reseau: "linkedin", format: "text", jour: "2027-01-12", heure: "08:30", titre: "Je serai à Who's Next", idee: "Dire pourquoi j'y vais", langue: null, contentId: null, repris: false, remplace: { id: 289, titre: "Un autre sujet", vers: "2027-01-19" } },
     { cle: "jour-1", genre: "jour", jour: "2027-01-16", visite: null },
@@ -59,9 +59,9 @@ describe("une fois en place", () => {
     for (const x of ["1 marque sait que tu viens.", "2 messages l'annoncent encore", "Instagram · Agence JMD · jeudi 21 janvier à 19 h", "Naya l'écrit à l'ouverture", "Je n'y vais plus"]) expect(h).toContain(x);
     expect(h).toContain('href="/atelier?semaine=2027-01-18&amp;post=290"');
   });
-  it("jour changé : les messages retenus, la campagne à corriger, les marques qui ont l'ancien jour", () => {
-    const h = propre(page({ statut: "suivi", moment: "avant", jours: ["2027-01-17"], changement: { genre: "jour", le: "x", anciens: ["2027-01-16"] }, campagnes: [{ ...base.campagnes[0], aCorriger: true }], prospection: { ...base.prospection, retenus: [{ leadId: 8, campagneId: 11 }, { leadId: 9, campagneId: 11 }] } }));
-    for (const x of ["2 messages prêts annoncent encore samedi 16 janvier", "Le texte de « Salons de janvier » dit encore l'ancienne version", "1 marque a reçu l'ancien jour (samedi 16 janvier)", "Maison Léa", "/outreach/campaigns/11?onglet=prospects&amp;ids=8,9"]) expect(h).toContain(x);
+  it("jour changé : les messages retenus, les marques qui ont l'ancien jour", () => {
+    const h = propre(page({ statut: "suivi", moment: "avant", jours: ["2027-01-17"], changement: { genre: "jour", le: "x", anciens: ["2027-01-16"] }, prospection: { ...base.prospection, retenus: [{ leadId: 8, campagneId: 11 }, { leadId: 9, campagneId: 11 }] } }));
+    for (const x of ["2 messages prêts annoncent encore samedi 16 janvier", "1 marque a reçu l'ancien jour (samedi 16 janvier)", "Maison Léa", "/outreach/campaigns/11?onglet=prospects&amp;ids=8,9"]) expect(h).toContain(x);
   });
   it("sa campagne dit un autre jour : deux réponses, une principale", () => {
     const h = propre(page({ statut: "suivi", moment: "avant", signal: { jours: ["2027-01-17"], campagneId: 11, campagne: "Salons de janvier" } }));

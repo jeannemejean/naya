@@ -69,8 +69,8 @@ function ApresChangement({ salon }: { salon: VueSalon }) {
   const { t } = useTranslation();
   const langue = useLangue();
   if (!salon.changement) return null;
-  const { prevenues, retenus } = salon.prospection, perdues = prevenues.filter((p) => p.avant), campagnes = salon.campagnes.filter((c) => c.aCorriger);
-  if (!perdues.length && !retenus.length && !campagnes.length) return null;
+  const { prevenues, retenus } = salon.prospection, perdues = prevenues.filter((p) => p.avant);
+  if (!perdues.length && !retenus.length) return null;
   const annule = salon.changement.genre === "annulation", anciens = phraseJours(salon.changement.anciens, langue);
   return (
     <section className={PAVE} aria-labelledby="salon-changement">
@@ -82,12 +82,6 @@ function ApresChangement({ salon }: { salon: VueSalon }) {
             <LiensMarques salon={salon} marques={retenus} texte={t("salons.changement.corriger")} />
           </li>
         )}
-        {campagnes.map((c) => (
-          <li key={c.id} className="py-3">
-            <p>{t("salons.changement.campagne", { nom: c.nom })}</p>
-            <Link href={`/outreach/campaigns/${c.id}?onglet=sequence`} className={LIEN}>{t("salons.changement.voirCampagne")}</Link>
-          </li>
-        ))}
         {perdues.length > 0 && (
           <li className="py-3">
             <p>{t(annule ? "salons.changement.prevenuesAnnule" : "salons.changement.prevenues", { count: perdues.length, jour: anciens })}</p>

@@ -17,7 +17,7 @@ import { lireGarde } from "../sequence-distinct";
 import { archiverTache, creerTache, modifierTache } from "../taches/ecrire-tache";
 import { lignesSalons } from "./dire";
 import type { DepsGeste, FicheSalon } from "./geste";
-import { SCHEMA_LECTURE, texteDeCampagne } from "./lecture";
+import { SCHEMA_LECTURE } from "./lecture";
 import { matiereDuSalon } from "./matiere";
 import type { DepsPassage } from "./passage";
 import { choisirComptes, preparerSuite, SCHEMA_COMPTE, type CompteLu, type DepsPreparer } from "./preparer";
@@ -358,5 +358,5 @@ export async function vueDe(userId: string, id: number): Promise<VueSalon | null
   if (!f) return null;
   const [campagnes, { prospects, envoyes }, rencontres, posts] = await Promise.all([campagnesDe(userId, f), prospectsDe(userId, f), lireRencontres(userId, [id]), postsDe(userId, id)]);
   const medias = await mediasDe(userId, Array.from(new Set([...f.photos, ...rencontres.flatMap((r) => r.photos)])));
-  return assemblerVue({ fiche: f, aujourdhui: aujourdhui(), campagnes: new Map(campagnes.map((c) => [c.id, { nom: c.name, texte: texteDeCampagne(c) }])), enTrain: enTrain.has(`${userId}|${id}`), prospects, envoyes, rencontres, medias, posts });
+  return assemblerVue({ fiche: f, aujourdhui: aujourdhui(), campagnes: new Map(campagnes.map((c) => [c.id, c.name])), enTrain: enTrain.has(`${userId}|${id}`), prospects, envoyes, rencontres, medias, posts });
 }

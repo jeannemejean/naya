@@ -6436,8 +6436,6 @@ const fr = {
    retenusAnnule_one: "{{count}} message prêt annonce encore ta venue. Il ne partira pas avant ta correction.",
    retenusAnnule_other: "{{count}} messages prêts annoncent encore ta venue. Ils ne partiront pas avant ta correction.",
    corriger: "Voir ces messages",
-   campagne: "Le texte de « {{nom}} » dit encore l'ancienne version. Corrige-le pour les prochains messages.",
-   voirCampagne: "Ouvrir la campagne",
    prevenues_one: "{{count}} marque a reçu l'ancien jour ({{jour}}) :",
    prevenues_other: "{{count}} marques ont reçu l'ancien jour ({{jour}}) :",
    prevenuesAnnule_one: "{{count}} marque t'attend encore sur place :",

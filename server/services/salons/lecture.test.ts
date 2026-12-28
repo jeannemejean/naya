@@ -57,6 +57,13 @@ describe("rapprocher ce qui est lu des fiches", () => {
     expect(rapprocher([fiche({ statut: "suivi" })], [{ campagneId: 11, salon: lu({ jours: ["2027-01-17"], extrait: "x" }) }]))
       .toEqual([{ op: "signaler", id: 1, signal: { jours: ["2027-01-17"], campagneId: 11 } }]);
   });
+  it("elle a changé de jour dans Naya : l'ancien texte de sa campagne, relu, ne revient pas dessus", () => {
+    const changement = { genre: "jour" as const, le: "x", anciens: ["2027-01-16"] };
+    for (const statut of ["propose", "suivi"] as const) {
+      expect(rapprocher([fiche({ statut, jours: ["2027-01-17"], changement })], [{ campagneId: 11, salon: lu({ extrait: "x" }) }])).toEqual([]);
+      expect(rapprocher([fiche({ statut, jours: ["2027-01-17"], changement })], [{ campagneId: 11, salon: lu({ jours: ["2027-01-18"], extrait: "x" }) }])).toHaveLength(1);
+    }
+  });
   it("la campagne revient au jour de la fiche : le signal s'efface", () => {
     expect(rapprocher([fiche({ statut: "suivi", signal: { jours: ["2027-01-17"], campagneId: 11 } })], [{ campagneId: 11, salon: lu({ extrait: "x" }) }]))
       .toEqual([{ op: "signaler", id: 1, signal: null }]);

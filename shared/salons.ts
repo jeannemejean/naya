@@ -46,8 +46,7 @@ export interface VuePostSalon { id: number; role: RoleSalon; titre: string; rese
 export interface VueSalon {
   id: number; nom: string; genre: GenreSalon; lieu: string | null; debut: string; fin: string; jours: string[];
   statut: StatutSalon; moment: MomentSalon; notes: string;
-  /** `aCorriger` : son texte annonce encore un ancien jour, ou un salon annulé. */
-  campagnes: { id: number; nom: string; extrait: string; aCorriger: boolean }[];
+  campagnes: { id: number; nom: string; extrait: string }[];
   suite: Suite | null; signal: (SignalSalon & { campagne: string }) | null; changement: ChangementSalon | null;
   /** `prevenues` : un message parti nomme le salon (`avant` : parti avant le changement de jour ou l'annulation). `retenus` : messages pas partis, à corriger avant l'envoi. */
   prospection: { prevenues: { leadId: number; campagneId: number; nom: string; le: string; avant: boolean }[]; enAttente: number; retenus: { leadId: number; campagneId: number }[] };

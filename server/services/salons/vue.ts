@@ -9,7 +9,7 @@ import { raisonSalon } from "./retenue";
 export interface FicheComplete extends FicheSalon { lieu: string | null; notes: string; photos: number[] }
 export interface ProspectDuSalon { id: number; campagneId: number; nom: string; entreprise: string | null; messages: string[] }
 export interface DonneesVue {
-  fiche: FicheComplete; aujourdhui: string; campagnes: Map<number, { nom: string; texte: string }>; enTrain: boolean;
+  fiche: FicheComplete; aujourdhui: string; campagnes: Map<number, string>; enTrain: boolean;
   /** Prospects non archivés des campagnes liées, avec leurs premiers messages déjà écrits. */
   prospects: ProspectDuSalon[];
   /** Messages partis vers eux, tous sujets confondus. */
@@ -50,9 +50,9 @@ export function assemblerVue(o: DonneesVue): VueSalon {
   const faire = aEcrire(f, aujourdhui, o.rencontres, sansNotes ? [] : o.posts.filter((p) => p.etat === "a_rediger"));
   return {
     id: f.id, nom: f.nom, genre: f.genre, lieu: f.lieu, debut: f.debut, fin: f.fin, jours: [...f.jours].sort(), statut: f.statut, moment: momentDe(f, aujourdhui), notes: f.notes,
-    campagnes: f.campagnes.flatMap((c) => (o.campagnes.has(c.id) ? [{ id: c.id, nom: o.campagnes.get(c.id)!.nom, extrait: c.extrait, aCorriger: !!raisonSalon(o.campagnes.get(c.id)!.texte, [f], { premierContact: false, aujourdhui }) }] : [])),
+    campagnes: f.campagnes.flatMap((c) => (o.campagnes.has(c.id) ? [{ id: c.id, nom: o.campagnes.get(c.id)!, extrait: c.extrait }] : [])),
     suite: f.suite && f.statut === "propose" ? rafraichir(f.suite, f.jours, aujourdhui) : f.suite,
-    signal: f.signal && { ...f.signal, campagne: o.campagnes.get(f.signal.campagneId)?.nom ?? "" }, changement: f.changement,
+    signal: f.signal && { ...f.signal, campagne: o.campagnes.get(f.signal.campagneId) ?? "" }, changement: f.changement,
     prospection: {
       prevenues: o.prospects.filter((p) => premiere.has(p.id)).map((p) => {
         const le = premiere.get(p.id)!;

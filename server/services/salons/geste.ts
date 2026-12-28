@@ -119,9 +119,12 @@ export const changerJours = (d: DepsGeste, userId: string, id: number, demandes:
     return { ok: true, messages: 0 };
   }
   const dates = { jours, debut: [f.debut, jours[0]].sort()[0], fin: maxi(f.fin, jours[jours.length - 1]), signal: null };
+  const anciens = Array.from(new Set([...(f.changement?.anciens ?? []), ...f.jours])).filter((j) => !jours.includes(j)).sort();
+  const changement: ChangementSalon | null = anciens.length ? { genre: "jour", le: d.maintenant().toISOString(), anciens } : null;
   if (f.statut === "propose") {
-    await d.majFiche(userId, id, { ...dates, suite: null });
-    return { ok: true, messages: 0 };
+    await d.majFiche(userId, id, { ...dates, suite: null, changement });
+    // Rien n'est encore en place, mais des messages prêts annoncent peut-être déjà l'ancien jour.
+    return { ok: true, messages: changement ? await d.relireMessages(userId, { ...f, ...dates, changement }) : 0 };
   }
 
   const avant = { premier: premierJour(f), dernier: dernierJour(f) };
@@ -169,10 +172,9 @@ export const changerJours = (d: DepsGeste, userId: string, id: number, demandes:
   }
   await d.rendreJours(userId, f.jours.filter((j) => !jours.includes(j) && j >= aujourdhui), id);
   await d.fermerJours(userId, aFermer(lignes, aujourdhui), id);
-  const anciens = Array.from(new Set([...(f.changement?.anciens ?? []), ...f.jours])).filter((j) => !jours.includes(j)).sort();
   const nouvelle: FicheSalon = {
     ...f, ...dates, suite: { lignes: lignes.sort((a, b) => (a.jour < b.jour ? -1 : a.jour > b.jour ? 1 : 0)) },
-    changement: anciens.length ? { genre: "jour", le: d.maintenant().toISOString(), anciens } : null,
+    changement,
   };
   await d.majFiche(userId, id, { ...dates, suite: nouvelle.suite, changement: nouvelle.changement });
   return bilan(await d.relireMessages(userId, nouvelle), dits);

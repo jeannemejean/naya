@@ -6432,8 +6432,6 @@ const en = {
    retenusAnnule_one: "{{count}} message ready to go still says you're coming. It won't leave before you correct it.",
    retenusAnnule_other: "{{count}} messages ready to go still say you're coming. They won't leave before you correct them.",
    corriger: "See these messages",
-   campagne: "The text of “{{nom}}” still gives the old version. Correct it for the next messages.",
-   voirCampagne: "Open the campaign",
    prevenues_one: "{{count}} brand was given the old day ({{jour}}):",
    prevenues_other: "{{count}} brands were given the old day ({{jour}}):",
    prevenuesAnnule_one: "{{count}} brand still expects you there:",

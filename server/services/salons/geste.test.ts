@@ -145,6 +145,11 @@ describe("changer de jour", () => {
     expect(await changerJours(d, "u", 1, ["2027-01-17"])).toEqual({ ok: true, messages: 0 });
     expect(fiche).toMatchObject({ statut: "propose", jours: ["2027-01-17"], suite: null, changement: null });
   });
+  it("pas encore validée, mais la campagne disait un autre jour : l'ancien est retenu, les messages prêts aussi", async () => {
+    fiche = { ...fiche, statut: "propose", jours: ["2027-01-16"] };
+    expect(await changerJours(d, "u", 1, ["2027-01-17"])).toEqual({ ok: true, messages: 9 });
+    expect(fiche).toMatchObject({ statut: "propose", suite: null, changement: { genre: "jour", anciens: ["2027-01-16"] } });
+  });
 });
 
 describe("ne plus y aller", () => {

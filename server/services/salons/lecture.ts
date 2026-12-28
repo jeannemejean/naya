@@ -2,13 +2,13 @@
 // sans une phrase de la campagne qui le prouve, rien n'est retenu. Spec 2026-12-28.
 import { createHash } from "node:crypto";
 import { z } from "zod/v4";
-import { memeSalon, nommeLeSalon, plusJours, type GenreSalon, type SignalSalon, type StatutSalon } from "@shared/salons";
+import { memeSalon, nommeLeSalon, plusJours, type GenreSalon, type SignalSalon, type StatutSalon, type ChangementSalon } from "@shared/salons";
 
 export interface CampagneALire { id: number; name: string; offer?: string | null; campaignBrief?: string | null; messageAngle?: string | null; messageInstructions?: string | null }
 export interface SalonLu { nom: string; genre: GenreSalon; lieu: string | null; debut: string; fin: string; jours: string[]; extrait: string }
 export interface FicheLue {
   id: number; nom: string; debut: string; fin: string; jours: string[]; statut: StatutSalon;
-  campagnes: { id: number; extrait: string }[]; signal: SignalSalon | null;
+  campagnes: { id: number; extrait: string }[]; signal: SignalSalon | null; changement?: ChangementSalon | null;
 }
 export type Operation =
   | { op: "creer"; salon: SalonLu; campagnes: { id: number; extrait: string }[] }
@@ -94,6 +94,8 @@ export function rapprocher(fiches: FicheLue[], lus: { campagneId: number; salon:
     const ancien = actuels.find((c) => c.id === campagneId);
     if (ancien?.extrait !== salon.extrait) relies.set(f.id, ancien ? actuels.map((c) => (c.id === campagneId ? lien : c)) : [...actuels, lien]);
     if (!salon.jours.length) continue;
+    // Elle a changé de jour dans Naya : ce texte dit encore l'ancien, ce n'est pas une nouvelle décision.
+    if (f.changement && salon.jours.every((j) => f.changement!.anciens.includes(j))) continue;
     if (memes(salon.jours, f.jours)) {
       if (f.signal?.campagneId === campagneId) ops.push({ op: "signaler", id: f.id, signal: null });
     } else if (f.statut === "propose") ops.push({ op: "corriger", id: f.id, jours: salon.jours });
