@@ -22,6 +22,7 @@ import { PlanningRestartButton } from "@/components/planning-restart-button";
 import Sidebar from "@/components/sidebar";
 import OngletsEspace from "@/components/navigation/OngletsEspace";
 import TimeGrid from "@/components/time-grid";
+import { horairesDe } from "@shared/journee";
 import PlanningStartBanner from "@/components/PlanningStartBanner";
 import TachesRangees from "@/components/TachesRangees";
 import { BoutonVacances, EncartVacances } from "@/components/Vacances";
@@ -733,8 +734,7 @@ export default function Planning({ onSearchClick }: Props) {
                 projects={projects}
                 dependencies={blockedByMap}
                 availability={availabilityData}
-                defaultWorkStart={preferences?.workDayStart || '09:00'}
-                defaultWorkEnd={preferences?.workDayEnd || '18:00'}
+                horaires={horairesDe(preferences)}
                 today={today}
                 onTaskClick={(task) => {
                   if (task._virtual || task.id < 0 || task.type === 'milestone') { setMilestoneConfirmTarget(task); return; }
@@ -784,8 +784,7 @@ export default function Planning({ onSearchClick }: Props) {
                   projects={projects}
                   dependencies={blockedByMap}
                   availability={availabilityData}
-                  defaultWorkStart={preferences?.workDayStart || '09:00'}
-                  defaultWorkEnd={preferences?.workDayEnd || '18:00'}
+                  horaires={horairesDe(preferences)}
                   today={today}
                   onTaskClick={(task) => {
                     if (task._virtual || task.id < 0 || task.type === 'milestone') { setMilestoneConfirmTarget(task); return; }

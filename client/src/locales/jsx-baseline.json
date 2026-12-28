@@ -15,7 +15,7 @@
   "client/src/components/StuckTasksCard.tsx": 4,
   "client/src/components/task-detail-panel.tsx": 13,
   "client/src/components/task-workspace.tsx": 8,
-  "client/src/components/time-grid.tsx": 8,
+  "client/src/components/time-grid.tsx": 6,
   "client/src/components/todays-tasks.tsx": 16,
   "client/src/components/ui/breadcrumb.tsx": 2,
   "client/src/components/ui/carousel.tsx": 2,

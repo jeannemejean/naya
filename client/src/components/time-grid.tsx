@@ -12,6 +12,8 @@ import { useToast } from "@/hooks/use-toast";
 import { useAutoRebalance } from "@/hooks/use-auto-rebalance";
 import type { Project } from "@shared/schema";
 import { estJourDeVacances } from "@shared/vacances";
+import { horairesDe, journeeDe, type Horaires } from "@shared/journee";
+import { ReglageDuJour } from "./ReglageDuJour";
 
 interface Task {
   id: number;
@@ -39,8 +41,7 @@ interface Task {
 interface DayAvailability {
   date: string;
   dayType: string;
-  workStart?: string | null;
-  workEnd?: string | null;
+  notes?: string | null;
   breaks?: { start: string; end: string; label?: string }[] | null;
 }
 
@@ -50,8 +51,8 @@ interface TimeGridProps {
   projects: Project[];
   dependencies?: Record<number, number>;
   availability?: DayAvailability[];
-  defaultWorkStart?: string;
-  defaultWorkEnd?: string;
+  /** Ses heures de travail et son déjeuner (préférences). */
+  horaires?: Horaires;
   today: string;
   onTaskClick: (task: Task) => void;
   onToggle: (taskId: number) => void;
@@ -122,78 +123,6 @@ function pxToMinutes(px: number): number {
 
 function snapToQuarter(minutes: number): number {
   return Math.round(minutes / 15) * 15;
-}
-
-function DayAvailabilityBadge({
-  date,
-  availability,
-  onSelect,
-}: {
-  date: string;
-  availability?: DayAvailability | null;
-  onSelect: (date: string, type: string) => void;
-}) {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const current = availability?.dayType || 'full';
-
-  const OPTIONS = [
-    { key: 'full',       label: 'Journée complète', symbol: '·'  },
-    { key: 'half-am',    label: 'Demi-journée AM',   symbol: '◑'  },
-    { key: 'half-pm',    label: 'Demi-journée PM',   symbol: '◐'  },
-    { key: 'deep-work',  label: 'Focus total',       symbol: '◆'  },
-    { key: 'travel',     label: 'Déplacement',       symbol: '→'  },
-    { key: 'off',        label: 'Jour off',          symbol: '○'  },
-  ];
-
-  const BADGE_STYLES: Record<string, string> = {
-    full:       'bg-naya-olive-06 text-naya-olive-35 border border-naya-olive-10',
-    'half-am':  'bg-[rgba(125,143,168,0.15)] text-[#2D4683] border border-[rgba(125,143,168,0.35)]',
-    'half-pm':  'bg-[rgba(125,143,168,0.15)] text-[#2D4683] border border-[rgba(125,143,168,0.35)]',
-    'deep-work':'bg-naya-olive-10 text-naya-olive border border-naya-olive-18',
-    travel:     'bg-[rgba(212,201,122,0.20)] text-[#2E4652] border border-[rgba(212,201,122,0.40)]',
-    off:        'bg-[rgba(158,126,135,0.20)] text-[#6E2F3A] border border-[rgba(158,126,135,0.40)]',
-  };
-
-  const currentOpt = OPTIONS.find(o => o.key === current) || OPTIONS[0];
-
-  if (current === 'full') return null; // ne pas afficher si journée normale
-
-  return (
-    <div className="relative">
-      <button
-        onClick={() => setOpen(o => !o)}
-        className={`font-display text-[8px] px-1.5 py-0.5 rounded-pill transition-colors cursor-pointer ${BADGE_STYLES[current] || BADGE_STYLES.full}`}
-        title="Type de journée"
-      >
-        {availability && estJourDeVacances(availability) ? t('vacances.bouton') : <>{currentOpt.symbol} {currentOpt.label.split(' ')[0]}</>}
-      </button>
-      {open && (
-        <>
-          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div
-            className="absolute top-6 left-0 z-20 border border-naya-olive-18 rounded-lg shadow-lift p-1 min-w-[160px]"
-            style={{ background: 'var(--card)' }}
-          >
-            {OPTIONS.map(opt => (
-              <button
-                key={opt.key}
-                onClick={() => { onSelect(date, opt.key); setOpen(false); }}
-                className={`w-full flex items-center gap-2 px-3 py-1.5 text-xs rounded-sm transition-colors text-left cursor-pointer font-display text-[9px] ${
-                  current === opt.key
-                    ? 'bg-naya-olive-10 text-naya-olive'
-                    : 'text-naya-olive-55 hover:bg-naya-olive-06'
-                }`}
-              >
-                <span className="text-[10px]">{opt.symbol}</span>
-                <span>{opt.label}</span>
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-    </div>
-  );
 }
 
 // ── TaskBlock ───────────────────────────────────────────────────────────────
@@ -392,8 +321,7 @@ export default function TimeGrid({
   projects,
   dependencies = {},
   availability = [],
-  defaultWorkStart = '09:00',
-  defaultWorkEnd = '18:00',
+  horaires = horairesDe(null),
   today,
   onTaskClick,
   onToggle,
@@ -538,10 +466,10 @@ export default function TimeGrid({
     defilement.current.scrollTop = minutesToGridPx(minuteDOuverture({
       aujourdHuiVisible: joursAffiches.split(",").includes(today),
       maintenantMin: n.getHours() * 60 + n.getMinutes(),
-      debutTravailMin: timeToMinutes(defaultWorkStart),
+      debutTravailMin: horaires.debut,
       debutGrilleMin: GRID_START_HOUR * 60,
     }));
-  }, [joursAffiches, today, defaultWorkStart]);
+  }, [joursAffiches, today, horaires.debut]);
 
   function handleResize(taskId: number, newDurationMin: number) {
     updateTaskMutation.mutate({ taskId, estimatedDuration: newDurationMin });
@@ -569,6 +497,13 @@ export default function TimeGrid({
 
           return (
             <div key={date} className="flex-1 flex flex-col items-center pb-2.5 pt-2 gap-1" style={{ minWidth: 0 }}>
+              <ReglageDuJour
+                date={date}
+                reglage={avail}
+                passe={isPast}
+                serre={dates.length > 1}
+                onChoisir={(d, type) => availMutation.mutate({ date: d, dayType: type })}
+              >
               {/* Jour de semaine */}
               <span className={`font-display text-[9px] ${
                 isToday ? 'text-naya-olive' : isPast ? 'text-naya-olive-18' : 'text-naya-olive-35'
@@ -576,29 +511,21 @@ export default function TimeGrid({
                 {weekday}
               </span>
               {/* Numéro du jour */}
-              <div className="flex items-center gap-1.5">
-                {isToday ? (
-                  <div
-                    className="w-8 h-8 flex items-center justify-center"
-                    style={{ background: '#1F2B4D', borderRadius: 4 }}
-                  >
-                    <span className="font-display text-sm font-light text-naya-cream leading-none">
-                      {dayNum}
-                    </span>
-                  </div>
-                ) : (
-                  <span className={`text-xl font-light leading-none ${
-                    isPast ? 'text-naya-olive-18' : 'text-naya-olive-70'
-                  }`}>
-                    {dayNum}
-                  </span>
-                )}
-                <DayAvailabilityBadge
-                  date={date}
-                  availability={avail || null}
-                  onSelect={(d, t) => availMutation.mutate({ date: d, dayType: t })}
-                />
-              </div>
+              {isToday ? (
+                <span
+                  className="w-8 h-8 flex items-center justify-center font-display text-sm font-light text-naya-cream leading-none"
+                  style={{ background: '#1F2B4D', borderRadius: 4 }}
+                >
+                  {dayNum}
+                </span>
+              ) : (
+                <span className={`text-xl font-light leading-none ${
+                  isPast ? 'text-naya-olive-18' : 'text-naya-olive-70'
+                }`}>
+                  {dayNum}
+                </span>
+              )}
+              </ReglageDuJour>
               {/* Compteur tâches */}
               {count > 0 && (
                 <span className={`font-display text-[8px] px-1.5 py-0.5 rounded-pill ${
@@ -718,8 +645,6 @@ export default function TimeGrid({
           {dates.map(date => {
             const avail          = availByDate[date];
             const dayType        = avail?.dayType || 'full';
-            const workStart      = timeToMinutes(avail?.workStart || defaultWorkStart);
-            const workEnd        = timeToMinutes(avail?.workEnd || defaultWorkEnd);
             const breaks: { start: string; end: string }[] = (avail?.breaks as any) || [];
             const dayTasks       = tasksByDate[date] || [];
             const scheduledTasks = dayTasks.filter(t => t.scheduledTime != null);
@@ -737,13 +662,11 @@ export default function TimeGrid({
               return { id: task.id, debut, fin: debut + duree };
             }));
             const isOff          = dayType === 'off';
-            const isHalfAm       = dayType === 'half-am';
-            const isHalfPm       = dayType === 'half-pm';
             const isPast         = date < today;
             const isToday        = date === today;
 
-            const effectiveStart = isHalfPm ? Math.max(workStart, 12 * 60) : workStart;
-            const effectiveEnd   = isHalfAm ? Math.min(workEnd, 13 * 60) : workEnd;
+            // La même règle que pour placer les tâches : ce qui est hachuré reste libre.
+            const { debut: effectiveStart, fin: effectiveEnd } = journeeDe(dayType, horaires);
 
             return (
               <div
@@ -811,7 +734,7 @@ export default function TimeGrid({
                       className="font-display text-[9px] text-naya-olive-18 select-none"
                       style={{ transform: 'rotate(-30deg)' }}
                     >
-                      {avail && estJourDeVacances(avail) ? t('vacances.bouton') : 'Jour off'}
+                      {avail && estJourDeVacances(avail) ? t('vacances.bouton') : t('planning.jour.types.off')}
                     </span>
                   </div>
                 )}

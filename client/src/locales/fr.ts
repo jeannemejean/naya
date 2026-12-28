@@ -946,6 +946,11 @@ const fr = {
   },
  },
  planning: {
+ jour: {
+  changer: "{{jour}} : {{type}}. Changer",
+  types: { full: "Journée complète", "half-am": "Matin seulement", "half-pm": "Après-midi seulement", "deep-work": "Focus total", travel: "Déplacement", off: "Jour off" },
+  courts: { full: "Complète", "half-am": "Matin", "half-pm": "Après-midi", "deep-work": "Focus", travel: "Déplacement", off: "Off" },
+ },
  refus: { jourNonTravaille: "Ce jour n'est pas un de tes jours travaillés : choisis-en un autre.", rituelDejaCeJour: "Ce créneau régulier existe déjà ce jour-là : choisis un autre jour.", etapePrecedente: "D'abord : {{titres}}." },
  suite: {
   autreHeure: "Ce créneau n'est pas libre : « {{titre}} » est à {{heure}}.",

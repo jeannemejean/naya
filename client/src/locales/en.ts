@@ -942,6 +942,11 @@ const en = {
   },
  },
  planning: {
+ jour: {
+  changer: "{{jour}}: {{type}}. Change",
+  types: { full: "Full day", "half-am": "Morning only", "half-pm": "Afternoon only", "deep-work": "Deep focus", travel: "Travelling", off: "Day off" },
+  courts: { full: "Full", "half-am": "Morning", "half-pm": "Afternoon", "deep-work": "Focus", travel: "Travelling", off: "Off" },
+ },
  refus: { jourNonTravaille: "That's not one of your work days: pick another one.", rituelDejaCeJour: "This recurring slot already exists that day: pick another day.", etapePrecedente: "First: {{titres}}." },
  suite: {
   autreHeure: "That slot isn't free: \"{{titre}}\" is at {{heure}}.",
