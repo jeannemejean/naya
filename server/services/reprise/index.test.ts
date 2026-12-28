@@ -454,6 +454,15 @@ describe("reprise des tâches du plan", () => {
     expect(l).toMatchObject({ action: "critique_remise", raison: "Critique : le reste du plan en dépend. Je la remets en tête du mardi 27 octobre." });
   });
 
+  it("les messages d'après un salon : remis au jour suivant, jamais confiés à l'IA (ni rangés, ni fusionnés)", async () => {
+    const salon = { id: 510, title: "Envoyer les messages après Who's Next", source: "salon", type: "outreach", scheduledDate: AUJ, estimatedDuration: 45, learnedAdjustmentCount: 0, actionData: { lien: "/salons/1" } };
+    const { deps, t, decider } = base([salon, { id: 501, title: "Autre", scheduledDate: AUJ, estimatedDuration: 30 }]);
+    await reprendreTaches(deps, opts);
+    expect((decider.mock.calls[0] as any)[1].taches.map((x: any) => x.id)).not.toContain(510);
+    expect(t.get(510)!.scheduledDate).toBe(DEMAIN);
+    expect(t.get(510)!.archivedAt ?? null).toBeNull();
+  });
+
   it("aucun jour ouvré devant : la tâche critique n'est pas confiée à l'IA", async () => {
     const { deps, t, decider } = base([critique, { id: 501, title: "Autre", scheduledDate: AUJ, estimatedDuration: 30 }]);
     deps.getUserPreferences = async () => ({ planningStatus: "active", workDays: "", workDayStart: "09:00", workDayEnd: "18:00" });

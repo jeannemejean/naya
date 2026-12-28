@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { journeeV2, resumeJournee, dureeLisible, type TacheV2 } from "./journee";
+import { journeeV2, resumeJournee, dureeLisible, type TacheV2, motDe } from "./journee";
 import type { LigneNaya } from "@shared/accueil";
 
 const t = (id: number, o: Partial<TacheV2> = {}): TacheV2 => ({
@@ -33,6 +33,12 @@ describe("journeeV2", () => {
     const action = (cle: string) => e.find((x) => x.cle === cle)?.action;
     expect([action("tache-1"), action("tache-2"), action("tache-3"), action("tache-4"), action("tache-5"), action("ligne-profil")])
       .toEqual(["repondre", "valider", "relancer", "relancer", null, "naya"]);
+  });
+  it("une ligne qui mène ailleurs dit son vrai geste, « Répondre » sinon", () => {
+    const vers = (action: any) => journeeV2([], [{ ...ligne("x"), action }], [], [], projets)[0];
+    expect(motDe(vers({ kind: "lien", href: "/salons/1", mot: "valider" }))).toBe("valider");
+    expect(motDe(vers({ kind: "lien", href: "/atelier#envies" }))).toBe("naya");
+    expect(motDe(vers({ kind: "profil" }))).toBe("naya");
   });
   it("la raison : le pourquoi s'il existe, sinon le projet et la durée", () => {
     const e = journeeV2([t(1, { pourquoi: "Avancer le site" }), t(2, { estimatedDuration: 90 })], [], [], [], projets);

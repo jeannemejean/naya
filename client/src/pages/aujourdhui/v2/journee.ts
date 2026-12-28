@@ -20,6 +20,9 @@ export function dureeLisible(min: number): string {
   return m === 0 ? `${h} h` : `${h} h ${String(m).padStart(2, "0")}`;
 }
 
+/** Le mot du bouton : une ligne qui mène ailleurs peut dire son vrai geste. */
+export const motDe = (e: ElementJournee): string => (e.ligne?.action.kind === "lien" && e.ligne.action.mot) || String(e.action);
+
 const estAgenda = (t: TacheV2) => t.source === "gcal" || t.type === "gcal_event";
 
 function actionDe(t: TacheV2): ActionElement {

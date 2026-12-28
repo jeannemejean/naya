@@ -56,7 +56,7 @@ describe("avant l'accord", () => {
 describe("une fois en place", () => {
   it("avant le jour : les posts, qui sait qu'elle vient, et ce qu'elle fera sur place", () => {
     const h = propre(page({ statut: "suivi", moment: "avant" }));
-    for (const x of ["1 marque sait que tu viens.", "2 messages l'annoncent encore", "Instagram · Agence JMD · jeudi 21 janvier à 19 h", "Naya l'écrit à l'ouverture", "Je n'y vais plus"]) expect(h).toContain(x);
+    for (const x of ["1 marque sait que tu viens.", "2 messages prêts l'annoncent", "Instagram · Agence JMD · jeudi 21 janvier à 19 h", "Naya l'écrit à l'ouverture", "Je n'y vais plus"]) expect(h).toContain(x);
     expect(h).toContain('href="/atelier?semaine=2027-01-18&amp;post=290"');
   });
   it("jour changé : les messages retenus, les marques qui ont l'ancien jour", () => {
@@ -73,6 +73,14 @@ describe("une fois en place", () => {
     const h = propre(page({ statut: "suivi", moment: "jour" }));
     for (const x of ["Qui as-tu vu ?", "1 marque vue", "Maison Léa", "Léa Martin", "Croisée sur place", "Cherche un photographe", "Ta note sur Petite Main", "Ajouter une photo", "Ce que tu retiens du salon"]) expect(h).toContain(x);
     expect(h).not.toContain("Ta note sur Maison Léa");
+  });
+  it("le jour a changé : la carte du bas ne répète pas ce que dit celle du haut", () => {
+    const change = { statut: "suivi" as const, moment: "avant" as const, jours: ["2027-01-17"], changement: { genre: "jour" as const, le: "x", anciens: ["2027-01-16"] } };
+    const avec = (o: Partial<VueSalon["prospection"]>) => page({ ...change, prospection: { ...base.prospection, ...o } });
+    const tout = avec({ enAttente: 2, retenus: [{ leadId: 8, campagneId: 11 }, { leadId: 9, campagneId: 11 }] });
+    for (const x of ["sait que tu viens", "ne sait encore", "l'annoncent, pas encore"]) expect(tout).not.toContain(x);
+    const mele = avec({ enAttente: 3, retenus: [{ leadId: 8, campagneId: 11 }], prevenues: [...base.prospection.prevenues, { ...base.prospection.prevenues[0], leadId: 12, avant: false }] });
+    expect(mele).toContain("1 marque sait que tu viens. 2 messages prêts l'annoncent, pas encore envoyés.");
   });
   it("après : « J'ai fini mes notes », puis l'attente qui dit où elle en est, puis les messages à envoyer soi-même", () => {
     const o = { statut: "suivi" as const, moment: "apres" as const, aEcrire: 2 };

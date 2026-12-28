@@ -4532,7 +4532,7 @@ const en = {
    annule: "undone",
    fige: "can no longer be undone",
   },
-  actions: { repondre: "Reply", valider: "Approve", relancer: "Follow up", naya: "Answer" },
+  actions: { repondre: "Reply", valider: "Approve", relancer: "Follow up", naya: "Answer", choisir: "Choose", confirmer: "Confirm", noter: "Write" },
   cartes: {
    titre: "Your numbers",
    modifier: "Change the “{{libelle}}” card",
@@ -6339,7 +6339,7 @@ const en = {
   jours: {
    question: "Which day will you be there?",
    autre: "Another day",
-   valider: "That's it",
+   valider: "Save",
    fermer: "Change nothing",
   },
   suite: {
@@ -6368,8 +6368,8 @@ const en = {
    personne: "No brand knows you're coming yet.",
    prevenues_one: "{{count}} brand knows you're coming.",
    prevenues_other: "{{count}} brands know you're coming.",
-   enAttente_one: "{{count}} more message says so and hasn't left yet.",
-   enAttente_other: "{{count}} more messages say so and haven't left yet.",
+   enAttente_one: "{{count}} message is ready to say so, not sent yet.",
+   enAttente_other: "{{count}} messages are ready to say so, not sent yet.",
    surPlace: "Once there, open this page: tick the brands you see and dictate your notes.",
    messages: "Your messages to the brands you met will be ready to review on {{jour}}.",
   },

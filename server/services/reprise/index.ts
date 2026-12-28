@@ -382,6 +382,15 @@ async function passage(deps: DepsReprise, o: OptionsReprise, journal: InsertRepr
       aEcrire.set(cle, { tache: t, action: "critique_remise", raison: `Critique : le reste du plan en dépend. Je la remets en tête du ${jourLong(jours[0])}.`, sansReport: true });
       continue;
     }
+    // Les messages d'après un salon : validés par elle, ils attendent sur la page du salon. Remis au
+    // jour suivant tant qu'elle ne les a pas faits, jamais confiés à l'IA.
+    if (t.source === "salon") {
+      if (!jours.length) continue;
+      const cle = `t:${t.id}`;
+      elements.push({ cle, duree: t.estimatedDuration || 45, priorite: 1, jourMin: cible });
+      aEcrire.set(cle, { tache: t, action: "replacer", raison: "" });
+      continue;
+    }
     const g = genrePlan({ source: t.source, critique: t.critique, actionData: t.actionData });
     if (g && g !== "critique" && !idsPerimees.has(t.id)) { manquees.push({ t, ...g.cadence }); continue; }
     libres.push(t);

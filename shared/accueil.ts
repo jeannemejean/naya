@@ -24,6 +24,8 @@ export function choixAccueilValide(v: unknown): v is ChoixAccueil {
   return typeof projectId === "number" && Number.isInteger(projectId) && projectId > 0 && typeof reseau === "string" && reseau.trim().length > 0;
 }
 
+/** Ce que dit le bouton d'une ligne qui mène ailleurs ; « Répondre » par défaut. */
+export type MotLien = "valider" | "choisir" | "confirmer" | "noter";
 export type ActionLigne =
   | {
       kind: "proposition"; id: number; outil: string;
@@ -32,7 +34,7 @@ export type ActionLigne =
     }
   | { kind: "profil" } | { kind: "cloture" }
   /** Atelier v2 : une question qui se règle ailleurs (bilan d'un essai). */
-  | { kind: "lien"; href: string }
+  | { kind: "lien"; href: string; mot?: MotLien }
   /** Équipe : ce que Naya doit savoir d'un projet pour bien le mener (une question par jour au plus). */
   | { kind: "repondre"; question: QuestionNaya };
 export type LigneNaya = { cle: string; genre: "question" | "geste"; titre: string; raison: string; duree: number; action: ActionLigne };

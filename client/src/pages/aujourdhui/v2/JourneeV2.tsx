@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Check } from "lucide-react";
 import type { LigneNaya } from "@shared/accueil";
 import type { TacheJour } from "../useActionsTaches";
-import type { ElementJournee } from "./journee";
+import { motDe, type ElementJournee } from "./journee";
 import { cn } from "@/lib/utils";
 
 export function JourneeV2({ elements, etat = "pret", enAttente, onCocher, onOuvrir, estOuvrable, onLigne }: {
@@ -66,7 +66,7 @@ export function JourneeV2({ elements, etat = "pret", enAttente, onCocher, onOuvr
             {e.action && !e.fait && (
               <button type="button" onClick={() => geste(e)}
                 className="shrink-0 rounded-full bg-[var(--v2-vert)] px-3 py-1 text-[12px] text-white hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)] focus-visible:ring-offset-2">
-                {t(`accueilV2.actions.${e.action}`)}
+                {t(`accueilV2.actions.${motDe(e)}`)}
               </button>
             )}
           </li>

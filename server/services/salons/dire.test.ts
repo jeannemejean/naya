@@ -7,10 +7,10 @@ const seule = (fiche: FicheSalon, jour: string, notes = false) => lignesSalons([
 
 describe("sur l'accueil", () => {
   it("une seule ligne par salon, qui mène à sa page", () => {
-    expect(seule(f({ statut: "propose" }), "2026-12-28")).toEqual({ cle: "salon-1", genre: "question", titre: "Who's Next : valider ce que Naya a préparé", raison: "Tu y vas samedi 16 janvier · 3 min", duree: 3, action: { kind: "lien", href: "/salons/1" } });
+    expect(seule(f({ statut: "propose" }), "2026-12-28")).toEqual({ cle: "salon-1", genre: "question", titre: "Who's Next : valider ce que Naya a préparé", raison: "Tu y vas samedi 16 janvier · 3 min", duree: 3, action: { kind: "lien", href: "/salons/1", mot: "valider" } });
     expect(seule(f({ statut: "propose", jours: [] }), "2026-12-28").titre).toBe("Who's Next : dire quel jour tu y vas");
     expect(seule(f({ signal: { jours: ["2027-01-17"], campagneId: 11 } }), "2026-12-28")).toMatchObject({ titre: "Who's Next : confirmer ton jour", raison: "« Salons de janvier » annonce dimanche 17 janvier · 1 min" });
-    expect(seule(f(), "2027-01-16").titre).toBe("Who's Next : noter qui tu vois");
+    expect(seule(f(), "2027-01-16")).toMatchObject({ titre: "Who's Next : noter qui tu vois", action: { mot: "noter" } });
   });
   it("après : rappelée une semaine, tant que rien n'est noté", () => {
     expect(seule(f(), "2027-01-18").titre).toBe("Who's Next : noter qui tu as vu");
