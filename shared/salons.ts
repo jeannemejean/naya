@@ -96,6 +96,13 @@ export function memeSalon(a: { nom: string; debut: string; fin: string }, b: { n
 }
 
 /** « samedi 16 janvier », « vendredi 15 et samedi 16 janvier », « du dimanche 14 au samedi 20 février ». */
+/** Tous les jours d'un salon, du premier au dernier compris. */
+export function joursEntre(debut: string, fin: string): string[] {
+  const l = [debut];
+  while (l[l.length - 1] < fin && l.length < 100) l.push(plusJours(l[l.length - 1], 1));
+  return l;
+}
+
 export function phraseJours(jours: string[], langue: "fr" | "en"): string {
   const l = triees(jours);
   if (!l.length) return "";

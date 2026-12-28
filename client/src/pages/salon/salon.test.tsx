@@ -48,7 +48,8 @@ describe("avant l'accord", () => {
   });
   it("jour inconnu : les jours du salon à cocher, rien d'autre à décider", () => {
     const h = propre(page({ moment: "a_dater", jours: [], suite: null }));
-    for (const x of ["Quel jour y seras-tu ?", "Samedi 16 janvier", "Dimanche 17 janvier", "Lundi 18 janvier", "Du samedi 16"]) if (x !== "Du samedi 16") expect(h).toContain(x);
+    expect(h).toContain("Du samedi 16 au lundi 18 janvier");
+    for (const x of ["Quel jour y seras-tu ?", "Samedi 16 janvier", "Dimanche 17 janvier", "Lundi 18 janvier"]) expect(h).toContain(x);
     expect(h).not.toContain("Changer le jour");
   });
 });

@@ -5,7 +5,7 @@ import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft } from "lucide-react";
 import { nomReseau } from "@shared/formats-reseaux";
-import { phraseJours, type VuePostSalon, type VueSalon } from "@shared/salons";
+import { joursEntre, phraseJours, type VuePostSalon, type VueSalon } from "@shared/salons";
 import Sidebar from "@/components/sidebar";
 import { BOUTON, BOUTON_FORT, CARTE, GRIS, LIEN, TITRE_PAGE } from "@/components/strategies/formes";
 import { formatLocalDate } from "@/lib/dateUtils";
@@ -126,7 +126,7 @@ export function FicheSalon({ salon, onRelire }: { salon: VueSalon; onRelire: () 
   const [alertes, setAlertes] = useState<string[]>([]);
   const [lance, setLance] = useState(false);
   const occupe = geste.isPending, { moment } = salon;
-  const jours = phraseJours(salon.jours, langue), dates = phraseJours(salon.debut === salon.fin ? [salon.debut] : [salon.debut, salon.fin], langue);
+  const jours = phraseJours(salon.jours, langue), dates = phraseJours(joursEntre(salon.debut, salon.fin), langue);
   const lancer = () => geste.mutate({ chemin: "/preparer" }, { onSuccess: () => { setLance(true); onRelire(); } });
   // Une fiche sans suite (le passage du matin n'a pas abouti, ou le jour vient de changer) : Naya s'y met à l'ouverture.
   const sansSuite = moment === "a_valider" && !salon.suite;
