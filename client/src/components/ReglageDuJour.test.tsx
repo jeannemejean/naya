@@ -39,6 +39,11 @@ describe("le réglage d'une journée, dans l'en-tête du Planning", () => {
     expect(html).toContain("Matin");
   });
 
+  it("un jour qui n'est pas travaillé (samedi) n'a rien à régler, sauf s'il l'est déjà", async () => {
+    expect(await rendre(null, { ouvre: false })).not.toContain("<button");
+    expect(await rendre({ dayType: "off" }, { ouvre: false })).toContain("<button");
+  });
+
   it("chaque type a son nom, long et court, dans les deux langues", async () => {
     for (const l of [fr, en] as any[]) for (const type of TYPES_DE_JOUR) {
       expect(l.planning.jour.types[type], type).toBeTruthy();

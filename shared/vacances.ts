@@ -66,11 +66,14 @@ export const vacancesEnCours = (periodes: Vacances[], jour: string): Vacances | 
   periodes.find((p) => p.debut <= jour && jour <= p.fin) ?? null;
 
 const JOURS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
-/** Le premier jour travaillé à partir de `jour`, hors vacances (`workDays` : « mon,tue,… », lundi à vendredi par défaut). */
+/** Un jour de la semaine que tu travailles (`workDays` : « mon,tue,… », lundi à vendredi par défaut). */
+export const estJourOuvre = (jour: string, workDays?: string | null): boolean =>
+  (workDays || "mon,tue,wed,thu,fri").split(",").some((j) => j.trim().toLowerCase().slice(0, 3) === JOURS[new Date(`${jour}T12:00:00Z`).getUTCDay()]);
+
+/** Le premier jour travaillé à partir de `jour`, hors vacances. */
 export function premierJourTravaille(jour: string, workDays: string | null | undefined, periodes: Vacances[]): string {
-  const ouvres = new Set((workDays || "mon,tue,wed,thu,fri").split(",").map((j) => j.trim().toLowerCase().slice(0, 3)));
   let d = jour;
-  for (let i = 0; i < 400 && (vacancesEnCours(periodes, d) || !ouvres.has(JOURS[new Date(`${d}T12:00:00Z`).getUTCDay()])); i++) d = plus(d, 1);
+  for (let i = 0; i < 400 && (vacancesEnCours(periodes, d) || !estJourOuvre(d, workDays)); i++) d = plus(d, 1);
   return d;
 }
 

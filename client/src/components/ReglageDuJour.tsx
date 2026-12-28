@@ -13,6 +13,8 @@ interface Props {
   reglage?: { dayType: string; notes?: string | null } | null;
   /** Un jour passé se lit, il ne se règle plus. */
   passe: boolean;
+  /** Faux : pas un de ses jours travaillés, Naya n'y place rien. Rien à régler, sauf s'il l'est déjà. */
+  ouvre?: boolean;
   /** Plusieurs jours côte à côte : au téléphone, l'icône seule. */
   serre?: boolean;
   onChoisir: (date: string, type: string) => void;
@@ -21,7 +23,7 @@ interface Props {
 }
 
 /** Le jour, dans l'en-tête du Planning : le toucher change sa journée (« Matin seulement », « Jour off »…). */
-export function ReglageDuJour({ date, reglage, passe, serre, onChoisir, children }: Props) {
+export function ReglageDuJour({ date, reglage, passe, ouvre = true, serre, onChoisir, children }: Props) {
   const { t, i18n } = useTranslation();
   const type = (TYPES_DE_JOUR as readonly string[]).includes(reglage?.dayType ?? "") ? (reglage!.dayType as TypeDeJour) : "full";
   const vacances = !!reglage && estJourDeVacances({ date, dayType: reglage.dayType, notes: reglage.notes });
@@ -35,7 +37,7 @@ export function ReglageDuJour({ date, reglage, passe, serre, onChoisir, children
       <span className={`truncate ${serre ? "max-md:hidden" : ""}`}>{vacances ? nom : t(`planning.jour.courts.${type}`)}</span>
     </span>
   );
-  if (passe) return <div className="flex min-w-0 max-w-full flex-col items-center gap-1">{children}{etiquette}</div>;
+  if (passe || (!ouvre && !reglage)) return <div className="flex min-w-0 max-w-full flex-col items-center gap-1">{children}{etiquette}</div>;
 
   return (
     <DropdownMenu>
@@ -45,9 +47,9 @@ export function ReglageDuJour({ date, reglage, passe, serre, onChoisir, children
           aria-label={t("planning.jour.changer", { jour, type: nom.toLowerCase() })}
           className="group flex min-h-11 min-w-11 max-w-full cursor-pointer flex-col items-center gap-1 rounded-md px-1.5 py-1 transition-colors hover:bg-naya-olive-06 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary data-[state=open]:bg-naya-olive-06"
         >
-          <span className="flex items-end gap-0.5">
-            <span className="flex flex-col items-center gap-1">{children}</span>
-            <ChevronDown className="mb-0.5 h-3.5 w-3.5 text-muted-foreground transition-colors group-hover:text-foreground max-md:hidden" aria-hidden />
+          <span className="relative flex flex-col items-center gap-1">
+            {children}
+            <ChevronDown className="absolute bottom-0.5 left-full ml-0.5 h-3.5 w-3.5 text-muted-foreground transition-colors group-hover:text-foreground max-md:hidden" aria-hidden />
           </span>
           {etiquette}
         </button>

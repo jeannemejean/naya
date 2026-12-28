@@ -735,6 +735,7 @@ export default function Planning({ onSearchClick }: Props) {
                 dependencies={blockedByMap}
                 availability={availabilityData}
                 horaires={horairesDe(preferences)}
+                workDays={preferences?.workDays}
                 today={today}
                 onTaskClick={(task) => {
                   if (task._virtual || task.id < 0 || task.type === 'milestone') { setMilestoneConfirmTarget(task); return; }
@@ -785,6 +786,7 @@ export default function Planning({ onSearchClick }: Props) {
                   dependencies={blockedByMap}
                   availability={availabilityData}
                   horaires={horairesDe(preferences)}
+                  workDays={preferences?.workDays}
                   today={today}
                   onTaskClick={(task) => {
                     if (task._virtual || task.id < 0 || task.type === 'milestone') { setMilestoneConfirmTarget(task); return; }

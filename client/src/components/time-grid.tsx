@@ -11,7 +11,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useAutoRebalance } from "@/hooks/use-auto-rebalance";
 import type { Project } from "@shared/schema";
-import { estJourDeVacances } from "@shared/vacances";
+import { estJourDeVacances, estJourOuvre } from "@shared/vacances";
 import { horairesDe, journeeDe, type Horaires } from "@shared/journee";
 import { ReglageDuJour } from "./ReglageDuJour";
 
@@ -53,6 +53,8 @@ interface TimeGridProps {
   availability?: DayAvailability[];
   /** Ses heures de travail et son déjeuner (préférences). */
   horaires?: Horaires;
+  /** Ses jours travaillés (« mon,tue,… »). */
+  workDays?: string | null;
   today: string;
   onTaskClick: (task: Task) => void;
   onToggle: (taskId: number) => void;
@@ -322,6 +324,7 @@ export default function TimeGrid({
   dependencies = {},
   availability = [],
   horaires = horairesDe(null),
+  workDays,
   today,
   onTaskClick,
   onToggle,
@@ -501,6 +504,7 @@ export default function TimeGrid({
                 date={date}
                 reglage={avail}
                 passe={isPast}
+                ouvre={estJourOuvre(date, workDays)}
                 serre={dates.length > 1}
                 onChoisir={(d, type) => availMutation.mutate({ date: d, dayType: type })}
               >

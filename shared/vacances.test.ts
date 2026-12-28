@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { controlerVacances, jourDeRetour, jourEnVacances, jourHorsVacances, jourRendu, joursEntre, joursVacancesDe, periodesVacances, premierJourTravaille, phraseVacances, vacancesEnCours, NOTE_VACANCES } from "./vacances";
+import { controlerVacances, estJourOuvre, jourDeRetour, jourEnVacances, jourHorsVacances, jourRendu, joursEntre, joursVacancesDe, periodesVacances, premierJourTravaille, phraseVacances, vacancesEnCours, NOTE_VACANCES } from "./vacances";
 
 const jour = (date: string, notes: string | null = NOTE_VACANCES, dayType = "off") => ({ date, dayType, notes });
+
+it("estJourOuvre : les jours travaillés des réglages, lundi à vendredi par défaut", () => {
+  expect(estJourOuvre("2027-01-01", null)).toBe(true); // vendredi
+  expect(estJourOuvre("2027-01-02", "")).toBe(false); // samedi
+  expect(estJourOuvre("2027-01-02", "mon, Sat")).toBe(true);
+  expect(estJourOuvre("2027-01-01", "mon, Sat")).toBe(false);
+});
 
 describe("periodesVacances", () => {
   it("regroupe les jours qui se suivent, week-end compris, dans l'ordre", () => {
