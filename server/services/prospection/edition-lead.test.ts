@@ -56,9 +56,9 @@ describe("tracerValidation", () => {
 describe("messages à revoir à la validation", () => {
   it("liste les premières touches générées et marquées à revoir", async () => {
     storageMock.getLeadStepMessage.mockImplementation(async (_l: number, stepId: number) =>
-      stepId === 11 ? ({ body: "x", edited: false, qualite: "a_revoir", defauts: [{ code: "tic", raison: "Formule d'IA" }] }) as any : ({ body: "y", edited: false, qualite: "ok" }) as any);
+      stepId === 11 ? ({ body: "Bonjour [prénom], voici l'idée.", edited: false, qualite: "a_revoir", defauts: [{ code: "placeholder", raison: "Texte à remplacer" }] }) as any : ({ body: "y", edited: false, qualite: "ok" }) as any);
     const r = await messagesARevoir("u1", avant);
-    expect(r).toEqual([expect.objectContaining({ stepId: 11, defauts: [{ code: "tic", raison: "Formule d'IA" }] })]);
+    expect(r).toEqual([expect.objectContaining({ stepId: 11, defauts: [{ code: "placeholder", raison: "Texte à remplacer" }] })]);
   });
   it("une simple réserve de la relecture ne retient pas la validation", async () => {
     storageMock.getLeadStepMessage.mockResolvedValue({ body: "x", edited: false, qualite: "a_revoir", defauts: [{ code: "relecture", raison: "Ton trop vague." }] } as any);
@@ -68,6 +68,13 @@ describe("messages à revoir à la validation", () => {
     storageMock.getLeadStepMessage.mockImplementation(async (_l: number, stepId: number) =>
       stepId === 12 ? ({ body: "x", edited: false, qualite: "a_revoir", defauts: [{ code: "relecture", raison: "Ton." }, { code: "objet", raison: "Objet trop long." }] }) as any : undefined as any);
     expect(await messagesARevoir("u1", avant)).toEqual([{ stepId: 12, canal: "email", defauts: [{ code: "objet", raison: "Objet trop long." }] }]);
+  });
+  it("un reproche que la règle d'aujourd'hui ne fait plus ne retient pas la validation", async () => {
+    const corps = "Dear Sam, your brand is at Who's Next in January. I run Agence JMD, a creative studio for fashion brands, and I will be at the show on Saturday with one idea ready for the collection you are bringing. It is about how to open the story to a French buyer. Would it be useful if I shared it before the show?";
+    storageMock.getLeadStepMessage.mockImplementation(async (_l: number, stepId: number) =>
+      stepId === 12 ? ({ subject: "Viva La Gentil at Who's Next", body: corps, edited: false, qualite: "a_revoir", defauts: [{ code: "objet", raison: "Objet." }] }) as any : undefined as any);
+    expect(await messagesARevoir("u1", { ...avant, company: "Viva La Gentil" })).toEqual([]);
+    expect(await messagesARevoir("u1", { ...avant, company: "Autre" })).toHaveLength(1);
   });
   it("un message validé malgré une réserve ne devient pas un exemple", async () => {
     storageMock.getLeadStepMessage.mockResolvedValue({ body: "x", edited: false, qualite: "ok", defauts: [{ code: "relecture", raison: "Ton." }] } as any);

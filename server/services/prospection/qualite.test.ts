@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { controlerMessage, resteARevoir, type Defaut } from "./qualite";
+import { controlerMessage, rejuger, resteARevoir, type Defaut } from "./qualite";
 
 const codes = (d: Defaut[]) => d.map((x) => x.code);
 const ctx = (over: Partial<Parameters<typeof controlerMessage>[1]> = {}) => ({
@@ -248,5 +248,31 @@ describe("resteARevoir : une faute bloque, une réserve de la relecture s'affich
     expect(resteARevoir(msg(["objet"], { edited: true }))).toBe(false);
     expect(resteARevoir(msg(["objet"], { qualite: "ok" }))).toBe(false);
     expect(resteARevoir(null)).toBe(false);
+  });
+});
+
+// 28 déc. 2026 : l'objet « Viva La Gentil at Who's Next », refusé par la règle du 22 décembre, restait
+// « à revoir » alors que la règle corrigée le lendemain l'accepte.
+describe("rejuger : un reproche gardé ne vaut que si la règle d'aujourd'hui le fait encore", () => {
+  const touche = { role: "email_ouverture" as const, canal: "email" as const, entreprise: "VIVA LA GENTIL LIMITED" };
+  const corps = "Dear Hamideh, Viva La Gentil is at Who's Next in three weeks. I run Agence JMD, a creative studio, and I will be at the show on Saturday 16 January with one idea ready for you: how a London origin and a French ambition can become your angle for buyers. Would it be useful if I shared it?";
+  const garde = (subject: string, codes: string[]) => ({ body: corps, subject, edited: false, qualite: "a_revoir", defauts: codes.map((code) => ({ code, raison: "r" })) });
+  it("un objet que la règle accepte maintenant n'est plus retenu", () => {
+    const r = rejuger(garde("Viva La Gentil at Who's Next", ["objet"]), touche);
+    expect(r).toMatchObject({ qualite: "ok", defauts: [] });
+    expect(resteARevoir(r)).toBe(false);
+  });
+  it("un objet encore trop long reste retenu", () => {
+    const m = garde("One idea for your very first Paris show", ["objet"]);
+    expect(rejuger(m, touche)).toEqual(m);
+  });
+  it("ne lève que le reproche périmé, et garde ce que le texte seul ne permet pas de rejuger", () => {
+    const r = rejuger(garde("Viva La Gentil at Who's Next", ["objet", "chiffre_invente"]), touche);
+    expect(r).toMatchObject({ qualite: "a_revoir", defauts: [{ code: "chiffre_invente" }] });
+  });
+  it("n'ajoute jamais un reproche, et laisse passer l'absence de message", () => {
+    const bon = { ...garde("One idea for your very first Paris show", []), qualite: "ok" };
+    expect(rejuger(bon, touche)).toEqual(bon);
+    expect(rejuger(undefined, touche)).toBeUndefined();
   });
 });

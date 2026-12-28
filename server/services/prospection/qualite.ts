@@ -209,3 +209,26 @@ export function controlerMessage(m: MessageAControler, ctx: ContexteControle): D
   }
   return out;
 }
+
+/** Fautes que le texte seul (et le nom de l'entreprise) suffit à rejuger. Les autres demandent la preuve, les consignes ou la langue. */
+const REJUGEABLES: ReadonlySet<string> = new Set<CodeDefaut>([
+  "trop_long", "trop_court", "objet", "tic", "question_reflexion", "tracking", "placeholder", "tiret", "genre", "compliment_retourne", "date_perimee",
+]);
+
+/**
+ * PURE. Message gardé, débarrassé des reproches que la règle d'aujourd'hui ne lui fait plus : une règle
+ * assouplie ne libérait pas les messages déjà retenus (28 déc. 2026, « Viva La Gentil at Who's Next »).
+ * N'ajoute jamais de reproche.
+ */
+export function rejuger<T extends { body?: string | null; subject?: string | null; qualite?: string | null; edited?: boolean | null; defauts?: unknown } | null | undefined>(
+  m: T, touche: { role: RoleTouche; canal: Canal; entreprise?: string | null },
+): T {
+  if (!m || !resteARevoir(m) || !Array.isArray(m.defauts) || m.defauts.length === 0) return m;
+  const actuels = new Set<string>(controlerMessage(
+    { role: touche.role, canal: touche.canal, body: m.body ?? "", subject: m.subject },
+    { entreprise: touche.entreprise ?? null, liensAutorises: [], premiereTouche: false },
+  ).map((d) => d.code));
+  const defauts = m.defauts.filter((d: any) => !REJUGEABLES.has(d?.code) || actuels.has(d.code));
+  if (defauts.length === m.defauts.length) return m;
+  return { ...m, defauts, qualite: defauts.some(estBloquant) ? "a_revoir" : "ok" };
+}

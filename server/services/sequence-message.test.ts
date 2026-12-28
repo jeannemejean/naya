@@ -428,6 +428,11 @@ describe("generateStepMessage — brief et contrôle qualité", () => {
     expect(claude.callClaudeWithContext).not.toHaveBeenCalled();
   });
 
+  it("un reproche périmé ne retient pas l'envoi", async () => {
+    (storage.getLeadStepMessage as any).mockResolvedValue({ body: bon, subject: null, edited: false, qualite: "a_revoir", defauts: [{ code: "question_reflexion", raison: "ancienne règle" }] });
+    expect(await generateStepMessage("u1", { lead, campaign, step: steps[0], steps })).toEqual({ subject: null, body: bon });
+  });
+
   it("la relecture reçoit la consigne de l'étape, celle que l'auteur a suivie", async () => {
     (claude.callClaudeWithContext as any).mockResolvedValue(JSON.stringify({ body: bon }));
     await generateStepMessage("u1", { lead, campaign, step: { ...steps[0], intention: "Demander qui voir sur le stand" }, steps });

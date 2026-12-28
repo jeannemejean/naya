@@ -6,7 +6,7 @@ import type { Express } from "express";
 import { isAuthenticated } from "./auth";
 import { storage } from "./storage";
 import { roleDeTouche } from "./services/sequence-message";
-import { controlerMessage, resteARevoir } from "./services/prospection/qualite";
+import { controlerMessage, rejuger, resteARevoir } from "./services/prospection/qualite";
 import { appliquerEditionBrief, briefActionnable, briefPerime, lireBrief } from "./services/prospection/brief";
 import { extraireSiPret, validerRaisonEcart } from "./services/prospection/regles-apprises";
 import { estLeadTest } from "./services/prospection-mode-test";
@@ -51,10 +51,13 @@ export async function messagesEtapesAffichables(c: NonNullable<Awaited<ReturnTyp
   const briefValable = !!brief && (brief.edite || (briefActionnable(brief) && !briefPerime(brief, new Date())));
   const out = [];
   for (const [i, s] of c.steps.entries()) {
-    const brut: any = await storage.getLeadStepMessage(c.lead.id, s.id);
+    const role = roleDeTouche(c.steps, i);
+    const brut: any = rejuger((await storage.getLeadStepMessage(c.lead.id, s.id)) as any, {
+      role, canal: s.channel === "linkedin" ? "linkedin" : "email", entreprise: c.lead.company,
+    });
     const m: any = brut && (brut.edited || (briefValable && !aReecrirePourLangue(brut, c.lead, c.campaign))) ? brut : null;
     out.push({
-      stepId: s.id, stepOrder: s.stepOrder, channel: s.channel, role: roleDeTouche(c.steps, i),
+      stepId: s.id, stepOrder: s.stepOrder, channel: s.channel, role,
       subject: m?.subject ?? null, body: m?.body ?? null, edited: !!m?.edited,
       qualite: m ? (resteARevoir(m) ? "a_revoir" : "ok") : null, defauts: m?.defauts ?? [],
     });

@@ -17,7 +17,7 @@ import { sanitizeMessage, sanitizeEmailBody } from "./prospection-audit";
 import { parseJsonObject, enrichmentText, noteUtilisatrice } from "./prospection/textes";
 import { roleEtapeLinkedin, premierConflit, normaliserTexte, branchesExclusives } from "./sequence-distinct";
 import { blocDoctrine, limitePour, type RoleTouche, type Canal } from "./prospection/doctrine";
-import { controlerMessage, estBloquant, resteARevoir, type Defaut } from "./prospection/qualite";
+import { controlerMessage, estBloquant, rejuger, resteARevoir, type Defaut } from "./prospection/qualite";
 import { relire } from "./prospection/relecture";
 import { articleDeStructure, completerNomStructure } from "./prospection/nom-structure";
 import { lireBrief, briefActionnable, briefPerime, angleDeTouche, genererBrief, appliquerEditionBrief, type BriefProspect } from "./prospection/brief";
@@ -346,6 +346,7 @@ export async function generateStepMessage(
   const ctx = { neutres: neutresDuProspect(opts.lead, [founderName, opts.senderLastName]) };
 
   let cached: any = opts.useCache !== false ? await storage.getLeadStepMessage(opts.lead.id, opts.step.id) : undefined;
+  cached = rejuger(cached, { role, canal: opts.step.channel === "linkedin" ? "linkedin" : "email", entreprise: opts.lead?.company });
   // Un texte édité à la main est toujours respecté, brief ou pas : c'est l'utilisatrice qui l'a écrit.
   if (cached?.edited) return { subject: cached.subject ?? null, body: cached.body };
 

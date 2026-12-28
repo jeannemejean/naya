@@ -7,7 +7,7 @@
 import { storage } from "../../storage";
 import { roleDeTouche } from "../sequence-message";
 import { extraireSiPret } from "./regles-apprises";
-import { estBloquant, resteARevoir } from "./qualite";
+import { estBloquant, rejuger, resteARevoir } from "./qualite";
 import { estLeadTest } from "../prospection-mode-test";
 import { messageHorsLangue, raisonHorsLangue } from "@shared/language";
 import { langueDuProspect } from "@shared/langue-prospect";
@@ -88,8 +88,10 @@ export async function messagesARevoir(userId: string, lead: any): Promise<Touche
     const { langue } = langueDuProspect(lead, c.campaign);
     const partis = new Set((await storage.getStepSendsForLead(lead.id)).map((e) => e.stepOrder));
     const premieres = new Set(CHAMPS.map(({ canal }) => c.steps.find((s) => s.channel === canal)?.id));
-    for (const step of c.steps) {
-      const cache: any = await storage.getLeadStepMessage(lead.id, step.id);
+    for (const [i, step] of c.steps.entries()) {
+      const cache: any = rejuger((await storage.getLeadStepMessage(lead.id, step.id)) as any, {
+        role: roleDeTouche(c.steps, i), canal: step.channel === "linkedin" ? "linkedin" : "email", entreprise: lead.company,
+      });
       if (!cache?.body) continue;
       const signales = premieres.has(step.id) && resteARevoir(cache);
       const defauts = signales && Array.isArray(cache.defauts) ? cache.defauts.filter(estBloquant) : [];

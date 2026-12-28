@@ -156,6 +156,8 @@ export function MessageCarte({ leadId, m, sansEntete = false }: { leadId: number
   useEffect(() => { setBody(m.body ?? ""); setSubject(m.subject ?? ""); }, [m.body, m.subject]);
 
   const aRevoir = m.qualite === "a_revoir" && !m.edited;
+  // Avis de la relecture sans vraie faute : une ligne à déplier. En encadré d'alerte, il passait pour une erreur.
+  const remarquesSeules = !aRevoir && m.defauts.length > 0 && m.defauts.every((d) => d.code === "relecture");
   const erreur = () => toast({ title: t("ecriture.messages.erreur"), variant: "destructive" });
 
   return (
@@ -169,12 +171,19 @@ export function MessageCarte({ leadId, m, sansEntete = false }: { leadId: number
         {m.edited && <Badge variant="salvia">{t("ecriture.messages.edite")}</Badge>}
       </div>}
 
-      {m.defauts.length > 0 && (
+      {remarquesSeules ? (
+        <details className="text-xs text-muted-foreground">
+          <summary className="cursor-pointer select-none">{t("ecriture.messages.remarques", { count: m.defauts.length })}</summary>
+          <ul className="mt-1 list-disc pl-4 space-y-0.5">
+            {m.defauts.map((d, i) => <li key={i}>{d.raison}</li>)}
+          </ul>
+        </details>
+      ) : m.defauts.length > 0 && (
         <div className="rounded-md bg-naya-mauve/5 border border-naya-mauve/30 p-2 space-y-1">
-          <p className="text-[11px] font-semibold text-foreground flex items-center gap-1">
+          <p className="text-xs font-semibold text-foreground flex items-center gap-1">
             <AlertTriangle className="w-3 h-3 flex-shrink-0" />{aRevoir ? t("ecriture.messages.aRevoirAide") : t("ecriture.messages.avertissement")}
           </p>
-          <ul className="text-[11px] text-foreground/80 list-disc pl-4">
+          <ul className="text-xs text-foreground/80 list-disc pl-4">
             {m.defauts.map((d, i) => <li key={i}>{d.raison}</li>)}
           </ul>
         </div>

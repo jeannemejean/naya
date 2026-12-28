@@ -9,7 +9,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db } from "../../db";
 import { engagementPersonnes, engagementPosts, leads, prospectionCampaigns, tasks } from "@shared/schema";
 import { cochee } from "../taches/jour-fait";
-import { resteARevoir } from "../prospection/qualite";
+import { rejuger, resteARevoir } from "../prospection/qualite";
 
 export type MessageRevue = { canal: "linkedin" | "email"; stepId: number | null; texte: string; aRevoir: boolean };
 export type LigneRevue = {
@@ -114,14 +114,14 @@ export const depsRevue: DepsRevue = {
     return new Map(l.map((x) => [x.id, x]));
   },
   async messages(userId, lead) {
-    const { storage } = await import("../../storage");
+    const [{ storage }, { roleDeTouche }] = await Promise.all([import("../../storage"), import("../sequence-message")]);
     const steps: any[] = lead.prospectionCampaignId ? await storage.getSequenceSteps(lead.prospectionCampaignId).catch(() => []) : [];
     const out: MessageRevue[] = [];
     for (const canal of ["linkedin", "email"] as const) {
       const step = steps.find((s) => s.channel === canal);
       const cache: any = step ? await storage.getLeadStepMessage(lead.id, step.id).catch(() => undefined) : undefined;
       const texte = cache?.body ?? (canal === "linkedin" ? lead.linkedinMessage : lead.emailMessage);
-      if (texte) out.push({ canal, stepId: step?.id ?? null, texte, aRevoir: resteARevoir(cache) });
+      if (texte) out.push({ canal, stepId: step?.id ?? null, texte, aRevoir: !!step && resteARevoir(rejuger(cache, { role: roleDeTouche(steps, steps.indexOf(step)), canal, entreprise: lead.company })) });
     }
     return out;
   },
