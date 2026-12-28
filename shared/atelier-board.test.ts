@@ -31,6 +31,11 @@ describe("boardDeLaSemaine", () => {
     ], "tout");
     expect(b.colonnes.a_ecrire.map((c) => [c.post.id, c.pastille])).toEqual([[1, "pret_a_valider"], [2, "a_relire"], [3, "naya_redige"]]);
   });
+  it("un post de salon sans notes : « attend tes notes », jusqu'à ce qu'un texte existe", () => {
+    const attend = { attendNotes: { id: 1, nom: "Who's Next" } };
+    const b = boardDeLaSemaine([post({ id: 1, etat: "a_rediger", ...attend }), post({ id: 2, etat: "brouillon", ...attend })], "tout");
+    expect(b.colonnes.a_ecrire.map((c) => c.pastille)).toEqual(["attend_notes", "pret_a_valider"]);
+  });
   it("déclinaison imbriquée sous sa source, même si elle est validée", () => {
     const b = boardDeLaSemaine([
       post({ id: 1 }),

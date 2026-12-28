@@ -7,7 +7,7 @@ import { matiereDuSalon } from "./matiere";
 import { raisonSalon } from "./retenue";
 
 export interface FicheComplete extends FicheSalon { lieu: string | null; notes: string; photos: number[] }
-export interface ProspectDuSalon { id: number; nom: string; entreprise: string | null; messages: string[] }
+export interface ProspectDuSalon { id: number; campagneId: number; nom: string; entreprise: string | null; messages: string[] }
 export interface DonneesVue {
   fiche: FicheComplete; aujourdhui: string; campagnes: Map<number, { nom: string; texte: string }>; enTrain: boolean;
   /** Prospects non archivés des campagnes liées, avec leurs premiers messages déjà écrits. */
@@ -38,11 +38,11 @@ export function assemblerVue(o: DonneesVue): VueSalon {
   const personne = (p: ProspectDuSalon | undefined) => (p && p.entreprise?.trim() && p.entreprise.trim() !== p.nom ? p.nom : null);
   const rencontres = [
     ...o.rencontres.map((r) => ({
-      id: r.id, leadId: r.leadId, nom: r.nom, personne: personne(r.leadId != null ? parLead.get(r.leadId) : undefined), vue: r.vue, notes: r.notes, photos: photos(r.photos),
+      id: r.id, leadId: r.leadId, campagneId: (r.leadId != null && parLead.get(r.leadId)?.campagneId) || null, nom: r.nom, personne: personne(r.leadId != null ? parLead.get(r.leadId) : undefined), vue: r.vue, notes: r.notes, photos: photos(r.photos),
       prevenue: r.leadId != null && premiere.has(r.leadId), message: r.message, canal: r.canal, envoyeLe: r.envoyeLe ? parisTodayString(r.envoyeLe) : null,
     })),
     ...o.prospects.filter((p) => premiere.has(p.id) && !cochees.has(p.id)).map((p) => ({
-      id: null, leadId: p.id, nom: nomDe(p), personne: personne(p), vue: false, notes: "", photos: [], prevenue: true, message: null, canal: null, envoyeLe: null,
+      id: null, leadId: p.id, campagneId: p.campagneId, nom: nomDe(p), personne: personne(p), vue: false, notes: "", photos: [], prevenue: true, message: null, canal: null, envoyeLe: null,
     })),
   ].sort(alpha);
 
@@ -54,8 +54,11 @@ export function assemblerVue(o: DonneesVue): VueSalon {
     suite: f.suite && f.statut === "propose" ? rafraichir(f.suite, f.jours, aujourdhui) : f.suite,
     signal: f.signal && { ...f.signal, campagne: o.campagnes.get(f.signal.campagneId)?.nom ?? "" }, changement: f.changement,
     prospection: {
-      prevenues: Array.from(premiere, ([leadId, le]) => ({ leadId, nom: parLead.has(leadId) ? nomDe(parLead.get(leadId)!) : "", le: parisTodayString(le) })).filter((p) => p.nom).sort(alpha),
-      enAttente: annonces.length, retenus: retenus.length,
+      prevenues: o.prospects.filter((p) => premiere.has(p.id)).map((p) => {
+        const le = premiere.get(p.id)!;
+        return { leadId: p.id, campagneId: p.campagneId, nom: nomDe(p), le: parisTodayString(le), avant: !!f.changement && le.toISOString() < f.changement.le };
+      }).sort(alpha),
+      enAttente: annonces.length, retenus: retenus.map((p) => ({ leadId: p.id, campagneId: p.campagneId })),
     },
     rencontres, photos: photos(f.photos), posts: o.posts, aEcrire: faire.messages.length + faire.posts.length, enTrain: o.enTrain,
   };

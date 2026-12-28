@@ -27,6 +27,7 @@ import PlanningStartBanner from "@/components/PlanningStartBanner";
 import TachesRangees from "@/components/TachesRangees";
 import { BoutonVacances, EncartVacances } from "@/components/Vacances";
 import { estJourDeVacances } from "@shared/vacances";
+import { salonDe, useSalons } from "@/pages/salon/api";
 import ProjectSetupBanner from "@/components/accueil-retire/ProjectSetupBanner";
 import OverdueTasks from "@/components/accueil-retire/OverdueTasks";
 import type { Project } from "@shared/schema";
@@ -315,6 +316,7 @@ export default function Planning({ onSearchClick }: Props) {
   };
 
   const [vacancesOuvert, setVacancesOuvert] = useState(false);
+  const salons = useSalons();
 
   const pauseMutation = useMutation({
     mutationFn: () => apiRequest("POST", "/api/planning/pause").then(r => r.json()),
@@ -661,7 +663,7 @@ export default function Planning({ onSearchClick }: Props) {
                           {day.getDate()}
                         </span>
                         {enVacances ? (
-                          <span className="text-[10px] text-primary">{t('vacances.bouton')}</span>
+                          <span className="min-w-0 truncate pl-1 text-[10px] text-primary">{salonDe(avail, salons)?.nom ?? t('vacances.bouton')}</span>
                         ) : dayType && dayType !== 'full' && (
                           <span className="text-[9px] text-naya-olive-35 font-mono">
                             {DAY_TYPE_SYMBOL[dayType] || ''}

@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Loader2, Pause, Play, Send, Trash2, Users } from 'lucide-react';
+import { ArrowLeft, Loader2, MapPin, Pause, Play, Send, Trash2, Users } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
 import EnvoiTestDialog from './dialogs/EnvoiTestDialog';
@@ -23,6 +23,8 @@ import { filtreDepuisRecherche, idsDepuisRecherche, type Filtre } from './filtre
 import ResultsTab from './ResultsTab';
 import ApprentissagePanel from './ApprentissagePanel';
 import { ongletDepuisRecherche } from '@/lib/lien-tache';
+import { phraseJours } from '@shared/salons';
+import { lienSalon, useSalons } from '@/pages/salon/api';
 
 const ONGLETS = ['prospects', 'sequence', 'results'] as const;
 type Onglet = (typeof ONGLETS)[number];
@@ -35,7 +37,8 @@ interface CampaignWorkspaceProps {
 export default function CampaignWorkspace({ id, onSearchClick }: CampaignWorkspaceProps) {
   const { data: campaign, isLoading } = useCampaign(id);
   const { data: leads } = useLeads();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const salons = useSalons().filter((s) => s.campagnes.includes(id));
   const [testOpen, setTestOpen] = useState(false);
   const [suppressionOpen, setSuppressionOpen] = useState(false);
   const [, naviguer] = useLocation();
@@ -143,6 +146,12 @@ export default function CampaignWorkspace({ id, onSearchClick }: CampaignWorkspa
                   {prospectCount} prospect{prospectCount > 1 ? 's' : ''}
                 </span>
               </div>
+              {salons.map((s) => (
+                <Link key={s.id} href={lienSalon(s.id)} className="mt-1 inline-flex min-h-[44px] items-center gap-1.5 text-[15px] text-primary underline underline-offset-[3px] hover:text-[#2D4683] sm:min-h-[36px]">
+                  <MapPin className="h-4 w-4 shrink-0" aria-hidden />
+                  {[s.nom, phraseJours(s.jours, i18n.language?.startsWith('en') ? 'en' : 'fr'), s.moment === 'a_valider' || s.moment === 'a_dater' ? t(`salons.campagne.${s.moment}`) : ''].filter(Boolean).join(' · ')}
+                </Link>
+              ))}
             </>
           )}
         </header>

@@ -38,7 +38,7 @@ import { tacheVideoACocher } from "./video";
 
 const versBoard = (p: PostAtelier, enRedaction: Set<number>): PostBoard => ({
   id: p.id, titre: p.title || p.consigne || "", platform: p.platform, postFormat: p.postFormat, scheduledFor: p.scheduledFor,
-  projectId: p.projectId, etat: p.etat, manques: p.manques, sourceId: p.sourceId ?? null, essaiId: p.essaiId ?? null,
+  projectId: p.projectId, etat: p.etat, manques: p.manques, sourceId: p.sourceId ?? null, essaiId: p.essaiId ?? null, attendNotes: p.attendNotes ?? null,
   tourner: p.tourner ?? null, monter: p.monter ?? null, regle: p.reglesAppliquees?.[0]?.texte ?? null, enRedaction: enRedaction.has(p.id), projet: p.projet, raison: p.raison ?? null,
   externe: p.externe === true, publieParReseau: p.publieParReseau === true, ...(p.aConfirmer ? { aConfirmer: p.aConfirmer } : {}),
 });

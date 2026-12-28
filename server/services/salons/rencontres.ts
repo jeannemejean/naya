@@ -14,6 +14,8 @@ export interface DepsRencontres {
   fiche(userId: string, id: number): Promise<FicheSalon | undefined>;
   /** Le nom à afficher d'un prospect de l'utilisatrice, sinon undefined. */
   prospect(userId: string, leadId: number): Promise<{ nom: string } | undefined>;
+  /** Le prospect des campagnes du salon qui porte ce nom, s'il y en a un seul (voir `memeNom`). */
+  prospectNomme(userId: string, f: FicheSalon, nom: string): Promise<number | null>;
   rencontres(userId: string, salonId: number): Promise<Rencontre[]>;
   /** Par `id`, sinon par prospect (une seule rencontre par prospect et par salon), sinon nouvelle. */
   ecrire(userId: string, salonId: number, r: Partial<Rencontre>): Promise<number>;
@@ -39,6 +41,9 @@ async function photosLues(d: DepsRencontres, userId: string, v: unknown): Promis
   return Array.from(new Set(v as number[])).filter((id) => siennes.has(id));
 }
 
+const nomNu = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+export const memeNom = (a: string, b: string): boolean => !!nomNu(a) && nomNu(a) === nomNu(b);
+
 /** Une marque vue (ou décochée). Un prospect par son id, une marque croisée par son nom. */
 export async function voir(d: DepsRencontres, userId: string, salonId: number, o: { leadId?: unknown; nom?: unknown; vue?: unknown }): Promise<{ ok: true; id: number } | Refus> {
   const f = await d.fiche(userId, salonId);
@@ -46,7 +51,12 @@ export async function voir(d: DepsRencontres, userId: string, salonId: number, o
   const vue = o.vue !== false;
   if (o.leadId == null) {
     const nom = texteCourt(o.nom, 200)?.trim();
-    return nom ? { ok: true, id: await d.ecrire(userId, salonId, { nom, vue }) } : { ok: false, raison: "invalide" };
+    if (!nom) return { ok: false, raison: "invalide" };
+    const connu = await d.prospectNomme(userId, f, nom);
+    if (connu != null) return voir(d, userId, salonId, { leadId: connu, vue });
+    const deja = (await d.rencontres(userId, salonId)).find((r) => memeNom(r.nom, nom));
+    if (deja?.leadId != null) return voir(d, userId, salonId, { leadId: deja.leadId, vue });
+    return { ok: true, id: await d.ecrire(userId, salonId, deja ? { id: deja.id, vue } : { nom, vue }) };
   }
   const leadId = Number(o.leadId);
   const p = Number.isInteger(leadId) && leadId > 0 ? await d.prospect(userId, leadId) : undefined;
@@ -57,7 +67,7 @@ export async function voir(d: DepsRencontres, userId: string, salonId: number, o
   return { ok: true, id };
 }
 
-export async function modifierRencontre(d: DepsRencontres, userId: string, salonId: number, id: number, o: { notes?: unknown; photos?: unknown; message?: unknown }): Promise<{ ok: true } | Refus> {
+export async function modifierRencontre(d: DepsRencontres, userId: string, salonId: number, id: number, o: { vue?: unknown; notes?: unknown; photos?: unknown; message?: unknown }): Promise<{ ok: true } | Refus> {
   const r = (await d.fiche(userId, salonId)) && (await d.rencontres(userId, salonId)).find((x) => x.id === id);
   if (!r) return { ok: false, raison: "introuvable" };
   const patch: Partial<Rencontre> = {};
@@ -75,6 +85,11 @@ export async function modifierRencontre(d: DepsRencontres, userId: string, salon
     const m = o.message as any, texte = texteCourt(m?.texte, MESSAGE_MAX);
     if (!texte?.trim()) return { ok: false, raison: "invalide" };
     patch.message = { sujet: texteCourt(m.sujet, 300) || null, texte };
+  }
+  if (o.vue !== undefined) {
+    if (typeof o.vue !== "boolean") return { ok: false, raison: "invalide" };
+    if (r.leadId == null) patch.vue = o.vue;
+    else { const v = await voir(d, userId, salonId, { leadId: r.leadId, vue: o.vue }); if (!v.ok) return v; }
   }
   if (Object.keys(patch).length) await d.ecrire(userId, salonId, { id, ...patch });
   return { ok: true };

@@ -54,6 +54,9 @@ export interface PostAtelier {
   /** Atelier v2 : la source d'une déclinaison, l'essai, les tâches vidéo (null hors interrupteur). */
   sourceId?: number | null;
   essaiId?: number | null;
+  /** Suivi des salons : le salon dont parle le post, et celui dont il attend encore les notes. */
+  salonId?: number | null;
+  attendNotes?: { id: number; nom: string } | null;
   tourner?: { id: number; completed: boolean } | null;
   monter?: { id: number; completed: boolean } | null;
   /** Écrit hors de Naya (Metricool) : lecture seule, jamais publié par Naya. */

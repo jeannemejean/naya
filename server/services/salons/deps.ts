@@ -21,7 +21,7 @@ import { SCHEMA_LECTURE, texteDeCampagne } from "./lecture";
 import { matiereDuSalon } from "./matiere";
 import type { DepsPassage } from "./passage";
 import { choisirComptes, preparerSuite, SCHEMA_COMPTE, type CompteLu, type DepsPreparer } from "./preparer";
-import { apresSalon, type DepsRencontres, type Rencontre } from "./rencontres";
+import { apresSalon, memeNom, type DepsRencontres, type Rencontre } from "./rencontres";
 import { raisonSalon } from "./retenue";
 import { creerFiche, ecrireRencontre, lireFiche, lireFiches, lireRencontres, ecrireSuite, majFiche, mediasDe, roleLu } from "./stockage";
 import { assemblerVue, type ProspectDuSalon } from "./vue";
@@ -171,12 +171,12 @@ const campagnesDe = async (userId: string, f: FicheSalon) => {
 async function prospectsDe(userId: string, f: FicheSalon): Promise<{ prospects: (ProspectDuSalon & { valide: boolean })[]; envoyes: { leadId: number; texte: string; le: Date }[] }> {
   const ids = f.campagnes.map((c) => c.id);
   if (!ids.length) return { prospects: [], envoyes: [] };
-  const l = await db.select({ id: leads.id, nom: leads.name, entreprise: leads.company, linkedin: leads.linkedinMessage, email: leads.emailMessage, validatedAt: leads.validatedAt })
+  const l = await db.select({ id: leads.id, campagneId: leads.prospectionCampaignId, nom: leads.name, entreprise: leads.company, linkedin: leads.linkedinMessage, email: leads.emailMessage, validatedAt: leads.validatedAt })
     .from(leads).where(and(eq(leads.userId, userId), inArray(leads.prospectionCampaignId, ids), isNull(leads.archivedAt)));
   const envoyes = l.length ? await db.select({ leadId: outreachMessages.leadId, sujet: outreachMessages.subject, corps: outreachMessages.body, le: outreachMessages.sentAt })
     .from(outreachMessages).where(and(eq(outreachMessages.userId, userId), isNotNull(outreachMessages.sentAt), inArray(outreachMessages.leadId, l.map((x) => x.id)))) : [];
   return {
-    prospects: l.map((p) => ({ id: p.id, nom: p.nom, entreprise: p.entreprise, messages: [p.linkedin, p.email].filter((m): m is string => !!m?.trim()), valide: !!p.validatedAt })),
+    prospects: l.map((p) => ({ id: p.id, campagneId: p.campagneId!, nom: p.nom, entreprise: p.entreprise, messages: [p.linkedin, p.email].filter((m): m is string => !!m?.trim()), valide: !!p.validatedAt })),
     envoyes: envoyes.map((e) => ({ leadId: e.leadId, texte: `${e.sujet ?? ""}\n${e.corps}`, le: e.le! })),
   };
 }
@@ -251,6 +251,10 @@ export const depsRencontres: DepsRencontres = {
   async prospect(userId, leadId) {
     const l = await storage.getLead(leadId, userId);
     return l ? { nom: l.company?.trim() || l.name } : undefined;
+  },
+  async prospectNomme(userId, f, nom) {
+    const l = (await prospectsDe(userId, f)).prospects.filter((p) => (p.entreprise?.trim() ? memeNom(p.entreprise, nom) : memeNom(p.nom, nom)));
+    return l.length === 1 ? l[0].id : null;
   },
   rencontres: (userId, id) => lireRencontres(userId, [id]),
   ecrire: ecrireRencontre,

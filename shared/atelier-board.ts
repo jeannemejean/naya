@@ -10,6 +10,8 @@ export type TacheVideo = { id: number; completed: boolean } | null;
 export interface PostBoard {
   id: number; titre: string; platform: string; postFormat: string | null; scheduledFor: string;
   projectId: number | null; etat: EtatPost; manques: string[]; sourceId: number | null; essaiId: number | null;
+  /** Post d'un salon qui attend les notes prises sur place. */
+  attendNotes?: { id: number; nom: string } | null;
   tourner: TacheVideo; monter: TacheVideo; regle: string | null; enRedaction?: boolean; projet?: string | null; raison?: string | null;
   /** Écrit hors de Naya (Metricool) : lecture seule, jamais publié ni ouvert dans l'éditeur. */
   externe?: boolean;
@@ -20,7 +22,7 @@ export interface PostBoard {
   /** « Déjà publié » refusé (Metricool n'a pas pu le retirer) : la raison, affichée sur la carte. */
   refusPubliee?: string | null;
 }
-export type PastilleBoard = "naya_redige" | "a_relire" | "pret_a_valider" | "texte_a_relire" | "texte_valide";
+export type PastilleBoard = "attend_notes" | "naya_redige" | "a_relire" | "pret_a_valider" | "texte_a_relire" | "texte_valide";
 export interface CarteBoard { post: PostBoard; declinaisons: PostBoard[]; pastille: PastilleBoard | null }
 export interface Board { colonnes: Record<ColonneBoard, CarteBoard[]>; publies: CarteBoard[] }
 export interface ChiffresBoard { aTourner: number; aValider: number; aValiderAvant: string | null }
@@ -41,6 +43,7 @@ function pastille(p: PostBoard, col: ColonneBoard | "publie"): PastilleBoard | n
   if (col === "a_tourner" || col === "au_montage") return p.etat === "valide" ? "texte_valide" : "texte_a_relire";
   if (col !== "a_ecrire") return null;
   if (p.enRedaction) return "naya_redige";
+  if (p.attendNotes && p.etat === "a_rediger") return "attend_notes";
   return pretAValider(p) ? "pret_a_valider" : "a_relire";
 }
 

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FicheSalon } from "./geste";
-import { apresSalon, envoyee, modifierRencontre, noterSalon, voir, type DepsRencontres, type Rencontre } from "./rencontres";
+import { apresSalon, envoyee, memeNom, modifierRencontre, noterSalon, voir, type DepsRencontres, type Rencontre } from "./rencontres";
 
 const FICHE: FicheSalon = { id: 1, nom: "Who's Next", genre: "salon", debut: "2027-01-16", fin: "2027-01-18", jours: ["2027-01-16"], statut: "suivi", campagnes: [], suite: null, changement: null, signal: null };
 let fiche: FicheSalon, l: Rencontre[], d: DepsRencontres, pauses: string[], reprises: string[], envois: any[], rediges: number[], aujourdhui: string, posts: { id: number; role: "jour" | "apres" | "annonce" }[], notes: string;
@@ -10,6 +10,7 @@ beforeEach(() => {
   d = {
     aujourdhui: () => aujourdhui, maintenant: () => new Date(`${aujourdhui}T09:00:00Z`),
     fiche: async (_u, id) => (id === 1 ? fiche : undefined),
+    prospectNomme: async (_u, _f, nom) => (memeNom(nom, "maison lea") ? 7 : null),
     prospect: async (_u, id) => (id === 7 ? { nom: "Maison Léa" } : id === 8 ? { nom: "Atelier Sol" } : undefined),
     rencontres: async () => structuredClone(l),
     ecrire: async (_u, salonId, r) => {
@@ -46,6 +47,22 @@ describe("les marques vues sur place", () => {
     expect(await voir(d, "u", 1, { leadId: 99, vue: true })).toEqual({ ok: false, raison: "introuvable" });
     expect(await voir(d, "u", 2, { leadId: 7, vue: true })).toEqual({ ok: false, raison: "introuvable" });
     expect(pauses).toEqual([]);
+  });
+  it("la même marque ajoutée deux fois : une seule rencontre ; décochée par erreur, sa note reste", async () => {
+    await voir(d, "u", 1, { nom: "Petite Main" }); await modifierRencontre(d, "u", 1, 1, { notes: "Lin" });
+    expect(await modifierRencontre(d, "u", 1, 1, { vue: false })).toEqual({ ok: true });
+    expect(l[0].vue).toBe(false);
+    expect(await voir(d, "u", 1, { nom: "petite  main" })).toEqual({ ok: true, id: 1 });
+    expect(l).toHaveLength(1);
+    expect(l[0]).toMatchObject({ nom: "Petite Main", vue: true, notes: "Lin" });
+    expect(await modifierRencontre(d, "u", 1, 1, { vue: "oui" })).toEqual({ ok: false, raison: "invalide" });
+  });
+  it("un prospect tapé par son nom est reconnu : sa séquence s'arrête, son fil suit", async () => {
+    expect(await voir(d, "u", 1, { nom: "MAISON LÉA" })).toEqual({ ok: true, id: 1 });
+    expect(l[0]).toMatchObject({ leadId: 7, nom: "Maison Léa" });
+    expect(pauses).toHaveLength(1);
+    await modifierRencontre(d, "u", 1, 1, { vue: false });
+    expect(reprises).toEqual(["7"]);
   });
   it("noter et joindre des photos : seulement les siennes, et le message corrigé est gardé", async () => {
     await voir(d, "u", 1, { leadId: 7, vue: true });

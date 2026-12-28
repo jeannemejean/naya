@@ -1,0 +1,231 @@
+// La page d'un salon : son contenu suit le moment. Avant l'accord, la suite à valider ; avant le jour, ce qui
+// est en place ; sur place, les marques vues ; après, les messages et les posts. Spec 2026-12-28.
+import { useEffect, useState, type ReactNode } from "react";
+import { Link } from "wouter";
+import { useTranslation } from "react-i18next";
+import { ArrowLeft } from "lucide-react";
+import { nomReseau } from "@shared/formats-reseaux";
+import { phraseJours, type VuePostSalon, type VueSalon } from "@shared/salons";
+import Sidebar from "@/components/sidebar";
+import { BOUTON, BOUTON_FORT, CARTE, GRIS, LIEN, TITRE_PAGE } from "@/components/strategies/formes";
+import { formatLocalDate } from "@/lib/dateUtils";
+import { heureAffichee, jourLong, majuscule } from "@/lib/strategies-textes";
+import { useToast } from "@/hooks/use-toast";
+import { lienMarques, lienPost, parCampagne, useGeste, useSalon } from "./api";
+import { ChoixJours } from "./ChoixJours";
+import { Notes } from "./Notes";
+import { FiniNotes, Rencontres } from "./Rencontres";
+import { SuiteAValider } from "./SuiteAValider";
+
+const PAVE = `${CARTE} p-[18px] sm:p-6`;
+const Titre = ({ id, children }: { id?: string; children: ReactNode }) => <h2 id={id} className="text-[18px] font-semibold">{children}</h2>;
+const useLangue = () => (useTranslation().i18n.language?.startsWith("en") ? "en" as const : "fr" as const);
+
+/** Où en est un post du salon : celui du jour et celui d'après attendent ses notes. */
+export function etatPostSalon(p: VuePostSalon, salon: Pick<VueSalon, "aEcrire" | "notes" | "photos" | "rencontres">): "attend_notes" | "a_rediger" | "brouillon" | "valide" | "publie" {
+  const desNotes = !!salon.notes.trim() || salon.rencontres.some((r) => r.vue && r.notes.trim());
+  return p.etat === "a_rediger" && p.role !== "annonce" && !desNotes ? "attend_notes" : p.etat;
+}
+
+function Posts({ salon, roles }: { salon: VueSalon; roles: VuePostSalon["role"][] }) {
+  const { t } = useTranslation();
+  const langue = useLangue();
+  const posts = salon.posts.filter((p) => roles.includes(p.role));
+  if (!posts.length) return null;
+  return (
+    <section className={PAVE} aria-labelledby={`salon-posts-${roles[0]}`}>
+      <Titre id={`salon-posts-${roles[0]}`}>{t("salons.posts.titre")}</Titre>
+      <ul className="mt-1 divide-y divide-border">
+        {posts.map((p) => {
+          const jour = p.jour ? phraseJours([p.jour], langue) : "";
+          const quand = p.jour && p.heure ? t("salons.jourHeure", { jour, heure: heureAffichee(langue, p.heure) }) : jour;
+          return (
+            <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2.5">
+              <div className="min-w-0 flex-1 basis-[240px]">
+                <Link href={lienPost(p)} className={`${LIEN} font-semibold`}>{p.titre || t("salons.posts.sansTitre")}</Link>
+                <p className={`text-[15px] ${GRIS}`}>{[nomReseau(p.reseau), p.projet, quand].filter(Boolean).join(" · ")}</p>
+              </div>
+              <span className={`text-[15px] ${GRIS}`}>{t(`salons.posts.etat.${etatPostSalon(p, salon)}`)}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** Un lien par campagne ; son nom n'est dit que s'il y en a plusieurs. */
+function LiensMarques({ salon, marques, texte }: { salon: VueSalon; marques: { leadId: number; campagneId: number }[]; texte: string }) {
+  const groupes = parCampagne(marques);
+  return (
+    <div className="flex flex-wrap gap-x-5">
+      {groupes.map((g) => <Link key={g.campagneId} href={lienMarques(g.campagneId, g.ids)} className={LIEN}>{groupes.length > 1 ? `${texte} (${salon.campagnes.find((c) => c.id === g.campagneId)?.nom ?? ""})` : texte}</Link>)}
+    </div>
+  );
+}
+
+/** Le jour a changé, ou elle n'y va plus : qui le croit encore, et ce qui reste à corriger. */
+function ApresChangement({ salon }: { salon: VueSalon }) {
+  const { t } = useTranslation();
+  const langue = useLangue();
+  if (!salon.changement) return null;
+  const { prevenues, retenus } = salon.prospection, perdues = prevenues.filter((p) => p.avant), campagnes = salon.campagnes.filter((c) => c.aCorriger);
+  if (!perdues.length && !retenus.length && !campagnes.length) return null;
+  const annule = salon.changement.genre === "annulation", anciens = phraseJours(salon.changement.anciens, langue);
+  return (
+    <section className={PAVE} aria-labelledby="salon-changement">
+      <Titre id="salon-changement">{t("salons.changement.titre")}</Titre>
+      <ul className="mt-1 divide-y divide-border">
+        {retenus.length > 0 && (
+          <li className="py-3">
+            <p>{t(annule ? "salons.changement.retenusAnnule" : "salons.changement.retenus", { count: retenus.length, jour: anciens })}</p>
+            <LiensMarques salon={salon} marques={retenus} texte={t("salons.changement.corriger")} />
+          </li>
+        )}
+        {campagnes.map((c) => (
+          <li key={c.id} className="py-3">
+            <p>{t("salons.changement.campagne", { nom: c.nom })}</p>
+            <Link href={`/outreach/campaigns/${c.id}?onglet=sequence`} className={LIEN}>{t("salons.changement.voirCampagne")}</Link>
+          </li>
+        ))}
+        {perdues.length > 0 && (
+          <li className="py-3">
+            <p>{t(annule ? "salons.changement.prevenuesAnnule" : "salons.changement.prevenues", { count: perdues.length, jour: anciens })}</p>
+            <p className={`text-[15px] ${GRIS}`}>{perdues.map((p) => p.nom).join(", ")}</p>
+            <LiensMarques salon={salon} marques={perdues} texte={t("salons.changement.ecrire", { count: perdues.length })} />
+          </li>
+        )}
+      </ul>
+    </section>
+  );
+}
+
+function EnPlace({ salon }: { salon: VueSalon }) {
+  const { t } = useTranslation();
+  const langue = useLangue();
+  const { prevenues, enAttente } = salon.prospection, messages = salon.suite?.lignes.find((l) => l.genre === "messages");
+  return (
+    <section className={PAVE} aria-labelledby="salon-place">
+      <Titre id="salon-place">{t("salons.avant.titre")}</Titre>
+      <ul className="mt-2 space-y-2">
+        <li>{prevenues.length ? t("salons.avant.prevenues", { count: prevenues.length }) : t("salons.avant.personne")}{enAttente > 0 && ` ${t("salons.avant.enAttente", { count: enAttente })}`}</li>
+        <li>{t("salons.avant.surPlace")}</li>
+        {messages && <li>{t("salons.avant.messages", { jour: phraseJours([messages.jour], langue) })}</li>}
+      </ul>
+    </section>
+  );
+}
+
+export function FicheSalon({ salon, onRelire }: { salon: VueSalon; onRelire: () => void }) {
+  const { t, i18n } = useTranslation();
+  const { toast } = useToast();
+  const langue = useLangue(), geste = useGeste(salon.id);
+  const [changer, setChanger] = useState(false);
+  const [alertes, setAlertes] = useState<string[]>([]);
+  const [lance, setLance] = useState(false);
+  const occupe = geste.isPending, { moment } = salon;
+  const jours = phraseJours(salon.jours, langue), dates = phraseJours(salon.debut === salon.fin ? [salon.debut] : [salon.debut, salon.fin], langue);
+  const lancer = () => geste.mutate({ chemin: "/preparer" }, { onSuccess: () => { setLance(true); onRelire(); } });
+  // Une fiche sans suite (le passage du matin n'a pas abouti, ou le jour vient de changer) : Naya s'y met à l'ouverture.
+  const sansSuite = moment === "a_valider" && !salon.suite;
+  useEffect(() => { if (sansSuite && !salon.enTrain && !lance) lancer(); }, [sansSuite]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const agir = (chemin: string, corps?: unknown, dire?: string) => geste.mutate({ chemin, corps, partout: true }, {
+    onSuccess: (r) => {
+      setChanger(false); setAlertes(r.alertes ?? []);
+      if (dire) toast({ title: t(dire), description: r.messages ? t("salons.fait.messages", { count: r.messages }) : undefined });
+    },
+  });
+  const pasAller = <button type="button" className={BOUTON} disabled={occupe} onClick={() => agir("/annuler", undefined, moment === "avant" || moment === "jour" ? "salons.fait.annule" : "salons.fait.ecarte")}>{t(moment === "avant" || moment === "jour" ? "salons.plus" : "salons.pas")}</button>;
+  const choix = <section className={PAVE}><ChoixJours salon={salon} occupe={occupe} onChoisir={(j) => { setLance(false); agir("/jours", { jours: j }, moment === "a_dater" ? undefined : "salons.fait.jour"); }} onFermer={moment === "a_dater" ? undefined : () => setChanger(false)} /></section>;
+  const notes = (
+    <section className={PAVE}>
+      <Notes cle={`${salon.id}_generales`} titre={t("salons.notes.generales")} aide={t("salons.notes.aide")} valeur={salon.notes} photos={salon.photos}
+        onNotes={(n) => geste.mutateAsync({ methode: "PATCH", chemin: "/notes", corps: { notes: n }, muet: true })} onPhotos={(photos) => geste.mutateAsync({ methode: "PATCH", chemin: "/notes", corps: { photos }, muet: true })} />
+    </section>
+  );
+
+  return (
+    <div className="mx-auto max-w-[820px]">
+      <Link href="/" className={`${LIEN} mb-2 gap-1.5`}><ArrowLeft className="h-4 w-4" aria-hidden />{t("salons.retour")}</Link>
+      <header className="mb-6">
+        <h1 className={TITRE_PAGE}>{salon.nom}</h1>
+        <p className={GRIS}>{[majuscule(salon.jours.length ? jours : dates), salon.lieu].filter(Boolean).join(" · ")}</p>
+        {(moment === "a_dater" || moment === "a_valider") && salon.campagnes[0] && <p className="mt-2">{t("salons.vu", { campagne: salon.campagnes[0].nom, phrase: salon.campagnes[0].extrait })}</p>}
+      </header>
+
+      <div className="space-y-5">
+        {alertes.map((a) => <p key={a} role="alert" className={`${PAVE} text-destructive`}>{a}</p>)}
+
+        {salon.signal && (moment === "avant" || moment === "jour") && !changer && (
+          <section className={PAVE}>
+            <p>{t("salons.signal.texte", { campagne: salon.signal.campagne, nouveau: phraseJours(salon.signal.jours, langue), actuel: jours })}</p>
+            <div className="mt-3 flex flex-wrap gap-3">
+              <button type="button" className={BOUTON_FORT} disabled={occupe} onClick={() => agir("/jours", { jours: salon.signal!.jours }, "salons.fait.jour")}>{t("salons.signal.changer", { jour: phraseJours(salon.signal.jours, langue) })}</button>
+              <button type="button" className={BOUTON} disabled={occupe} onClick={() => agir("/jours", { jours: salon.jours })}>{t("salons.signal.garder", { jour: jours })}</button>
+            </div>
+          </section>
+        )}
+
+        {moment === "a_dater" || changer ? choix : null}
+
+        {moment === "a_valider" && !changer && (salon.suite
+          ? <SuiteAValider suite={salon.suite} occupe={occupe} onValider={(gardees) => agir("/valider", { gardees }, "salons.fait.valide")} />
+          : <section className={PAVE} role={lance && !salon.enTrain ? "alert" : "status"}>
+              <p>{t(lance && !salon.enTrain ? "salons.suite.ratee" : "salons.suite.enCours")}</p>
+              {lance && !salon.enTrain && <button type="button" className={`${BOUTON} mt-3`} disabled={occupe} onClick={lancer}>{t("salons.suite.encore")}</button>}
+            </section>)}
+
+        {(moment === "avant" || moment === "annule") && !changer && <ApresChangement salon={salon} />}
+        {moment === "avant" && !changer && <><Posts salon={salon} roles={["annonce", "jour", "apres"]} /><EnPlace salon={salon} /></>}
+
+        {(moment === "jour" || moment === "apres") && !changer && (
+          <>
+            {moment === "apres" && <FiniNotes salon={salon} geste={geste} lance={lance} onLancer={lancer} />}
+            <Rencontres salon={salon} geste={geste} />
+            {notes}
+            <Posts salon={salon} roles={moment === "jour" ? ["jour", "apres"] : ["apres", "jour"]} />
+          </>
+        )}
+
+        {(moment === "annule" || moment === "ecarte") && (
+          <section className={PAVE}>
+            <p>{t(moment === "annule" ? "salons.annule.texte" : "salons.annule.ecarte")}</p>
+            {salon.fin >= formatLocalDate(new Date()) && <button type="button" className={`${BOUTON} mt-3`} disabled={occupe} onClick={() => agir("/revenir", undefined, "salons.fait.revenu")}>{t("salons.annule.revenir")}</button>}
+          </section>
+        )}
+
+        {!changer && (moment === "a_dater" || moment === "a_valider" || moment === "avant" || moment === "jour") && (
+          <div className="flex flex-wrap gap-3">
+            {moment !== "a_dater" && <button type="button" className={BOUTON} disabled={occupe} onClick={() => setChanger(true)}>{t("salons.changer")}</button>}
+            {pasAller}
+          </div>
+        )}
+        {moment === "apres" && <p className={`text-[15px] ${GRIS}`}>{t("salons.apres.note", { jour: jourLong(i18n.language, formatLocalDate(new Date()), [...salon.jours].sort().at(-1)!) })}</p>}
+      </div>
+    </div>
+  );
+}
+
+export default function SalonPage({ id, onSearchClick }: { id: number; onSearchClick?: () => void }) {
+  const { t } = useTranslation();
+  const { data, isPending, isError, isFetching, error, refetch } = useSalon(id);
+  const absent = !data && !isPending && /^404/.test(String((error as Error | null)?.message ?? "404"));
+  return (
+    <div className="flex h-screen bg-background">
+      <Sidebar onSearchClick={onSearchClick} />
+      <main className="min-w-0 flex-1 overflow-y-auto px-4 pb-24 pt-5 text-[16px] leading-normal sm:px-10 sm:pt-8">
+        {data ? <FicheSalon key={id} salon={data} onRelire={() => void refetch()} /> : (
+          <div className="mx-auto max-w-[820px]">
+            {isPending ? <div role="status" className={`${CARTE} h-[240px] animate-pulse bg-muted/50 motion-reduce:animate-none`}><span className="sr-only">{t("common.loading")}</span></div> : (
+              <div role="alert" className={PAVE}>
+                <p className="mb-3">{t(absent ? "salons.absent" : "salons.echec")}</p>
+                {!absent && isError ? <button type="button" className={BOUTON_FORT} disabled={isFetching} onClick={() => void refetch()}>{t("salons.reessayer")}</button> : <Link href="/" className={BOUTON_FORT}>{t("salons.retour")}</Link>}
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}

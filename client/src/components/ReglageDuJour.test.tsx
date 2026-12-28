@@ -33,6 +33,12 @@ describe("le réglage d'une journée, dans l'en-tête du Planning", () => {
     expect(html).toContain("Vacances");
   });
 
+  it("un jour de salon porte son nom, jamais « Vacances »", async () => {
+    const html = await rendre({ dayType: "off", notes: "vacances||salon:1" }, { salon: { id: 1, nom: "Who's Next" } });
+    expect(html).toMatch(/data-reglage="salon".*Who&#x27;s Next/);
+    expect(html).not.toContain("acances");
+  });
+
   it("un jour passé se lit, sans bouton", async () => {
     const html = await rendre({ dayType: "half-am" }, { passe: true });
     expect(html).not.toContain("<button");

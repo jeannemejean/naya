@@ -35,7 +35,7 @@ export interface SignalSalon { jours: string[]; campagneId: number }
 export type MomentSalon = "a_dater" | "a_valider" | "avant" | "jour" | "apres" | "annule" | "ecarte";
 
 export interface VueRencontre {
-  id: number | null; leadId: number | null; nom: string; personne: string | null;
+  id: number | null; leadId: number | null; campagneId: number | null; nom: string; personne: string | null;
   vue: boolean; notes: string; photos: { id: number; url: string }[];
   /** Elle a reçu un message de sa part avant le salon. */
   prevenue: boolean;
@@ -49,8 +49,8 @@ export interface VueSalon {
   /** `aCorriger` : son texte annonce encore un ancien jour, ou un salon annulé. */
   campagnes: { id: number; nom: string; extrait: string; aCorriger: boolean }[];
   suite: Suite | null; signal: (SignalSalon & { campagne: string }) | null; changement: ChangementSalon | null;
-  /** `prevenues` : un message parti nomme le salon. `retenus` : messages pas partis, à relire avant l'envoi. */
-  prospection: { prevenues: { leadId: number; nom: string; le: string }[]; enAttente: number; retenus: number };
+  /** `prevenues` : un message parti nomme le salon (`avant` : parti avant le changement de jour ou l'annulation). `retenus` : messages pas partis, à corriger avant l'envoi. */
+  prospection: { prevenues: { leadId: number; campagneId: number; nom: string; le: string; avant: boolean }[]; enAttente: number; retenus: { leadId: number; campagneId: number }[] };
   rencontres: VueRencontre[]; photos: { id: number; url: string }[]; posts: VuePostSalon[];
   /** Messages et posts que Naya peut écrire maintenant, avec les notes déjà prises. */
   aEcrire: number;

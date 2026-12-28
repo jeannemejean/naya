@@ -4,6 +4,7 @@
 // et « Programmer » (⌘/Ctrl + Entrée). « … » : Note à Naya, Supprimer. Les règles : ./carte/regles.ts.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "wouter";
 import { ArrowUp, CalendarClock, CheckCircle2, FileText, Loader2, MessageCircle, MessageSquareText, MoreHorizontal, Music, Settings2, SlidersHorizontal, Sparkles, Trash2, Undo2, UserPlus, Wallpaper } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -92,6 +93,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
   useEffect(() => { setApercuMs(post.couvertureOffsetMs); }, [post.couvertureOffsetMs]);
   const [envoi, setEnvoi] = useState<{ fait: number; total: number } | null>(null);
   const [dateOuverte, setDateOuverte] = useState(false);
+  const [ecritSoi, setEcritSoi] = useState(false);
   const modifiable = post.etat === "a_rediger" || post.etat === "brouillon";
 
   // Le texte arrive du serveur (rédaction de Naya, « Refaire ») : on le reprend s'il n'y a rien en attente.
@@ -460,7 +462,16 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
           <Etape n={avecZone ? 3 : 2} titre={t(`atelier.carte.etapeTexte.${texteDe}`)} testId="etape-texte"
             droite={enregistre === "encours" ? t("atelier.enregistrement") : enregistre === "ok" ? t("atelier.enregistre") : enregistre === "erreur" ? t("atelier.nonEnregistre") : ""}>
             {texteDe === "story" && <p className="-mt-1 text-[13px] text-muted-foreground">{t("atelier.carte.storyTexteAide")}</p>}
-            {enRedaction ? (
+            {post.attendNotes && post.etat === "a_rediger" && !ecritSoi && !enRedaction ? (
+              <div className="space-y-2.5 rounded-2xl border border-border p-4">
+                <p className="text-sm text-foreground">{t("salons.atelier.attend", { nom: post.attendNotes.nom })}</p>
+                {(post.consigne || post.body)?.trim() ? <p className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground">{(post.consigne || post.body).trim()}</p> : null}
+                <div className="flex flex-wrap gap-2">
+                  <Button asChild size="sm" variant="outline" className="min-h-10"><Link href={`/salons/${post.attendNotes.id}`}>{t("salons.atelier.noter")}</Link></Button>
+                  <Button size="sm" variant="ghost" className="min-h-10" onClick={() => { setTexte(""); setEcritSoi(true); }}>{t("salons.atelier.soi")}</Button>
+                </div>
+              </div>
+            ) : enRedaction ? (
               <div className="space-y-2.5 rounded-2xl border border-border p-4" aria-busy="true">
                 <p className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Sparkles className="h-4 w-4 animate-pulse motion-reduce:animate-none" />{t(script && texteDe === "legende" ? "atelier.carte.nayaEcritLegende" : "atelier.nayaRedige")}

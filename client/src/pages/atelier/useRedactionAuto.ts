@@ -15,7 +15,7 @@ export function useRedactionAuto(posts: PostAtelier[], rafraichir: () => unknown
   const [enRedaction, setEnRedaction] = useState<Set<number>>(new Set());
   const demandes = useRef<Set<number>>(new Set());
   useEffect(() => {
-    const aFaire = posts.filter((p) => p.etat === "a_rediger" && doitRedigerAutomatiquement(p) && !demandes.current.has(p.id));
+    const aFaire = posts.filter((p) => p.etat === "a_rediger" && !p.attendNotes && doitRedigerAutomatiquement(p) && !demandes.current.has(p.id));
     if (!aFaire.length) return;
     aFaire.forEach((p) => demandes.current.add(p.id));
     let arret = false;

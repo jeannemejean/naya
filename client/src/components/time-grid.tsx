@@ -15,6 +15,7 @@ import { estJourDeVacances, estJourOuvre } from "@shared/vacances";
 import { horairesDe, journeeDe, type Horaires } from "@shared/journee";
 import { ReglageDuJour } from "./ReglageDuJour";
 import { useGestesVacances } from "./Vacances";
+import { salonDe, useSalons } from "@/pages/salon/api";
 
 interface Task {
   id: number;
@@ -402,6 +403,7 @@ export default function TimeGrid({
     },
   });
 
+  const salons = useSalons();
   const { poser: poserVacances } = useGestesVacances();
   const availMutation = useMutation({
     mutationFn: async ({ date, dayType }: { date: string; dayType: string }) => {
@@ -508,6 +510,7 @@ export default function TimeGrid({
                 passe={isPast}
                 ouvre={estJourOuvre(date, workDays)}
                 serre={dates.length > 1}
+                salon={salonDe(avail, salons)}
                 onChoisir={(d, choix) => choix === 'vacances' ? poserVacances.mutate({ debut: d, fin: d }) : availMutation.mutate({ date: d, dayType: choix })}
               >
               {/* Jour de semaine */}
@@ -736,7 +739,7 @@ export default function TimeGrid({
                       className="font-display text-[9px] text-naya-olive-18 select-none"
                       style={{ transform: 'rotate(-30deg)' }}
                     >
-                      {avail && estJourDeVacances(avail) ? t('vacances.bouton') : t('planning.jour.types.off')}
+                      {salonDe(avail, salons)?.nom ?? (avail && estJourDeVacances(avail) ? t('vacances.bouton') : t('planning.jour.types.off'))}
                     </span>
                   </div>
                 )}
