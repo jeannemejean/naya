@@ -34,7 +34,8 @@ export interface TacheRangement {
 }
 export interface DepsRangement {
   profil(userId: string): Promise<ProfilJournee | null>;
-  prefs(userId: string): Promise<PrefsJournee>;
+  /** Ses heures de travail ce jour-là (demi-journée comprise) ; sans jour, celles d'une journée complète. */
+  prefs(userId: string, jour?: string): Promise<PrefsJournee>;
   /** Les `n` premiers jours ouvrés à partir de `depuis` (inclus s'il est ouvré). */
   joursOuvres(userId: string, depuis: string, n: number): Promise<string[]>;
   /** Rendez-vous de l'agenda ce jour-là (minutes), [] si indisponible. */
@@ -115,9 +116,9 @@ export async function rangerLeMatin(userId: string, maintenant: Date, deps: Deps
   // 2. Moments, critique d'abord, blocs.
   const profil = await deps.profil(userId);
   if (profil) {
-    const p = await deps.prefs(userId);
-    const moitie = (m: number) => (m < p.dejeunerDebut ? "matin" : "apres_midi");
     for (const jour of jours) {
+      const p = await deps.prefs(userId, jour);
+      const moitie = (m: number) => (m < p.dejeunerDebut ? "matin" : "apres_midi");
       const duJour = taches.filter((t) => t.scheduledDate === jour && !t.archivedAt);
       const rangeables = duJour.filter((t) => rangeable(t, jour === aujourdhui ? plancher : 0));
       const ids = new Set(rangeables.map((t) => t.id));

@@ -3,7 +3,7 @@
 // une tâche finissant à 17 h 45, était jugé « plein » pour une heure d'atelier — l'atelier de
 // la semaine du 26 octobre est parti… au 16 octobre, et un autre à 18 h 11.
 import { describe, it, expect } from "vitest";
-import { grilleCreneaux } from "./placement";
+import { grilleCreneaux, heureDansLaJournee, joursTravailles } from "./placement";
 
 const prefs = { workDayStart: "09:00", workDayEnd: "18:00", lunchBreakStart: "12:00", lunchBreakEnd: "13:00" };
 const t = (heure: string, duree: number, jour = "2026-10-21") => ({ scheduledDate: jour, scheduledTime: heure, estimatedDuration: duree });
@@ -56,5 +56,37 @@ describe("grilleCreneaux — les trous d'une journée", () => {
     expect(g.attribuer("2026-10-21", 90)).toBe("09:00"); // la base dit : pris, prends 10:30
     g.caler("2026-10-21", "10:30", 90);
     expect(g.attribuer("2026-10-21", 30)).toBe("13:00");
+  });
+});
+
+describe("grilleCreneaux : demi-journées", () => {
+  const J = "2026-10-21", LENDEMAIN = "2026-10-22";
+  it("matin seulement : la place s'arrête au déjeuner, les autres jours gardent la leur", () => {
+    const g = grilleCreneaux(prefs, [t("09:00", 120)], new Map([[J, "half-am" as const]]));
+    expect(g.aDeLaPlace(J, 45)).toBe(true);
+    expect(g.aDeLaPlace(J, 60)).toBe(false);
+    expect(g.aDeLaPlace(LENDEMAIN, 240)).toBe(true);
+    expect([g.fenetre(J).fin, g.fenetre(LENDEMAIN).fin]).toEqual([720, 1080]);
+  });
+
+  it("après-midi seulement : le premier créneau est après le déjeuner", () => {
+    const g = grilleCreneaux(prefs, [], new Map([[J, "half-pm" as const]]));
+    expect(g.attribuer(J, 60)).toBe("13:00");
+  });
+
+  it("la base décale l'heure dans la moitié fermée : la tâche garde son jour, sans heure", async () => {
+    const deps: any = { checkSlotAvailability: async () => ({ available: false, nextAvailableTime: "14:00" }) };
+    const g = grilleCreneaux(prefs, [], new Map([[J, "half-am" as const]]));
+    expect(await heureDansLaJournee(deps, g, "u", J, 60, true)).toBeNull();
+    expect(await heureDansLaJournee(deps, grilleCreneaux(prefs, []), "u", J, 60, true)).toBe("14:00");
+  });
+
+  it("joursTravailles rend les demi-journées, qui restent des jours travaillés", async () => {
+    const deps: any = {
+      getUserPreferences: async () => prefs,
+      getDayAvailabilityRange: async () => [{ date: J, dayType: "half-am" }, { date: LENDEMAIN, dayType: "off" }],
+    };
+    const { demi, isWorkDay } = await joursTravailles(deps, "u", J, LENDEMAIN);
+    expect([demi.get(J), isWorkDay(J), demi.has(LENDEMAIN), isWorkDay(LENDEMAIN)]).toEqual(["half-am", true, false, false]);
   });
 });

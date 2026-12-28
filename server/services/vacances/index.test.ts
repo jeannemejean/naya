@@ -179,6 +179,14 @@ describe("rendreJour : un seul jour redevient travaillé", () => {
     await retirerVacances(d, "u", "2026-12-28", MAINTENANT);
     expect(voir(1)).toEqual(["2026-12-29", "10:00", false]);
   });
+  it("travaillé le matin seulement : le jour est déjà une demi-journée quand le travail se range", async () => {
+    taches = [t(2, "2026-12-30", { scheduledTime: "15:00" })];
+    await poserVacances(d, "u", DEMANDE, MAINTENANT);
+    let vu: JourDispo | undefined;
+    d.retasser = async () => { vu = jours.get("2026-12-30"); };
+    await rendreJour(d, "u", "2026-12-30", MAINTENANT, "half-am");
+    expect(vu).toEqual({ date: "2026-12-30", dayType: "half-am", notes: null });
+  });
   it("un jour passé : rien à rendre ; une reprise en cours : refus", async () => {
     expect(await rendreJour(d, "u", "2026-12-23", MAINTENANT)).toBeNull();
     d.seul = async () => null;

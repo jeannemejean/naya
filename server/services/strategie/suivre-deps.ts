@@ -6,6 +6,7 @@ import { db } from "../../db";
 import { storage } from "../../storage";
 import { joursTravailles } from "../campagne/placement";
 import { depsEvenements } from "../fil/plan-evenements-deps";
+import { typeDuJour } from "../journee-du-jour";
 import { placerFenetre } from "../fil/plan-placement";
 import { depsPlacementPlan } from "../fil/plan-placement-deps";
 import { compte, plafondDeLaJournee } from "../reprise";
@@ -24,10 +25,10 @@ export const depsSuivre: DepsSuivre = {
   joursTravailles: async (userId, depuis) => (await joursTravailles(storage as any, userId, depuis, jourPlus(depuis, 60))).isWorkDay,
   async creneau(userId, jour, minutes) {
     // Une journée à son plafond de tâches est pleine, même s'il y reste un trou.
-    const [prefs, l] = await Promise.all([
-      storage.getUserPreferences(userId), db.select().from(tasks).where(and(eq(tasks.userId, userId), eq(tasks.scheduledDate, jour), isNull(tasks.archivedAt))),
+    const [prefs, type, l] = await Promise.all([
+      storage.getUserPreferences(userId), typeDuJour(userId, jour), db.select().from(tasks).where(and(eq(tasks.userId, userId), eq(tasks.scheduledDate, jour), isNull(tasks.archivedAt))),
     ]);
-    if (l.filter((t) => compte(t as any)).length >= plafondDeLaJournee(prefs)) return null;
+    if (l.filter((t) => compte(t as any)).length >= plafondDeLaJournee(prefs, type)) return null;
     const libre = await storage.findFirstFreeSlot(userId, jour, minutes);
     return libre.date === jour ? libre.time : null;
   },

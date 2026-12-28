@@ -11,6 +11,7 @@ import {
   etapesProductionPourPost, jourDeProduction, jourDuPost, postAProduire,
   estTacheContenuGeneree, estTacheProspection, mapFormatToPostFormat,
 } from "./production";
+import { demiJourneesDe, horairesDe, journeeDe, type DemiJournee, type Journee } from "@shared/journee";
 import { placerAteliers } from "../atelier/placement";
 import { rattacheurDuPassage } from "../fil/rattachement";
 import { computePhaseRanges } from "./phases";
@@ -127,7 +128,7 @@ export async function joursTravailles(deps: PlacementDeps, userId: string, debut
     const dow = new Date(dateStr + 'T00:00:00').getDay();
     return workDaySet.has(DAY_ABBRS[dow]);
   };
-  return { prefs, isWorkDay };
+  return { prefs, isWorkDay, demi: demiJourneesDe(availability) };
 }
 
 /**
@@ -138,10 +139,12 @@ export async function joursTravailles(deps: PlacementDeps, userId: string, debut
  * fin de la DERNIÈRE tâche. Une journée libre le matin mais avec une tâche à 17 h passait pour
  * pleine : l'atelier de la semaine du 26 octobre est parti au 16 octobre, un autre à 18 h 11.
  * Elle cherche désormais le premier trou assez grand.
+ *
+ * `demi` : les demi-journées (joursTravailles) ; l'autre moitié de ces jours-là n'a jamais de place.
  */
-export function grilleCreneaux(prefs: any, existingTasks: any[]) {
-  const DAY_START = hhmmToMin(prefs?.workDayStart || '09:00');
-  const DAY_END = hhmmToMin(prefs?.workDayEnd || '18:00');
+export function grilleCreneaux(prefs: any, existingTasks: any[], demi: Map<string, DemiJournee> = new Map()) {
+  const horaires = horairesDe(prefs);
+  const fenetre = (dateStr: string): Journee => journeeDe(demi.get(dateStr), horaires);
   const LUNCH_START = hhmmToMin(prefs?.lunchBreakStart || '12:00');
   const LUNCH_END = hhmmToMin(prefs?.lunchBreakEnd || '13:00');
   const BUFFER = 15;
@@ -164,20 +167,21 @@ export function grilleCreneaux(prefs: any, existingTasks: any[]) {
   const premierTrou = (dateStr: string, duree: number): number | null => {
     const plages = [...(occupees.get(dateStr) ?? []), [LUNCH_START, LUNCH_END] as [number, number]]
       .sort((x, y) => x[0] - y[0]);
-    let curseur = DAY_START;
+    const journee = fenetre(dateStr);
+    let curseur = journee.debut;
     for (const [debut, fin] of plages) {
-      if (debut - curseur >= duree && curseur + duree <= DAY_END) return curseur;
+      if (debut - curseur >= duree && curseur + duree <= journee.fin) return curseur;
       if (fin > curseur) curseur = fin;
     }
-    return curseur + duree <= DAY_END ? curseur : null;
+    return curseur + duree <= journee.fin ? curseur : null;
   };
   /** Sans trou : après la dernière plage (débordement, comme avant — l'appelant a vérifié aDeLaPlace). */
   const apresTout = (dateStr: string) =>
-    Math.max(DAY_START, ...(occupees.get(dateStr) ?? []).map(([, fin]) => fin));
+    Math.max(fenetre(dateStr).debut, ...(occupees.get(dateStr) ?? []).map(([, fin]) => fin));
 
   return {
-    /** Fin de la journée de travail, en minutes. */
-    finJournee: DAY_END,
+    /** Les heures de travail de ce jour-là, en minutes. */
+    fenetre,
     aDeLaPlace(dateStr: string, durationMin: number): boolean {
       return premierTrou(dateStr, durationMin) !== null;
     },
@@ -225,7 +229,7 @@ export async function heureDansLaJournee(
 ): Promise<string | null> {
   if (!grille.aDeLaPlace(dateStr, duree)) return null;
   const heure = await heureDeCreneau(deps, grille, userId, dateStr, duree, controleCreneaux);
-  return hhmmToMin(heure) + duree <= grille.finJournee ? heure : null;
+  return hhmmToMin(heure) + duree <= grille.fenetre(dateStr).fin ? heure : null;
 }
 
 /**
@@ -260,8 +264,8 @@ export async function placerTachesCampagne(
   const endDateStr = campaignDateToStr(fin);
 
   const existingTasks = await requis(deps, 'getTasksInRange')(userId, startStr, endDateStr);
-  const { prefs, isWorkDay } = await joursTravailles(deps, userId, startStr, endDateStr);
-  const grille = grilleCreneaux(prefs, existingTasks);
+  const { prefs, isWorkDay, demi } = await joursTravailles(deps, userId, startStr, endDateStr);
+  const grille = grilleCreneaux(prefs, existingTasks, demi);
 
   const phases = (campaign.phases || []) as Array<{ number: number; name: string; duration: string }>;
   const phaseRanges = computePhaseRanges(phases, startDate, campaignDays);

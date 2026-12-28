@@ -43,6 +43,8 @@ import { synchroniserValidationsProspection } from "./prospection-verification";
 import { etapesActives, chargerCarteMemo, type CarteFil } from "./fil/carte";
 import { chargerSignaux, energieDuJour } from "./equipe/signaux";
 import { plusJours } from "@shared/atelier";
+import { horairesDe, journeeDe, minutesTravaillees } from "@shared/journee";
+import { journeeDuJour } from "./journee-du-jour";
 import { donneesEquipe, etapesDuPlan } from "./equipe/plan";
 import { DUREE_MAX_PLACE, choisirObjectif, objectifTravaillable, placeARemplir, quiCedeSaPlace } from "./equipe/place-objectif";
 import { cederLaPlace, jourSuivant, tachesGenereesPour, tachesLiees } from "./equipe/place-objectif-deps";
@@ -199,10 +201,9 @@ export async function rolloverStaleTasks(
   // tâches au-delà de 8 restaient dans le passé.
   const prefs = await storage.getUserPreferences(userId);
   const workDays = parseWorkDays(prefs?.workDays);
-  const workDayEnd = (prefs as any)?.workDayEnd || '18:00';
   // Après la fin de journée moins une heure, ce qui reste d'aujourd'hui part aussi.
   const aujourdhui = options.aujourdhui ?? todayStringParis();
-  const tard = targetDate === aujourdhui && currentParisTimeMin() >= hhmmToMin(workDayEnd) - 60;
+  const tard = targetDate === aujourdhui && currentParisTimeMin() >= (await journeeDuJour(userId, targetDate, prefs)).fin - 60;
   const off = await storage.joursVacances(userId, targetDate);
   const cible = tard || off.has(targetDate) || !workDays.has(dayOfWeekName(targetDate)) ? nextWorkDay(targetDate, workDays, off) : targetDate;
   const deps = await depsReprise();
@@ -250,6 +251,10 @@ async function generateForUser(userId: string, dateStr: string, fil?: { carte: C
   // 4. Check availability overrides
   const avail = await storage.getDayAvailability(userId, dateStr).catch(() => null);
   if (avail?.dayType === 'off') return;
+  // Une demi-journée ne laisse que sa moitié : la capacité, l'agenda et les créneaux en partent.
+  const horaires = horairesDe(prefs);
+  const journee = journeeDe(avail?.dayType, horaires);
+  if (journee.fin <= journee.debut) return;
 
   // 5. Check how many tasks already exist for this date (par scheduledDate, pas dueDate)
   // Vie perso hors capacité de travail (un dîner du soir ne prend pas la place d'une tâche).
@@ -322,20 +327,12 @@ async function generateForUser(userId: string, dateStr: string, fil?: { carte: C
     operatingProfile.selfDescribedFriction && `Self-described friction: ${operatingProfile.selfDescribedFriction}`,
   ].filter(Boolean).join('\n') : '';
 
-  const workDayStart = (prefs as any)?.workDayStart || '09:00';
-  const workDayEnd = (prefs as any)?.workDayEnd || '18:00';
+  const workDayStart = minToHHMM(journee.debut);
+  const workDayEnd = minToHHMM(journee.fin);
 
   // Dynamic capacity: actual available work time × energy factor ÷ avg task duration
-  const workStartMin = hhmmToMin(workDayStart);
-  const workEndMin   = hhmmToMin(workDayEnd);
-  const totalWorkMin = workEndMin - workStartMin;
-
-  const lunchEnabled  = (prefs as any)?.lunchBreakEnabled !== false;
-  const lunchStartMin = hhmmToMin((prefs as any)?.lunchBreakStart || '12:00');
-  const lunchEndMin   = hhmmToMin((prefs as any)?.lunchBreakEnd   || '13:00');
-  const lunchMin = lunchEnabled ? Math.max(0, lunchEndMin - lunchStartMin) : 0;
-
-  const availableMin = Math.max(60, totalWorkMin - lunchMin);
+  const lunchEnabled = (prefs as any)?.lunchBreakEnabled !== false;
+  const availableMin = Math.max(60, minutesTravaillees(avail?.dayType, horaires, lunchEnabled));
 
   const energyFactor =
     energie.niveau === 'depleted' ? 0.4 :
@@ -358,8 +355,8 @@ async function generateForUser(userId: string, dateStr: string, fil?: { carte: C
   const enMinutes = tachesEncorePossibles({
     disponibles: availableMin, energie: energyFactor, tampon: bufferMin, taches: scheduledForToday,
     agendaMin: minutesAgendaDansJournee(calBlocked, {
-      debut: workStartMin, fin: workEndMin,
-      pauses: lunchEnabled ? [{ start: lunchStartMin, end: lunchEndMin }] : [],
+      debut: journee.debut, fin: journee.fin,
+      pauses: lunchEnabled ? [{ start: horaires.dejeunerDebut, end: horaires.dejeunerFin }] : [],
     }),
   });
   const capaciteDuJour = dejaPreparee ? 0 : Math.min(capaciteRestanteDuJour(existingForDate as any[], dynamicMaxTotal), enMinutes);

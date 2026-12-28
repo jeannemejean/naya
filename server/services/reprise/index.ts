@@ -7,6 +7,7 @@
 import { plusLonguePlage } from "../schedule-repack";
 import { randomUUID } from "crypto";
 import { lundiDe, plusJours, etatPost } from "@shared/atelier";
+import { dansLaFenetre, horairesDe, minutesTravaillees } from "@shared/journee";
 import type { InsertRepriseTache, RepriseTache } from "@shared/schema";
 import { grilleCreneaux, heureDeCreneau, joursTravailles, hhmmToMin, minToHHMM, type PlacementDeps } from "../campagne/placement";
 import { echeanceTache, estTachePublier, jourDuPost, postAProduire } from "../campagne/production";
@@ -86,14 +87,11 @@ const etat = (t: Tache) => ({
   scheduledDate: t.scheduledDate ?? null, scheduledTime: t.scheduledTime ?? null, scheduledEndTime: t.scheduledEndTime ?? null,
 });
 
-/** Nombre de tâches qu'une journée supporte (même calcul que la génération quotidienne). */
-export function plafondDeLaJournee(prefs: any): number {
-  const total = hhmmToMin(prefs?.workDayEnd || "18:00") - hhmmToMin(prefs?.workDayStart || "09:00");
-  const dejeuner = prefs?.lunchBreakEnabled !== false
-    ? Math.max(0, hhmmToMin(prefs?.lunchBreakEnd || "13:00") - hhmmToMin(prefs?.lunchBreakStart || "12:00")) : 0;
+/** Nombre de tâches qu'une journée supporte (même calcul que la génération quotidienne). `type` : son réglage dans le Planning. */
+export function plafondDeLaJournee(prefs: any, type?: string | null): number {
   const energie = prefs?.currentEnergyLevel === "depleted" ? 0.4 : prefs?.currentEnergyLevel === "low" ? 0.6
     : prefs?.currentEnergyLevel === "medium" ? 0.8 : 1.0;
-  return maxTasksForDay({ availableMin: Math.max(60, total - dejeuner), energyFactor: energie, bufferMin: Math.min(30, Math.max(0, prefs?.bufferMin ?? 10)) });
+  return maxTasksForDay({ availableMin: Math.max(60, minutesTravaillees(type, horairesDe(prefs), prefs?.lunchBreakEnabled !== false)), energyFactor: energie, bufferMin: Math.min(30, Math.max(0, prefs?.bufferMin ?? 10)) });
 }
 
 // Vie perso hors plafond de travail (elle occupe ses soirs et week-ends, pas une place de tâche).
@@ -143,7 +141,7 @@ async function passage(deps: DepsReprise, o: OptionsReprise, journal: InsertRepr
   const perimees = (aVenir as Tache[]).filter((t) => !t.completed && !t.archivedAt && !idsEnRetard.has(t.id) && estPerimee(t, aujourdhui));
   const idsPerimees = new Set(perimees.map((t) => t.id));
 
-  const { isWorkDay } = await joursTravailles(deps, userId, cible, fin);
+  const { isWorkDay, demi } = await joursTravailles(deps, userId, cible, fin);
   const jours: string[] = [];
   for (let d = cible; d <= fin; d = plusJours(d, 1)) if (isWorkDay(d)) jours.push(d);
   // L'agenda d'abord : sans lui, la grille voyait un trou là où il y avait un rendez-vous, la
@@ -153,16 +151,14 @@ async function passage(deps: DepsReprise, o: OptionsReprise, journal: InsertRepr
   const rendezVous = agenda
     .filter((e) => !e.allDay && /^\d{2}:\d{2}$/.test(e.startTime) && /^\d{2}:\d{2}$/.test(e.endTime))
     .map((e) => ({ scheduledDate: e.date, scheduledTime: e.startTime, estimatedDuration: Math.max(0, hhmmToMin(e.endTime) - hhmmToMin(e.startTime)) }));
-  const grille = grilleCreneaux(prefs, [...aVenir, ...rendezVous]);
-  const finJournee = hhmmToMin(prefs?.workDayEnd || "18:00");
+  const grille = grilleCreneaux(prefs, [...aVenir, ...rendezVous], demi);
   const plage = plusLonguePlage({
-    dayStartMin: hhmmToMin(prefs?.workDayStart || "09:00"), dayEndMin: finJournee,
+    dayStartMin: hhmmToMin(prefs?.workDayStart || "09:00"), dayEndMin: hhmmToMin(prefs?.workDayEnd || "18:00"),
     lunchStartMin: hhmmToMin(prefs?.lunchBreakStart || "12:00"), lunchEndMin: hhmmToMin(prefs?.lunchBreakEnd || "13:00"),
     lunchEnabled: prefs?.lunchBreakEnabled !== false,
   });
   const plancher = (j: string) => (j === aujourdhui ? o.maintenantMin ?? 0 : 0);
   if (plancher(cible) > 0) grille.occuper(cible, "00:00", plancher(cible));
-  const plafond = plafondDeLaJournee(prefs);
   const dejaPrevues = new Map<string, number>();
   for (const t of aVenir as Tache[]) if (t.scheduledDate && compte(t)) dejaPrevues.set(t.scheduledDate, (dejaPrevues.get(t.scheduledDate) ?? 0) + 1);
 
@@ -265,13 +261,17 @@ async function passage(deps: DepsReprise, o: OptionsReprise, journal: InsertRepr
    *  un tournage de 1 h 30 posé à 18 h pour une journée qui finit à 18 h). */
   const debutQuiTient = (t: Tache, jour: string, ignorer?: (x: Tache) => boolean): number | null => {
     const duree = t.estimatedDuration || 30;
-    let debut = Math.max(plancher(jour), t.scheduledTime ? hhmmToMin(t.scheduledTime) : hhmmToMin(prefs?.workDayStart || "09:00"));
+    const journee = grille.fenetre(jour);
+    let debut = t.scheduledTime ? hhmmToMin(t.scheduledTime) : journee.debut;
+    // Demi-journée : son heure tombe dans la moitié fermée, il vient dans l'autre.
+    if (journee.fermee && !dansLaFenetre(debut, duree, journee)) debut = journee.debut;
+    debut = Math.max(plancher(jour), debut);
     for (let i = 0; i < 20; i++) {
       const gene = fixesDuJour(jour, ignorer).find(([d, f]) => debut < f && debut + duree > d);
       if (!gene) break;
       debut = gene[1];
     }
-    return debut + duree <= finJournee ? debut : null;
+    return debut + duree <= journee.fin ? debut : null;
   };
   /** Ce créneau a-t-il déjà son occurrence ce jour-là ? Terminée ou archivée comprise : la base n'en
    *  accepte qu'une par jour (tasks_ritual_date_uq). */
@@ -524,7 +524,7 @@ async function passage(deps: DepsReprise, o: OptionsReprise, journal: InsertRepr
   const places = await placerElements(elements, {
     jours,
     aDeLaPlace: (j, duree) => grille.aDeLaPlace(j, duree),
-    placesRestantes: (j) => plafond - (dejaPrevues.get(j) ?? 0),
+    placesRestantes: (j) => plafondDeLaJournee(prefs, demi.get(j)) - (dejaPrevues.get(j) ?? 0),
     reserver: async (j, duree, forcer) => {
       // La journée a-t-elle encore la place ? (la grille a pu changer depuis le tri des jours)
       // Forcé ou non, jamais une heure après la fin de journée (1er déc. 2026 : atelier à
@@ -532,7 +532,7 @@ async function passage(deps: DepsReprise, o: OptionsReprise, journal: InsertRepr
       if (!grille.aDeLaPlace(j, duree)) return null;
       const heure = await heureDeCreneau(deps, grille, userId, j, duree, true);
       // La base a décalé l'heure au-delà de la fin de journée : ce jour-là n'a pas la place.
-      if (hhmmToMin(heure) + duree > finJournee) return null;
+      if (hhmmToMin(heure) + duree > grille.fenetre(j).fin) return null;
       return heure;
     },
   });

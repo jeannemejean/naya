@@ -159,3 +159,15 @@ describe("rangerLeMatin", () => {
     expect(t.get(9)).toMatchObject({ scheduledDate: AUJ, actionData: { jourChoisi: AUJ } });
   });
 });
+
+it("demi-journée : le rangement du matin ne pose rien l'après-midi de ce jour-là", async () => {
+  const { deps, t } = base([
+    { id: 1, taskEnergyType: "creative", scheduledDate: AUJ, scheduledTime: "10:00" },
+    { id: 2, taskEnergyType: "creative", scheduledDate: DEMAIN, scheduledTime: "10:00" },
+  ]);
+  const pleine = deps.prefs;
+  deps.prefs = async (u, jour) => ({ ...(await pleine(u, jour)), ...(jour === AUJ ? { fin: 720 } : {}) });
+  await rangerLeMatin("u", MATIN, deps);
+  expect(t.get(1).scheduledTime < "12:00").toBe(true);
+  expect(t.get(2).scheduledTime >= "13:00").toBe(true);
+});

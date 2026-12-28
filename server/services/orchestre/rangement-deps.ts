@@ -3,20 +3,19 @@ import { storage } from "../../storage";
 import { joursTravailles } from "../campagne/placement";
 import type { DepsRangement } from "./rangement";
 import { depsReprise } from "../reprise/deps";
+import { journeeDuJour } from "../journee-du-jour";
+import { horairesDe } from "@shared/journee";
 
-const enMin = (h: string | null | undefined, defaut: string) => {
-  const v = h && /^\d{2}:\d{2}$/.test(h) ? h : defaut;
-  return Number(v.slice(0, 2)) * 60 + Number(v.slice(3, 5));
-};
 const plus = (j: string, n: number) => new Date(Date.parse(`${j}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 export const depsRangement: DepsRangement = {
   profil: async (userId) => ((await storage.getUserPreferences(userId)) as any)?.profilJournee ?? null,
-  prefs: async (userId) => {
+  prefs: async (userId, jour) => {
     const p: any = await storage.getUserPreferences(userId);
+    const { dejeunerDebut, dejeunerFin, ...complete } = horairesDe(p);
+    const { debut, fin } = jour ? await journeeDuJour(userId, jour, p) : complete;
     return {
-      debut: enMin(p?.workDayStart, "09:00"), fin: enMin(p?.workDayEnd, "18:00"),
-      dejeunerDebut: enMin(p?.lunchBreakStart, "12:00"), dejeunerFin: enMin(p?.lunchBreakEnd, "13:00"),
+      debut, fin, dejeunerDebut, dejeunerFin,
       dejeuner: p?.lunchBreakEnabled !== false, respiration: Math.max(0, p?.bufferMin ?? 10),
     };
   },

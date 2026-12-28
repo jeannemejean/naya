@@ -60,6 +60,8 @@ import { registerEditionRoutes } from "./routes-edition";
 import { registerVacancesRoutes } from "./routes-vacances";
 import { rendreJour } from "./services/vacances";
 import { enVacances } from "./services/vacances/jours";
+import { journeeDuJour } from "./services/journee-du-jour";
+import { horairesDe, journeeDe } from "@shared/journee";
 import { registerCeQuiMarcheRoutes } from "./routes-ce-qui-marche";
 import { registerMesureRoutes } from "./routes-mesure";
 import { registerTournageRoutes } from "./routes-tournage";
@@ -2928,12 +2930,17 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ message: 'Invalid date format' });
       const reglage: any = sansChampsProteges(req.body, 'date');
       // Un jour de vacances redevient travaillé : ce que les vacances en avaient déplacé revient d'abord.
-      if (reglage.dayType && reglage.dayType !== 'off' && await enVacances(userId, date)) {
-        const r = await rendreJour((await import("./services/vacances/deps")).depsVacances, userId, date, new Date());
+      const rendu = reglage.dayType && reglage.dayType !== 'off' && await enVacances(userId, date);
+      if (rendu) {
+        const r = await rendreJour((await import("./services/vacances/deps")).depsVacances, userId, date, new Date(), reglage.dayType);
         if (r && !r.ok) return res.status(409).json({ message: r.raison });
         reglage.notes ??= null;
       }
       const row = await storage.upsertDayAvailability(userId, date, reglage);
+      // Ce qui était prévu suit le nouveau réglage tout de suite (un jour rendu l'a déjà fait).
+      if (!rendu && date >= parisTodayString(new Date())) {
+        await storage.fixOverlappingTasks(userId, date).catch((e: any) => console.error("[availability] re-tassage :", e?.message ?? e));
+      }
       res.json(row);
     } catch (error) {
       console.error("Error upserting availability:", error);
@@ -5213,6 +5220,8 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
           if (avail.dayType === 'off') genOffDates.add(avail.date);
         }
       }
+      // Une demi-journée ne laisse que sa moitié (même règle partout : shared/journee.ts).
+      const genJournee = (date: string) => journeeDe(genDayTypeByDate.get(date), horairesDe(prefs));
 
       let projectsToProcess: Array<{ id: number | null; name: string; dailyTimeBudgetHours?: number | null; category?: string | null }> = [];
       if (resolvedProjectId) {
@@ -5260,8 +5269,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
         });
 
       // ── Working hour boundaries ──────────────────────────────────────────
-      const dayStartMin = hhmmToMinutes(workDayStartStr);
-      const dayEndMin = hhmmToMinutes(workDayEndStr);
+      const { debut: dayStartMin, fin: dayEndMin } = genJournee(todayStr);
 
       // ── Client time → avoid placing tasks in the past ───────────────────
       const rawClientTime = typeof req.body.clientTime === 'string' && /^\d{2}:\d{2}$/.test(req.body.clientTime)
@@ -5502,10 +5510,8 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       }
 
       // Working hours boundaries (in minutes for easier comparison)
-      const workDayStartMin = hhmmToMinutes(workDayStartStr || '09:00');
-      const workDayEndMin = hhmmToMinutes(workDayEndStr || '18:00');
       // Bug 4: start from the later of (last existing task end) or (minValidTime)
-      const seedSlotMin = Math.max(latestExistingEndMin, hhmmToMinutes(minValidTime), workDayStartMin);
+      const seedSlotMin = Math.max(latestExistingEndMin, hhmmToMinutes(minValidTime), dayStartMin);
 
       let curSlot = seedSlotMin;
 
@@ -5525,7 +5531,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
         }
 
         // If beyond working hours, push to first slot of next available day (handled later by genTryPlaceOnDate)
-        if (slotMin + duration > workDayEndMin) {
+        if (slotMin + duration > dayEndMin) {
           pending.taskData.scheduledTime = null;
         } else {
           const slot = minutesToHHMM(slotMin);
@@ -5626,10 +5632,8 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const savedByBatch = new Map<string, Array<{ task: any; taskIndex: number; aiResponseAny: any }>>();
 
       const genGetEffectiveWindow = (date: string): { start: number; end: number } => {
-        const dt = genDayTypeByDate.get(date) || 'full';
-        if (dt === 'half-am') return { start: dayStartMin, end: Math.min(hhmmToMinutes('12:00'), dayEndMin) };
-        if (dt === 'half-pm') return { start: Math.max(hhmmToMinutes('13:00'), dayStartMin), end: dayEndMin };
-        return { start: dayStartMin, end: dayEndMin };
+        const { debut, fin } = genJournee(date);
+        return { start: debut, end: fin };
       };
 
       const genNextWorkDay = (dateStr: string): string => {
@@ -6217,8 +6221,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const targetDate = date || parisTodayString(new Date());
 
       const prefs = await storage.getUserPreferences(userId);
-      const workDayStart = (prefs as any)?.workDayStart || '09:00';
-      const workDayEnd = (prefs as any)?.workDayEnd || '18:00';
+      const journee = await journeeDuJour(userId, targetDate, prefs);
 
       const hhmmToMin = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + (m || 0); };
       const minToHHMM = (mins: number) => `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
@@ -6267,8 +6270,8 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const bufferMin = Math.max(0, (prefs as any)?.bufferMin ?? 10);
       // Aujourd'hui : à partir de maintenant, le re-tassage ne décale plus ce qui est posé dans le passé.
       const { jour: auj, minutes: maintenantMin } = parisMaintenant(new Date());
-      let slot = Math.max(hhmmToMin(workDayStart), targetDate === auj ? maintenantMin : 0);
-      const dayEnd = hhmmToMin(workDayEnd);
+      let slot = Math.max(journee.debut, targetDate === auj ? maintenantMin : 0);
+      const dayEnd = journee.fin;
       let count = 0;
 
       for (const task of pending) {
@@ -6373,9 +6376,6 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const rebalanced = rebalanceTasksForward(pending, todayStr, weekEnd, rebalDailyCap, existingDayCountsForRebal, 14, userWorkDays, offDates)
         .filter((t: any) => !t._unschedulable);
 
-      const workDayStartStr = prefs?.workDayStart || '09:00';
-      const workDayEndStr = prefs?.workDayEnd || '17:00';
-
       const globalLunchBreak = (prefs?.lunchBreakEnabled ?? true)
         ? { start: prefs?.lunchBreakStart || '12:00', end: prefs?.lunchBreakEnd || '13:00' }
         : null;
@@ -6408,9 +6408,6 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
           return startMin < be && endMin > bs;
         });
 
-      const dayStartMin = hhmmToMinutes(workDayStartStr);
-      const dayEndMin = hhmmToMinutes(workDayEndStr);
-
       const clientNowMin = rawClientTime ? hhmmToMinutes(rawClientTime) : null;
 
       const nextWorkDay = (dateStr: string): string => {
@@ -6433,7 +6430,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       };
 
       const findSlotAvoidingBreaks = (
-        startSlot: number, duration: number, breaks: Array<{ start: string; end: string }>, effectiveEnd: number = dayEndMin
+        startSlot: number, duration: number, breaks: Array<{ start: string; end: string }>, effectiveEnd: number
       ): { slot: number; found: boolean } => {
         let candidate = startSlot;
         for (let attempts = 0; attempts < 30; attempts++) {
@@ -6454,10 +6451,8 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       };
 
       const getEffectiveWindow = (date: string): { start: number; end: number } => {
-        const dt = dayTypeByDate.get(date) || 'full';
-        if (dt === 'half-am') return { start: dayStartMin, end: Math.min(hhmmToMinutes('12:00'), dayEndMin) };
-        if (dt === 'half-pm') return { start: Math.max(hhmmToMinutes('13:00'), dayStartMin), end: dayEndMin };
-        return { start: dayStartMin, end: dayEndMin };
+        const { debut, fin } = journeeDe(dayTypeByDate.get(date), horairesDe(prefs));
+        return { start: debut, end: fin };
       };
 
       const dayNextSlot = new Map<string, number>();

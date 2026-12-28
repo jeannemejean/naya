@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { reprendreTaches, annulerReprise, vueReprises, type DepsReprise } from "./index";
+import { reprendreTaches, annulerReprise, plafondDeLaJournee, vueReprises, type DepsReprise } from "./index";
 import type { SortieReprise } from "./decision";
 
 const AUJ = "2026-10-26"; // lundi
@@ -662,5 +662,42 @@ describe("vueReprises", () => {
       { id: 5, action: "decaler", raison: "Après.", avant: { title: "Eng" }, apres: { title: "Eng", scheduledDate: DEMAIN }, annuleeAt: null },
     ] as any);
     expect(v.changements.map((c) => [c.id, c.annulable])).toEqual([[4, false], [5, true]]);
+  });
+});
+
+describe("reprendreTaches : demi-journée", () => {
+  const demi = (deps: DepsReprise, dayType = "half-am") => { deps.getDayAvailabilityRange = async () => [{ date: DEMAIN, dayType }] as any; };
+  const fin = (x: any) => Number(x.scheduledTime.slice(0, 2)) * 60 + Number(x.scheduledTime.slice(3)) + x.estimatedDuration;
+
+  it("matin seulement : les tâches reprises tiennent avant le déjeuner, les autres passent au jour suivant", async () => {
+    const { deps, t } = base([1, 2, 3, 4, 5].map((id) => ({ id, title: `T${id}`, scheduledDate: AUJ, estimatedDuration: 60 })));
+    demi(deps);
+    await reprendreTaches(deps, opts);
+    const demain = [...t.values()].filter((x) => x.scheduledDate === DEMAIN);
+    expect(demain.length).toBeGreaterThan(0);
+    for (const x of demain) expect(fin(x), x.scheduledTime).toBeLessThanOrEqual(720);
+    expect([...t.values()].some((x) => x.scheduledDate > DEMAIN)).toBe(true);
+  });
+
+  it("la base décale l'heure dans la moitié fermée : ce jour-là n'a pas la place", async () => {
+    const { deps, t } = base([{ id: 1, title: "T1", scheduledDate: AUJ, estimatedDuration: 60 }]);
+    demi(deps);
+    deps.checkSlotAvailability = async (_u: string, j: string) => (j === DEMAIN ? { available: false, nextAvailableTime: "14:00" } : { available: true });
+    await reprendreTaches(deps, opts);
+    expect(t.get(1)).toMatchObject({ scheduledDate: "2026-10-28", scheduledTime: "09:00" });
+  });
+
+  it("un créneau indispensable de l'après-midi revient le matin de la demi-journée", async () => {
+    const { deps, t } = base([{ id: 1070, title: "Tournage Reels — Jeanne", ritualId: 3, scheduledDate: AUJ, scheduledTime: "14:00", estimatedDuration: 90, schedulingMode: "fixed" }]);
+    demi(deps);
+    deps.getActiveRituals = async () => [{ id: 3, indispensable: true }] as any;
+    await reprendreTaches(deps, opts);
+    expect(t.get(1070)).toMatchObject({ scheduledDate: DEMAIN, scheduledTime: "09:00", scheduledEndTime: "10:30" });
+  });
+
+  it("le plafond du jour suit la demi-journée", () => {
+    const p = { workDayStart: "10:00", workDayEnd: "18:00", lunchBreakStart: "12:00", lunchBreakEnd: "14:00" };
+    expect(plafondDeLaJournee(p, "half-am")).toBeLessThan(plafondDeLaJournee(p));
+    expect(plafondDeLaJournee(p, "full")).toBe(plafondDeLaJournee(p));
   });
 });

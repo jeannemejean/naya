@@ -1,5 +1,6 @@
 import { storage } from "../storage";
 import { placeTasksFromNow, minutesToHHMM } from "./day-placement";
+import { journeeDuJour } from "./journee-du-jour";
 
 // Place les tâches du JOUR restées sans heure dans les créneaux libres à partir de nowMin.
 // Partagé par POST /api/tasks/place-today et « Reporter à aujourd'hui ». placeTasksFromNow
@@ -11,8 +12,6 @@ export async function runPlaceToday(
 ): Promise<{ placed: number; unplaced: number }> {
   const prefs: any = await storage.getUserPreferences(userId);
   const hhmm = (s: string): number => { const [h, m] = s.split(":").map(Number); return h * 60 + (m || 0); };
-  const workDayStartStr = prefs?.workDayStart || "09:00";
-  const workDayEndStr = prefs?.workDayEnd || "18:00";
 
   const duJour = (await storage.getTasksInRange(userId, today, today))
     .filter((t: any) => t.type !== "milestone" && t.source !== "milestone");
@@ -54,9 +53,10 @@ export async function runPlaceToday(
   // Respiration entre tâches placées : même lecture que le reste de la branche.
   const gapMin = Math.max(0, prefs?.bufferMin ?? 10);
 
+  const journee = await journeeDuJour(userId, today, prefs);
   const { placed, unplaced } = placeTasksFromNow(candidates, {
-    workDayStartMin: hhmm(workDayStartStr),
-    workDayEndMin: hhmm(workDayEndStr),
+    workDayStartMin: journee.debut,
+    workDayEndMin: journee.fin,
     nowMin,
     usedRanges: used,
     gapMin,

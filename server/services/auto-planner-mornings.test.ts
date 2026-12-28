@@ -152,4 +152,25 @@ describe("runDailyAutoPlanner — la matinée est utilisée", () => {
       expect(hh, `tâche à ${h}, avant 10 h`).toBeGreaterThanOrEqual(10);
     }
   });
+
+  const quatre = () => generateDailyTasksMock.mockResolvedValue({
+    tasks: Array.from({ length: 4 }, (_, i) => ({ title: `Tâche ${i}`, estimatedDuration: 45, type: "planning", category: "planning", priority: i + 1 })),
+    dependencies: [],
+  });
+
+  it("matin seulement : rien n'est posé l'après-midi, et l'IA sait quand la journée finit", async () => {
+    storageMock.getDayAvailability.mockResolvedValue({ dayType: "half-am" });
+    quatre();
+    await runDailyAutoPlanner("2026-09-28");
+    expect(heuresCreees().length).toBeGreaterThan(0);
+    for (const h of heuresCreees()) expect(h < "11:16", h).toBe(true);
+    expect(generateDailyTasksMock.mock.calls[0][0]).toMatchObject({ workDayStart: "10:00", workDayEnd: "12:00" });
+  });
+
+  it("après-midi seulement : la première tâche est à 14 h", async () => {
+    storageMock.getDayAvailability.mockResolvedValue({ dayType: "half-pm" });
+    quatre();
+    await runDailyAutoPlanner("2026-09-28");
+    expect(heuresCreees()[0]).toBe("14:00");
+  });
 });

@@ -119,11 +119,13 @@ export async function poserVacances(d: DepsVacances, userId: string, demande: un
 }
 
 /** Rend les jours de `p` (à partir d'aujourd'hui) : ce que les vacances en avaient déplacé ou rangé reprend sa place. */
-async function rendre(d: DepsVacances, userId: string, p: Vacances, maintenant: Date, entiere: boolean): Promise<BilanVacances> {
+async function rendre(d: DepsVacances, userId: string, p: Vacances, maintenant: Date, entiere: boolean, reglage?: string): Promise<BilanVacances> {
   const aujourdhui = d.aujourdhui(maintenant);
   const reste = { debut: p.debut < aujourdhui ? aujourdhui : p.debut, fin: p.fin };
   const jours = (await d.jours(userId, reste.debut, reste.fin)).filter(estJourDeVacances);
-  await d.ecrireJours(userId, jours.flatMap((j) => jourRendu(j) ?? []), jours.filter((j) => !jourRendu(j)).map((j) => j.date));
+  // Le réglage choisi (« Demi-journée AM ») s'écrit avant le re-tassage : ce qui revient se range dans la bonne moitié.
+  const rendu = (j: JourDispo): JourDispo | null => (reglage ? { date: j.date, dayType: reglage, notes: null } : jourRendu(j));
+  await d.ecrireJours(userId, jours.flatMap((j) => rendu(j) ?? []), jours.filter((j) => !rendu(j)).map((j) => j.date));
   const restantes = await periodes(d, userId, aujourdhui);
   const reprise = await d.premierJourTravaille(userId, aujourdhui);
   let deplacees = 0, rangees = 0;
@@ -164,9 +166,9 @@ export async function retirerVacances(d: DepsVacances, userId: string, debut: st
   return r ? r.valeur : { ok: false, raison: "occupe" };
 }
 
-/** Un seul jour cesse d'être en vacances (le réglage du jour, dans le Planning). Un jour passé : rien à rendre. */
-export async function rendreJour(d: DepsVacances, userId: string, jour: string, maintenant: Date): Promise<BilanVacances | RefusPose | null> {
+/** Un seul jour cesse d'être en vacances : `reglage`, celui du jour dans le Planning. Un jour passé : rien à rendre. */
+export async function rendreJour(d: DepsVacances, userId: string, jour: string, maintenant: Date, reglage?: string): Promise<BilanVacances | RefusPose | null> {
   if (jour < d.aujourdhui(maintenant)) return null;
-  const r = await d.seul(userId, () => rendre(d, userId, { debut: jour, fin: jour }, maintenant, false));
+  const r = await d.seul(userId, () => rendre(d, userId, { debut: jour, fin: jour }, maintenant, false, reglage));
   return r ? r.valeur : { ok: false, raison: "occupe" };
 }

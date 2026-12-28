@@ -319,9 +319,9 @@ async function chacunSonTour<T>(userId: string, placer: () => Promise<T>): Promi
 /** Ce qu'il faut pour placer des tâches entre aujourd'hui et `dernierJour`. */
 async function ouvrirContexte(deps: PlacementDeps, userId: string, aujourdhui: string, dernierJour: string, controleCreneaux: boolean): Promise<Contexte> {
   const existantes = await requis(deps, "getTasksInRange")(userId, aujourdhui, dernierJour);
-  const { prefs, isWorkDay } = await joursTravailles(deps, userId, aujourdhui, dernierJour);
+  const { prefs, isWorkDay, demi } = await joursTravailles(deps, userId, aujourdhui, dernierJour);
   return {
-    deps, userId, aujourdhui, controleCreneaux, grille: grilleCreneaux(prefs, existantes), isWorkDay,
+    deps, userId, aujourdhui, controleCreneaux, grille: grilleCreneaux(prefs, existantes, demi), isWorkDay,
     rattacher: rattacheurDuPassage(userId),
   };
 }

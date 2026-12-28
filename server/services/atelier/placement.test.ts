@@ -375,3 +375,14 @@ describe("poserAteliersUniques — le passage du matin pose l'atelier d'une sema
     expect(base.filter((t) => t.taskType === "atelier_contenu")).toHaveLength(1);
   });
 });
+
+it("demi-journée : l'atelier passe le matin où elle travaille, jamais l'après-midi", async () => {
+  const posts = [post(1, "2026-10-22"), post(2, "2026-10-23")];
+  const deps = fabrique(posts, {
+    getDayAvailabilityRange: vi.fn(async () => [{ date: "2026-10-19", dayType: "half-am" }]),
+    getTasksInRange: vi.fn(async () => [{ scheduledDate: "2026-10-19", scheduledTime: "09:00", estimatedDuration: 165 }]),
+  });
+  await placerTachesProductionPosts(deps as any, { userId: "u", posts, aujourdhui: "2026-10-14" });
+  const atelier = creees(deps).find((t: any) => t.taskType === "atelier_contenu");
+  expect(atelier.scheduledDate).not.toBe("2026-10-19");
+});

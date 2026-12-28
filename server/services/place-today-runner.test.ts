@@ -6,6 +6,7 @@ const storageMock = vi.hoisted(() => ({
   getUserPreferences: vi.fn(),
   getTasksInRange: vi.fn(),
   updateTask: vi.fn(async () => ({})),
+  getDayAvailability: vi.fn(async () => null as any),
 }));
 vi.mock("../storage", () => ({ storage: storageMock }));
 const agenda = vi.hoisted(() => ({ getCalendarBlockedRanges: vi.fn(async () => [] as Array<{ start: number; end: number }>) }));
@@ -39,5 +40,16 @@ describe("runPlaceToday", () => {
     await runPlaceToday("u", JOUR, min(9, 45));
     const maj = storageMock.updateTask.mock.calls[0][1] as any;
     expect(maj.scheduledTime).toBe("11:30");
+  });
+
+  it("demi-journée : rien ne se pose dans la moitié où elle ne travaille pas", async () => {
+    agenda.getCalendarBlockedRanges.mockResolvedValue([]);
+    storageMock.getDayAvailability.mockResolvedValue({ dayType: "half-am" });
+    storageMock.getTasksInRange.mockResolvedValue([
+      { id: 1, scheduledDate: JOUR, scheduledTime: null, estimatedDuration: 60, completed: false },
+      { id: 2, scheduledDate: JOUR, scheduledTime: null, estimatedDuration: 90, completed: false },
+    ]);
+    expect(await runPlaceToday("u", JOUR, min(9, 45))).toEqual({ placed: 1, unplaced: 1 });
+    expect(storageMock.updateTask.mock.calls).toEqual([[1, expect.objectContaining({ scheduledTime: "10:00" })]]);
   });
 });
