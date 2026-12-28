@@ -1011,3 +1011,24 @@ select id, appels_offres, pause from projects order by id;  -- vrai sur le 15 se
 Les écrans ne changent que pour les comptes de `STRATEGIES_USERS` (avec `PLAN_REBOURS_USERS` et
 `FIL_CONDUCTEUR_USERS`). Retour arrière : vider `STRATEGIES_USERS`, les anciens écrans reviennent ; la table et
 les colonnes peuvent rester.
+
+## 31. Suivi des salons — `0081` APPLIQUÉE en prod le 28 déc. 2026
+
+Appliquée à la main à 21 h 01 par `scripts/migrate-prod.ts` (82 migrations, 142 tables), répétée avant sur la
+branche d'essai `essai-0081-2026-12-28`, avec les gestes d'un salon joués sur un compte inventé (verrou compris).
+Sauvegarde Neon : `sauvegarde-avant-0081-2026-12-28` (comptages identiques à la production avant migration).
+
+Fichier : `migrations/0081_unique_tenebrous.sql` (branche `feat/suivi-salon`). Deux tables neuves, vides : `salons`
+et `salon_rencontres`. Trois colonnes nullables : `content.salon_id`, `content.salon_role`,
+`prospection_campaigns.salons_lus`. Aucun `DROP`, aucun `UPDATE`. Migration AVANT le push : la lecture des
+contenus nomme les nouvelles colonnes, et la suppression d'un prospect écrit dans `salon_rencontres`.
+
+Vérification après application :
+
+```sql
+select table_name, count(*) from information_schema.columns
+ where table_name in ('salons', 'salon_rencontres') group by 1 order by 1;  -- salon_rencontres 13, salons 18
+```
+
+Les écrans ne changent que pour les comptes de `SALONS_USERS` (avec `FIL_CONDUCTEUR_USERS`). Retour arrière : vider
+`SALONS_USERS` ; les tables et les colonnes peuvent rester.
