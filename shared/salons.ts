@@ -1,0 +1,108 @@
+/**
+ * Un salon (ou un voyage) annoncé dans la prospection : types et règles communes au serveur et à l'écran.
+ * Spec 2026-12-28 « suivi des salons ». PUR. Les dates sont des AAAA-MM-JJ, heure de Paris.
+ */
+import type { EtatPost } from "./atelier";
+import type { Brouillon, CanalSuite } from "./suites";
+
+export type GenreSalon = "salon" | "voyage";
+/** `propose` : attend son accord. `ecarte` : elle n'en veut pas, on ne le propose plus. */
+export type StatutSalon = "propose" | "suivi" | "annule" | "ecarte";
+/** Ce qu'un post fait autour du salon. `jour` et `apres` ne s'écrivent qu'avec ses notes. */
+export type RoleSalon = "annonce" | "jour" | "apres";
+
+export interface LignePost {
+  cle: string; genre: "post"; role: RoleSalon;
+  projetId: number; projet: string; reseau: string; format: string;
+  jour: string; heure: string; titre: string; idee: string; langue: "en" | null;
+  /** Le post en base : déjà prévu (`repris`), ou créé à la validation. */
+  contentId: number | null; repris: boolean;
+  /** Semaine déjà pleine : ce sujet pas encore écrit laisse sa place et passe au jour `vers`. */
+  remplace: { id: number; titre: string; vers: string } | null;
+}
+/** Un jour de présence. `visite` : une tâche y est déjà posée, la journée n'est pas bloquée. */
+export interface LigneJour { cle: string; genre: "jour"; jour: string; visite: { id: number; titre: string; heure: string | null } | null }
+/** Le jour où ses messages aux marques rencontrées sont prêts à relire. */
+export interface LigneMessages { cle: "messages"; genre: "messages"; jour: string; tacheId: number | null; repris: boolean; titre: string }
+export type LigneSuite = LignePost | LigneJour | LigneMessages;
+export interface Suite { lignes: LigneSuite[] }
+
+/** Le jour a changé, ou elle n'y va plus. `anciens` : les jours annoncés jusque-là. */
+export interface ChangementSalon { genre: "jour" | "annulation"; le: string; anciens: string[] }
+/** Une campagne dit maintenant un autre jour que la fiche suivie. */
+export interface SignalSalon { jours: string[]; campagneId: number }
+
+export type MomentSalon = "a_dater" | "a_valider" | "avant" | "jour" | "apres" | "annule" | "ecarte";
+
+export interface VueRencontre {
+  id: number | null; leadId: number | null; nom: string; personne: string | null;
+  vue: boolean; notes: string; photos: { id: number; url: string }[];
+  /** Elle a reçu un message de sa part avant le salon. */
+  prevenue: boolean;
+  message: Brouillon | null; canal: CanalSuite | null; envoyeLe: string | null;
+}
+export interface VuePostSalon { id: number; role: RoleSalon; titre: string; reseau: string; projet: string; jour: string | null; heure: string | null; etat: EtatPost }
+/** GET /api/salons/:id */
+export interface VueSalon {
+  id: number; nom: string; genre: GenreSalon; lieu: string | null; debut: string; fin: string; jours: string[];
+  statut: StatutSalon; moment: MomentSalon; notes: string;
+  campagnes: { id: number; nom: string; extrait: string }[];
+  suite: Suite | null; signal: (SignalSalon & { campagne: string }) | null; changement: ChangementSalon | null;
+  /** `prevenues` : un message parti nomme le salon. `retenus` : messages pas partis, à relire avant l'envoi. */
+  prospection: { prevenues: { leadId: number; nom: string; le: string }[]; enAttente: number; retenus: number };
+  rencontres: VueRencontre[]; photos: { id: number; url: string }[]; posts: VuePostSalon[];
+  /** Messages et posts que Naya peut écrire maintenant, avec les notes déjà prises. */
+  aEcrire: number;
+}
+/** GET /api/salons : ce que le Planning et la page d'une campagne affichent. */
+export interface ResumeSalon { id: number; nom: string; genre: GenreSalon; jours: string[]; statut: StatutSalon; moment: MomentSalon; campagnes: number[] }
+
+type Dates = { jours: string[]; debut: string; fin: string };
+const triees = (jours: string[]) => Array.from(new Set(jours)).sort();
+
+/** Son dernier jour sur place ; à défaut, le dernier jour du salon. */
+export const dernierJour = (s: Dates): string => triees(s.jours).at(-1) ?? s.fin;
+export const premierJour = (s: Dates): string => triees(s.jours)[0] ?? s.debut;
+
+export function momentDe(s: Dates & { statut: StatutSalon }, aujourdhui: string): MomentSalon {
+  if (s.statut === "annule" || s.statut === "ecarte") return s.statut;
+  if (!s.jours.length) return "a_dater";
+  if (s.statut === "propose") return "a_valider";
+  return aujourdhui < premierJour(s) ? "avant" : aujourdhui > dernierJour(s) ? "apres" : "jour";
+}
+
+/** Les mots d'un texte, sans accent ni ponctuation. « & », « et » et « and » se valent. */
+const mots = (t: string): string[] =>
+  (t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[’'`´]/g, "")
+    .split(/[^a-z0-9]+/).filter((m) => m && m !== "et" && m !== "and");
+const nomNu = (nom: string) => mots(nom).filter((m) => !/^20\d\d$/.test(m));
+const contient = (grand: string[], petit: string[]) =>
+  petit.length > 0 && grand.some((_, i) => petit.every((m, j) => grand[i + j] === m));
+
+/** Ce texte parle-t-il de ce salon ? Mots entiers seulement. */
+export const nommeLeSalon = (texte: string, nom: string): boolean => contient(mots(texte), nomNu(nom));
+
+const JOUR = 86_400_000;
+export const plusJours = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * JOUR).toISOString().slice(0, 10);
+
+/** Le même événement, même si deux campagnes ne l'écrivent pas pareil. Une autre édition n'est pas le même. */
+export function memeSalon(a: { nom: string; debut: string; fin: string }, b: { nom: string; debut: string; fin: string }): boolean {
+  const [x, y] = [nomNu(a.nom), nomNu(b.nom)];
+  return (contient(x, y) || contient(y, x)) && a.debut <= plusJours(b.fin, 3) && b.debut <= plusJours(a.fin, 3);
+}
+
+/** « samedi 16 janvier », « vendredi 15 et samedi 16 janvier », « du dimanche 14 au samedi 20 février ». */
+export function phraseJours(jours: string[], langue: "fr" | "en"): string {
+  const l = triees(jours);
+  if (!l.length) return "";
+  const en = langue === "en";
+  const dire = (iso: string, mois: boolean) => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat(en ? "en-GB" : "fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })
+      .formatToParts(new Date(`${iso}T12:00:00Z`)).map((x) => [x.type, x.value]));
+    return `${p.weekday} ${!en && p.day === "1" ? "1er" : p.day}${mois ? ` ${p.month}` : ""}`;
+  };
+  const dernier = l[l.length - 1];
+  const redire = (iso: string) => dire(iso, iso === dernier || iso.slice(0, 7) !== dernier.slice(0, 7));
+  if (l.length > 2 && plusJours(l[0], l.length - 1) === dernier) return en ? `${redire(l[0])} to ${redire(dernier)}` : `du ${redire(l[0])} au ${redire(dernier)}`;
+  return l.length === 1 ? redire(dernier) : `${l.slice(0, -1).map(redire).join(", ")} ${en ? "and" : "et"} ${redire(dernier)}`;
+}

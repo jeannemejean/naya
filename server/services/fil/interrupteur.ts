@@ -28,6 +28,12 @@ export function strategiesActivesPour(userId: string, env: NodeJS.ProcessEnv = p
   return planReboursActifPour(userId, env) && ids.includes(userId);
 }
 
+/** Suivi des salons (spec 2026-12-28) : un salon annoncé dans la prospection se suit jusqu'aux posts d'après. */
+export function salonsActifsPour(userId: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  const ids = (env.SALONS_USERS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  return filActifPour(userId, env) && ids.includes(userId);
+}
+
 /**
  * Campagnes dans un budget de production (spec 2026-12-04) : posts écrits semaine après semaine,
  * déclinés, au plus N sources par projet. Pour une utilisatrice listée dans CAMPAGNES_BUDGET_USERS

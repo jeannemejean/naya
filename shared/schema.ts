@@ -25,6 +25,8 @@ import type { ProfilJournee } from "./profil-journee";
 import type { EnvoiMetricool } from "./envoi-metricool";
 import type { Annulation, Bilan, Brouillon, Changement, Facon, ItemPhoto, Mesure, Rattrapage, Releve, StatutStrategie, Verdict } from "./strategie/types";
 import { lireOptionsReseau, type OptionsReseau } from "./options-reseau";
+import type { ChangementSalon, GenreSalon, SignalSalon, StatutSalon, Suite } from "./salons";
+import type { Brouillon as MessageSuite, CanalSuite } from "./suites";
 
 // Session storage table.
 // (IMPORTANT) This table is mandatory for Replit Auth, don't drop it.
@@ -740,6 +742,10 @@ export const content = pgTable("content", {
   sourceId: integer("source_id").references((): AnyPgColumn => content.id, { onDelete: "set null" }),
   // Atelier v2 (spec 2026-12-06-atelier-board) : le post d'un essai (« Tes envies »), rédigé par Naya.
   essaiId: integer("essai_id").references((): AnyPgColumn => essais.id, { onDelete: "set null" }),
+  // Suivi des salons (spec 2026-12-28) : le salon dont parle ce post, et son rôle : annonce | jour | apres.
+  // Rédigé par Naya comme un post de campagne ; « jour » et « apres » attendent les notes prises sur place.
+  salonId: integer("salon_id").references((): AnyPgColumn => salons.id, { onDelete: "set null" }),
+  salonRole: text("salon_role"),
   // Naya t'écoute (spec 2026-12-06) : les règles de contenu que la rédaction déclare avoir
   // appliquées (identifiants de regles_contenu, au plus 2).
   reglesAppliquees: jsonb("regles_appliquees").$type<number[] | null>(),
@@ -1168,6 +1174,7 @@ export const prospectionCampaigns = pgTable("prospection_campaigns", {
   marche: text("marche"),                             // cerveau (2026-12-08) : code pays ISO à 2 lettres du marché visé (ex. GB)
   langue: text("langue"),                             // cerveau : « fr » | « en », langue des posts qui servent cette campagne
   linkedCampaignId: integer("linked_campaign_id"),    // FK → campaigns.id (set après création)
+  salonsLus: text("salons_lus"),                      // empreinte du texte déjà lu pour y repérer un salon (suivi des salons)
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -3642,3 +3649,46 @@ export const editionsReglages = pgTable("editions_reglages", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 }, (t) => [uniqueIndex("editions_reglages_projet_idx").on(t.userId, t.projectId)]);
 export type EditionReglages = typeof editionsReglages.$inferSelect;
+
+// ── Suivi des salons (spec 2026-12-28) ──
+// Un salon ou un voyage annoncé dans la prospection. Une seule fiche, reliée aux campagnes qui en parlent.
+export const salons = pgTable("salons", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  nom: text("nom").notNull(),
+  genre: text("genre").$type<GenreSalon>().notNull().default("salon"),
+  lieu: text("lieu"),
+  debut: text("debut").notNull(),                            // AAAA-MM-JJ : les dates du salon
+  fin: text("fin").notNull(),
+  jours: jsonb("jours").$type<string[]>().notNull().default([]), // les jours où elle y va ; vide : à demander
+  statut: text("statut").$type<StatutSalon>().notNull().default("propose"),
+  // Les campagnes de prospection qui l'annoncent, avec la phrase lue.
+  campagnes: jsonb("campagnes").$type<{ id: number; extrait: string }[]>().notNull().default([]),
+  suite: jsonb("suite").$type<Suite | null>(),               // null : pas encore préparée
+  signal: jsonb("signal").$type<SignalSalon | null>(),
+  changement: jsonb("changement").$type<ChangementSalon | null>(),
+  notes: text("notes").notNull().default(""),                // ce qu'elle retient du salon : la matière des posts d'après
+  photos: jsonb("photos").$type<number[]>().notNull().default([]), // media_library
+  valideLe: timestamp("valide_le"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (t) => [index("salons_user_idx").on(t.userId, t.statut)]);
+export type Salon = typeof salons.$inferSelect;
+
+// Une marque vue sur place. Le prospect peut être supprimé : la rencontre et sa note restent.
+export const salonRencontres = pgTable("salon_rencontres", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  salonId: integer("salon_id").notNull().references(() => salons.id, { onDelete: "cascade" }),
+  leadId: integer("lead_id").references(() => leads.id, { onDelete: "set null" }),
+  nom: text("nom").notNull(),
+  vue: boolean("vue").notNull().default(true),
+  notes: text("notes").notNull().default(""),
+  photos: jsonb("photos").$type<number[]>().notNull().default([]),
+  canal: text("canal").$type<CanalSuite | null>(),
+  message: jsonb("message").$type<MessageSuite | null>(),    // à relire, jamais envoyé par Naya
+  envoyeLe: timestamp("envoye_le"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (t) => [uniqueIndex("salon_rencontres_lead_idx").on(t.salonId, t.leadId)]);
+export type SalonRencontre = typeof salonRencontres.$inferSelect;
