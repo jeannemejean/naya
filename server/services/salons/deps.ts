@@ -16,7 +16,7 @@ import { gardeDepense } from "../routines/garde";
 import { lireGarde } from "../sequence-distinct";
 import { archiverTache, creerTache, modifierTache } from "../taches/ecrire-tache";
 import { lignesSalons } from "./dire";
-import { annuler, changerJours, type DepsGeste, type FicheSalon } from "./geste";
+import { annuler, changerJours, joursTenus, type DepsGeste, type FicheSalon } from "./geste";
 import { SCHEMA_LECTURE } from "./lecture";
 import { matiereDuSalon } from "./matiere";
 import type { DepsPassage } from "./passage";
@@ -130,7 +130,7 @@ export const depsGeste: DepsGeste = {
       const r = await rendreJour(depsVacances, userId, jour, new Date());
       if (r && !r.ok) throw new Error(`jour ${jour} non rendu (${r.raison})`);
     }
-    await refermerJours(userId, jours);
+    await refermerJours(userId, jours, salonId);
   },
   async creerTache(userId, f, l) {
     const r = await creerTache(userId, {
@@ -166,13 +166,9 @@ export const depsGeste: DepsGeste = {
 };
 
 /** Un jour rendu (un autre salon annulé, des vacances retirées) reste fermé si un salon suivi l'occupe. */
-export async function refermerJours(userId: string, jours: string[]): Promise<void> {
+export async function refermerJours(userId: string, jours: string[], sauf?: number): Promise<void> {
   if (!jours.length) return;
-  for (const f of await lireFiches(userId)) {
-    if (f.statut !== "suivi") continue;
-    const siens = (f.suite?.lignes ?? []).flatMap((l) => (l.genre === "jour" && !l.visite && l.jour >= aujourdhui() && jours.includes(l.jour) ? [l.jour] : []));
-    await depsGeste.fermerJours(userId, siens, f.id);
-  }
+  for (const t of joursTenus(await lireFiches(userId), jours, aujourdhui(), sauf)) await depsGeste.fermerJours(userId, t.jours, t.id);
 }
 
 /** Les posts à venir dont le texte annonce encore un ancien jour, ou une venue annulée. Le salon passé ne compte pas : on le raconte. */

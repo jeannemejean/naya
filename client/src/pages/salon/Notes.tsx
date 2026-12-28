@@ -56,7 +56,7 @@ export function Notes({ cle, titre, titreCache, aide, valeur, photos, onNotes, o
             </label>
           </>
         )}
-        <span role="status" className={`text-[14px] ${etat === "hors_ligne" || etat === "refuse" ? "text-destructive" : GRIS}`}>{etat === "vide" ? "" : t(`salons.notes.${etat}`)}</span>
+        <span role="status" className={`text-[14px] ${etat === "refuse" ? "text-destructive" : GRIS}`}>{etat === "vide" ? "" : t(`salons.notes.${etat}`)}</span>
       </div>
       {ratee && <p role="alert" className="text-[14px] text-destructive">{t(`salons.notes.${ratee}`)}</p>}
       {photos.length > 0 && (

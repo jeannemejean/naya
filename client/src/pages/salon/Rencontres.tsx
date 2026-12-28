@@ -34,7 +34,7 @@ function Message({ r, geste, discret, salonId }: Gestes & { r: VueRencontre; sal
       <label htmlFor={`message-${r.id}`} className="block font-semibold">{t(`salons.message.titre.${r.canal ?? "aucun"}`)}</label>
       {m.sujet && <p className="text-[15px]">{t("salons.message.objet", { sujet: m.sujet })}</p>}
       <textarea id={`message-${r.id}`} value={texte} onChange={(e) => ecrire(e.target.value)} rows={7} className={`${CHAMP} resize-y`} />
-      <p role="status" className={`text-[14px] empty:hidden ${etat === "hors_ligne" || etat === "refuse" ? "text-destructive" : GRIS}`}>{etat === "vide" ? "" : t(`salons.notes.${etat}`)}</p>
+      <p role="status" className={`text-[14px] empty:hidden ${etat === "refuse" ? "text-destructive" : GRIS}`}>{etat === "vide" ? "" : t(`salons.notes.${etat}`)}</p>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <button type="button" className={BOUTON} disabled={vide} onClick={() => void copier()}><Copy className="h-4 w-4" aria-hidden />{t("salons.message.copier")}</button>
         <button type="button" className={BOUTON} disabled={pasGarde || geste.isPending} onClick={() => geste.mutate({ chemin: `/rencontres/${r.id}/envoyee`, partout: true })}>{t("salons.message.jelai")}</button>
@@ -84,7 +84,7 @@ export function Rencontres({ salon, geste, discret, coches }: Gestes & { salon: 
         <h2 id="salon-marques" className="text-[18px] font-semibold">{t(salon.moment === "jour" ? "salons.marques.titreJour" : "salons.marques.titreApres")}</h2>
         <p className={`text-[15px] ${GRIS}`}>{t("salons.marques.vues", { count: vues })}</p>
       </div>
-      <p role="status" className="mb-2 text-[14px] text-destructive empty:hidden">{coches.horsLigne ? t("salons.notes.hors_ligne") : ""}</p>
+      <p role="status" className={`mb-2 text-[14px] empty:hidden ${GRIS}`}>{coches.horsLigne ? t("salons.notes.hors_ligne") : ""}</p>
       {toutes && (
         <form className="mb-2 flex flex-wrap gap-3" onSubmit={(e) => { e.preventDefault(); if (nom && !connue) ajouter(); }}>
           <label htmlFor="salon-cherche" className="sr-only">{t("salons.marques.chercher")}</label>

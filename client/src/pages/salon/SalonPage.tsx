@@ -129,6 +129,8 @@ export function FicheSalon({ salon, onRelire }: { salon: VueSalon; onRelire: () 
   const [changer, setChanger] = useState(false);
   const [alertes, setAlertes] = useState<string[]>([]);
   const [lance, setLance] = useState(false);
+  // Tout est écrit : une note complétée ensuite n'est pas un échec.
+  useEffect(() => { if (!salon.aEcrire) setLance(false); }, [salon.aEcrire]);
   // La suite est demandée une fois à l'ouverture ; un changement de jour la refait tout seul.
   const [suiteDemandee, setSuiteDemandee] = useState(false);
   const occupe = geste.isPending, { moment } = salon;

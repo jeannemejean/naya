@@ -55,6 +55,7 @@ describe("une note écrite à deux endroits", () => {
   it("complétée ailleurs entre-temps : ce qui est ajouté ici va à la suite, rien ne se perd", () => {
     expect(reunirNotes("Lin", "Lin\nRappeler mardi", "Lin et coton")).toBe("Lin et coton\nRappeler mardi");
     expect(reunirNotes("", "Rappeler mardi", "Lin et coton")).toBe("Lin et coton\nRappeler mardi");
+    expect(reunirNotes("Lin", "Lin, budget en mars", "Lin et coton")).toBe("Lin et coton\nbudget en mars");
   });
   it("déjà enregistrée, ou rien de neuf ici : pas de doublon", () => {
     expect(reunirNotes("Lin", "Lin et coton", "Lin et coton")).toBe("Lin et coton");

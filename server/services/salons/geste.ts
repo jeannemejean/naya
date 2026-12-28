@@ -137,6 +137,12 @@ async function relirePosts(d: DepsGeste, userId: string, f: FicheSalon): Promise
 
 const aFermer = (lignes: LigneSuite[], aujourdhui: string) =>
   lignes.flatMap((l) => (l.genre === "jour" && !l.visite && l.jour >= aujourdhui ? [l.jour] : []));
+/** Les jours rendus que d'autres salons suivis occupent encore. `sauf` : celui qui les rend. */
+export const joursTenus = (fiches: FicheSalon[], jours: string[], aujourdhui: string, sauf?: number): { id: number; jours: string[] }[] =>
+  fiches.filter((f) => f.statut === "suivi" && f.id !== sauf).flatMap((f) => {
+    const siens = aFermer(f.suite?.lignes ?? [], aujourdhui).filter((j) => jours.includes(j));
+    return siens.length ? [{ id: f.id, jours: siens }] : [];
+  });
 
 /** Elle ira un autre jour. Pas encore validé : la suite se refait. Suivi : tout ce qui existe déjà suit. */
 export const changerJours = (d: DepsGeste, userId: string, id: number, demandes: unknown) => geste<Bilan>(d, userId, id, async (f) => {

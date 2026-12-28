@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { LignePost, LigneSuite, StatutSalon } from "@shared/salons";
-import { annuler, changerJours, rafraichir, revenir, validerSuite, type DepsGeste, type FicheSalon } from "./geste";
+import { annuler, changerJours, joursTenus, rafraichir, revenir, validerSuite, type DepsGeste, type FicheSalon } from "./geste";
 
 const lignePost = (s: Partial<LignePost> & { cle: string }): LignePost => ({
   genre: "post", role: "annonce", projetId: 15, projet: "Agence", reseau: "linkedin", format: "text", jour: "2027-01-12", heure: "08:30",
@@ -254,5 +254,19 @@ describe("ne plus y aller", () => {
     expect(messages).toEqual(["ecarte 2027-01-16"]);
     expect(await revenir(d, "u", 1)).toEqual({ ok: true });
     expect(fiche).toMatchObject({ statut: "propose", changement: null });
+  });
+});
+
+describe("un jour rendu que plusieurs salons se partagent", () => {
+  const jour = (j: string, visite: any = null): LigneSuite => ({ cle: `jour-${j}`, genre: "jour", jour: j, visite });
+  const tient = (x: Partial<FicheSalon>, ...lignes: LigneSuite[]): FicheSalon => ({ ...fiche, statut: "suivi", suite: { lignes }, ...x });
+  it("reste fermé pour l'autre salon suivi, jamais pour celui qui le rend", () => {
+    const l = [tient({ id: 1 }, jour("2027-01-16")), tient({ id: 2 }, jour("2027-01-15"), jour("2027-01-16"))];
+    expect(joursTenus(l, ["2027-01-16"], "2027-01-10", 1)).toEqual([{ id: 2, jours: ["2027-01-16"] }]);
+    expect(joursTenus(l, ["2027-01-16"], "2027-01-10")).toHaveLength(2); // des vacances retirées : aucun salon ne le rend
+  });
+  it("une visite posée, un salon annulé ou un jour passé ne ferment rien", () => {
+    const l = [tient({ id: 1 }, jour("2027-01-16", { id: 4, titre: "Visite", heure: null })), tient({ id: 2, statut: "annule" }, jour("2027-01-16")), tient({ id: 3 }, jour("2027-01-09"))];
+    expect(joursTenus(l, ["2027-01-16", "2027-01-09"], "2027-01-10")).toEqual([]);
   });
 });

@@ -125,7 +125,7 @@ export const nommeLeSalon = (texte: string, nom: string): boolean => motsAvecSal
 /** Une note écrite à deux endroits. `de` : le texte d'où part celui qui enregistre. Ce qu'il a ajouté va à la suite, rien ne se perd. */
 export function reunirNotes(de: string, ici: string, la: string): string {
   if (la === de || la === ici) return ici;
-  const ajout = (ici.startsWith(de) ? ici.slice(de.length) : ici).trim();
+  const ajout = (ici.startsWith(de) ? ici.slice(de.length).replace(/^[\s,;.]+/, "") : ici).trim();
   return !ajout || la.includes(ajout) ? la : [la.trimEnd(), ajout].filter(Boolean).join("\n");
 }
 
