@@ -235,6 +235,13 @@ describe("doitRedigerAutomatiquement", () => {
     expect(doitRedigerAutomatiquement({ ...reel, postFormat: "story" })).toBe(false);
     expect(doitRedigerAutomatiquement({ ...reel, postFormat: "article", contentType: "article" })).toBe(false);
   });
+  it("post d'un salon : rédigé par Naya, son idée n'est pas un texte ; un article jamais", () => {
+    const annonce = { campaignId: null, salonId: 4, postFormat: "text", body: "Dire le jour", contentStatus: "idea" };
+    expect(doitRedigerAutomatiquement(annonce)).toBe(true);
+    expect(etatPost(annonce)).toBe("a_rediger");
+    expect(etatPost({ ...annonce, contentStatus: "draft" })).toBe("brouillon");
+    expect(doitRedigerAutomatiquement({ ...annonce, postFormat: "article" })).toBe(false);
+  });
   it("légende vidée par elle : le post reste un brouillon, Naya ne la réécrit pas dans son dos", () => {
     expect(etatPost({ campaignId: null, postFormat: "reel", body: "", script: "s", consigne: "titre", contentStatus: "draft" })).toBe("brouillon");
   });

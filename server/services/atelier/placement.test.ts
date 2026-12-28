@@ -234,6 +234,7 @@ describe("l'article de la semaine dans l'atelier (chantier D)", () => {
     const { ouvreUnAtelier, dureeAtelierDuPost } = await import("./placement");
     expect(ouvreUnAtelier({ campaignId: null, origine: "article" } as any)).toBe(true);
     expect(ouvreUnAtelier({ campaignId: null, origine: null } as any)).toBe(false);
+    expect(ouvreUnAtelier({ campaignId: null, origine: null, salonId: 4 } as any)).toBe(true);
     expect(dureeAtelierDuPost({ origine: "article", sourceId: 5, postFormat: "article" } as any)).toBe(20);
   });
 });

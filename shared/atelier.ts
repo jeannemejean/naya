@@ -135,7 +135,7 @@ export function planAtelier({ joursPosts, durees, aujourdhui, estTravaille }: {
 // ─── État d'un post et ce qui manque pour le valider ────────────────────────────────────
 
 type ARediger = {
-  campaignId?: number | null; tendanceProjetId?: number | null; essaiId?: number | null;
+  campaignId?: number | null; tendanceProjetId?: number | null; essaiId?: number | null; salonId?: number | null;
   script?: string | null; body?: string | null; postFormat?: string | null; contentType?: string | null;
 };
 
@@ -147,6 +147,8 @@ type ARediger = {
 export function doitRedigerAutomatiquement(p: ARediger): boolean {
   // Un post d'essai (atelier v2, « Tes envies ») est écrit par Naya comme un post de campagne.
   if (p.campaignId != null || p.tendanceProjetId != null || p.essaiId != null) return true;
+  // Autour d'un salon (spec 2026-12-28) : tout sauf l'article, qui a sa propre page.
+  if (p.salonId != null && p.postFormat !== "article") return true;
   return !!p.script?.trim() && !(p.body ?? "").trim() && genreDuPost(p) === "video";
 }
 
@@ -173,7 +175,7 @@ export function etatPost(p: {
   if (p.consigne || p.contentStatus === "draft") return "brouillon";
   // Un post manuel : son texte est celui de l'utilisatrice, pas une consigne à rédiger. Un post
   // créé depuis une tendance (« En faire un post ») porte, lui, une consigne : il est à rédiger.
-  if (p.campaignId === null && p.tendanceProjetId == null && p.essaiId == null && (p.body ?? "").trim()) return "brouillon";
+  if (p.campaignId === null && p.tendanceProjetId == null && p.essaiId == null && p.salonId == null && (p.body ?? "").trim()) return "brouillon";
   return "a_rediger";
 }
 

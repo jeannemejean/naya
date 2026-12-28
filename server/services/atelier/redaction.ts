@@ -12,7 +12,7 @@ import { extraireReglesAppliquees } from "../regles/pur";
 import { articlesActifPour } from "../articles/interrupteur";
 
 export interface PostARediger {
-  id: number; projectId?: number | null; campaignId?: number | null; tendanceProjetId?: number | null; essaiId?: number | null;
+  id: number; projectId?: number | null; campaignId?: number | null; tendanceProjetId?: number | null; essaiId?: number | null; salonId?: number | null; salonRole?: string | null;
   title?: string | null; body?: string | null; consigne?: string | null;
   platform?: string | null; postFormat?: string | null; contentType?: string | null;
   pillar?: string | null; goal?: string | null;
@@ -35,6 +35,8 @@ export interface DepsRedaction {
   ecrireBrouillon(id: number, userId: string, body: string, opts: { siCorps?: string; annexe: string | null; reglesAppliquees?: number[] }): Promise<boolean>;
   /** Naya t'écoute : identifiants des règles actives pour ce projet (vide hors interrupteur). Absent = aucune. */
   reglesIds?(userId: string, projectId: number | null): Promise<number[]>;
+  /** Post d'un salon : ses jours, ou les notes prises sur place. `attend` : pas encore de notes, rien à écrire. null : autre post. */
+  matiere?(userId: string, post: PostARediger): Promise<{ attend: boolean; texte: string } | null>;
   /** Une étape d'écriture de l'ancien parcours est faite (le texte est celui de l'utilisatrice). */
   etapeEcritureFaite(userId: string, id: number): Promise<boolean>;
   /** Marque le post comme brouillon sans toucher à son texte. */
@@ -51,7 +53,7 @@ export interface DepsRedaction {
 
 export type ResultatRedaction =
   | { statut: "redige"; body: string }
-  | { statut: "deja" | "refus" | "erreur" | "introuvable" };
+  | { statut: "deja" | "refus" | "erreur" | "introuvable" | "attend_notes" };
 
 const FORMATS: Record<string, string> = {
   feed_image: "post avec une image", text: "post texte seul", carousel: "carrousel", reel: "vidéo courte", trial_reel: "vidéo courte",
@@ -89,7 +91,7 @@ export function separerLegende(texte: string): { legende: string; annexe: string
  * `sansScript` (chantier D) : l'utilisatrice tourne ses propres scripts, Naya n'écrit que la légende
  * d'une vidéo (le script tourné est collé à part, dans `content.script`).
  */
-export function consigneRedaction(post: PostARediger, idee: string, actuel: string | null, retouche: string | null, avecRegles = false, sansScript = false): string {
+export function consigneRedaction(post: PostARediger, idee: string, actuel: string | null, retouche: string | null, avecRegles = false, sansScript = false, matiere = ""): string {
   const format = FORMATS[(post.postFormat || "").toLowerCase()] ?? "post";
   const lignes = [
     `Écris le texte d'un ${format} pour ${post.platform || "les réseaux sociaux"}.`,
@@ -98,6 +100,7 @@ export function consigneRedaction(post: PostARediger, idee: string, actuel: stri
     post.pillar ? `Pilier : ${post.pillar}` : "",
     post.goal ? `Objectif : ${post.goal}` : "",
     post.raison ? `Pourquoi ce post : ${post.raison}` : "",
+    matiere,
   ].filter(Boolean);
   const annexeBrute = ANNEXES[(post.postFormat || "").toLowerCase()];
   // Le script existe déjà : elle ne demande que la légende, écrite d'après lui.
@@ -179,6 +182,18 @@ async function ecrire(
   }
 }
 
+/** Une lecture ratée ne vaut pas « sans notes » : le post attend le prochain essai. */
+async function lireMatiere(deps: DepsRedaction, userId: string, post: PostARediger): Promise<{ texte: string } | { statut: "attend_notes" | "erreur" }> {
+  if (post.salonId == null || !deps.matiere) return { texte: "" };
+  try {
+    const m = await deps.matiere(userId, post);
+    return m?.attend ? { statut: "attend_notes" } : { texte: m?.texte ?? "" };
+  } catch (e: any) {
+    console.error(`[atelier] notes du salon, post ${post.id} :`, e?.message ?? e);
+    return { statut: "erreur" };
+  }
+}
+
 const modifiable = (p: PostARediger) =>
   postModifiable(p.postStatus) && !["valide", "publie"].includes(etatPost(p));
 
@@ -193,11 +208,13 @@ export async function redigerPost(deps: DepsRedaction, userId: string, id: numbe
     await deps.marquerBrouillon(id, userId);
     return { statut: "deja" };
   }
+  const matiere = await lireMatiere(deps, userId, post);
+  if ("statut" in matiere) return matiere;
   if (await deps.garde(userId)) return { statut: "refus" };
   const idee = (post.body ?? "").trim() || (post.title ?? "").trim();
   if (!(await deps.reserverRedaction(id, userId, idee))) return { statut: "deja" };
   const reglesIds = (await deps.reglesIds?.(userId, post.projectId ?? null)) ?? [];
-  return ecrire(deps, userId, post, consigneRedaction(post, idee, null, null, reglesIds.length > 0, articlesActifPour(userId)), { liberer: true, siCorps: post.body ?? "", separer: true, reglesIds });
+  return ecrire(deps, userId, post, consigneRedaction(post, idee, null, null, reglesIds.length > 0, articlesActifPour(userId), matiere.texte), { liberer: true, siCorps: post.body ?? "", separer: true, reglesIds });
 }
 
 /** « Refaire » : nouvelle version, demandée par l'utilisatrice, avec une consigne courte facultative. */
@@ -206,6 +223,8 @@ export async function refairePost(deps: DepsRedaction, userId: string, id: numbe
   if (!post) return { statut: "introuvable" };
   // Chantier D : un article n'est jamais réécrit par le prompt d'un post (il serait détruit).
   if (!modifiable(post) || post.postFormat === "article") return { statut: "deja" };
+  const matiere = await lireMatiere(deps, userId, post);
+  if ("statut" in matiere) return matiere;
   if (await deps.garde(userId)) return { statut: "refus" };
   const retouche = (retoucheBrute ?? "").trim().slice(0, 300);
   const reglesIds = (await deps.reglesIds?.(userId, post.projectId ?? null)) ?? [];
@@ -213,11 +232,11 @@ export async function refairePost(deps: DepsRedaction, userId: string, id: numbe
     // Jamais rédigé (ou rédaction coupée en route) : la consigne d'origine est mise de côté avant d'être remplacée.
     const idee = (post.body ?? "").trim() || (post.title ?? "").trim();
     if (await deps.reserverRedaction(id, userId, idee)) {
-      return ecrire(deps, userId, post, consigneRedaction(post, idee, null, retouche || null, reglesIds.length > 0, articlesActifPour(userId)), { liberer: true, separer: true, reglesIds });
+      return ecrire(deps, userId, post, consigneRedaction(post, idee, null, retouche || null, reglesIds.length > 0, articlesActifPour(userId), matiere.texte), { liberer: true, separer: true, reglesIds });
     }
     // Un autre passage vient de la poser : on relit une fois, sans boucler.
     post = (await deps.lirePost(id, userId)) ?? post;
   }
   const idee = (post.consigne ?? "").trim() || (post.title ?? "").trim();
-  return ecrire(deps, userId, post, consigneRedaction(post, idee, (post.body ?? "").trim() || null, retouche || null, reglesIds.length > 0, articlesActifPour(userId)), { liberer: false, separer: false, reglesIds });
+  return ecrire(deps, userId, post, consigneRedaction(post, idee, (post.body ?? "").trim() || null, retouche || null, reglesIds.length > 0, articlesActifPour(userId), matiere.texte), { liberer: false, separer: false, reglesIds });
 }

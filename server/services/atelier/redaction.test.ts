@@ -51,6 +51,30 @@ describe("redigerPost", () => {
     expect(deps.reserverRedaction).toHaveBeenCalledWith(5, "u", idee);
   });
 
+  it("post d'un salon sans notes : il attend, sans verrou ni dépense", async () => {
+    const deps = fabrique(post({ campaignId: null, salonId: 4 }), { matiere: vi.fn(async () => ({ attend: true, texte: "" })) });
+    expect(await redigerPost(deps, "u", 5)).toEqual({ statut: "attend_notes" });
+    expect(await refairePost(deps, "u", 5, "")).toEqual({ statut: "attend_notes" });
+    expect(deps.reserverRedaction).not.toHaveBeenCalled();
+    expect(deps.ia).not.toHaveBeenCalled();
+  });
+
+  it("post d'un salon avec ses notes : elles entrent dans la demande, à la rédaction comme en refaisant", async () => {
+    const matiere = vi.fn(async () => ({ attend: false, texte: "NOTES DU SALON" }));
+    const deps = fabrique(post({ campaignId: null, salonId: 4 }), { matiere });
+    expect((await redigerPost(deps, "u", 5)).statut).toBe("redige");
+    expect(deps.ia.mock.calls[0][2]).toContain("NOTES DU SALON");
+    const refaire = fabrique(post({ campaignId: null, salonId: 4, consigne: "idée", contentStatus: "draft" }), { matiere });
+    await refairePost(refaire, "u", 5, "plus court");
+    expect(refaire.ia.mock.calls[0][2]).toContain("NOTES DU SALON");
+  });
+
+  it("notes illisibles : erreur, rien n'est écrit au hasard", async () => {
+    const deps = fabrique(post({ campaignId: null, salonId: 4 }), { matiere: vi.fn(async () => { throw new Error("base"); }) });
+    expect((await redigerPost(deps, "u", 5)).statut).toBe("erreur");
+    expect(deps.ia).not.toHaveBeenCalled();
+  });
+
   it("un autre passage a pris le verrou : rien, aucune dépense", async () => {
     const deps = fabrique(post(), { reserverRedaction: vi.fn(async () => false) });
     expect((await redigerPost(deps, "u", 5)).statut).toBe("deja");

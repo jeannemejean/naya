@@ -126,8 +126,8 @@ async function ajuster(ctx: Contexte, t: Tache, voulu: { duree: number; titre?: 
  * Un post qui ouvre un atelier à lui seul : de campagne, proposé pour la présence, ou l'article de
  * la semaine (chantier D, relecture rattrapée comme les autres).
  */
-export function ouvreUnAtelier(p: Pick<PostPlacable, "campaignId" | "origine">): boolean {
-  return p.campaignId != null || p.origine === "presence" || p.origine === "article";
+export function ouvreUnAtelier(p: Pick<PostPlacable, "campaignId" | "origine" | "salonId">): boolean {
+  return p.campaignId != null || p.salonId != null || p.origine === "presence" || p.origine === "article";
 }
 
 /** Relire un article de 1 200 à 2 000 mots prend plus qu'une déclinaison. */

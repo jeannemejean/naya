@@ -366,6 +366,7 @@ export interface PostPlacable {
   scheduledFor?: Date | string | null;
   projectId?: number | null;
   campaignId?: number | null;
+  salonId?: number | null;
   publishedAt?: unknown;
   postStatus?: string | null;
   contentStatus?: string | null;
