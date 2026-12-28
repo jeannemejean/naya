@@ -242,7 +242,7 @@ export default function SalonPage({ id, onSearchClick }: { id: number; onSearchC
   return (
     <div className="flex h-screen bg-background">
       <Sidebar onSearchClick={onSearchClick} />
-      <main className="min-w-0 flex-1 overflow-y-auto px-4 pb-24 pt-5 text-[16px] leading-normal sm:px-10 sm:pt-8">
+      <main className="relative min-w-0 flex-1 overflow-y-auto px-4 pb-24 pt-5 text-[16px] leading-normal sm:px-10 sm:pt-8">
         {data ? <FicheSalon key={id} salon={data} onRelire={() => void refetch()} /> : (
           <div className="mx-auto max-w-[820px]">
             {isPending ? <div role="status" className={`${CARTE} h-[240px] animate-pulse bg-muted/50 motion-reduce:animate-none`}><span className="sr-only">{t("common.loading")}</span></div> : (
