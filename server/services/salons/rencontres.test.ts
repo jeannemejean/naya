@@ -25,6 +25,7 @@ beforeEach(() => {
     noterFiche: async (_u, _id, p) => { if (p.notes !== undefined) notes = p.notes; },
     rediger: vi.fn(async (_u, _f, r) => ({ canal: r.leadId ? ("email" as const) : null, message: { sujet: "Suite", texte: `Bonjour ${r.nom}` } })),
     postsAEcrire: async () => posts, redigerPost: async (_u, id) => { rediges.push(id); },
+    marquerEnvoyee: async (_u, _s, id, le) => { const r = l.find((x) => x.id === id)!; if (r.envoyeLe) return false; r.envoyeLe = le; return true; },
     noterEnvoi: async (_u, r, m) => { envois.push([r.leadId, m.texte]); },
   };
 });
@@ -69,9 +70,17 @@ describe("les marques vues sur place", () => {
     expect(await modifierRencontre(d, "u", 1, 1, { notes: "Site lent", photos: [3, 300] })).toMatchObject({ ok: true });
     expect(l[0]).toMatchObject({ notes: "Site lent", photos: [3] });
     await modifierRencontre(d, "u", 1, 1, { message: { sujet: "S", texte: "Corrigé" } });
-    expect(l[0].message).toEqual({ sujet: "S", texte: "Corrigé" });
+    expect(l[0].message).toEqual({ sujet: "S", texte: "Corrigé", main: true });
     expect(await modifierRencontre(d, "u", 1, 9, { notes: "x" })).toEqual({ ok: false, raison: "introuvable" });
     for (const mauvais of [{ notes: 3 }, { message: { texte: "" } }, { photos: "x" }]) expect(await modifierRencontre(d, "u", 1, 1, mauvais as any)).toEqual({ ok: false, raison: "invalide" });
+  });
+  it("la note a été complétée sur un autre appareil : les deux textes restent", async () => {
+    await voir(d, "u", 1, { leadId: 7, vue: true }); await modifierRencontre(d, "u", 1, 1, { notes: "Lin et coton" });
+    await modifierRencontre(d, "u", 1, 1, { notes: "Rappeler mardi", de: "" });
+    expect(l[0].notes).toBe("Lin et coton\nRappeler mardi");
+    fiche = { ...FICHE, notes: "Hall 2" } as any;
+    await noterSalon(d, "u", 1, { notes: "Beaucoup de lin", de: "" });
+    expect(notes).toBe("Hall 2\nBeaucoup de lin");
   });
   it("ses notes générales s'enregistrent", async () => {
     expect(await noterSalon(d, "u", 1, { notes: "Beaucoup de lin" })).toMatchObject({ ok: true });
@@ -96,6 +105,17 @@ describe("après le salon", () => {
     await apresSalon(d, "u", 1);
     expect(l[0].message!.texte).toBe("Mon texte");
   });
+  it("note complétée après la rédaction : Naya réécrit le message, sauf s'il est corrigé ou envoyé", async () => {
+    await apresSalon(d, "u", 1);
+    await modifierRencontre(d, "u", 1, 1, { notes: "Site lent" });
+    expect(l[0].message).not.toBeNull(); // rien de neuf
+    await modifierRencontre(d, "u", 1, 1, { notes: "Site lent, budget en mars" });
+    expect(l[0].message).toBeNull();
+    await modifierRencontre(d, "u", 1, 1, { message: { sujet: null, texte: "Mon texte" } }); await modifierRencontre(d, "u", 1, 1, { notes: "Encore" });
+    expect(l[0].message!.texte).toBe("Mon texte");
+    await envoyee(d, "u", 1, 3); await modifierRencontre(d, "u", 1, 3, { notes: "Encore" });
+    expect(l[2].message).not.toBeNull();
+  });
   it("le jour même : le post du jour seulement, aucun message", async () => {
     aujourdhui = "2027-01-16";
     await apresSalon(d, "u", 1);
@@ -117,6 +137,16 @@ describe("après le salon", () => {
     expect(await envoyee(d, "u", 1, 3)).toMatchObject({ ok: true });
     expect(envois).toHaveLength(1); // pas une fiche prospect : rien à noter ailleurs
     expect(await envoyee(d, "u", 1, 2)).toEqual({ ok: false, raison: "invalide" });
+  });
+  it("« Je l'ai envoyé », deux appuis à la fois : une seule trace ; une panne se retente", async () => {
+    await apresSalon(d, "u", 1);
+    const noter = d.noterEnvoi;
+    d.noterEnvoi = async () => { throw new Error("base"); };
+    await expect(envoyee(d, "u", 1, 1)).rejects.toThrow("base");
+    expect(l[0].envoyeLe).toBeNull();
+    d.noterEnvoi = noter;
+    await Promise.all([envoyee(d, "u", 1, 1), envoyee(d, "u", 1, 1)]);
+    expect(envois).toHaveLength(1);
   });
   it("un salon annulé n'écrit rien", async () => {
     fiche = { ...FICHE, statut: "annule" };

@@ -70,6 +70,7 @@ export function retenirLus(brut: z.infer<typeof SCHEMA_LECTURE>["salons"], texte
   return gardes;
 }
 
+const ensemble = (a: string[], b: string[]) => Array.from(new Set([...a, ...b])).sort();
 const memes = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** PURE. Une seule fiche par salon ; une fiche suivie ne change jamais de jour sans elle. */
@@ -85,7 +86,7 @@ export function rapprocher(fiches: FicheLue[], lus: { campagneId: number; salon:
       if (!n) neuves.push({ op: "creer", salon, campagnes: [lien] });
       else {
         n.campagnes.push(lien);
-        if (!n.salon.jours.length) n.salon = { ...n.salon, jours: salon.jours };
+        n.salon = { ...n.salon, jours: ensemble(n.salon.jours, salon.jours) };
       }
       continue;
     }
@@ -98,7 +99,11 @@ export function rapprocher(fiches: FicheLue[], lus: { campagneId: number; salon:
     if (f.changement && salon.jours.every((j) => f.changement!.anciens.includes(j))) continue;
     if (memes(salon.jours, f.jours)) {
       if (f.signal?.campagneId === campagneId) ops.push({ op: "signaler", id: f.id, signal: null });
-    } else if (f.statut === "propose") ops.push({ op: "corriger", id: f.id, jours: salon.jours });
+    } else if (f.statut === "propose") {
+      // Son texte a changé : ses jours remplacent. Une autre campagne en ajoute : elle annonce les deux.
+      const jours = ancien ? salon.jours : ensemble(f.jours, salon.jours);
+      if (!memes(jours, f.jours)) ops.push({ op: "corriger", id: f.id, jours });
+    }
     else if (!f.signal || !memes(f.signal.jours, salon.jours)) ops.push({ op: "signaler", id: f.id, signal: { jours: salon.jours, campagneId } });
   }
   return [...neuves, ...Array.from(relies, ([id, campagnes]) => ({ op: "relier" as const, id, campagnes })), ...ops];

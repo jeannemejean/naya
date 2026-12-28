@@ -1,5 +1,5 @@
 // La page d'un salon et son résumé, assemblés depuis ce qui est en base. PUR.
-import { momentDe, nommeLeSalon, type ResumeSalon, type Suite, type VuePostSalon, type VueSalon } from "@shared/salons";
+import { dernierJour, momentDe, nommeLeSalon, type ResumeSalon, type Suite, type VuePostSalon, type VueSalon } from "@shared/salons";
 import { parisTodayString } from "../../utils/timezone";
 import { rafraichir, type FicheSalon } from "./geste";
 import { aEcrire, type Rencontre } from "./rencontres";
@@ -16,7 +16,7 @@ export interface DonneesVue {
   envoyes: { leadId: number; texte: string; le: Date }[];
   rencontres: Rencontre[]; medias: Map<number, string>;
   /** Ses posts ; annulé, ceux qu'elle avait prévus elle-même et qui restent au calendrier. */
-  posts: VuePostSalon[]; tacheRestante?: VueSalon["tacheRestante"];
+  posts: VuePostSalon[]; desinscrits?: Set<number>; tacheRestante?: VueSalon["tacheRestante"];
 }
 
 /** Annulé : Naya n'a rangé que ce qu'elle avait ajouté. */
@@ -41,6 +41,14 @@ export function assemblerVue(o: DonneesVue): VueSalon {
     const deja = premiere.get(e.leadId);
     if (!deja || e.le < deja) premiere.set(e.leadId, e.le);
   }
+  // Elle a lu un jour qui n'est plus le bon, et rien sur ce salon depuis.
+  const pourLesTextes = [aujourdhui, dernierJour(f)].sort()[0];
+  const aPrevenir = (leadId: number) => {
+    const c = f.changement;
+    if (!c) return false;
+    const siens = o.envoyes.filter((e) => e.leadId === leadId && nommeLeSalon(e.texte, f.nom));
+    return !siens.some((e) => e.le.toISOString() >= c.le) && siens.some((e) => raisonSalon(e.texte, [f], { aujourdhui: pourLesTextes }));
+  };
   const annonces = o.prospects.filter((p) => !contactes.has(p.id) && p.messages.some((m) => nommeLeSalon(m, f.nom)));
   const retenus = annonces.filter((p) => p.messages.some((m) => raisonSalon(m, [f], { aujourdhui })));
 
@@ -55,14 +63,15 @@ export function assemblerVue(o: DonneesVue): VueSalon {
     ...o.rencontres.map((r) => ({
       id: r.id, leadId: r.leadId, campagneId: (r.leadId != null && parLead.get(r.leadId)?.campagneId) || null, nom: r.nom, personne: personne(r.leadId != null ? parLead.get(r.leadId) : undefined), vue: r.vue, notes: r.notes, photos: photos(r.photos),
       prevenue: r.leadId != null && premiere.has(r.leadId), message: r.message, canal: r.canal, envoyeLe: r.envoyeLe ? parisTodayString(r.envoyeLe) : null,
+      desinscrit: r.leadId != null && !!o.desinscrits?.has(r.leadId),
     })),
     ...o.prospects.filter((p) => premiere.has(p.id) && !cochees.has(p.id)).map((p) => ({
-      id: null, leadId: p.id, campagneId: p.campagneId, nom: nomDe(p), personne: personne(p), vue: false, notes: "", photos: [], prevenue: true, message: null, canal: null, envoyeLe: null,
+      id: null, leadId: p.id, campagneId: p.campagneId, nom: nomDe(p), personne: personne(p), vue: false, notes: "", photos: [], prevenue: true, message: null, canal: null, envoyeLe: null, desinscrit: false,
     })),
   ].sort(alpha);
 
   const sansNotes = matiereDuSalon(f, o.rencontres, "apres").attend;
-  const faire = aEcrire(f, aujourdhui, o.rencontres, sansNotes ? [] : o.posts.filter((p) => p.etat === "a_rediger"));
+  const faire = aEcrire(f, aujourdhui, o.rencontres.filter((r) => r.leadId == null || !o.desinscrits?.has(r.leadId)), sansNotes ? [] : o.posts.filter((p) => p.etat === "a_rediger"));
   return {
     id: f.id, nom: f.nom, genre: f.genre, lieu: f.lieu, debut: f.debut, fin: f.fin, jours: [...f.jours].sort(), statut: f.statut, moment: momentDe(f, aujourdhui), notes: f.notes,
     campagnes: f.campagnes.flatMap((c) => (o.campagnes.has(c.id) ? [{ id: c.id, nom: o.campagnes.get(c.id)!, extrait: c.extrait }] : [])),
@@ -71,7 +80,7 @@ export function assemblerVue(o: DonneesVue): VueSalon {
     prospection: {
       prevenues: o.prospects.filter((p) => premiere.has(p.id)).map((p) => {
         const le = premiere.get(p.id)!;
-        return { leadId: p.id, campagneId: p.campagneId, nom: nomDe(p), le: parisTodayString(le), avant: !!f.changement && le.toISOString() < f.changement.le };
+        return { leadId: p.id, campagneId: p.campagneId, nom: nomDe(p), le: parisTodayString(le), avant: aPrevenir(p.id) };
       }).sort(alpha),
       enAttente: annonces.length, retenus: retenus.map(lien), aValider: aValider.map(lien),
     },

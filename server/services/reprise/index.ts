@@ -53,6 +53,8 @@ export interface DepsReprise extends PlacementDeps {
   /** Posts jamais partis : modifier le post (date), lire ses campagnes, l'avis de Naya. */
   updateContent?(id: number, patch: any): Promise<any>;
   campagnes?(userId: string): Promise<Map<number, Campagne>>;
+  /** Le premier jour de chaque salon : son annonce sort avant. */
+  salons?(userId: string): Promise<Map<number, string>>;
   deciderPosts?(userId: string, entree: { aujourdhui: string; cible: string; fin: string; posts: PostManque[]; campagnes: Map<number, Campagne>; dejaPrevus: Array<{ title?: string | null; platform?: string | null; jour: string }> }): Promise<SortiePosts | null>;
   /** Liens « doit exister avant » entre tâches non faites (plan à rebours). Absent : aucun lien. */
   aretesDependances?(userId: string): Promise<{ taskId: number; dependsOnTaskId: number }[]>;
@@ -197,10 +199,16 @@ async function passage(deps: DepsReprise, o: OptionsReprise, journal: InsertRepr
     const jourParis = (d: Date | string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date(d));
     const heureParis = (d: Date | string) => new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(d));
     const proches = await deps.getPostsEntre(userId, new Date(`${plusJours(aujourdhui, -RECUL_POSTS)}T00:00:00Z`), new Date(`${plusJours(fin, 1)}T00:00:00Z`));
-    const manques = (proches as any[]).filter((p) => p.scheduledFor && jourParis(p.scheduledFor) >= plusJours(aujourdhui, -RECUL_POSTS) && estPostManque(p, jourParis(p.scheduledFor), finRetard));
+    let manques = (proches as any[]).filter((p) => p.scheduledFor && jourParis(p.scheduledFor) >= plusJours(aujourdhui, -RECUL_POSTS) && estPostManque(p, jourParis(p.scheduledFor), finRetard));
+    if (manques.some((p) => p.salonId != null)) {
+      const salons = (await deps.salons?.(userId).catch((e: any) => { console.error(`[Reprise] salons illisibles user=${userId} :`, String(e?.message ?? e).slice(0, 200)); return null; })) ?? new Map<number, string>();
+      // Salon inconnu : ses posts ne bougent pas, plutôt qu'une annonce après la date.
+      manques = manques.filter((p) => p.salonId == null || salons.has(p.salonId))
+        .map((p) => (p.salonId == null ? p : { ...p, salon: { role: p.salonRole ?? "annonce", auPlusTard: ["jour", "apres"].includes(p.salonRole) ? null : plusJours(salons.get(p.salonId)!, -1) } }));
+    }
     if (manques.length > 0) {
       const dejaPrevus = (proches as any[])
-        .filter((p) => p.scheduledFor && jourParis(p.scheduledFor) >= cible && !manques.includes(p))
+        .filter((p) => p.scheduledFor && jourParis(p.scheduledFor) >= cible && !manques.some((m) => m.id === p.id))
         .map((p) => ({ title: p.title, platform: p.platform, jour: jourParis(p.scheduledFor) }));
       const campagnes = (await deps.campagnes?.(userId).catch(() => null)) ?? new Map<number, Campagne>();
       const finPosts = plusJours(cible, 13);

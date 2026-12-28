@@ -22,8 +22,8 @@ export interface DepsGeste {
   // Ces quatre gestes dévalident un post validé. Ils rendent un message si un envoi déjà fait à Metricool n'a pas pu être retiré.
   /** Le post ne parle plus de ce salon ; validé, il redevient « à relire ». Son texte reste. */
   delierPost(userId: string, id: number): Promise<string | void>;
-  /** `libre` : ni validé, ni en cours d'envoi. null : introuvable ou à la corbeille. */
-  etatPost(userId: string, id: number): Promise<{ jour: string | null; publie: boolean; libre: boolean } | null>;
+  /** `libre` : ni validé, ni en cours d'envoi. `lie` : relié à un salon. null : introuvable ou à la corbeille. */
+  etatPost(userId: string, id: number): Promise<{ jour: string | null; publie: boolean; libre: boolean; lie: boolean } | null>;
   /** Garde son heure ; validé, il redevient « à relire ». */
   deplacerPost(userId: string, id: number, jour: string): Promise<string | void>;
   relirePost(userId: string, id: number): Promise<string | void>;
@@ -36,6 +36,8 @@ export interface DepsGeste {
   /** Faux : ce jour la refuse, elle n'a pas bougé. */
   deplacerTache(userId: string, id: number, jour: string): Promise<boolean>;
   rangerTache(userId: string, id: number, rangee: boolean): Promise<unknown>;
+  /** Posts à venir qui annoncent sa venue comme avant le changement, reliés au salon ou non. */
+  postsQuiAnnoncent(userId: string, f: FicheSalon): Promise<number[]>;
   /** Les premiers messages déjà validés qui annoncent l'ancien jour redemandent son accord. Combien. */
   relireMessages(userId: string, f: FicheSalon): Promise<number>;
   /** Un seul geste à la fois. null : un autre est en cours. */
@@ -74,7 +76,7 @@ export function rafraichir(suite: Suite, jours: string[], aujourdhui: string): S
 }
 
 /** `gardees` : les clés des lignes laissées cochées. Reprend où une panne l'avait laissée, sans doublon. */
-export const validerSuite = (d: DepsGeste, userId: string, id: number, gardees: string[]) => geste<{ ok: true }>(d, userId, id, async (f) => {
+export const validerSuite = (d: DepsGeste, userId: string, id: number, gardees: string[]) => geste<{ ok: true; alertes?: string[] }>(d, userId, id, async (f) => {
   if (f.statut === "suivi") return { ok: true };
   if (f.statut !== "propose" || !f.jours.length || !f.suite) return { ok: false, raison: "pas_prete" };
   const lignes = rafraichir(f.suite, f.jours, d.aujourdhui()).lignes.filter((l) => gardees.includes(l.cle));
@@ -85,7 +87,7 @@ export const validerSuite = (d: DepsGeste, userId: string, id: number, gardees: 
     f.suite = { lignes: f.suite!.lignes.map((l) => (l.cle === cle ? lignes[i] : l)) };
     await d.majFiche(userId, id, { suite: f.suite });
   };
-  const crees: number[] = [];
+  const crees: number[] = [], alertes: string[] = [];
   for (const l of [...lignes]) {
     if (l.genre === "post") {
       if (l.repris) { await d.lierPost(userId, l.contentId!, id, l.role); continue; }
@@ -96,14 +98,42 @@ export const validerSuite = (d: DepsGeste, userId: string, id: number, gardees: 
       }
       crees.push((lignes.find((x) => x.cle === l.cle) as LignePost).contentId!);
     } else if (l.genre === "messages" && l.tacheId === null) {
-      await noter(l.cle, { tacheId: await d.creerTache(userId, f, l) });
+      const tacheId = await d.creerTache(userId, f, l);
+      if (tacheId === null) alertes.push(`Ton Planning n'a pas pu prendre la tâche « ${l.titre} » : ajoute-la toi-même si tu y tiens.`);
+      else await noter(l.cle, { tacheId });
     }
   }
   await d.fermerJours(userId, aFermer(lignes, d.aujourdhui()), id);
   if (crees.length) await d.placerAteliers(userId, crees);
   await d.majFiche(userId, id, { statut: "suivi", suite: { lignes }, valideLe: d.maintenant() });
-  return { ok: true };
+  return { ok: true, ...(alertes.length ? { alertes } : {}) };
 });
+
+/** Une validation interrompue avait déjà créé des choses : elles sont rangées, le sujet reculé reprend sa place. */
+async function defaireEbauche(d: DepsGeste, userId: string, f: FicheSalon): Promise<{ dits: (string | void)[]; suite: Suite | null }> {
+  const dits: (string | void)[] = [], aujourdhui = d.aujourdhui(), lignes: LigneSuite[] = [];
+  for (const l of f.suite?.lignes ?? []) {
+    if (l.genre === "messages" && l.tacheId !== null && !l.repris) { await d.rangerTache(userId, l.tacheId, true); lignes.push({ ...l, tacheId: null }); continue; }
+    lignes.push(l);
+    if (l.genre !== "post") continue;
+    const p = l.contentId !== null ? await d.etatPost(userId, l.contentId) : null;
+    if (l.repris) { if (p?.lie && !p.publie) dits.push(await d.delierPost(userId, l.contentId!)); continue; }
+    if (p && !p.publie) dits.push(await d.rangerPost(userId, l.contentId!));
+    lignes[lignes.length - 1] = { ...l, contentId: null };
+    const cede = l.remplace && l.jour >= aujourdhui ? await d.etatPost(userId, l.remplace.id) : null;
+    if (cede?.libre && !cede.publie && cede.jour === l.remplace!.vers) await d.deplacerPost(userId, l.remplace!.id, l.jour);
+  }
+  await d.rendreJours(userId, f.jours.filter((j) => j >= aujourdhui), f.id);
+  return { dits, suite: f.suite && { lignes } };
+}
+
+/** Un post validé ailleurs que dans la suite peut l'annoncer aussi : il redevient « à relire ». */
+async function relirePosts(d: DepsGeste, userId: string, f: FicheSalon): Promise<(string | void)[]> {
+  const connus = new Set((f.suite?.lignes ?? []).flatMap((l) => (l.genre === "post" && l.contentId !== null ? [l.contentId] : [])));
+  const dits: (string | void)[] = [];
+  for (const id of await d.postsQuiAnnoncent(userId, f)) if (!connus.has(id)) dits.push(await d.relirePost(userId, id));
+  return dits;
+}
 
 const aFermer = (lignes: LigneSuite[], aujourdhui: string) =>
   lignes.flatMap((l) => (l.genre === "jour" && !l.visite && l.jour >= aujourdhui ? [l.jour] : []));
@@ -112,25 +142,36 @@ const aFermer = (lignes: LigneSuite[], aujourdhui: string) =>
 export const changerJours = (d: DepsGeste, userId: string, id: number, demandes: unknown) => geste<Bilan>(d, userId, id, async (f) => {
   const aujourdhui = d.aujourdhui();
   const jours = Array.isArray(demandes) ? Array.from(new Set(demandes)).sort() : [];
-  if (!jours.length || jours.length > JOURS_MAX || !jours.every(dateReelle) || jours[0] < aujourdhui) return { ok: false, raison: "dates" };
+  if (!jours.length || jours.length > JOURS_MAX || !jours.every(dateReelle)) return { ok: false, raison: "dates" };
   if (f.statut === "annule" || f.statut === "ecarte") return { ok: false, raison: "pas_prete" };
   if (jours.join() === [...f.jours].sort().join()) {
     if (f.signal) await d.majFiche(userId, id, { signal: null });
     return { ok: true, messages: 0 };
   }
+  // Un jour déjà fait reste ; aucun autre jour passé ne se choisit.
+  if (!jours.some((j) => j >= aujourdhui) || jours.some((j) => j < aujourdhui && !f.jours.includes(j))) return { ok: false, raison: "dates" };
+  return deplacer(d, userId, f, jours);
+});
+
+async function deplacer(d: DepsGeste, userId: string, f: FicheSalon, jours: string[]): Promise<Bilan> {
+  const { id } = f, aujourdhui = d.aujourdhui();
   const dates = { jours, debut: [f.debut, jours[0]].sort()[0], fin: maxi(f.fin, jours[jours.length - 1]), signal: null };
   const anciens = Array.from(new Set([...(f.changement?.anciens ?? []), ...f.jours])).filter((j) => !jours.includes(j)).sort();
   const changement: ChangementSalon | null = anciens.length ? { genre: "jour", le: d.maintenant().toISOString(), anciens } : null;
   if (f.statut === "propose") {
+    const { dits } = await defaireEbauche(d, userId, f);
     await d.majFiche(userId, id, { ...dates, suite: null, changement });
-    // Rien n'est encore en place, mais des messages prêts annoncent peut-être déjà l'ancien jour.
-    return { ok: true, messages: changement ? await d.relireMessages(userId, { ...f, ...dates, changement }) : 0 };
+    if (!changement) return bilan(0, dits);
+    // Rien n'est encore en place, mais des messages et des posts prêts annoncent peut-être déjà l'ancien jour.
+    const neuve: FicheSalon = { ...f, ...dates, suite: null, changement };
+    dits.push(...await relirePosts(d, userId, neuve));
+    return bilan(await d.relireMessages(userId, neuve), dits);
   }
 
   const avant = { premier: premierJour(f), dernier: dernierJour(f) };
   const apres = { premier: jours[0], dernier: jours[jours.length - 1] };
   const estTravaille = await d.estTravaille(userId);
-  const reprise = jourTravailleApres(apres.dernier, estTravaille);
+  const reprise = jourTravailleApres(maxi(apres.dernier, plusJours(aujourdhui, -1)), estTravaille);
   const ecart = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
   const demain = plusJours(aujourdhui, 1);
   const lignes: LigneSuite[] = [];
@@ -152,6 +193,7 @@ export const changerJours = (d: DepsGeste, userId: string, id: number, demandes:
     if (l.role === "apres" && actuel <= reprise) {
       jour = jourTravailleApres(plusJours(maxi(plusJours(actuel, Math.max(0, ecart(avant.dernier, apres.dernier))), plusJours(reprise, 1)), -1), estTravaille);
     }
+    if (l.role !== "annonce" && jour < aujourdhui) jour = actuel;
     // Plus le temps d'annoncer : le post créé par Naya est rangé, celui qu'elle avait prévu lui reste.
     if (l.role === "annonce" && jour < demain && jour !== actuel) {
       dits.push(await (l.repris ? d.delierPost(userId, l.contentId!) : d.rangerPost(userId, l.contentId!)));
@@ -162,7 +204,8 @@ export const changerJours = (d: DepsGeste, userId: string, id: number, demandes:
     lignes.push({ ...l, jour });
   }
   const restent = (f.suite?.lignes ?? []).filter((l) => l.genre === "jour" && jours.includes(l.jour));
-  for (const jour of jours) lignes.push(restent.find((l) => l.jour === jour) ?? { cle: `jour-${jour}`, genre: "jour", jour, visite: null });
+  // Journée laissée libre à la validation : la nouvelle l'est aussi.
+  if ((f.suite?.lignes ?? []).some((l) => l.genre === "jour")) for (const jour of jours) lignes.push(restent.find((l) => l.jour === jour) ?? { cle: `jour-${jour}`, genre: "jour", jour, visite: null });
   // La visite posée l'ancien jour suit au nouveau quand il l'accepte ; sinon la journée se ferme.
   const visites = (f.suite?.lignes ?? []).flatMap((l) => (l.genre === "jour" && l.visite && !jours.includes(l.jour) ? [l.visite] : []));
   for (const l of lignes) {
@@ -177,19 +220,28 @@ export const changerJours = (d: DepsGeste, userId: string, id: number, demandes:
     changement,
   };
   await d.majFiche(userId, id, { ...dates, suite: nouvelle.suite, changement: nouvelle.changement });
+  dits.push(...await relirePosts(d, userId, nouvelle));
   return bilan(await d.relireMessages(userId, nouvelle), dits);
-});
+}
 
-/** Elle n'y va plus. Une proposition est seulement écartée. */
+/** Elle n'y va pas, ou plus. Un jour est déjà fait : seuls les jours restants sont rendus. Interrompue, elle se reprend. */
 export const annuler = (d: DepsGeste, userId: string, id: number) => geste<Bilan>(d, userId, id, async (f) => {
-  if (f.statut === "annule" || f.statut === "ecarte") return { ok: true, messages: 0 };
-  if (f.statut === "propose") {
-    await d.majFiche(userId, id, { statut: "ecarte", signal: null });
-    return { ok: true, messages: 0 };
-  }
-  // Le statut d'abord : dès cet instant, aucun message qui nomme ce salon ne part.
-  const changement: ChangementSalon = { genre: "annulation", le: d.maintenant().toISOString(), anciens: Array.from(new Set([...(f.changement?.anciens ?? []), ...f.jours])).sort() };
-  await d.majFiche(userId, id, { statut: "annule", changement, signal: null });
+  const finie = f.statut === "annule" || f.statut === "ecarte";
+  if (finie && !f.changement?.enCours) return { ok: true, messages: 0 };
+  const faits = f.jours.filter((j) => j < d.aujourdhui());
+  if (f.statut === "suivi" && faits.length) return deplacer(d, userId, f, faits);
+  const statut: StatutSalon = f.statut === "propose" || f.statut === "ecarte" ? "ecarte" : "annule";
+  const changement: ChangementSalon = { genre: "annulation", le: finie ? f.changement!.le : d.maintenant().toISOString(), anciens: Array.from(new Set([...(f.changement?.anciens ?? []), ...f.jours])).sort() };
+  // Le statut d'abord : dès cet instant, aucun message qui annonce sa venue ne part. `enCours` : le reste est à faire.
+  await d.majFiche(userId, id, { statut, changement: { ...changement, enCours: true }, signal: null });
+  const nouvelle: FicheSalon = { ...f, statut, changement };
+  const finir = async (dits: (string | void)[], patch: Partial<FicheSalon> = {}) => {
+    dits.push(...await relirePosts(d, userId, nouvelle));
+    const messages = await d.relireMessages(userId, nouvelle);
+    await d.majFiche(userId, id, { ...patch, changement });
+    return bilan(messages, dits);
+  };
+  if (statut === "ecarte") { const { dits, suite } = await defaireEbauche(d, userId, f); return finir(dits, { suite }); }
   const dits: (string | void)[] = [];
   for (const l of f.suite?.lignes ?? []) {
     if (l.genre === "messages" && l.tacheId !== null && !l.repris) await d.rangerTache(userId, l.tacheId, true);
@@ -199,12 +251,14 @@ export const annuler = (d: DepsGeste, userId: string, id: number) => geste<Bilan
     dits.push(await (l.repris ? d.delierPost(userId, l.contentId) : d.rangerPost(userId, l.contentId)));
   }
   await d.rendreJours(userId, f.jours.filter((j) => j >= d.aujourdhui()), id);
-  return bilan(await d.relireMessages(userId, { ...f, statut: "annule", changement }), dits);
+  return finir(dits);
 });
 
 /** « Finalement, j'y vais » : défait l'annulation. */
 export const revenir = (d: DepsGeste, userId: string, id: number) => geste<{ ok: true }>(d, userId, id, async (f) => {
-  if (f.statut === "ecarte") { await d.majFiche(userId, id, { statut: "propose" }); return { ok: true }; }
+  const anciens = (f.changement?.anciens ?? []).filter((j) => !f.jours.includes(j));
+  const changement: ChangementSalon | null = anciens.length ? { genre: "jour", le: f.changement!.le, anciens } : null;
+  if (f.statut === "ecarte") { await d.majFiche(userId, id, { statut: "propose", changement }); return { ok: true }; }
   if (f.statut !== "annule") return { ok: true };
   for (const l of f.suite?.lignes ?? []) {
     if (l.genre === "messages" && l.tacheId !== null && !l.repris) await d.rangerTache(userId, l.tacheId, false);
@@ -212,7 +266,6 @@ export const revenir = (d: DepsGeste, userId: string, id: number) => geste<{ ok:
     if (l.repris) await d.lierPost(userId, l.contentId, id, l.role); else await d.restaurerPost(userId, l.contentId);
   }
   await d.fermerJours(userId, aFermer(f.suite?.lignes ?? [], d.aujourdhui()), id);
-  const anciens = (f.changement?.anciens ?? []).filter((j) => !f.jours.includes(j));
-  await d.majFiche(userId, id, { statut: "suivi", changement: anciens.length ? { genre: "jour", le: f.changement!.le, anciens } : null });
+  await d.majFiche(userId, id, { statut: "suivi", changement });
   return { ok: true };
 });

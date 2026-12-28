@@ -21,9 +21,9 @@ export function lignesSalons(fiches: (FicheSalon & { aDesNotes: boolean })[], au
 
 /** `seulementChangements` : pour un message à un inconnu, seul ce qui contredit les anciens textes compte. */
 export function blocSalons(fiches: FicheSalon[], aujourdhui: string, seulementChangements: boolean): string | null {
-  const l = fiches.filter((f) => (f.statut === "suivi" || f.statut === "annule") && aujourdhui <= plusJours(dernierJour(f), MEMOIRE_JOURS) && (f.changement || (!seulementChangements && f.statut === "suivi")))
+  const l = fiches.filter((f) => (f.statut === "suivi" || f.changement?.genre === "annulation") && aujourdhui <= plusJours(dernierJour(f), MEMOIRE_JOURS) && (f.changement || (!seulementChangements && f.statut === "suivi")))
     .map((f) => {
-      if (f.statut === "annule") return `- ${f.nom} : annulé, l'utilisatrice n'y va plus. N'annonce jamais sa venue.`;
+      if (f.changement?.genre === "annulation") return `- ${f.nom} : annulé, l'utilisatrice n'y va plus. N'annonce jamais sa venue.`;
       const passe = aujourdhui > dernierJour(f) ? " (passé)" : "";
       const anciens = f.changement?.anciens.length ? ` ; ce n'est plus ${phraseJours(f.changement.anciens, "fr")}, même si un ancien texte le dit` : "";
       return `- ${f.nom} : ${phraseJours(f.jours, "fr")}${passe}${anciens}.`;

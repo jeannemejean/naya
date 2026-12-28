@@ -16,6 +16,9 @@ export interface DepsPassage {
   fiches(userId: string): Promise<FicheSalon[]>;
   creer(userId: string, salon: SalonLu, campagnes: FicheSalon["campagnes"]): Promise<unknown>;
   majFiche(userId: string, id: number, patch: Partial<FicheSalon>): Promise<unknown>;
+  /** Les mêmes gestes qu'à l'écran (geste.ts) : l'ancien jour reste connu, les messages prêts sont relus. */
+  changerJours(userId: string, id: number, jours: string[]): Promise<unknown>;
+  annuler(userId: string, id: number): Promise<unknown>;
   preparer(userId: string, f: FicheSalon): Promise<unknown>;
   /** Messages et posts d'après, avec les notes déjà prises. */
   apres(userId: string, f: FicheSalon): Promise<unknown>;
@@ -45,7 +48,11 @@ export async function lireCampagnes(d: DepsPassage, userId: string): Promise<voi
     for (const o of rapprocher(await d.fiches(userId), lus)) {
       if (o.op === "creer") await d.creer(userId, o.salon, o.campagnes);
       else if (o.op === "relier") await d.majFiche(userId, o.id, { campagnes: o.campagnes });
-      else if (o.op === "corriger") await d.majFiche(userId, o.id, { jours: o.jours, suite: null });
+      else if (o.op === "corriger") {
+        // Un jour déjà passé ne se choisit plus.
+        const jours = o.jours.filter((j) => j >= aujourdhui);
+        if (jours.length) await d.changerJours(userId, o.id, jours);
+      }
       else await d.majFiche(userId, o.id, { signal: o.signal });
     }
   }
@@ -59,6 +66,7 @@ export async function passageSalons(d: DepsPassage, userId: string): Promise<voi
   await lireCampagnes(d, userId).catch(dire("lecture des campagnes"));
   for (const f of await d.fiches(userId)) {
     const dernier = dernierJour(f);
+    if (f.changement?.enCours) { await d.annuler(userId, f.id).catch(dire(`annulation du salon ${f.id}`)); continue; }
     if (f.statut === "propose" && f.jours.length && !f.suite && dernier >= aujourdhui) await d.preparer(userId, f).catch(dire(`suite du salon ${f.id}`));
     if (f.statut === "suivi" && aujourdhui > dernier && aujourdhui <= plusJours(dernier, JOURS_APRES)) await d.apres(userId, f).catch(dire(`après le salon ${f.id}`));
   }

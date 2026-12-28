@@ -15,11 +15,11 @@ const SUITE: LigneSuite[] = [
 ];
 
 type Post = { jour: string; salonId: number | null; role: string | null; valide?: boolean; publie?: boolean; range?: boolean };
-let fiche: FicheSalon, posts: Map<number, Post>, taches: Map<number, { jour: string; range?: boolean }>, fermes: Set<string>, d: DepsGeste, ateliers: number[][], messages: string[], panne: number | null, aujourdhui: string;
+let fiche: FicheSalon, posts: Map<number, Post>, taches: Map<number, { jour: string; range?: boolean }>, fermes: Set<string>, horsSuite: number[], d: DepsGeste, ateliers: number[][], messages: string[], panne: number | null, aujourdhui: string;
 beforeEach(() => {
   fiche = { id: 1, nom: "Who's Next", genre: "salon", debut: "2027-01-16", fin: "2027-01-18", jours: ["2027-01-16"], statut: "propose" as StatutSalon, campagnes: [{ id: 11, extrait: "x" }], suite: { lignes: SUITE }, changement: null, signal: null };
   posts = new Map([[332, { jour: "2027-01-16", salonId: null, role: null }], [3, { jour: "2027-01-12", salonId: null, role: null }]]);
-  taches = new Map(); fermes = new Set(); ateliers = []; messages = []; panne = null; aujourdhui = "2026-12-28";
+  taches = new Map(); fermes = new Set(); ateliers = []; horsSuite = []; messages = []; panne = null; aujourdhui = "2026-12-28";
   let suivant = 900;
   d = {
     maintenant: () => new Date(`${aujourdhui}T09:00:00Z`), aujourdhui: () => aujourdhui,
@@ -29,7 +29,7 @@ beforeEach(() => {
     creerPost: async (_u, salonId, l) => { if (panne === posts.size) { panne = null; throw new Error("base coupée"); } const id = suivant++; posts.set(id, { jour: l.jour, salonId, role: l.role }); return id; },
     lierPost: async (_u, id, salonId, role) => { const p = posts.get(id); if (!p) return false; p.salonId = salonId; p.role = role; return true; },
     delierPost: async (_u, id) => { const p = posts.get(id)!; p.salonId = null; p.valide = false; },
-    etatPost: async (_u, id) => { const p = posts.get(id); return !p || p.range ? null : { jour: p.jour, publie: !!p.publie, libre: !p.valide }; },
+    etatPost: async (_u, id) => { const p = posts.get(id); return !p || p.range ? null : { jour: p.jour, publie: !!p.publie, libre: !p.valide, lie: p.salonId !== null }; },
     deplacerPost: async (_u, id, jour) => { const p = posts.get(id)!; p.jour = jour; p.valide = false; },
     relirePost: async (_u, id) => { posts.get(id)!.valide = false; },
     rangerPost: async (_u, id) => { posts.get(id)!.range = true; },
@@ -40,6 +40,7 @@ beforeEach(() => {
     creerTache: async (_u, _s, t) => { const id = suivant++; taches.set(id, { jour: t.jour }); return id; },
     deplacerTache: async (_u, id, jour) => { const t = taches.get(id); if (!t) return false; t.jour = jour; return true; },
     rangerTache: async (_u, id, range) => { taches.get(id)!.range = range; },
+    postsQuiAnnoncent: async () => horsSuite,
     relireMessages: async (_u, f) => { messages.push(`${f.statut} ${f.changement?.anciens.join()}`); return 9; },
     seul: async (_u, fn) => ({ valeur: await fn() }),
   };
@@ -84,6 +85,26 @@ describe("valider la suite", () => {
     expect(await validerSuite(d, "u", 1, tout())).toEqual({ ok: false, raison: "pas_prete" });
     fiche.jours = ["2027-01-16"]; fiche.suite = null;
     expect(await validerSuite(d, "u", 1, tout())).toEqual({ ok: false, raison: "pas_prete" });
+  });
+  it("la tâche est refusée par le Planning : elle est prévenue, le reste est en place", async () => {
+    d.creerTache = async () => null;
+    expect(await validerSuite(d, "u", 1, tout())).toEqual({ ok: true, alertes: [expect.stringContaining("Écrire aux marques rencontrées à Who's Next")] });
+    expect(fiche.statut).toBe("suivi");
+  });
+  it("validation interrompue, puis « je n'y vais pas » ou un autre jour : rien ne reste orphelin", async () => {
+    for (const suite of [() => annuler(d, "u", 1), () => changerJours(d, "u", 1, ["2027-01-17"])]) {
+      const fermer = d.fermerJours;
+      d.fermerJours = async () => { throw new Error("planning occupé"); };
+      await expect(validerSuite(d, "u", 1, tout())).rejects.toThrow("planning occupé");
+      d.fermerJours = fermer;
+      const crees = [...posts].filter(([id]) => id >= 900).map(([, p]) => p);
+      expect(crees.length).toBeGreaterThan(0);
+      expect(await suite()).toMatchObject({ ok: true });
+      expect(crees.every((p) => p.range)).toBe(true);
+      expect([...taches.values()].every((t) => t.range)).toBe(true);
+      expect(posts.get(3)!.jour).toBe("2027-01-12"); // le sujet reculé reprend sa place
+      fiche = { ...fiche, statut: "propose", jours: ["2027-01-16"], suite: { lignes: SUITE }, changement: null };
+    }
   });
   it("le sujet à reculer a été validé entre-temps : il garde sa place", async () => {
     posts.get(3)!.valide = true;
@@ -140,6 +161,24 @@ describe("changer de jour", () => {
     expect(await changerJours(d, "u", 1, ["2027-01-16"])).toEqual({ ok: true, messages: 0 });
     expect(fiche.changement).toBeNull();
   });
+  it("journée laissée libre à la validation : la nouvelle l'est aussi", async () => {
+    fiche = { ...fiche, suite: { lignes: fiche.suite!.lignes.filter((l) => l.genre !== "jour") } }; fermes.clear();
+    await changerJours(d, "u", 1, ["2027-01-18"]);
+    expect(fermes.size).toBe(0);
+  });
+  it("plusieurs jours, le premier est fait : on peut garder, ajouter ou retirer la suite, le jour fait reste", async () => {
+    fiche = { ...fiche, jours: ["2027-01-16", "2027-01-17"], signal: { jours: ["2027-01-18"], campagneId: 11 } }; aujourdhui = "2027-01-17";
+    expect(await changerJours(d, "u", 1, ["2027-01-16", "2027-01-17"])).toEqual({ ok: true, messages: 0 });
+    expect(fiche.signal).toBeNull();
+    expect(await changerJours(d, "u", 1, ["2027-01-16", "2027-01-18"])).toMatchObject({ ok: true });
+    expect(fiche.jours).toEqual(["2027-01-16", "2027-01-18"]);
+    expect(await changerJours(d, "u", 1, ["2027-01-15", "2027-01-18"])).toEqual({ ok: false, raison: "dates" });
+  });
+  it("un post validé hors de la suite qui dit l'ancien jour redevient à relire", async () => {
+    posts.set(77, { jour: "2027-01-13", salonId: null, role: null, valide: true }); horsSuite = [77];
+    await changerJours(d, "u", 1, ["2027-01-18"]);
+    expect(posts.get(77)).toMatchObject({ valide: false, jour: "2027-01-13" });
+  });
   it("pas encore validé : le jour se corrige et la suite se refait", async () => {
     fiche = { ...fiche, statut: "propose", jours: [] };
     expect(await changerJours(d, "u", 1, ["2027-01-17"])).toEqual({ ok: true, messages: 0 });
@@ -163,6 +202,35 @@ describe("ne plus y aller", () => {
     expect(fermes.size).toBe(0);
     expect([...taches.values()]).toEqual([{ jour: "2027-01-18", range: true }]);
   });
+  it("interrompue : le nouvel essai va jusqu'au bout au lieu de répondre que c'est fait", async () => {
+    const ranger = d.rangerPost;
+    d.rangerPost = async () => { throw new Error("en cours de publication"); };
+    await expect(annuler(d, "u", 1)).rejects.toThrow("en cours de publication");
+    expect(fiche).toMatchObject({ statut: "annule", changement: { enCours: true } });
+    d.rangerPost = ranger; aujourdhui = "2026-12-29";
+    expect(await annuler(d, "u", 1)).toEqual({ ok: true, messages: 9 });
+    expect([posts.get(900)!.range, posts.get(902)!.range, fermes.size, messages]).toEqual([true, true, 0, ["annule 2027-01-16"]]);
+    expect(fiche.changement).toEqual({ genre: "annulation", le: "2026-12-28T09:00:00.000Z", anciens: ["2027-01-16"] });
+  });
+  it("déjà annulé : un deuxième appui ne défait rien de plus", async () => {
+    await annuler(d, "u", 1);
+    posts.get(332)!.valide = true; // réécrit et validé depuis
+    expect(await annuler(d, "u", 1)).toEqual({ ok: true, messages: 0 });
+    expect(posts.get(332)!.valide).toBe(true);
+  });
+  it("un post validé hors de la suite qui l'annonce redevient à relire", async () => {
+    posts.set(77, { jour: "2027-01-13", salonId: null, role: null, valide: true }); horsSuite = [77];
+    await annuler(d, "u", 1);
+    expect(posts.get(77)).toMatchObject({ valide: false });
+  });
+  it("un jour est déjà fait : seuls les jours restants sont rendus, ses notes gardent leur suite", async () => {
+    fiche = { ...fiche, jours: ["2027-01-16", "2027-01-17"] }; aujourdhui = "2027-01-17"; fermes.add("2027-01-17");
+    expect(await annuler(d, "u", 1)).toMatchObject({ ok: true });
+    expect(fiche).toMatchObject({ statut: "suivi", jours: ["2027-01-16"] });
+    expect(fermes.has("2027-01-17")).toBe(false);
+    expect(posts.get(902)!.range).toBeUndefined();
+    expect([...posts.values()].every((p) => p.jour >= "2027-01-12")).toBe(true);
+  });
   it("déjà parti à Metricool et impossible à retirer : elle est prévenue, une seule fois", async () => {
     const ranger = d.rangerPost;
     d.rangerPost = async (u, id) => { await ranger(u, id); return "Retire-le dans Metricool."; };
@@ -179,11 +247,12 @@ describe("ne plus y aller", () => {
     expect(fiche).toMatchObject({ statut: "suivi", changement: null });
     expect([posts.get(900)!.range, posts.get(332)!.salonId, [...fermes], [...taches.values()][0].range]).toEqual([false, 1, ["2027-01-16"], false]);
   });
-  it("une proposition refusée n'a rien à défaire, et peut revenir", async () => {
-    fiche = { ...fiche, statut: "propose" };
-    expect(await annuler(d, "u", 1)).toEqual({ ok: true, messages: 0 });
-    expect(fiche.statut).toBe("ecarte");
+  it("une proposition refusée : les messages prêts qui l'annoncent sont retenus, et elle peut revenir", async () => {
+    fiche = { ...fiche, statut: "propose", suite: { lignes: SUITE } };
+    expect(await annuler(d, "u", 1)).toEqual({ ok: true, messages: 9 });
+    expect(fiche).toMatchObject({ statut: "ecarte", changement: { genre: "annulation", anciens: ["2027-01-16"] } });
+    expect(messages).toEqual(["ecarte 2027-01-16"]);
     expect(await revenir(d, "u", 1)).toEqual({ ok: true });
-    expect(fiche.statut).toBe("propose");
+    expect(fiche).toMatchObject({ statut: "propose", changement: null });
   });
 });

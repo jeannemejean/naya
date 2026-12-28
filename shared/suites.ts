@@ -36,7 +36,11 @@ export type LigneAccueil =
 /** La proposition ouverte d'un prospect signé, aux dates du jour. */
 export interface VueAccueil { propositionId: number; leadId: number; nom: string; lignes: LigneAccueil[] }
 
-export interface Brouillon { sujet: string | null; texte: string }
+export interface Brouillon {
+  sujet: string | null; texte: string;
+  /** Corrigé de sa main : Naya ne le réécrit plus. */
+  main?: true;
+}
 
 /** Une suite validée, en attente de son jour ou du geste de l'utilisatrice. */
 export interface VueTacheSuite {

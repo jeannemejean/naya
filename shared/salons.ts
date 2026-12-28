@@ -28,7 +28,11 @@ export type LigneSuite = LignePost | LigneJour | LigneMessages;
 export interface Suite { lignes: LigneSuite[] }
 
 /** Le jour a changé, ou elle n'y va plus. `anciens` : les jours annoncés jusque-là. */
-export interface ChangementSalon { genre: "jour" | "annulation"; le: string; anciens: string[] }
+export interface ChangementSalon {
+  genre: "jour" | "annulation"; le: string; anciens: string[];
+  /** Une annulation commencée et pas finie (une étape a échoué) : elle se reprend. */
+  enCours?: true;
+}
 /** Une campagne dit maintenant un autre jour que la fiche suivie. */
 export interface SignalSalon { jours: string[]; campagneId: number }
 
@@ -40,8 +44,12 @@ export interface VueRencontre {
   /** Elle a reçu un message de sa part avant le salon. */
   prevenue: boolean;
   message: Brouillon | null; canal: CanalSuite | null; envoyeLe: string | null;
+  /** Elle a demandé à ne plus recevoir de message : Naya ne lui écrit pas. */
+  desinscrit: boolean;
 }
-export interface VuePostSalon { id: number; role: RoleSalon; titre: string; reseau: string; projet: string; jour: string | null; heure: string | null; etat: EtatPost }
+export interface VuePostSalon { id: number; role: RoleSalon; titre: string; reseau: string; projet: string; jour: string | null; heure: string | null; etat: EtatPost;
+  /** Son texte annonce encore un ancien jour, ou une venue annulée. */
+  faux?: boolean }
 /** GET /api/salons/:id */
 export interface VueSalon {
   id: number; nom: string; genre: GenreSalon; lieu: string | null; debut: string; fin: string; jours: string[];
@@ -113,6 +121,13 @@ export function motsAvecSalon(texte: string, nom: string): string {
 
 /** Ce texte parle-t-il de ce salon ? Mots entiers seulement. */
 export const nommeLeSalon = (texte: string, nom: string): boolean => motsAvecSalon(texte, nom).includes("§");
+
+/** Une note écrite à deux endroits. `de` : le texte d'où part celui qui enregistre. Ce qu'il a ajouté va à la suite, rien ne se perd. */
+export function reunirNotes(de: string, ici: string, la: string): string {
+  if (la === de || la === ici) return ici;
+  const ajout = (ici.startsWith(de) ? ici.slice(de.length) : ici).trim();
+  return !ajout || la.includes(ajout) ? la : [la.trimEnd(), ajout].filter(Boolean).join("\n");
+}
 
 const JOUR = 86_400_000;
 export const plusJours = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * JOUR).toISOString().slice(0, 10);

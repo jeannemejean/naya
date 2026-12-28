@@ -68,6 +68,11 @@ describe("rapprocher ce qui est lu des fiches", () => {
     expect(rapprocher([fiche({ statut: "suivi", signal: { jours: ["2027-01-17"], campagneId: 11 } })], [{ campagneId: 11, salon: lu({ extrait: "x" }) }]))
       .toEqual([{ op: "signaler", id: 1, signal: null }]);
   });
+  it("une autre campagne annonce un autre jour d'un salon encore proposé : les deux jours comptent", () => {
+    expect(rapprocher([fiche({ statut: "propose" })], [{ campagneId: 15, salon: lu({ jours: ["2027-01-17"] }) }])).toContainEqual({ op: "corriger", id: 1, jours: ["2027-01-16", "2027-01-17"] });
+    const [neuve] = rapprocher([], [{ campagneId: 11, salon: lu() }, { campagneId: 15, salon: lu({ jours: ["2027-01-17"] }) }]);
+    expect(neuve).toMatchObject({ op: "creer", salon: { jours: ["2027-01-16", "2027-01-17"] } });
+  });
   it("un jour non précisé ne contredit pas la fiche", () => {
     expect(rapprocher([fiche({ statut: "suivi" })], [{ campagneId: 11, salon: lu({ jours: [], extrait: "x" }) }])).toEqual([]);
   });

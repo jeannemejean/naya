@@ -27,6 +27,8 @@ export interface PostManque {
   campaignId?: number | null;
   scheduledFor: Date | string;
   contentStatus?: string | null;
+  /** Post d'un salon. `auPlusTard` : la veille du salon, pour une annonce ; les autres attendent ses notes. */
+  salon?: { role: string; auPlusTard: string | null };
 }
 
 export interface Campagne { name: string; startDate?: string | null; endDate?: string | null }
@@ -59,6 +61,8 @@ export function estPostManque(
  * Une décision par post, exactement ; le jour de chaque post reprogrammé. PUR.
  * - pas d'avis, ou id oublié → reprogrammé ;
  * - jour absent, invalide, avant `cible` ou après `fin` → Naya lui en trouve un ;
+ * - l'annonce d'un salon sort avant lui, quitte à sortir un jour non travaillé, sinon elle est retirée ; le post
+ *   du jour ou d'après attend ses notes : jamais retiré ;
  * - deux posts de la même plateforme ne tombent pas le même jour (ni sur un post déjà prévu) :
  *   le second glisse au jour suivant libre.
  */
@@ -80,15 +84,18 @@ export function deciderJoursPosts({ posts, sortie, cible, fin, dejaPrevus, jourD
   return ordre.map((p) => {
     const d = avis.get(p.id);
     const raison = (d?.raison ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
-    if (d?.action === "retirer") return { id: p.id, action: "retirer" as const, jour: null, raison };
+    const limite = p.salon?.auPlusTard ?? null, gardeQuandMeme = d?.action === "retirer" && !!p.salon && !limite;
+    if (limite && limite < cible) return { id: p.id, action: "retirer" as const, jour: null, raison: "Le salon commence : l'annonce n'a plus de sens." };
+    if (d?.action === "retirer" && !gardeQuandMeme) return { id: p.id, action: "retirer" as const, jour: null, raison };
     // Le temps de le produire : un brouillon passe par l'atelier puis la validation (deux
     // jours), un post déjà validé peut sortir le lendemain. Essai du 26 oct. : reprogrammés
     // le jour même, les posts redevenaient « manqués » le soir.
     const auPlusTot = plusJours(cible, p.contentStatus === "ready" ? 1 : 2);
     let jour = jourValide(d?.jour) && d!.jour! >= auPlusTot && d!.jour! <= fin ? d!.jour! : auPlusTot;
     for (let i = 0; i < 60 && (!estTravaille(jour) || occupes.has(`${plateforme(p.platform)}|${jour}`)); i++) jour = plusJours(jour, 1);
+    if (limite && jour > limite) jour = limite;
     occupes.add(`${plateforme(p.platform)}|${jour}`);
-    return { id: p.id, action: "reprogrammer" as const, jour, raison };
+    return { id: p.id, action: "reprogrammer" as const, jour, raison: gardeQuandMeme ? "" : raison };
   });
 }
 

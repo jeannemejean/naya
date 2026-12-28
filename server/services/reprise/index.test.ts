@@ -275,6 +275,15 @@ describe("reprendreTaches", () => {
     expect(deps.placerAteliers).toHaveBeenCalledWith("u", [expect.objectContaining({ id: 216 })], AUJ);
   });
 
+  it("l'annonce d'un salon, en retard, reste avant le salon ; salons illisibles, elle ne bouge pas", async () => {
+    const annonce = () => [{ id: 500, title: "On y sera", platform: "linkedin", salonId: 1, salonRole: "annonce", scheduledFor: new Date("2026-10-23T09:00:00Z"), contentStatus: "draft" }];
+    const essai = async (salons: any) => { const posts = annonce(); const { deps } = base([], { posts }); (deps as any).salons = salons; await reprendreTaches(deps, opts); return posts[0].scheduledFor; };
+    expect((await essai(async () => new Map([[1, "2026-10-28"]])))!.toISOString().slice(0, 10)).toBe("2026-10-27");
+    expect(await essai(async () => new Map([[1, DEMAIN]]))).toBeNull();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await essai(async () => { throw new Error("base"); }))!.toISOString().slice(0, 10)).toBe("2026-10-23");
+  });
+
   it("un post sorti hier par Metricool, pas encore relu par le suivi : ni retiré, ni déplacé", async () => {
     const quand = new Date("2026-10-25T19:00:00Z");
     const posts = [{ id: 430, title: "Les meilleures campagnes", platform: "instagram", scheduledFor: quand, contentStatus: "ready", postStatus: "pending", origine: "metricool", metricoolRef: "1:instagram" }];

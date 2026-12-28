@@ -37,6 +37,25 @@ describe("estPostManque — les posts qui sortent par Metricool", () => {
   });
 });
 
+describe("deciderJoursPosts — les posts d'un salon", () => {
+  const ouvre = (d: string) => { const j = new Date(`${d}T12:00:00Z`).getUTCDay(); return j >= 1 && j <= 5; };
+  const o = { cible: "2027-01-14", fin: "2027-01-27", dejaPrevus: [], jourDe, estTravaille: ouvre };
+  const annonce = (auPlusTard: string): PostManque => ({ ...P(1, "2027-01-13"), salon: { role: "annonce", auPlusTard } });
+  it("une annonce en retard sort avant le salon, jamais après, même si Naya l'a mise plus tard", () => {
+    const avis = { posts: [{ id: 1, action: "reprogrammer" as const, jour: "2027-01-18", raison: "Toujours utile." }] };
+    for (const sortie of [null, avis]) expect(deciderJoursPosts({ ...o, posts: [annonce("2027-01-15")], sortie })[0]).toMatchObject({ action: "reprogrammer", jour: "2027-01-15" });
+    // Un samedi de salon qui commence le dimanche : mieux vaut un samedi que jamais.
+    expect(deciderJoursPosts({ ...o, cible: "2027-01-16", posts: [annonce("2027-01-16")], sortie: null })[0]).toMatchObject({ action: "reprogrammer", jour: "2027-01-16" });
+  });
+  it("le salon est là : l'annonce est retirée, avec sa raison", () => {
+    expect(deciderJoursPosts({ ...o, cible: "2027-01-16", posts: [annonce("2027-01-15")], sortie: null })[0]).toEqual({ id: 1, action: "retirer", jour: null, raison: "Le salon commence : l'annonce n'a plus de sens." });
+  });
+  it("le post du jour ou d'après attend ses notes : il change de jour, il n'est jamais retiré", () => {
+    const r = deciderJoursPosts({ ...o, cible: "2027-01-18", posts: [{ ...P(2, "2027-01-16"), salon: { role: "jour", auPlusTard: null } }], sortie: { posts: [{ id: 2, action: "retirer", jour: null, raison: "Son moment est passé." }] } });
+    expect(r[0]).toMatchObject({ action: "reprogrammer", jour: "2027-01-20", raison: "" });
+  });
+});
+
 describe("deciderJoursPosts", () => {
   const base = { cible: "2026-10-27", fin: "2026-11-09", dejaPrevus: [], jourDe };
 

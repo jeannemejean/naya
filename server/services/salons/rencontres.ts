@@ -1,7 +1,7 @@
 // Sur place : les marques vues, les notes, les photos. Après : un message par marque vue ET notée, à relire et
 // à envoyer soi-même. Rien ne part d'ici.
 import type { Brouillon, CanalSuite } from "@shared/suites";
-import { dernierJour, momentDe, type RoleSalon } from "@shared/salons";
+import { dernierJour, momentDe, reunirNotes, type RoleSalon } from "@shared/salons";
 import type { FicheSalon } from "./geste";
 
 export interface Rencontre {
@@ -11,7 +11,7 @@ export interface Rencontre {
 export interface DepsRencontres {
   aujourdhui(): string;
   maintenant(): Date;
-  fiche(userId: string, id: number): Promise<FicheSalon | undefined>;
+  fiche(userId: string, id: number): Promise<(FicheSalon & { notes?: string }) | undefined>;
   /** Le nom à afficher d'un prospect de l'utilisatrice, sinon undefined. */
   prospect(userId: string, leadId: number): Promise<{ nom: string } | undefined>;
   /** Le prospect des campagnes du salon qui porte ce nom, s'il y en a un seul (voir `memeNom`). */
@@ -19,6 +19,8 @@ export interface DepsRencontres {
   rencontres(userId: string, salonId: number): Promise<Rencontre[]>;
   /** Par `id`, sinon par prospect (une seule rencontre par prospect et par salon), sinon nouvelle. */
   ecrire(userId: string, salonId: number, r: Partial<Rencontre>): Promise<number>;
+  /** Faux : déjà notée envoyée (deux appuis). */
+  marquerEnvoyee(userId: string, salonId: number, id: number, le: Date): Promise<boolean>;
   photosAElle(userId: string, ids: number[]): Promise<number[]>;
   /** Met sa séquence en pause si elle est en cours ; `reprendre` ne rend que cette pause-là. */
   suspendre(userId: string, leadId: number, raison: string): Promise<unknown>;
@@ -67,14 +69,16 @@ export async function voir(d: DepsRencontres, userId: string, salonId: number, o
   return { ok: true, id };
 }
 
-export async function modifierRencontre(d: DepsRencontres, userId: string, salonId: number, id: number, o: { vue?: unknown; notes?: unknown; photos?: unknown; message?: unknown }): Promise<{ ok: true } | Refus> {
+export async function modifierRencontre(d: DepsRencontres, userId: string, salonId: number, id: number, o: { vue?: unknown; notes?: unknown; de?: unknown; photos?: unknown; message?: unknown }): Promise<{ ok: true } | Refus> {
   const r = (await d.fiche(userId, salonId)) && (await d.rencontres(userId, salonId)).find((x) => x.id === id);
   if (!r) return { ok: false, raison: "introuvable" };
   const patch: Partial<Rencontre> = {};
   if (o.notes !== undefined) {
     const notes = texteCourt(o.notes, NOTES_MAX);
     if (notes === null) return { ok: false, raison: "invalide" };
-    patch.notes = notes;
+    patch.notes = typeof o.de === "string" ? reunirNotes(o.de, notes, r.notes) : notes;
+    // Le message déjà écrit ne disait pas ça : Naya le reprend, sauf s'il est corrigé de sa main ou parti.
+    if (patch.notes.trim() !== r.notes.trim() && r.message && !r.message.main && !r.envoyeLe) patch.message = null;
   }
   if (o.photos !== undefined) {
     const photos = await photosLues(d, userId, o.photos);
@@ -84,7 +88,7 @@ export async function modifierRencontre(d: DepsRencontres, userId: string, salon
   if (o.message !== undefined) {
     const m = o.message as any, texte = texteCourt(m?.texte, MESSAGE_MAX);
     if (!texte?.trim()) return { ok: false, raison: "invalide" };
-    patch.message = { sujet: texteCourt(m.sujet, 300) || null, texte };
+    patch.message = { sujet: texteCourt(m.sujet, 300) || null, texte, main: true };
   }
   if (o.vue !== undefined) {
     if (typeof o.vue !== "boolean") return { ok: false, raison: "invalide" };
@@ -95,13 +99,14 @@ export async function modifierRencontre(d: DepsRencontres, userId: string, salon
   return { ok: true };
 }
 
-export async function noterSalon(d: DepsRencontres, userId: string, salonId: number, o: { notes?: unknown; photos?: unknown }): Promise<{ ok: true } | Refus> {
-  if (!(await d.fiche(userId, salonId))) return { ok: false, raison: "introuvable" };
+export async function noterSalon(d: DepsRencontres, userId: string, salonId: number, o: { notes?: unknown; de?: unknown; photos?: unknown }): Promise<{ ok: true } | Refus> {
+  const f = await d.fiche(userId, salonId);
+  if (!f) return { ok: false, raison: "introuvable" };
   const patch: { notes?: string; photos?: number[] } = {};
   if (o.notes !== undefined) {
     const notes = texteCourt(o.notes, NOTES_MAX);
     if (notes === null) return { ok: false, raison: "invalide" };
-    patch.notes = notes;
+    patch.notes = typeof o.de === "string" ? reunirNotes(o.de, notes, f.notes ?? "") : notes;
   }
   if (o.photos !== undefined) {
     const photos = await photosLues(d, userId, o.photos);
@@ -151,7 +156,9 @@ export async function envoyee(d: DepsRencontres, userId: string, salonId: number
   if (!r) return { ok: false, raison: "introuvable" };
   if (r.envoyeLe) return { ok: true };
   if (!r.message) return { ok: false, raison: "invalide" };
-  if (r.leadId != null) await d.noterEnvoi(userId, r, r.message);
-  await d.ecrire(userId, salonId, { id, envoyeLe: d.maintenant() });
+  // Marqué d'abord : deux appuis à la fois ne laissent qu'une trace dans la discussion.
+  if (!(await d.marquerEnvoyee(userId, salonId, id, d.maintenant()))) return { ok: true };
+  try { if (r.leadId != null) await d.noterEnvoi(userId, r, r.message); }
+  catch (e) { await d.ecrire(userId, salonId, { id, envoyeLe: null }); throw e; }
   return { ok: true };
 }

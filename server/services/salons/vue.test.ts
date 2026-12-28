@@ -58,6 +58,20 @@ describe("la page d'un salon", () => {
     expect(assemblerVue(base({ aujourdhui: "2027-01-19", rencontres: [r], posts })).aEcrire).toBe(2);
     expect(assemblerVue(base({ aujourdhui: "2027-01-19", rencontres: [{ ...r, notes: "" }], posts })).aEcrire).toBe(0);
   });
+  it("une marque qui ne veut plus de message n'est pas comptée comme un texte à écrire", () => {
+    const r = { id: 1, leadId: 7, nom: "Maison Léa", vue: true, notes: "Lin", photos: [], canal: null, message: null, envoyeLe: null };
+    const v = assemblerVue(base({ aujourdhui: "2027-01-19", rencontres: [r], desinscrits: new Set([7]) }));
+    expect([v.aEcrire, v.rencontres[0].desinscrit]).toEqual([0, true]);
+  });
+  it("jour changé : seule la marque qui a lu l'ancien jour, et rien depuis, est à prévenir", () => {
+    const f = { ...base().fiche, changement: { genre: "jour" as const, le: "2027-01-08T08:00:00.000Z", anciens: ["2027-01-17"] } };
+    // Le jour a fait un aller-retour : elle a lu le 16, c'est encore le 16.
+    expect(assemblerVue(base({ fiche: f })).prospection.prevenues[0].avant).toBe(false);
+    const g = { ...f, jours: ["2027-01-17"], changement: { ...f.changement, anciens: ["2027-01-16"] } };
+    expect(assemblerVue(base({ fiche: g })).prospection.prevenues[0].avant).toBe(true);
+    const depuis = { leadId: 7, texte: "Je serai finalement à Who's Next dimanche 17", le: new Date("2027-01-09T09:00:00Z") };
+    expect(assemblerVue(base({ fiche: g, envoyes: [...base().envoyes, depuis] })).prospection.prevenues[0].avant).toBe(false);
+  });
   it("résumé pour le Planning : les fiches écartées ou annulées n'y sont pas", () => {
     const f = base().fiche;
     expect(resumer([f, { ...f, id: 2, statut: "ecarte" }, { ...f, id: 3, statut: "annule" }], "2027-01-10")).toEqual([{ id: 1, nom: "Who's Next", genre: "salon", jours: ["2027-01-16"], statut: "suivi", moment: "avant", campagnes: [11] }]);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dernierJour, memeSalon, momentDe, nommeLeSalon, phraseJours } from "./salons";
+import { dernierJour, memeSalon, momentDe, nommeLeSalon, phraseJours, reunirNotes } from "./salons";
 
 const whosNext = { statut: "suivi" as const, jours: ["2027-01-16"], debut: "2027-01-16", fin: "2027-01-18" };
 
@@ -44,6 +44,22 @@ describe("reconnaître un salon dans un texte", () => {
     expect(memeSalon(a, { nom: "WHO’S NEXT Paris 2027", debut: "2027-01-16", fin: "2027-01-16" })).toBe(true);
     expect(memeSalon(a, { nom: "Who's Next", debut: "2027-09-03", fin: "2027-09-05" })).toBe(false);
     expect(memeSalon(a, { nom: "Maison&Objet", debut: "2027-01-14", fin: "2027-01-18" })).toBe(false);
+  });
+});
+
+describe("une note écrite à deux endroits", () => {
+  it("rien n'a bougé ailleurs : son texte, tel quel", () => {
+    expect(reunirNotes("Lin", "Lin, 3 photos", "Lin")).toBe("Lin, 3 photos");
+    expect(reunirNotes("Lin", "", "Lin")).toBe("");
+  });
+  it("complétée ailleurs entre-temps : ce qui est ajouté ici va à la suite, rien ne se perd", () => {
+    expect(reunirNotes("Lin", "Lin\nRappeler mardi", "Lin et coton")).toBe("Lin et coton\nRappeler mardi");
+    expect(reunirNotes("", "Rappeler mardi", "Lin et coton")).toBe("Lin et coton\nRappeler mardi");
+  });
+  it("déjà enregistrée, ou rien de neuf ici : pas de doublon", () => {
+    expect(reunirNotes("Lin", "Lin et coton", "Lin et coton")).toBe("Lin et coton");
+    expect(reunirNotes("Lin", "Lin", "Lin et coton")).toBe("Lin et coton");
+    expect(reunirNotes("", "Rappeler mardi", "Lin\nRappeler mardi")).toBe("Lin\nRappeler mardi");
   });
 });
 

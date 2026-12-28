@@ -1,5 +1,5 @@
 // Les tables du suivi des salons. Toujours bornées à l'utilisatrice.
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { mediaLibrary, salonRencontres, salons, type Salon } from "@shared/schema";
 import type { RoleSalon, Suite } from "@shared/salons";
 import { db } from "../../db";
@@ -48,6 +48,12 @@ export async function ecrireRencontre(userId: string, salonId: number, { id, ...
     .onConflictDoUpdate({ target: [salonRencontres.salonId, salonRencontres.leadId], set: { vue: r.vue ?? true, updatedAt } })
     .returning({ id: salonRencontres.id });
   return l.id;
+}
+
+export async function marquerEnvoyee(userId: string, salonId: number, id: number, le: Date): Promise<boolean> {
+  const l = await db.update(salonRencontres).set({ envoyeLe: le, updatedAt: le })
+    .where(and(eq(salonRencontres.id, id), eq(salonRencontres.userId, userId), eq(salonRencontres.salonId, salonId), isNull(salonRencontres.envoyeLe))).returning({ id: salonRencontres.id });
+  return l.length > 0;
 }
 
 export async function mediasDe(userId: string, ids: number[]): Promise<Map<number, string>> {

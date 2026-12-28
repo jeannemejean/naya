@@ -16,14 +16,14 @@ import { gardeDepense } from "../routines/garde";
 import { lireGarde } from "../sequence-distinct";
 import { archiverTache, creerTache, modifierTache } from "../taches/ecrire-tache";
 import { lignesSalons } from "./dire";
-import type { DepsGeste, FicheSalon } from "./geste";
+import { annuler, changerJours, type DepsGeste, type FicheSalon } from "./geste";
 import { SCHEMA_LECTURE } from "./lecture";
 import { matiereDuSalon } from "./matiere";
 import type { DepsPassage } from "./passage";
 import { choisirComptes, preparerSuite, SCHEMA_COMPTE, type CompteLu, type DepsPreparer } from "./preparer";
 import { apresSalon, memeNom, type DepsRencontres, type Rencontre } from "./rencontres";
 import { raisonSalon } from "./retenue";
-import { creerFiche, ecrireRencontre, lireFiche, lireFiches, lireRencontres, ecrireSuite, majFiche, mediasDe, roleLu } from "./stockage";
+import { creerFiche, ecrireRencontre, lireFiche, lireFiches, lireRencontres, ecrireSuite, majFiche, marquerEnvoyee, mediasDe, roleLu } from "./stockage";
 import { assemblerVue, quiReste, type ProspectDuSalon } from "./vue";
 
 const aujourdhui = () => parisTodayString(new Date());
@@ -83,7 +83,7 @@ export const depsGeste: DepsGeste = {
     const p = await storage.getContentById(id, userId);
     if (!p || p.supprimeLe) return null;
     const etat = etatPost(p as any), enVol = ["posting", "uploading", "processing"].includes(p.postStatus ?? "");
-    return { jour: p.scheduledFor ? (await jourHeure(p.scheduledFor)).jour : null, publie: etat === "publie" || enVol || estExterne(p), libre: etat !== "valide" };
+    return { jour: p.scheduledFor ? (await jourHeure(p.scheduledFor)).jour : null, publie: etat === "publie" || enVol || estExterne(p), libre: etat !== "valide", lie: p.salonId != null };
   },
   async deplacerPost(userId, id, jour) {
     const message = await devalider(userId, id);
@@ -130,6 +130,7 @@ export const depsGeste: DepsGeste = {
       const r = await rendreJour(depsVacances, userId, jour, new Date());
       if (r && !r.ok) throw new Error(`jour ${jour} non rendu (${r.raison})`);
     }
+    await refermerJours(userId, jours);
   },
   async creerTache(userId, f, l) {
     const r = await creerTache(userId, {
@@ -146,6 +147,7 @@ export const depsGeste: DepsGeste = {
   },
 
   // ── Prospection ──
+  async postsQuiAnnoncent(userId, f) { return (await postsPerimes(userId, f)).map((p) => p.id); },
   async relireMessages(userId, f) {
     const { prospects, envoyes } = await prospectsDe(userId, f);
     const contactes = new Set(envoyes.map((e) => e.leadId));
@@ -162,6 +164,24 @@ export const depsGeste: DepsGeste = {
     return r.etat === "fait" ? { valeur: r.valeur } : null;
   },
 };
+
+/** Un jour rendu (un autre salon annulé, des vacances retirées) reste fermé si un salon suivi l'occupe. */
+export async function refermerJours(userId: string, jours: string[]): Promise<void> {
+  if (!jours.length) return;
+  for (const f of await lireFiches(userId)) {
+    if (f.statut !== "suivi") continue;
+    const siens = (f.suite?.lignes ?? []).flatMap((l) => (l.genre === "jour" && !l.visite && l.jour >= aujourdhui() && jours.includes(l.jour) ? [l.jour] : []));
+    await depsGeste.fermerJours(userId, siens, f.id);
+  }
+}
+
+/** Les posts à venir dont le texte annonce encore un ancien jour, ou une venue annulée. Le salon passé ne compte pas : on le raconte. */
+async function postsPerimes(userId: string, f: FicheSalon) {
+  if (!f.changement) return [];
+  const jour = [aujourdhui(), dernierJour(f)].sort()[0];
+  return (await storage.getPostsEntre(userId, new Date(), nuit(plusJours(aujourdhui(), 400))))
+    .filter((p) => etatPost(p as any) !== "publie" && !estExterne(p) && !!raisonSalon(`${p.title ?? ""}\n${p.body ?? ""}`, [f], { aujourdhui: jour }));
+}
 
 async function projetPrincipal(userId: string, f: FicheSalon): Promise<number | null> {
   return (await campagnesDe(userId, f)).find((c) => c.projectId != null)?.projectId ?? null;
@@ -262,6 +282,7 @@ export const depsRencontres: DepsRencontres = {
   },
   rencontres: (userId, id) => lireRencontres(userId, [id]),
   ecrire: ecrireRencontre,
+  marquerEnvoyee,
   photosAElle: photosDe,
   suspendre: (_userId, leadId, raison) => storage.mettreEnPauseSiActive(leadId, raison),
   async reprendre(userId, leadId, raison) {
@@ -329,6 +350,9 @@ export async function lancer(userId: string, id: number): Promise<boolean> {
   return true;
 }
 
+/** Un geste refusé (un autre est en cours) n'est pas fait : le passage le reprendra demain. */
+const abouti = async (geste: Promise<{ ok: boolean; raison?: string }>) => { const r = await geste; if (!r.ok) throw new Error(`geste refusé (${r.raison})`); };
+
 export const depsPassage: DepsPassage = {
   aujourdhui,
   garde: gardeDepense,
@@ -344,6 +368,8 @@ export const depsPassage: DepsPassage = {
   fiches: lireFiches,
   creer: creerFiche,
   majFiche,
+  changerJours: (userId, id, jours) => abouti(changerJours(depsGeste, userId, id, jours)),
+  annuler: (userId, id) => abouti(annuler(depsGeste, userId, id)),
   preparer: (userId, f) => preparerSuite(depsPreparer, userId, f, aujourdhui()),
   apres: (userId, f) => apresSalon(depsRencontres, userId, f.id),
 };
@@ -361,12 +387,16 @@ export async function lignesAccueil(userId: string, jour: string): Promise<Ligne
 export async function vueDe(userId: string, id: number): Promise<VueSalon | null> {
   const f = await lireFiche(userId, id);
   if (!f) return null;
-  const reste = f.statut === "annule" ? quiReste(f.suite) : null;
-  const [campagnes, { prospects, envoyes }, rencontres, tousPosts, tache] = await Promise.all([
-    campagnesDe(userId, f), prospectsDe(userId, f), lireRencontres(userId, [id]), postsDe(userId, reste ? reste.posts : id), reste?.tacheId != null ? storage.getTask(reste.tacheId) : null,
+  const reste = f.changement?.genre === "annulation" ? quiReste(f.statut === "annule" ? f.suite : null) : null;
+  const faux = new Set((await postsPerimes(userId, f)).map((p) => p.id));
+  const [campagnes, { prospects, envoyes }, rencontres, relies, autres, tache] = await Promise.all([
+    campagnesDe(userId, f), prospectsDe(userId, f), lireRencontres(userId, [id]), postsDe(userId, reste ? reste.posts : id), postsDe(userId, Array.from(faux)), reste?.tacheId != null ? storage.getTask(reste.tacheId) : null,
   ]);
-  const posts = reste ? tousPosts.filter((p) => p.etat !== "publie") : tousPosts;
+  // Un post hors de la suite qui annonce encore l'ancien jour se montre ici aussi.
+  const posts = [...relies.filter((p) => !reste || p.etat !== "publie"), ...autres.filter((p) => !relies.some((x) => x.id === p.id))].map((p) => ({ ...p, faux: faux.has(p.id) }));
+  const aEcrireA = rencontres.flatMap((r) => (r.leadId != null && r.vue && !r.message && !r.envoyeLe ? [r.leadId] : []));
+  const desinscrits = new Set((await Promise.all(aEcrireA.map(async (l) => ((await storage.isLeadUnsubscribed(l, userId)) ? [l] : [])))).flat());
   const tacheRestante = tache && tache.userId === userId && !tache.completed && !tache.archivedAt && tache.scheduledDate ? { titre: tache.title, jour: tache.scheduledDate } : null;
   const medias = await mediasDe(userId, Array.from(new Set([...f.photos, ...rencontres.flatMap((r) => r.photos)])));
-  return assemblerVue({ fiche: f, aujourdhui: aujourdhui(), campagnes: new Map(campagnes.map((c) => [c.id, c.name])), enTrain: enTrain.has(`${userId}|${id}`), prospects, envoyes, rencontres, medias, posts, tacheRestante });
+  return assemblerVue({ fiche: f, aujourdhui: aujourdhui(), campagnes: new Map(campagnes.map((c) => [c.id, c.name])), enTrain: enTrain.has(`${userId}|${id}`), prospects, envoyes, rencontres, medias, posts, desinscrits, tacheRestante });
 }

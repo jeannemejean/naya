@@ -58,6 +58,10 @@ export async function depsReprise(): Promise<DepsReprise> {
       for (const c of await s.getCampaigns(userId)) m.set(c.id, { name: c.name, startDate: c.startDate ?? null, endDate: c.endDate ?? null });
       return m;
     },
+    async salons(userId) {
+      const [{ lireFiches }, { premierJour }] = await Promise.all([import("../salons/stockage"), import("@shared/salons")]);
+      return new Map((await lireFiches(userId)).map((f) => [f.id, premierJour(f)]));
+    },
     async placerAteliers(userId, posts, aujourdhui) {
       const { placerTachesProductionPosts } = await import("../campagne/placement");
       return placerTachesProductionPosts(storage as any, { userId, posts, aujourdhui });

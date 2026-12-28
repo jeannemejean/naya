@@ -7,9 +7,9 @@ const LU = { nom: "Who's Next", genre: "salon" as const, lieu: "Paris", debut: "
 const campagne = (id: number, brief: string, x: object = {}) => ({ id, name: `C${id}`, projectId: 15, salonsLus: null as string | null, offer: null, campaignBrief: brief, messageAngle: null, messageInstructions: null, ...x });
 const fiche = (x: Partial<FicheSalon> = {}): FicheSalon => ({ id: 1, nom: "Who's Next", genre: "salon", debut: "2027-01-16", fin: "2027-01-18", jours: ["2027-01-16"], statut: "propose", campagnes: [{ id: 11, extrait: LU.extrait }], suite: null, changement: null, signal: null, ...x });
 
-let fiches: FicheSalon[], d: DepsPassage, lues: [number, string][], prepares: number[], apres: number[];
+let fiches: FicheSalon[], d: DepsPassage, lues: [number, string][], prepares: number[], apres: number[], gestes: string[];
 beforeEach(() => {
-  fiches = []; lues = []; prepares = []; apres = [];
+  fiches = []; lues = []; prepares = []; apres = []; gestes = [];
   d = {
     aujourdhui: () => "2026-12-28", garde: async () => null,
     campagnes: async () => [campagne(11, `${LU.extrait}.`)],
@@ -19,6 +19,8 @@ beforeEach(() => {
     creer: async (_u, salon, campagnes) => { fiches.push(fiche({ ...salon, campagnes })); },
     majFiche: async (_u, id, p) => { fiches = fiches.map((f) => (f.id === id ? { ...f, ...p } : f)); },
     preparer: async (_u, f) => { prepares.push(f.id); }, apres: async (_u, f) => { apres.push(f.id); },
+    changerJours: async (_u, id, jours) => { gestes.push(`jours ${jours}`); fiches = fiches.map((f) => (f.id === id ? { ...f, jours, suite: null } : f)); },
+    annuler: async (_u, id) => { gestes.push(`annuler ${id}`); },
   };
 });
 
@@ -48,6 +50,8 @@ describe("le passage du matin", () => {
     d.lire = async () => ({ salons: [{ ...LU, jours: ["2027-01-17"] }] });
     fiches = [fiche({ suite: { lignes: [] } })];
     await passageSalons(d, "u");
+    // Par le même geste qu'à l'écran : l'ancien jour reste connu, les messages prêts sont relus.
+    expect(gestes).toEqual(["jours 2027-01-17"]);
     expect(fiches[0]).toMatchObject({ jours: ["2027-01-17"], suite: null });
     expect(prepares).toEqual([1]);
     fiches = [fiche({ statut: "suivi", suite: { lignes: [] } })]; prepares = [];
@@ -63,6 +67,23 @@ describe("le passage du matin", () => {
       await passageSalons(d, "u");
       expect([jour, apres]).toEqual([jour, attendu]);
     }
+  });
+  it("une campagne corrigée pendant le salon : un jour déjà passé ne bloque pas la lecture", async () => {
+    d.aujourdhui = () => "2027-01-17";
+    d.lire = async () => ({ salons: [{ ...LU, jours: ["2027-01-16", "2027-01-18"] }] });
+    fiches = [fiche({ jours: ["2027-01-17"], debut: "2027-01-16" })];
+    await passageSalons(d, "u");
+    expect(gestes).toEqual(["jours 2027-01-18"]);
+    d.lire = async () => ({ salons: [{ ...LU, jours: ["2027-01-16"] }] }); gestes = []; lues = [];
+    await passageSalons(d, "u");
+    expect([gestes, lues.length]).toEqual([[], 1]);
+  });
+  it("une annulation restée en route se finit le lendemain", async () => {
+    d.campagnes = async () => [];
+    const annulation = { genre: "annulation" as const, le: "x", anciens: ["2027-01-16"] };
+    fiches = [fiche({ statut: "annule", changement: { ...annulation, enCours: true } }), fiche({ id: 2, statut: "annule", changement: annulation })];
+    await passageSalons(d, "u");
+    expect(gestes).toEqual(["annuler 1"]);
   });
   it("un salon passé jamais validé n'est plus préparé ; sans jour, on attend qu'elle le dise", async () => {
     d.campagnes = async () => [];
