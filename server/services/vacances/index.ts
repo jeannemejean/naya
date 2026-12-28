@@ -4,7 +4,7 @@
 // Ce qui se répète (créneaux réguliers, répétitions du plan) est rangé au lieu de s'empiler au retour.
 // Chaque tâche touchée garde sa place d'avant dans `actionData.vacances` : retirer la remet.
 import {
-  controlerVacances, estJourDeVacances, jourEnVacances, jourRendu, joursEntre, periodesVacances, vacancesEnCours,
+  controlerVacances, estJourDeVacances, jourEnVacances, jourRendu, joursEntre, periodesVacances, salonDuJour, vacancesEnCours,
   type JourDispo, type RefusVacances, type Vacances,
 } from "@shared/vacances";
 import { estTachePerso } from "@shared/vie-perso";
@@ -69,16 +69,19 @@ export function seRepete(t: TacheVacances): boolean {
 /** Ce que des vacances ne touchent pas : la vie perso, et « Publier », tenue par l'heure du post. */
 const horsVacances = (t: TacheVacances) => !!t.completed || !!t.archivedAt || !t.scheduledDate || estTachePerso(t) || estTachePublier(t.title);
 
-const periodes = async (d: DepsVacances, userId: string, aujourdhui: string): Promise<Vacances[]> => {
+/** `toutes` : jours fermés, salons compris. `vacances` : ce qui se montre et se retire comme des vacances. */
+const periodes = async (d: DepsVacances, userId: string, aujourdhui: string): Promise<{ toutes: Vacances[]; vacances: Vacances[] }> => {
   const l = await d.jours(userId, decaler(aujourdhui, -60), decaler(aujourdhui, 400));
-  return periodesVacances(l).filter((p) => p.fin >= aujourdhui);
+  const aVenir = (jours: JourDispo[]) => periodesVacances(jours).filter((p) => p.fin >= aujourdhui);
+  return { toutes: aVenir(l), vacances: aVenir(l.filter((j) => salonDuJour(j) === null)) };
 };
 const decaler = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 /** Les vacances en cours et à venir. */
-export const vacancesDe = (d: DepsVacances, userId: string, maintenant: Date) => periodes(d, userId, d.aujourdhui(maintenant));
+export const vacancesDe = async (d: DepsVacances, userId: string, maintenant: Date) => (await periodes(d, userId, d.aujourdhui(maintenant))).vacances;
 
-export async function poserVacances(d: DepsVacances, userId: string, demande: unknown, maintenant: Date): Promise<BilanVacances | RefusPose> {
+/** `salonId` : ce sont des jours de salon, pas des vacances. */
+export async function poserVacances(d: DepsVacances, userId: string, demande: unknown, maintenant: Date, salonId?: number): Promise<BilanVacances | RefusPose> {
   const aujourdhui = d.aujourdhui(maintenant);
   const c = controlerVacances(demande, { aujourdhui });
   if (!c.ok) return c;
@@ -86,8 +89,8 @@ export async function poserVacances(d: DepsVacances, userId: string, demande: un
   const r = await d.seul(userId, async (): Promise<BilanVacances> => {
     const avant = (await d.taches(userId, debut, fin)).filter((t) => !horsVacances(t));
     const reglages = new Map((await d.jours(userId, debut, fin)).map((j) => [j.date, j]));
-    await d.ecrireJours(userId, joursEntre(c.periode).map((j) => jourEnVacances(j, reglages.get(j))), []);
-    const actuelles = await periodes(d, userId, aujourdhui);
+    await d.ecrireJours(userId, joursEntre(c.periode).map((j) => jourEnVacances(j, reglages.get(j), salonId)), []);
+    const { toutes: actuelles, vacances } = await periodes(d, userId, aujourdhui);
     // Déjà déplacée par des vacances en cours ou à venir (prolongées, ou la semaine d'avant) : la toute
     // première place compte. Remise ailleurs par elle depuis, ou marque d'anciennes vacances : celle d'aujourd'hui.
     const place = (t: TacheVacances): PlaceAvant => {
@@ -111,7 +114,7 @@ export async function poserVacances(d: DepsVacances, userId: string, demande: un
     };
     const avancees = autres.filter((t) => ou(t) < debut).length;
     return {
-      ok: true, periodes: actuelles, deplacees: autres.length - avancees, avancees, rangees: repetees.length,
+      ok: true, periodes: vacances, deplacees: autres.length - avancees, avancees, rangees: repetees.length,
       posts: await d.posts(userId, debut, fin), echeances: autres.filter(manquee).map((t) => t.title),
     };
   });
@@ -126,7 +129,7 @@ async function rendre(d: DepsVacances, userId: string, p: Vacances, maintenant: 
   // Le réglage choisi (« Demi-journée AM ») s'écrit avant le re-tassage : ce qui revient se range dans la bonne moitié.
   const rendu = (j: JourDispo): JourDispo | null => (reglage ? { date: j.date, dayType: reglage, notes: null } : jourRendu(j));
   await d.ecrireJours(userId, jours.flatMap((j) => rendu(j) ?? []), jours.filter((j) => !rendu(j)).map((j) => j.date));
-  const restantes = await periodes(d, userId, aujourdhui);
+  const { toutes: restantes, vacances } = await periodes(d, userId, aujourdhui);
   const reprise = await d.premierJourTravaille(userId, aujourdhui);
   let deplacees = 0, rangees = 0;
   for (const t of await d.marquees(userId)) {
@@ -154,13 +157,13 @@ async function rendre(d: DepsVacances, userId: string, p: Vacances, maintenant: 
   // Un plan illisible ne doit pas empêcher le reste de reprendre sa place : son passage du matin continue.
   await d.reposerRepetitions(userId, reste, maintenant).catch((e: any) => console.error("[vacances] répétitions du plan :", e?.message ?? e));
   await d.retasser(userId, aujourdhui);
-  return { ok: true, periodes: restantes, deplacees, avancees: 0, rangees, posts: 0, echeances: [] };
+  return { ok: true, periodes: vacances, deplacees, avancees: 0, rangees, posts: 0, echeances: [] };
 }
 
 /** Retire une période, ou ce qu'il en reste. */
 export async function retirerVacances(d: DepsVacances, userId: string, debut: string, maintenant: Date): Promise<BilanVacances | RefusPose> {
   const r = await d.seul(userId, async (): Promise<BilanVacances | RefusPose> => {
-    const p = (await periodes(d, userId, d.aujourdhui(maintenant))).find((x) => x.debut === debut);
+    const p = (await periodes(d, userId, d.aujourdhui(maintenant))).vacances.find((x) => x.debut === debut);
     return p ? rendre(d, userId, p, maintenant, true) : { ok: false, raison: "introuvable" };
   });
   return r ? r.valeur : { ok: false, raison: "occupe" };

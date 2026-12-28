@@ -20,13 +20,23 @@ export const estJourDeVacances = (j: JourDispo) =>
 
 export const joursVacancesDe = (jours: JourDispo[]): Set<string> => new Set(jours.filter(estJourDeVacances).map((j) => j.date));
 
+/**
+ * Un jour de salon se bloque comme des vacances (rien n'y est placé, ses tâches reviennent si elle n'y va plus) ;
+ * sa note porte la fiche : « vacances|half-am|salon:12 ». Il ne s'affiche jamais comme des vacances.
+ */
+export const salonDuJour = (j: JourDispo): number | null => {
+  const m = estJourDeVacances(j) ? /\|salon:(\d+)$/.exec(j.notes ?? "") : null;
+  return m ? Number(m[1]) : null;
+};
+
 /** La journée une fois en vacances ; son réglage d'avant (demi-journée, déplacement…) est gardé dans la note. */
-export const jourEnVacances = (date: string, avant?: JourDispo): JourDispo =>
-  avant && estJourDeVacances(avant) ? avant : { date, dayType: "off", notes: avant ? `${NOTE_VACANCES}|${avant.dayType}` : NOTE_VACANCES };
+export const jourEnVacances = (date: string, avant?: JourDispo, salonId?: number): JourDispo =>
+  avant && estJourDeVacances(avant) ? avant
+    : { date, dayType: "off", notes: [NOTE_VACANCES, avant?.dayType ?? (salonId ? "" : null), salonId ? `salon:${salonId}` : null].filter((x) => x !== null).join("|") };
 
 /** La journée une fois les vacances retirées : son réglage d'avant, ou null si elle n'en avait pas. */
 export function jourRendu(j: JourDispo): JourDispo | null {
-  const avant = j.notes?.slice(NOTE_VACANCES.length + 1);
+  const avant = j.notes?.split("|")[1];
   return avant ? { date: j.date, dayType: avant, notes: null } : null;
 }
 

@@ -20,6 +20,7 @@
  * Ce qui manquait n'était pas un état de plus, mais UN CRAN entre « messages prêts » et
  * « invitation envoyée » : l'accord explicite de l'utilisatrice, porté par `validatedAt`.
  */
+import { estRaisonSalon } from "./salons/retenue";
 
 /** Le pipeline existant, tel que `shared/schema.ts` le documente sur `leads.stage`. */
 export const ETAPES_PROSPECT = [
@@ -98,7 +99,7 @@ export function doitReprendreApresValidation(
   etat: { status: string } | null | undefined,
   attention: string | null | undefined,
 ): boolean {
-  return etat?.status === "paused" && attention === RAISON_VALIDATION_MANQUANTE;
+  return etat?.status === "paused" && (attention === RAISON_VALIDATION_MANQUANTE || estRaisonSalon(attention));
 }
 
 /**

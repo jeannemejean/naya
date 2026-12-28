@@ -201,3 +201,24 @@ it("seRepete : le nom générique du levier, avec ou sans (1/2), critique ou non
   expect(seRepete(levier(1, "2026-12-31", "Relancer Adidas"))).toBe(false);
   expect(seRepete(t(1, "2026-12-31"))).toBe(false);
 });
+
+describe("un jour de salon", () => {
+  const SALON = { debut: "2027-01-02", fin: "2027-01-02" };
+  it("ferme la journée et déplace ses tâches, sans jamais s'afficher comme des vacances", async () => {
+    taches = [t(1, "2027-01-02")];
+    expect(await poserVacances(d, "u", SALON, MAINTENANT, 12)).toMatchObject({ ok: true, periodes: [], deplacees: 1 });
+    expect(voir(1)[0]).toBe("2027-01-03");
+    expect(jours.get("2027-01-02")?.notes).toBe("vacances||salon:12");
+    expect(await vacancesDe(d, "u", MAINTENANT)).toEqual([]);
+    expect(await rendreJour(d, "u", "2027-01-02", MAINTENANT)).toMatchObject({ ok: true, deplacees: 1 });
+    expect(voir(1)).toEqual(["2027-01-02", "10:00", false]);
+    expect(jours.has("2027-01-02")).toBe(false);
+  });
+  it("collé à des vacances : elles se retirent seules, le salon reste", async () => {
+    await poserVacances(d, "u", DEMANDE, MAINTENANT);
+    await poserVacances(d, "u", SALON, MAINTENANT, 12);
+    expect(await vacancesDe(d, "u", MAINTENANT)).toEqual([DEMANDE]);
+    expect(await retirerVacances(d, "u", DEMANDE.debut, MAINTENANT)).toMatchObject({ ok: true, periodes: [] });
+    expect([...jours.keys()]).toEqual(["2027-01-02"]);
+  });
+});

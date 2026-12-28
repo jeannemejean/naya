@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { controlerVacances, estJourOuvre, jourDeRetour, jourEnVacances, jourHorsVacances, jourRendu, joursEntre, joursVacancesDe, periodesVacances, premierJourTravaille, phraseVacances, vacancesEnCours, NOTE_VACANCES } from "./vacances";
+import { controlerVacances, estJourOuvre, jourDeRetour, jourEnVacances, jourHorsVacances, jourRendu, salonDuJour, joursEntre, joursVacancesDe, periodesVacances, premierJourTravaille, phraseVacances, vacancesEnCours, NOTE_VACANCES } from "./vacances";
 
 const jour = (date: string, notes: string | null = NOTE_VACANCES, dayType = "off") => ({ date, dayType, notes });
 
@@ -91,5 +91,15 @@ describe("le réglage d'avant d'une journée", () => {
     expect(jourEnVacances("2026-12-24", enVacances)).toBe(enVacances); // prolongées : le premier réglage reste
     expect(jourRendu(enVacances)).toEqual(demi);
     expect(jourRendu(jourEnVacances("2026-12-24"))).toBeNull();
+  });
+  it("un jour de salon se ferme pareil, porte sa fiche et rend le même réglage", () => {
+    const salon = jourEnVacances("2027-01-15", { date: "2027-01-15", dayType: "half-am", notes: null }, 12);
+    expect(salon).toEqual({ date: "2027-01-15", dayType: "off", notes: "vacances|half-am|salon:12" });
+    expect(salonDuJour(salon)).toBe(12);
+    expect(jourRendu(salon)).toEqual({ date: "2027-01-15", dayType: "half-am", notes: null });
+    const samedi = jourEnVacances("2027-01-16", undefined, 12);
+    expect(salonDuJour(samedi)).toBe(12);
+    expect(jourRendu(samedi)).toBeNull();
+    expect(salonDuJour(jourEnVacances("2027-01-16"))).toBeNull();
   });
 });

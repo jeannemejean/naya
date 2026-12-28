@@ -46,6 +46,7 @@ vi.mock("../storage", () => ({
 
 // Le suivi de santé ne touche jamais une vraie base dans les tests.
 vi.mock("./fil/etat-taches-fond", () => ({ suivrePassage: async (_n: string, fn: () => Promise<unknown>) => fn() }));
+vi.mock("./salons/retenue-deps", () => ({ salonsDeRetenue: vi.fn(async () => []) }));
 vi.mock("./unipile-mail", () => ({ sendEmailUnipile: vi.fn() }));
 
 vi.mock("./sequence-message", () => ({
@@ -61,6 +62,7 @@ vi.mock("./linkedin", () => ({
   checkConnection: vi.fn(async () => ({ ok: true, connected: false, error: null })),
 }));
 
+import { salonsDeRetenue } from "./salons/retenue-deps";
 import {
   planNextStep,
   withinSendingWindow,
@@ -1045,6 +1047,42 @@ describe("runProspectionSender — worker loop (intégration)", () => {
       (generateStepMessage as any).mockResolvedValue({ subject: "Objet", body: "Relance", redige: true });
       await runProspectionSender();
       expect(storage.claimStepSend).toHaveBeenCalled();
+    });
+
+    describe("suivi des salons", () => {
+      const annule = { nom: "Who's Next", statut: "annule", jours: ["2099-01-16"], debut: "2099-01-16", fin: "2099-01-18", changement: { genre: "annulation", le: "2026-01-01T00:00:00Z", anciens: ["2099-01-16"] } };
+      afterEach(() => { vi.mocked(salonsDeRetenue).mockReset().mockResolvedValue([]); });
+
+      it("elle n'y va plus : le message qui l'annonce ne part pas, et redemande sa validation", async () => {
+        vi.mocked(salonsDeRetenue).mockResolvedValue([annule as any]);
+        (storage.getDueEnrollments as any).mockResolvedValue([baseState()]);
+        (generateStepMessage as any).mockResolvedValue({ subject: "Objet", body: "Je serai à Who's Next samedi." });
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        await runProspectionSender();
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(storage.claimStepSend).not.toHaveBeenCalled();
+        expect(storage.updateLead).toHaveBeenCalledWith(1, "u1", { validatedAt: null });
+        expect(storage.updateLeadSequenceState).toHaveBeenCalledWith(1, { status: "paused", nextRunAt: null });
+        expect(storage.setLeadSequenceGuard).toHaveBeenCalledWith(1, expect.objectContaining({ attention: expect.stringContaining("Tu ne vas plus à Who's Next") }));
+      });
+
+      it("un message qui ne parle pas du salon part normalement", async () => {
+        vi.mocked(salonsDeRetenue).mockResolvedValue([annule as any]);
+        (storage.getDueEnrollments as any).mockResolvedValue([baseState()]);
+        (generateStepMessage as any).mockResolvedValue({ subject: "Objet", body: "Une idée pour ta marque." });
+        await runProspectionSender();
+        expect(storage.claimStepSend).toHaveBeenCalled();
+      });
+
+      it("salons illisibles : rien ne part, la séquence reste active et sera réessayée", async () => {
+        vi.mocked(salonsDeRetenue).mockRejectedValue(new Error("base coupée"));
+        (storage.getDueEnrollments as any).mockResolvedValue([baseState()]);
+        (generateStepMessage as any).mockResolvedValue({ subject: "Objet", body: "Je serai à Who's Next samedi." });
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        await runProspectionSender();
+        expect(storage.claimStepSend).not.toHaveBeenCalled();
+        expect(storage.updateLeadSequenceState).not.toHaveBeenCalled();
+      });
     });
 
     it("validation retirée : rien ne se rédige ni ne part, séquence en pause, raison visible", async () => {

@@ -21,6 +21,8 @@ import { decisionPublic, normaliserPublic, RAISON_EXCLUSION } from "./campagne-p
 import { decideNextStep, planAfterStep } from "./sequence-engine";
 import { nextTropProcheState, lireGarde, RAISON_TROP_PROCHE, MAX_TROP_PROCHE_CONSECUTIFS } from "./sequence-distinct";
 import { raisonDeRetenue, RAISON_VALIDATION_MANQUANTE } from "./prospection-validation";
+import { raisonSalon } from "./salons/retenue";
+import { salonsDeRetenue } from "./salons/retenue-deps";
 import { BriefIncompletError, generateStepMessage, combineInstructions, roleDeTouche } from "./sequence-message";
 import { accrocheDuBrief } from "./prospection/ce-qui-marche";
 import { estLeadTest } from "@shared/mode-test";
@@ -51,7 +53,7 @@ import { passage } from "../arret-propre";
 import { zonesForCountry } from "./prospection-target-zones";
 import { zoneForCity } from "./prospection-target-cities";
 import { estContrainteLead } from "./prospection-suppression";
-import { fuseauUtilisatrice } from "../utils/timezone";
+import { fuseauUtilisatrice, parisTodayString } from "../utils/timezone";
 import { suivrePassage } from "./fil/etat-taches-fond";
 
 const POLL_MS = 60_000;
@@ -522,6 +524,12 @@ async function passerProspection(): Promise<void> {
     const cle = `${uid}:${campaignId}`;
     if (!identites.has(cle)) identites.set(cle, identiteCampagne(uid, campaignId, prefs));
     return identites.get(cle)!;
+  };
+  // Suivi des salons : ceux de chaque utilisatrice, lus une fois par passage (vide hors interrupteur).
+  const salonsLus = new Map<string, ReturnType<typeof salonsDeRetenue>>();
+  const getSalons = (uid: string) => {
+    if (!salonsLus.has(uid)) salonsLus.set(uid, salonsDeRetenue(uid));
+    return salonsLus.get(uid)!;
   };
   const getPrefs = async (uid: string) => {
     if (!prefsCache.has(uid)) prefsCache.set(uid, await storage.getUserPreferences(uid));
@@ -1156,6 +1164,21 @@ async function passerProspection(): Promise<void> {
       const retenueFraiche = raisonDeRetenue({ stage: prospectFrais?.stage, validatedAt: prospectFrais?.validatedAt });
       if (retenueFraiche) {
         await retenir(lead, step.id, retenueFraiche);
+        continue;
+      }
+      // Elle ne va plus à ce salon, elle y va un autre jour, ou il est passé : un message qui l'annonce
+      // encore ne part pas. Il redemande sa validation, qui relance la séquence une fois le texte corrigé.
+      let retenueSalon: string | null;
+      try {
+        retenueSalon = raisonSalon(`${subject}\n${body}`, await getSalons(state.userId), { premierContact: !state.lastStepSentAt, aujourdhui: parisTodayString(now) });
+      } catch (e: any) {
+        console.error(`[ProspectionSender] salons illisibles avant envoi (lead ${state.leadId}) — rien envoyé : ${String(e?.message ?? e)}`);
+        continue;
+      }
+      if (retenueSalon) {
+        await storage.updateLead(lead.id, state.userId, { validatedAt: null } as any)
+          .catch((e: any) => console.error("[ProspectionSender] retrait de la validation échoué", e.message));
+        await retenir(lead, step.id, retenueSalon);
         continue;
       }
       // Même personne sur une AUTRE fiche (même email, même identifiant ou profil LinkedIn)

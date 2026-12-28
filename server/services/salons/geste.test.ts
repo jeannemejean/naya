@@ -1,0 +1,179 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import type { LignePost, LigneSuite, StatutSalon } from "@shared/salons";
+import { annuler, changerJours, rafraichir, revenir, validerSuite, type DepsGeste, type FicheSalon } from "./geste";
+
+const lignePost = (s: Partial<LignePost> & { cle: string }): LignePost => ({
+  genre: "post", role: "annonce", projetId: 15, projet: "Agence", reseau: "linkedin", format: "text", jour: "2027-01-12", heure: "08:30",
+  titre: "On y sera", idee: "Dire le jour", langue: null, contentId: null, repris: false, remplace: null, ...s,
+});
+const SUITE: LigneSuite[] = [
+  lignePost({ cle: "annonce-15", remplace: { id: 3, titre: "Sujet", vers: "2027-01-26" } }),
+  { cle: "jour-2027-01-16", genre: "jour", jour: "2027-01-16", visite: null },
+  lignePost({ cle: "post-332", role: "jour", jour: "2027-01-16", contentId: 332, repris: true }),
+  { cle: "messages", genre: "messages", jour: "2027-01-18", tacheId: null, repris: false, titre: "Écrire aux marques rencontrées à Who's Next" },
+  lignePost({ cle: "apres-15", role: "apres", jour: "2027-01-20" }),
+];
+
+type Post = { jour: string; salonId: number | null; role: string | null; valide?: boolean; publie?: boolean; range?: boolean };
+let fiche: FicheSalon, posts: Map<number, Post>, taches: Map<number, { jour: string; range?: boolean }>, fermes: Set<string>, d: DepsGeste, ateliers: number[][], messages: string[], panne: number | null, aujourdhui: string;
+beforeEach(() => {
+  fiche = { id: 1, nom: "Who's Next", genre: "salon", debut: "2027-01-16", fin: "2027-01-18", jours: ["2027-01-16"], statut: "propose" as StatutSalon, campagnes: [{ id: 11, extrait: "x" }], suite: { lignes: SUITE }, changement: null, signal: null };
+  posts = new Map([[332, { jour: "2027-01-16", salonId: null, role: null }], [3, { jour: "2027-01-12", salonId: null, role: null }]]);
+  taches = new Map(); fermes = new Set(); ateliers = []; messages = []; panne = null; aujourdhui = "2026-12-28";
+  let suivant = 900;
+  d = {
+    maintenant: () => new Date(`${aujourdhui}T09:00:00Z`), aujourdhui: () => aujourdhui,
+    estTravaille: async () => (iso) => ![0, 6].includes(new Date(`${iso}T12:00:00Z`).getUTCDay()),
+    fiche: async (_u, id) => (id === 1 ? structuredClone(fiche) : undefined),
+    majFiche: async (_u, _id, patch) => { fiche = structuredClone({ ...fiche, ...patch }); },
+    creerPost: async (_u, salonId, l) => { if (panne === posts.size) { panne = null; throw new Error("base coupée"); } const id = suivant++; posts.set(id, { jour: l.jour, salonId, role: l.role }); return id; },
+    lierPost: async (_u, id, salonId, role) => { const p = posts.get(id); if (!p) return false; p.salonId = salonId; p.role = role; return true; },
+    delierPost: async (_u, id) => { const p = posts.get(id)!; p.salonId = null; p.valide = false; },
+    etatPost: async (_u, id) => { const p = posts.get(id); return !p || p.range ? null : { jour: p.jour, publie: !!p.publie, libre: !p.valide }; },
+    deplacerPost: async (_u, id, jour) => { const p = posts.get(id)!; p.jour = jour; p.valide = false; },
+    relirePost: async (_u, id) => { posts.get(id)!.valide = false; },
+    rangerPost: async (_u, id) => { posts.get(id)!.range = true; },
+    restaurerPost: async (_u, id) => { posts.get(id)!.range = false; },
+    placerAteliers: async (_u, ids) => { ateliers.push(ids); },
+    fermerJours: async (_u, jours) => { for (const j of jours) fermes.add(j); },
+    rendreJours: async (_u, jours) => { for (const j of jours) fermes.delete(j); },
+    creerTache: async (_u, _s, t) => { const id = suivant++; taches.set(id, { jour: t.jour }); return id; },
+    deplacerTache: async (_u, id, jour) => { const t = taches.get(id); if (!t) return false; t.jour = jour; return true; },
+    rangerTache: async (_u, id, range) => { taches.get(id)!.range = range; },
+    relireMessages: async (_u, f) => { messages.push(`${f.statut} ${f.changement?.anciens.join()}`); return 9; },
+    seul: async (_u, fn) => ({ valeur: await fn() }),
+  };
+});
+const tout = () => SUITE.map((l) => l.cle);
+
+describe("valider la suite", () => {
+  it("crée ce qui manque, relie ce qui existe, ferme le jour et recule le sujet remplacé", async () => {
+    expect(await validerSuite(d, "u", 1, tout())).toEqual({ ok: true });
+    expect(fiche.statut).toBe("suivi");
+    expect([...posts.values()].filter((p) => p.salonId === 1).map((p) => p.role)).toEqual(["jour", "annonce", "apres"]);
+    expect(posts.get(3)!.jour).toBe("2027-01-26");
+    expect([...fermes]).toEqual(["2027-01-16"]);
+    expect([...taches.values()]).toEqual([{ jour: "2027-01-18" }]);
+    expect(ateliers).toEqual([[900, 902]]);
+    expect(fiche.suite!.lignes.every((l) => l.genre !== "post" || l.contentId !== null)).toBe(true);
+  });
+  it("une ligne décochée n'existe nulle part", async () => {
+    await validerSuite(d, "u", 1, ["jour-2027-01-16", "inconnue"]);
+    expect(posts.size).toBe(2);
+    expect(posts.get(3)!.jour).toBe("2027-01-12");
+    expect(taches.size).toBe(0);
+    expect(fiche.suite!.lignes.map((l) => l.cle)).toEqual(["jour-2027-01-16"]);
+  });
+  it("une panne au milieu : la reprise ne crée rien en double", async () => {
+    panne = 3;
+    await expect(validerSuite(d, "u", 1, tout())).rejects.toThrow("base coupée");
+    expect(fiche.statut).toBe("propose");
+    expect(await validerSuite(d, "u", 1, tout())).toEqual({ ok: true });
+    expect([...posts.values()].filter((p) => p.role === "annonce")).toHaveLength(1);
+    expect([...posts.values()].filter((p) => p.role === "apres")).toHaveLength(1);
+  });
+  it("cliqué deux fois : la deuxième ne fait rien", async () => {
+    await validerSuite(d, "u", 1, tout());
+    const avant = posts.size;
+    expect(await validerSuite(d, "u", 1, tout())).toEqual({ ok: true });
+    expect([posts.size, taches.size]).toEqual([avant, 1]);
+  });
+  it("refuse une fiche inconnue, sans jour ou sans suite", async () => {
+    expect(await validerSuite(d, "u", 2, [])).toEqual({ ok: false, raison: "introuvable" });
+    fiche.jours = [];
+    expect(await validerSuite(d, "u", 1, tout())).toEqual({ ok: false, raison: "pas_prete" });
+    fiche.jours = ["2027-01-16"]; fiche.suite = null;
+    expect(await validerSuite(d, "u", 1, tout())).toEqual({ ok: false, raison: "pas_prete" });
+  });
+  it("le sujet à reculer a été validé entre-temps : il garde sa place", async () => {
+    posts.get(3)!.valide = true;
+    await validerSuite(d, "u", 1, tout());
+    expect(posts.get(3)!.jour).toBe("2027-01-12");
+  });
+});
+
+describe("une proposition qui a vieilli", () => {
+  it("l'annonce dont le jour est passé glisse à demain, et disparaît la veille du salon", () => {
+    const annonce = (auj: string) => rafraichir({ lignes: SUITE }, ["2027-01-16"], auj).lignes.find((l) => l.cle === "annonce-15")?.jour;
+    expect(annonce("2027-01-11")).toBe("2027-01-12");
+    expect(annonce("2027-01-13")).toBe("2027-01-14");
+    expect(annonce("2027-01-15")).toBeUndefined();
+  });
+});
+
+describe("changer de jour", () => {
+  beforeEach(async () => { await validerSuite(d, "u", 1, tout()); posts.get(900)!.valide = true; });
+  it("le planning, les posts et la tâche suivent ; l'annonce déjà validée est à relire ; les messages sont retenus", async () => {
+    expect(await changerJours(d, "u", 1, ["2027-01-18"])).toEqual({ ok: true, messages: 9 });
+    expect(fiche).toMatchObject({ jours: ["2027-01-18"], signal: null, changement: { genre: "jour", anciens: ["2027-01-16"] } });
+    expect([...fermes]).toEqual(["2027-01-18"]);
+    expect(posts.get(332)!.jour).toBe("2027-01-18");
+    expect(posts.get(900)).toMatchObject({ jour: "2027-01-12", valide: false });
+    expect(posts.get(902)!.jour).toBe("2027-01-20"); // déjà après le retour : elle ne bouge pas sans raison
+    expect([...taches.values()]).toEqual([{ jour: "2027-01-19" }]);
+    expect(messages).toEqual(["suivi 2027-01-16"]);
+  });
+  it("le post d'après trop tôt recule du même écart, sur un jour travaillé", async () => {
+    await changerJours(d, "u", 1, ["2027-01-20"]);
+    expect(posts.get(902)!.jour).toBe("2027-01-25"); // 20 + 4 jours tombe un dimanche
+  });
+  it("avancé avant l'annonce : elle passe à la veille", async () => {
+    await changerJours(d, "u", 1, ["2027-01-12"]);
+    expect(posts.get(900)!.jour).toBe("2027-01-11");
+    expect(fiche).toMatchObject({ debut: "2027-01-12", fin: "2027-01-18" });
+    expect([...taches.values()]).toEqual([{ jour: "2027-01-13" }]);
+  });
+  it("un post déjà publié ne bouge pas", async () => {
+    posts.get(900)!.publie = true;
+    await changerJours(d, "u", 1, ["2027-01-12"]);
+    expect(posts.get(900)!.jour).toBe("2027-01-12");
+  });
+  it("changé deux fois : les deux anciens jours restent connus ; revenir au premier le retire", async () => {
+    await changerJours(d, "u", 1, ["2027-01-18"]);
+    await changerJours(d, "u", 1, ["2027-01-17"]);
+    expect(fiche.changement!.anciens).toEqual(["2027-01-16", "2027-01-18"]);
+    await changerJours(d, "u", 1, ["2027-01-16"]);
+    expect(fiche.changement!.anciens).toEqual(["2027-01-17", "2027-01-18"]);
+  });
+  it("refuse un jour passé, illisible ou une liste vide ; le même jour ne change rien", async () => {
+    for (const j of [["2026-12-01"], ["demain"], []]) expect(await changerJours(d, "u", 1, j)).toEqual({ ok: false, raison: "dates" });
+    expect(await changerJours(d, "u", 1, ["2027-01-16"])).toEqual({ ok: true, messages: 0 });
+    expect(fiche.changement).toBeNull();
+  });
+  it("pas encore validé : le jour se corrige et la suite se refait", async () => {
+    fiche = { ...fiche, statut: "propose", jours: [] };
+    expect(await changerJours(d, "u", 1, ["2027-01-17"])).toEqual({ ok: true, messages: 0 });
+    expect(fiche).toMatchObject({ statut: "propose", jours: ["2027-01-17"], suite: null, changement: null });
+  });
+});
+
+describe("ne plus y aller", () => {
+  beforeEach(async () => { await validerSuite(d, "u", 1, tout()); posts.get(332)!.valide = true; });
+  it("ce que Naya a créé est rangé, ses posts à elle restent mais ne partent plus, le jour est rendu", async () => {
+    expect(await annuler(d, "u", 1)).toEqual({ ok: true, messages: 9 });
+    expect(fiche).toMatchObject({ statut: "annule", changement: { genre: "annulation", anciens: ["2027-01-16"] } });
+    expect([posts.get(900)!.range, posts.get(902)!.range]).toEqual([true, true]);
+    expect(posts.get(332)).toMatchObject({ salonId: null, valide: false });
+    expect(posts.get(332)!.range).toBeUndefined();
+    expect(fermes.size).toBe(0);
+    expect([...taches.values()]).toEqual([{ jour: "2027-01-18", range: true }]);
+  });
+  it("un post déjà publié n'est pas touché", async () => {
+    posts.get(900)!.publie = true;
+    await annuler(d, "u", 1);
+    expect(posts.get(900)!.range).toBeUndefined();
+  });
+  it("finalement si : tout revient", async () => {
+    await annuler(d, "u", 1);
+    expect(await revenir(d, "u", 1)).toEqual({ ok: true });
+    expect(fiche).toMatchObject({ statut: "suivi", changement: null });
+    expect([posts.get(900)!.range, posts.get(332)!.salonId, [...fermes], [...taches.values()][0].range]).toEqual([false, 1, ["2027-01-16"], false]);
+  });
+  it("une proposition refusée n'a rien à défaire, et peut revenir", async () => {
+    fiche = { ...fiche, statut: "propose" };
+    expect(await annuler(d, "u", 1)).toEqual({ ok: true, messages: 0 });
+    expect(fiche.statut).toBe("ecarte");
+    expect(await revenir(d, "u", 1)).toEqual({ ok: true });
+    expect(fiche.statut).toBe("propose");
+  });
+});
