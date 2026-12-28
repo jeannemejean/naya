@@ -6335,6 +6335,7 @@ const fr = {
    valide: "C'est en place",
    jour: "Le nouveau jour est noté partout",
    annule: "C'est annulé, ta journée est rendue",
+   reste: "C'est noté, les jours qui restaient sont rendus",
    ecarte: "C'est noté, Naya ne t'en parle plus",
    revenu: "C'est remis en place",
    messages_one: "{{count}} message prêt annonce l'ancien jour : il attend ta correction.",
@@ -6343,6 +6344,7 @@ const fr = {
   jours: {
    question: "Quel jour y seras-tu ?",
    autre: "Un autre jour",
+   fait: "{{jour}}, déjà fait",
    valider: "Enregistrer",
    fermer: "Ne rien changer",
   },
@@ -6382,7 +6384,7 @@ const fr = {
   posts: {
    titre: "Tes posts",
    sansTitre: "Post sans titre",
-   etat: { attend_notes: "Attend tes notes", a_rediger: "Naya l'écrit à l'ouverture", brouillon: "À relire", valide: "Validé", publie: "Publié" },
+   etat: { a_corriger: "À corriger", attend_notes: "Attend tes notes", a_rediger: "Naya l'écrit à l'ouverture", brouillon: "À relire", valide: "Validé", publie: "Publié" },
   },
   marques: {
    titreJour: "Qui as-tu vu ?",
@@ -6397,6 +6399,7 @@ const fr = {
    inconnue: "Aucune marque de ce nom dans ta prospection.",
    vide: "Aucune marque pour l'instant. Écris son nom pour l'ajouter.",
    oubli: "Une marque oubliée ?",
+   desinscrite: "Cette marque ne veut plus de message : Naya ne lui écrit pas.",
   },
   notes: {
    dicter: "Dicter",
@@ -6405,6 +6408,7 @@ const fr = {
    photo: "Ajouter une photo",
    photoEnCours: "Envoi de la photo…",
    photoRatee: "La photo n'est pas partie. Réessaie avec un meilleur réseau.",
+   retraitRate: "La photo n'a pas pu être retirée. Réessaie dans un instant.",
    photoN: "Photo {{n}}",
    retirerPhoto: "Retirer la photo {{n}}",
    en_cours: "J'enregistre…",
@@ -6428,8 +6432,8 @@ const fr = {
    bouton: "J'ai fini mes notes",
    enCours_one: "Naya écrit : encore {{count}} texte. Tu peux quitter la page.",
    enCours_other: "Naya écrit : encore {{count}} textes. Tu peux quitter la page.",
-   reste_one: "Naya n'a pas réussi à écrire {{count}} texte. Elle réessaie demain matin.",
-   reste_other: "Naya n'a pas réussi à écrire {{count}} textes. Elle réessaie demain matin.",
+   reste_one: "Naya n'a pas réussi à écrire {{count}} texte.",
+   reste_other: "Naya n'a pas réussi à écrire {{count}} textes.",
    encore: "Réessayer maintenant",
   },
   changement: {
@@ -6451,6 +6455,8 @@ const fr = {
    posts: "Ces posts sont encore prévus",
    tache: "Ta tâche « {{titre}} » reste au {{jour}}.",
    ecarte: "Naya ne te propose rien autour de ce salon.",
+   enCours: "Tu n'y vas plus, mais Naya n'a pas fini de tout annuler. Elle reprend demain matin.",
+   terminer: "Terminer maintenant",
    revenir: "Finalement, j'y vais",
   },
   apres: { note: "Tu y étais jusqu'au {{jour}}. Tes notes restent ici." },

@@ -11,8 +11,8 @@ import { BOUTON, BOUTON_FORT, CARTE, GRIS, LIEN, TITRE_PAGE } from "@/components
 import { formatLocalDate } from "@/lib/dateUtils";
 import { heureAffichee, jourLong, majuscule } from "@/lib/strategies-textes";
 import { useToast } from "@/hooks/use-toast";
-import { lienMarques, lienPost, parCampagne, useGeste, useSalon } from "./api";
-import { ChoixJours } from "./ChoixJours";
+import { lienMarques, lienPost, parCampagne, useCoches, useGeste, useSalon } from "./api";
+import { ChoixJours, joursAEnvoyer } from "./ChoixJours";
 import { Notes } from "./Notes";
 import { FiniNotes, Rencontres } from "./Rencontres";
 import { SuiteAValider } from "./SuiteAValider";
@@ -21,8 +21,9 @@ const PAVE = `${CARTE} p-[18px] sm:p-6`;
 const Titre = ({ id, children }: { id?: string; children: ReactNode }) => <h2 id={id} className="text-[18px] font-semibold">{children}</h2>;
 const useLangue = () => (useTranslation().i18n.language?.startsWith("en") ? "en" as const : "fr" as const);
 
-/** Où en est un post du salon : celui du jour et celui d'après attendent ses notes. */
-export function etatPostSalon(p: VuePostSalon, salon: Pick<VueSalon, "aEcrire" | "notes" | "photos" | "rencontres">): "attend_notes" | "a_rediger" | "brouillon" | "valide" | "publie" {
+/** Où en est un post du salon : celui du jour et celui d'après attendent ses notes ; un texte périmé passe avant tout. */
+export function etatPostSalon(p: VuePostSalon, salon: Pick<VueSalon, "aEcrire" | "notes" | "photos" | "rencontres">): "a_corriger" | "attend_notes" | "a_rediger" | "brouillon" | "valide" | "publie" {
+  if (p.faux && p.etat !== "publie") return "a_corriger";
   const desNotes = !!salon.notes.trim() || salon.rencontres.some((r) => r.vue && r.notes.trim());
   return p.etat === "a_rediger" && p.role !== "annonce" && !desNotes ? "attend_notes" : p.etat;
 }
@@ -37,6 +38,7 @@ function Posts({ salon, roles, titre = "salons.posts.titre" }: { salon: VueSalon
       <Titre id={`salon-posts-${roles[0]}`}>{t(titre)}</Titre>
       <ul className="mt-1 divide-y divide-border">
         {posts.map((p) => {
+          const etat = etatPostSalon(p, salon);
           const jour = p.jour ? phraseJours([p.jour], langue) : "";
           const quand = p.jour && p.heure ? t("salons.jourHeure", { jour, heure: heureAffichee(langue, p.heure) }) : jour;
           return (
@@ -45,7 +47,7 @@ function Posts({ salon, roles, titre = "salons.posts.titre" }: { salon: VueSalon
                 <Link href={lienPost(p)} className={`${LIEN} font-semibold`}>{p.titre || t("salons.posts.sansTitre")}</Link>
                 <p className={`text-[15px] ${GRIS}`}>{[nomReseau(p.reseau), p.projet, quand].filter(Boolean).join(" · ")}</p>
               </div>
-              <span className={`text-[15px] ${GRIS}`}>{t(`salons.posts.etat.${etatPostSalon(p, salon)}`)}</span>
+              <span className={`text-[15px] ${etat === "a_corriger" ? "text-destructive" : GRIS}`}>{t(`salons.posts.etat.${etat}`)}</span>
             </li>
           );
         })}
@@ -121,31 +123,41 @@ function EnPlace({ salon }: { salon: VueSalon }) {
 export function FicheSalon({ salon, onRelire }: { salon: VueSalon; onRelire: () => void }) {
   const { t, i18n } = useTranslation();
   const { toast } = useToast();
-  const langue = useLangue(), geste = useGeste(salon.id);
+  const langue = useLangue(), geste = useGeste(salon.id), discret = useGeste(salon.id);
+  const coches = useCoches(salon, discret);
+  const aujourdhui = formatLocalDate(new Date());
   const [changer, setChanger] = useState(false);
   const [alertes, setAlertes] = useState<string[]>([]);
   const [lance, setLance] = useState(false);
+  // La suite est demandée une fois à l'ouverture ; un changement de jour la refait tout seul.
+  const [suiteDemandee, setSuiteDemandee] = useState(false);
   const occupe = geste.isPending, { moment } = salon;
   const jours = phraseJours(salon.jours, langue), dates = phraseJours(joursEntre(salon.debut, salon.fin), langue);
-  const lancer = () => geste.mutate({ chemin: "/preparer" }, { onSuccess: () => { setLance(true); onRelire(); } });
+  const lancer = (demande: (v: boolean) => void) => geste.mutate({ chemin: "/preparer" }, { onSuccess: () => { demande(true); onRelire(); } });
   // Une fiche sans suite (le passage du matin n'a pas abouti, ou le jour vient de changer) : Naya s'y met à l'ouverture.
   const sansSuite = moment === "a_valider" && !salon.suite;
-  useEffect(() => { if (sansSuite && !salon.enTrain && !lance) lancer(); }, [sansSuite]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (sansSuite && !salon.enTrain && !suiteDemandee) lancer(setSuiteDemandee); }, [sansSuite]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const agir = (chemin: string, corps?: unknown, dire?: string) => geste.mutate({ chemin, corps, partout: true }, {
+  const agir = (chemin: string, corps?: unknown, dire?: string | ((s: VueSalon | null) => string)) => geste.mutate({ chemin, corps, partout: true }, {
     onSuccess: (r) => {
-      setChanger(false); setAlertes(r.alertes ?? []);
-      if (dire) toast({ title: t(dire), description: r.messages ? t("salons.fait.messages", { count: r.messages }) : undefined });
+      setChanger(false); setAlertes(r.alertes ?? []); if (chemin === "/jours") setSuiteDemandee(true);
+      if (dire) toast({ title: t(typeof dire === "string" ? dire : dire(r.salon)), description: r.messages ? t("salons.fait.messages", { count: r.messages }) : undefined });
     },
   });
-  const pasAller = <button type="button" className={BOUTON} disabled={occupe} onClick={() => agir("/annuler", undefined, moment === "avant" || moment === "jour" ? "salons.fait.annule" : "salons.fait.ecarte")}>{t(moment === "avant" || moment === "jour" ? "salons.plus" : "salons.pas")}</button>;
-  const choix = <section className={PAVE}><ChoixJours salon={salon} occupe={occupe} onChoisir={(j) => { setLance(false); agir("/jours", { jours: j }, moment === "a_dater" ? undefined : "salons.fait.jour"); }} onFermer={moment === "a_dater" ? undefined : () => setChanger(false)} /></section>;
+  // Un premier jour déjà fait : seuls les jours restants sont rendus.
+  const ditAnnule = (s: VueSalon | null) => (moment !== "avant" && moment !== "jour" ? "salons.fait.ecarte" : s && s.statut === "suivi" ? "salons.fait.reste" : "salons.fait.annule");
+  const pasAller = <button type="button" className={BOUTON} disabled={occupe} onClick={() => agir("/annuler", undefined, ditAnnule)}>{t(moment === "avant" || moment === "jour" ? "salons.plus" : "salons.pas")}</button>;
+  const choix = <section className={PAVE}><ChoixJours salon={salon} occupe={occupe} onChoisir={(j) => { agir("/jours", { jours: j }, moment === "a_dater" ? undefined : "salons.fait.jour"); }} onFermer={moment === "a_dater" ? undefined : () => setChanger(false)} /></section>;
   const notes = (
     <section className={PAVE}>
       <Notes cle={`${salon.id}_generales`} titre={t("salons.notes.generales")} aide={t("salons.notes.aide")} valeur={salon.notes} photos={salon.photos}
-        onNotes={(n) => geste.mutateAsync({ methode: "PATCH", chemin: "/notes", corps: { notes: n }, muet: true })} onPhotos={(photos) => geste.mutateAsync({ methode: "PATCH", chemin: "/notes", corps: { photos }, muet: true })} />
+        onNotes={(n, de) => discret.mutateAsync({ methode: "PATCH", chemin: "/notes", corps: { notes: n, de }, muet: true }).then((r) => r.salon?.notes)} onPhotos={(photos) => discret.mutateAsync({ methode: "PATCH", chemin: "/notes", corps: { photos }, muet: true })} />
     </section>
   );
+
+  const annule = moment === "annule" || moment === "ecarte";
+  const marques = <Rencontres salon={salon} geste={geste} discret={discret} coches={coches} />;
+  const nouveaux = salon.signal ? joursAEnvoyer(salon.jours, salon.signal.jours, aujourdhui) : [];
 
   return (
     <div className="mx-auto max-w-[820px]">
@@ -163,7 +175,7 @@ export function FicheSalon({ salon, onRelire }: { salon: VueSalon; onRelire: () 
           <section className={PAVE}>
             <p>{t("salons.signal.texte", { campagne: salon.signal.campagne, nouveau: phraseJours(salon.signal.jours, langue), actuel: jours })}</p>
             <div className="mt-3 flex flex-wrap gap-3">
-              <button type="button" className={BOUTON_FORT} disabled={occupe} onClick={() => agir("/jours", { jours: salon.signal!.jours }, "salons.fait.jour")}>{t("salons.signal.changer", { jour: phraseJours(salon.signal.jours, langue) })}</button>
+              {nouveaux.some((j) => j >= aujourdhui) && <button type="button" className={BOUTON_FORT} disabled={occupe} onClick={() => agir("/jours", { jours: nouveaux }, "salons.fait.jour")}>{t("salons.signal.changer", { jour: phraseJours(nouveaux, langue) })}</button>}
               <button type="button" className={BOUTON} disabled={occupe} onClick={() => agir("/jours", { jours: salon.jours })}>{t("salons.signal.garder", { jour: jours })}</button>
             </div>
           </section>
@@ -173,32 +185,41 @@ export function FicheSalon({ salon, onRelire }: { salon: VueSalon; onRelire: () 
 
         {moment === "a_valider" && !changer && (salon.suite
           ? <SuiteAValider suite={salon.suite} occupe={occupe} onValider={(gardees) => agir("/valider", { gardees }, "salons.fait.valide")} />
-          : <section className={PAVE} role={lance && !salon.enTrain ? "alert" : "status"}>
-              <p>{t(lance && !salon.enTrain ? "salons.suite.ratee" : "salons.suite.enCours")}</p>
-              {lance && !salon.enTrain && <button type="button" className={`${BOUTON} mt-3`} disabled={occupe} onClick={lancer}>{t("salons.suite.encore")}</button>}
+          : <section className={PAVE} role={suiteDemandee && !salon.enTrain ? "alert" : "status"}>
+              <p>{t(suiteDemandee && !salon.enTrain ? "salons.suite.ratee" : "salons.suite.enCours")}</p>
+              {suiteDemandee && !salon.enTrain && <button type="button" className={`${BOUTON} mt-3`} disabled={occupe} onClick={() => lancer(setSuiteDemandee)}>{t("salons.suite.encore")}</button>}
             </section>)}
 
-        {(moment === "avant" || moment === "annule") && !changer && <ApresChangement salon={salon} />}
+        {(moment === "avant" || moment === "a_valider" || annule) && !changer && <ApresChangement salon={salon} />}
         {moment === "avant" && !changer && <><Posts salon={salon} roles={["annonce", "jour", "apres"]} /><EnPlace salon={salon} /></>}
 
         {(moment === "jour" || moment === "apres") && !changer && (
           <>
-            {moment === "apres" && <FiniNotes salon={salon} geste={geste} lance={lance} onLancer={lancer} />}
-            <Rencontres salon={salon} geste={geste} />
+            {moment === "apres" && <FiniNotes salon={salon} geste={geste} lance={lance} onLancer={() => lancer(setLance)} />}
+            {marques}
             {notes}
             <Posts salon={salon} roles={moment === "jour" ? ["jour", "apres"] : ["apres", "jour"]} />
           </>
         )}
 
-        {(moment === "annule" || moment === "ecarte") && (
+        {annule && salon.changement?.enCours && (
+          <section className={PAVE} role="alert">
+            <p>{t("salons.annule.enCours")}</p>
+            <button type="button" className={`${BOUTON_FORT} mt-3`} disabled={occupe} onClick={() => agir("/annuler", undefined, "salons.fait.annule")}>{occupe ? t("salons.enCours") : t("salons.annule.terminer")}</button>
+          </section>
+        )}
+        {annule && !salon.changement?.enCours && (
           <section className={PAVE}>
             <p>{t(moment === "annule" ? "salons.annule.texte" : "salons.annule.ecarte")}</p>
             {salon.tacheRestante && <p className="mt-2">{t("salons.annule.tache", { titre: salon.tacheRestante.titre, jour: phraseJours([salon.tacheRestante.jour], langue) })}</p>}
-            {salon.fin >= formatLocalDate(new Date()) && <button type="button" className={`${BOUTON} mt-3`} disabled={occupe} onClick={() => agir("/revenir", undefined, "salons.fait.revenu")}>{t("salons.annule.revenir")}</button>}
+            {salon.fin >= aujourdhui && <button type="button" className={`${BOUTON} mt-3`} disabled={occupe} onClick={() => agir("/revenir", undefined, "salons.fait.revenu")}>{t("salons.annule.revenir")}</button>}
           </section>
         )}
 
-        {moment === "annule" && <Posts salon={salon} roles={["annonce", "jour", "apres"]} titre="salons.annule.posts" />}
+        {annule && <Posts salon={salon} roles={["annonce", "jour", "apres"]} titre="salons.annule.posts" />}
+        {/* Ce qu'elle avait noté avant d'annuler reste à elle. */}
+        {annule && coches.rencontres.some((r) => r.vue) && marques}
+        {annule && (salon.notes.trim() !== "" || salon.photos.length > 0) && notes}
 
         {!changer && (moment === "a_dater" || moment === "a_valider" || moment === "avant" || moment === "jour") && (
           <div className="flex flex-wrap gap-3">
@@ -206,7 +227,7 @@ export function FicheSalon({ salon, onRelire }: { salon: VueSalon; onRelire: () 
             {pasAller}
           </div>
         )}
-        {moment === "apres" && <p className={`text-[15px] ${GRIS}`}>{t("salons.apres.note", { jour: jourLong(i18n.language, formatLocalDate(new Date()), [...salon.jours].sort().at(-1)!) })}</p>}
+        {moment === "apres" && <p className={`text-[15px] ${GRIS}`}>{t("salons.apres.note", { jour: jourLong(i18n.language, aujourdhui, [...salon.jours].sort().at(-1)!) })}</p>}
       </div>
     </div>
   );

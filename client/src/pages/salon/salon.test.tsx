@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { VueSalon } from "@shared/salons";
 import { cacheNeuf, rendre } from "@/test/rendu";
-import { joursProposes } from "./ChoixJours";
+import { ChoixJours, joursAEnvoyer, joursProposes } from "./ChoixJours";
 import { filtrer } from "./Rencontres";
 import { lienPost, parCampagne, salonDe } from "./api";
 import { etatPostSalon, FicheSalon } from "./SalonPage";
@@ -21,8 +21,8 @@ const base: VueSalon = {
   ] },
   prospection: { prevenues: [{ leadId: 7, campagneId: 11, nom: "Maison Léa", le: "2027-01-06", avant: true }], enAttente: 2, retenus: [], aValider: [] },
   rencontres: [
-    { id: null, leadId: 7, campagneId: 11, nom: "Maison Léa", personne: "Léa Martin", vue: false, notes: "", photos: [], prevenue: true, message: null, canal: null, envoyeLe: null },
-    { id: 2, leadId: null, campagneId: null, nom: "Petite Main", personne: null, vue: true, notes: "Cherche un photographe", photos: [{ id: 3, url: "https://x/3.jpg" }], prevenue: false, message: null, canal: null, envoyeLe: null },
+    { id: null, leadId: 7, campagneId: 11, nom: "Maison Léa", personne: "Léa Martin", vue: false, notes: "", photos: [], prevenue: true, message: null, canal: null, envoyeLe: null, desinscrit: false },
+    { id: 2, leadId: null, campagneId: null, nom: "Petite Main", personne: null, vue: true, notes: "Cherche un photographe", photos: [{ id: 3, url: "https://x/3.jpg" }], prevenue: false, message: null, canal: null, envoyeLe: null, desinscrit: false },
   ],
   photos: [], posts: [{ id: 290, role: "apres", titre: "Ce que j'ai vu", reseau: "instagram", projet: "Agence JMD", jour: "2027-01-21", heure: "19:00", etat: "a_rediger" }], aEcrire: 0, enTrain: false, tacheRestante: null,
 };
@@ -110,6 +110,43 @@ describe("une fois en place", () => {
   it("annulé : ce qui a été rangé, qui prévenir, et le retour possible", () => {
     const h = propre(page({ statut: "annule", moment: "annule", changement: { genre: "annulation", le: "x", anciens: ["2027-01-16"] } }));
     for (const x of ["Tu n'y vas plus.", "1 marque t'attend encore sur place", "Finalement, j'y vais"]) expect(h).toContain(x);
+  });
+});
+
+describe("quand quelque chose a bougé", () => {
+  const annulation = { genre: "annulation" as const, le: "x", anciens: ["2027-01-16"] };
+  it("un post qui annonce encore l'ancien jour : « À corriger », jamais « Validé »", () => {
+    const h = propre(page({ statut: "suivi", moment: "avant", posts: [{ ...base.posts[0], etat: "valide", faux: true }] }));
+    expect(h).toContain("À corriger");
+    expect(h).not.toContain("Validé");
+    expect(etatPostSalon({ ...base.posts[0], etat: "publie", faux: true }, { ...base, aEcrire: 0 })).toBe("publie"); // parti : plus rien à corriger ici
+  });
+  it("une annulation restée en route se voit, et se termine d'un geste", () => {
+    const h = propre(page({ statut: "annule", moment: "annule", changement: { ...annulation, enCours: true } }));
+    for (const x of ["Naya n'a pas fini de tout annuler", "Terminer maintenant"]) expect(h).toContain(x);
+    expect(h).not.toContain("Finalement, j'y vais");
+  });
+  it("une proposition refusée après des messages partis : qui l'attend encore", () => {
+    const h = propre(page({ statut: "ecarte", moment: "ecarte", changement: annulation }));
+    for (const x of ["Naya ne te propose rien", "1 marque t'attend encore sur place"]) expect(h).toContain(x);
+  });
+  it("annulé après coup : ses rencontres et ses notes restent lisibles", () => {
+    const h = propre(page({ statut: "annule", moment: "annule", changement: annulation, notes: "Beaucoup de lin" }));
+    for (const x of ["Petite Main", "Cherche un photographe", "Beaucoup de lin"]) expect(h).toContain(x);
+    expect(page({ statut: "annule", moment: "annule", changement: annulation, rencontres: [base.rencontres[0]] })).not.toContain("Les marques que tu as vues");
+  });
+  it("une marque qui ne veut plus de message : la page le dit, sans rien promettre", () => {
+    const h = propre(page({ statut: "suivi", moment: "apres", rencontres: [{ ...base.rencontres[0], id: 1, vue: true, notes: "Lin", desinscrit: true }] }));
+    expect(h).toContain("Cette marque ne veut plus de message : Naya ne lui écrit pas.");
+  });
+  it("plusieurs jours : celui déjà fait reste coché et ne se décoche plus", () => {
+    vi.setSystemTime(new Date("2027-01-17T10:00:00Z"));
+    const h = rendre(<ChoixJours salon={{ ...base, jours: ["2027-01-16", "2027-01-18"] }} occupe={false} onChoisir={() => {}} />, cacheNeuf());
+    vi.setSystemTime(new Date("2027-01-10T10:00:00Z"));
+    expect(h).toMatch(/<input type="checkbox"[^>]*disabled=""[^>]*checked=""[^>]*\/?>Samedi 16 janvier/);
+    expect(h).toContain("déjà fait");
+    expect(joursAEnvoyer(["2027-01-16", "2027-01-18"], ["2027-01-17"], "2027-01-17")).toEqual(["2027-01-16", "2027-01-17"]);
+    expect(joursAEnvoyer(["2027-01-18"], ["2027-01-16", "2027-01-17"], "2027-01-17")).toEqual(["2027-01-17"]);
   });
 });
 

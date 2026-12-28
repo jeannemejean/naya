@@ -12,6 +12,9 @@ describe("sur l'accueil", () => {
     expect(seule(f({ signal: { jours: ["2027-01-17"], campagneId: 11 } }), "2026-12-28")).toMatchObject({ titre: "Who's Next : confirmer ton jour", raison: "« Salons de janvier » annonce dimanche 17 janvier · 1 min" });
     expect(seule(f(), "2027-01-16")).toMatchObject({ titre: "Who's Next : noter qui tu vois", action: { mot: "noter" } });
   });
+  it("le jour même, noter passe avant une question sur le jour", () => {
+    expect(seule(f({ signal: { jours: ["2027-01-17"], campagneId: 11 } }), "2027-01-16").titre).toBe("Who's Next : noter qui tu vois");
+  });
   it("après : rappelée une semaine, tant que rien n'est noté", () => {
     expect(seule(f(), "2027-01-18").titre).toBe("Who's Next : noter qui tu as vu");
     expect(seule(f(), "2027-01-18", true)).toBeUndefined();

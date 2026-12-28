@@ -6331,6 +6331,7 @@ const en = {
    valide: "It's all set",
    jour: "The new day is noted everywhere",
    annule: "Cancelled, your day is free again",
+   reste: "Noted, the days that were left are free again",
    ecarte: "Noted, Naya won't mention it again",
    revenu: "It's back in place",
    messages_one: "{{count}} message ready to go gives the old day: it's waiting for your correction.",
@@ -6339,6 +6340,7 @@ const en = {
   jours: {
    question: "Which day will you be there?",
    autre: "Another day",
+   fait: "{{jour}}, already done",
    valider: "Save",
    fermer: "Change nothing",
   },
@@ -6378,7 +6380,7 @@ const en = {
   posts: {
    titre: "Your posts",
    sansTitre: "Untitled post",
-   etat: { attend_notes: "Waiting for your notes", a_rediger: "Naya writes it when you open it", brouillon: "To review", valide: "Approved", publie: "Published" },
+   etat: { a_corriger: "To correct", attend_notes: "Waiting for your notes", a_rediger: "Naya writes it when you open it", brouillon: "To review", valide: "Approved", publie: "Published" },
   },
   marques: {
    titreJour: "Who did you see?",
@@ -6393,6 +6395,7 @@ const en = {
    inconnue: "No brand by that name in your outreach.",
    vide: "No brands yet. Type a name to add one.",
    oubli: "Forgot a brand?",
+   desinscrite: "This brand no longer wants messages: Naya doesn't write to them.",
   },
   notes: {
    dicter: "Dictate",
@@ -6401,6 +6404,7 @@ const en = {
    photo: "Add a photo",
    photoEnCours: "Sending the photo…",
    photoRatee: "The photo didn't go through. Try again with a better connection.",
+   retraitRate: "The photo couldn't be removed. Try again in a moment.",
    photoN: "Photo {{n}}",
    retirerPhoto: "Remove photo {{n}}",
    en_cours: "Saving…",
@@ -6424,8 +6428,8 @@ const en = {
    bouton: "My notes are done",
    enCours_one: "Naya is writing: {{count}} text to go. You can leave this page.",
    enCours_other: "Naya is writing: {{count}} texts to go. You can leave this page.",
-   reste_one: "Naya couldn't write {{count}} text. It tries again tomorrow morning.",
-   reste_other: "Naya couldn't write {{count}} texts. It tries again tomorrow morning.",
+   reste_one: "Naya couldn't write {{count}} text.",
+   reste_other: "Naya couldn't write {{count}} texts.",
    encore: "Try again now",
   },
   changement: {
@@ -6447,6 +6451,8 @@ const en = {
    posts: "These posts are still planned",
    tache: "Your task “{{titre}}” stays on {{jour}}.",
    ecarte: "Naya isn't suggesting anything around this show.",
+   enCours: "You're no longer going, but Naya hasn't finished cancelling everything. It picks up again tomorrow morning.",
+   terminer: "Finish now",
    revenir: "I'm going after all",
   },
   apres: { note: "You were there until {{jour}}. Your notes stay here." },

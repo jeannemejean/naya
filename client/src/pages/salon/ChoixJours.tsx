@@ -13,18 +13,29 @@ export function joursProposes(v: Pick<VueSalon, "debut" | "fin" | "jours">, aujo
   return Array.from(l).filter((j) => j >= aujourdhui).sort();
 }
 
+/** Un jour déjà fait reste : le décocher voudrait dire qu'elle n'y était pas. */
+export const joursAEnvoyer = (jours: string[], choisis: string[], aujourdhui: string): string[] =>
+  Array.from(new Set([...jours.filter((j) => j < aujourdhui), ...choisis.filter((j) => j >= aujourdhui)])).sort();
+
 export function ChoixJours({ salon, occupe, onChoisir, onFermer }: { salon: VueSalon; occupe: boolean; onChoisir: (jours: string[]) => void; onFermer?: () => void }) {
   const { t, i18n } = useTranslation();
   const langue = i18n.language?.startsWith("en") ? "en" : "fr", aujourdhui = formatLocalDate(new Date());
   const [choisis, setChoisis] = useState(() => salon.jours.filter((j) => j >= aujourdhui));
   const [autres, setAutres] = useState<string[]>([]);
   const id = useId();
+  const faits = salon.jours.filter((j) => j < aujourdhui).sort();
   const jours = Array.from(new Set([...joursProposes(salon, aujourdhui), ...autres])).sort();
   const basculer = (j: string) => setChoisis((l) => (l.includes(j) ? l.filter((x) => x !== j) : [...l, j].sort()));
   return (
-    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (choisis.length) onChoisir(choisis); }}>
+    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (choisis.length) onChoisir(joursAEnvoyer(salon.jours, choisis, aujourdhui)); }}>
       <fieldset className="space-y-2">
         <legend className="mb-2 text-[18px] font-semibold">{t("salons.jours.question")}</legend>
+        {faits.map((j) => (
+          <label key={j} className={`${CHOIX} cursor-default items-center`}>
+            <input type="checkbox" disabled checked readOnly className="h-5 w-5 shrink-0 accent-[#3957A3]" />
+            {t("salons.jours.fait", { jour: majuscule(phraseJours([j], langue)) })}
+          </label>
+        ))}
         {jours.map((j) => (
           <label key={j} className={`${CHOIX} items-center`}>
             <input type="checkbox" checked={choisis.includes(j)} onChange={() => basculer(j)} className="h-5 w-5 shrink-0 accent-[#3957A3]" />
