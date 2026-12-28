@@ -954,6 +954,10 @@ const fr = {
  refus: { jourNonTravaille: "Ce jour n'est pas un de tes jours travaillés : choisis-en un autre.", rituelDejaCeJour: "Ce créneau régulier existe déjà ce jour-là : choisis un autre jour.", etapePrecedente: "D'abord : {{titres}}." },
  suite: {
   autreHeure: "Ce créneau n'est pas libre : « {{titre}} » est à {{heure}}.",
+  demi: {
+   "half-am": { heure: "Ce jour-là, tu ne travailles que le matin : « {{titre}} » est à {{heure}}.", jour: "Ce jour-là, tu ne travailles que le matin : « {{titre}} » passe au {{jour}}." },
+   "half-pm": { heure: "Ce jour-là, tu ne travailles que l'après-midi : « {{titre}} » est à {{heure}}.", jour: "Ce jour-là, tu ne travailles que l'après-midi : « {{titre}} » passe au {{jour}}." },
+  },
   autreJour: "Plus de place ce jour-là : « {{titre}} » passe au {{jour}}.",
   vacances: "Tu es en vacances ce jour-là : « {{titre}} » passe au {{jour}}.",
   aCaser: "« {{titre}} » ne tient pas d'un seul tenant dans la journée : elle reste à planifier, en haut du jour.",

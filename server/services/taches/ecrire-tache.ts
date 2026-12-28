@@ -19,6 +19,8 @@ import { parisMaintenant } from "./jour-fait";
 import { estTachePerso } from "@shared/vie-perso";
 import { estTachePublier } from "../campagne/production";
 import { enVacances } from "../vacances/jours";
+import { moitieFermee } from "../journee-du-jour";
+import type { DemiJournee } from "@shared/journee";
 
 export type Refus = { ok: false; status: number; message: string };
 
@@ -117,7 +119,7 @@ export async function modifierTache(
   userId: string,
   taskId: number,
   patch: Record<string, unknown>,
-): Promise<{ ok: true; tache: Task; avant: Task; reportees?: TacheReportee[]; vacances?: true } | Refus> {
+): Promise<{ ok: true; tache: Task; avant: Task; reportees?: TacheReportee[]; vacances?: true; demiJournee?: DemiJournee } | Refus> {
   // Propriété AVANT toute écriture : un identifiant fictif (événement d'agenda, jalon
   // virtuel) ou la tâche d'un autre compte → 404, rien n'est modifié.
   if (!Number.isInteger(taskId) || taskId <= 0) return { ok: false, status: 404, message: 'task_not_found' };
@@ -142,6 +144,7 @@ export async function modifierTache(
   let ancienneDate: string | null = null;
   let geste: GesteRetassage | undefined;
   let vacances = false;
+  let demiJournee: DemiJournee | null = null;
   if (touchesSchedule) {
     ancienneDate = currentTask.scheduledDate ?? null;
 
@@ -157,6 +160,10 @@ export async function modifierTache(
     const jourDemande: string | null = merged.scheduledDate ?? null;
     vacances = jourDonne && !tenueParSonJour(merged) && await enVacances(userId, merged.scheduledDate);
     if (vacances) { merged.scheduledTime = null; heureDonnee = false; }
+    // Déposée dans la moitié fermée d'une demi-journée : le re-tassage la mettra ailleurs, et l'écran dit pourquoi.
+    if (heureDonnee && merged.scheduledDate && !tenueParSonJour(merged) && merged.schedulingMode !== 'fixed') {
+      demiJournee = await moitieFermee(userId, merged.scheduledDate, merged.scheduledTime, merged.estimatedDuration || 30);
+    }
 
     // Ramenée à aujourd'hui sans heure choisie : son ancienne heure, déjà passée, ne vaut plus rien.
     const { jour: aujourdhui, minutes: maintenantMin } = parisMaintenant(new Date());
@@ -253,7 +260,7 @@ export async function modifierTache(
   const reportees = Array.from(geste?.changes.values() ?? [])
     .filter((c) => c.id !== taskId && c.jour !== c.jourAvant)
     .map((c) => ({ id: c.id, titre: c.titre, jour: c.jour, heure: c.heure }));
-  return { ok: true, tache, avant: currentTask, ...(reportees.length > 0 ? { reportees } : {}), ...(vacances ? { vacances: true as const } : {}) };
+  return { ok: true, tache, avant: currentTask, ...(reportees.length > 0 ? { reportees } : {}), ...(vacances ? { vacances: true as const } : {}), ...(demiJournee ? { demiJournee } : {}) };
 }
 
 /**

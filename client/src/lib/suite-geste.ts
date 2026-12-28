@@ -8,6 +8,8 @@ export interface ReponseGeste {
   reportees?: Array<{ titre: string; jour: string | null }>;
   /** Le jour demandé tombe pendant ses vacances. */
   vacances?: boolean;
+  /** L'heure demandée tombe dans la moitié de la journée où elle ne travaille pas. */
+  demiJournee?: "half-am" | "half-pm";
 }
 
 const jourEnLettres = (jour: string, langue: string) => jourAffiche(jour, langue, { weekday: "long", day: "numeric", month: "long" });
@@ -18,12 +20,13 @@ export function suiteGeste(
   if (!recu) return null;
   const phrases: string[] = [];
   const titre = recu.title ?? "";
+  const demi = recu.demiJournee ? `planning.suite.demi.${recu.demiJournee}` : null;
   if (voulu.jour && recu.scheduledDate && recu.scheduledDate !== voulu.jour) {
-    phrases.push(t(recu.vacances ? "planning.suite.vacances" : "planning.suite.autreJour", { titre, jour: jourEnLettres(recu.scheduledDate, langue) }));
+    phrases.push(t(recu.vacances ? "planning.suite.vacances" : demi ? `${demi}.jour` : "planning.suite.autreJour", { titre, jour: jourEnLettres(recu.scheduledDate, langue) }));
   } else if (voulu.heure && !recu.scheduledTime) {
     phrases.push(t("planning.suite.aCaser", { titre }));
   } else if (voulu.heure && recu.scheduledTime !== voulu.heure) {
-    phrases.push(t("planning.suite.autreHeure", { titre, heure: recu.scheduledTime }));
+    phrases.push(t(demi ? `${demi}.heure` : "planning.suite.autreHeure", { titre, heure: recu.scheduledTime }));
   }
   const parties = (recu.reportees ?? []).filter((r) => r.jour);
   if (parties.length === 1) {

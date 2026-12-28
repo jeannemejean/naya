@@ -6,6 +6,12 @@ import { estJourDeVacances } from "@shared/vacances";
 
 export const TYPES_DE_JOUR = ["full", "half-am", "half-pm", "deep-work", "travel", "off"] as const;
 type TypeDeJour = (typeof TYPES_DE_JOUR)[number];
+/**
+ * Ce que le menu propose : seulement ce que Naya respecte vraiment. « Focus total » et « Déplacement »
+ * ne changeaient rien, et un « Jour off » recevait encore des tâches : un jour libre, ce sont des vacances.
+ */
+export const CHOIX_DU_JOUR = ["full", "half-am", "half-pm", "vacances"] as const;
+export type ChoixDuJour = (typeof CHOIX_DU_JOUR)[number];
 const ICONES: Record<TypeDeJour, LucideIcon> = { full: Sun, "half-am": Sunrise, "half-pm": Sunset, "deep-work": Target, travel: MapPin, off: Coffee };
 
 interface Props {
@@ -17,18 +23,19 @@ interface Props {
   ouvre?: boolean;
   /** Plusieurs jours côte à côte : au téléphone, l'icône seule. */
   serre?: boolean;
-  onChoisir: (date: string, type: string) => void;
+  onChoisir: (date: string, choix: ChoixDuJour) => void;
   /** Le jour de la semaine et son numéro. */
   children: ReactNode;
 }
 
-/** Le jour, dans l'en-tête du Planning : le toucher change sa journée (« Matin seulement », « Jour off »…). */
+/** Le jour, dans l'en-tête du Planning : le toucher change sa journée (« Matin seulement », vacances…). */
 export function ReglageDuJour({ date, reglage, passe, ouvre = true, serre, onChoisir, children }: Props) {
   const { t, i18n } = useTranslation();
   const type = (TYPES_DE_JOUR as readonly string[]).includes(reglage?.dayType ?? "") ? (reglage!.dayType as TypeDeJour) : "full";
   const vacances = !!reglage && estJourDeVacances({ date, dayType: reglage.dayType, notes: reglage.notes });
   const nom = vacances ? t("vacances.bouton") : t(`planning.jour.types.${type}`);
   const jour = new Date(`${date}T12:00:00Z`).toLocaleDateString(i18n.language?.startsWith("en") ? "en-GB" : "fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+  const actuel = vacances ? "vacances" : type;
   const Icone = vacances ? Palmtree : ICONES[type];
 
   const etiquette = (vacances || type !== "full") && (
@@ -55,13 +62,13 @@ export function ReglageDuJour({ date, reglage, passe, ouvre = true, serre, onCho
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="center" className="min-w-[13rem]">
-        <DropdownMenuRadioGroup value={vacances ? "" : type} onValueChange={(v) => onChoisir(date, v)}>
-          {TYPES_DE_JOUR.map((cle) => {
-            const I = ICONES[cle];
+        <DropdownMenuRadioGroup value={actuel} onValueChange={(v) => { if (v !== actuel) onChoisir(date, v as ChoixDuJour); }}>
+          {CHOIX_DU_JOUR.map((cle) => {
+            const I = cle === "vacances" ? Palmtree : ICONES[cle];
             return (
               <DropdownMenuRadioItem key={cle} value={cle} className="cursor-pointer gap-2 py-2 max-md:min-h-11">
                 <I className="h-4 w-4 text-muted-foreground" aria-hidden />
-                {t(`planning.jour.types.${cle}`)}
+                {cle === "vacances" ? t("vacances.bouton") : t(`planning.jour.types.${cle}`)}
               </DropdownMenuRadioItem>
             );
           })}

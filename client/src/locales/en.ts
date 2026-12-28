@@ -950,6 +950,10 @@ const en = {
  refus: { jourNonTravaille: "That's not one of your work days: pick another one.", rituelDejaCeJour: "This recurring slot already exists that day: pick another day.", etapePrecedente: "First: {{titres}}." },
  suite: {
   autreHeure: "That slot isn't free: \"{{titre}}\" is at {{heure}}.",
+  demi: {
+   "half-am": { heure: "You only work the morning that day: \"{{titre}}\" is at {{heure}}.", jour: "You only work the morning that day: \"{{titre}}\" moves to {{jour}}." },
+   "half-pm": { heure: "You only work the afternoon that day: \"{{titre}}\" is at {{heure}}.", jour: "You only work the afternoon that day: \"{{titre}}\" moves to {{jour}}." },
+  },
   autreJour: "No room left that day: \"{{titre}}\" moves to {{jour}}.",
   vacances: "You're on holiday that day: \"{{titre}}\" moves to {{jour}}.",
   aCaser: "\"{{titre}}\" doesn't fit in one block that day: it stays to be scheduled, at the top of the day.",

@@ -14,6 +14,7 @@ import type { Project } from "@shared/schema";
 import { estJourDeVacances, estJourOuvre } from "@shared/vacances";
 import { horairesDe, journeeDe, type Horaires } from "@shared/journee";
 import { ReglageDuJour } from "./ReglageDuJour";
+import { useGestesVacances } from "./Vacances";
 
 interface Task {
   id: number;
@@ -401,6 +402,7 @@ export default function TimeGrid({
     },
   });
 
+  const { poser: poserVacances } = useGestesVacances();
   const availMutation = useMutation({
     mutationFn: async ({ date, dayType }: { date: string; dayType: string }) => {
       const res = await apiRequest("PUT", `/api/availability/${date}`, { dayType });
@@ -494,7 +496,7 @@ export default function TimeGrid({
           const isToday  = date === today;
           const isPast   = date < today;
           const dayNum   = d.getDate();
-          const weekday  = d.toLocaleDateString('fr-FR', { weekday: 'short' });
+          const weekday  = d.toLocaleDateString(i18n.language?.startsWith('en') ? 'en-GB' : 'fr-FR', { weekday: 'short' });
           const count    = (tasksByDate[date] || []).length;
           const avail    = availByDate[date];
 
@@ -506,12 +508,10 @@ export default function TimeGrid({
                 passe={isPast}
                 ouvre={estJourOuvre(date, workDays)}
                 serre={dates.length > 1}
-                onChoisir={(d, type) => availMutation.mutate({ date: d, dayType: type })}
+                onChoisir={(d, choix) => choix === 'vacances' ? poserVacances.mutate({ debut: d, fin: d }) : availMutation.mutate({ date: d, dayType: choix })}
               >
               {/* Jour de semaine */}
-              <span className={`font-display text-[9px] ${
-                isToday ? 'text-naya-olive' : isPast ? 'text-naya-olive-18' : 'text-naya-olive-35'
-              }`}>
+              <span className={`font-display text-xs leading-tight ${isToday ? 'text-naya-olive' : 'text-muted-foreground'}`}>
                 {weekday}
               </span>
               {/* Numéro du jour */}
@@ -523,19 +523,17 @@ export default function TimeGrid({
                   {dayNum}
                 </span>
               ) : (
-                <span className={`text-xl font-light leading-none ${
-                  isPast ? 'text-naya-olive-18' : 'text-naya-olive-70'
-                }`}>
+                <span className={`text-xl font-light leading-none ${isPast ? 'text-muted-foreground' : 'text-naya-olive-70'}`}>
                   {dayNum}
                 </span>
               )}
               </ReglageDuJour>
               {/* Compteur tâches */}
               {count > 0 && (
-                <span className={`font-display text-[8px] px-1.5 py-0.5 rounded-pill ${
+                <span className={`font-display text-xs leading-tight px-1.5 py-0.5 rounded-pill ${
                   isToday
                     ? 'bg-naya-olive-10 text-naya-olive'
-                    : 'bg-naya-olive-06 text-naya-olive-35'
+                    : 'bg-naya-olive-06 text-muted-foreground'
                 }`}>
                   {count}
                 </span>

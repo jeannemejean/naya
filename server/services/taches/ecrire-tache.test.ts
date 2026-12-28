@@ -88,6 +88,23 @@ describe("vacances", () => {
   });
 });
 
+describe("demi-journée", () => {
+  beforeEach(() => {
+    storageMock.getUserPreferences.mockResolvedValue({ workDays: "mon,tue,wed,thu,fri", workDayStart: "10:00", workDayEnd: "18:00", lunchBreakStart: "12:00", lunchBreakEnd: "14:00" });
+    storageMock.getDayAvailability.mockImplementation(async (_u: string, date: string) => (date === "2026-10-07" ? { date, dayType: "half-am", notes: null } : undefined));
+  });
+
+  it("déposée dans la moitié fermée : l'écran peut dire pourquoi elle va ailleurs", async () => {
+    expect(await modifierTache("user-1", 42, { scheduledDate: "2026-10-07", scheduledTime: "15:00" })).toMatchObject({ ok: true, demiJournee: "half-am" });
+  });
+
+  it("dans la moitié ouverte, un autre jour, ou sans toucher à l'heure : rien à dire", async () => {
+    expect(await modifierTache("user-1", 42, { scheduledDate: "2026-10-07", scheduledTime: "10:30" })).not.toHaveProperty("demiJournee");
+    expect(await modifierTache("user-1", 42, { scheduledDate: "2026-10-08", scheduledTime: "15:00" })).not.toHaveProperty("demiJournee");
+    expect(await modifierTache("user-1", 42, { title: "Autre titre" })).not.toHaveProperty("demiJournee");
+  });
+});
+
 describe("creerTache", () => {
   it("crée la tâche (date sans heure → premier créneau libre)", async () => {
     const r = await creerTache("user-1", { ...BASE, scheduledDate: "2026-10-06", estimatedDuration: 30 });

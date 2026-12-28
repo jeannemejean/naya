@@ -35,16 +35,11 @@ export function BoutonVacances({ ouvert, onBasculer }: { ouvert: boolean; onBasc
   );
 }
 
-export function EncartVacances({ ouvert, onFermer, workDays }: { ouvert: boolean; onFermer: () => void; workDays?: string | null }) {
-  const { t, i18n } = useTranslation();
+/** Poser ou retirer des vacances, et dire ce que Naya a fait des tâches. L'encart et le menu d'un jour. */
+export function useGestesVacances() {
+  const { t } = useTranslation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const periodes = useVacances();
-  const [debut, setDebut] = useState("");
-  const [fin, setFin] = useState("");
-  const langue = i18n.language?.startsWith("en") ? "en" : "fr";
-  const aujourdhui = formatLocalDate(new Date());
-
   const dire = (b: Bilan, retrait: boolean) => [
     b.deplacees > 0 && t(retrait ? "vacances.revenues" : "vacances.deplacees", { count: b.deplacees }),
     b.avancees > 0 && t("vacances.avancees", { count: b.avancees }),
@@ -65,8 +60,8 @@ export function EncartVacances({ ouvert, onFermer, workDays }: { ouvert: boolean
     toast({ title: t(retrait ? "vacances.retirees" : "vacances.posees"), description: dire(b, retrait) || undefined });
   };
   const poser = useMutation({
-    mutationFn: async (): Promise<Bilan> => (await apiRequest("POST", "/api/vacances", { debut, fin })).json(),
-    onSuccess: (b) => { fini(b, false); setDebut(""); setFin(""); onFermer(); },
+    mutationFn: async (p: Vacances): Promise<Bilan> => (await apiRequest("POST", "/api/vacances", { debut: p.debut, fin: p.fin })).json(),
+    onSuccess: (b) => fini(b, false),
     onError: rate,
   });
   const retirer = useMutation({
@@ -74,6 +69,17 @@ export function EncartVacances({ ouvert, onFermer, workDays }: { ouvert: boolean
     onSuccess: (b) => fini(b, true),
     onError: rate,
   });
+  return { poser, retirer };
+}
+
+export function EncartVacances({ ouvert, onFermer, workDays }: { ouvert: boolean; onFermer: () => void; workDays?: string | null }) {
+  const { t, i18n } = useTranslation();
+  const periodes = useVacances();
+  const { poser, retirer } = useGestesVacances();
+  const [debut, setDebut] = useState("");
+  const [fin, setFin] = useState("");
+  const langue = i18n.language?.startsWith("en") ? "en" : "fr";
+  const aujourdhui = formatLocalDate(new Date());
   const occupe = poser.isPending || retirer.isPending;
 
   if (!ouvert && periodes.length === 0) return null;
@@ -98,7 +104,7 @@ export function EncartVacances({ ouvert, onFermer, workDays }: { ouvert: boolean
       })}
       {ouvert && (
         <form className={`flex flex-wrap items-end gap-3 ${periodes.length ? "mt-3 border-t border-naya-olive-10 pt-3" : ""}`}
-          onSubmit={(e) => { e.preventDefault(); poser.mutate(); }}>
+          onSubmit={(e) => { e.preventDefault(); poser.mutate({ debut, fin }, { onSuccess: () => { setDebut(""); setFin(""); onFermer(); } }); }}>
           <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
             {t("vacances.du")}
             <input type="date" required min={aujourdhui} value={debut} className={champ}

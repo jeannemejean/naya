@@ -5,7 +5,7 @@ import i18next from "i18next";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import en from "@/locales/en";
 import fr from "@/locales/fr";
-import { ReglageDuJour, TYPES_DE_JOUR } from "./ReglageDuJour";
+import { CHOIX_DU_JOUR, ReglageDuJour, TYPES_DE_JOUR } from "./ReglageDuJour";
 
 const rendre = async (reglage: any, plus: any = {}, lng: "fr" | "en" = "fr") => {
   const i18n = i18next.createInstance();
@@ -42,6 +42,10 @@ describe("le réglage d'une journée, dans l'en-tête du Planning", () => {
   it("un jour qui n'est pas travaillé (samedi) n'a rien à régler, sauf s'il l'est déjà", async () => {
     expect(await rendre(null, { ouvre: false })).not.toContain("<button");
     expect(await rendre({ dayType: "off" }, { ouvre: false })).toContain("<button");
+  });
+
+  it("le menu ne propose que ce qui change vraiment la journée ; le jour libre, ce sont des vacances", () => {
+    expect(CHOIX_DU_JOUR).toEqual(["full", "half-am", "half-pm", "vacances"]);
   });
 
   it("chaque type a son nom, long et court, dans les deux langues", async () => {
