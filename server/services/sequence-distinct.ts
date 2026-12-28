@@ -282,6 +282,8 @@ export interface LeadSequenceGuard {
   stepId: number | null;
   /** Raison visible quand le moteur a renoncé (RAISON_TROP_PROCHE), sinon null. */
   attention: string | null;
+  /** La raison d'un salon qu'elle a lue avant de valider à nouveau : ce message-là part, tel qu'elle l'a voulu. */
+  accord?: string | null;
 }
 
 /** Lit la garde depuis une ligne lead (tolérant : absente/malformée → null). */
@@ -292,6 +294,7 @@ export function lireGarde(lead: any): LeadSequenceGuard | null {
     tropProcheConsecutifs: Number(g.tropProcheConsecutifs) || 0,
     stepId: typeof g.stepId === "number" ? g.stepId : null,
     attention: typeof g.attention === "string" && g.attention ? g.attention : null,
+    ...(typeof g.accord === "string" && g.accord ? { accord: g.accord } : {}),
   };
 }
 

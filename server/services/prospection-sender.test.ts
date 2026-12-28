@@ -1066,6 +1066,18 @@ describe("runProspectionSender — worker loop (intégration)", () => {
         expect(storage.setLeadSequenceGuard).toHaveBeenCalledWith(1, expect.objectContaining({ attention: expect.stringContaining("Tu ne vas plus à Who's Next") }));
       });
 
+      it("elle a lu la raison et validé à nouveau : sa décision l'emporte, le message part", async () => {
+        vi.mocked(salonsDeRetenue).mockResolvedValue([annule as any]);
+        (storage.getDueEnrollments as any).mockResolvedValue([baseState()]);
+        (generateStepMessage as any).mockResolvedValue({ subject: "Objet", body: "Je serai à Who's Next samedi." });
+        const accord = "Tu ne vas plus à Who's Next et ce message l'annonce encore : rien n'est envoyé. Corrige-le, puis valide-le à nouveau.";
+        const lead = baseLead({ enrichedProfile: { nayaSequence: { tropProcheConsecutifs: 0, stepId: 1, attention: null, accord } } });
+        (storage.getLeads as any).mockResolvedValue([lead]);
+        (storage.getLead as any).mockResolvedValue(lead);
+        await runProspectionSender();
+        expect(storage.claimStepSend).toHaveBeenCalled();
+      });
+
       it("un message qui ne parle pas du salon part normalement", async () => {
         vi.mocked(salonsDeRetenue).mockResolvedValue([annule as any]);
         (storage.getDueEnrollments as any).mockResolvedValue([baseState()]);

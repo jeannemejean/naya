@@ -80,22 +80,49 @@ const mots = (t: string): string[] =>
   (t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[’'`´]/g, "")
     .split(/[^a-z0-9]+/).filter((m) => m && m !== "et" && m !== "and");
 const nomNu = (nom: string) => mots(nom).filter((m) => !/^20\d\d$/.test(m));
-const contient = (grand: string[], petit: string[]) =>
-  petit.length > 0 && grand.some((_, i) => petit.every((m, j) => grand[i + j] === m));
+const suitEn = (grand: string[], petit: string[], i: number) => petit.length > 0 && petit.every((m, j) => grand[i + j] === m);
+const contient = (grand: string[], petit: string[]) => grand.some((_, i) => suitEn(grand, petit, i));
+
+const GENERIQUES = new Set("salon salons foire voyage sejour deplacement trip show fair le la les du de des au a en the to in".split(" "));
+const VILLES = new Set("paris londres london lyon milan milano bruxelles copenhague lisbonne barcelone anvers cannes monaco".split(" "));
+/** Un lieu écrit dans l'autre langue : un voyage porte souvent le nom de la ville. */
+const LIEUX = [["londres", "london"], ["angleterre", "england"], ["royaume uni", "uk"], ["ecosse", "scotland"], ["milan", "milano"], ["copenhague", "copenhagen"], ["lisbonne", "lisbon"], ["bruxelles", "brussels"],
+  ["anvers", "antwerp"], ["barcelone", "barcelona"], ["venise", "venice"], ["italie", "italy"], ["espagne", "spain"], ["allemagne", "germany"], ["danemark", "denmark"], ["suede", "sweden"], ["new york", "nyc"]];
+
+/** Les façons d'écrire ce nom, la plus longue d'abord : en entier, sans « Salon » ni « Paris » autour, un lieu dans l'autre langue. */
+function variantes(nom: string): string[][] {
+  const entier = nomNu(nom), court = [...entier];
+  while (court.length && GENERIQUES.has(court[0])) court.shift();
+  while (court.length && GENERIQUES.has(court[court.length - 1])) court.pop();
+  if (court.length > 2 && VILLES.has(court[court.length - 1])) court.pop();
+  // Un seul mot restant (« luxe ») dirait trop de choses, sauf un lieu.
+  const lieu = LIEUX.find((l) => l.includes(court.join(" ")));
+  return [entier, ...(court.length > 1 || lieu ? [court] : []), ...(lieu ?? []).map((l) => l.split(" "))].filter((v) => v.length).sort((a, b) => b.length - a.length);
+}
+
+/** Le texte en mots nus, le nom du salon remplacé par « § ». */
+export function motsAvecSalon(texte: string, nom: string): string {
+  const noms = variantes(nom), l = mots(texte), r: string[] = [];
+  for (let i = 0; i < l.length;) {
+    const v = noms.find((x) => suitEn(l, x, i));
+    r.push(v ? "§" : l[i]);
+    i += v ? v.length : 1;
+  }
+  return r.join(" ");
+}
 
 /** Ce texte parle-t-il de ce salon ? Mots entiers seulement. */
-export const nommeLeSalon = (texte: string, nom: string): boolean => contient(mots(texte), nomNu(nom));
+export const nommeLeSalon = (texte: string, nom: string): boolean => motsAvecSalon(texte, nom).includes("§");
 
 const JOUR = 86_400_000;
 export const plusJours = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * JOUR).toISOString().slice(0, 10);
 
 /** Le même événement, même si deux campagnes ne l'écrivent pas pareil. Une autre édition n'est pas le même. */
 export function memeSalon(a: { nom: string; debut: string; fin: string }, b: { nom: string; debut: string; fin: string }): boolean {
-  const [x, y] = [nomNu(a.nom), nomNu(b.nom)];
-  return (contient(x, y) || contient(y, x)) && a.debut <= plusJours(b.fin, 3) && b.debut <= plusJours(a.fin, 3);
+  const proches = variantes(a.nom).some((x) => variantes(b.nom).some((y) => contient(x, y) || contient(y, x)));
+  return proches && a.debut <= plusJours(b.fin, 3) && b.debut <= plusJours(a.fin, 3);
 }
 
-/** « samedi 16 janvier », « vendredi 15 et samedi 16 janvier », « du dimanche 14 au samedi 20 février ». */
 /** Tous les jours d'un salon, du premier au dernier compris. */
 export function joursEntre(debut: string, fin: string): string[] {
   const l = [debut];
@@ -103,6 +130,7 @@ export function joursEntre(debut: string, fin: string): string[] {
   return l;
 }
 
+/** « samedi 16 janvier », « vendredi 15 et samedi 16 janvier », « du dimanche 14 au samedi 20 février ». */
 export function phraseJours(jours: string[], langue: "fr" | "en"): string {
   const l = triees(jours);
   if (!l.length) return "";

@@ -214,6 +214,12 @@ describe("autres états", () => {
   it("hors séquence", () => {
     expect(construireSuivi(entree({ lead: { stage: "connected" }, aVenir: [] })).etat).toEqual({ code: "hors_sequence", phrase: "Pas encore en séquence" });
   });
+  it("retenu à cause d'un salon : la phrase dit la vraie raison", () => {
+    const attention = "Tu ne vas plus à Who's Next et ce message l'annonce encore : rien n'est envoyé. Corrige-le, puis valide-le à nouveau.";
+    const s = construireSuivi(entree({ etat: enSequence(0, null, "paused"), lead: { enrichedProfile: { nayaSequence: { tropProcheConsecutifs: 0, stepId: 11, attention } } } as any }));
+    expect(s.etat).toEqual({ code: "retenu", phrase: attention });
+    expect(s.action).toEqual({ type: "valider" });
+  });
   it("en séquence mais plus validé : retenu, action valider", () => {
     const s = construireSuivi(entree({ etat: enSequence(0, J(15)) }));
     expect(s.etat.code).toBe("retenu");

@@ -300,6 +300,17 @@ describe("POST /api/leads/:id/validate", () => {
     expect(storageMock.setLeadSequenceGuard).toHaveBeenCalledWith(LEAD_ID, { tropProcheConsecutifs: 1, stepId: 9, attention: null });
   });
 
+  it("retenue par le suivi d'un salon : sa nouvelle validation relance, et note qu'elle a lu la raison", async () => {
+    const attention = "Tu ne vas plus à Who's Next et ce message l'annonce encore : rien n'est envoyé. Corrige-le, puis valide-le à nouveau.";
+    storageMock.updateLead.mockResolvedValue(prospect({ validatedAt: new Date(), enrichedProfile: { nayaSequence: { tropProcheConsecutifs: 0, stepId: 9, attention } } }));
+    storageMock.getLeadSequenceState.mockResolvedValue({ userId: "user-1", status: "paused" });
+
+    await fetch(`http://127.0.0.1:${port}/api/leads/${LEAD_ID}/validate`, { method: "POST" });
+
+    expect(storageMock.updateLeadSequenceState).toHaveBeenCalledWith(LEAD_ID, expect.objectContaining({ status: "active" }));
+    expect(storageMock.setLeadSequenceGuard).toHaveBeenCalledWith(LEAD_ID, { tropProcheConsecutifs: 0, stepId: 9, attention: null, accord: attention });
+  });
+
   it("une pause décidée pour une autre raison ne se lève pas à la validation", async () => {
     storageMock.updateLead.mockResolvedValue(prospect({
       validatedAt: new Date(),

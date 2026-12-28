@@ -149,8 +149,12 @@ export const depsGeste: DepsGeste = {
   async relireMessages(userId, f) {
     const { prospects, envoyes } = await prospectsDe(userId, f);
     const contactes = new Set(envoyes.map((e) => e.leadId));
-    const faux = prospects.filter((p) => p.valide && !contactes.has(p.id) && p.messages.some((m) => raisonSalon(m, [f], { premierContact: true, aujourdhui: aujourdhui() }))).map((p) => p.id);
-    if (faux.length) await db.update(leads).set({ validatedAt: null, updatedAt: new Date() }).where(and(eq(leads.userId, userId), inArray(leads.id, faux)));
+    const faux = prospects.filter((p) => p.valide && !contactes.has(p.id))
+      .flatMap((p) => { const raison = p.messages.map((m) => raisonSalon(m, [f], { aujourdhui: aujourdhui() })).find((x) => x); return raison ? [{ id: p.id, raison }] : []; });
+    if (!faux.length) return 0;
+    await db.update(leads).set({ validatedAt: null, updatedAt: new Date() }).where(and(eq(leads.userId, userId), inArray(leads.id, faux.map((x) => x.id))));
+    // Déjà en séquence : la pause porte tout de suite la vraie raison, celle que sa fiche affiche.
+    for (const x of faux) await storage.mettreEnPauseSiActive(x.id, x.raison);
     return faux.length;
   },
   async seul(userId, fn) {

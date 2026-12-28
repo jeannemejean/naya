@@ -1167,10 +1167,12 @@ async function passerProspection(): Promise<void> {
         continue;
       }
       // Elle ne va plus à ce salon, elle y va un autre jour, ou il est passé : un message qui l'annonce
-      // encore ne part pas. Il redemande sa validation, qui relance la séquence une fois le texte corrigé.
+      // encore ne part pas. Il redemande sa validation, qui relance la séquence ; validé à nouveau après avoir
+      // lu cette raison, il part : la règle peut se tromper, elle non.
       let retenueSalon: string | null;
       try {
-        retenueSalon = raisonSalon(`${subject}\n${body}`, await getSalons(state.userId), { premierContact: !state.lastStepSentAt, aujourdhui: parisTodayString(now) });
+        retenueSalon = raisonSalon(`${subject}\n${body}`, await getSalons(state.userId), { aujourdhui: parisTodayString(now) });
+        if (retenueSalon && lireGarde(prospectFrais)?.accord === retenueSalon) retenueSalon = null;
       } catch (e: any) {
         console.error(`[ProspectionSender] salons illisibles avant envoi (lead ${state.leadId}) — rien envoyé : ${String(e?.message ?? e)}`);
         continue;

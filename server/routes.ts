@@ -171,6 +171,7 @@ import { taskPreGenerationService } from "./services/task-pre-generation";
 import { NAYA_SYSTEM_VOICE } from "./naya-voice";
 import { destinationPourTache } from "./services/task-destination";
 import { doitReprendreApresValidation, peutEtreContacte, peutReprendreSequence } from "./services/prospection-validation";
+import { estRaisonSalon } from "./services/salons/retenue";
 import { ENROLEMENT_DIRECT_MAX } from "./services/prospection-salves";
 import { deplacerProspects, enrolerEnMasse, RAISON_PROSPECT_DEPLACE, suspendreCollegues } from "./services/prospection-enrolement";
 import { marquerDernierMessageRepondu } from "./services/reponses/ingestion";
@@ -8763,7 +8764,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       const etatSequence = await storage.getLeadSequenceState(updated.id);
       if (etatSequence?.userId === req.userId && doitReprendreApresValidation(etatSequence, garde?.attention)) {
         await storage.updateLeadSequenceState(updated.id, { status: 'active', nextRunAt: new Date() } as any);
-        await storage.setLeadSequenceGuard(updated.id, { tropProcheConsecutifs: garde?.tropProcheConsecutifs ?? 0, stepId: garde?.stepId ?? null, attention: null });
+        await storage.setLeadSequenceGuard(updated.id, { tropProcheConsecutifs: garde?.tropProcheConsecutifs ?? 0, stepId: garde?.stepId ?? null, attention: null, ...(estRaisonSalon(garde?.attention) ? { accord: garde!.attention } : {}) });
       }
       // Un prospect de moins à valider : le compteur de la tâche du planning suit.
       if ((updated as any).prospectionCampaignId) {

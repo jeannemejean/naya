@@ -42,7 +42,7 @@ export function assemblerVue(o: DonneesVue): VueSalon {
     if (!deja || e.le < deja) premiere.set(e.leadId, e.le);
   }
   const annonces = o.prospects.filter((p) => !contactes.has(p.id) && p.messages.some((m) => nommeLeSalon(m, f.nom)));
-  const retenus = annonces.filter((p) => p.messages.some((m) => raisonSalon(m, [f], { premierContact: true, aujourdhui })));
+  const retenus = annonces.filter((p) => p.messages.some((m) => raisonSalon(m, [f], { aujourdhui })));
 
   // Prêts et justes, mais plus validés (après un retour en arrière) ou pas encore.
   const aValider = annonces.filter((p) => !p.valide && !retenus.includes(p));

@@ -6,6 +6,7 @@ import { roleDeTouche } from "../sequence-message";
 import { stepOrderFromMessageType } from "../sequence-engine";
 import { estValide, RAISON_VALIDATION_MANQUANTE } from "../prospection-validation";
 import { lireGarde } from "../sequence-distinct";
+import { estRaisonSalon } from "../salons/retenue";
 
 export type CodeEtatSuivi = "hors_sequence" | "a_valider" | "retenu" | "pret" | "invitation_envoyee"
   | "en_cours" | "a_repondu" | "termine" | "ecarte";
@@ -218,7 +219,11 @@ export function construireSuivi(e: EntreeSuivi): Suivi {
     else if (valide && lead.stage === "messages_ready") { code = "pret"; phrase = "Validé · partira avec la prochaine salve"; }
     else if (!lead.stage || lead.stage === "identified") { code = "hors_sequence"; phrase = "Naya le prépare : audit et messages en cours d'écriture"; }
     else { code = "hors_sequence"; phrase = "Pas encore en séquence"; }
-  } else if (!valide) { code = "retenu"; phrase = RAISON_VALIDATION_MANQUANTE; }
+  } else if (!valide) {
+    code = "retenu";
+    const raison = etat.status === "paused" ? lireGarde(lead)?.attention : null;
+    phrase = estRaisonSalon(raison) ? raison! : RAISON_VALIDATION_MANQUANTE;
+  }
   else if (dernier && dernier.role === "invitation" && dernier.canal === "linkedin" && !acceptee) {
     code = "invitation_envoyee";
     phrase = `Invitation envoyée le ${jour(dernier.date!)}, en attente d'acceptation`;
