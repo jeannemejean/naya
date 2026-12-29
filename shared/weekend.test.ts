@@ -76,11 +76,11 @@ describe("apprentissage (du plus récent au plus ancien)", () => {
   it("sans passé, rien à retenir", () => {
     expect(apprentissage([])).toEqual({ dureeMax: null, flemmeDabord: [], rappel: null });
   });
-  it("« trop gros » borne à 30 min jusqu'à ce que quelque chose soit fait", () => {
+  it("« trop gros » ne borne à 30 min que s'il vient du dernier week-end", () => {
     expect(apprentissage([tropGros]).dureeMax).toBe(30);
-    expect(apprentissage([we({ statut: "pas_maintenant" }), tropGros]).dureeMax).toBe(30);
+    expect(apprentissage([we({ statut: "pas_maintenant" }), tropGros]).dureeMax).toBeNull();
+    expect(apprentissage([rate, tropGros]).dureeMax).toBeNull();
     expect(apprentissage([fait, tropGros]).dureeMax).toBeNull();
-    expect(apprentissage([passe({ reponse: "flemme" }), tropGros]).dureeMax).toBeNull();
   });
   it("propose la version flemme d'abord après deux « pas fait » de suite pour un même choix", () => {
     const monde = passe({ choix: "monde", reponse: "fait" });
@@ -91,9 +91,9 @@ describe("apprentissage (du plus récent au plus ancien)", () => {
     expect(apprentissage([rate, passe({ choix: "bouger", reponse: "pas_fait" })]).flemmeDabord).toEqual([]);
   });
   it("ne rappelle que ce qui vient d'être fait", () => {
-    expect(apprentissage([fait]).rappel).toEqual({ titre: "Panna cotta" });
-    expect(apprentissage([passe({ reponse: "flemme" })]).rappel).toEqual({ titre: "Panna cotta" });
-    expect(apprentissage([passe({ choix: "bouger", reponse: "fait", detail: { quoi: "Piscine" } })]).rappel).toEqual({ titre: "Piscine" });
+    expect(apprentissage([fait]).rappel).toEqual({ titre: "Panna cotta", reponse: "fait" });
+    expect(apprentissage([passe({ reponse: "flemme" })]).rappel).toEqual({ titre: "Panna cotta", reponse: "flemme" });
+    expect(apprentissage([passe({ choix: "bouger", reponse: "fait", detail: { quoi: "Piscine" } })]).rappel).toEqual({ titre: "Piscine", reponse: "fait" });
     expect(apprentissage([rate, fait]).rappel).toBeNull();
     expect(apprentissage([passe({ reponse: null }), fait]).rappel).toBeNull();
     expect(apprentissage([passe({ choix: "monde", reponse: "fait", detail: { qui: "Alex" } })]).rappel).toBeNull();

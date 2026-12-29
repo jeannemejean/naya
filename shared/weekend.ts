@@ -52,11 +52,9 @@ export function carteDuMoment(w: Weekend | null, i: Instant, joursLibres: string
 }
 
 /** Ce que les week-ends passés changent au prochain vendredi. `passes` : du plus récent au plus ancien. */
-export function apprentissage(passes: Weekend[]): { dureeMax: number | null; flemmeDabord: Choix[]; rappel: { titre: string } | null } {
-  // « Trop gros » vaut jusqu'à ce que quelque chose soit fait, même après un week-end laissé de côté.
-  const fait = (w: Weekend) => w.reponse === "fait" || w.reponse === "flemme";
-  const marquant = passes.find((w) => w.raison === "trop_gros" || fait(w));
-  const dureeMax = marquant?.raison === "trop_gros" ? 30 : null;
+export function apprentissage(passes: Weekend[]): { dureeMax: number | null; flemmeDabord: Choix[]; rappel: { titre: string; reponse: "fait" | "flemme" } | null } {
+  // « Trop gros » ne vaut que s'il vient du dernier week-end passé.
+  const dureeMax = passes[0]?.raison === "trop_gros" ? 30 : null;
 
   // Deux « pas fait » aux deux dernières réponses données pour un même choix (sans réponse : rien n'est supposé).
   const reponses = new Map<Choix, Reponse[]>();
@@ -69,6 +67,8 @@ export function apprentissage(passes: Weekend[]): { dureeMax: number | null; fle
     .map(([choix]) => choix);
 
   const dernier = passes[0];
-  const titre = dernier && fait(dernier) ? dernier.detail.idee?.titre ?? dernier.detail.quoi : undefined;
-  return { dureeMax, flemmeDabord, rappel: titre ? { titre } : null };
+  const reponse = dernier?.reponse;
+  const titre = dernier?.detail.idee?.titre ?? dernier?.detail.quoi;
+  const rappel = titre && (reponse === "fait" || reponse === "flemme") ? { titre, reponse } : null;
+  return { dureeMax, flemmeDabord, rappel };
 }

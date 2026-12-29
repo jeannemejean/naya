@@ -17,6 +17,11 @@ describe("interrupteur des week-ends", () => {
     expect(projetCuisine("u1", e)).toBe(18);
     expect(weekendsActifsPour("u2", e)).toBe(false);
   });
+  it("tolère les espaces autour des deux points", () => {
+    const e = env(" u1 : 18 ", "u1");
+    expect(weekendsActifsPour("u1", e)).toBe(true);
+    expect(projetCuisine("u1", e)).toBe(18);
+  });
   it("sans projet de cuisine", () => {
     for (const v of ["u1", "u1:", "u1:abc"]) {
       expect(weekendsActifsPour("u1", env(v, "u1"))).toBe(true);

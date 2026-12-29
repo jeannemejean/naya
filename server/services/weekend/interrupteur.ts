@@ -4,7 +4,7 @@ import { viePersoActivePour } from "../vie-perso/deps";
 
 /** L'entrée de l'utilisatrice, coupée en [id, idProjetCuisine?]. */
 const entree = (userId: string, env: NodeJS.ProcessEnv) =>
-  (env.WEEKENDS_USERS ?? "").split(",").map((s) => s.trim().split(":")).find(([id]) => id === userId && id !== "");
+  (env.WEEKENDS_USERS ?? "").split(",").map((s) => s.split(":").map((p) => p.trim())).find(([id]) => id === userId && id !== "");
 
 export function weekendsActifsPour(userId: string, env: NodeJS.ProcessEnv = process.env): boolean {
   return !!entree(userId, env) && viePersoActivePour(userId, env);
