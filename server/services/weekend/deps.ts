@@ -15,7 +15,7 @@ import { parisMaintenant } from "../taches/jour-fait";
 import { enVacances } from "../vacances/jours";
 import { depsViePerso, memeOrigine } from "../vie-perso/deps";
 import { projetCuisine } from "./interrupteur";
-import type { DepsWeekend, TacheWeekend } from "./service";
+import type { DepsWeekend, TacheWeekend } from "./types";
 
 const enWeekend = (l: typeof weekends.$inferSelect): Weekend => ({
   samedi: l.samedi, statut: l.statut, choix: l.choix, jour: l.jour, heure: l.heure, dureeMin: l.dureeMin,
@@ -48,7 +48,7 @@ export const depsWeekend: DepsWeekend = {
     const [l] = await db.select().from(weekends).where(cetteLigne(userId, samedi));
     return enWeekend(l);
   },
-  async ecrire(userId, samedi, depuis, modif) {
+  async ecrire(userId, samedi, depuis, modif, si = {}) {
     const { samedi: _samedi, detail, ...champs } = modif;
     const set: Record<string, unknown> = { ...champs, updatedAt: new Date() };
     if (detail) {
@@ -59,25 +59,30 @@ export const depsWeekend: DepsWeekend = {
       set.detail = sql`${base} || ${JSON.stringify(detail)}::jsonb`;
     }
     const r = await db.update(weekends).set(set as any)
-      .where(and(cetteLigne(userId, samedi), inArray(weekends.statut, depuis))).returning({ id: weekends.id });
+      .where(and(
+        cetteLigne(userId, samedi), inArray(weekends.statut, depuis),
+        si.reponse === null ? isNull(weekends.reponse) : si.reponse ? eq(weekends.reponse, si.reponse) : undefined,
+        si.decision ? sql`${weekends.detail} ->> 'decision' = ${si.decision}` : undefined,
+      )).returning({ id: weekends.id });
     return r.length > 0;
   },
-  async taches(userId, samedi) {
+  async taches(userId, samedi, decision) {
     const r = await db.select({
       id: tasks.id, scheduledDate: tasks.scheduledDate, scheduledTime: tasks.scheduledTime, estimatedDuration: tasks.estimatedDuration,
       completed: tasks.completed, archivedAt: tasks.archivedAt, actionData: tasks.actionData,
-    }).from(tasks).where(and(eq(tasks.userId, userId), eq(tasks.source, SOURCE_VIE_PERSO), memeOrigine({ weekend: samedi })));
+    }).from(tasks).where(and(eq(tasks.userId, userId), eq(tasks.source, SOURCE_VIE_PERSO), memeOrigine({ weekend: samedi, decision })));
     return r.map((t): TacheWeekend => ({
       id: t.id, cle: (t.actionData as any).vieperso.cle, jour: t.scheduledDate ?? "", heure: t.scheduledTime ?? "",
       duree: t.estimatedDuration ?? 30, completed: t.completed, archivee: t.archivedAt != null,
     }));
   },
-  creerTaches: (userId, samedi, t, projectId) => depsViePerso.creerTaches(userId, { weekend: samedi }, t, projectId),
-  retirerTaches: (userId, samedi, cles) => depsViePerso.supprimerTachesNonFaites(userId, { weekend: samedi }, cles),
+  creerTaches: (userId, samedi, decision, t, projectId) => depsViePerso.creerTaches(userId, { weekend: samedi, decision }, t, projectId),
+  retirerTaches: (userId, samedi, decision, cles) => depsViePerso.supprimerTachesNonFaites(userId, { weekend: samedi, decision }, cles),
   async cocher(userId, tacheId, fait) {
     const [t] = await db.select({ completed: tasks.completed }).from(tasks).where(and(eq(tasks.id, tacheId), eq(tasks.userId, userId)));
     if (!t || t.completed === fait) return;
-    await (fait ? storage.completeTask(tacheId) : storage.toggleTaskCompletion(tacheId));
+    // Dans les deux sens : elle retient la place prévue et la rend en décochant, `completeTask` non.
+    await storage.toggleTaskCompletion(tacheId);
   },
   async basculerCourse(userId, samedi, index, coche) {
     // Une seule requête (jamais lire puis réécrire le tableau) : deux articles cochés vite restent cochés.

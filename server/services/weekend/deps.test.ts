@@ -49,6 +49,15 @@ describe("ecrire", () => {
     expect(ou.sql).toContain(`"weekends"."statut" in (`);
     expect(ou.params).toEqual(["u1", SAM, "ouvert"]);
   });
+  it("conditions en plus : la réponse attendue et la décision lue", async () => {
+    await depsWeekend.ecrire("u1", SAM, ["decide"], { reponse: "fait" }, { reponse: null, decision: "d1" });
+    await depsWeekend.ecrire("u1", SAM, ["decide"], { raison: "pas_envie" }, { reponse: "pas_fait", decision: undefined });
+    const [premiere, suite] = de("update", "weekends").map((a) => q(a.where));
+    expect(premiere.sql).toContain(`"weekends"."reponse" is null`);
+    expect(premiere.sql).toContain(`"weekends"."detail" ->> 'decision' = `);
+    expect(premiere.params).toEqual(["u1", SAM, "decide", "d1"]);
+    expect(suite.params).toEqual(["u1", SAM, "decide", "pas_fait"]);
+  });
   it("aucune ligne changée : faux ; sans détail, il n'est pas touché", async () => {
     expect(await depsWeekend.ecrire("u1", SAM, ["decide"], { reponse: "fait" })).toBe(false);
     expect(de("update", "weekends")[0].set).not.toHaveProperty("detail");
@@ -57,36 +66,68 @@ describe("ecrire", () => {
 
 describe("les tâches", () => {
   it("créées avec l'origine du week-end et le projet donné, puis relues", async () => {
-    await depsWeekend.creerTaches("u1", SAM, [{ cle: "principal", titre: "Gyoza", description: "", jour: SAM, heure: "11:00", duree: 105 }], 18);
+    await depsWeekend.creerTaches("u1", SAM, "d1", [{ cle: "principal", titre: "Gyoza", description: "", jour: SAM, heure: "11:00", duree: 105 }], 18);
     expect(store.createTask).toHaveBeenCalledWith(expect.objectContaining({
       source: "vie_perso", projectId: 18, schedulingMode: "fixed", scheduledDate: SAM, scheduledTime: "11:00", scheduledEndTime: "12:45",
-      actionData: { vieperso: { origine: { weekend: SAM }, cle: "principal" } },
+      actionData: { vieperso: { origine: { weekend: SAM, decision: "d1" }, cle: "principal" } },
     }));
     h.resultats = { "select:tasks": [{ id: 4, scheduledDate: null, scheduledTime: null, estimatedDuration: 105, completed: false, archivedAt: new Date(), actionData: { vieperso: { cle: "principal" } } }] };
-    expect(await depsWeekend.taches("u1", SAM)).toEqual([{ id: 4, cle: "principal", jour: "", heure: "", duree: 105, completed: false, archivee: true }]);
-    expect(q(de("select", "tasks")[0].where).params).toEqual(["u1", "vie_perso", JSON.stringify({ weekend: SAM })]);
+    expect(await depsWeekend.taches("u1", SAM, "d1")).toEqual([{ id: 4, cle: "principal", jour: "", heure: "", duree: 105, completed: false, archivee: true }]);
+    expect(q(de("select", "tasks")[0].where).params).toEqual(["u1", "vie_perso", JSON.stringify({ weekend: SAM, decision: "d1" })]);
   });
   it("retirées : les non faites, de ces clés seulement", async () => {
     h.resultats = { "select:tasks": [{ id: 4 }] };
-    expect(await depsWeekend.retirerTaches("u1", SAM, ["courses"])).toBe(1);
+    expect(await depsWeekend.retirerTaches("u1", SAM, "d1", ["courses"])).toBe(1);
     const { sql, params } = q(de("select", "tasks")[0].where);
     expect(sql).toContain(`->> 'cle' in (`);
-    expect(params).toEqual(["u1", "vie_perso", false, JSON.stringify({ weekend: SAM }), "courses"]);
+    expect(params).toEqual(["u1", "vie_perso", false, JSON.stringify({ weekend: SAM, decision: "d1" }), "courses"]);
     expect(store.clearTaskReferences).toHaveBeenCalled();
   });
   it("cocher ne fait rien de trop, et jamais sur la tâche d'une autre", async () => {
     await depsWeekend.cocher("u1", 4, true); // introuvable chez elle
     h.resultats = { "select:tasks": [{ completed: false }] };
     await depsWeekend.cocher("u1", 4, false);
-    expect(store.completeTask).not.toHaveBeenCalled();
     expect(store.toggleTaskCompletion).not.toHaveBeenCalled();
     await depsWeekend.cocher("u1", 4, true);
-    expect(store.completeTask).toHaveBeenCalledWith(4);
+    expect(store.toggleTaskCompletion).toHaveBeenCalledWith(4);
     h.resultats = { "select:tasks": [{ completed: true }] };
     await depsWeekend.cocher("u1", 4, true);
-    expect(store.completeTask).toHaveBeenCalledTimes(1);
+    expect(store.toggleTaskCompletion).toHaveBeenCalledTimes(1);
     await depsWeekend.cocher("u1", 4, false);
-    expect(store.toggleTaskCompletion).toHaveBeenCalledWith(4);
+    expect(store.toggleTaskCompletion).toHaveBeenCalledTimes(2);
+    // `completeTask` ne retient pas la place prévue : décocher ne la rendrait pas.
+    expect(store.completeTask).not.toHaveBeenCalled();
+  });
+});
+
+describe("les courses", () => {
+  it("un article coché ou décoché en une seule requête, sur un week-end décidé", async () => {
+    h.resultats = { "update:weekends": [{ id: 1 }] };
+    expect(await depsWeekend.basculerCourse("u1", SAM, 2, true)).toBe(true);
+    await depsWeekend.basculerCourse("u1", SAM, 2, false);
+    expect(h.appels.map((a) => a.op)).toEqual(["update", "update"]);
+    const [coche, decoche] = de("update", "weekends").map((a) => q(a.set.detail));
+    const sans = (n: number) => `coalesce((select jsonb_agg(e order by e) from jsonb_array_elements(coalesce("weekends"."detail" -> 'coches', '[]'::jsonb)) e where e <> to_jsonb($${n}::int)), '[]'::jsonb)`;
+    expect(coche).toMatchObject({ sql: `jsonb_set("weekends"."detail", '{coches}', ${sans(1)} || to_jsonb($2::int))`, params: [2, 2] });
+    expect(decoche).toMatchObject({ sql: `jsonb_set("weekends"."detail", '{coches}', ${sans(1)})`, params: [2] });
+    expect(q(de("update", "weekends")[0].where).params).toEqual(["u1", SAM, "decide"]);
+    h.resultats = {};
+    expect(await depsWeekend.basculerCourse("u1", SAM, 2, true)).toBe(false);
+  });
+  it("celles du plan de repas : ouvertes, entre ces jours, la première", async () => {
+    h.resultats = { "select:tasks": [{ jour: SAM, heure: "09:30" }] };
+    expect(await depsWeekend.coursesDeRepas("u1", VEN, SAM)).toEqual({ jour: SAM, heure: "09:30" });
+    const [lu] = de("select", "tasks");
+    const { sql, params } = q(lu.where);
+    expect(lu.limite).toBe(1);
+    expect(sql).toContain(`"tasks"."action_data" -> 'vieperso' -> 'origine' ->> 'plan' is not null`);
+    expect(sql).toContain(`"tasks"."action_data" -> 'vieperso' ->> 'cle' = 'courses'`);
+    expect(sql).toContain(`"tasks"."archived_at" is null`);
+    expect(params).toEqual(["u1", "vie_perso", false, VEN, SAM]);
+    for (const lignes of [[], [{ jour: SAM, heure: null }]]) {
+      h.resultats = { "select:tasks": lignes };
+      expect(await depsWeekend.coursesDeRepas("u1", VEN, SAM)).toBeNull();
+    }
   });
 });
 

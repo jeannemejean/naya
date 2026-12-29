@@ -17,7 +17,7 @@ export const MAX_TOKENS_CHANGEMENT = 4_000;
 export const MAX_TOKENS_ACTIVITE = 2_000;
 
 /** Ce que porte une tâche perso dans actionData, pour la retrouver (et la remplacer). */
-export type OrigineTache = { plan: string } | { activite: number } | { weekend: string };
+export type OrigineTache = { plan: string } | { activite: number } | { weekend: string; decision: string };
 
 export interface PlanLu { statut: "brouillon" | "valide"; contenu: PlanRepas; coches: number[] }
 export interface ActiviteLue {

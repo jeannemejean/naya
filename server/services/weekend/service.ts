@@ -2,56 +2,15 @@
 // Dépendances injectées (base, agenda, horloge) : testable sans rien. Les créneaux sont des tâches
 // ordinaires, qu'elle peut déplacer, cocher ou supprimer dans le Planning : la carte les suit.
 // Le prénom et les réponses restent dans la ligne du week-end : jamais dans une tâche ni un journal.
-import { ajouterJours, type ProfilViePerso } from "@shared/vie-perso";
+import { randomUUID } from "node:crypto";
+import { ajouterJours } from "@shared/vie-perso";
 import {
   apprentissage, carteDuMoment, samediDe, LUNDI_SOIR,
-  type Carte, type Choix, type Detail, type Idee, type Instant, type Raison, type Reponse, type Statut, type Weekend,
+  type Choix, type Detail, type Idee, type Instant, type Raison, type Reponse, type Weekend,
 } from "@shared/weekend";
-import { enMin, type Occupes, type TachePlacee } from "../vie-perso/placement";
+import { enMin, type TachePlacee } from "../vie-perso/placement";
 import { DUREE_COURSES, dureeCreneau, placerCourses, verifierHeure } from "./creneaux";
-
-export interface TacheWeekend { id: number; cle: "principal" | "courses"; jour: string; heure: string; duree: number; completed: boolean; archivee: boolean }
-type Moment = { jour: string; heure: string };
-
-export interface DepsWeekend {
-  lire(userId: string, samedi: string): Promise<Weekend | null>;
-  /** Les `n` week-ends d'avant `avant` (exclu), du plus récent au plus ancien. */
-  passes(userId: string, avant: string, n: number): Promise<Weekend[]>;
-  creerSiAbsent(userId: string, samedi: string): Promise<Weekend>;
-  /**
-   * Écrit seulement si le statut est encore l'un de `depuis` ; faux sinon. `modif.detail` est FUSIONNÉ
-   * clé par clé (une clé à `undefined` est retirée) : une recette écrite en fond n'est jamais écrasée.
-   */
-  ecrire(userId: string, samedi: string, depuis: Statut[], modif: Partial<Weekend>): Promise<boolean>;
-  taches(userId: string, samedi: string): Promise<TacheWeekend[]>;
-  creerTaches(userId: string, samedi: string, t: TachePlacee[], projectId: number | null): Promise<number>;
-  /** Supprime les tâches NON FAITES de ce week-end (toutes, ou ces clés). */
-  retirerTaches(userId: string, samedi: string, cles?: string[]): Promise<number>;
-  cocher(userId: string, tacheId: number, fait: boolean): Promise<void>;
-  /** Coche ou décoche UN article en une seule requête. */
-  basculerCourse(userId: string, samedi: string, index: number, coche: boolean): Promise<boolean>;
-  /** Plages occupées ; un jour de vacances est entièrement pris. */
-  occupes(userId: string, de: string, a: string): Promise<Occupes>;
-  /** Les prochaines courses du plan de repas, non faites, entre ces jours. */
-  coursesDeRepas(userId: string, de: string, a: string): Promise<Moment | null>;
-  /** Samedi et dimanche, moins les vacances. */
-  joursLibres(userId: string, samedi: string): Promise<string[]>;
-  aPublierALaMain(userId: string, samedi: string): Promise<Moment[]>;
-  profil(userId: string): Promise<ProfilViePerso>;
-  projetCuisine(userId: string): number | null;
-  maintenant(): Instant;
-}
-
-export type Erreur = "introuvable" | "trop_tard" | "invalide" | "prise" | "passee";
-export type Issue = { ok: true } | { ok: false; erreur: Erreur; proposition?: Moment | null };
-export type Geste = "pas_maintenant" | "pas_cette_fois" | "changer" | "annuler" | "flemme";
-export interface VueWeekend {
-  carte: Carte; weekend: Weekend | null; joursLibres: string[]; derniersBouger: string[];
-  rappel: ReturnType<typeof apprentissage>["rappel"]; flemmeDabord: boolean;
-  /** Rempli seulement après « Ne rien faire, exprès » : la seule carte qui le dit. */
-  aPublier: Moment[];
-  courses: Moment | null; projetCuisine: number | null;
-}
+import type { Attendu, CibleAnnuler, DepsWeekend, Erreur, Geste, Issue, Moment, TacheWeekend, VueWeekend } from "./types";
 
 const PASSES = 8, BOUGER_MAX = 3, TITRE_MAX = 80;
 const HEURE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -63,12 +22,35 @@ const SANS_CHOIX = {
   choix: null, jour: null, heure: null, dureeMin: null, reponse: null, raison: null,
   detail: {
     idee: undefined, quoi: undefined, qui: undefined, message: undefined, premierGeste: undefined, recette: undefined,
-    preparation: undefined, prepareeDepuis: undefined, coursesAilleurs: undefined, coches: undefined, flemme: undefined, creneauxPoses: undefined,
+    preparation: undefined, prepareeDepuis: undefined, coursesAilleurs: undefined, coches: undefined, flemme: undefined,
+    decision: undefined, creneauxPoses: undefined,
   },
 } satisfies Partial<Weekend>;
 
-/** Rend la ligne telle qu'elle était, quand la suite d'un geste a échoué. */
-const commeAvant = (w: Weekend): Partial<Weekend> => ({ ...w, detail: { ...SANS_CHOIX.detail, rouvert: undefined, ...w.detail } });
+/** La ligne n'a pas bougé depuis sa lecture : même décision, même réponse (ou toujours aucune). */
+const inchange = (w: Weekend): Attendu => ({ reponse: w.reponse, decision: w.detail.decision });
+
+/** De quoi défaire `modif`, et elle seule : ce qui a été écrit en fond entre-temps (une recette) reste. */
+function commeAvant(w: Weekend, modif: Partial<Weekend>): Partial<Weekend> {
+  const { detail, ...champs } = modif;
+  const reprendre = (source: object, cles: object) => Object.fromEntries(Object.keys(cles).map((k) => [k, source[k as never]]));
+  return { ...reprendre(w, champs), ...(detail ? { detail: reprendre(w.detail, detail) } : {}) };
+}
+
+/**
+ * Écrit la ligne d'abord, si personne ne l'a changée, puis touche aux tâches. Si elles échouent, ou si
+ * `suite` rend faux (une coche est arrivée entre-temps), la ligne revient.
+ */
+async function ecrirePuis(userId: string, w: Weekend, modif: Partial<Weekend>, suite: () => Promise<boolean>, d: DepsWeekend): Promise<Issue> {
+  if (!await d.ecrire(userId, w.samedi, [w.statut], modif, inchange(w))) return refus("trop_tard");
+  const reprendre = () => d.ecrire(userId, w.samedi, [modif.statut ?? w.statut], commeAvant(w, modif),
+    modif.detail && "decision" in modif.detail ? {} : { decision: w.detail.decision });
+  let abouti: boolean;
+  try { abouti = await suite(); } catch (e) { await reprendre(); throw e; }
+  if (abouti) return OK;
+  await reprendre();
+  return refus("trop_tard");
+}
 
 interface Etat { samedi: string; i: Instant; w: Weekend | null; principal?: TacheWeekend; courses?: TacheWeekend }
 
@@ -76,9 +58,10 @@ interface Etat { samedi: string; i: Instant; w: Weekend | null; principal?: Tach
 async function relire(userId: string, d: DepsWeekend): Promise<Etat> {
   const i = d.maintenant(), samedi = samediDe(i);
   let w = await d.lire(userId, samedi);
-  if (w?.statut !== "decide" || !w.detail.creneauxPoses) return { samedi, i, w };
+  const decision = w?.detail.decision;
+  if (w?.statut !== "decide" || !w.detail.creneauxPoses || !decision) return { samedi, i, w };
 
-  const taches = await d.taches(userId, samedi);
+  const taches = await d.taches(userId, samedi, decision);
   const trouver = (cle: TacheWeekend["cle"]) => {
     const t = taches.filter((x) => x.cle === cle);
     return t.find((x) => !x.archivee) ?? t.find((x) => x.completed);
@@ -86,16 +69,12 @@ async function relire(userId: string, d: DepsWeekend): Promise<Etat> {
   const principal = trouver("principal");
   let courses = trouver("courses");
   if (!w.reponse && (!principal || principal.completed)) {
-    // Relue APRÈS les tâches : un geste en cours écrit la ligne d'abord, il ne passe pas pour un geste du Planning.
-    w = await d.lire(userId, samedi);
-    if (w?.statut !== "decide" || !w.detail.creneauxPoses) return { samedi, i, w };
-    if (!w.reponse) {
-      const modif: Partial<Weekend> = principal ? { reponse: "fait" } : { statut: "pas_cette_fois" };
-      if (!await d.ecrire(userId, samedi, ["decide"], modif)) return { samedi, i, w: await d.lire(userId, samedi) };
-      await d.retirerTaches(userId, samedi, ["courses"]);
-      w = { ...w, ...modif };
-      if (!courses?.completed) courses = undefined;
-    }
+    const modif: Partial<Weekend> = principal ? { reponse: "fait" } : { statut: "pas_cette_fois" };
+    const r = await ecrirePuis(userId, w, modif, async () => { await d.retirerTaches(userId, samedi, decision, ["courses"]); return true; }, d);
+    // La ligne a changé depuis : c'était un geste en cours, pas le Planning. On relit tout.
+    if (!r.ok) return relire(userId, d);
+    w = { ...w, ...modif };
+    if (!courses?.completed) courses = undefined;
   }
   if (principal) w = { ...w, jour: principal.jour || w.jour, heure: principal.heure || w.heure, dureeMin: principal.duree };
   return { samedi, i, w, principal, courses };
@@ -131,7 +110,7 @@ const titreDe = (choix: Choix, detail: Detail) => (choix === "cuisiner" ? enTitr
 type Choisi = { choix: Choix; jour: string; heure: string; duree: number; detail: Detail };
 
 /** Les créneaux d'un choix (le principal, et des courses si l'on cuisine), ou pourquoi l'heure ne va pas. */
-async function preparerCreneaux(userId: string, c: Choisi, i: Instant, d: DepsWeekend, coursesFaites = false):
+async function preparerCreneaux(userId: string, c: Choisi, i: Instant, d: DepsWeekend, dejaPrevues?: Moment):
   Promise<{ taches: TachePlacee[]; coursesAilleurs?: Moment } | { refus: Issue }> {
   const [occ, profil] = await Promise.all([d.occupes(userId, ajouterJours(c.jour, -1), c.jour), d.profil(userId)]);
   const v = verifierHeure(c, occ, profil, i);
@@ -139,7 +118,8 @@ async function preparerCreneaux(userId: string, c: Choisi, i: Instant, d: DepsWe
 
   const taches: TachePlacee[] = [{ cle: "principal", titre: titreDe(c.choix, c.detail), description: "", jour: c.jour, heure: c.heure, duree: c.duree }];
   // Sans IA, il n'y a pas de liste : pas de courses à poser.
-  if (c.choix !== "cuisiner" || c.detail.sansIa || coursesFaites) return { taches };
+  if (c.choix !== "cuisiner" || c.detail.sansIa) return { taches };
+  if (dejaPrevues) return { taches, coursesAilleurs: dejaPrevues };
   const repas = await d.coursesDeRepas(userId, i.jour, c.jour);
   const aVenir = repas && (repas.jour > i.jour || enMin(repas.heure) >= i.min);
   if (repas && aVenir && (repas.jour < c.jour || repas.heure < c.heure)) return { taches, coursesAilleurs: repas };
@@ -149,25 +129,24 @@ async function preparerCreneaux(userId: string, c: Choisi, i: Instant, d: DepsWe
 }
 
 /**
- * Prend la ligne (un seul gagnant : deux onglets ne posent qu'un jeu de créneaux), puis crée les
- * tâches. Au moindre échec : aucune tâche, et la ligne revient à `avant`.
+ * Prend la ligne `w` (un seul gagnant : deux onglets ne posent qu'un jeu de créneaux) avec une décision
+ * neuve, puis crée ses tâches. Au moindre échec : aucune tâche, et la ligne redevient `w`.
  */
-async function poser(userId: string, samedi: string, depuis: Statut, modif: Partial<Weekend>, taches: TachePlacee[], avant: Partial<Weekend>, d: DepsWeekend): Promise<Issue> {
-  if (!await d.ecrire(userId, samedi, [depuis], modif)) return refus("trop_tard");
+async function poser(userId: string, w: Weekend, modif: Partial<Weekend> & { choix: Choix }, taches: TachePlacee[], d: DepsWeekend): Promise<Issue> {
+  const { samedi } = w, decision = randomUUID();
+  const prise: Partial<Weekend> = { ...modif, statut: "decide", detail: { ...modif.detail, creneauxPoses: undefined, decision } };
+  if (!await d.ecrire(userId, samedi, [w.statut], prise, inchange(w))) return refus("trop_tard");
   if (!taches.length) return OK;
   try {
-    // Un ancien créneau archivé dans le Planning ne doit pas doubler le nouveau.
-    await d.retirerTaches(userId, samedi);
-    await d.creerTaches(userId, samedi, taches, modif.choix === "cuisiner" ? d.projetCuisine(userId) : null);
-    if (await d.ecrire(userId, samedi, ["decide"], { detail: { creneauxPoses: true } })) return OK;
+    await d.creerTaches(userId, samedi, decision, taches, modif.choix === "cuisiner" ? d.projetCuisine(userId) : null);
+    if (await d.ecrire(userId, samedi, ["decide"], { detail: { creneauxPoses: true } }, { decision })) return OK;
   } catch (e) {
-    // Les tâches d'abord : une fois la ligne rendue, une autre décision peut poser les siennes.
-    await d.retirerTaches(userId, samedi).catch(() => 0);
-    await d.ecrire(userId, samedi, ["decide"], avant);
+    await d.retirerTaches(userId, samedi, decision).catch(() => 0);
+    await d.ecrire(userId, samedi, ["decide"], commeAvant(w, prise), { decision });
     throw e;
   }
-  // Changé ou refusé ailleurs pendant la création : ces créneaux n'ont plus d'objet.
-  await d.retirerTaches(userId, samedi);
+  // Changé, refusé ou redécidé ailleurs pendant la création : ces créneaux-ci n'ont plus d'objet.
+  await d.retirerTaches(userId, samedi, decision);
   return refus("trop_tard");
 }
 
@@ -176,11 +155,11 @@ export async function decider(userId: string, x: { choix: Choix; jour?: string; 
   const { samedi, i, w } = e;
   const libres = await joursRestants(userId, e, d);
   if (carteDuMoment(w, i, libres) !== "question") return refus("trop_tard");
-  const avant: Partial<Weekend> = { statut: "ouvert", ...SANS_CHOIX };
-  if (x.choix === "rien") {
-    await d.creerSiAbsent(userId, samedi);
-    return poser(userId, samedi, "ouvert", { ...SANS_CHOIX, statut: "decide", choix: "rien" }, [], avant, d);
-  }
+  const prendre = async (modif: Partial<Weekend> & { choix: Choix }, taches: TachePlacee[]) => {
+    const ligne = await d.creerSiAbsent(userId, samedi);
+    return ligne.statut === "ouvert" ? poser(userId, ligne, modif, taches, d) : refus("trop_tard");
+  };
+  if (x.choix === "rien") return prendre({ ...SANS_CHOIX, choix: "rien" }, []);
 
   const { jour, heure } = x;
   if (!jour || !libres.includes(jour) || !heure || !HEURE.test(heure)) return refus("invalide");
@@ -203,26 +182,23 @@ export async function decider(userId: string, x: { choix: Choix; jour?: string; 
   const duree = dureeCreneau(x.choix, detail.idee, { sansIa, dureeMax });
   const p = await preparerCreneaux(userId, { choix: x.choix, jour, heure, duree, detail: { ...detail, sansIa } }, i, d);
   if ("refus" in p) return p.refus;
-  await d.creerSiAbsent(userId, samedi);
-  return poser(userId, samedi, "ouvert", {
-    ...SANS_CHOIX, statut: "decide", choix: x.choix, jour, heure, dureeMin: duree,
+  return prendre({
+    ...SANS_CHOIX, choix: x.choix, jour, heure, dureeMin: duree,
     detail: { ...SANS_CHOIX.detail, ...detail, coursesAilleurs: p.coursesAilleurs },
-  }, p.taches, avant, d);
-}
-
-/** Écrit la ligne d'abord (voir `relire`), puis touche aux tâches ; si elles échouent, la ligne revient. */
-async function ecrirePuis(userId: string, w: Weekend, modif: Partial<Weekend>, suite: () => Promise<unknown>, d: DepsWeekend): Promise<Issue> {
-  if (!await d.ecrire(userId, w.samedi, [w.statut], modif)) return refus("trop_tard");
-  try { await suite(); } catch (e) {
-    await d.ecrire(userId, w.samedi, [modif.statut ?? w.statut], commeAvant(w));
-    throw e;
-  }
-  return OK;
+  }, p.taches);
 }
 
 const clos = ({ i, samedi }: Etat) => i.jour === ajouterJours(samedi, 2) && i.min >= LUNDI_SOIR;
 
-export async function geste(userId: string, g: Geste, d: DepsWeekend): Promise<Issue> {
+/** Retire les créneaux ouverts ; faux si le principal vient d'être coché dans le Planning : c'est fait. */
+async function retirerCreneaux(userId: string, w: Weekend, d: DepsWeekend): Promise<boolean> {
+  const { samedi, detail: { decision } } = w;
+  if (!decision) return true;
+  await d.retirerTaches(userId, samedi, decision);
+  return !(await d.taches(userId, samedi, decision)).some((t) => t.cle === "principal" && t.completed);
+}
+
+export async function geste(userId: string, g: Geste, d: DepsWeekend, cible?: CibleAnnuler): Promise<Issue> {
   const e = await relire(userId, d);
   const { samedi, i, w } = e;
   if (g === "pas_maintenant") {
@@ -232,44 +208,59 @@ export async function geste(userId: string, g: Geste, d: DepsWeekend): Promise<I
   }
   if (!w) return refus("introuvable");
   if (clos(e)) return refus("trop_tard");
-  if (g === "annuler") return annuler(userId, e, w, d);
+  if (g === "annuler") return annuler(userId, e, w, cible, d);
 
   if (g === "changer") {
     // Aussi après « Pas cette fois » : c'est la sortie quand « annuler » trouve la place prise.
     if (!["decide", "pas_cette_fois"].includes(w.statut) || w.reponse) return refus("trop_tard");
     const rouvert: Weekend = { ...w, statut: "ouvert", detail: { ...w.detail, rouvert: true } };
     if (carteDuMoment(rouvert, i, await joursRestants(userId, e, d)) !== "question") return refus("trop_tard");
-    return ecrirePuis(userId, w, { ...SANS_CHOIX, statut: "ouvert", detail: { ...SANS_CHOIX.detail, rouvert: true } }, () => d.retirerTaches(userId, samedi), d);
+    return ecrirePuis(userId, w, { ...SANS_CHOIX, statut: "ouvert", detail: { ...SANS_CHOIX.detail, rouvert: true } }, () => retirerCreneaux(userId, w, d), d);
   }
 
   if (w.statut !== "decide" || w.reponse) return refus("trop_tard");
   if (g === "flemme") {
     if (w.choix !== "cuisiner") return refus("invalide");
-    return await d.ecrire(userId, samedi, ["decide"], { detail: { flemme: true } }) ? OK : refus("trop_tard");
+    return await d.ecrire(userId, samedi, ["decide"], { detail: { flemme: true } }, inchange(w)) ? OK : refus("trop_tard");
   }
   if (w.choix === "rien") return refus("invalide");
   // Le jour et l'heure lus sur la tâche sont gardés : « annuler » la repose là où elle était.
-  return ecrirePuis(userId, w, { statut: "pas_cette_fois", jour: w.jour, heure: w.heure, dureeMin: w.dureeMin }, () => d.retirerTaches(userId, samedi), d);
+  return ecrirePuis(userId, w, { statut: "pas_cette_fois", jour: w.jour, heure: w.heure, dureeMin: w.dureeMin }, () => retirerCreneaux(userId, w, d), d);
 }
 
-/** Défait le dernier geste : la réponse, puis le refus, puis la version flemme. */
-async function annuler(userId: string, { samedi, i, principal }: Etat, w: Weekend, d: DepsWeekend): Promise<Issue> {
-  const ecrire = async (modif: Partial<Weekend>) => (await d.ecrire(userId, samedi, [w.statut], modif) ? OK : refus("trop_tard"));
-  if (w.reponse) {
-    // Décocher d'abord : sinon la prochaine lecture, voyant la tâche cochée, noterait « fait » à nouveau.
-    if (principal?.completed) await d.cocher(userId, principal.id, false);
-    return ecrire({ reponse: null, raison: null });
+/** Le dernier geste à défaire : la réponse, puis le refus, puis la version flemme. */
+const aDefaire = (w: Weekend): CibleAnnuler | null =>
+  w.reponse ? "reponse" : w.statut === "pas_maintenant" || w.statut === "pas_cette_fois" ? "statut" : w.detail.flemme ? "flemme" : null;
+
+async function annuler(userId: string, e: Etat, w: Weekend, cible: CibleAnnuler | undefined, d: DepsWeekend): Promise<Issue> {
+  if (cible && aDefaire(w) !== cible) return OK;
+  const r = await defaire(userId, e, w, d);
+  if (r.ok || !cible) return r;
+  // Deux appuis ensemble : l'autre l'a peut-être déjà défait.
+  const apres = await d.lire(userId, w.samedi);
+  return apres && aDefaire(apres) !== cible ? OK : r;
+}
+
+async function defaire(userId: string, { samedi, i, principal }: Etat, w: Weekend, d: DepsWeekend): Promise<Issue> {
+  const ecrire = async (modif: Partial<Weekend>) => (await d.ecrire(userId, samedi, [w.statut], modif, inchange(w)) ? OK : refus("trop_tard"));
+  switch (aDefaire(w)) {
+    case "reponse":
+      // Décocher d'abord : sinon la prochaine lecture, voyant la tâche cochée, noterait « fait » à nouveau.
+      if (principal?.completed) await d.cocher(userId, principal.id, false);
+      return ecrire({ reponse: null, raison: null });
+    case "flemme": return ecrire({ detail: { flemme: undefined } });
+    case null: return refus("invalide");
   }
   if (w.statut === "pas_maintenant") return ecrire({ statut: "ouvert" });
-  if (w.statut === "pas_cette_fois") {
-    if (!w.choix || !w.jour || !w.heure || w.dureeMin == null) return refus("invalide");
-    const coursesFaites = (await d.taches(userId, samedi)).some((t) => t.cle === "courses" && t.completed);
-    const p = await preparerCreneaux(userId, { choix: w.choix, jour: w.jour, heure: w.heure, duree: w.dureeMin, detail: w.detail }, i, d, coursesFaites);
-    if ("refus" in p) return p.refus;
-    return poser(userId, samedi, "pas_cette_fois",
-      { statut: "decide", choix: w.choix, detail: { creneauxPoses: undefined, coursesAilleurs: p.coursesAilleurs } }, p.taches, commeAvant(w), d);
-  }
-  return w.detail.flemme ? ecrire({ detail: { flemme: undefined } }) : refus("invalide");
+
+  const { choix, jour, heure, dureeMin: duree, detail } = w;
+  if (!choix || !jour || !heure || duree == null) return refus("invalide");
+  // La décision est neuve : des courses déjà faites pour l'ancienne se gardent comme « prévues ailleurs ».
+  const faites = detail.decision && (await d.taches(userId, samedi, detail.decision)).find((t) => t.cle === "courses" && t.completed);
+  const dejaPrevues = faites ? { jour: faites.jour, heure: faites.heure } : detail.coursesAilleurs;
+  const p = await preparerCreneaux(userId, { choix, jour, heure, duree, detail }, i, d, dejaPrevues);
+  if ("refus" in p) return p.refus;
+  return poser(userId, w, { choix, detail: { coursesAilleurs: p.coursesAilleurs } }, p.taches, d);
 }
 
 export async function repondre(userId: string, r: Reponse, raison: Raison | null, d: DepsWeekend): Promise<Issue> {
@@ -281,15 +272,16 @@ export async function repondre(userId: string, r: Reponse, raison: Raison | null
   // La raison arrive après « pas fait » : la même réponse complète la première, une autre passe par « annuler ».
   if (w.reponse) {
     if (w.reponse !== r) return refus("trop_tard");
-    return !raison || await d.ecrire(userId, samedi, ["decide"], { raison }) ? OK : refus("trop_tard");
+    return !raison || await d.ecrire(userId, samedi, ["decide"], { raison }, inchange(w)) ? OK : refus("trop_tard");
   }
   // Dès le jour du créneau. Déplacé après le week-end, la question du dimanche se pose quand même.
   if (i.jour < (w.jour ?? samedi) && carteDuMoment(w, i, []) !== "bilan") return refus("trop_tard");
   return ecrirePuis(userId, w, { reponse: r, raison }, async () => {
-    if (r === "pas_fait") return;
+    if (r === "pas_fait") return true;
     // Cocher en dernier : une coche restée après un échec vaudrait « fait » à la prochaine lecture.
-    await d.retirerTaches(userId, samedi, ["courses"]);
+    if (w.detail.decision) await d.retirerTaches(userId, samedi, w.detail.decision, ["courses"]);
     if (principal) await d.cocher(userId, principal.id, true);
+    return true;
   }, d);
 }
 

@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { PROFIL_DEFAUT, ajouterJours } from "@shared/vie-perso";
 import type { Detail, Instant, Weekend } from "@shared/weekend";
 import type { Occupes, TachePlacee } from "../vie-perso/placement";
-import { cocherCourse, decider, geste, repondre, vue, type DepsWeekend, type TacheWeekend } from "./service";
+import { cocherCourse, decider, geste, repondre, vue } from "./service";
+import type { DepsWeekend, TacheWeekend } from "./types";
 
 const VEN = "2027-01-08", SAM = "2027-01-09", DIM = "2027-01-10", LUN = "2027-01-11";
 const min = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
@@ -10,7 +11,7 @@ const a = (jour: string, hhmm: string): Instant => ({ jour, min: min(hhmm) });
 const GYOZA = { titre: "Gyoza maison", dureeMin: 75, pourquoi: "" };
 const RECETTE = { ingredients: [{ article: "Farine", quantite: "200 g" }, { article: "Chou", quantite: "1" }], etapes: [], plans: [] };
 
-type Tache = TacheWeekend & { titre: string; description: string; projectId: number | null };
+type Tache = TacheWeekend & { decision: string; titre: string; description: string; projectId: number | null };
 
 /** Une base en mémoire, avec les mêmes règles que deps.ts (écriture conditionnelle, détail fusionné). */
 function monde(o: { quand?: Instant; detail?: Detail; occupes?: [string, string, string][]; libres?: string[]; passes?: Weekend[]; repas?: { jour: string; heure: string } } = {}) {
@@ -23,21 +24,23 @@ function monde(o: { quand?: Instant; detail?: Detail; occupes?: [string, string,
     lire: vi.fn(async () => (ligne ? structuredClone(ligne) : null)),
     passes: vi.fn(async (_u, _avant, n) => (o.passes ?? []).slice(0, n)),
     creerSiAbsent: vi.fn(async (_u, samedi) => structuredClone((ligne ??= vierge(samedi)))),
-    ecrire: vi.fn(async (_u, _s, depuis, modif) => {
+    ecrire: vi.fn(async (_u, _s, depuis, modif, si) => {
       if (!ligne || !depuis.includes(ligne.statut)) return false;
+      if (si?.reponse !== undefined && si.reponse !== ligne.reponse) return false;
+      if (si?.decision && si.decision !== ligne.detail.decision) return false;
       const { detail, ...reste } = modif;
       const fusion = Object.fromEntries(Object.entries({ ...ligne.detail, ...detail }).filter(([, v]) => v !== undefined));
       ligne = { ...ligne, ...reste, detail: structuredClone(fusion) };
       return true;
     }),
-    taches: vi.fn(async () => structuredClone(m.taches)),
-    creerTaches: vi.fn(async (_u, _s, ts: TachePlacee[], projectId) => {
-      for (const t of ts) m.taches.push({ ...t, cle: t.cle as Tache["cle"], id: ++id, projectId, completed: false, archivee: false });
+    taches: vi.fn(async (_u, _s, decision) => structuredClone(m.taches.filter((t) => t.decision === decision))),
+    creerTaches: vi.fn(async (_u, _s, decision, ts: TachePlacee[], projectId) => {
+      for (const t of ts) m.taches.push({ ...t, cle: t.cle as Tache["cle"], id: ++id, decision, projectId, completed: false, archivee: false });
       return ts.length;
     }),
-    retirerTaches: vi.fn(async (_u, _s, cles?: string[]) => {
+    retirerTaches: vi.fn(async (_u, _s, decision, cles?: string[]) => {
       const avant = m.taches.length;
-      m.taches = m.taches.filter((t) => t.completed || (cles && !cles.includes(t.cle)));
+      m.taches = m.taches.filter((t) => t.decision !== decision || t.completed || (cles && !cles.includes(t.cle)));
       return avant - m.taches.length;
     }),
     cocher: vi.fn(async (_u, tid, fait) => { m.taches.find((t) => t.id === tid)!.completed = fait; }),
@@ -170,7 +173,7 @@ describe("decider : refus", () => {
   it("création en échec, même à moitié : tout est repris", async () => {
     const x = avecIdees();
     const creer = x.d.creerTaches;
-    x.d.creerTaches = async (u, s, ts, p) => { await creer(u, s, ts.slice(0, 1), p); throw new Error("base"); };
+    x.d.creerTaches = async (u, s, dec, ts, p) => { await creer(u, s, dec, ts.slice(0, 1), p); throw new Error("base"); };
     await expect(decider("u", CUISINER, x.d)).rejects.toThrow("base");
     expect(x.m.taches).toEqual([]);
     expect(x.lu()).toMatchObject({ statut: "ouvert", choix: null, jour: null, detail: { idees: [GYOZA], fournees: 1 } });
@@ -179,7 +182,7 @@ describe("decider : refus", () => {
   it("dernière écriture en échec : tout est repris aussi", async () => {
     const x = avecIdees();
     const ecrire = x.d.ecrire;
-    x.d.ecrire = async (u, s, depuis, modif) => { if (modif.detail?.creneauxPoses) throw new Error("base"); return ecrire(u, s, depuis, modif); };
+    x.d.ecrire = async (u, s, depuis, modif, si) => { if (modif.detail?.creneauxPoses) throw new Error("base"); return ecrire(u, s, depuis, modif, si); };
     await expect(decider("u", CUISINER, x.d)).rejects.toThrow("base");
     expect(x.m.taches).toEqual([]);
     expect(x.lu().statut).toBe("ouvert");
@@ -311,7 +314,9 @@ describe("geste : refuser, et annuler", () => {
     x.principal()!.archivee = true;
     await vue("u", x.d);
     expect(await geste("u", "annuler", x.d)).toEqual({ ok: true });
-    expect(x.m.taches.filter((t) => t.cle === "principal")).toEqual([expect.objectContaining({ archivee: false })]);
+    // L'ancienne reste archivée, comme elle l'a laissée : la carte suit la nouvelle.
+    expect(x.m.taches.filter((t) => t.cle === "principal" && !t.archivee)).toHaveLength(1);
+    expect((await vue("u", x.d)).carte).toBe("decide");
   });
   it("pas cette fois : refusé avant tout choix, une fois fait, et sans objet pour « rien »", async () => {
     expect(await geste("u", "pas_cette_fois", avecIdees().d)).toEqual({ ok: false, erreur: "trop_tard" });
@@ -409,5 +414,131 @@ describe("cocherCourse", () => {
     expect(await cocherCourse("u", 1, false, x.d)).toEqual({ ok: true });
     expect(x.lu().detail.coches).toEqual([0]);
     for (const i of [2, -1, 0.5]) expect(await cocherCourse("u", i, true, x.d)).toEqual({ ok: false, erreur: "invalide" });
+  });
+});
+
+describe("les créneaux du choix en cours seulement", () => {
+  const cocher = (x: Awaited<ReturnType<typeof cuisinerDecide>>, cle: string) => { x.m.taches.find((t) => t.cle === cle)!.completed = true; };
+  const ouverte = (x: Awaited<ReturnType<typeof cuisinerDecide>>, cle: string) => x.m.taches.find((t) => t.cle === cle && !t.completed);
+
+  it("courses faites pour le choix d'avant : absentes de « Voir du monde »", async () => {
+    const x = await cuisinerDecide();
+    cocher(x, "courses");
+    await geste("u", "changer", x.d);
+    expect(await decider("u", MONDE, x.d)).toEqual({ ok: true });
+    expect(await vue("u", x.d)).toMatchObject({ carte: "decide", courses: null });
+    expect(x.cles()).toEqual(["courses", "principal"]); // ce qui est fait reste dans le Planning
+  });
+  it("cuisiner à nouveau : les nouvelles courses, pas les anciennes", async () => {
+    const x = await cuisinerDecide();
+    cocher(x, "courses");
+    await geste("u", "changer", x.d);
+    await decider("u", { ...CUISINER, jour: DIM }, x.d);
+    const nouvelles = ouverte(x, "courses")!;
+    expect(nouvelles.jour).toBe(SAM);
+    expect((await vue("u", x.d)).courses).toEqual({ jour: SAM, heure: nouvelles.heure });
+  });
+  it("principal coché pendant « changer » ou « pas cette fois » : le geste est repris, et c'est « fait »", async () => {
+    for (const g of ["changer", "pas_cette_fois"] as const) {
+      const x = await cuisinerDecide();
+      const retirer = x.d.retirerTaches;
+      x.d.retirerTaches = async (...p) => { cocher(x, "principal"); return retirer(...p); };
+      expect(await geste("u", g, x.d)).toEqual({ ok: false, erreur: "trop_tard" });
+      expect(x.lu()).toMatchObject({ statut: "decide", choix: "cuisiner", detail: { idee: GYOZA } });
+      expect(x.lu().detail.rouvert).toBeUndefined();
+      expect((await vue("u", x.d)).weekend!.reponse).toBe("fait");
+    }
+  });
+  it("décidé, changé et redécidé pendant la création : un seul jeu, celui du dernier choix", async () => {
+    const x = avecIdees();
+    const creer = x.d.creerTaches;
+    let autre = true;
+    x.d.creerTaches = async (...p) => {
+      if (autre) {
+        autre = false;
+        expect(await geste("u", "changer", x.d)).toEqual({ ok: true });
+        expect(await decider("u", { ...MONDE, jour: DIM }, x.d)).toEqual({ ok: true });
+      }
+      return creer(...p);
+    };
+    expect(await decider("u", CUISINER, x.d)).toEqual({ ok: false, erreur: "trop_tard" });
+    expect(x.m.taches.map((t) => t.titre)).toEqual(["Voir du monde"]);
+    expect(x.lu()).toMatchObject({ statut: "decide", choix: "monde" });
+  });
+  it("courses faites, puis « pas cette fois » annulé deux fois : jamais de nouvelles courses", async () => {
+    const x = await cuisinerDecide();
+    cocher(x, "courses");
+    for (let n = 0; n < 2; n++) {
+      await geste("u", "pas_cette_fois", x.d);
+      expect(await geste("u", "annuler", x.d)).toEqual({ ok: true });
+      expect(ouverte(x, "courses")).toBeUndefined();
+      expect((await vue("u", x.d)).weekend!.detail.coursesAilleurs).toEqual({ jour: VEN, heure: "18:30" });
+    }
+  });
+});
+
+describe("une seule réponse", () => {
+  it("« fait » et « pas fait » de deux onglets : une seule passe, la tâche la suit", async () => {
+    for (const [r1, r2] of [["fait", "pas_fait"], ["pas_fait", "fait"]] as const) {
+      const x = await cuisinerDecide();
+      x.m.quand = a(DIM, "18:30");
+      const r = await Promise.all([repondre("u", r1, null, x.d), repondre("u", r2, null, x.d)]);
+      expect(r.filter((i) => i.ok)).toHaveLength(1);
+      expect(r).toContainEqual({ ok: false, erreur: "trop_tard" });
+      expect(x.principal()!.completed).toBe(x.lu().reponse === "fait");
+    }
+  });
+  it("« fait » croise « changer » ou « pas cette fois » : un seul gagne", async () => {
+    for (const g of ["changer", "pas_cette_fois"] as const) for (const reponseDabord of [true, false]) {
+      const x = await cuisinerDecide();
+      x.m.quand = a(SAM, "12:00");
+      const actes = [() => repondre("u", "fait", null, x.d), () => geste("u", g, x.d)];
+      const r = await Promise.all((reponseDabord ? actes : actes.reverse()).map((f) => f()));
+      expect(r.filter((i) => i.ok)).toHaveLength(1);
+      if (x.lu().reponse) expect(x.principal()!.completed).toBe(true);
+      else expect(x.m.taches).toEqual([]);
+    }
+  });
+});
+
+describe("reprises", () => {
+  it("annuler avec sa cible : le second appui ne défait pas le geste d'avant", async () => {
+    const x = await cuisinerDecide();
+    await geste("u", "flemme", x.d);
+    x.m.quand = a(SAM, "12:00");
+    await repondre("u", "fait", null, x.d);
+    for (let n = 0; n < 2; n++) expect(await geste("u", "annuler", x.d, "reponse")).toEqual({ ok: true });
+    expect(x.lu()).toMatchObject({ reponse: null, detail: { flemme: true } });
+    expect(await geste("u", "annuler", x.d, "statut")).toEqual({ ok: true });
+    expect(x.lu()).toMatchObject({ statut: "decide", detail: { flemme: true } });
+    for (let n = 0; n < 2; n++) expect(await geste("u", "annuler", x.d, "flemme")).toEqual({ ok: true });
+    expect(x.lu().detail.flemme).toBeUndefined();
+  });
+  it("deux appuis ensemble sur annuler : deux fois ok, un seul jeu de créneaux", async () => {
+    const x = await cuisinerDecide();
+    await geste("u", "pas_cette_fois", x.d);
+    const r = await Promise.all([1, 2].map(() => geste("u", "annuler", x.d, "statut")));
+    expect(r).toEqual([{ ok: true }, { ok: true }]);
+    expect(x.cles()).toEqual(["courses", "principal"]);
+  });
+  it("la vue ne peut pas ranger les courses : la ligne revient, la lecture suivante réussit", async () => {
+    for (const reponse of ["fait", null]) {
+      const x = await cuisinerDecide();
+      if (reponse) x.principal()!.completed = true;
+      else x.m.taches = x.m.taches.filter((t) => t.cle !== "principal");
+      const retirer = x.d.retirerTaches;
+      x.d.retirerTaches = async () => { throw new Error("base"); };
+      await expect(vue("u", x.d)).rejects.toThrow("base");
+      expect(x.lu()).toMatchObject({ statut: "decide", reponse: null });
+      x.d.retirerTaches = retirer;
+      expect((await vue("u", x.d)).weekend).toMatchObject(reponse ? { reponse: "fait" } : { statut: "pas_cette_fois" });
+    }
+  });
+  it("une recette écrite pendant un geste qui échoue est gardée", async () => {
+    const x = await cuisinerDecide();
+    x.lu().detail.preparation = "en_cours";
+    x.d.retirerTaches = async () => { Object.assign(x.lu().detail, { recette: RECETTE, preparation: "prete" }); throw new Error("base"); };
+    await expect(geste("u", "pas_cette_fois", x.d)).rejects.toThrow("base");
+    expect(x.lu()).toMatchObject({ statut: "decide", detail: { recette: RECETTE, preparation: "prete" } });
   });
 });

@@ -14,6 +14,8 @@ export interface Detail {
   coursesAilleurs?: { jour: string; heure: string }; coches?: number[]; flemme?: boolean;
   /** Vrai quand les idées montrées viennent de la version sans IA. */
   sansIa?: boolean;
+  /** Tirée au hasard à chaque « C'est décidé » et portée par ses tâches : celles d'un choix d'avant n'y comptent plus. */
+  decision?: string;
   /** Vrai une fois les tâches créées : avant, leur absence ne veut pas dire « supprimées ». */
   creneauxPoses?: boolean;
   /** Vrai après « changer » : la question reste alors jusqu'au dimanche 18 h. */
