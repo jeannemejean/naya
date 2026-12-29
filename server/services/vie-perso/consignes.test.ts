@@ -66,4 +66,7 @@ describe("nettoyerProfond", () => {
   it("retire les tirets longs partout", () => {
     expect(nettoyerProfond({ a: ["poulet — riz"], b: { c: "x – y" }, n: 3 })).toEqual({ a: ["poulet, riz"], b: { c: "x, y" }, n: 3 });
   });
+  it("un intervalle de chiffres reste un intervalle", () => {
+    expect(nettoyerProfond("Cuis 8–10 min à 180–200 °C")).toBe("Cuis 8-10 min à 180-200 °C");
+  });
 });

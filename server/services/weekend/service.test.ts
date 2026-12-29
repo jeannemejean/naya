@@ -560,3 +560,15 @@ describe("reprises", () => {
     expect(x.lu()).toMatchObject({ statut: "decide", detail: { recette: RECETTE, preparation: "prete" } });
   });
 });
+
+describe("vue : une préparation interrompue", () => {
+  it("« en cours » depuis plus de 3 minutes, ou sans date : montrée sans IA, sans rien écrire", async () => {
+    const ilYA = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    for (const [prepareeDepuis, attendu] of [[ilYA(1), "en_cours"], [ilYA(4), "sans_ia"], [undefined, "sans_ia"]] as const) {
+      const x = monde({ detail: { preparation: "en_cours", prepareeDepuis } });
+      expect((await vue("u", x.d)).weekend?.detail.preparation).toBe(attendu);
+      expect(x.lu().detail.preparation).toBe("en_cours");
+      expect(x.d.ecrire).not.toHaveBeenCalled();
+    }
+  });
+});

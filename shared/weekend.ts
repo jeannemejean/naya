@@ -12,6 +12,8 @@ export interface Detail {
   idees?: Idee[]; fournees?: number; idee?: Idee; quoi?: string; qui?: string; message?: string; premierGeste?: string;
   recette?: Recette; preparation?: "en_cours" | "prete" | "sans_ia"; prepareeDepuis?: string;
   coursesAilleurs?: { jour: string; heure: string }; coches?: number[]; flemme?: boolean;
+  /** Titres des fournées remplacées : « trois autres idées » ne les ramène pas. */
+  ideesVues?: string[];
   /** Vrai quand les idées montrées viennent de la version sans IA. */
   sansIa?: boolean;
   /** Tirée au hasard à chaque « C'est décidé » et portée par ses tâches : celles d'un choix d'avant n'y comptent plus. */

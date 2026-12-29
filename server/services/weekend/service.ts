@@ -12,7 +12,9 @@ import { enMin, type TachePlacee } from "../vie-perso/placement";
 import { DUREE_COURSES, dureeCreneau, placerCourses, verifierHeure } from "./creneaux";
 import type { Attendu, CibleAnnuler, DepsWeekend, Erreur, Geste, Issue, Moment, TacheWeekend, VueWeekend } from "./types";
 
-const PASSES = 8, BOUGER_MAX = 3, TITRE_MAX = 80;
+/** Les week-ends passés dont Naya tient compte. */
+export const PASSES = 8;
+const BOUGER_MAX = 3, TITRE_MAX = 80, PREPARATION_MAX_MS = 3 * 60_000;
 const HEURE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const OK: Issue = { ok: true };
 const refus = (erreur: Erreur): Issue => ({ ok: false, erreur });
@@ -83,6 +85,13 @@ async function relire(userId: string, d: DepsWeekend): Promise<Etat> {
 const joursRestants = async (userId: string, { samedi, i }: Etat, d: DepsWeekend) =>
   (await d.joursLibres(userId, samedi)).filter((j) => j >= i.jour);
 
+/** Une préparation interrompue (serveur redémarré) se montre sans IA au bout de 3 minutes. Rien n'est écrit. */
+function sansAttente(w: Weekend | null): Weekend | null {
+  if (w?.detail.preparation !== "en_cours") return w;
+  const enCours = Date.now() - Date.parse(w.detail.prepareeDepuis ?? "") <= PREPARATION_MAX_MS;
+  return enCours ? w : { ...w, detail: { ...w.detail, preparation: "sans_ia" } };
+}
+
 export async function vue(userId: string, d: DepsWeekend): Promise<VueWeekend> {
   const e = await relire(userId, d);
   const { w, courses } = e;
@@ -91,7 +100,7 @@ export async function vue(userId: string, d: DepsWeekend): Promise<VueWeekend> {
   const carte = carteDuMoment(w, e.i, joursLibres);
   const bouger = passes.flatMap((p) => (p.choix === "bouger" && p.detail.quoi ? [p.detail.quoi] : []));
   return {
-    carte, weekend: w, joursLibres,
+    carte, weekend: sansAttente(w), joursLibres,
     derniersBouger: Array.from(new Set(bouger)).slice(0, BOUGER_MAX),
     rappel: appris.rappel,
     // La version flemme n'existe que pour « Cuisiner et filmer ».

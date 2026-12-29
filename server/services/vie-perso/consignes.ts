@@ -11,7 +11,7 @@ export interface MembrePrompt {
 export interface RecettePrompt { titre: string; lien: string | null; notes: string | null; avis: string }
 
 const BALISES = "foyer|reglages|inspirations|plan|demande|activite";
-const neutraliser = (s: string) => s.replace(new RegExp(`<\\s*\\/?\\s*(${BALISES})`, "gi"), "[$1");
+export const neutraliser = (s: string) => s.replace(new RegExp(`<\\s*\\/?\\s*(${BALISES})`, "gi"), "[$1");
 
 const NOMS_JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
 const NOMS_PHASES: Record<string, string> = {
@@ -19,8 +19,8 @@ const NOMS_PHASES: Record<string, string> = {
 };
 const REPAS_MAISON: Record<string, string> = { dejeuner: "déjeuner seulement", diner: "dîner seulement", les_deux: "déjeuner et dîner" };
 
-/** Tirets longs et demi-cadratins retirés partout dans une sortie (consigne de Jeanne). */
-export const nettoyerTexte = (s: string) => s.replace(/^(\s*)[—–]\s*/, "$1").replace(/[ \t]*[—–][ \t]*/g, ", ").replace(/, ,/g, ",");
+/** Tirets longs et demi-cadratins retirés partout dans une sortie (consigne de Jeanne). « 8–10 min » reste un intervalle. */
+export const nettoyerTexte = (s: string) => s.replace(/(\d)[—–](?=\d)/g, "$1-").replace(/^(\s*)[—–]\s*/, "$1").replace(/[ \t]*[—–][ \t]*/g, ", ").replace(/, ,/g, ",");
 export function nettoyerProfond<T>(v: T): T {
   if (typeof v === "string") return nettoyerTexte(v) as T;
   if (Array.isArray(v)) return v.map(nettoyerProfond) as T;
@@ -54,7 +54,7 @@ RÈGLES DE SEMAINE : 3 à 5 rappels courts qui font tenir le plan. SNACKS : quel
 
 ${REGLES_COMMUNES}`;
 
-const ligneMembre = (m: MembrePrompt) => [
+export const ligneMembre = (m: MembrePrompt) => [
   `- ${m.prenom}${m.estMoi ? " (moi)" : ""} : mange à la maison ${REPAS_MAISON[m.repasMaison] ?? "déjeuner et dîner"}.`,
   m.regime && `  Régime et objectifs : ${m.regime}`,
   m.exclusions && `  EXCLUSIONS (jamais) : ${m.exclusions}`,
@@ -73,7 +73,7 @@ function blocReglages(p: ProfilViePerso): string {
   ].filter(Boolean).join("\n");
 }
 
-function blocInspirations(recettes: RecettePrompt[]): string | null {
+export function blocInspirations(recettes: RecettePrompt[]): string | null {
   if (recettes.length === 0) return null;
   const l = (avis: string, titre: string) => {
     const r = recettes.filter((x) => x.avis === avis);

@@ -25,10 +25,14 @@ vi.mock("../../db", () => {
   return { db: { ...ex, transaction: async (fn: any) => fn(ex) }, pool: { query: vi.fn(), on: vi.fn() } };
 });
 vi.mock("../../storage", () => ({ storage: store }));
+const ia = vi.hoisted(() => ({ bloquee: false, contexte: vi.fn(async () => "") }));
+vi.mock("../usage", () => ({ isAiBlocked: async () => ia.bloquee }));
+vi.mock("../naya-context", () => ({ buildNayaContext: ia.contexte }));
 vi.mock("../google-calendar", () => ({ getCalendarEvents: async () => [] }));
 vi.mock("../vacances/jours", () => ({ enVacances: async (_u: string, jour: string) => h.vacances.includes(jour) }));
 
 const { attendSaMain, depsWeekend } = await import("./deps");
+const { depsEcrire } = await import("./ecrire-deps");
 const q = (w: any) => new PgDialect().sqlToQuery(w);
 const de = (op: string, table: string) => h.appels.filter((a) => a.op === op && a.table === table);
 const VEN = "2027-01-08", SAM = "2027-01-09", DIM = "2027-01-10";
@@ -181,5 +185,23 @@ describe("posts qui attendent sa main", () => {
     store.getPostsEntre.mockResolvedValue([post({ scheduledFor: new Date("2027-01-09T09:30:00Z") }), post({ autoPost: true, scheduledFor: new Date("2027-01-10T09:30:00Z") })]);
     expect(await depsWeekend.aPublierALaMain("u1", SAM)).toEqual([{ jour: SAM, heure: "10:30" }]);
     expect(store.getPostsEntre).toHaveBeenCalledWith("u1", new Date("2027-01-08T23:00:00Z"), new Date("2027-01-10T23:00:00Z"));
+  });
+});
+
+describe("reserverAppel", () => {
+  it("compte l'appel en une seule requête, seulement sous huit", async () => {
+    h.resultats = { "update:weekends": [{ id: 1 }] };
+    expect(await depsEcrire.reserverAppel("u1", SAM)).toBe(true);
+    const [maj] = de("update", "weekends");
+    expect(q(maj.set.appelsIa).sql).toBe(`"weekends"."appels_ia" + 1`);
+    expect(q(maj.where).sql).toContain(`"weekends"."appels_ia" < `);
+    expect(q(maj.where).params).toEqual(["u1", SAM, 8]);
+    h.resultats = {};
+    expect(await depsEcrire.reserverAppel("u1", SAM)).toBe(false);
+  });
+  it("IA bloquée : faux, rien n'est compté", async () => {
+    ia.bloquee = true;
+    try { expect(await depsEcrire.reserverAppel("u1", SAM)).toBe(false); } finally { ia.bloquee = false; }
+    expect(h.appels).toEqual([]);
   });
 });
