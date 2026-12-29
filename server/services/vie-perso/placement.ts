@@ -42,9 +42,9 @@ export function jourAvant(lundi: string, jourCible: number): string {
   return ajouterJours(lundi, -ecart);
 }
 
-const libre = (occ: Plage[], s: number, e: number) => occ.every((o) => e <= o.start || s >= o.end);
+export const libre = (occ: Plage[], s: number, e: number) => occ.every((o) => e <= o.start || s >= o.end);
 
-function premierCreneau(occ: Plage[], debut: number, fin: number, duree: number): number | null {
+export function premierCreneau(occ: Plage[], debut: number, fin: number, duree: number): number | null {
   for (let s = arrondir(debut); s + duree <= fin; s += PAS) if (libre(occ, s, s + duree)) return s;
   return null;
 }
