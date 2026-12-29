@@ -27,6 +27,7 @@ import type { Annulation, Bilan, Brouillon, Changement, Facon, ItemPhoto, Mesure
 import { lireOptionsReseau, type OptionsReseau } from "./options-reseau";
 import type { ChangementSalon, GenreSalon, SignalSalon, StatutSalon, Suite } from "./salons";
 import type { Brouillon as MessageSuite, CanalSuite } from "./suites";
+import type { Choix, Detail, Raison, Reponse, Statut } from "./weekend";
 
 // Session storage table.
 // (IMPORTANT) This table is mandatory for Replit Auth, don't drop it.
@@ -94,6 +95,9 @@ export const projects = pgTable("projects", {
   appelsOffres: boolean("appels_offres").notNull().default(false),
   // Projet en pause : ce que Naya a rangé et arrêté, pour le remettre exactement.
   pause: jsonb("pause").$type<{ depuis: string; taches: number[]; campagnes: number[] } | null>(),
+  // Ce projet se fait le week-end (spec 2026-12-29), et ce qui a été rangé pour le remettre.
+  seFaitLeWeekend: boolean("se_fait_le_weekend").notNull().default(false),
+  weekendMemoire: jsonb("weekend_memoire").$type<{ propose: boolean; taches: number[]; rituels: number[]; le: string | null } | null>(),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -1967,6 +1971,9 @@ export const insertProjectSchema = createInsertSchema(projects).omit({
   budgetProduction: true,
   // Écrit par la pause et la reprise seulement (services/projets/pause.ts).
   pause: true,
+  // Réglés par la route du week-end, qui range et remet (services/weekend/projet.ts).
+  seFaitLeWeekend: true,
+  weekendMemoire: true,
 });
 
 export const insertProjectGoalSchema = createInsertSchema(projectGoals).omit({
@@ -3342,6 +3349,26 @@ export const viePersoActivites = pgTable("vie_perso_activites", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 export type ViePersoActivite = typeof viePersoActivites.$inferSelect;
+
+/** Le week-end décidé le vendredi (spec 2026-12-29) : une ligne par samedi. */
+export const weekends = pgTable("weekends", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  samedi: date("samedi").notNull(),
+  statut: text("statut").$type<Statut>().notNull().default("ouvert"),
+  choix: text("choix").$type<Choix>(),
+  jour: date("jour"),
+  heure: text("heure"),
+  dureeMin: integer("duree_min"),
+  detail: jsonb("detail").$type<Detail>().notNull().default({}),
+  reponse: text("reponse").$type<Reponse>(),
+  raison: text("raison").$type<Raison>(),
+  appelsIa: integer("appels_ia").notNull().default(0),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (t) => [
+  uniqueIndex("weekends_user_samedi_uq").on(t.userId, t.samedi),
+]);
 
 
 // ─── Séance de redémarrage (25 nov. 2026) ─────────────────────────────────────

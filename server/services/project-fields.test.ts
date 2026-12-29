@@ -1,4 +1,6 @@
 import { describe, it, expect } from "vitest";
+import { getTableColumns } from "drizzle-orm";
+import { projects, insertProjectSchema } from "../../shared/schema";
 import { pickAllowedProjectFields, validateProjectPatchFields, ALLOWED_PROJECT_PATCH_FIELDS } from "./project-fields";
 
 describe("pickAllowedProjectFields — whitelist PATCH /api/projects/:id", () => {
@@ -166,5 +168,15 @@ describe("appelsOffres : oui ou non, rien d'autre", () => {
     expect(pickAllowedProjectFields({ appelsOffres: true, pause: { taches: [] } })).toEqual({ appelsOffres: true });
     expect(validateProjectPatchFields({ appelsOffres: false })).toEqual({ ok: true, fields: { appelsOffres: false } });
     for (const mauvais of ["oui", 1, null, {}]) expect(validateProjectPatchFields({ appelsOffres: mauvais })).toMatchObject({ ok: false, field: "appelsOffres" });
+  });
+});
+
+describe("le week-end d'un projet : réglé par sa propre route", () => {
+  const champs = ["seFaitLeWeekend", "weekendMemoire"];
+
+  it("ni le PATCH ni la création de projet ne le touchent", () => {
+    expect(Object.keys(getTableColumns(projects))).toEqual(expect.arrayContaining(champs));
+    expect(pickAllowedProjectFields({ seFaitLeWeekend: true, weekendMemoire: {} })).toEqual({});
+    for (const champ of champs) expect(Object.keys(insertProjectSchema.shape)).not.toContain(champ);
   });
 });
