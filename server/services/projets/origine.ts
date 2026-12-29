@@ -12,3 +12,12 @@ const origineDe = (t: { source?: string | null; actionData?: unknown }) => (t.ac
 export const rangeeParLaPause = (t: { source?: string | null; actionData?: unknown }) => !RESTENT.has(origineDe(t));
 /** À noter sur les parties d'une tâche découpée, quand la personne l'avait écrite ou demandée. */
 export const marqueDOrigine = (t: { source?: string | null; actionData?: unknown }) => (rangeeParLaPause(t) ? undefined : { origine: origineDe(t) });
+/**
+ * Le travail de toute la semaine ou de tous les projets (atelier, clôture du vendredi, revue des
+ * réactions, messages d'un compte) : sans projet à lui, il est posé sur celui par défaut.
+ */
+const TYPES_TRANSVERSES = new Set(["atelier_contenu", "atelier_validation"]);
+const SOURCES_TRANSVERSES = new Set(["fil_cloture", "engagement", "communaute"]);
+/** Ce que « ce projet se fait le week-end » range : comme la pause, sauf le travail d'un post et celui de tous les projets. */
+export const rangeeParLeWeekend = (t: { source?: string | null; taskType?: string | null; contentId?: number | null; actionData?: unknown }) =>
+  t.contentId == null && !TYPES_TRANSVERSES.has(t.taskType ?? "") && !SOURCES_TRANSVERSES.has(origineDe(t)) && rangeeParLaPause(t);

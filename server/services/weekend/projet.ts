@@ -3,15 +3,16 @@
 // exactement cela. Rien n'est supprimé, et une demande explicite sur le projet marche comme avant.
 import { jourPlus } from "@shared/strategie/jours";
 import type { JourISO } from "@shared/strategie/types";
-import { rangeeParLaPause } from "../projets/origine";
+import { rangeeParLeWeekend } from "../projets/origine";
+import type { PauseProjet } from "../projets/pause";
 import { jourDeRetour } from "../projets/retour";
 import { aujourdhuiParis } from "../repack-from";
 import type { Issue } from "./types";
 
 /** `le` : l'instant du rangement, écrit aussi dans `archivedAt`. Il dit qui a rangé une tâche. */
 export interface MemoireWeekend { propose: boolean; taches: number[]; rituels: number[]; le: string | null }
-export interface ProjetWeekend { id: number; seFaitLeWeekend: boolean; weekendMemoire: MemoireWeekend | null }
-export interface TacheDuProjet { id: number; title: string; source: string | null; contentId: number | null; actionData?: unknown }
+export interface ProjetWeekend { id: number; seFaitLeWeekend: boolean; weekendMemoire: MemoireWeekend | null; projectStatus: string | null; pause: PauseProjet | null }
+export interface TacheDuProjet { id: number; title: string; source: string | null; contentId: number | null; taskType: string | null; actionData?: unknown }
 export interface TacheRangee { id: number; scheduledDate: string | null; ritualId: number | null }
 export interface RituelDuProjet { id: number; title: string; days: string; startTime: string }
 
@@ -21,9 +22,11 @@ export interface OpsProjetWeekend {
   /** Ni cochées ni archivées. */
   tachesOuvertes(userId: string, projectId: number): Promise<TacheDuProjet[]>;
   rituelsActifs(userId: string, projectId: number): Promise<RituelDuProjet[]>;
-  ecrire(userId: string, projectId: number, patch: { seFaitLeWeekend?: boolean; weekendMemoire: MemoireWeekend }): Promise<unknown>;
+  ecrire(userId: string, projectId: number, patch: { seFaitLeWeekend?: boolean; weekendMemoire: MemoireWeekend; pause?: PauseProjet }): Promise<unknown>;
   /** Archive à cet instant celles qui sont encore ouvertes. */
   ranger(userId: string, ids: number[], le: Date): Promise<unknown>;
+  /** Donne cet instant à celles déjà archivées : le week-end les rendra. */
+  marquer(userId: string, ids: number[], le: Date): Promise<unknown>;
   arreterRituels(userId: string, ids: number[]): Promise<unknown>;
   /** Parmi ces ids, celles archivées à cet instant précis et pas cochées. */
   rangees(userId: string, ids: number[], le: Date): Promise<TacheRangee[]>;
@@ -51,8 +54,7 @@ const VIDE: MemoireWeekend = { propose: false, taches: [], rituels: [], le: null
 
 async function aRanger(userId: string, projectId: number, ops: OpsProjetWeekend) {
   const taches = await ops.tachesOuvertes(userId, projectId);
-  // Le travail d'un post planifié et ce qu'elle a écrit elle-même restent.
-  return { taches: taches.filter((t) => t.contentId == null && rangeeParLaPause(t)), rituels: await ops.rituelsActifs(userId, projectId) };
+  return { taches: taches.filter(rangeeParLeWeekend), rituels: await ops.rituelsActifs(userId, projectId) };
 }
 
 export async function apercu(userId: string, projectId: number, d: DepsProjetWeekend): Promise<{
@@ -92,9 +94,16 @@ export async function eteindre(userId: string, projectId: number, d: DepsProjetW
     if (!p) return INTROUVABLE;
     if (!p.seFaitLeWeekend) return OK;
     const m = p.weekendMemoire ?? VIDE;
+    let pause: PauseProjet | undefined;
     if (m.le) {
       const le = new Date(m.le), depuis = aujourdhuiParis(le);
-      const taches = await ops.rangees(userId, m.taches, le);
+      let taches = await ops.rangees(userId, m.taches, le);
+      if (p.projectStatus === "paused") {
+        // En pause : rien ne se rouvre. La pause les prend dans sa liste et les rendra avec le reste.
+        const deja = p.pause ?? { depuis: aujourdhui, taches: [], campagnes: [] };
+        pause = { ...deja, taches: [...new Set([...deja.taches, ...taches.map((t) => t.id)])] };
+        taches = [];
+      }
       const cle = (rituel: number, jour: string) => `${rituel}|${jour}`;
       const pris = new Set((await ops.joursDesRituels(userId, taches.flatMap((t) => t.ritualId ?? []))).map((x) => cle(x.ritualId, x.jour)));
       for (const t of taches) {
@@ -111,7 +120,7 @@ export async function eteindre(userId: string, projectId: number, d: DepsProjetW
       await ops.relancerRituels(userId, m.rituels);
     }
     // La question a eu sa réponse : elle ne revient pas.
-    await ops.ecrire(userId, projectId, { seFaitLeWeekend: false, weekendMemoire: { ...VIDE, propose: true } });
+    await ops.ecrire(userId, projectId, { seFaitLeWeekend: false, weekendMemoire: { ...VIDE, propose: true }, ...(pause && { pause }) });
     return OK;
   });
   if (rendues > 0) await d.replacer(userId, aujourdhui).catch((e: any) => console.error("[week-end] rangement au retour :", e?.message ?? e));
@@ -125,5 +134,17 @@ export function refuser(userId: string, projectId: number, d: DepsProjetWeekend)
     if (!p) return INTROUVABLE;
     await ops.ecrire(userId, projectId, { weekendMemoire: { ...(p.weekendMemoire ?? VIDE), propose: true } });
     return OK;
+  });
+}
+
+/** Reprise d'une pause, projet au week-end : ces tâches restent rangées et passent de la pause à lui. */
+export function confier(userId: string, projectId: number, ids: number[], d: Pick<DepsProjetWeekend, "transaction">): Promise<boolean> {
+  return d.transaction(async (ops) => {
+    const p = await ops.projet(userId, projectId);
+    const m = p?.weekendMemoire;
+    if (!p?.seFaitLeWeekend || !m?.le) return false;
+    await ops.ecrire(userId, projectId, { weekendMemoire: { ...m, taches: [...new Set([...m.taches, ...ids])] } });
+    await ops.marquer(userId, ids, new Date(m.le));
+    return true;
   });
 }

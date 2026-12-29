@@ -70,6 +70,13 @@ describe("ecrireSemaine", () => {
     expect((await ecrireSemaine("u", "2026-12-07", "2026-12-04", d)).sources).toBe(2);
   });
 
+  it("`sauf` : ce projet n'est pas écrit", async () => {
+    const d = deps();
+    expect(await ecrireSemaine("u", "2026-12-07", "2026-12-04", d, { sauf: new Set([15]) })).toEqual({ sources: 0, declinaisons: 0 });
+    expect(d.placer).not.toHaveBeenCalled();
+    expect((await ecrireSemaine("u", "2026-12-07", "2026-12-04", d, { sauf: new Set([16]) })).sources).toBe(1);
+  });
+
   it("aucun projet avec budget : rien n'est placé", async () => {
     const d = deps({ projetsAvecBudget: vi.fn(async () => []) });
     expect(await ecrireSemaine("u", "2026-12-07", "2026-12-04", d)).toEqual({ sources: 0, declinaisons: 0 });

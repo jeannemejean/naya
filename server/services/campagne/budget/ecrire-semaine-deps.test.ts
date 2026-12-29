@@ -14,7 +14,10 @@ vi.mock("../../../db", () => {
 });
 vi.mock("../../../storage", () => ({ storage: {} }));
 
-const { depsSemaine } = await import("./ecrire-semaine-deps");
+const weekend = vi.hoisted(() => vi.fn(async (_u: string) => new Set([15])));
+vi.mock("../../weekend/hors-semaine", () => ({ projetsDuWeekend: weekend }));
+
+const { depsSemaine, ecrireSemaineDuMoment } = await import("./ecrire-semaine-deps");
 const sql = (w: any) => new PgDialect().sqlToQuery(w).sql;
 beforeEach(() => { h.where = []; });
 
@@ -26,5 +29,21 @@ describe("depsSemaine — la corbeille ne compte pas", () => {
     await depsSemaine.postsDeLaSemaine("u1", 15, "2026-12-07", true);
     expect(sql(h.where[1])).not.toMatch(/supprime_le/);
     expect(sql(h.where[1])).toMatch(/"user_id" = /);
+  });
+});
+
+describe("ecrireSemaineDuMoment — un projet qui se fait le week-end", () => {
+  const LUNDI = "2026-12-07", JEUDI = "2026-12-10";
+  it("le passage du matin le saute, en rattrapage comme pour la semaine suivante ; demandé, il est écrit", async () => {
+    vi.spyOn(depsSemaine, "projetsAvecBudget").mockResolvedValue([{ id: 15, budget: { habituel: 1, max: 2 } }, { id: 16, budget: { habituel: 1, max: 2 } }]);
+    const lus = vi.spyOn(depsSemaine, "campagnesActives").mockResolvedValue([]);
+    for (const jour of [LUNDI, JEUDI]) {
+      lus.mockClear();
+      await ecrireSemaineDuMoment("u1", { siVide: true }, jour);
+      expect(lus.mock.calls.map((c) => c[1])).toEqual([16]);
+      lus.mockClear();
+      await ecrireSemaineDuMoment("u1", { seulement: 15 }, jour);
+      expect(lus.mock.calls.map((c) => c[1])).toEqual([15]);
+    }
   });
 });

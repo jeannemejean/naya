@@ -86,9 +86,9 @@ export type Relire = (c: CampagneSemaine, lundi: string) => Promise<CampagneSema
 
 /**
  * `siVide` : seulement les projets qui n'ont encore eu aucun contenu cette semaine (rattrapage) ; des posts
- * jetés à la corbeille comptent, une semaine vidée exprès n'est pas réécrite. `seulement` : ce projet-là.
+ * jetés à la corbeille comptent, une semaine vidée exprès n'est pas réécrite. `seulement` : ce projet-là. `sauf` : ceux qui se font le week-end.
  */
-export interface OptionsSemaine { relire?: Relire; siVide?: boolean; seulement?: number }
+export interface OptionsSemaine { relire?: Relire; siVide?: boolean; seulement?: number; sauf?: Set<number> }
 
 export async function ecrireSemaine(
   userId: string, lundi: string, aujourdhui: string, deps: DepsSemaine, o: OptionsSemaine = {},
@@ -109,7 +109,7 @@ async function ecrireSemaineSeule(
   const bilan = { sources: 0, declinaisons: 0 };
   const apartirDe = plus(aujourdhui, 1);
   for (const projet of await deps.projetsAvecBudget(userId)) {
-    if (o.seulement != null && projet.id !== o.seulement) continue;
+    if ((o.seulement != null && projet.id !== o.seulement) || o.sauf?.has(projet.id)) continue;
     let campagnes = campagnesDeLaSemaine(await deps.campagnesActives(userId, projet.id), lundi);
     const essais = await deps.essaisDeLaSemaine(userId, projet.id, lundi);
     if (campagnes.length === 0 && essais.length === 0) continue;

@@ -26,6 +26,7 @@ vi.mock("../claude", () => ({ callClaudeWithContext: ia, CLAUDE_MODELS: { fast: 
 
 const { horsDeLaSemaine, oublierRituel, projetsDuWeekend } = await import("./hors-semaine");
 const { depsProjetWeekend } = await import("./projet-deps");
+const { depsPause } = await import("../projets/pause-deps");
 const { allumer, eteindre } = await import("./projet");
 const { verifierRegles } = await import("../quand-alors/declencher-deps");
 const { depsRelais } = await import("../relais/matin");
@@ -89,13 +90,48 @@ describe("projet-deps", () => {
   });
 });
 
-describe("un créneau qu'elle arrête ou relance elle-même", () => {
-  it("sort de la mémoire : éteindre n'y touchera pas", async () => {
-    h.resultats = { "select:projects": [{ id: 18, memoire: { propose: true, taches: [1], rituels: [30, 31], le: "x" } }] };
-    await oublierRituel("u1", 31);
+describe("la reprise d'une pause confie ses tâches au week-end", () => {
+  it("ligne verrouillée, liste d'abord, puis l'instant du week-end sur les tâches encore rangées", async () => {
+    const le = "2027-01-08T15:00:00.123Z";
+    h.resultats = { "select:projects": [{ id: 18, seFaitLeWeekend: true, weekendMemoire: { propose: true, taches: [1], rituels: [30], le } }] };
+    expect(await depsPause.confierAuWeekend("u1", 18, [1, 2])).toBe(true);
     expect(de("select", "projects")[0].verrou).toBe("update");
-    expect(q(de("select", "projects")[0].where).params).toEqual(["u1", true, "[31]"]);
-    expect(de("update", "projects")[0].set).toEqual({ weekendMemoire: { propose: true, taches: [1], rituels: [30], le: "x" } });
+    expect(h.appels.filter((a) => a.op === "update").map((a) => a.table)).toEqual(["projects", "tasks"]);
+    expect(de("update", "projects")[0].set.weekendMemoire).toMatchObject({ taches: [1, 2], rituels: [30], le });
+    expect(de("update", "tasks")[0].set.archivedAt.toISOString()).toBe(le);
+    expect(q(de("update", "tasks")[0].where).sql).toContain(`"tasks"."archived_at" is not null`);
+    for (const a of h.appels) expect(q(a.where).params).toContain("u1");
+  });
+  it("éteint entre-temps : rien n'est confié", async () => {
+    h.resultats = { "select:projects": [{ id: 18, seFaitLeWeekend: false, weekendMemoire: null }] };
+    expect(await depsPause.confierAuWeekend("u1", 18, [1])).toBe(false);
+    expect(h.appels.filter((a) => a.op === "update")).toEqual([]);
+  });
+});
+
+describe("un créneau qu'elle arrête ou relance elle-même", () => {
+  const memoire = { propose: true, taches: [1, 2, 3], rituels: [30, 31], le: "x" };
+  it("arrêté : il sort de la mémoire avec ses séances rangées", async () => {
+    h.resultats = { "select:projects": [{ id: 18, memoire }], "select:tasks": [{ id: 2 }] };
+    await oublierRituel("u1", 31, { arrete: true });
+    expect(de("select", "projects")[0].verrou).toBe("update");
+    expect(q(de("select", "projects")[0].where).params).toEqual(["u1", true]);
+    expect(q(de("select", "tasks")[0].where).params).toEqual(["u1", 31, 1, 2, 3]);
+    expect(de("update", "projects")[0].set).toEqual({ weekendMemoire: { ...memoire, taches: [1, 3], rituels: [30] } });
+  });
+  it("relancé puis arrêté : ses séances sortent aussi ; seulement relancé, elles reviendront", async () => {
+    h.resultats = { "select:projects": [{ id: 18, memoire: { ...memoire, rituels: [30] } }], "select:tasks": [{ id: 2 }] };
+    await oublierRituel("u1", 31, { arrete: true });
+    expect(de("update", "projects")[0].set.weekendMemoire).toMatchObject({ taches: [1, 3], rituels: [30] });
+    h.appels = [];
+    h.resultats = { "select:projects": [{ id: 18, memoire }] };
+    await majRituel("u1", 31, { active: true });
+    expect(de("update", "projects")[0].set.weekendMemoire).toMatchObject({ taches: [1, 2, 3], rituels: [30] });
+  });
+  it("un créneau étranger à la mémoire : rien n'est écrit", async () => {
+    h.resultats = { "select:projects": [{ id: 18, memoire }] };
+    await oublierRituel("u1", 99, { arrete: true });
+    expect(de("update", "projects")).toEqual([]);
   });
   it("majRituel l'oublie quand `active` change, pas pour une heure ; sans mémoire, rien n'est écrit", async () => {
     await majRituel("u1", 31, { startTime: "10:00" });
@@ -123,6 +159,12 @@ describe("les automatismes de semaine", () => {
     expect(ia).toHaveBeenCalledTimes(1);
     expect(ia.mock.calls[0][0].userMessage).toContain("cas 0");
     expect(ia.mock.calls[0][0].userMessage).not.toContain("cas 1"); // la règle 1 n'est pas lue
+  });
+  it("quand… alors : le projet demandé explicitement garde ses règles", async () => {
+    h.resultats = { "select:projects": [{ id: 18 }] };
+    store.getMilestoneTriggers.mockResolvedValue([{ id: 3, projectId: 18, rawCondition: "Quand le contrat est signé", conditionSummary: "", schedulingMode: "immediate", createdAt: null, conditionKeywords: ["contrat"], tasksToUnlock: [{ title: "Suite" }] }]);
+    await verifierRegles("u1", [{ texte: "Contrat signé", projectId: 18, tacheId: 6 }], "2027-01-11", 18);
+    expect(ia).toHaveBeenCalledTimes(1);
   });
   it("relais : pas de tâche pour une marque personnelle du week-end", async () => {
     h.resultats = { "select:project_links": [{ a: 16, b: 15 }], "select:projects": [{ id: 16, type: "personal", seFaitLeWeekend: true }, { id: 15, type: "business", seFaitLeWeekend: false }] };

@@ -7,7 +7,7 @@ import { joursTravailles } from "../campagne/placement";
 import { jourPlus } from "@shared/strategie/jours";
 import type { DepsPause } from "./pause";
 
-const colonnes = { id: tasks.id, source: tasks.source, scheduledDate: tasks.scheduledDate, actionData: tasks.actionData, archivedAt: tasks.archivedAt };
+const colonnes = { id: tasks.id, source: tasks.source, scheduledDate: tasks.scheduledDate, actionData: tasks.actionData, taskType: tasks.taskType, contentId: tasks.contentId };
 
 export const depsPause: DepsPause = {
   projet: async (userId, id) => ((await storage.getProject(id, userId)) as any) ?? undefined,
@@ -31,6 +31,8 @@ export const depsPause: DepsPause = {
     return l?.n ?? 0;
   },
   ecrire: (userId, id, patch) => storage.updateProject(id, userId, patch as any),
+  // Import paresseux : projet-deps.ts lit ce fichier.
+  confierAuWeekend: async (userId, projectId, ids) => (await import("../weekend/projet")).confier(userId, projectId, ids, (await import("../weekend/projet-deps")).depsProjetWeekend),
   joursTravailles: async (userId, depuis) => (await joursTravailles(storage as any, userId, depuis, jourPlus(depuis, 60))).isWorkDay,
   replacer: (userId, depuis) => storage.fixOverlappingTasks(userId, depuis),
 };

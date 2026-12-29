@@ -10,17 +10,20 @@ const pasFaite = sql`${tasks.completed} is not true`;
 
 const ops = (x: DbExecutor, verrou: boolean): OpsProjetWeekend => ({
   async projet(userId, id) {
-    const q = x.select({ id: projects.id, seFaitLeWeekend: projects.seFaitLeWeekend, weekendMemoire: projects.weekendMemoire })
+    const q = x.select({ id: projects.id, seFaitLeWeekend: projects.seFaitLeWeekend, weekendMemoire: projects.weekendMemoire, projectStatus: projects.projectStatus, pause: projects.pause })
       .from(projects).where(and(eq(projects.id, id), eq(projects.userId, userId)));
     return (await (verrou ? q.for("update") : q))[0];
   },
-  tachesOuvertes: (userId, projectId) => x.select({ id: tasks.id, title: tasks.title, source: tasks.source, contentId: tasks.contentId, actionData: tasks.actionData })
+  tachesOuvertes: (userId, projectId) => x.select({ id: tasks.id, title: tasks.title, source: tasks.source, contentId: tasks.contentId, taskType: tasks.taskType, actionData: tasks.actionData })
     .from(tasks).where(and(eq(tasks.userId, userId), eq(tasks.projectId, projectId), pasFaite, isNull(tasks.archivedAt))),
   rituelsActifs: (userId, projectId) => x.select({ id: recurringRituals.id, title: recurringRituals.title, days: recurringRituals.days, startTime: recurringRituals.startTime })
     .from(recurringRituals).where(and(eq(recurringRituals.userId, userId), eq(recurringRituals.projectId, projectId), eq(recurringRituals.active, true))),
   ecrire: (userId, id, patch) => x.update(projects).set({ ...patch, updatedAt: new Date() }).where(and(eq(projects.id, id), eq(projects.userId, userId))),
   ranger: async (userId, ids, le) => {
     if (ids.length) await x.update(tasks).set({ archivedAt: le }).where(and(eq(tasks.userId, userId), inArray(tasks.id, ids), pasFaite, isNull(tasks.archivedAt)));
+  },
+  marquer: async (userId, ids, le) => {
+    if (ids.length) await x.update(tasks).set({ archivedAt: le }).where(and(eq(tasks.userId, userId), inArray(tasks.id, ids), pasFaite, isNotNull(tasks.archivedAt)));
   },
   arreterRituels: async (userId, ids) => {
     if (ids.length) await x.update(recurringRituals).set({ active: false }).where(and(eq(recurringRituals.userId, userId), inArray(recurringRituals.id, ids)));

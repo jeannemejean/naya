@@ -21,6 +21,7 @@ function base(o: { statut?: string; refuse?: number[] } = {}) {
     changerCampagne: async (_u, id, status) => { if (refuse.has(id)) throw new Error("refus"); campagnes.find((c) => c.id === id).status = status; },
     postsProgrammes: async () => 3,
     ecrire: async (_u, _id, p) => { Object.assign(projet, p); },
+    confierAuWeekend: async () => false,
     joursTravailles: async () => (j) => { const d = new Date(`${j}T12:00:00Z`).getUTCDay(); return d !== 0 && d !== 6; },
     replacer: vi.fn(async () => {}),
   };

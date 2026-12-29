@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("../projets/pause-deps", () => ({ depsPause: {} }));
 import { mettreEnPause, reprendreProjet, type DepsPause } from "../projets/pause";
-import { allumer, apercu, eteindre, prepareEnSemaine, refuser, type DepsProjetWeekend } from "./projet";
+import { allumer, apercu, confier, eteindre, prepareEnSemaine, refuser, type DepsProjetWeekend } from "./projet";
 
 const VEN = new Date("2027-01-08T15:00:00.123Z");
 const U = "u1", CUISINE = 18;
@@ -9,7 +9,7 @@ const ouvre = (j: string) => ![0, 6].includes(new Date(`${j}T12:00:00Z`).getUTCD
 
 /** Un projet en mémoire. Une transaction qui échoue rend l'état d'avant ; elles passent une à la fois, comme sous verrou. */
 function base() {
-  const t = (id: number, source: string, plus = {}) => ({ id, userId: U, projectId: CUISINE, title: `T${id}`, source, contentId: null, ritualId: null, completed: false, archivedAt: null as Date | null, scheduledDate: "2027-01-12", scheduledTime: "09:00", scheduledEndTime: "09:30", actionData: null, ...plus });
+  const t = (id: number, source: string, plus = {}) => ({ id, userId: U, projectId: CUISINE, title: `T${id}`, source, taskType: "generic", contentId: null, ritualId: null, completed: false, archivedAt: null as Date | null, scheduledDate: "2027-01-12", scheduledTime: "09:00", scheduledEndTime: "09:30", actionData: null, ...plus });
   const monde: any = {
     projets: [{ id: CUISINE, userId: U, projectStatus: "active", pause: null, seFaitLeWeekend: false, weekendMemoire: null }, { id: 9, userId: "autre", projectStatus: "active", pause: null, seFaitLeWeekend: false, weekendMemoire: null }],
     taches: [
@@ -33,6 +33,7 @@ function base() {
     rituelsActifs: async (u, p) => structuredClone(du(monde.rituels, u, p).filter((x) => x.active)),
     ecrire: async (u, id, patch) => { ordre.push("memoire"); Object.assign(monde.projets.find((x: any) => x.id === id && x.userId === u), structuredClone(patch)); },
     ranger: async (u, ids, le) => { ordre.push("ranger"); for (const x of monde.taches) if (x.userId === u && ids.includes(x.id) && !x.completed && !x.archivedAt) x.archivedAt = le; },
+    marquer: async (u, ids, le) => { for (const x of monde.taches) if (x.userId === u && ids.includes(x.id) && !x.completed && x.archivedAt) x.archivedAt = le; },
     arreterRituels: async (u, ids) => { if (panne.arreter) throw new Error("base"); for (const r of monde.rituels) if (r.userId === u && ids.includes(r.id)) r.active = false; },
     rangees: async (u, ids, le) => structuredClone(monde.taches.filter((x: any) => x.userId === u && ids.includes(x.id) && !x.completed && x.archivedAt?.getTime() === le.getTime())),
     joursDesRituels: async (u, ids) => monde.taches.filter((x: any) => x.userId === u && ids.includes(x.ritualId)).map((x: any) => ({ ritualId: x.ritualId, jour: x.scheduledDate })),
@@ -63,6 +64,7 @@ function base() {
     ecrireTache: async (id, p) => { Object.assign(monde.taches.find((x: any) => x.id === id), p); },
     campagnes: async () => [], changerCampagne: async () => {}, postsProgrammes: async () => 0,
     ecrire: async (u, id, p) => { await d.ecrire(u, id, p as any); },
+    confierAuWeekend: (u, id, ids) => confier(u, id, ids, d),
     joursTravailles: async () => ouvre, replacer: async () => {},
   };
   return {
@@ -210,52 +212,98 @@ it("projet d'une autre personne : introuvable, rien n'est écrit", async () => {
 
 // La pause range aussi le travail d'un post (tâche 5), le week-end non : c'est la règle d'avant.
 describe("avec la pause du projet", () => {
-  const LUN = new Date("2027-01-11T09:00:00Z");
+  const LUN = new Date("2027-01-11T09:00:00Z"), MAR = new Date("2027-01-12T09:00:00Z");
+  const reprendre = (b: ReturnType<typeof base>, quand = LUN) => reprendreProjet(U, CUISINE, { campagnes: false }, quand, b.pause);
   const nouvelle = (b: ReturnType<typeof base>) => b.monde.taches.push({ ...b.tache(1), id: 20, archivedAt: null });
-  it("week-end puis pause : chacun ne rend que ce qu'il a rangé, dans les deux ordres de sortie", async () => {
-    for (const pauseDabord of [true, false]) {
-      const b = base();
-      await allumer(U, CUISINE, b.d);
-      nouvelle(b);
-      await mettreEnPause(U, CUISINE, LUN, b.pause);
-      expect(b.rangees()).toEqual([1, 2, 3, 5, 20]);
-      if (pauseDabord) {
-        await reprendreProjet(U, CUISINE, { campagnes: false }, LUN, b.pause);
-        expect(b.rangees()).toEqual([1, 2, 3]);
-        expect(b.projet()).toMatchObject({ projectStatus: "active", seFaitLeWeekend: true });
-        await eteindre(U, CUISINE, b.d);
-      } else {
-        await eteindre(U, CUISINE, b.d);
-        expect(b.rangees()).toEqual([5, 20]);
-        expect(b.projet()).toMatchObject({ projectStatus: "paused", seFaitLeWeekend: false });
-        await reprendreProjet(U, CUISINE, { campagnes: false }, LUN, b.pause);
-      }
-      expect(b.rangees()).toEqual([]);
-    }
+  /** Tout est revenu, une seule fois, jamais dans le passé, et plus rien n'est retenu. */
+  const toutRevenu = (b: ReturnType<typeof base>) => {
+    expect(b.rangees()).toEqual([]);
+    expect(b.monde.taches.filter((x: any) => x.projectId === CUISINE && !x.completed && x.scheduledDate < "2027-01-11")).toEqual([]);
+    expect(b.projet()).toMatchObject({ projectStatus: "active", pause: null, seFaitLeWeekend: false, weekendMemoire: { taches: [], rituels: [], le: null } });
+    expect([b.rituel(30).active, b.rituel(31).active, b.rituel(32).active]).toEqual([true, true, false]);
+  };
+
+  it("week-end, pause, week-end éteint : rien ne se rouvre sur un projet en pause, la pause rend tout", async () => {
+    const b = base();
+    await allumer(U, CUISINE, b.d);
+    nouvelle(b);
+    await mettreEnPause(U, CUISINE, LUN, b.pause);
+    expect(b.rangees()).toEqual([1, 2, 3, 5, 20]);
+    b.le(MAR);
+    expect(await eteindre(U, CUISINE, b.d)).toEqual({ ok: true });
+    expect(b.rangees()).toEqual([1, 2, 3, 5, 20]);
+    expect(b.projet()).toMatchObject({ projectStatus: "paused", seFaitLeWeekend: false, weekendMemoire: { taches: [], le: null }, pause: { depuis: "2027-01-11" } });
+    expect([...b.projet().pause.taches].sort((x: number, y: number) => x - y)).toEqual([1, 2, 3, 5, 20]);
+    expect(b.d.replacer).not.toHaveBeenCalled();
+    expect(await reprendre(b, MAR)).toMatchObject({ taches: 5 });
+    toutRevenu(b);
   });
-  it("pause puis week-end : la pause garde les tâches, le week-end n'a que les créneaux", async () => {
+  it("week-end, pause, reprise : le projet du week-end ne se rouvre pas ; l'éteindre rend tout", async () => {
+    const b = base();
+    await allumer(U, CUISINE, b.d);
+    nouvelle(b);
+    await mettreEnPause(U, CUISINE, LUN, b.pause);
+    expect(await reprendre(b)).toMatchObject({ taches: 1 }); // le travail du post
+    expect(b.rangees()).toEqual([1, 2, 3, 20]);
+    expect(b.projet()).toMatchObject({ projectStatus: "active", pause: null, seFaitLeWeekend: true, weekendMemoire: { taches: [1, 2, 3, 20], le: VEN.toISOString() } });
+    b.le(MAR);
+    await eteindre(U, CUISINE, b.d);
+    toutRevenu(b);
+  });
+  it("pause, week-end, reprise : les tâches passent au week-end, qui les rend", async () => {
     const b = base();
     await mettreEnPause(U, CUISINE, LUN, b.pause);
     await allumer(U, CUISINE, b.d);
     expect(b.projet().weekendMemoire).toMatchObject({ taches: [], rituels: [30, 31] });
+    await reprendre(b);
+    expect(b.rangees()).toEqual([1, 2, 3]);
+    expect(b.projet().weekendMemoire.taches).toEqual([1, 2, 3]);
+    b.le(MAR);
+    await eteindre(U, CUISINE, b.d);
+    toutRevenu(b);
+  });
+  it("pause, week-end, week-end éteint : la pause garde tout, puis le rend", async () => {
+    const b = base();
+    await mettreEnPause(U, CUISINE, LUN, b.pause);
+    await allumer(U, CUISINE, b.d);
     await eteindre(U, CUISINE, b.d);
     expect(b.rangees()).toEqual([1, 2, 3, 5]);
     expect(b.projet().projectStatus).toBe("paused");
+    await reprendre(b);
+    toutRevenu(b);
   });
-  it("une tâche dans les deux listes (ressortie à la main entre les deux) suit le dernier qui l'a rangée", async () => {
+  it("en pause sans liste (ancien statut) : éteindre en ouvre une", async () => {
     const b = base();
     await allumer(U, CUISINE, b.d);
-    b.tache(1).archivedAt = null;
-    await mettreEnPause(U, CUISINE, LUN, b.pause);
+    b.projet().projectStatus = "paused";
+    b.le(MAR);
     await eteindre(U, CUISINE, b.d);
-    expect(b.rangees()).toEqual([1, 5]);
-    const c = base();
-    await mettreEnPause(U, CUISINE, LUN, c.pause);
-    c.tache(1).archivedAt = null;
-    await allumer(U, CUISINE, c.d);
-    await reprendreProjet(U, CUISINE, { campagnes: false }, LUN, c.pause);
-    expect(c.rangees()).toEqual([1]);
-    await eteindre(U, CUISINE, c.d);
-    expect(c.rangees()).toEqual([]);
+    expect(b.projet().pause).toEqual({ depuis: "2027-01-12", taches: [1, 2, 3], campagnes: [] });
   });
+  it("cochée ou ressortie entre-temps : ni confiée, ni rendue", async () => {
+    const b = base();
+    await mettreEnPause(U, CUISINE, LUN, b.pause);
+    b.tache(1).completed = true;
+    b.tache(2).archivedAt = null;
+    await allumer(U, CUISINE, b.d);
+    await reprendre(b);
+    expect(b.projet().weekendMemoire.taches).toEqual([2, 3]); // 2 : rangée par le week-end lui-même
+  });
+  it("une tâche de toute la semaine revient avec la reprise, même projet au week-end", async () => {
+    const b = base();
+    Object.assign(b.tache(1), { taskType: "atelier_contenu" });
+    await mettreEnPause(U, CUISINE, LUN, b.pause);
+    await allumer(U, CUISINE, b.d);
+    await reprendre(b);
+    expect(b.rangees()).toEqual([2, 3]);
+  });
+});
+
+it("les tâches de tous les projets, posées sur celui par défaut, restent : ni aperçu, ni rangement", async () => {
+  const b = base();
+  const t = (id: number, source: string, taskType = "generic") => b.monde.taches.push({ ...b.tache(1), id, source, taskType });
+  t(40, "campaign", "atelier_contenu"); t(41, "campaign", "atelier_validation"); t(42, "fil_cloture"); t(43, "engagement"); t(44, "communaute"); t(45, "campaign");
+  expect((await apercu(U, CUISINE, b.d)).taches.map((x) => x.id)).toEqual([1, 2, 3, 45]);
+  await allumer(U, CUISINE, b.d);
+  expect(b.rangees()).toEqual([1, 2, 3, 45]);
 });

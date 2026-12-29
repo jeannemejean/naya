@@ -3072,7 +3072,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
 
   app.post('/api/rituals/:id/deactivate', isAuthenticated, async (req: any, res) => {
     try {
-      await oublierRituel(req.userId, parseInt(req.params.id, 10));
+      await oublierRituel(req.userId, parseInt(req.params.id, 10), { arrete: true });
       const ok = await storage.deactivateRitual(parseInt(req.params.id, 10), req.userId);
       if (!ok) return res.status(404).json({ message: "Rituel introuvable" });
       res.json({ deactivated: true });
@@ -5480,7 +5480,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
 
       // « Quand X, alors Y » : même vérification qu'au cochage et le matin. Les tâches débloquées sont
       // posées avant le calcul des créneaux, qui les voit donc comme du temps pris.
-      const reglesDeclenchees = await verifierRegles(userId, "48h", todayStr).catch((e: any) => {
+      const reglesDeclenchees = await verifierRegles(userId, "48h", todayStr, projectIdFromBody).catch((e: any) => {
         console.error("[generate-daily] règles quand-alors :", e?.message ?? e);
         return null;
       });

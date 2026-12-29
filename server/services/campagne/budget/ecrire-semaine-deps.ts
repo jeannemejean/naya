@@ -4,6 +4,7 @@ import { campaigns, content, essais, plansObjectif, projectGoals, projects } fro
 import { db } from "../../../db";
 import { storage } from "../../../storage";
 import { placerPostsCampagne } from "../placement";
+import { projetsDuWeekend } from "../../weekend/hors-semaine";
 import { budgetValide, lundiDe } from "./budget";
 import { parisTodayString } from "../../../utils/timezone";
 import {
@@ -118,22 +119,24 @@ export async function ecrireDansLeBudget(
 /**
  * La semaine qu'il est encore temps d'écrire : celle en cours jusqu'au mercredi, la suivante dès le jeudi
  * (après lecture de la réception, lot 2 de la spec 2026-12-09). `siVide` ne vaut que pour la semaine en
- * cours : la suivante remplit toujours ses places.
+ * cours : la suivante remplit toujours ses places. Sans projet demandé (le passage du matin), ceux qui se
+ * font le week-end sont laissés de côté.
  */
 export async function ecrireSemaineDuMoment(
   userId: string, o: Pick<OptionsSemaine, "siVide" | "seulement"> = {}, aujourdhui = parisTodayString(new Date()),
 ): Promise<{ sources: number; declinaisons: number } | null> {
   const enCours = lundiARattraper(aujourdhui);
-  if (enCours) return ecrireSemaine(userId, enCours, aujourdhui, depsSemaine, o);
   const suivante = lundiAEcrire(aujourdhui);
-  if (!suivante) return null;
+  if (!enCours && !suivante) return null;
+  const sauf = o.seulement == null ? await projetsDuWeekend(userId) : undefined;
+  if (enCours) return ecrireSemaine(userId, enCours, aujourdhui, depsSemaine, { ...o, sauf });
   const { lectureCampagnesActivePour } = await import("../../fil/interrupteur");
   let relire: OptionsSemaine["relire"];
   if (lectureCampagnesActivePour(userId)) {
     const [{ relireSemaine }, { depsRelecture }] = await Promise.all([import("../lecture/relire"), import("../lecture/relire-deps")]);
     relire = (c, lundi) => relireSemaine(userId, c, lundi, new Date(), depsRelecture);
   }
-  return ecrireSemaine(userId, suivante, aujourdhui, depsSemaine, { seulement: o.seulement, relire });
+  return ecrireSemaine(userId, suivante!, aujourdhui, depsSemaine, { seulement: o.seulement, sauf, relire });
 }
 
 /** Sous budget : places de sources restantes cette semaine pour le projet ; null sinon. */

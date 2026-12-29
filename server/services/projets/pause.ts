@@ -4,7 +4,7 @@
 // sans que la personne le demande : de vrais messages partiraient.
 import type { JourISO } from "@shared/strategie/types";
 import { aujourdhuiParis } from "../repack-from";
-import { rangeeParLaPause } from "./origine";
+import { rangeeParLaPause, rangeeParLeWeekend } from "./origine";
 import { depsPause } from "./pause-deps";
 import { jourDeRetour } from "./retour";
 
@@ -12,10 +12,10 @@ export { rangeeParLaPause };
 
 export type Refus = { ok: false; status: number; message: string };
 export interface PauseProjet { depuis: string; taches: number[]; campagnes: number[] }
-export interface TacheDePause { id: number; source: string | null; scheduledDate: string | null; actionData?: unknown; archivedAt?: Date | null }
+export interface TacheDePause { id: number; source: string | null; scheduledDate: string | null; actionData?: unknown; taskType?: string | null; contentId?: number | null }
 
 export interface DepsPause {
-  projet: (userId: string, projectId: number) => Promise<{ id: number; projectStatus: string | null; pause: PauseProjet | null; seFaitLeWeekend?: boolean; weekendMemoire?: { le: string | null } | null } | undefined>;
+  projet: (userId: string, projectId: number) => Promise<{ id: number; projectStatus: string | null; pause: PauseProjet | null; seFaitLeWeekend?: boolean } | undefined>;
   /** Tâches du projet ni cochées ni archivées. */
   tachesOuvertes: (userId: string, projectId: number) => Promise<TacheDePause[]>;
   /** Parmi ces ids, celles encore archivées et jamais cochées. */
@@ -26,6 +26,8 @@ export interface DepsPause {
   /** Posts qui partiront seuls malgré la pause. */
   postsProgrammes: (userId: string, projectId: number, maintenant: Date) => Promise<number>;
   ecrire: (userId: string, projectId: number, patch: { projectStatus: string; pause: PauseProjet | null }) => Promise<unknown>;
+  /** Ces tâches restent rangées, au compte de « ce projet se fait le week-end ». Faux s'il vient d'être éteint. */
+  confierAuWeekend: (userId: string, projectId: number, ids: number[]) => Promise<boolean>;
   joursTravailles: (userId: string, depuis: JourISO) => Promise<(iso: JourISO) => boolean>;
   replacer: (userId: string, depuis: JourISO) => Promise<unknown>;
 }
@@ -83,9 +85,12 @@ export async function reprendreProjet(
   }
   const aujourdhui = aujourdhuiParis(maintenant);
   const ouvre = await deps.joursTravailles(userId, aujourdhui);
-  // Ce que « ce projet se fait le week-end » a rangé depuis reste rangé : lui seul le rendra.
-  const duWeekend = projet.seFaitLeWeekend && projet.weekendMemoire?.le ? Date.parse(projet.weekendMemoire.le) : null;
-  const taches = (await deps.archivees(userId, pause.taches)).filter((t) => duWeekend == null || t.archivedAt?.getTime() !== duWeekend);
+  let taches = await deps.archivees(userId, pause.taches);
+  // Le projet se fait le week-end : ce que ce réglage aurait rangé reste rangé, et c'est lui qui le rendra.
+  if (projet.seFaitLeWeekend) {
+    const confiees = new Set(taches.filter(rangeeParLeWeekend).map((t) => t.id));
+    if (await deps.confierAuWeekend(userId, projectId, [...confiees])) taches = taches.filter((t) => !confiees.has(t.id));
+  }
   for (const t of taches) {
     const passee = t.scheduledDate != null && t.scheduledDate < aujourdhui;
     await deps.ecrireTache(t.id, { archivedAt: null, ...(passee ? { scheduledDate: jourDeRetour(t.scheduledDate!, { depuis: pause.depuis, aujourdhui, ouvre }), scheduledTime: null, scheduledEndTime: null } : {}) });

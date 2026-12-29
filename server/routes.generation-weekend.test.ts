@@ -23,6 +23,8 @@ vi.mock("./services/openai", async (o) => ({ ...(await o<any>()), ...ia }));
 vi.mock("./services/naya-context", async (o) => ({ ...(await o<any>()), buildNayaContext: vi.fn(async () => "") }));
 vi.mock("./services/ritual-materialize", () => ({ materializeRituals: vi.fn(async () => 0) }));
 vi.mock("./services/google-calendar", async (o) => ({ ...(await o<any>()), getCalendarEvents: async () => [], getCalendarBlockedRanges: async () => [] }));
+const regles = vi.hoisted(() => vi.fn(async (..._a: any[]) => ({ regles: 0, taches: 0 })));
+vi.mock("./services/quand-alors/declencher-deps", () => ({ verifierRegles: regles }));
 const maj = vi.hoisted(() => vi.fn(async (_id: number, _p: any) => ({})));
 const storage: any = vi.hoisted(() => new Proxy({} as any, {
   get: (_t, nom: string) => {
@@ -71,6 +73,7 @@ describe("générer sa journée", () => {
   it("demandé explicitement : comme avant", async () => {
     await poster("generate-daily", { projectId: 8 });
     expect(servis()).toEqual([8]);
+    expect(regles).toHaveBeenCalledWith("u1", "48h", "2027-01-11", 8); // ses règles « quand… alors » aussi
   });
   it("tous le week-end : l'IA n'est pas appelée", async () => {
     h.projets = [projet(8, true)];

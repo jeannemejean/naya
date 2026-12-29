@@ -11,7 +11,7 @@ export async function lireRituel(userId: string, id: number): Promise<RecurringR
 }
 
 export async function majRituel(userId: string, id: number, champs: Partial<Pick<RecurringRitual, "active" | "title" | "days" | "startTime" | "durationMinutes" | "intervalWeeks">>): Promise<void> {
-  if (champs.active !== undefined) await oublierRituel(userId, id);
+  if (champs.active !== undefined) await oublierRituel(userId, id, { arrete: !champs.active });
   await db.update(recurringRituals).set(champs)
     .where(and(eq(recurringRituals.id, id), eq(recurringRituals.userId, userId)));
 }
