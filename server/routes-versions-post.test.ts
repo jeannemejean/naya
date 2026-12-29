@@ -97,7 +97,7 @@ describe("POST /api/content/:id/versions/:cible/reprendre", () => {
   it("remplit Instagram avec LinkedIn, dit ce qui a changé, garde sa date et relie les deux", async () => {
     const { status, json } = await req("POST", "/api/content/283/versions/284/reprendre");
     expect(status).toBe(200);
-    expect(json).toEqual({ id: 284, reseau: "instagram", nom: "Instagram", texte: true, visuels: 3, commentaire: false, changements: [{ avant: "dans le document", apres: "dans le carrousel" }], aRevoir: [] });
+    expect(json).toEqual({ id: 284, reseau: "instagram", nom: "Instagram", format: "carousel", texte: true, visuels: 3, commentaire: false, changements: [{ avant: "dans le document", apres: "dans le carrousel" }], aRevoir: [] });
     const p = deps.posts.get(284);
     expect(p.body).toBe("Trois façons. Le détail est dans le carrousel.");
     expect(p.mediaIds).toEqual([1, 2, 3]);
@@ -150,7 +150,7 @@ describe("POST /api/content/:id/versions", () => {
   it("crée la version Facebook remplie, en brouillon, reliée, hors du budget de production", async () => {
     const { status, json } = await req("POST", "/api/content/283/versions", { reseaux: ["facebook"] });
     expect(status).toBe(201);
-    expect(json.crees).toEqual([{ id: 901, reseau: "facebook", nom: "Facebook", texte: true, visuels: 3, commentaire: false, changements: [{ avant: "dans le document", apres: "dans le carrousel" }], aRevoir: [] }]);
+    expect(json.crees).toEqual([{ id: 901, reseau: "facebook", nom: "Facebook", format: "carousel", texte: true, visuels: 3, commentaire: false, changements: [{ avant: "dans le document", apres: "dans le carrousel" }], aRevoir: [] }]);
     const p = deps.posts.get(901);
     expect(p).toMatchObject({
       userId: "u1", projectId: 15, title: "3 façons", platform: "facebook", postFormat: "carousel", contentStatus: "draft", autoPost: false,
@@ -160,6 +160,11 @@ describe("POST /api/content/:id/versions", () => {
     expect(p).not.toHaveProperty("envoiMetricool");
     expect(p.scheduledFor).toEqual(LINKEDIN.scheduledFor);
     expect(deps.journaliser).toHaveBeenCalledWith("u1", 901, "cree", { depuis: 283 });
+  });
+  it("prend le texte affiché, même pas encore enregistré", async () => {
+    await req("POST", "/api/content/283/versions", { reseaux: ["facebook"], texte: "Mon texte à l'écran." });
+    expect(deps.posts.get(901).body).toBe("Mon texte à l'écran.");
+    expect(deps.posts.get(283).body).toBe(LINKEDIN.body);
   });
   it("un réseau où le post sort déjà n'est pas doublé", async () => {
     const { json } = await req("POST", "/api/content/283/versions", { reseaux: ["instagram", "linkedin", "facebook", "facebook"] });
@@ -201,5 +206,20 @@ describe("POST /api/content/:id/versions", () => {
     const r = await Promise.all([1, 2].map(() => req("POST", "/api/content/283/versions", { reseaux: ["facebook"] })));
     expect(deps.creer).toHaveBeenCalledTimes(1);
     expect(r.map((x) => x.status).sort()).toEqual([201, 409]);
+  });
+});
+
+describe("GET /api/content/reseaux-du-projet", () => {
+  it("les réseaux de la marque, pour un post qui n'existe pas encore", async () => {
+    deps.reseauxDeLaMarque.mockResolvedValue(["linkedin", "instagram", "gmb", "inconnu"]);
+    expect((await req("GET", "/api/content/reseaux-du-projet?projectId=15")).json).toEqual({
+      reseaux: [{ reseau: "linkedin", nom: "LinkedIn" }, { reseau: "instagram", nom: "Instagram" }, { reseau: "gmb", nom: "Google Business Profile" }],
+    });
+    expect(deps.reseauxDeLaMarque).toHaveBeenCalledWith("u1", 15);
+  });
+  it("sans projet ou sans marque : les réseaux courants", async () => {
+    deps.reseauxDeLaMarque.mockResolvedValue(null);
+    expect((await req("GET", "/api/content/reseaux-du-projet")).json.reseaux.map((r: any) => r.reseau)).toEqual(["linkedin", "instagram", "facebook", "tiktok"]);
+    expect(deps.reseauxDeLaMarque).toHaveBeenCalledWith("u1", null);
   });
 });

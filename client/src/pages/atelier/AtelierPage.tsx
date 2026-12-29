@@ -21,7 +21,7 @@ import { cleAtelier, valider, type DonneesAtelier } from "./api";
 import { useRedactionAuto } from "./useRedactionAuto";
 import { useAtelierV2Actif } from "@/lib/atelier-v2";
 import AtelierV2 from "./v2/AtelierV2";
-import { aValider, aujourdhuiParis, postSuivant, progression, postDepuisRecherche, semaineDepuisRecherche } from "./navigation";
+import { aValider, aujourdhuiParis, lundiDuPost, postSuivant, progression, postDepuisRecherche, semaineDepuisRecherche } from "./navigation";
 import ListePosts from "./ListePosts";
 import EditeurPost from "./EditeurPost";
 
@@ -167,6 +167,10 @@ function AtelierActuel({ onSearchClick }: { onSearchClick?: () => void }) {
                   enRedaction={enRedaction.has(postActif.id)}
                   onChange={rafraichir}
                   onRegleProposee={setRegleProposee}
+                  onOuvrirVersion={({ id, date }) => {
+                    if (posts.some((p) => p.id === id)) setActif(id);
+                    else if (date) navigate(`/atelier?semaine=${lundiDuPost(date)}&post=${id}`);
+                  }}
                   onValide={() => { const s = postSuivant(posts, postActif.id); if (s != null) setActif(s); }}
                   // Supprimé : le post suivant s'ouvre ; remplacé : son remplaçant, une fois la semaine relue.
                   onRetire={(remplacant) => {

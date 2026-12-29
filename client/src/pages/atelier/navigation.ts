@@ -27,6 +27,9 @@ export function progression(posts: Array<{ etat: EtatPost }>): { faits: number; 
   return { faits: posts.filter((x) => x.etat === "valide" || x.etat === "publie").length, total: posts.length };
 }
 
+/** Le lundi de la semaine où sort un post (jour de Paris). */
+export const lundiDuPost = (iso: string) => lundiDe(aujourdhuiParis(new Date(iso)));
+
 /** Le post demandé par `?post=` (un résultat de recherche), ou null. */
 export function postDepuisRecherche(search: string): number | null {
   const v = Number(new URLSearchParams(search).get("post"));

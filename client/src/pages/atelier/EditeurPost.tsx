@@ -40,6 +40,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { formatAPoser, formatMontre } from "@shared/options-reseau";
+import VersionsPost from "@/components/content/VersionsPost";
 import ValidationPost, { confirmerMalgreValidation, useEtatValidation } from "@/components/validation/ValidationPost";
 import type { MotifNote, OptionsPostPatch, PostAtelier } from "./api";
 import type { OptionsReseau } from "@shared/options-reseau";
@@ -57,7 +58,7 @@ function versChampLocal(iso: string): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-export default function EditeurPost({ post, enRedaction, onChange, onValide, onRetire, onRegleProposee, enPanneau = false }: {
+export default function EditeurPost({ post, enRedaction, onChange, onValide, onRetire, onRegleProposee, onOuvrirVersion, enPanneau = false }: {
   post: PostAtelier;
   enRedaction: boolean;
   /** Le serveur a changé quelque chose : relire la semaine (la promesse se tient jusqu'à la relecture faite). */
@@ -68,6 +69,8 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
   onRetire: (remplacant: number | null) => void;
   /** Naya t'écoute : après une note, la règle que Naya propose de retenir. */
   onRegleProposee?: (p: PropositionVue) => void;
+  /** Le même post sur un autre réseau : l'ouvrir. */
+  onOuvrirVersion?: (v: { id: number; date: string | null }) => void;
   /** Ouverte dans le grand panneau de l'atelier : pleine hauteur, aperçu à droite dès 1024 px. */
   enPanneau?: boolean;
 }) {
@@ -375,6 +378,11 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
           )}
         </div>
         <h2 id={`post-${post.id}`} className="text-xl font-semibold leading-snug text-foreground">{post.title}</h2>
+        {onOuvrirVersion && !post.externe && (
+          <VersionsPost className="mt-3" postId={post.id} signature={[post.etat, date, format, post.medias.length, post.etat === "a_rediger" && enregistre === "ok"].join("|")}
+            avant={async () => { await vider(); if (aEnvoyer.current !== null) throw new Error("enregistrement"); }}
+            modifs={() => ({ body: texte })} disabled={occupe !== null || enRedaction} onOuvrir={onOuvrirVersion} onChange={onChange} />
+        )}
         {idee && (
           <p className="max-h-32 overflow-y-auto whitespace-pre-line pt-1 text-[13px] leading-relaxed text-muted-foreground">
             <span className="font-medium">{t("atelier.idee")}</span> {idee}

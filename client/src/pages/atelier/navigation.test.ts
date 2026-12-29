@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { semaineDepuisRecherche, postSuivant, aValider, progression, postDepuisRecherche } from "./navigation";
+import { semaineDepuisRecherche, postSuivant, aValider, progression, postDepuisRecherche, lundiDuPost } from "./navigation";
 
 describe("semaineDepuisRecherche", () => {
   it("lit ?semaine= quand c'est un lundi", () => {
@@ -39,5 +39,12 @@ describe("postDepuisRecherche", () => {
     expect(postDepuisRecherche("?semaine=2026-12-14&post=7")).toBe(7);
     expect(postDepuisRecherche("?semaine=2026-12-14")).toBeNull();
     expect(postDepuisRecherche("?post=abc")).toBeNull();
+  });
+});
+
+describe("lundiDuPost", () => {
+  it("la semaine où sort le post, à l'heure de Paris", () => {
+    expect(lundiDuPost("2026-12-31T18:00:00.000Z")).toBe("2026-12-28");
+    expect(lundiDuPost("2027-01-03T23:30:00.000Z")).toBe("2027-01-04"); // lundi 0 h 30 à Paris
   });
 });

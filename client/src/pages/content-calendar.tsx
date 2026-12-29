@@ -50,11 +50,15 @@ import MediasFenetre from '@/components/content/MediasFenetre';
 import { deposerDansMediatheque } from '@/lib/mediatheque';
 import { formatMontre } from '@shared/options-reseau';
 import { etatPost } from '@shared/atelier';
+import { lundiDuPost } from './atelier/navigation';
 
 import type { Content, ContentReception, SocialAccount, MediaLibrary, TargetPersona, PersonaAnalysisResult, Project } from '@shared/schema';
 import { PLATFORMS, CONTENT_TYPES } from './content-calendar-platforms';
 import { reseauDuCalendrier } from './content-calendar-reseau';
 import { demanderTexte } from './content-calendar-texte';
+import VersionsPost, { CasesReseaux } from '@/components/content/VersionsPost';
+import { ajouterVersions, lireReseauxDuProjet, liste, postCharge } from '@/lib/versions-post';
+import { formatPermis, nomReseau, reseauDe } from '@shared/formats-reseaux';
 import { normalizeReceptionImportErrors, type ReceptionImportRawError } from '@/lib/reception-import-errors';
 import { apiRequest } from '@/lib/queryClient';
 import RefusPostModal from '@/components/refus-post-modal';
@@ -202,7 +206,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  const { t, i18n } = useTranslation();
  const queryClient = useQueryClient();
  const { toast } = useToast();
- const [location] = useLocation();
+ const [location, navigate] = useLocation();
 
  // Parse ?campaignId= deep link
  const urlCampaignId = useMemo(() => {
@@ -305,16 +309,38 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  enabled: !!selectedProjectId,
  });
 
+ // « Il sort aussi sur » : les autres réseaux d'un nouveau post. Naya y crée sa version, remplie pareil.
+ const [aussiSur, setAussiSur] = useState<string[]>([]);
+ const { data: reseauxDuProjet = [] } = useQuery({
+ queryKey: ['/api/content/reseaux-du-projet', selectedProjectId],
+ queryFn: () => lireReseauxDuProjet(selectedProjectId),
+ enabled: showCreateDialog && !selectedPost,
+ });
+ const autresReseaux = !selectedPost && reseauDe(formData.platform) && ['post', 'story'].includes(formData.contentType)
+ ? reseauxDuProjet.filter(r => r.reseau !== reseauDe(formData.platform) && (formData.contentType !== 'story' || formatPermis(r.reseau, 'story')))
+ : [];
+ /** Les réseaux où le post existe, et s'il en manque un (le post, lui, est créé). */
+ const creerVersions = async (id: number): Promise<{ noms: string[]; incomplet: boolean }> => {
+ const voulus = aussiSur.filter(r => autresReseaux.some(a => a.reseau === r));
+ if (!voulus.length) return { noms: [], incomplet: false };
+ try {
+ const { crees } = await ajouterVersions(id, voulus);
+ return { noms: crees.map(c => c.nom), incomplet: crees.length < voulus.length };
+ } catch { return { noms: [], incomplet: true }; }
+ };
+
  const createContentMutation = useMutation({
- mutationFn: (data: PostFormData) =>
- fetchJson<any>('/api/content', {
+ mutationFn: async (data: PostFormData) => {
+ const cree = await fetchJson<any>('/api/content', {
  method: 'POST',
  headers: { 'Content-Type': 'application/json' },
  // '' (non renseignée dans le formulaire) devient `null` : jamais une chaîne vide en
  // base, jamais une intention devinée.
  body: JSON.stringify({ ...data, ...visuelsACreer(), intent: data.intent || null, projectId: selectedProjectId }),
- }),
- onSuccess: (data) => {
+ });
+ return { ...cree, versions: await creerVersions(cree.id) };
+ },
+ onSuccess: (data, form) => {
  queryClient.invalidateQueries({ queryKey: ['/api/content'] });
  setShowCreateDialog(false);
  resetForm();
@@ -323,7 +349,11 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  // contenu est déjà créé. `messageCollision` rend `null` sans lien ni collision, la
  // description reste alors absente comme avant ce chantier.
  const collision = messageCollision((data as any)?.collision);
- toast({ title: t('contentCalendar.contentCreated'), description: collision?.description });
+ const { noms, incomplet } = data.versions as { noms: string[]; incomplet: boolean };
+ toast({
+ title: noms.length ? t('versionsPost.cree', { reseaux: liste([nomReseau(form.platform), ...noms], i18n.language) }) : t('contentCalendar.contentCreated'),
+ description: [incomplet ? t('versionsPost.creationIncomplete') : null, collision?.description].filter(Boolean).join(' ') || undefined,
+ });
  },
  onError: () => {
  toast({ title: t('contentCalendar.failedToCreate'), variant: 'destructive' });
@@ -784,6 +814,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  });
  setSelectedPost(null);
  setVisuelsNouveau([]);
+ setAussiSur([]);
  setShowStrategyRecs(false);
  };
 
@@ -820,7 +851,11 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  // sort au même moment sur la marque liée — pas au prochain passage dans le calendrier.
  // Affichée par publishContentMutation.onSuccess (voir la ref juste au-dessus de sa
  // définition) : la publication est le seul appel de ce chemin qui montre un toast.
- collisionEnAttentePublication.current = messageCollision(createdContent?.collision);
+ const { incomplet } = await creerVersions(createdContent.id);
+ const collision = messageCollision(createdContent?.collision);
+ collisionEnAttentePublication.current = incomplet
+ ? { titre: collision?.titre ?? '', description: [t('versionsPost.creationIncomplete'), collision?.description].filter(Boolean).join(' ') }
+ : collision;
  publishContentMutation.mutate(createdContent.id);
  queryClient.invalidateQueries({ queryKey: ['/api/content'] });
  setShowCreateDialog(false);
@@ -963,6 +998,28 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  scheduledFor: item.scheduledFor ? new Date(item.scheduledFor) : undefined,
  });
  setShowCreateDialog(true);
+ };
+
+ // Le même post sur un autre réseau (bloc en haut de la fenêtre).
+ // Le post ouvert a pu changer d'état (validé, programmé) : la fenêtre suit, sans perdre la frappe.
+ const suivrePostOuvert = (ouvert: Content) => {
+ const frais = postCharge(queryClient, ouvert.id);
+ if (!frais) return;
+ setSelectedPost(p => (p?.id === frais.id ? frais : p));
+ if (frais.contentStatus !== ouvert.contentStatus) setFormData(f => ({ ...f, contentStatus: frais.contentStatus || 'idea' }));
+ };
+ const formulaireModifie = () => {
+ if (!selectedPost) return false;
+ const memeDate = (selectedPost.scheduledFor ? new Date(selectedPost.scheduledFor).getTime() : null) === (formData.scheduledFor?.getTime() ?? null);
+ return !memeDate || formData.contentStatus !== (selectedPost.contentStatus || 'idea') || (formData.intent || '') !== (selectedPost.intent || '')
+ || (['title', 'body', 'platform', 'contentType', 'pillar', 'goal'] as const).some(k => formData[k] !== selectedPost[k]);
+ };
+ const ouvrirVersion = ({ id, date }: { id: number; date: string | null }) => {
+ if (formulaireModifie() && !window.confirm(t('versionsPost.perdre'))) return;
+ const post = postCharge(queryClient, id);
+ if (post) openEditModal(post);
+ // Hors de ce que le calendrier a chargé : l'atelier l'ouvre dans sa semaine.
+ else navigate(date ? `/atelier?semaine=${lundiDuPost(date)}&post=${id}` : '/atelier?sansDate=1');
  };
 
  const ContentCard = ({ item }: { item: Content }) => {
@@ -1137,6 +1194,20 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  <DialogHeader>
  <DialogTitle>{selectedPost ? t('contentCalendar.editPost') : t('contentCalendar.createNewPost')}</DialogTitle>
  </DialogHeader>
+ {selectedPost && !estExterne(selectedPost) && (
+ <VersionsPost
+ key={selectedPost.id}
+ postId={selectedPost.id}
+ signature={`${selectedPost.contentStatus}|${(selectedPost as any).mediaIds?.length ?? 0}`}
+ texteModifie={formData.body !== selectedPost.body ? formData.body : null}
+ modifs={() => ({ body: formData.body, title: formData.title, ...(formData.scheduledFor ? { scheduledFor: formData.scheduledFor.toISOString() } : {}) })}
+ disabled={texteEnCours || (!formData.body.trim() && !!selectedPost.body.trim())}
+ onOuvrir={ouvrirVersion}
+ onChange={() => suivrePostOuvert(selectedPost)}
+ onRempli={() => { const post = postCharge(queryClient, selectedPost.id); if (post) openEditModal(post); }}
+ onValide={() => { setShowCreateDialog(false); resetForm(); }}
+ />
+ )}
  <div className="grid grid-cols-1 gap-6 h-full md:grid-cols-2">
  <div className="min-w-0 space-y-4">
  {/* Groupe de marques : un nouveau post se range dans la marque choisie ici. */}
@@ -1246,6 +1317,14 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  </Select>
  </div>
  </div>
+
+ {autresReseaux.length > 0 && (
+ <div role="group" aria-label={t('versionsPost.nouveau')} data-testid="aussi-sur">
+ <p className="text-sm font-medium">{t('versionsPost.nouveau')}</p>
+ <CasesReseaux reseaux={autresReseaux} choisis={aussiSur} onChange={setAussiSur} />
+ <p className="text-[13px] text-muted-foreground">{t('versionsPost.nouveauAide')}</p>
+ </div>
+ )}
 
  <div className="grid grid-cols-2 gap-4">
  <div>

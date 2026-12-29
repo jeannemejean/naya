@@ -20,7 +20,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import { choisirRemplacement, cleAtelier, devalider, marquerPublie, valider, type DonneesAtelier, type PostAtelier } from "../api";
-import { aujourdhuiParis, postSuivant, semaineDepuisRecherche, postDepuisRecherche } from "../navigation";
+import { aujourdhuiParis, lundiDuPost, postSuivant, semaineDepuisRecherche, postDepuisRecherche } from "../navigation";
 import { useRedactionAuto } from "../useRedactionAuto";
 import EditeurPost from "../EditeurPost";
 import { motsPublie } from "../publie-a-la-main";
@@ -137,6 +137,11 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
   }, [ordre, actif]);
 
   const aller = (s: string, projet: number | "tout" = filtre) => navigate(adresseDe(s, projet));
+  // Le même post sur un autre réseau : dans cette semaine, dans une autre, ou sans date.
+  const ouvrirVersion = ({ id, date }: { id: number; date: string | null }) => {
+    if (posts.some((p) => p.id === id)) setActif(id);
+    else navigate(date ? `${adresseDe(lundiDuPost(date), filtre)}&post=${id}` : `${adresseDe(semaine, filtre)}&sansDate=1`);
+  };
   // Une seule bascule à la fois ; décidée sur l'état frais : le bouton coche, il ne décoche jamais.
   const enCoche = useRef(false);
   const [cocheEnCours, setCocheEnCours] = useState<number | null>(null);
@@ -324,6 +329,7 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
               enRedaction={enRedaction.has(postActif.id)}
               onChange={rafraichir}
               onRegleProposee={setRegleProposee}
+              onOuvrirVersion={ouvrirVersion}
               onValide={() => { const s = postSuivant(posts, postActif.id); if (s != null) setActif(s); }}
               onRetire={(remplacant) => { const s = postSuivant(posts, postActif.id); void rafraichir().then(() => setActif(remplacant ?? s)); }}
             />

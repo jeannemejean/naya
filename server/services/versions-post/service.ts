@@ -32,7 +32,7 @@ export interface DepsVersions {
 
 /** Ce qui a été repris, pour le dire en une phrase. */
 export interface VersionReprise {
-  id: number; reseau: Reseau; nom: string; texte: boolean; visuels: number; commentaire: boolean;
+  id: number; reseau: Reseau; nom: string; format: string; texte: boolean; visuels: number; commentaire: boolean;
   changements: Changement[]; aRevoir: ProblemeFormat[];
 }
 export type RefusReprise = "introuvable" | "pas_le_meme_post" | "rien_a_reprendre" | "deja_valide" | "deja_ecrit" | "format_reseau" | "en_cours";
@@ -41,6 +41,14 @@ export type RefusReprise = "introuvable" | "pas_le_meme_post" | "rien_a_reprendr
 const RESEAUX_COURANTS: Reseau[] = ["linkedin", "instagram", "facebook", "tiktok"];
 /** Des visuels que ce réseau ne prend pas du tout (une photo sur YouTube) : inutile de le proposer. */
 const IMPOSSIBLES: ProblemeFormat[] = ["video_requise", "images_seulement", "sans_media", "format_reseau"];
+
+const reseauxProposes = (marque: string[] | null): Reseau[] =>
+  marque ? Array.from(new Set(marque.map(reseauDe).filter((r): r is Reseau => r !== null))) : RESEAUX_COURANTS;
+
+/** Où peut sortir un post de ce projet : pour un post qui n'existe pas encore. */
+export async function reseauxDuProjet(deps: DepsVersions, userId: string, projectId: number | null): Promise<Array<{ reseau: Reseau; nom: string }>> {
+  return reseauxProposes(await deps.reseauxDeLaMarque(userId, projectId)).map((reseau) => ({ reseau, nom: nomReseau(reseau) }));
+}
 
 const iso = (d: unknown) => (d ? new Date(d as any).toISOString() : null);
 
@@ -63,8 +71,7 @@ export async function lireVersions(deps: DepsVersions, userId: string, id: numbe
   ]);
   const versions = versionsDe(post, voisins);
   const pris = new Set([reseauDe(post.platform), ...versions.map((v) => reseauDe(v.platform))]);
-  const proposes = marque ? marque.map(reseauDe).filter((r): r is Reseau => r !== null) : RESEAUX_COURANTS;
-  const possibles = Array.from(new Set(proposes)).filter((r) => {
+  const possibles = reseauxProposes(marque).filter((r) => {
     if (pris.has(r)) return false;
     const essai = champsReprise({ source: post, medias, cible: cibleVierge(r), mediasCible: [] });
     return !!essai && !essai.aRevoir.some((x) => IMPOSSIBLES.includes(x));
@@ -84,7 +91,7 @@ function avecTexteAffiche(post: any, texte: unknown) {
 }
 
 const dit = (id: number, reseau: Reseau, r: NonNullable<ReturnType<typeof champsReprise>>): VersionReprise => ({
-  id, reseau, nom: nomReseau(reseau), texte: typeof r.patch.body === "string", visuels: r.visuels, commentaire: r.commentaire,
+  id, reseau, nom: nomReseau(reseau), format: r.patch.postFormat as string, texte: typeof r.patch.body === "string", visuels: r.visuels, commentaire: r.commentaire,
   changements: r.changements, aRevoir: r.aRevoir,
 });
 
@@ -113,14 +120,15 @@ const ajoutsEnCours = new Set<string>();
 
 /** Crée les versions qui manquent, remplies avec le post s'il est écrit. */
 export async function ajouterVersions(
-  deps: DepsVersions, userId: string, id: number, reseaux: Reseau[],
+  deps: DepsVersions, userId: string, id: number, reseaux: Reseau[], texte?: unknown,
 ): Promise<{ crees: VersionReprise[]; refuses: Reseau[] } | { refus: "introuvable" | "en_cours" }> {
   const cle = `${userId}:${id}`;
   if (ajoutsEnCours.has(cle)) return { refus: "en_cours" };
   ajoutsEnCours.add(cle);
   try {
-    const post = await deps.post(id, userId);
-    if (!post || !reseauDe(post.platform) || estExterne(post)) return { refus: "introuvable" };
+    const lu = await deps.post(id, userId);
+    if (!lu || !reseauDe(lu.platform) || estExterne(lu)) return { refus: "introuvable" };
+    const post = avecTexteAffiche(lu, texte);
     const pris = new Set([reseauDe(post.platform), ...versionsDe(post, await deps.voisins(userId, post)).map((v) => reseauDe(v.platform))]);
     const medias = await deps.medias(userId, post);
     const vide = versionVide(post);
