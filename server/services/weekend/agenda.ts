@@ -5,7 +5,8 @@ import { parisWallClockToInstant } from "../../utils/timezone";
 const utc = (d: Date) => d.toISOString().replace(/[-:]|\.\d{3}/g, "");
 
 /** Le texte libre reste une donnée : un retour à la ligne ne peut pas ouvrir une nouvelle propriété. */
-const echapper = (s: string) => s.replace(/\r/g, "").replace(/[\\;,]/g, "\\$&").replace(/\n/g, "\\n");
+const echapper = (s: string) => s.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, "")
+  .replace(/[\\;,]/g, "\\$&").replace(/\n/g, "\\n");
 
 /** Lignes de 75 octets au plus ; la suite commence par une espace. On coupe entre deux caractères. */
 function plier(ligne: string): string {
@@ -19,7 +20,8 @@ function plier(ligne: string): string {
   return sortie;
 }
 
-export function fichierAgenda(e: { uid: string; titre: string; jour: string; heure: string; duree: number; description: string }): string {
+/** `revision` : à augmenter à chaque renvoi du même créneau, sinon certains agendas gardent l'ancienne heure. */
+export function fichierAgenda(e: { uid: string; titre: string; jour: string; heure: string; duree: number; description: string; revision?: number }): string {
   const debut = parisWallClockToInstant(e.jour, e.heure);
   const fin = new Date(debut.getTime() + e.duree * 60_000);
   return [
@@ -30,6 +32,7 @@ export function fichierAgenda(e: { uid: string; titre: string; jour: string; heu
     `UID:${echapper(e.uid)}`,
     // Obligatoire ; tiré de l'événement pour que le même créneau donne le même fichier.
     `DTSTAMP:${utc(debut)}`,
+    ...(e.revision != null ? [`SEQUENCE:${e.revision}`] : []),
     `DTSTART:${utc(debut)}`,
     `DTEND:${utc(fin)}`,
     `SUMMARY:${echapper(e.titre)}`,
