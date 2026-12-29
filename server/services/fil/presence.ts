@@ -153,6 +153,8 @@ export interface DepsPresence {
   adn(userId: string): Promise<AdnPresence | null>;
   /** Le projet de l'unique objectif de visibilité (règle « contenu » du rattachement), ou null. */
   projetVisibilite(userId: string): Promise<number | null>;
+  /** Ce projet se fait le week-end : ni post proposé, ni atelier posé en semaine. */
+  duWeekend?(userId: string, projectId: number): Promise<boolean>;
   /** Rythme retenu pour la marque (posts par semaine, campagne/rythme.ts), prioritaire sur l'ADN. */
   rythme?(userId: string, projectId: number | null): Promise<number | null>;
   /** Budget de production (spec 2026-12-04) : sources encore possibles cette semaine ; null sans budget. */
@@ -248,6 +250,7 @@ async function proposerSeul(userId: string, maintenant: Date, deps: DepsPresence
 
   const adn = await deps.adn(userId);
   const projectId = await deps.projetVisibilite(userId);
+  if (projectId != null && await deps.duWeekend?.(userId, projectId)) return { crees: 0 };
   // Le rythme convenu pour la marque l'emporte : la présence ne comble pas les trous voulus.
   const rythme = deps.rythme ? await deps.rythme(userId, projectId).catch(() => null) : null;
   // Rythme à zéro : la marque publie déjà hors de Naya, il n'y a aucun trou à combler.

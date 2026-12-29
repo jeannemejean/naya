@@ -7,7 +7,7 @@ import { joursTravailles } from "../campagne/placement";
 import { jourPlus } from "@shared/strategie/jours";
 import type { DepsPause } from "./pause";
 
-const colonnes = { id: tasks.id, source: tasks.source, scheduledDate: tasks.scheduledDate, actionData: tasks.actionData };
+const colonnes = { id: tasks.id, source: tasks.source, scheduledDate: tasks.scheduledDate, actionData: tasks.actionData, archivedAt: tasks.archivedAt };
 
 export const depsPause: DepsPause = {
   projet: async (userId, id) => ((await storage.getProject(id, userId)) as any) ?? undefined,

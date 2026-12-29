@@ -59,6 +59,7 @@ import { rattachementTacheGeneree } from "./fil/rattachement";
 import { lireEtatsTachesFond, suivrePassage } from "./fil/etat-taches-fond";
 import { poserTacheDeCloture } from "./fil/cloture";
 import { enVacances } from "./vacances/jours";
+import { prepareEnSemaine } from "./weekend/projet";
 import { arretDemande, passage as enFond } from "../arret-propre";
 import { BAIL_MS, dernierMoment, ouvrirPassage, passageUnique } from "./passage-unique";
 
@@ -277,8 +278,8 @@ async function generateForUser(userId: string, dateStr: string, fil?: { carte: C
   if (dejaPreparee && !placeLibre) return;
 
   // 6. Load active milestones to enforce conditional blocking
-  // Un projet en pause ne reçoit rien (spec 2026-12-27) : ni génération, ni place d'un objectif, ni repli.
-  const projects = (await storage.getProjects(userId)).filter((p) => p.projectStatus !== "paused");
+  // Un projet en pause (spec 2026-12-27) ou qui se fait le week-end (spec 2026-12-29) ne reçoit rien : ni génération, ni place d'un objectif, ni repli.
+  const projects = (await storage.getProjects(userId)).filter(prepareEnSemaine);
   const activeMilestoneProjectIds = new Set<number>();
   const allMilestones = await Promise.all(
     projects.map(p => storage.getMilestones(p.id, userId).catch(() => [] as any[]))

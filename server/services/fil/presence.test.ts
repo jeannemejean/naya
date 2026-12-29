@@ -162,6 +162,10 @@ describe("proposerPostsPresence", () => {
       const deps = fabrique({ ...quotidien, rythme: vi.fn(async () => 0) });
       expect(await proposerPostsPresence("u", MAINTENANT, deps)).toEqual({ crees: 0 });
     });
+    it("la marque se fait le week-end : ni post, ni atelier en semaine", async () => {
+      expect(await proposerPostsPresence("u", MAINTENANT, fabrique({ ...quotidien, duWeekend: vi.fn(async () => true) }))).toEqual({ crees: 0 });
+      expect((await proposerPostsPresence("u", MAINTENANT, fabrique({ ...quotidien, duWeekend: vi.fn(async () => false) }))).crees).toBeGreaterThan(0);
+    });
     it("sans rythme retenu : le rythme de l'ADN (quotidien) fait proposer", async () => {
       const deps = fabrique({ ...quotidien, rythme: vi.fn(async () => null) });
       deps.base.push(publieIlYA5Jours);

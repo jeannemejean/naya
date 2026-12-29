@@ -44,6 +44,13 @@ describe("materializeRituals", () => {
     await materializeRituals("u1", "2026-10-12");
     expect((storage.createTask as any).mock.calls.map((c: any[]) => c[0].ritualId)).toEqual([2, 3]);
   });
+  it("projet du week-end : aucun créneau posé pour lui, les autres oui", async () => {
+    (storage.getActiveRituals as any).mockResolvedValue([RITUAL, { ...RITUAL, id: 2, projectId: 4 }]);
+    (storage.getProjects as any).mockResolvedValueOnce([{ id: 3, projectStatus: "active", seFaitLeWeekend: true }, { id: 4, projectStatus: "active", seFaitLeWeekend: false }]);
+    (storage.getRitualTaskForDate as any).mockResolvedValue(undefined);
+    await materializeRituals("u1", "2026-10-12");
+    expect((storage.createTask as any).mock.calls.map((c: any[]) => c[0].ritualId)).toEqual([2]);
+  });
   it("crée la tâche du jour pour un rituel actif", async () => {
     (storage.getActiveRituals as any).mockResolvedValue([RITUAL]);
     (storage.getRitualTaskForDate as any).mockResolvedValue(undefined);

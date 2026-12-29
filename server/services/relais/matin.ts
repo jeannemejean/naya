@@ -139,14 +139,16 @@ export const depsRelais: DepsRelais = {
     const liens = await db.select({ a: projectLinks.fromProjectId, b: projectLinks.toProjectId }).from(projectLinks).where(eq(projectLinks.userId, userId));
     if (liens.length === 0) return [];
     const ids = Array.from(new Set(liens.flatMap((l) => [l.a, l.b])));
-    const ps = await db.select({ id: projects.id, type: projects.type }).from(projects).where(and(eq(projects.userId, userId), inArray(projects.id, ids)));
+    const ps = await db.select({ id: projects.id, type: projects.type, seFaitLeWeekend: projects.seFaitLeWeekend }).from(projects).where(and(eq(projects.userId, userId), inArray(projects.id, ids)));
     const perso = new Set(ps.filter((p) => /personal|perso/i.test(p.type ?? "")).map((p) => p.id));
     const out: { personnel: number; entreprise: number }[] = [];
     for (const l of liens) {
       if (perso.has(l.a) && !perso.has(l.b)) out.push({ personnel: l.a, entreprise: l.b });
       else if (perso.has(l.b) && !perso.has(l.a)) out.push({ personnel: l.b, entreprise: l.a });
     }
-    return out;
+    // La tâche va à la marque personnelle : si elle se fait le week-end, rien en semaine.
+    const weekend = new Set(ps.filter((p) => p.seFaitLeWeekend).map((p) => p.id));
+    return out.filter((x) => !weekend.has(x.personnel));
   },
   async postsPublies(userId, entreprise, depuis, maintenant) {
     const [{ lireConnexionMetricool }, { postsPubliesMetricool }] = await Promise.all([import("../metricool/store"), import("./metricool")]);

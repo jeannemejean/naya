@@ -9,17 +9,18 @@ import { projects } from "@shared/schema";
 /** Les tâches de la vie perso n'ont pas de projet : elles sont « perso ». */
 export const SOURCES_PERSO: readonly string[] = ["vie_perso"];
 
-type ProjetMin = { id: number; priorityLevel?: string | null; projectStatus?: string | null };
+type ProjetMin = { id: number; priorityLevel?: string | null; projectStatus?: string | null; seFaitLeWeekend?: boolean | null };
 const actif = (p: ProjetMin) => p.projectStatus == null || p.projectStatus === "active";
 
-/** Pur : le projet principal actif, sinon le premier actif, sinon le premier ; null sans projet. */
+/** Pur : le projet principal actif, sinon le premier actif, sinon le premier ; null sans projet. Un projet qui se fait le week-end passe après les autres actifs. */
 export function projetParDefautDe(projets: ProjetMin[]): number | null {
   const tries = [...projets].sort((a, b) => a.id - b.id);
-  return (tries.find((p) => actif(p) && p.priorityLevel === "primary") ?? tries.find(actif) ?? tries[0])?.id ?? null;
+  const deSemaine = tries.filter((p) => actif(p) && !p.seFaitLeWeekend);
+  return (deSemaine.find((p) => p.priorityLevel === "primary") ?? deSemaine[0] ?? tries.find(actif) ?? tries[0])?.id ?? null;
 }
 
 export async function projetParDefaut(userId: string): Promise<number | null> {
-  const lignes = await db.select({ id: projects.id, priorityLevel: projects.priorityLevel, projectStatus: projects.projectStatus })
+  const lignes = await db.select({ id: projects.id, priorityLevel: projects.priorityLevel, projectStatus: projects.projectStatus, seFaitLeWeekend: projects.seFaitLeWeekend })
     .from(projects).where(and(eq(projects.userId, userId)));
   return projetParDefautDe(lignes);
 }

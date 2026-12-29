@@ -4,6 +4,7 @@ import { storage } from "../storage";
 import { ritualOccursOn, buildRitualTask, estRituelDeCreation } from "./rituals";
 import { rattacheurDuPassage } from "./fil/rattachement";
 import { enVacances } from "./vacances/jours";
+import { prepareEnSemaine } from "./weekend/projet";
 
 /**
  * Crée la tâche du jour pour chaque rituel actif tombant à cette date.
@@ -19,10 +20,10 @@ const decalerJour = (ds: string, n: number) => {
 export async function materializeRituals(userId: string, date: string): Promise<number> {
   if (await enVacances(userId, date)) return 0; // vacances : pas de créneau régulier ce jour-là
   const actifs = await storage.getActiveRituals(userId);
-  // Un projet en pause : ses créneaux réguliers s'arrêtent avec lui.
-  const enPause = new Set(actifs.some((r) => r.projectId != null)
-    ? (await (async () => storage.getProjects(userId))().catch(() => [])).filter((p) => p.projectStatus === "paused").map((p) => p.id) : []);
-  const rituals = actifs.filter((r) => r.projectId == null || !enPause.has(r.projectId));
+  // Un projet en pause, ou qui se fait le week-end : ses créneaux réguliers s'arrêtent avec lui.
+  const arretes = new Set(actifs.some((r) => r.projectId != null)
+    ? (await (async () => storage.getProjects(userId))().catch(() => [])).filter((p) => !prepareEnSemaine(p)).map((p) => p.id) : []);
+  const rituals = actifs.filter((r) => r.projectId == null || !arretes.has(r.projectId));
   let created = 0;
   // Fil conducteur (spec §8, point 6) : un rituel de CRÉATION (titre reconnu par
   // estRituelDeCreation, ex. « Encore Merci : 3 recettes de la semaine ») est rattaché à l'objectif

@@ -50,12 +50,12 @@ export const depsPlacementPlan: DepsPlacementPlan = {
     return l;
   },
   async plansValides(userId) {
-    // Un objectif en attente ou un projet en pause ne reçoit plus de tâches (spec 2026-12-27).
+    // Un objectif en attente, un projet en pause ou qui se fait le week-end ne reçoit plus de tâches (spec 2026-12-27).
     const l = await db.select({ id: plansObjectif.id }).from(plansObjectif)
       .innerJoin(projectGoals, eq(projectGoals.id, plansObjectif.goalId))
       .innerJoin(projects, eq(projects.id, projectGoals.projectId))
       .where(and(eq(plansObjectif.userId, userId), eq(plansObjectif.statut, "valide"),
-        sql`coalesce(${projectGoals.status}, 'active') = 'active'`, sql`coalesce(${projects.projectStatus}, 'active') <> 'paused'`));
+        sql`coalesce(${projectGoals.status}, 'active') = 'active'`, sql`coalesce(${projects.projectStatus}, 'active') <> 'paused'`, eq(projects.seFaitLeWeekend, false)));
     return l.map((x) => x.id);
   },
   async etapeActive(userId, goalId) {

@@ -2,20 +2,20 @@
 // Naya y créait encore des tâches et ses campagnes envoyaient toujours. La liste de ce que la pause a
 // rangé et arrêté est gardée sur le projet : reprendre rend exactement cela. Aucune campagne ne repart
 // sans que la personne le demande : de vrais messages partiraient.
-import { ecart, jourPlus } from "@shared/strategie/jours";
 import type { JourISO } from "@shared/strategie/types";
 import { aujourdhuiParis } from "../repack-from";
 import { rangeeParLaPause } from "./origine";
 import { depsPause } from "./pause-deps";
+import { jourDeRetour } from "./retour";
 
 export { rangeeParLaPause };
 
 export type Refus = { ok: false; status: number; message: string };
 export interface PauseProjet { depuis: string; taches: number[]; campagnes: number[] }
-export interface TacheDePause { id: number; source: string | null; scheduledDate: string | null; actionData?: unknown }
+export interface TacheDePause { id: number; source: string | null; scheduledDate: string | null; actionData?: unknown; archivedAt?: Date | null }
 
 export interface DepsPause {
-  projet: (userId: string, projectId: number) => Promise<{ id: number; projectStatus: string | null; pause: PauseProjet | null } | undefined>;
+  projet: (userId: string, projectId: number) => Promise<{ id: number; projectStatus: string | null; pause: PauseProjet | null; seFaitLeWeekend?: boolean; weekendMemoire?: { le: string | null } | null } | undefined>;
   /** Tâches du projet ni cochées ni archivées. */
   tachesOuvertes: (userId: string, projectId: number) => Promise<TacheDePause[]>;
   /** Parmi ces ids, celles encore archivées et jamais cochées. */
@@ -82,18 +82,13 @@ export async function reprendreProjet(
     return { ok: true, taches: 0, campagnes: 0, echecs: [] };
   }
   const aujourdhui = aujourdhuiParis(maintenant);
-  const duree = Math.max(0, ecart(pause.depuis, aujourdhui));
   const ouvre = await deps.joursTravailles(userId, aujourdhui);
-  const jourDeRetour = (j: JourISO) => {
-    let r = jourPlus(j, duree);
-    if (r < aujourdhui) r = aujourdhui; // déjà en retard avant la pause
-    for (let i = 0; i < 14 && !ouvre(r); i++) r = jourPlus(r, 1);
-    return r;
-  };
-  const taches = await deps.archivees(userId, pause.taches);
+  // Ce que « ce projet se fait le week-end » a rangé depuis reste rangé : lui seul le rendra.
+  const duWeekend = projet.seFaitLeWeekend && projet.weekendMemoire?.le ? Date.parse(projet.weekendMemoire.le) : null;
+  const taches = (await deps.archivees(userId, pause.taches)).filter((t) => duWeekend == null || t.archivedAt?.getTime() !== duWeekend);
   for (const t of taches) {
     const passee = t.scheduledDate != null && t.scheduledDate < aujourdhui;
-    await deps.ecrireTache(t.id, { archivedAt: null, ...(passee ? { scheduledDate: jourDeRetour(t.scheduledDate!), scheduledTime: null, scheduledEndTime: null } : {}) });
+    await deps.ecrireTache(t.id, { archivedAt: null, ...(passee ? { scheduledDate: jourDeRetour(t.scheduledDate!, { depuis: pause.depuis, aujourdhui, ouvre }), scheduledTime: null, scheduledEndTime: null } : {}) });
   }
   const echecs: string[] = [];
   let relancees = 0;

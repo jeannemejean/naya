@@ -2,6 +2,7 @@
 import { and, eq, gte } from "drizzle-orm";
 import { db } from "../db";
 import { recurringRituals, tasks, type RecurringRitual } from "@shared/schema";
+import { oublierRituel } from "./weekend/hors-semaine";
 
 export async function lireRituel(userId: string, id: number): Promise<RecurringRitual | undefined> {
   const [r] = await db.select().from(recurringRituals)
@@ -10,6 +11,7 @@ export async function lireRituel(userId: string, id: number): Promise<RecurringR
 }
 
 export async function majRituel(userId: string, id: number, champs: Partial<Pick<RecurringRitual, "active" | "title" | "days" | "startTime" | "durationMinutes" | "intervalWeeks">>): Promise<void> {
+  if (champs.active !== undefined) await oublierRituel(userId, id);
   await db.update(recurringRituals).set(champs)
     .where(and(eq(recurringRituals.id, id), eq(recurringRituals.userId, userId)));
 }

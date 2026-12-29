@@ -14,6 +14,7 @@ import { comptesDuPerimetre, porteeDe, porteeReseauxDe } from "../connexions/por
 import { suiviMetricoolActifPour } from "../metricool/suivi/interrupteur";
 import { chargerCarte } from "./carte";
 import { choisirRattachement } from "./rattachement";
+import { projetsDuWeekend } from "../weekend/hors-semaine";
 import type { DepsPresence } from "./presence";
 
 export const depsPresence: DepsPresence = {
@@ -38,6 +39,7 @@ export const depsPresence: DepsPresence = {
     const { goalId } = choisirRattachement({ projectId: null, type: "content" }, carte);
     return carte.objectifs.find((o) => o.id === goalId)?.projetId ?? null;
   },
+  duWeekend: async (userId, projectId) => (await projetsDuWeekend(userId)).has(projectId),
   // Import paresseux : rythme.ts importe presence.ts (postsParSemaine).
   rythme: async (userId, projectId) => (await import("../campagne/rythme")).plafondDeLaMarque(userId, projectId),
   placesSemaine: async (userId, projectId, aujourdhui) =>

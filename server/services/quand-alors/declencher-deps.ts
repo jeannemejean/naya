@@ -9,6 +9,7 @@ import { imposerLangueDuCompte, langueDuCompte } from "../garde-langue";
 import { filtrerTachesGenerees } from "../filtre-taches-generees";
 import { marquerTachesDesJalonsVerrouilles } from "../jalons-verrouilles";
 import { creerTache } from "../taches/ecrire-tache";
+import { projetsDuWeekend } from "../weekend/hors-semaine";
 import { declencherRegles, type Candidate, type DepsQuandAlors, type Evenement, type TacheSuite } from "./declencher";
 
 const suivie = (userId: string, id: number) => and(eq(milestoneTriggers.id, id), eq(milestoneTriggers.userId, userId));
@@ -117,5 +118,11 @@ async function evenementsDepuis(userId: string, depuis: Date, jusqua: Date): Pro
 export async function verifierRegles(userId: string, quoi: Evenement[] | "48h", premierJour: string): Promise<{ regles: number; taches: number }> {
   const maintenant = new Date();
   const evenements = quoi === "48h" ? await evenementsDepuis(userId, new Date(maintenant.getTime() - 48 * 3_600_000), maintenant) : quoi;
-  return declencherRegles(userId, evenements, premierJour, depsQuandAlors);
+  if (evenements.length === 0) return { regles: 0, taches: 0 };
+  // Un projet qui se fait le week-end ne reçoit pas de tâche en semaine : ses règles restent suivies.
+  const weekend = await projetsDuWeekend(userId);
+  const deSemaine = (x: { projectId: number | null }) => x.projectId == null || !weekend.has(x.projectId);
+  return declencherRegles(userId, evenements.filter(deSemaine), premierJour, {
+    ...depsQuandAlors, regles: async (u) => (await depsQuandAlors.regles(u)).filter(deSemaine),
+  });
 }

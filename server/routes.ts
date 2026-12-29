@@ -120,6 +120,7 @@ import { rattachementTacheGeneree } from "./services/fil/rattachement";
 import type { ProjectGoal } from "@shared/schema";
 import { archiverTache, creerTache, modifierTache } from "./services/taches/ecrire-tache";
 import { basculerVers } from "./services/taches/bascule";
+import { horsDeLaSemaine, oublierRituel } from "./services/weekend/hors-semaine";
 import { referencesAMoi } from "./middleware/references-a-moi";
 import { idPositif, jalonDe, objectifDe, sansChampsProteges, tacheDe } from "./services/appartenance";
 import { confirmerJalon, creerChaineJalons, creerProjet, modifierProjet } from "./services/projets/ecrire-projet";
@@ -332,7 +333,8 @@ import { normaliserLangue, normaliserMarche } from "./services/cerveau/prospecti
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
 // Helper: fetch project + persona context for AI generation
-async function fetchAIContext(userId: string, projectIdOverride?: number | null): Promise<{
+/** `weekend` : projets à ne pas prendre pour sujet quand aucun n'est demandé (celui de la barre latérale). */
+async function fetchAIContext(userId: string, projectIdOverride?: number | null, weekend?: Set<number>): Promise<{
   projectContext: {
     projectId?: number;
     projectType?: string;
@@ -353,7 +355,8 @@ async function fetchAIContext(userId: string, projectIdOverride?: number | null)
 }> {
   try {
     const prefs = await storage.getUserPreferences(userId);
-    const projectId = projectIdOverride !== undefined ? projectIdOverride : prefs?.activeProjectId;
+    const affiche = prefs?.activeProjectId;
+    const projectId = projectIdOverride !== undefined ? projectIdOverride : affiche && weekend?.has(affiche) ? null : affiche;
 
     let projectContext: any = {};
     let personaContext: any = {};
@@ -3069,6 +3072,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
 
   app.post('/api/rituals/:id/deactivate', isAuthenticated, async (req: any, res) => {
     try {
+      await oublierRituel(req.userId, parseInt(req.params.id, 10));
       const ok = await storage.deactivateRitual(parseInt(req.params.id, 10), req.userId);
       if (!ok) return res.status(404).json({ message: "Rituel introuvable" });
       res.json({ deactivated: true });
@@ -4569,6 +4573,8 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       // Get project-specific Brand DNA if projectId is specified, otherwise use global
       let brandDna = await storage.getBrandDna(userId);
       if (!brandDna) return res.status(400).json({ message: "Brand DNA not configured." });
+      const { weekend, rien } = await horsDeLaSemaine(userId, projectIdFromBody);
+      if (rien) return res.json({ tasks: [], realismReports: {}, monthlyRationale: "" });
 
       if (projectIdFromBody) {
         const projectSpecificDna = await storage.getBrandDnaForProject(userId, projectIdFromBody);
@@ -4588,7 +4594,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
         storage.getTasksInRange(userId, monthStart, monthEnd, projectIdFromBody ?? undefined),
       ]);
 
-      const { projectContext, personaContext } = await fetchAIContext(userId, projectIdFromBody ?? undefined);
+      const { projectContext, personaContext } = await fetchAIContext(userId, projectIdFromBody ?? undefined, weekend);
       const goals = projectIdFromBody
         ? await storage.getProjectGoals(projectIdFromBody).catch(() => [])
         : [];
@@ -4714,6 +4720,8 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       // Get project-specific Brand DNA if projectId is specified, otherwise use global
       let brandDna = await storage.getBrandDna(userId);
       if (!brandDna) return res.status(400).json({ message: "Brand DNA not configured." });
+      const { weekend, rien } = await horsDeLaSemaine(userId, projectIdFromBody);
+      if (rien) return res.json({ reschedules: [], newTasks: [], weeklyRationale: "" });
 
       if (projectIdFromBody) {
         const projectSpecificDna = await storage.getBrandDnaForProject(userId, projectIdFromBody);
@@ -4736,13 +4744,15 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       weekEndDate.setDate(weekEndDate.getDate() + 6);
       const weekEnd = sharedFormatDate(weekEndDate);
 
-      const [operatingProfileSummary, weekTasks, deps] = await Promise.all([
+      const [operatingProfileSummary, tachesSemaine, deps] = await Promise.all([
         getOperatingProfileSummary(userId),
         storage.getTasksInRange(userId, weekStart, weekEnd, projectIdFromBody ?? undefined),
         storage.getTaskDependenciesForUser(userId, projectIdFromBody ?? undefined),
       ]);
 
-      const { projectContext } = await fetchAIContext(userId, projectIdFromBody ?? undefined);
+      const weekTasks = (tachesSemaine as any[]).filter((t: any) => !weekend.has(t.projectId));
+
+      const { projectContext } = await fetchAIContext(userId, projectIdFromBody ?? undefined, weekend);
       const goals = projectIdFromBody
         ? await storage.getProjectGoals(projectIdFromBody).catch(() => [])
         : [];
@@ -5184,13 +5194,16 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
 
       // Determine which projects to generate tasks for
       const prefs = await storage.getUserPreferences(userId);
-      const resolvedProjectId = projectIdFromBody !== undefined ? projectIdFromBody : (prefs?.activeProjectId ?? null);
+      // Un projet du week-end ne se génère que si elle le demande (spec 2026-12-29).
+      const { weekend, rien } = await horsDeLaSemaine(userId, projectIdFromBody);
+      const affiche = prefs?.activeProjectId ?? null;
+      const resolvedProjectId = projectIdFromBody !== undefined ? projectIdFromBody : affiche && weekend.has(affiche) ? null : affiche;
 
       if (replaceExisting === true && existingWeekTasks.length > 0) {
         const staleGenerated = (existingWeekTasks as any[]).filter((t: any) =>
           !t.completed &&
           (t.source === 'generated' || t.source === 'ai') &&
-          (resolvedProjectId === null || t.projectId === resolvedProjectId)
+          (resolvedProjectId === null || t.projectId === resolvedProjectId) && !weekend.has(t.projectId)
         );
         for (const t of staleGenerated) {
           await storage.updateTask(t.id, {
@@ -5232,8 +5245,8 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       if (resolvedProjectId) {
         const sp = await storage.getProject(resolvedProjectId, userId).catch(() => null);
         projectsToProcess = [{ id: resolvedProjectId, name: sp?.name || '', dailyTimeBudgetHours: (sp as any)?.dailyTimeBudgetHours ?? null, category: (sp as any)?.category ?? null }];
-      } else {
-        const allProjects = await storage.getProjects(userId);
+      } else if (!rien) {
+        const allProjects = (await storage.getProjects(userId)).filter((p) => !weekend.has(p.id));
         if (allProjects.length > 0) {
           // On conserve le budget temps + catégorie pour pondérer la répartition des tâches.
           projectsToProcess = allProjects.map(p => ({ id: p.id, name: p.name, dailyTimeBudgetHours: (p as any).dailyTimeBudgetHours ?? null, category: (p as any).category ?? null }));

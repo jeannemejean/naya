@@ -11,6 +11,11 @@ describe("projet par défaut (toute tâche est liée à un projet, ou au perso)"
     expect(projetParDefautDe([P(4, "primary", "archived"), P(3, null, "paused")])).toBe(3);
     expect(projetParDefautDe([])).toBeNull();
   });
+  it("un projet du week-end n'est pris que s'il n'y en a pas d'autre", () => {
+    const w = (p: any) => ({ ...p, seFaitLeWeekend: true });
+    expect(projetParDefautDe([w(P(15, "primary")), P(16, "secondary")])).toBe(16);
+    expect(projetParDefautDe([w(P(15, "primary")), P(16, null, "paused")])).toBe(15);
+  });
   it("une tâche sans projet reçoit le projet par défaut ; une tâche perso ou déjà rattachée ne bouge pas", async () => {
     const charger = vi.fn(async () => 15);
     expect(await avecProjetParDefaut({ userId: "u", source: "campaign", projectId: null }, charger)).toMatchObject({ projectId: 15 });

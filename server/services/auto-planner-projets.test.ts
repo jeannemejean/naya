@@ -114,6 +114,22 @@ describe("auto-planner — tous les projets, journée entamée complétée, proj
     expect(storageMock.createTask).not.toHaveBeenCalled();
   });
 
+  it("un projet du week-end ne reçoit rien, les autres oui ; s'ils le sont tous, l'IA n'est pas appelée", async () => {
+    storageMock.getProjects.mockResolvedValue([
+      { id: 7, name: "Agence JMD", dailyTimeBudgetHours: 4, projectStatus: "active", seFaitLeWeekend: false },
+      { id: 8, name: "Encore Merci", dailyTimeBudgetHours: 2, projectStatus: "active", seFaitLeWeekend: true },
+    ]);
+    await runDailyAutoPlanner(LUNDI);
+    expect(creees().length).toBeGreaterThan(0);
+    expect(creees().every((t: any) => t.projectId === 7)).toBe(true);
+    storageMock.createTask.mockClear();
+    generateDailyTasksMock.mockClear();
+    storageMock.getProjects.mockResolvedValue([{ id: 8, name: "Encore Merci", dailyTimeBudgetHours: 2, projectStatus: "active", seFaitLeWeekend: true }]);
+    await runDailyAutoPlanner(LUNDI);
+    expect(storageMock.createTask).not.toHaveBeenCalled();
+    expect(generateDailyTasksMock).not.toHaveBeenCalled();
+  });
+
   it("génère pour tous les projets actifs, pas seulement celui de la barre latérale", async () => {
     await runDailyAutoPlanner(LUNDI);
     const projets = new Set(creees().map((t: any) => t.projectId));
