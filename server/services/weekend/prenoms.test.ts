@@ -45,16 +45,16 @@ describe("poserPrenom", () => {
 });
 
 describe("membresAnonymes", () => {
-  it("numérotés, et leurs prénoms retirés des textes de tous", () => {
-    const [a, b] = membresAnonymes([membre("Jeanne", { exclusions: "arachides (Jeanne et Milan)" }), membre("Milan", { aime: "les pâtes de jeanne", aimePas: "MILAN déteste le chou" })]);
-    expect(a).toMatchObject({ prenom: "Personne 1", exclusions: "arachides (Personne 1 et Personne 2)" });
+  it("numérotés, et leurs prénoms retirés des goûts de tous", () => {
+    const [a, b] = membresAnonymes([membre("Jeanne"), membre("Milan", { aime: "les pâtes de jeanne", aimePas: "MILAN déteste le chou" })]);
+    expect(a.prenom).toBe("Personne 1");
     expect(b).toMatchObject({ prenom: "Personne 2", aime: "les pâtes de Personne 1", aimePas: "Personne 2 déteste le chou" });
   });
-  it("un prénom qui est aussi un aliment ne fait jamais perdre une exclusion", () => {
-    const [a] = membresAnonymes([membre("Clémentine", { exclusions: "Clémentine, kiwi, jus de clémentine", regime: "sans clémentine" })]);
-    expect(a).toMatchObject({ exclusions: "Clémentine, kiwi, jus de clémentine", regime: "sans clémentine" });
+  it("exclusions et régime jamais touchés", () => {
+    const o = { exclusions: "Clémentine et kiwi", regime: "Sans Clémentine" };
+    expect(membresAnonymes([membre("Clémentine", o)])[0]).toMatchObject(o);
   });
   it("un prénom vide ne casse rien", () => {
-    expect(membresAnonymes([membre(" ", { exclusions: "noix" })])[0]).toMatchObject({ prenom: "Personne 1", exclusions: "noix" });
+    expect(membresAnonymes([membre(" ", { aime: "noix" })])[0]).toMatchObject({ prenom: "Personne 1", aime: "noix" });
   });
 });

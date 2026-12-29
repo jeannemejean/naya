@@ -1,4 +1,5 @@
 // Aucun prénom ne part à l'IA (chaque appel est gardé dans `ai_invocations`). Module pur.
+// (Seule exception voulue : un prénom tapé dans une exclusion ou un régime, voir `membresAnonymes`.)
 // Message : un jeton tient la place du nom, remis ici après coup. Foyer : « Personne 1 », « Personne 2 ».
 import type { Language } from "@shared/language";
 import type { MembrePrompt } from "../vie-perso/consignes";
@@ -72,20 +73,17 @@ export function poserPrenom(message: string, nom: string | null): string | null 
 
 const numero = (i: number) => `Personne ${i + 1}`;
 
-/** Les prénoms d'un texte deviennent des numéros. Un élément fait du seul prénom reste : c'est un aliment (« Clémentine »). */
-export function sansPrenoms(texte: string, membres: MembrePrompt[], o = { exact: true }): string {
-  return texte.split(/([,;\n])/).map((morceau) => membres.reduce((t, m, i) =>
-    (t.trim().toLowerCase() === m.prenom.trim().toLowerCase() ? t : remplacer(t, m.prenom, numero(i), o)), morceau)).join("");
-}
+/** Les prénoms d'un texte deviennent des numéros. */
+export const sansPrenoms = (texte: string, membres: MembrePrompt[], o = { exact: true }): string =>
+  membres.reduce((t, m, i) => remplacer(t, m.prenom, numero(i), o), texte);
 
 /**
- * Le foyer sans prénom. Régime et exclusions : seulement le prénom tel qu'il est écrit, pour ne jamais
- * perdre « clémentine » dans le foyer d'une Clémentine.
+ * Le foyer sans prénom. Exclusions et régime partent TELS QUELS, même s'ils citent quelqu'un : une
+ * Clémentine dans le foyer ne doit jamais effacer « clémentine » des aliments interdits.
  */
 export function membresAnonymes(membres: MembrePrompt[]): MembrePrompt[] {
   const large = { exact: false };
   return membres.map((m, i) => ({
-    ...m, prenom: numero(i), regime: sansPrenoms(m.regime, membres), exclusions: sansPrenoms(m.exclusions, membres),
-    aime: sansPrenoms(m.aime, membres, large), aimePas: sansPrenoms(m.aimePas, membres, large),
+    ...m, prenom: numero(i), aime: sansPrenoms(m.aime, membres, large), aimePas: sansPrenoms(m.aimePas, membres, large),
   }));
 }

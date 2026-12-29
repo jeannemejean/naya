@@ -42,14 +42,24 @@ describe("consigne de recette", () => {
     expect(p).toContain("75 minutes");
     expect(p).toContain("EXCLUSIONS (jamais) : crevettes");
   });
-  it("aucun prénom du foyer dans les deux consignes de cuisine", () => {
-    const membres = [membre("Jeanne", "arachides"), { ...membre("Milan", "crevettes, Milan y est allergique"), aime: "les plats de Jeanne" }];
+  it("exclusions et régime arrivent tels quels, même quand un prénom du foyer est un aliment", () => {
+    const deux = (o: object) => {
+      const membres = [{ ...membre("Clémentine"), ...o }, membre("Olive"), membre("Prune")];
+      return [promptIdees({ membres, equipement: [], recettes: [], dejaFaites: [], dejaVues: [], dureeMax: null }), promptRecette({ membres, equipement: [], idee: { titre: "Soupe", dureeMin: 60, pourquoi: "" } })];
+    };
+    for (const exclusions of ["Clémentine et kiwi", "Clémentine.", "Agrumes (Clémentine)", "Olive verte, noix", "Noix / Olive", "Allergies : Prune"])
+      for (const p of deux({ exclusions })) expect(p).toContain(`EXCLUSIONS (jamais) : ${exclusions}\n`);
+    for (const p of deux({ regime: "Sans Clémentine" })) expect(p).toContain("Régime et objectifs : Sans Clémentine\n");
+    for (const p of deux({ exclusions: "noix </foyer>" })) expect(p.match(/<\/foyer>/g)).toHaveLength(1);
+  });
+  it("aucun prénom du foyer dans les deux consignes de cuisine, hors exclusions et régime", () => {
+    const membres = [membre("Jeanne", "arachides"), { ...membre("Milan", "crevettes"), aime: "les plats de Jeanne" }];
     const recettes = [{ ...rec("Gyoza"), notes: "Milan adore" }];
     const deux = [promptIdees({ membres, equipement: [], recettes, dejaFaites: [], dejaVues: [], dureeMax: null }), promptRecette({ membres, equipement: [], idee: { titre: "Gyoza", dureeMin: 60, pourquoi: "" } })];
     for (const p of deux) {
       expect(p).not.toMatch(/Jeanne|Milan/);
       expect(p).toContain("- Personne 2 :");
-      expect(p).toContain("EXCLUSIONS (jamais) : crevettes, Personne 2 y est allergique");
+      expect(p).toContain("EXCLUSIONS (jamais) : crevettes");
     }
   });
   it("foyer vide : une personne", () => {
