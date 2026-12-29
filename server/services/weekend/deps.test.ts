@@ -1,0 +1,130 @@
+// Le week-end côté base : aucune base réelle, les requêtes sont rendues en SQL par le dialecte
+// Postgres de drizzle (même procédé que storage.suites.test.ts).
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PgDialect } from "drizzle-orm/pg-core";
+
+const h = vi.hoisted(() => ({ appels: [] as any[], resultats: {} as Record<string, any[]>, vacances: [] as string[] }));
+const store = vi.hoisted(() => ({
+  createTask: vi.fn(), clearTaskReferences: vi.fn(), completeTask: vi.fn(), toggleTaskCompletion: vi.fn(), getPostsEntre: vi.fn(async () => [] as any[]),
+}));
+
+vi.mock("../../db", () => {
+  const nom = (t: any) => t?.[Symbol.for("drizzle:Name")] ?? "?";
+  const chaine = (op: string, table?: any) => {
+    const a: any = { op, table: nom(table) };
+    h.appels.push(a);
+    const c: any = {
+      from: (t: any) => { a.table = nom(t); return c; }, set: (v: any) => { a.set = v; return c; }, where: (w: any) => { a.where = w; return c; },
+      values: (v: any) => { a.values = v; return c; }, onConflictDoNothing: () => { a.sansDoublon = true; return c; },
+      returning: () => c, orderBy: () => c, limit: (n: number) => { a.limite = n; return c; },
+      then: (ok: any, ko: any) => Promise.resolve(h.resultats[`${op}:${a.table}`] ?? []).then(ok, ko),
+    };
+    return c;
+  };
+  const ex = { select: () => chaine("select"), update: (t: any) => chaine("update", t), insert: (t: any) => chaine("insert", t), delete: (t: any) => chaine("delete", t) };
+  return { db: { ...ex, transaction: async (fn: any) => fn(ex) }, pool: { query: vi.fn(), on: vi.fn() } };
+});
+vi.mock("../../storage", () => ({ storage: store }));
+vi.mock("../google-calendar", () => ({ getCalendarEvents: async () => [] }));
+vi.mock("../vacances/jours", () => ({ enVacances: async (_u: string, jour: string) => h.vacances.includes(jour) }));
+
+const { attendSaMain, depsWeekend } = await import("./deps");
+const q = (w: any) => new PgDialect().sqlToQuery(w);
+const de = (op: string, table: string) => h.appels.filter((a) => a.op === op && a.table === table);
+const VEN = "2027-01-08", SAM = "2027-01-09", DIM = "2027-01-10";
+beforeEach(() => { h.appels = []; h.resultats = {}; h.vacances = []; vi.clearAllMocks(); });
+
+describe("ecrire", () => {
+  it("un seul UPDATE conditionnel, qui fusionne le détail et retire les clés vides", async () => {
+    h.resultats = { "update:weekends": [{ id: 1 }] };
+    expect(await depsWeekend.ecrire("u1", SAM, ["ouvert"], { statut: "decide", samedi: "x", detail: { quoi: "vélo", qui: undefined, recette: undefined } })).toBe(true);
+    expect(h.appels).toHaveLength(1);
+    const [maj] = de("update", "weekends");
+    expect(maj.set).toMatchObject({ statut: "decide" });
+    expect(maj.set).not.toHaveProperty("samedi");
+    const detail = q(maj.set.detail);
+    expect(detail.sql).toBe(`("weekends"."detail" - array[$1, $2]::text[]) || $3::jsonb`);
+    expect(detail.params).toEqual(["qui", "recette", JSON.stringify({ quoi: "vélo" })]);
+    const ou = q(maj.where);
+    expect(ou.sql).toContain(`"weekends"."statut" in (`);
+    expect(ou.params).toEqual(["u1", SAM, "ouvert"]);
+  });
+  it("aucune ligne changée : faux ; sans détail, il n'est pas touché", async () => {
+    expect(await depsWeekend.ecrire("u1", SAM, ["decide"], { reponse: "fait" })).toBe(false);
+    expect(de("update", "weekends")[0].set).not.toHaveProperty("detail");
+  });
+});
+
+describe("les tâches", () => {
+  it("créées avec l'origine du week-end et le projet donné, puis relues", async () => {
+    await depsWeekend.creerTaches("u1", SAM, [{ cle: "principal", titre: "Gyoza", description: "", jour: SAM, heure: "11:00", duree: 105 }], 18);
+    expect(store.createTask).toHaveBeenCalledWith(expect.objectContaining({
+      source: "vie_perso", projectId: 18, schedulingMode: "fixed", scheduledDate: SAM, scheduledTime: "11:00", scheduledEndTime: "12:45",
+      actionData: { vieperso: { origine: { weekend: SAM }, cle: "principal" } },
+    }));
+    h.resultats = { "select:tasks": [{ id: 4, scheduledDate: null, scheduledTime: null, estimatedDuration: 105, completed: false, archivedAt: new Date(), actionData: { vieperso: { cle: "principal" } } }] };
+    expect(await depsWeekend.taches("u1", SAM)).toEqual([{ id: 4, cle: "principal", jour: "", heure: "", duree: 105, completed: false, archivee: true }]);
+    expect(q(de("select", "tasks")[0].where).params).toEqual(["u1", "vie_perso", JSON.stringify({ weekend: SAM })]);
+  });
+  it("retirées : les non faites, de ces clés seulement", async () => {
+    h.resultats = { "select:tasks": [{ id: 4 }] };
+    expect(await depsWeekend.retirerTaches("u1", SAM, ["courses"])).toBe(1);
+    const { sql, params } = q(de("select", "tasks")[0].where);
+    expect(sql).toContain(`->> 'cle' in (`);
+    expect(params).toEqual(["u1", "vie_perso", false, JSON.stringify({ weekend: SAM }), "courses"]);
+    expect(store.clearTaskReferences).toHaveBeenCalled();
+  });
+  it("cocher ne fait rien de trop, et jamais sur la tâche d'une autre", async () => {
+    await depsWeekend.cocher("u1", 4, true); // introuvable chez elle
+    h.resultats = { "select:tasks": [{ completed: false }] };
+    await depsWeekend.cocher("u1", 4, false);
+    expect(store.completeTask).not.toHaveBeenCalled();
+    expect(store.toggleTaskCompletion).not.toHaveBeenCalled();
+    await depsWeekend.cocher("u1", 4, true);
+    expect(store.completeTask).toHaveBeenCalledWith(4);
+    h.resultats = { "select:tasks": [{ completed: true }] };
+    await depsWeekend.cocher("u1", 4, true);
+    expect(store.completeTask).toHaveBeenCalledTimes(1);
+    await depsWeekend.cocher("u1", 4, false);
+    expect(store.toggleTaskCompletion).toHaveBeenCalledWith(4);
+  });
+});
+
+describe("les jours", () => {
+  it("un jour de vacances n'est pas libre, et il est entièrement pris", async () => {
+    h.vacances = [VEN, DIM];
+    expect(await depsWeekend.joursLibres("u1", SAM)).toEqual([SAM]);
+    const occ = await depsWeekend.occupes("u1", VEN, SAM);
+    expect(occ.get(VEN)).toEqual([{ start: 0, end: 1440 }]);
+    expect(occ.get(SAM)).toBeUndefined();
+  });
+  it("les week-ends passés : avant celui-ci, bornés", async () => {
+    await depsWeekend.passes("u1", SAM, 8);
+    const [lu] = de("select", "weekends");
+    expect(lu.limite).toBe(8);
+    expect(q(lu.where)).toMatchObject({ params: ["u1", SAM], sql: expect.stringContaining(`"weekends"."samedi" < `) });
+  });
+});
+
+describe("posts qui attendent sa main", () => {
+  const post = (o: object = {}) => ({ contentStatus: "ready", autoPost: false, postStatus: "pending", publishedAt: null, projectId: 1, platform: "linkedin", ...o });
+  it("validé sans envoi automatique, article, ou brouillon Metricool", () => {
+    expect(attendSaMain(post(), new Set())).toBe(true);
+    expect(attendSaMain(post({ autoPost: true, finirSurTelephone: true }), new Set([1]))).toBe(true);
+    expect(attendSaMain(post({ postFormat: "article" }), new Set([1]))).toBe(true);
+    expect(attendSaMain(post({ envoiMetricool: { aLaMain: true } }), new Set([1]))).toBe(true);
+    expect(attendSaMain(post({ metricoolRef: "9:x", envoiMetricool: { brouillon: true } }), new Set([1]))).toBe(true);
+  });
+  it("ni un post qui part seul, ni un post publié, non validé ou écrit dans Metricool", () => {
+    expect(attendSaMain(post({ autoPost: true }), new Set())).toBe(false);
+    expect(attendSaMain(post({ metricoolRef: "9:x", envoiMetricool: {} }), new Set([1]))).toBe(false);
+    expect(attendSaMain(post({ publishedAt: new Date() }), new Set())).toBe(false);
+    expect(attendSaMain(post({ contentStatus: "draft" }), new Set())).toBe(false);
+    expect(attendSaMain(post({ origine: "metricool" }), new Set([1]))).toBe(false);
+  });
+  it("du samedi 0 h au dimanche minuit, heure de Paris", async () => {
+    store.getPostsEntre.mockResolvedValue([post({ scheduledFor: new Date("2027-01-09T09:30:00Z") }), post({ autoPost: true, scheduledFor: new Date("2027-01-10T09:30:00Z") })]);
+    expect(await depsWeekend.aPublierALaMain("u1", SAM)).toEqual([{ jour: SAM, heure: "10:30" }]);
+    expect(store.getPostsEntre).toHaveBeenCalledWith("u1", new Date("2027-01-08T23:00:00Z"), new Date("2027-01-10T23:00:00Z"));
+  });
+});

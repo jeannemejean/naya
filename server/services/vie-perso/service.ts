@@ -17,7 +17,7 @@ export const MAX_TOKENS_CHANGEMENT = 4_000;
 export const MAX_TOKENS_ACTIVITE = 2_000;
 
 /** Ce que porte une tâche perso dans actionData, pour la retrouver (et la remplacer). */
-export type OrigineTache = { plan: string } | { activite: number };
+export type OrigineTache = { plan: string } | { activite: number } | { weekend: string };
 
 export interface PlanLu { statut: "brouillon" | "valide"; contenu: PlanRepas; coches: number[] }
 export interface ActiviteLue {
@@ -36,11 +36,11 @@ export interface DepsViePerso {
   ecrireActivite(userId: string, id: number, modif: { contenu?: ContenuActivite; statut?: string }): Promise<void>;
   /** Clés (`actionData.vieperso.cle`) des tâches perso DÉJÀ FAITES de cette origine. */
   clesFaites(userId: string, origine: OrigineTache): Promise<Set<string>>;
-  /** Supprime les tâches perso NON FAITES de cette origine ; renvoie leur nombre. */
-  supprimerTachesNonFaites(userId: string, origine: OrigineTache): Promise<number>;
+  /** Supprime les tâches perso NON FAITES de cette origine (toutes, ou ces clés) ; renvoie leur nombre. */
+  supprimerTachesNonFaites(userId: string, origine: OrigineTache, cles?: string[]): Promise<number>;
   /** Plages occupées (toutes tâches horodatées non archivées + agenda) de `de` à `a` inclus. */
   occupes(userId: string, de: string, a: string): Promise<Occupes>;
-  creerTaches(userId: string, origine: OrigineTache, taches: TachePlacee[]): Promise<number>;
+  creerTaches(userId: string, origine: OrigineTache, taches: TachePlacee[], projectId?: number | null): Promise<number>;
   generer<T>(o: { schema: z.ZodType<T>; system: string; prompt: string; maxTokens: number; rapide: boolean; userId: string; etape: string }): Promise<{ valeur: T; coutEur: number }>;
   maintenant(): Depuis;
 }

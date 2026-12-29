@@ -27,7 +27,7 @@ export async function ecrireProfil(userId: string, reglages: ProfilViePerso): Pr
     .onConflictDoUpdate({ target: viePersoProfil.userId, set: { reglages, updatedAt: new Date() } });
 }
 
-const memeOrigine = (o: OrigineTache) => sql`${tasks.actionData} -> 'vieperso' -> 'origine' = ${JSON.stringify(o)}::jsonb`;
+export const memeOrigine = (o: OrigineTache) => sql`${tasks.actionData} -> 'vieperso' -> 'origine' = ${JSON.stringify(o)}::jsonb`;
 
 export const depsViePerso: DepsViePerso = {
   profil: lireProfil,
@@ -61,12 +61,13 @@ export const depsViePerso: DepsViePerso = {
     ));
     return new Set(r.map((x) => (x.a as any)?.vieperso?.cle).filter((c): c is string => typeof c === "string"));
   },
-  async supprimerTachesNonFaites(userId, origine) {
+  async supprimerTachesNonFaites(userId, origine, cles) {
     // Une transaction, et les références d'abord (notes déposées, messages du compagnon…) :
     // sans elles, la suppression échouerait sur une clé étrangère dès qu'on a ouvert la tâche.
     return db.transaction(async (tx) => {
       const ids = (await tx.select({ id: tasks.id }).from(tasks).where(and(
         eq(tasks.userId, userId), eq(tasks.source, SOURCE_VIE_PERSO), eq(tasks.completed, false), memeOrigine(origine),
+        cles ? inArray(sql`${tasks.actionData} -> 'vieperso' ->> 'cle'`, cles) : undefined,
       ))).map((t) => t.id);
       if (ids.length === 0) return 0;
       await storage.clearTaskReferences(tx as any, ids);
@@ -93,12 +94,12 @@ export const depsViePerso: DepsViePerso = {
     for (const e of evts) if (!e.allDay && e.startTime !== e.endTime) ajouter(e.date, enMin(e.startTime), enMin(e.endTime));
     return occ;
   },
-  async creerTaches(userId, origine, taches) {
+  async creerTaches(userId, origine, taches, projectId = null) {
     for (const t of taches) {
       await storage.createTask({
         userId, title: t.titre, description: t.description || null,
         type: "admin", category: "planning", priority: 2,
-        source: SOURCE_VIE_PERSO, schedulingMode: "fixed", projectId: null,
+        source: SOURCE_VIE_PERSO, schedulingMode: "fixed", projectId,
         scheduledDate: t.jour, scheduledTime: t.heure, scheduledEndTime: enHeure(Math.min(enMin(t.heure) + t.duree, 23 * 60 + 59)),
         estimatedDuration: t.duree,
         actionData: { vieperso: { origine, cle: t.cle } },

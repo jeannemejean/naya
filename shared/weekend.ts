@@ -14,12 +14,18 @@ export interface Detail {
   coursesAilleurs?: { jour: string; heure: string }; coches?: number[]; flemme?: boolean;
   /** Vrai quand les idées montrées viennent de la version sans IA. */
   sansIa?: boolean;
+  /** Vrai une fois les tâches créées : avant, leur absence ne veut pas dire « supprimées ». */
+  creneauxPoses?: boolean;
+  /** Vrai après « changer » : la question reste alors jusqu'au dimanche 18 h. */
+  rouvert?: boolean;
 }
 export interface Weekend { samedi: string; statut: Statut; choix: Choix | null; jour: string | null; heure: string | null; dureeMin: number | null; detail: Detail; reponse: Reponse | null; raison: Raison | null }
 export type Carte = "question" | "decide" | "rien" | "jour" | "bilan" | null;
 export interface Instant { jour: string; min: number }          // heure de Paris
 
-const VENDREDI_SOIR = 16 * 60, SAMEDI_MIDI = 12 * 60, DIMANCHE_SOIR = 18 * 60, LUNDI_SOIR = 20 * 60;
+const VENDREDI_SOIR = 16 * 60, SAMEDI_MIDI = 12 * 60, DIMANCHE_SOIR = 18 * 60;
+/** Le lundi, à partir de cette heure, le week-end est clos : plus de question ni de réponse. */
+export const LUNDI_SOIR = 20 * 60;
 
 /** Vendredi à dimanche : ce week-end ; lundi : celui d'avant ; mardi à jeudi : le prochain. */
 export function samediDe(i: Instant): string {
@@ -33,7 +39,9 @@ export function carteDuMoment(w: Weekend | null, i: Instant, joursLibres: string
   const vendredi = ajouterJours(samedi, -1), dimanche = ajouterJours(samedi, 1), lundi = ajouterJours(samedi, 2);
 
   if (!w || w.statut === "ouvert") {
-    const ouverte = (i.jour === vendredi && i.min >= VENDREDI_SOIR) || (i.jour === samedi && i.min < SAMEDI_MIDI);
+    const ouverte = w?.detail.rouvert
+      ? i.jour >= vendredi && (i.jour < dimanche || (i.jour === dimanche && i.min < DIMANCHE_SOIR))
+      : (i.jour === vendredi && i.min >= VENDREDI_SOIR) || (i.jour === samedi && i.min < SAMEDI_MIDI);
     return ouverte && joursLibres.length > 0 ? "question" : null;
   }
   if (w.statut !== "decide" || w.reponse) return null;

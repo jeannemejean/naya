@@ -39,6 +39,18 @@ describe("carteDuMoment : la question", () => {
   });
 });
 
+describe("carteDuMoment : rouvert après « changer »", () => {
+  const rouvert = we({ detail: { rouvert: true } });
+  it("la question reste jusqu'au dimanche 17 h 59", () => {
+    for (const i of [a(VEN, 10), a(VEN, 17), a(SAM, 12), a(SAM, 23), a(DIM, 17, 59)]) expect(carte(rouvert, i)).toBe("question");
+    for (const i of [a(DIM, 18), a(LUN, 9)]) expect(carte(rouvert, i)).toBeNull();
+  });
+  it("demande toujours un jour libre, et ne vaut que pour une ligne ouverte", () => {
+    expect(carteDuMoment(rouvert, a(DIM, 10), [])).toBeNull();
+    expect(carte(we({ statut: "pas_maintenant", detail: { rouvert: true } }), a(SAM, 14))).toBeNull();
+  });
+});
+
 describe("carteDuMoment : une fois décidé", () => {
   it("annonce avant le jour, puis montre le jour même", () => {
     expect(carte(decide(), a(VEN, 17))).toBe("decide");
