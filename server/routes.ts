@@ -23,6 +23,7 @@ import { registerLivrablesRoutes } from "./routes-livrables";
 import { registerProgrammationRoutes } from "./routes-programmation";
 import { registerAtelierRoutes } from "./routes-atelier";
 import { registerGestionPostsRoutes } from "./routes-gestion-posts";
+import { registerVersionsPostRoutes } from "./routes-versions-post";
 import { registerBibliothequeRoutes } from "./routes-bibliotheque";
 import { registerRechercheRoutes } from "./routes-recherche";
 import { registerAutolistesRoutes } from "./routes-autolistes";
@@ -11665,6 +11666,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
   const { registerMetricoolEnvoiRoutes } = await import("./routes-metricool-envoi");
   registerMetricoolEnvoiRoutes(app);
   registerGestionPostsRoutes(app);
+  registerVersionsPostRoutes(app);
   registerBibliothequeRoutes(app);
   registerRechercheRoutes(app);
   registerAutolistesRoutes(app);

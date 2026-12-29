@@ -138,6 +138,16 @@ export async function projetParMetricool(userId: string, projectId: number | nul
   return !!cx?.marques.some((m) => m.projectId === projectId);
 }
 
+/** Les réseaux connectés aux marques Metricool du projet ; null : aucune marque, ou illisible. */
+export async function reseauxDeLaMarque(userId: string, projectId: number | null | undefined): Promise<string[] | null> {
+  if (projectId == null || !envoiMetricoolActifPour(userId)) return null;
+  const cx = await lireConnexionMetricool(userId).catch(() => null);
+  const marques = (cx?.marques ?? []).filter((m) => m.projectId === projectId);
+  if (!cx || !marques.length) return null;
+  const profils = await depsEnvoi.profils(cx).catch(() => null);
+  return profils ? Array.from(new Set(marques.flatMap((m) => profils.get(m.blogId) ?? []))) : null;
+}
+
 /** Ce que la fenêtre du calendrier annonce de ce post ; null : Naya le publie elle-même. */
 export const annoncePost = (userId: string, post: any) => annonceMetricool(depsEnvoi, userId, post);
 
