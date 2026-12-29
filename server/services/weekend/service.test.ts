@@ -521,6 +521,24 @@ describe("reprises", () => {
     expect(r).toEqual([{ ok: true }, { ok: true }]);
     expect(x.cles()).toEqual(["courses", "principal"]);
   });
+  it("deux « annuler » décalés : la tâche reste décochée, et « fait » ne revient pas", async () => {
+    const x = await cuisinerDecide();
+    x.m.quand = a(SAM, "12:00");
+    await repondre("u", "fait", null, x.d);
+    // Comme deps.ts : lire, puis écrire seulement si la tâche est encore dans l'autre état.
+    const attentes = [1, 15];
+    x.d.cocher = async (_u, id, fait) => {
+      const t = x.m.taches.find((y) => y.id === id)!;
+      if (t.completed === fait) return;
+      await new Promise((r) => setTimeout(r, attentes.shift()));
+      if (t.completed !== fait) t.completed = fait;
+    };
+    const r = await Promise.all([1, 2].map(() => geste("u", "annuler", x.d, "reponse")));
+    expect(attentes).toEqual([]); // les deux ont bien lu la tâche cochée
+    expect(r).toEqual([{ ok: true }, { ok: true }]);
+    expect(x.principal()!.completed).toBe(false);
+    expect((await vue("u", x.d)).weekend!.reponse).toBeNull();
+  });
   it("la vue ne peut pas ranger les courses : la ligne revient, la lecture suivante réussit", async () => {
     for (const reponse of ["fait", null]) {
       const x = await cuisinerDecide();

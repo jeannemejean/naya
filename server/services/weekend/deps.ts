@@ -11,7 +11,7 @@ import { storage } from "../../storage";
 import { parisDayBoundsUTC } from "../../utils/timezone";
 import { jourHeureParis } from "../atelier/validation";
 import { projetsParMetricool } from "../metricool/envoi/deps";
-import { parisMaintenant } from "../taches/jour-fait";
+import { cochee, decochee, memoireDeCoche, parisMaintenant } from "../taches/jour-fait";
 import { enVacances } from "../vacances/jours";
 import { depsViePerso, memeOrigine } from "../vie-perso/deps";
 import { projetCuisine } from "./interrupteur";
@@ -79,10 +79,12 @@ export const depsWeekend: DepsWeekend = {
   creerTaches: (userId, samedi, decision, t, projectId) => depsViePerso.creerTaches(userId, { weekend: samedi, decision }, t, projectId),
   retirerTaches: (userId, samedi, decision, cles) => depsViePerso.supprimerTachesNonFaites(userId, { weekend: samedi, decision }, cles),
   async cocher(userId, tacheId, fait) {
-    const [t] = await db.select({ completed: tasks.completed }).from(tasks).where(and(eq(tasks.id, tacheId), eq(tasks.userId, userId)));
+    const [t] = await db.select().from(tasks).where(and(eq(tasks.id, tacheId), eq(tasks.userId, userId)));
     if (!t || t.completed === fait) return;
-    // Dans les deux sens : elle retient la place prévue et la rend en décochant, `completeTask` non.
-    await storage.toggleTaskCompletion(tacheId);
+    // Écrit seulement si elle est encore dans l'autre état : deux appuis, ou une coche du Planning au
+    // même instant, ne s'inversent jamais. La place prévue est retenue, puis rendue en décochant.
+    await db.update(tasks).set((fait ? { ...cochee(), ...memoireDeCoche(t) } : decochee(t)) as any)
+      .where(and(eq(tasks.id, tacheId), eq(tasks.userId, userId), eq(tasks.completed, !fait)));
   },
   async basculerCourse(userId, samedi, index, coche) {
     // Une seule requête (jamais lire puis réécrire le tableau) : deux articles cochés vite restent cochés.

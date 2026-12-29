@@ -83,20 +83,34 @@ describe("les tâches", () => {
     expect(params).toEqual(["u1", "vie_perso", false, JSON.stringify({ weekend: SAM, decision: "d1" }), "courses"]);
     expect(store.clearTaskReferences).toHaveBeenCalled();
   });
-  it("cocher ne fait rien de trop, et jamais sur la tâche d'une autre", async () => {
-    await depsWeekend.cocher("u1", 4, true); // introuvable chez elle
-    h.resultats = { "select:tasks": [{ completed: false }] };
-    await depsWeekend.cocher("u1", 4, false);
-    expect(store.toggleTaskCompletion).not.toHaveBeenCalled();
+  it("cocher : un seul UPDATE, sur sa tâche, et seulement si elle est encore dans l'autre état", async () => {
+    for (const fait of [true, false]) {
+      h.appels = [];
+      h.resultats = { "select:tasks": [{ id: 4, completed: !fait, scheduledDate: SAM, scheduledTime: "11:00", estimatedDuration: 105, actionData: null }] };
+      await depsWeekend.cocher("u1", 4, fait);
+      const [maj] = de("update", "tasks");
+      expect(maj.set.completed).toBe(fait);
+      const { sql, params } = q(maj.where);
+      expect(sql).toBe(`("tasks"."id" = $1 and "tasks"."user_id" = $2 and "tasks"."completed" = $3)`);
+      expect(params).toEqual([4, "u1", !fait]);
+    }
+    expect(store.toggleTaskCompletion).not.toHaveBeenCalled(); // elle relit, puis inverse ce qu'elle trouve
+  });
+  it("cocher : déjà fait, ou tâche introuvable chez elle, rien n'est écrit", async () => {
     await depsWeekend.cocher("u1", 4, true);
-    expect(store.toggleTaskCompletion).toHaveBeenCalledWith(4);
-    h.resultats = { "select:tasks": [{ completed: true }] };
+    h.resultats = { "select:tasks": [{ id: 4, completed: true }] };
     await depsWeekend.cocher("u1", 4, true);
-    expect(store.toggleTaskCompletion).toHaveBeenCalledTimes(1);
+    expect(de("update", "tasks")).toEqual([]);
+  });
+  it("cocher en avance retient la place prévue ; décocher la rend", async () => {
+    const t = { id: 4, scheduledDate: "2999-01-05", scheduledTime: "11:00", scheduledEndTime: "12:45", estimatedDuration: 105, actionData: { vieperso: { cle: "principal" } } };
+    h.resultats = { "select:tasks": [{ ...t, completed: false }] };
+    await depsWeekend.cocher("u1", 4, true);
+    const { actionData } = de("update", "tasks")[0].set;
+    expect(actionData).toMatchObject({ vieperso: { cle: "principal" }, avantCoche: { jour: "2999-01-05", heure: "11:00", fin: "12:45" } });
+    h.resultats = { "select:tasks": [{ ...t, completed: true, scheduledDate: actionData.avantCoche.faite, actionData }] };
     await depsWeekend.cocher("u1", 4, false);
-    expect(store.toggleTaskCompletion).toHaveBeenCalledTimes(2);
-    // `completeTask` ne retient pas la place prévue : décocher ne la rendrait pas.
-    expect(store.completeTask).not.toHaveBeenCalled();
+    expect(de("update", "tasks")[1].set).toMatchObject({ scheduledDate: "2999-01-05", scheduledTime: "11:00", actionData: { vieperso: { cle: "principal" } } });
   });
 });
 
