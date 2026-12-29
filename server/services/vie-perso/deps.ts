@@ -111,7 +111,7 @@ export const depsViePerso: DepsViePerso = {
     schema: o.schema, system: o.system, prompt: o.prompt, maxTokens: o.maxTokens,
     model: o.rapide ? CLAUDE_MODELS.fast : CLAUDE_MODELS.smart,
     taskKind: o.rapide ? "fast_generation" : "strategic_reasoning",
-    etape: o.etape, userId: o.userId,
+    etape: o.etape, userId: o.userId, delaiMs: o.delaiMs, reprises: o.reprises,
   }),
   maintenant() {
     const now = new Date();

@@ -26,6 +26,8 @@ vi.mock("../../db", () => {
 });
 vi.mock("../../storage", () => ({ storage: store }));
 const ia = vi.hoisted(() => ({ bloquee: false, contexte: vi.fn(async () => "") }));
+const structure = vi.hoisted(() => vi.fn(async (_o: any) => ({ valeur: {}, coutEur: 0 })));
+vi.mock("../ai/structure", () => ({ genererStructure: structure }));
 vi.mock("../usage", () => ({ isAiBlocked: async () => ia.bloquee }));
 vi.mock("../naya-context", () => ({ buildNayaContext: ia.contexte }));
 vi.mock("../google-calendar", () => ({ getCalendarEvents: async () => [] }));
@@ -185,6 +187,13 @@ describe("posts qui attendent sa main", () => {
     store.getPostsEntre.mockResolvedValue([post({ scheduledFor: new Date("2027-01-09T09:30:00Z") }), post({ autoPost: true, scheduledFor: new Date("2027-01-10T09:30:00Z") })]);
     expect(await depsWeekend.aPublierALaMain("u1", SAM)).toEqual([{ jour: SAM, heure: "10:30" }]);
     expect(store.getPostsEntre).toHaveBeenCalledWith("u1", new Date("2027-01-08T23:00:00Z"), new Date("2027-01-10T23:00:00Z"));
+  });
+});
+
+describe("generer", () => {
+  it("l'attente et les reprises arrivent jusqu'à l'appel", async () => {
+    await depsEcrire.generer({ schema: {} as any, system: "", prompt: "", maxTokens: 10, rapide: true, userId: "u1", etape: "e", delaiMs: 35_000, reprises: 0 });
+    expect(structure).toHaveBeenCalledWith(expect.objectContaining({ delaiMs: 35_000, reprises: 0 }));
   });
 });
 

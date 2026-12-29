@@ -5,6 +5,7 @@ import type { Language } from "@shared/language";
 import type { Idee } from "@shared/weekend";
 import { blocInspirations, ligneMembre, neutraliser, type MembrePrompt, type RecettePrompt } from "../vie-perso/consignes";
 import { dureeCreneau } from "./creneaux";
+import { membresAnonymes, MESSAGE_MAX, PRENOM, sansPrenoms } from "./prenoms";
 
 // ─── Schémas ─────────────────────────────────────────────────────────────────────────────
 
@@ -24,7 +25,7 @@ export const SCHEMA_RECETTE = z.object({
   plans: auPlusTrois(texte(200), 3),
   premierGeste: texte(200),
 });
-export const SCHEMA_MESSAGE = z.object({ message: texte(299) });
+export const SCHEMA_MESSAGE = z.object({ message: texte(MESSAGE_MAX) });
 export const SCHEMA_PREMIER_GESTE = z.object({ premierGeste: texte(200) });
 
 // ─── Consignes ───────────────────────────────────────────────────────────────────────────
@@ -35,6 +36,7 @@ const REGLES_COMMUNES = `- Le contexte plus haut sert à la connaître. Ici, c'e
 - Phrases simples et concrètes. Jamais de tiret long ni de demi-cadratin ; un intervalle s'écrit « 8 à 10 ».`;
 
 const REGLES_FOYER = `- Les EXCLUSIONS de chaque membre du foyer ne sont JAMAIS violées, même en petite quantité, même dans une sauce, un bouillon ou un produit tout prêt. Dans le doute, écarte l'ingrédient.
+- « Personne 1 », « Personne 2 » désignent les membres du foyer pour toi seule : ne les écris jamais dans ta réponse.
 - N'utilise que l'équipement listé ; n'invente aucun appareil.`;
 
 export const SYSTEME_IDEES = `Tu proposes des plats à cuisiner et à filmer chez elle ce week-end. Elle en choisira un seul, en quelques secondes.
@@ -60,7 +62,8 @@ export const SYSTEME_RECETTE = `Tu écris la recette du plat qu'elle a choisi po
 - premierGeste : une seule phrase qui commence par un verbe à l'infinitif, pour sortir les ingrédients et caler le téléphone.
 
 RÈGLES :
-${REGLES_FOYER} Si le plat contient d'habitude un ingrédient exclu, remplace-le sans toucher au reste.
+${REGLES_FOYER}
+- Si le plat contient d'habitude un ingrédient exclu, remplace-le sans toucher au reste.
 - Cuisson sûre : la viande, le poisson et les œufs sont cuits à cœur, avec le temps de cuisson et le signe à vérifier (plus de rose dans la volaille et la viande hachée, poisson opaque, œuf pris). Rien de tout cela n'est servi cru. Ce qui touche la viande ou le poisson cru est lavé avant de servir à autre chose. Un plat qui attend va au réfrigérateur.
 - La recette tient dans la durée indiquée.
 ${REGLES_COMMUNES}`;
@@ -69,7 +72,8 @@ export const SYSTEME_MESSAGE = `Ici, ce n'est pas Naya qui parle : tu écris un 
 
 - À la première personne, comme un SMS à un proche : simple, chaleureux, une à trois phrases. Si la langue distingue « tu » et « vous », c'est « tu ».
 - Moins de 300 caractères, sans objet ni signature.
-- Si une personne est nommée, glisse son nom naturellement, une seule fois. Si c'est un groupe (« mes parents »), adresse-toi à lui comme elle le ferait. Sinon, n'invente aucun nom.
+- ${PRENOM} tient la place du nom de la personne. S'il est donné, recopie-le exactement ainsi, crochets compris, une seule fois, dans la salutation (« Coucou ${PRENOM}, »). Jamais après « de », « que » ou un autre mot qui s'élide, ni avec un mot qui s'accorde avec la personne.
+- « Plusieurs personnes » : adresse-toi au groupe, au pluriel. « Non précisé » : une salutation sans nom, et n'invente aucun nom.
 - Dis le jour et l'heure donnés, et l'activité si elle est précisée. Finis par une question facile à accepter ou à refuser.
 - N'invente AUCUN fait : ni lieu, ni souvenir, ni nouvelle, ni raison, ni lien entre elles. N'utilise rien du contexte sur son activité professionnelle.
 - Ne mentionne jamais Naya ni une IA.
@@ -83,19 +87,22 @@ export const SYSTEME_GESTE = `Elle a écrit en une phrase ce dont elle a envie c
 - N'invente aucun détail absent de sa phrase.
 ${REGLES_COMMUNES}`;
 
+const uneLigne = (s: string) => s.replace(/\s+/g, " ").trim();
+/** Par caractères entiers : un émoji coupé en deux ne s'écrit pas en base. */
+const couper = (s: string, n: number) => Array.from(s).slice(0, n).join("");
 /** Un texte saisi, sur une seule ligne et borné : un retour à la ligne n'y fabrique pas une rubrique. */
-const saisi = (s: string) => neutraliser(s.replace(/\s+/g, " ").trim().slice(0, 300));
+const saisi = (s: string) => neutraliser(couper(uneLigne(s), 300));
 const demande = (lignes: string[]) => `<demande>\n${lignes.join("\n")}\n</demande>`;
 
 interface Foyer { membres: MembrePrompt[]; equipement: string[] }
 const blocFoyer = ({ membres, equipement }: Foyer) => `<foyer>\n${neutraliser([
-  membres.map(ligneMembre).join("\n") || "- Elle seule (moi).",
+  membresAnonymes(membres).map(ligneMembre).join("\n") || "- Elle seule (moi).",
   `Équipement : ${equipement.length ? equipement.join(", ") : "plaques et four"}.`,
 ].join("\n"))}\n</foyer>`;
 
 export function promptIdees(o: Foyer & { recettes: RecettePrompt[]; dejaFaites: string[]; dejaVues: string[]; dureeMax: number | null }): string {
   const liste = (nom: string, titres: string[]) => (titres.length ? `${nom} (jamais) :\n${titres.map((t) => `- ${saisi(t)}`).join("\n")}` : null);
-  const inspirations = blocInspirations(o.recettes);
+  const inspirations = blocInspirations(o.recettes.map((r) => ({ ...r, notes: r.notes && sansPrenoms(r.notes, o.membres) })));
   const connu = [
     inspirations && neutraliser(inspirations),
     liste("Déjà cuisiné ces derniers week-ends", o.dejaFaites),
@@ -118,9 +125,10 @@ export function promptRecette(o: Foyer & { idee: Idee }): string {
   ].join("\n\n");
 }
 
-export function promptMessage(o: { qui: string | null; quoi: string | null; jour: string; heure: string; langue: Language }): string {
+/** Le nom n'entre jamais ici : seulement s'il y en a un (voir prenoms.ts, qui retire aussi le nom du « quoi »). */
+export function promptMessage(o: { nom: boolean; plusieurs: boolean; quoi: string | null; jour: string; heure: string; langue: Language }): string {
   return [
-    demande([`À qui : ${o.qui ? saisi(o.qui) : "non précisé"}`, `Quoi : ${o.quoi ? saisi(o.quoi) : "non précisé"}`]),
+    demande([`À qui : ${o.nom ? `${PRENOM}${o.plusieurs ? " (plusieurs personnes)" : ""}` : "non précisé"}`, `Quoi : ${o.quoi ? saisi(o.quoi) : "non précisé"}`]),
     `Quand : ${o.jour} vers ${heureDite(o.heure, o.langue)}.`,
   ].join("\n\n");
 }
@@ -167,7 +175,7 @@ export function ideesSansIa(recettes: RecettePrompt[], dejaFaites: string[], dur
 
 /** `jour` tel qu'il se dit (voir `nomDuJour`), `heure` HH:MM. */
 export function messageType(quoi: string | null, jour: string, heure: string, langue: Language): string {
-  const idee = quoi?.replace(/\s+/g, " ").trim().slice(0, 120);
+  const idee = quoi && couper(uneLigne(quoi), 100);
   if (langue === "en") {
     return `Hey, what are you up to ${jour === "today" ? jour : `on ${jour}`} around ${heureDite(heure, langue)}? I'd love to see you.${idee ? ` My idea: ${idee}.` : ""}`;
   }

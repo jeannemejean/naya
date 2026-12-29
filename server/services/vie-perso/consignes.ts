@@ -19,8 +19,17 @@ const NOMS_PHASES: Record<string, string> = {
 };
 const REPAS_MAISON: Record<string, string> = { dejeuner: "déjeuner seulement", diner: "dîner seulement", les_deux: "déjeuner et dîner" };
 
-/** Tirets longs et demi-cadratins retirés partout dans une sortie (consigne de Jeanne). « 8–10 min » reste un intervalle. */
-export const nettoyerTexte = (s: string) => s.replace(/(\d)[—–](?=\d)/g, "$1-").replace(/^(\s*)[—–]\s*/, "$1").replace(/[ \t]*[—–][ \t]*/g, ", ").replace(/, ,/g, ",");
+// Un intervalle garde un trait court : « 8–10 », « 180 °C–200 °C » (même unité), « 8 – 10 min » (unité après).
+const UNITE = "(?:°\\s?[CF]?|%|(?:min(?:utes?)?|h(?:eures?)?|s(?:ec(?:ondes?)?)?|k?g|[mcd]?l|[cm]m|cuillères?|personnes?)(?!\\p{L}))";
+const NOMBRE = "\\d+(?:[.,]\\d+)?";
+const INTERVALLES = [
+  /(\d)[—–](?=\d)/gu,
+  new RegExp(`(\\d\\s?(${UNITE}))\\s*[—–]\\s*(?=${NOMBRE}\\s?\\2(?!\\p{L}))`, "giu"),
+  new RegExp(`(\\d)\\s*–\\s*(?=${NOMBRE}\\s?${UNITE})`, "giu"),
+];
+
+/** Tirets longs et demi-cadratins retirés partout dans une sortie (consigne de Jeanne). Les intervalles restent. */
+export const nettoyerTexte = (s: string) => INTERVALLES.reduce((t, r) => t.replace(r, "$1-"), s).replace(/^(\s*)[—–]\s*/, "$1").replace(/[ \t]*[—–][ \t]*/g, ", ").replace(/, ,/g, ",");
 export function nettoyerProfond<T>(v: T): T {
   if (typeof v === "string") return nettoyerTexte(v) as T;
   if (Array.isArray(v)) return v.map(nettoyerProfond) as T;

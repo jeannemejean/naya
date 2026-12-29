@@ -68,5 +68,7 @@ describe("nettoyerProfond", () => {
   });
   it("un intervalle de chiffres reste un intervalle", () => {
     expect(nettoyerProfond("Cuis 8–10 min à 180–200 °C")).toBe("Cuis 8-10 min à 180-200 °C");
+    expect(nettoyerProfond("Cuis 8 – 10 min à 180 °C–200 °C, puis 1,5 – 2 h")).toBe("Cuis 8-10 min à 180 °C-200 °C, puis 1,5-2 h");
+    expect(nettoyerProfond("Repos 10 min – 200 g de riz ; en 2026 – 3 idées")).toBe("Repos 10 min, 200 g de riz ; en 2026, 3 idées");
   });
 });

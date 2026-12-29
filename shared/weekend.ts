@@ -11,6 +11,8 @@ export interface Recette { ingredients: { article: string; quantite: string }[];
 export interface Detail {
   idees?: Idee[]; fournees?: number; idee?: Idee; quoi?: string; qui?: string; message?: string; premierGeste?: string;
   recette?: Recette; preparation?: "en_cours" | "prete" | "sans_ia"; prepareeDepuis?: string;
+  /** La décision déjà préparée, réussie ou non : une seule tentative chacune. */
+  prepareePour?: string;
   coursesAilleurs?: { jour: string; heure: string }; coches?: number[]; flemme?: boolean;
   /** Titres des fournées remplacées : « trois autres idées » ne les ramène pas. */
   ideesVues?: string[];

@@ -6,7 +6,7 @@ import { idees, preparer, type DepsEcrire } from "./ecrire";
 import type { DepsWeekend } from "./types";
 
 const VEN = "2027-01-08", SAM = "2027-01-09";
-const idee = (titre: string, dureeMin = 40): Idee => ({ titre, dureeMin, pourquoi: "" });
+const idee = (titre: string, dureeMin = 40): Idee => ({ titre, dureeMin, pourquoi: "facile" });
 const TROIS = [idee("Gyoza"), idee("Tarte fine"), idee("Nuggets")];
 const AUTRES = [idee("Crêpes"), idee("Ramen"), idee("Flan")];
 const RECETTE = {
@@ -21,7 +21,7 @@ const panne = () => Object.assign(new Error("structure_invalide"), { coutEur: 0 
 function monde(o: { ligne?: Partial<Weekend>; quand?: Instant; passes?: Weekend[]; sorties?: unknown[]; budget?: number; langue?: "fr" | "en" } = {}) {
   const m = { ligne: (o.ligne ? passe({ samedi: SAM, choix: null, statut: "ouvert", ...o.ligne }) : null) as Weekend | null, quand: o.quand ?? { jour: VEN, min: 17 * 60 }, budget: o.budget ?? 8 };
   const sorties = [...(o.sorties ?? [])];
-  const generer = vi.fn(async (_o: { system: string; prompt: string; rapide: boolean; etape: string }) => {
+  const generer = vi.fn(async (_o: { system: string; prompt: string; rapide: boolean; etape: string; delaiMs?: number; reprises?: number }) => {
     const s = sorties.shift();
     if (s === undefined || s instanceof Error) throw s ?? panne();
     return { valeur: s, coutEur: 0.01 };
@@ -65,7 +65,7 @@ describe("idees", () => {
     expect(x.generer).toHaveBeenCalledTimes(1);
     expect(x.d.contexte).toHaveBeenCalledWith("u", 18, "utilisatrice");
     const [appel] = x.generer.mock.calls[0];
-    expect(appel).toMatchObject({ rapide: true });
+    expect(appel).toMatchObject({ rapide: true, delaiMs: 35_000, reprises: 0 });
     expect(appel.system).toContain("CONTEXTE");
     expect(appel.system).toContain("Tu es Naya");
     expect(appel.system).toContain("## Langue de travail");
@@ -102,6 +102,10 @@ describe("idees", () => {
     expect(prompt).toContain("30 minutes au plus");
     expect(prompt).toMatch(/Déjà cuisiné[^\n]*\n- gyoza\n(?!- Nuggets)/);
     expect(x.d.passes).toHaveBeenCalledWith("u", SAM, 8);
+  });
+  it("deux fois le même plat dans une fournée : montré une fois", async () => {
+    const x = monde({ sorties: [{ idees: [idee("Crêpes"), idee("crepes "), idee("Flan")] }] });
+    expect(titres(await idees("u", { autres: false }, x.d))).toEqual(["Crêpes", "Flan"]);
   });
   it("plus aucune idée valable, IA en panne ou plafond atteint : la version sans IA, marquée", async () => {
     const tropGros = [passe({ raison: "trop_gros", reponse: "pas_fait" })];
@@ -149,7 +153,7 @@ describe("preparer", () => {
     await preparer("u", SAM, x.d);
     expect(x.detail()).toMatchObject({ preparation: "prete", recette: NETTE, premierGeste: RECETTE.premierGeste, idee: CUISINE.idee });
     expect(x.generer).toHaveBeenCalledTimes(1);
-    expect(x.generer.mock.calls[0][0]).toMatchObject({ rapide: false });
+    expect(x.generer.mock.calls[0][0]).toMatchObject({ rapide: false, delaiMs: 150_000, reprises: 0 });
     expect(x.generer.mock.calls[0][0].prompt).toContain("crevettes");
     expect(x.d.contexte).toHaveBeenCalledWith("u", 18, "utilisatrice");
   });
@@ -176,19 +180,50 @@ describe("preparer", () => {
     expect(x.d.reserverAppel).not.toHaveBeenCalled();
   });
   it("monde : le message, dans un contexte sans rien de privé ; sinon le message type", async () => {
-    const x = choisi("monde", { qui: "Milan", quoi: "un café" }, { sorties: [{ message: "Coucou Milan, un café samedi ?" }] });
+    const x = choisi("monde", { qui: "Milan", quoi: "un café avec milan" }, { sorties: [{ message: "Coucou [PRENOM], un café samedi ?" }] });
     await preparer("u", SAM, x.d);
+    const [appel] = x.generer.mock.calls[0];
+    expect(appel).toMatchObject({ rapide: true, delaiMs: 35_000, reprises: 0 });
+    expect(appel.system + appel.prompt).not.toMatch(/milan/i);
+    expect(appel.prompt).toContain("un café avec [PRENOM]");
     expect(x.detail()).toMatchObject({ preparation: "prete", message: "Coucou Milan, un café samedi ?" });
     expect(x.d.contexte).toHaveBeenCalledWith("u", null, "tiers");
     const y = choisi("monde", { qui: "Milan" }, { langue: "en", budget: 0 });
     await preparer("u", SAM, y.d);
     expect(y.detail()).toMatchObject({ preparation: "sans_ia", message: "Hey, what are you up to on Saturday around 3 pm? I'd love to see you." });
   });
+  it("monde : jeton oublié ou abîmé, le message type ; personne sans prénom, rien d'elle n'est envoyé", async () => {
+    for (const message of ["Coucou, un café ?", "Coucou [Prénom], un café ?"]) {
+      const x = choisi("monde", { qui: "Milan" }, { sorties: [{ message }] });
+      await preparer("u", SAM, x.d);
+      expect(x.detail()).toMatchObject({ preparation: "sans_ia", message: "Coucou, tu fais quoi samedi vers 15 h ? J'ai très envie de te voir." });
+    }
+    const y = choisi("monde", { qui: "ma sœur" }, { sorties: [{ message: "Coucou, on se voit samedi ?" }] });
+    await preparer("u", SAM, y.d);
+    expect(y.generer.mock.calls[0][0].prompt).toContain("À qui : non précisé");
+    expect(y.generer.mock.calls[0][0].prompt).not.toContain("sœur");
+    expect(y.detail()).toMatchObject({ preparation: "prete", message: "Coucou, on se voit samedi ?" });
+  });
+  it("un texte vidé par le nettoyage ne passe pas", async () => {
+    const x = choisi("autre", { quoi: "Trier" }, { sorties: [{ premierGeste: "—" }] });
+    await preparer("u", SAM, x.d);
+    expect(x.detail()).toMatchObject({ preparation: "sans_ia", premierGeste: "Trier" });
+  });
+  it("une seule tentative par décision, même ratée ; une décision neuve relance", async () => {
+    const x = choisi("cuisiner", CUISINE, { sorties: [panne(), RECETTE] });
+    await preparer("u", SAM, x.d);
+    await preparer("u", SAM, x.d);
+    expect(x.generer).toHaveBeenCalledTimes(1);
+    expect(x.detail()).toMatchObject({ preparation: "sans_ia", prepareePour: "d1" });
+    x.m.ligne!.detail.decision = "d2"; // « annuler » après « pas cette fois »
+    await preparer("u", SAM, x.d);
+    expect(x.detail()).toMatchObject({ preparation: "prete", prepareePour: "d2" });
+  });
   it("autre : un premier geste ; sans IA, sa phrase telle quelle", async () => {
     const x = choisi("autre", { quoi: "Trier mes photos" }, { sorties: [{ premierGeste: "Ouvrir le dossier de décembre." }] });
     await preparer("u", SAM, x.d);
     expect(x.detail()).toMatchObject({ preparation: "prete", premierGeste: "Ouvrir le dossier de décembre." });
-    expect(x.generer.mock.calls[0][0]).toMatchObject({ rapide: true });
+    expect(x.generer.mock.calls[0][0]).toMatchObject({ rapide: true, delaiMs: 35_000, reprises: 0 });
     const y = choisi("autre", { quoi: "Trier mes photos" });
     await preparer("u", SAM, y.d);
     expect(y.detail()).toMatchObject({ preparation: "sans_ia", premierGeste: "Trier mes photos" });

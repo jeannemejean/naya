@@ -41,7 +41,7 @@ export interface DepsViePerso {
   /** Plages occupées (toutes tâches horodatées non archivées + agenda) de `de` à `a` inclus. */
   occupes(userId: string, de: string, a: string): Promise<Occupes>;
   creerTaches(userId: string, origine: OrigineTache, taches: TachePlacee[], projectId?: number | null): Promise<number>;
-  generer<T>(o: { schema: z.ZodType<T>; system: string; prompt: string; maxTokens: number; rapide: boolean; userId: string; etape: string }): Promise<{ valeur: T; coutEur: number }>;
+  generer<T>(o: { schema: z.ZodType<T>; system: string; prompt: string; maxTokens: number; rapide: boolean; userId: string; etape: string; delaiMs?: number; reprises?: number }): Promise<{ valeur: T; coutEur: number }>;
   maintenant(): Depuis;
 }
 

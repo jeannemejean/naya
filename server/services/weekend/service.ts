@@ -24,7 +24,7 @@ const SANS_CHOIX = {
   choix: null, jour: null, heure: null, dureeMin: null, reponse: null, raison: null,
   detail: {
     idee: undefined, quoi: undefined, qui: undefined, message: undefined, premierGeste: undefined, recette: undefined,
-    preparation: undefined, prepareeDepuis: undefined, coursesAilleurs: undefined, coches: undefined, flemme: undefined,
+    preparation: undefined, prepareeDepuis: undefined, prepareePour: undefined, coursesAilleurs: undefined, coches: undefined, flemme: undefined,
     decision: undefined, creneauxPoses: undefined,
   },
 } satisfies Partial<Weekend>;

@@ -10,10 +10,13 @@ import {
   cleTitre, GESTE_CUISINE, ideesSansIa, messageType, nomDuJour, promptGeste, promptIdees, promptMessage, promptRecette,
   SCHEMA_IDEES, SCHEMA_MESSAGE, SCHEMA_PREMIER_GESTE, SCHEMA_RECETTE, SYSTEME_GESTE, SYSTEME_IDEES, SYSTEME_MESSAGE, SYSTEME_RECETTE,
 } from "./consignes";
+import { destinataire, poserPrenom } from "./prenoms";
 import { PASSES } from "./service";
 import type { DepsWeekend } from "./types";
 
 const AUTRES_MAX = 2;
+// Une version sans IA existe toujours : mieux vaut y passer que faire attendre, ou payer, des reprises.
+const DELAI_COURT_MS = 35_000, DELAI_RECETTE_MS = 150_000;
 
 export interface DepsEcrire {
   /** Compte un appel, avant de le payer. Faux si l'IA est bloquée ou le plafond du week-end atteint. */
@@ -54,8 +57,10 @@ async function appeler<T>(userId: string, samedi: string, a: Appel<T>, d: Deps):
     const { valeur } = await d.generer({
       schema: a.schema, system: [NAYA_SYSTEM_VOICE, contexte, a.systeme, languageDirective(langue)].join("\n\n"),
       prompt: a.prompt, maxTokens: a.maxTokens, rapide: a.rapide, userId, etape: a.etape,
+      delaiMs: a.rapide ? DELAI_COURT_MS : DELAI_RECETTE_MS, reprises: 0,
     });
-    return nettoyerProfond(valeur);
+    // Revérifié : le nettoyage peut vider ou allonger un texte.
+    return a.schema.parse(nettoyerProfond(valeur));
   } catch (e) {
     journal(a.etape, e);
     return null;
@@ -97,7 +102,12 @@ async function chercherIdees(userId: string, samedi: string, autres: boolean, d:
   }, d);
   const refusees = recettes.filter((x) => x.avis === "non").map((x) => x.titre);
   const ecartees = new Set([...dejaFaites, ...dejaVues, ...refusees].map(cleTitre));
-  const valables = (r?.idees ?? []).filter((x) => !ecartees.has(cleTitre(x.titre)) && (dureeMax === null || x.dureeMin <= dureeMax));
+  const valables = (r?.idees ?? []).filter((x) => {
+    const cle = cleTitre(x.titre);
+    if (ecartees.has(cle) || (dureeMax !== null && x.dureeMin > dureeMax)) return false;
+    ecartees.add(cle); // deux fois le même plat dans une fournée : une seule
+    return true;
+  });
 
   // Rien de neuf : elle garde ses idées, et l'essai ne compte pas.
   if (!valables.length && gardees) return fournee(w, true);
@@ -134,10 +144,16 @@ function travailPour(userId: string, w: Weekend, langue: Language, d: Deps): Tra
     const jour = nomDuJour(w.jour ?? samedi, d.maintenant().jour, langue), heure = w.heure ?? "15:00";
     return {
       secours: { message: messageType(quoi ?? null, jour, heure, langue) },
-      ecrire: () => appeler(userId, samedi, {
-        etape: "week_end_message", schema: SCHEMA_MESSAGE, systeme: SYSTEME_MESSAGE, maxTokens: 400, rapide: true,
-        projectId: null, destinataire: "tiers", prompt: promptMessage({ qui: qui ?? null, quoi: quoi ?? null, jour, heure, langue }),
-      }, d),
+      ecrire: async () => {
+        // Le nom reste ici : l'IA n'en voit que la place.
+        const { nom, plusieurs, quoi: activite } = destinataire(qui ?? null, quoi ?? null, langue);
+        const r = await appeler(userId, samedi, {
+          etape: "week_end_message", schema: SCHEMA_MESSAGE, systeme: SYSTEME_MESSAGE, maxTokens: 400, rapide: true, projectId: null,
+          destinataire: "tiers", prompt: promptMessage({ nom: nom !== null, plusieurs, quoi: activite, jour, heure, langue }),
+        }, d);
+        const message = r && poserPrenom(r.message, nom);
+        return message ? { message } : null;
+      },
     };
   }
   if (choix === "autre" && quoi) {
@@ -152,20 +168,20 @@ function travailPour(userId: string, w: Weekend, langue: Language, d: Deps): Tra
   return null; // « Bouger » a un texte fixe à l'écran, « rien » n'en a pas
 }
 
-/** En fond, après « C'est décidé ». Ne lève jamais. Sans effet si c'est déjà prêt. */
+/** En fond, après « C'est décidé ». Ne lève jamais. Sans effet si c'est déjà prêt, ou déjà tenté pour cette décision. */
 export async function preparer(userId: string, samedi: string, d: Deps): Promise<void> {
   try {
     const w = await d.lire(userId, samedi);
     const decision = w?.detail.decision;
-    if (w?.statut !== "decide" || !decision || w.detail.preparation === "prete") return;
+    if (w?.statut !== "decide" || !decision || w.detail.preparation === "prete" || w.detail.prepareePour === decision) return;
     await uneSeuleFois(`preparer:${decision}`, async () => {
       const travail = travailPour(userId, w, await d.langue(userId), d);
       if (!travail) return;
       // Écrit seulement tant que c'est la même décision : rien n'arrive en retard sur un nouveau choix.
       const noter = (detail: Detail) => d.ecrire(userId, samedi, ["decide"], { detail }, { decision });
-      if (!travail.ecrire) return void await noter({ ...travail.secours, preparation: "sans_ia" });
+      if (!travail.ecrire) return void await noter({ ...travail.secours, preparation: "sans_ia", prepareePour: decision });
       // Le secours d'abord : si le serveur s'arrête en route, la carte a déjà quoi montrer.
-      if (!await noter({ ...travail.secours, preparation: "en_cours", prepareeDepuis: new Date().toISOString() })) return;
+      if (!await noter({ ...travail.secours, preparation: "en_cours", prepareePour: decision, prepareeDepuis: new Date().toISOString() })) return;
       const ecrit = await travail.ecrire().catch((e) => { journal("week_end_preparer", e); return null; });
       await noter(ecrit ? { ...ecrit, preparation: "prete" } : { preparation: "sans_ia" });
     });
