@@ -9,7 +9,7 @@ const post = (o: object = {}) => ({
   autoPost: false, publishedAt: null, consigne: null, campaignId: null, ...o,
 });
 const publiee = { id: "405", publieeLe: "2026-12-21T17:12:00.000Z", texte: "le frigo", image: "https://static.metricool.com/a.jpg", video: true, reponses: 0 };
-const reecrit = { id: 377, action: "reecrire" as const, titre: "Story matin · eux : Boîte à questions", texte: "vous en pensez quoi ?", raison: "La question d'hier n'a pas été posée." };
+const reecrit = { id: 377, action: "reecrire" as const, titre: "Story matin · eux : Boîte à questions", texte: "vous en pensez quoi ?", raison: "La question d'hier n'a pas été posée.", storyPassee: 376, storyPubliee: 0 };
 
 function monde(o: Partial<DepsStories> = {}) {
   const deps = {

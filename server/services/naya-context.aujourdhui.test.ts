@@ -49,4 +49,24 @@ describe("buildNayaContext : l'état du jour", () => {
     expect(c).toContain("content");
     expect(c).not.toContain("admin");
   });
+
+  // Le 29 déc. 2026, sans la date dans ce contexte, le modèle a cru être en 2025 et a pris
+  // « votre image de 2026 » pour une erreur.
+  it.each(["audience", "tiers"] as const)("un texte écrit pour l'extérieur (%s) connaît la date complète, sans rien de son état", async (destinataire) => {
+    prefs = { currentEnergyLevel: "low", currentEmotionalContext: "fatiguée", energyUpdatedDate: "2026-12-17", timezone: "UTC" };
+    const c = await buildNayaContext("u1", null, "x", { destinataire });
+    expect(c).toContain("Nous sommes le jeudi 17 décembre 2026");
+    expect(c).not.toContain("Niveau d'énergie");
+    expect(c).not.toContain("fatiguée");
+  });
+
+  it("un compte sans préférences connaît la date aussi", async () => {
+    prefs = undefined;
+    expect(await buildNayaContext("u1")).toContain("Nous sommes le jeudi 17 décembre 2026");
+  });
+
+  it("la date n'est donnée qu'une fois quand l'état du jour la donne déjà", async () => {
+    prefs = { currentEnergyLevel: "low", energyUpdatedDate: "2026-12-17" };
+    expect((await buildNayaContext("u1")).match(/jeudi 17 décembre 2026/g)).toHaveLength(1);
+  });
 });

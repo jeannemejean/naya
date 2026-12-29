@@ -260,14 +260,19 @@ Leviers de persuasion : ${(tp.persuasionDrivers || []).join(', ')}`);
     const maintenant = new Date();
     let fuseau = !energyPrefs?.timezone || energyPrefs.timezone === 'UTC' ? 'Europe/Paris' : energyPrefs.timezone;
     try { new Intl.DateTimeFormat('fr-FR', { timeZone: fuseau }); } catch { fuseau = 'Europe/Paris'; }
+    const enClair = new Intl.DateTimeFormat('fr-FR', { timeZone: fuseau, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(maintenant);
     if (!tiers && energyPrefs) {
       const aujourdhui = new Intl.DateTimeFormat('en-CA', { timeZone: fuseau, year: 'numeric', month: '2-digit', day: '2-digit' }).format(maintenant);
-      const enClair = new Intl.DateTimeFormat('fr-FR', { timeZone: fuseau, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(maintenant);
       const duJour = energyPrefs.energyUpdatedDate === aujourdhui && energyPrefs.currentEnergyLevel;
       sections.push(`## État fondateur aujourd'hui (${enClair})
 ${duJour
   ? `Niveau d'énergie : ${energyPrefs.currentEnergyLevel}\nContexte émotionnel : ${energyPrefs.currentEmotionalContext || 'Aucun'}`
   : "Niveau d'énergie : pas renseigné aujourd'hui (ne le suppose pas)"}`);
+    } else {
+      // Un texte écrit pour l'extérieur ne sait rien de son état, mais il connaît la date : sans elle,
+      // le modèle s'est cru en 2025 le 29 déc. 2026. Le texte peut sortir un autre jour.
+      sections.push(`## Date du jour
+Nous sommes le ${enClair}. C'est un repère pour l'année et la saison : ce que tu écris peut être lu un autre jour, n'y mets pas cette date sans raison.`);
     }
 
     // Section 6b : Patterns comportementaux (si disponibles)

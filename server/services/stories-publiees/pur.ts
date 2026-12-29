@@ -44,7 +44,8 @@ export function modifiableSansRisque(p: Record<string, any>): boolean {
   return !["valide", "publie"].includes(etatPost(p as any));
 }
 
-const FMT_JOUR = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long" });
+// L'année est dite : sans elle, le modèle s'est cru en 2025 le 29 déc. 2026.
+const FMT_JOUR = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long", year: "numeric" });
 const FMT_SEMAINE = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", weekday: "long" });
 const FMT_HEURE = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "numeric", minute: "2-digit", hour12: false });
 
@@ -93,6 +94,10 @@ export function consigneStories(o: { prevues: StoryPrevue[]; publiees: StoryMc[]
     '- "garder" : elle tient debout toute seule, ou ce sur quoi elle s\'appuie a bien eu lieu, ou s\'appuie sur une autre story à venir. C\'est le choix par défaut, et celui du doute.',
     '- "reecrire" : elle s\'appuie sur une story des jours passés qui n\'est pas sortie (des réponses à une question jamais posée, la suite d\'une story absente), ou elle redit ce qui vient d\'être publié.',
     "",
+    "Seules ces deux raisons comptent. Tu ne corriges ni une date, ni une année, ni un chiffre, ni une faute, ni un passage entre crochets qu'elle remplira : dans tous ces cas, « garder ». Les réponses à une question posée dans une story à venir arriveront d'ici la suivante : « garder » aussi.",
+    "",
+    "Pour « reecrire », dis sur quoi tu te fondes : « storyPassee », le numéro (#) de la story prévue des jours passés qui n'est pas sortie, ou « storyPubliee », le rang dans la liste publiées de celle qu'elle redit. 0 pour celui qui ne sert pas, et 0 partout pour « garder ».",
+    "",
     "Une story publiée peut avoir d'autres mots que la story prévue : juge le fond, pas la formulation. Une story prévue cochée « publiée » est sortie, même si elle ne figure pas parmi les publiées.",
     "",
     "Pour réécrire :",
@@ -109,6 +114,8 @@ export function consigneStories(o: { prevues: StoryPrevue[]; publiees: StoryMc[]
 export const SCHEMA_STORIES = z.object({
   decisions: z.array(z.object({
     id: z.number(), action: z.enum(["garder", "reecrire"]), titre: z.string(), texte: z.string(), raison: z.string(),
+    /** Ce sur quoi l'avis se fonde : une story prévue des jours passés (id), ou une story publiée (rang). 0 : aucune. */
+    storyPassee: z.number(), storyPubliee: z.number(),
   })),
 });
 export type DecisionStory = z.infer<typeof SCHEMA_STORIES>["decisions"][number];
@@ -132,10 +139,15 @@ export function raisonLisible(brute: string, ids: number[]): string {
 }
 
 /**
- * Ce qu'on fait de l'avis du modèle. `lues` faux (Metricool ne montre aucune story : rien publié, ou
- * pas encore relevé ?) : jamais de réécriture, seulement un avis.
+ * Ce qu'on fait de l'avis du modèle. Un avis ne tient que s'il nomme une story des jours passés, prévue
+ * ou publiée : une année jugée fausse ou une question posée ce soir n'en sont pas (29 déc. 2026).
+ * Aucune publiée (Metricool ne montre rien : rien publié, ou pas encore relevé ?) : jamais de
+ * réécriture, seulement un avis.
  */
-export function retenirDecisions(decisions: DecisionStory[], suivantes: StorySuivante[], lues: boolean, prevues: Array<{ id: number }> = []): { reecrire: Reecriture[]; prevenir: Avis[] } {
+export function retenirDecisions(decisions: DecisionStory[], suivantes: StorySuivante[], passe: { publiees: number; prevues: Array<{ id: number }> }): { reecrire: Reecriture[]; prevenir: Avis[] } {
+  const { publiees, prevues } = passe;
+  const passees = new Set(prevues.map((s) => s.id));
+  const fondee = (d: DecisionStory) => passees.has(d.storyPassee) || (Number.isInteger(d.storyPubliee) && d.storyPubliee >= 1 && d.storyPubliee <= publiees);
   const parId = new Map(suivantes.map((s) => [s.id, s]));
   const ids = [...suivantes, ...prevues].map((s) => s.id);
   const vues = new Set<number>();
@@ -145,8 +157,9 @@ export function retenirDecisions(decisions: DecisionStory[], suivantes: StorySui
     const s = parId.get(d.id);
     if (!s || vues.has(d.id) || d.action !== "reecrire") continue;
     vues.add(d.id);
+    if (!fondee(d)) { console.warn(`[stories] post ${d.id} : avis écarté, il ne s'appuie sur aucune story passée`); continue; }
     const raison = raisonLisible(d.raison, ids);
-    if (!s.modifiable || !lues) { prevenir.push({ id: s.id, raison }); continue; }
+    if (!s.modifiable || publiees === 0) { prevenir.push({ id: s.id, raison }); continue; }
     const titre = d.titre.replace(/\s+/g, " ").trim().slice(0, 300) || s.titre;
     const texte = d.texte.trim().slice(0, 2000);
     if (!texte || (texte === s.texte.trim() && titre === s.titre)) continue;
