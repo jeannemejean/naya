@@ -22,6 +22,7 @@ import ConnexionsClientPanel from "./ConnexionsClientPanel";
 import ConversionsPanel from "./ConversionsPanel";
 import { lienOnglet, ongletDe, ongletsDuProjet, type Onglet } from "./onglets";
 import OptionAppelsOffres from "./OptionAppelsOffres";
+import OptionWeekend from "./OptionWeekend";
 import PreuvesPanel from "./PreuvesPanel";
 import ProjectContextEditor from "./ProjectContextEditor";
 import RapportsClientPanel from "./RapportsClientPanel";
@@ -90,6 +91,7 @@ export default function PageProjet({ id, onSearchClick }: { id: number; onSearch
                 <BrandLinksPanel projectId={id} />
                 {!contexte.estClient && <ClientsDuProjet project={projet} />}
                 {(user?.role === "owner" || contexte.appelsOffres) && <OptionAppelsOffres projectId={id} active={contexte.appelsOffres} />}
+                <OptionWeekend key={`weekend-${id}`} projectId={id} />
               </TabsContent>
               <TabsContent value="veille" className={PANNEAU}><VeilleProjet key={id} projectId={id} /></TabsContent>
               <TabsContent value="mesure" className={PANNEAU}>

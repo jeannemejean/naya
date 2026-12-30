@@ -17,6 +17,7 @@ import { CartesChiffres } from "./CartesChiffres";
 import { ChangementsClaude, LienChangements } from "./ChangementsClaude";
 import { JourneeV2 } from "./JourneeV2";
 import { PanneauLigne } from "./PanneauLigne";
+import { CarteWeekend } from "./weekend/CarteWeekend";
 import { journeeV2, resumeJournee, type TacheV2 } from "./journee";
 
 type Actif = Extract<DonneesAccueil, { actif: true }>;
@@ -55,6 +56,8 @@ export function AccueilV2({ donnees, taches, etat = "pret", today, prenom, enAtt
               </h1>
               <p className="mt-1 text-[15px] text-muted-foreground">{resumeJournee(elements, today, etat, vacancesEnCours(vacances, today))}</p>
             </header>
+            {/* Le week-end décidé le vendredi : une carte quand il y a de quoi, sinon rien. */}
+            <CarteWeekend projets={projets} />
             <CartesChiffres cartes={donnees.cartes} catalogue={donnees.catalogue} favoris={donnees.favoris} choix={donnees.choix} />
             <QuickCapture variante="pilule" />
             <JourneeV2 elements={elements} etat={etat} enAttente={enAttente} onCocher={onCocher} onOuvrir={onOuvrir} estOuvrable={estOuvrable} onLigne={ouvrirLigne} />
