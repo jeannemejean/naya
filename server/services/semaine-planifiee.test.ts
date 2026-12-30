@@ -15,3 +15,9 @@ describe("semaine planifiée", () => {
     ])).toEqual(["Chiffrer le devis", "Relire"]);
   });
 });
+
+describe("titresDejaPlanifies et la vie perso", () => {
+  it("un titre personnel n'entre pas dans un prompt ; une tâche sans source reste", () => {
+    expect(titresDejaPlanifies([{ title: "Gyoza chez Léo", source: "vie_perso" }, { title: "Devis", source: null }, { title: "Post" }])).toEqual(["Devis", "Post"]);
+  });
+});

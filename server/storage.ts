@@ -4563,9 +4563,12 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getRecentWorkspaceEntries(userId: string, projectId?: number, limit = 20): Promise<TaskWorkspaceEntry[]> {
-    const conditions = projectId
-      ? and(eq(taskWorkspaceEntries.userId, userId), eq(taskWorkspaceEntries.projectId, projectId))
-      : eq(taskWorkspaceEntries.userId, userId);
+    // Lues par les prompts : jamais ce qu'elle écrit dans un moment perso.
+    const conditions = and(
+      eq(taskWorkspaceEntries.userId, userId),
+      projectId ? eq(taskWorkspaceEntries.projectId, projectId) : undefined,
+      sql`not exists (select 1 from ${tasks} where ${tasks.id} = ${taskWorkspaceEntries.taskId} and ${tasks.source} = ${SOURCE_VIE_PERSO})`,
+    );
     return await db.select().from(taskWorkspaceEntries)
       .where(conditions)
       .orderBy(desc(taskWorkspaceEntries.createdAt))
@@ -4578,9 +4581,12 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getRecentTaskFeedback(userId: string, projectId?: number, limit = 30): Promise<TaskFeedback[]> {
-    const conditions = projectId
-      ? and(eq(taskFeedback.userId, userId), eq(taskFeedback.projectId, projectId))
-      : eq(taskFeedback.userId, userId);
+    // Filtré avant la limite : les retours perso n'y prennent la place d'aucun retour de travail.
+    const conditions = and(
+      eq(taskFeedback.userId, userId),
+      projectId ? eq(taskFeedback.projectId, projectId) : undefined,
+      or(isNull(taskFeedback.taskSource), ne(taskFeedback.taskSource, SOURCE_VIE_PERSO)),
+    );
     return await db.select().from(taskFeedback)
       .where(conditions)
       .orderBy(desc(taskFeedback.createdAt))

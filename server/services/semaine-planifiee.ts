@@ -1,5 +1,6 @@
 // Ce qui est déjà posé dans la semaine d'un jour donné : la génération quotidienne le reçoit
 // pour produire les tâches de SON jour sans répéter celles des autres (12 nov. 2026).
+import { horsViePerso } from "@shared/vie-perso";
 
 /** Lundi et dimanche (YYYY-MM-DD) de la semaine qui contient `dateStr`. */
 export function bornesSemaine(dateStr: string): [string, string] {
@@ -15,8 +16,9 @@ export function bornesSemaine(dateStr: string): [string, string] {
  * Titres déjà planifiés dans la semaine, pour `dejaPlanifieesSemaine` : sans les jalons ni les
  * tâches archivées, sans doublon, bornés (le prompt n'a pas à porter une semaine entière).
  */
-export function titresDejaPlanifies(taches: Array<{ title?: string | null; type?: string | null; archivedAt?: unknown }>, max = 40): string[] {
-  const titres = taches
+export function titresDejaPlanifies(taches: Array<{ title?: string | null; type?: string | null; source?: string | null; archivedAt?: unknown }>, max = 40): string[] {
+  // Un titre personnel n'entre dans aucun prompt.
+  const titres = horsViePerso(taches)
     .filter((t) => t && t.type !== 'milestone' && !t.archivedAt)
     .map((t) => (t.title ?? '').trim())
     .filter(Boolean);

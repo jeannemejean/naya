@@ -6628,7 +6628,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       ]);
 
       const pending = pendingTasks.filter((t: any) => !t.completed && t.source !== 'vie_perso');
-      const completed = completedTasks.filter((t: any) => t.completed);
+      const completed = horsViePerso(completedTasks as any[]).filter((t: any) => t.completed);
 
       // Build blocked task set from dependency chains
       const pendingIds = new Set(pending.map((t: any) => t.id));
