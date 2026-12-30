@@ -108,7 +108,10 @@ async function evenementsDepuis(userId: string, depuis: Date, jusqua: Date): Pro
     db.select({ texte: quickCaptureEntries.content, projectId: quickCaptureEntries.projectId, le: quickCaptureEntries.createdAt }).from(quickCaptureEntries)
       .where(and(eq(quickCaptureEntries.userId, userId), gte(quickCaptureEntries.createdAt, depuis), lt(quickCaptureEntries.createdAt, jusqua))),
     db.select({ texte: taskWorkspaceEntries.content, projectId: taskWorkspaceEntries.projectId, le: taskWorkspaceEntries.updatedAt }).from(taskWorkspaceEntries)
-      .where(and(eq(taskWorkspaceEntries.userId, userId), ne(taskWorkspaceEntries.source, "ai"), gte(taskWorkspaceEntries.updatedAt, depuis), lt(taskWorkspaceEntries.updatedAt, jusqua))),
+      .innerJoin(tasks, eq(tasks.id, taskWorkspaceEntries.taskId))
+      .where(and(eq(taskWorkspaceEntries.userId, userId), ne(taskWorkspaceEntries.source, "ai"), gte(taskWorkspaceEntries.updatedAt, depuis), lt(taskWorkspaceEntries.updatedAt, jusqua),
+        // Ni ce qu'elle écrit dans un moment perso.
+        or(isNull(tasks.source), ne(tasks.source, SOURCE_VIE_PERSO)))),
   ]);
   return [
     ...faites.map((t): Evenement => ({ texte: t.texte, projectId: t.projectId, tacheId: t.id, le: t.le })),

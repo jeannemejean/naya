@@ -1,5 +1,6 @@
 // Les signaux que TOUT plan du jour doit recevoir, d'où qu'il parte (matin ou à la demande) : ce qu'elle
 // a refusé, ce qu'elle mène au bout, ses notes, son énergie du jour. Le passage du matin n'en recevait aucun.
+import { horsViePerso } from "@shared/vie-perso";
 import { ligneContexteRefus } from "../refus/pur";
 
 export const TYPES_REFUS = ["deleted", "dismissed", "deferred", "refused"];
@@ -65,5 +66,7 @@ export async function chargerSignaux(userId: string): Promise<Signaux> {
     lire(() => storage.getRecentTaskFeedback(userId, undefined, 30)),
     lire(() => storage.getRecentWorkspaceEntries(userId, undefined, 20)),
   ]);
-  return { refus: refusRecents(retours), reussites: reussitesRegulieres(retours.filter((f) => f.feedbackType === "completed")), notes: notesParProjet(notes) };
+  // Le titre d'un moment perso (supprimé, reporté, fait) n'entre dans le plan d'aucun projet.
+  const deTravail = horsViePerso(retours.map((f) => ({ ...f, source: f.taskSource })));
+  return { refus: refusRecents(deTravail), reussites: reussitesRegulieres(deTravail.filter((f) => f.feedbackType === "completed")), notes: notesParProjet(notes) };
 }

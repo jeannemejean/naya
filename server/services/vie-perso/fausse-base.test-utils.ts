@@ -16,7 +16,7 @@ export function requete(lire: (table: unknown, condition: unknown) => unknown[])
   const q: any = {
     from: (t: unknown) => { table = t; return q; },
     where: (c: unknown) => { condition = c; return q; },
-    orderBy: () => q, limit: () => q, groupBy: () => q,
+    orderBy: () => q, limit: () => q, groupBy: () => q, innerJoin: () => q,
     then: (ok: any, ko: any) => Promise.resolve().then(() => lire(table, condition)).then(ok, ko),
   };
   return q;
