@@ -50,4 +50,6 @@ export interface VueWeekend {
   /** Rempli seulement après « Ne rien faire, exprès » : la seule carte qui le dit. */
   aPublier: Moment[];
   courses: Moment | null; projetCuisine: number | null;
+  /** « Changer d'avis » serait accepté à cet instant. */
+  peutChanger: boolean;
 }

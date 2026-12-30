@@ -25,9 +25,11 @@ const SANS_CHOIX = {
   detail: {
     idee: undefined, quoi: undefined, qui: undefined, message: undefined, premierGeste: undefined, recette: undefined,
     preparation: undefined, prepareeDepuis: undefined, prepareePour: undefined, coursesAilleurs: undefined, coches: undefined, flemme: undefined,
-    decision: undefined, creneauxPoses: undefined,
+    decision: undefined, creneauxPoses: undefined, cocheVue: undefined,
   },
 } satisfies Partial<Weekend>;
+
+const SANS_REPONSE = { reponse: null, raison: null, detail: { cocheVue: undefined } } satisfies Partial<Weekend>;
 
 /** La ligne n'a pas bougé depuis sa lecture : même décision, même réponse (ou toujours aucune). */
 const inchange = (w: Weekend): Attendu => ({ reponse: w.reponse, decision: w.detail.decision });
@@ -70,12 +72,18 @@ async function relire(userId: string, d: DepsWeekend): Promise<Etat> {
   };
   const principal = trouver("principal");
   let courses = trouver("courses");
+  // Décoché depuis, dans le Planning : sa réponse ne tient plus, la carte revient. Sans `cocheVue`, une
+  // réponse est peut-être en train de s'écrire (la coche vient en dernier) : on n'y touche pas.
+  if ((w.reponse === "fait" || w.reponse === "flemme") && w.detail.cocheVue && principal && !principal.completed) {
+    if (!await d.ecrire(userId, samedi, ["decide"], SANS_REPONSE, inchange(w))) return relire(userId, d);
+    w = { ...w, ...SANS_REPONSE, detail: { ...w.detail, ...SANS_REPONSE.detail } };
+  }
   if (!w.reponse && (!principal || principal.completed)) {
-    const modif: Partial<Weekend> = principal ? { reponse: "fait" } : { statut: "pas_cette_fois" };
+    const modif: Partial<Weekend> = principal ? { reponse: "fait", detail: { cocheVue: true } } : { statut: "pas_cette_fois" };
     const r = await ecrirePuis(userId, w, modif, async () => { await d.retirerTaches(userId, samedi, decision, ["courses"]); return true; }, d);
     // La ligne a changé depuis : c'était un geste en cours, pas le Planning. On relit tout.
     if (!r.ok) return relire(userId, d);
-    w = { ...w, ...modif };
+    w = { ...w, ...modif, detail: { ...w.detail, ...modif.detail } };
     if (!courses?.completed) courses = undefined;
   }
   if (principal) w = { ...w, jour: principal.jour || w.jour, heure: principal.heure || w.heure, dureeMin: principal.duree };
@@ -84,6 +92,11 @@ async function relire(userId: string, d: DepsWeekend): Promise<Etat> {
 
 const joursRestants = async (userId: string, { samedi, i }: Etat, d: DepsWeekend) =>
   (await d.joursLibres(userId, samedi)).filter((j) => j >= i.jour);
+
+/** Peut-elle encore revenir à la question ? Aussi après « Pas cette fois » : la sortie quand « annuler » trouve la place prise. */
+const peutChanger = (w: Weekend | null, i: Instant, libres: string[]) =>
+  !!w && !w.reponse && (w.statut === "decide" || w.statut === "pas_cette_fois")
+  && carteDuMoment({ ...w, statut: "ouvert", detail: { ...w.detail, rouvert: true } }, i, libres) === "question";
 
 /** Une préparation interrompue (serveur redémarré) se montre sans IA au bout de 3 minutes. Rien n'est écrit. */
 function sansAttente(w: Weekend | null): Weekend | null {
@@ -107,7 +120,7 @@ export async function vue(userId: string, d: DepsWeekend): Promise<VueWeekend> {
     flemmeDabord: (w?.choix ?? "cuisiner") === "cuisiner" && appris.flemmeDabord.includes("cuisiner"),
     aPublier: carte === "rien" ? await d.aPublierALaMain(userId, e.samedi) : [],
     courses: courses ? { jour: courses.jour, heure: courses.heure } : null,
-    projetCuisine: d.projetCuisine(userId),
+    projetCuisine: d.projetCuisine(userId), peutChanger: peutChanger(w, e.i, joursLibres),
   };
 }
 
@@ -235,10 +248,7 @@ export async function geste(userId: string, g: Geste, d: DepsWeekend, cible?: Ci
   if (g === "annuler") return annuler(userId, e, w, cible, d);
 
   if (g === "changer") {
-    // Aussi après « Pas cette fois » : c'est la sortie quand « annuler » trouve la place prise.
-    if (!["decide", "pas_cette_fois"].includes(w.statut) || w.reponse) return refus("trop_tard");
-    const rouvert: Weekend = { ...w, statut: "ouvert", detail: { ...w.detail, rouvert: true } };
-    if (carteDuMoment(rouvert, i, await joursRestants(userId, e, d)) !== "question") return refus("trop_tard");
+    if (!peutChanger(w, i, await joursRestants(userId, e, d))) return refus("trop_tard");
     return ecrirePuis(userId, w, { ...SANS_CHOIX, statut: "ouvert", detail: { ...SANS_CHOIX.detail, rouvert: true } }, () => retirerCreneaux(userId, w, d), d);
   }
 
@@ -271,7 +281,7 @@ async function defaire(userId: string, { samedi, i, principal }: Etat, w: Weeken
     case "reponse":
       // Décocher d'abord : sinon la prochaine lecture, voyant la tâche cochée, noterait « fait » à nouveau.
       if (principal?.completed) await d.cocher(userId, principal.id, false);
-      return ecrire({ reponse: null, raison: null });
+      return ecrire(SANS_REPONSE);
     case "flemme": return ecrire({ detail: { flemme: undefined } });
     case null: return refus("invalide");
   }
@@ -300,13 +310,18 @@ export async function repondre(userId: string, r: Reponse, raison: Raison | null
   }
   // Dès le jour du créneau. Déplacé après le week-end, la question du dimanche se pose quand même.
   if (i.jour < (w.jour ?? samedi) && carteDuMoment(w, i, []) !== "bilan") return refus("trop_tard");
-  return ecrirePuis(userId, w, { reponse: r, raison }, async () => {
+  const issue = await ecrirePuis(userId, w, { reponse: r, raison }, async () => {
     if (r === "pas_fait") return true;
     // Cocher en dernier : une coche restée après un échec vaudrait « fait » à la prochaine lecture.
     if (w.detail.decision) await d.retirerTaches(userId, samedi, w.detail.decision, ["courses"]);
     if (principal) await d.cocher(userId, principal.id, true);
     return true;
   }, d);
+  // La coche est posée : la décocher défera la réponse. Sans cette marque, la réponse tient quand même.
+  if (issue.ok && r !== "pas_fait" && principal) {
+    await d.ecrire(userId, samedi, ["decide"], { detail: { cocheVue: true } }, { ...inchange(w), reponse: r }).catch(() => false);
+  }
+  return issue;
 }
 
 export async function cocherCourse(userId: string, index: number, coche: boolean, d: DepsWeekend): Promise<Issue> {

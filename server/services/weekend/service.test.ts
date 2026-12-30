@@ -405,6 +405,102 @@ describe("repondre", () => {
   });
 });
 
+describe("décocher dans le Planning : la carte revient", () => {
+  /** La réponse est notée, et la coche confirmée : décocher la défait. */
+  const decoche = async (x: Awaited<ReturnType<typeof cuisinerDecide>>) => { x.principal()!.completed = false; return vue("u", x.d); };
+  it("coché puis décoché : la réponse s'efface, une nouvelle coche compte encore", async () => {
+    const x = await cuisinerDecide();
+    x.principal()!.completed = true;
+    expect((await vue("u", x.d)).carte).toBeNull();
+    expect(await decoche(x)).toMatchObject({ carte: "decide", weekend: { reponse: null } });
+    expect(x.lu()).toMatchObject({ reponse: null, raison: null });
+    expect(x.lu().detail.cocheVue).toBeUndefined();
+    x.principal()!.completed = true;
+    expect(await vue("u", x.d)).toMatchObject({ carte: null, weekend: { reponse: "fait" } });
+  });
+  it("répondu dans la carte, puis décoché : pareil, pour « fait » et la version flemme", async () => {
+    for (const r of ["fait", "flemme"] as const) {
+      const x = await cuisinerDecide();
+      x.m.quand = a(SAM, "12:00");
+      await repondre("u", r, null, x.d);
+      expect((await vue("u", x.d)).weekend!.reponse).toBe(r);
+      expect(await decoche(x)).toMatchObject({ carte: "jour", weekend: { reponse: null } });
+    }
+  });
+  it("lue pendant qu'une réponse s'écrit, avant la coche : la réponse reste", async () => {
+    const x = await cuisinerDecide();
+    x.m.quand = a(SAM, "12:00");
+    const cocher = x.d.cocher;
+    x.d.cocher = async (...p) => { expect((await vue("u", x.d)).weekend!.reponse).toBe("fait"); return cocher(...p); };
+    expect(await repondre("u", "fait", null, x.d)).toEqual({ ok: true });
+    expect(x.lu()).toMatchObject({ reponse: "fait", detail: { cocheVue: true } });
+  });
+  it("la coche confirmée ne s'écrit pas : la réponse reste quand même", async () => {
+    const x = await cuisinerDecide();
+    x.m.quand = a(SAM, "12:00");
+    const ecrire = x.d.ecrire;
+    x.d.ecrire = async (u, s, depuis, modif, si) => { if (modif.detail?.cocheVue) throw new Error("base"); return ecrire(u, s, depuis, modif, si); };
+    expect(await repondre("u", "fait", null, x.d)).toEqual({ ok: true });
+    expect(x.lu().reponse).toBe("fait");
+    expect(x.principal()!.completed).toBe(true);
+  });
+  it("annuler efface aussi la marque, même si une lecture passe entre décocher et écrire", async () => {
+    for (const lectureEntre of [false, true]) {
+      const x = await cuisinerDecide();
+      x.m.quand = a(SAM, "12:00");
+      await repondre("u", "fait", null, x.d);
+      const cocher = x.d.cocher;
+      if (lectureEntre) x.d.cocher = async (...p) => { await cocher(...p); await vue("u", x.d); };
+      expect(await geste("u", "annuler", x.d, "reponse")).toEqual({ ok: true });
+      expect(x.lu().reponse).toBeNull();
+      expect(x.lu().detail.cocheVue).toBeUndefined();
+      expect((await vue("u", x.d)).carte).toBe("jour");
+    }
+  });
+  it("supprimé ou archivé après « fait », ou « pas fait » : rien ne change", async () => {
+    const x = await cuisinerDecide();
+    x.principal()!.completed = true;
+    await vue("u", x.d);
+    x.m.taches = [];
+    expect((await vue("u", x.d)).weekend!.reponse).toBe("fait");
+    const z = await cuisinerDecide();
+    z.principal()!.completed = true;
+    await vue("u", z.d);
+    Object.assign(z.principal()!, { completed: false, archivee: true });
+    expect((await vue("u", z.d)).weekend!.reponse).toBe("fait");
+    const y = await cuisinerDecide();
+    y.m.quand = a(DIM, "18:30");
+    await repondre("u", "pas_fait", "trop_gros", y.d);
+    expect((await vue("u", y.d)).weekend).toMatchObject({ reponse: "pas_fait", raison: "trop_gros" });
+  });
+});
+
+describe("vue : peutChanger dit ce que « changer » accepterait", () => {
+  it("jusqu'au dimanche 18 h, et plus une fois fait", async () => {
+    const x = await cuisinerDecide();
+    Object.assign(x.principal()!, { jour: DIM, heure: "17:30" });
+    for (const [quand, oui] of [[a(VEN, "18:00"), true], [a(DIM, "17:59"), true], [a(DIM, "18:00"), false]] as const) {
+      x.m.quand = quand;
+      expect((await vue("u", x.d)).peutChanger).toBe(oui);
+    }
+    expect(await geste("u", "changer", x.d)).toEqual({ ok: false, erreur: "trop_tard" });
+    x.m.quand = a(SAM, "18:00");
+    x.principal()!.completed = true;
+    expect((await vue("u", x.d)).peutChanger).toBe(false);
+  });
+  it("« rien » : pareil ; sans choix, rien à changer ; après « pas cette fois », oui", async () => {
+    const x = monde();
+    expect((await vue("u", x.d)).peutChanger).toBe(false);
+    await decider("u", { choix: "rien" }, x.d);
+    expect((await vue("u", x.d)).peutChanger).toBe(true);
+    x.m.quand = a(DIM, "18:00");
+    expect(await vue("u", x.d)).toMatchObject({ carte: "rien", peutChanger: false });
+    const y = await cuisinerDecide();
+    await geste("u", "pas_cette_fois", y.d);
+    expect((await vue("u", y.d)).peutChanger).toBe(true);
+  });
+});
+
 describe("cocherCourse", () => {
   it("coche un article de la recette, et refuse un article inconnu", async () => {
     const x = await cuisinerDecide();

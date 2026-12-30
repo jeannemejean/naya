@@ -22,6 +22,8 @@ export interface Detail {
   decision?: string;
   /** Vrai une fois les tâches créées : avant, leur absence ne veut pas dire « supprimées ». */
   creneauxPoses?: boolean;
+  /** Vrai quand la coche du créneau a été vue après « fait » ou « flemme » : décocher défait alors la réponse. */
+  cocheVue?: boolean;
   /** Vrai après « changer » : la question reste alors jusqu'au dimanche 18 h. */
   rouvert?: boolean;
 }
