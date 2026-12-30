@@ -6,6 +6,7 @@ import { rangeeParLeWeekend } from "../projets/origine";
 import type { PauseProjet } from "../projets/pause";
 import { joursDeRetour, type JourPris } from "../projets/retour";
 import { aujourdhuiParis } from "../repack-from";
+import { avantParams } from "./journal";
 import type { Issue } from "./types";
 
 /** `le` : l'instant du rangement, écrit aussi dans `archivedAt`. Il dit qui a rangé une tâche. */
@@ -117,7 +118,7 @@ export async function eteindre(userId: string, projectId: number, d: DepsProjetW
     await ops.ecrire(userId, projectId, { seFaitLeWeekend: false, weekendMemoire: { ...VIDE, propose: true }, ...(pause && { pause }) });
     return OK;
   });
-  if (rendues > 0) await d.replacer(userId, aujourdhui).catch((e: any) => console.error("[week-end] rangement au retour :", e?.message ?? e));
+  if (rendues > 0) await d.replacer(userId, aujourdhui).catch((e: any) => console.error("[week-end] rangement au retour :", avantParams(e)));
   return issue;
 }
 

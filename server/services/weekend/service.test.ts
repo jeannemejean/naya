@@ -3,6 +3,7 @@ import { PROFIL_DEFAUT, ajouterJours } from "@shared/vie-perso";
 import type { Detail, Instant, Weekend } from "@shared/weekend";
 import type { Occupes, TachePlacee } from "../vie-perso/placement";
 import { cocherCourse, creneauAgenda, decider, geste, repondre, vue } from "./service";
+import { preparer } from "./ecrire";
 import type { DepsWeekend, TacheWeekend } from "./types";
 
 const VEN = "2027-01-08", SAM = "2027-01-09", DIM = "2027-01-10", LUN = "2027-01-11";
@@ -586,6 +587,63 @@ describe("creneauAgenda", () => {
     expect(await creneauAgenda("u", rien.d)).toBeNull();
     const x = await cuisinerDecide();
     x.m.taches.length = 0;
+    expect(await creneauAgenda("u", x.d)).toBeNull();
+  });
+});
+
+describe("la préparation annoncée dès le choix", () => {
+  const decider1 = async (choix: Parameters<typeof decider>[1], o: Parameters<typeof monde>[0] = {}) => {
+    const x = avecIdees(o);
+    expect(await decider("u", choix, x.d)).toEqual({ ok: true });
+    return x;
+  };
+  const AUTRE = { choix: "autre" as const, jour: SAM, heure: "15:00", quoi: "Trier" };
+
+  it("« en cours » et datée quand Naya va écrire : cuisiner, voir du monde, autre chose", async () => {
+    for (const c of [CUISINER, MONDE, AUTRE]) {
+      const x = await decider1(c);
+      expect(x.lu().detail.preparation).toBe("en_cours");
+      expect(Date.now() - Date.parse(x.lu().detail.prepareeDepuis!)).toBeLessThan(5_000);
+    }
+  });
+  it("rien sinon : bouger, ne rien faire, cuisiner sur une idée sans IA", async () => {
+    for (const x of [
+      await decider1({ choix: "bouger", jour: SAM, heure: "15:00", quoi: "vélo" }),
+      await decider1({ choix: "rien" }),
+      await decider1(CUISINER, { detail: { sansIa: true } }),
+    ]) {
+      expect(x.lu().detail.preparation).toBeUndefined();
+      expect(x.lu().detail.prepareeDepuis).toBeUndefined();
+    }
+  });
+  it("préparer passe quand même ; sans lui, la carte montre la version sans IA après 3 minutes", async () => {
+    const x = await decider1(AUTRE);
+    x.lu().detail.prepareeDepuis = new Date(Date.now() - 4 * 60_000).toISOString();
+    expect((await vue("u", x.d)).weekend!.detail.preparation).toBe("sans_ia");
+    await preparer("u", SAM, {
+      ...x.d, reserverAppel: async () => true, contexte: async () => "", langue: async () => "fr",
+      generer: (async () => ({ valeur: { premierGeste: "Ouvrir le dossier." }, coutEur: 0 })) as any, recettes: async () => [], membres: async () => [],
+    });
+    expect(x.lu().detail).toMatchObject({ preparation: "prete", premierGeste: "Ouvrir le dossier." });
+  });
+  it("annuler « Pas cette fois » : de nouveau « en cours », sauf si le texte était prêt", async () => {
+    for (const [avant, apres] of [["sans_ia", "en_cours"], ["en_cours", "en_cours"], ["prete", "prete"]] as const) {
+      const x = await decider1(MONDE);
+      Object.assign(x.lu().detail, { preparation: avant, prepareeDepuis: "2027-01-01T00:00:00.000Z" });
+      await geste("u", "pas_cette_fois", x.d);
+      expect(await geste("u", "annuler", x.d, "statut")).toEqual({ ok: true });
+      expect(x.lu().detail.preparation).toBe(apres);
+      expect(x.lu().detail.prepareeDepuis === "2027-01-01T00:00:00.000Z").toBe(apres === "prete");
+    }
+  });
+});
+
+describe("creneauAgenda : une tâche qui a perdu son heure", () => {
+  it("l'heure du choix sert de secours ; sans aucune heure, rien", async () => {
+    const x = await cuisinerDecide();
+    x.principal()!.heure = "";
+    expect(await creneauAgenda("u", x.d)).toMatchObject({ jour: SAM, heure: "11:00", duree: 105, titre: "Gyoza maison" });
+    x.lu().heure = null;
     expect(await creneauAgenda("u", x.d)).toBeNull();
   });
 });

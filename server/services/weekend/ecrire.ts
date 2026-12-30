@@ -10,6 +10,7 @@ import {
   cleTitre, GESTE_CUISINE, ideesSansIa, messageType, nomDuJour, promptGeste, promptIdees, promptMessage, promptRecette,
   SCHEMA_IDEES, SCHEMA_MESSAGE, SCHEMA_PREMIER_GESTE, SCHEMA_RECETTE, SYSTEME_GESTE, SYSTEME_IDEES, SYSTEME_MESSAGE, SYSTEME_RECETTE,
 } from "./consignes";
+import { avantParams } from "./journal";
 import { destinataire, poserPrenom } from "./prenoms";
 import { PASSES } from "./service";
 import type { DepsWeekend } from "./types";
@@ -40,9 +41,7 @@ function uneSeuleFois<T>(cle: string, faire: () => Promise<T>): Promise<T> {
   return p;
 }
 
-/** L'étape et le début du message seulement : la suite d'une erreur de base porte les valeurs écrites. */
-const journal = (etape: string, e: unknown) =>
-  console.error(`[weekend] ${etape} :`, String((e as Error)?.message ?? e).split("params:")[0].trim().slice(0, 200));
+const journal = (etape: string, e: unknown) => console.error(`[weekend] ${etape} :`, avantParams(e));
 
 interface Appel<T> {
   etape: string; schema: z.ZodType<T>; systeme: string; prompt: string; maxTokens: number; rapide: boolean;

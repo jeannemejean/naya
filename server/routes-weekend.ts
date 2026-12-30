@@ -3,9 +3,11 @@
 import type { Express } from "express";
 import { z } from "zod/v4";
 import { samediDe, type Raison, type Reponse } from "@shared/weekend";
+import { suivreTravail } from "./arret-propre";
 import { isAuthenticated } from "./auth";
 import { weekendsActifsPour } from "./services/weekend/interrupteur";
 import { fichierAgenda } from "./services/weekend/agenda";
+import { avantParams } from "./services/weekend/journal";
 import type { apercu } from "./services/weekend/projet";
 import type { creneauAgenda, decider } from "./services/weekend/service";
 import type { idees } from "./services/weekend/ecrire";
@@ -79,8 +81,7 @@ const COURSE = z.strictObject({ index: z.number().int().min(0), coche: z.boolean
 const PROJET = z.strictObject({ action: z.enum(["allumer", "eteindre", "refuser"]) });
 
 const STATUTS = { introuvable: 404, invalide: 400, trop_tard: 409, prise: 409, passee: 409 } as const;
-// Une erreur SQL porte les valeurs de la requête après « params: » : jamais dans le journal.
-const journal = (nom: string, e: any) => console.error(`[weekend] ${nom} :`, String(e?.message ?? e).split(/\bparams:/)[0].slice(0, 200));
+const journal = (nom: string, e: unknown) => console.error(`[weekend] ${nom} :`, avantParams(e));
 const sansCache = (_req: any, res: any, next: () => void) => { res.setHeader("Cache-Control", "no-store"); next(); };
 const nonTrouve = (res: any) => res.status(404).json({ message: "not_found" });
 
@@ -105,8 +106,8 @@ export function registerWeekendRoutes(app: Express, service: ServiceWeekend = re
     });
 
   const vue = async (userId: string) => ({ actif: true as const, ...(await service.vue(userId)) });
-  /** En fond : la réponse ne l'attend pas, et son échec ne la touche pas. */
-  const preparer = (userId: string) => void service.preparer(userId).catch((e) => journal("préparation", e));
+  /** En fond : la réponse ne l'attend pas, mais une mise en ligne, oui (la recette finit de s'écrire). */
+  const preparer = (userId: string) => void suivreTravail("préparation du week-end", service.preparer(userId)).catch((e) => journal("préparation", e));
   /** Le geste, puis la vue relue (réussi, ou refusé parce que les choses ont changé) : l'écran se redessine. */
   const repondre = async (req: any, res: any, r: Issue) => {
     if (r.ok) return res.json({ vue: await vue(req.userId) });
@@ -160,7 +161,7 @@ export function registerWeekendRoutes(app: Express, service: ServiceWeekend = re
   });
   avecCorps("/projet/:id", "réglage du projet", PROJET, async (req, res, c) => {
     const id = idPositif(req.params.id);
-    // L'action vérifie elle-même à qui est le projet.
+    // Vérifié ici aussi : rien n'est lancé sur le projet d'une autre.
     if (!id || !(await service.projet(req.userId, id))) return nonTrouve(res);
     if (!(await service[c.action](req.userId, id)).ok) return nonTrouve(res);
     const etat = await etatProjet(req.userId, id);

@@ -6,6 +6,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 let connectee = true, actif = true;
 vi.mock("./auth", () => ({ isAuthenticated: (req: any, res: any, next: any) => { if (!connectee) return res.status(401).json({}); req.userId = "user-1"; next(); } }));
 vi.mock("./services/weekend/interrupteur", () => ({ weekendsActifsPour: () => actif }));
+const suivis = vi.fn((_nom: string, p: Promise<unknown>) => p);
+vi.mock("./arret-propre", () => ({ suivreTravail: (nom: string, p: Promise<unknown>) => suivis(nom, p) }));
 const { registerWeekendRoutes } = await import("./routes-weekend");
 
 const VUE = { carte: "question", weekend: null, joursLibres: ["2027-01-02"] };
@@ -131,6 +133,12 @@ describe("la préparation en fond", () => {
     s.preparer.mockReturnValueOnce(new Promise<void>(() => {}));
     expect((await post("/decider", DECIDER)).status).toBe(200);
     expect(s.preparer).toHaveBeenCalledWith("user-1");
+  });
+  it("l'arrêt du serveur l'attend", async () => {
+    const travail = new Promise<void>(() => {});
+    s.preparer.mockReturnValueOnce(travail);
+    await post("/decider", DECIDER);
+    expect(suivis).toHaveBeenCalledWith("préparation du week-end", travail);
   });
   it("part après l'annulation d'un « Pas cette fois »", async () => {
     await post("/geste", { geste: "annuler", cible: "statut" });

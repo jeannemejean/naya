@@ -197,9 +197,11 @@ describe("eteindre", () => {
     const b = base();
     const erreur = vi.spyOn(console, "error").mockImplementation(() => {});
     await allumer(U, CUISINE, b.d);
-    b.d.replacer = async () => { throw new Error("agenda"); };
+    b.d.replacer = async () => { throw new Error("agenda\nparams: Léa"); };
     expect(await eteindre(U, CUISINE, b.d)).toEqual({ ok: true });
     expect(b.projet().seFaitLeWeekend).toBe(false);
+    expect(erreur.mock.calls.flat().join(" ")).toContain("agenda");
+    expect(erreur.mock.calls.flat().join(" ")).not.toContain("Léa");
     erreur.mockRestore();
   });
 });

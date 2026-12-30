@@ -19,6 +19,13 @@ describe("journal des requêtes — un lien privé ne s'écrit jamais en clair",
   });
 });
 
+describe("corpsJournalisable — le week-end", () => {
+  it("n'écrit jamais ses réponses : prénom, message, réponses du lundi", () => {
+    for (const c of ["/api/weekend", "/api/weekend/decider", "/api/weekend/projet/18", "/api/weekend?x=1"]) expect(corpsJournalisable(c)).toBe(false);
+    expect(corpsJournalisable("/api/weekends")).toBe(true);
+  });
+});
+
 describe("estPagePrivee — pages à ne jamais indexer", () => {
   it("la page d'un rapport client", () => {
     expect(estPagePrivee("/rapport/AbC")).toBe(true);

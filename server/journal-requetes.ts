@@ -11,8 +11,11 @@ export function cheminJournal(chemin: string): string {
 /** La boîte de réponses : corps des messages des prospects, jamais dans les journaux. */
 const REPONSES = /^\/api\/reponses(\/|\?|$)/i;
 
+/** Le week-end : prénom, message à envoyer, réponses du lundi. */
+const WEEKEND = /^\/api\/weekend(\/|\?|$)/i;
+
 export function corpsJournalisable(chemin: string): boolean {
-  return !RAPPORT_PUBLIC.test(chemin) && !REPONSES.test(chemin);
+  return !RAPPORT_PUBLIC.test(chemin) && !REPONSES.test(chemin) && !WEEKEND.test(chemin);
 }
 
 export function estPagePrivee(chemin: string): boolean {

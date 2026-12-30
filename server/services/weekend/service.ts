@@ -114,7 +114,9 @@ export async function vue(userId: string, d: DepsWeekend): Promise<VueWeekend> {
 /** Le créneau choisi tel qu'il est maintenant (déplacé ou renommé dans le Planning), ou null. */
 export async function creneauAgenda(userId: string, d: DepsWeekend) {
   const { samedi, w, principal: t } = await relire(userId, d);
-  return w?.statut === "decide" && t ? { samedi, titre: t.titre, jour: t.jour, heure: t.heure, duree: t.duree } : null;
+  // Les valeurs mises d'accord par `relire` : une tâche qui a perdu son heure garde celle du choix.
+  const { jour, heure, dureeMin: duree } = w ?? {};
+  return w?.statut === "decide" && t && jour && heure && duree != null ? { samedi, titre: t.titre, jour, heure, duree } : null;
 }
 
 /** Une phrase sur une ligne, 80 caractères au plus. */
@@ -143,13 +145,20 @@ async function preparerCreneaux(userId: string, c: Choisi, i: Instant, d: DepsWe
   return { taches };
 }
 
+/** Naya va-t-elle appeler l'IA pour ce choix (voir `travailPour`, ecrire.ts) ? « Bouger » et « rien » : non. */
+const vaEcrire = (choix: Choix, d: Detail) => choix === "monde" || (choix === "autre" && !!d.quoi) || (choix === "cuisiner" && !!d.idee && !d.sansIa);
+
 /**
  * Prend la ligne `w` (un seul gagnant : deux onglets ne posent qu'un jeu de créneaux) avec une décision
  * neuve, puis crée ses tâches. Au moindre échec : aucune tâche, et la ligne redevient `w`.
  */
 async function poser(userId: string, w: Weekend, modif: Partial<Weekend> & { choix: Choix }, taches: TachePlacee[], d: DepsWeekend): Promise<Issue> {
   const { samedi } = w, decision = randomUUID();
-  const prise: Partial<Weekend> = { ...modif, statut: "decide", detail: { ...modif.detail, creneauxPoses: undefined, decision } };
+  // Annoncé dès le choix : la préparation part après la réponse, et la règle des 3 minutes couvre un arrêt.
+  const apres: Detail = { ...w.detail, ...modif.detail };
+  const annonce = apres.preparation !== "prete" && vaEcrire(modif.choix, apres)
+    ? { preparation: "en_cours" as const, prepareeDepuis: new Date().toISOString() } : {};
+  const prise: Partial<Weekend> = { ...modif, statut: "decide", detail: { ...modif.detail, ...annonce, creneauxPoses: undefined, decision } };
   if (!await d.ecrire(userId, samedi, [w.statut], prise, inchange(w))) return refus("trop_tard");
   if (!taches.length) return OK;
   try {
