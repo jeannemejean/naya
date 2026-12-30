@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { PROFIL_DEFAUT, ajouterJours } from "@shared/vie-perso";
 import type { Detail, Instant, Weekend } from "@shared/weekend";
 import type { Occupes, TachePlacee } from "../vie-perso/placement";
-import { cocherCourse, decider, geste, repondre, vue } from "./service";
+import { cocherCourse, creneauAgenda, decider, geste, repondre, vue } from "./service";
 import type { DepsWeekend, TacheWeekend } from "./types";
 
 const VEN = "2027-01-08", SAM = "2027-01-09", DIM = "2027-01-10", LUN = "2027-01-11";
@@ -570,5 +570,22 @@ describe("vue : une préparation interrompue", () => {
       expect(x.lu().detail.preparation).toBe("en_cours");
       expect(x.d.ecrire).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe("creneauAgenda", () => {
+  it("le titre et l'heure de la tâche telle qu'elle est maintenant", async () => {
+    const x = await cuisinerDecide();
+    Object.assign(x.principal()!, { titre: "Gyoza chez Léo", jour: DIM, heure: "16:00", duree: 60 });
+    expect(await creneauAgenda("u", x.d)).toEqual({ samedi: SAM, titre: "Gyoza chez Léo", jour: DIM, heure: "16:00", duree: 60 });
+  });
+  it("rien sans créneau : pas de week-end, « ne rien faire », ou créneau supprimé", async () => {
+    expect(await creneauAgenda("u", monde().d)).toBeNull();
+    const rien = monde();
+    await decider("u", { choix: "rien" }, rien.d);
+    expect(await creneauAgenda("u", rien.d)).toBeNull();
+    const x = await cuisinerDecide();
+    x.m.taches.length = 0;
+    expect(await creneauAgenda("u", x.d)).toBeNull();
   });
 });

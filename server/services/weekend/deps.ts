@@ -68,12 +68,12 @@ export const depsWeekend: DepsWeekend = {
   },
   async taches(userId, samedi, decision) {
     const r = await db.select({
-      id: tasks.id, scheduledDate: tasks.scheduledDate, scheduledTime: tasks.scheduledTime, estimatedDuration: tasks.estimatedDuration,
+      id: tasks.id, title: tasks.title, scheduledDate: tasks.scheduledDate, scheduledTime: tasks.scheduledTime, estimatedDuration: tasks.estimatedDuration,
       completed: tasks.completed, archivedAt: tasks.archivedAt, actionData: tasks.actionData,
     }).from(tasks).where(and(eq(tasks.userId, userId), eq(tasks.source, SOURCE_VIE_PERSO), memeOrigine({ weekend: samedi, decision })));
     return r.map((t): TacheWeekend => ({
       id: t.id, cle: (t.actionData as any).vieperso.cle, jour: t.scheduledDate ?? "", heure: t.scheduledTime ?? "",
-      duree: t.estimatedDuration ?? 30, completed: t.completed, archivee: t.archivedAt != null,
+      duree: t.estimatedDuration ?? 30, completed: t.completed, archivee: t.archivedAt != null, titre: t.title,
     }));
   },
   creerTaches: (userId, samedi, decision, t, projectId) => depsViePerso.creerTaches(userId, { weekend: samedi, decision }, t, projectId),

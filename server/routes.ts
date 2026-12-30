@@ -82,6 +82,7 @@ import { registerOrchestreRoutes } from "./routes-orchestre";
 import { registerParcoursRoutes } from "./routes-parcours";
 import { registerSuitesRoutes } from "./routes-suites";
 import { registerSalonsRoutes } from "./routes-salons";
+import { registerWeekendRoutes } from "./routes-weekend";
 import { arreterSansSuite } from "./services/suites/clore";
 import { ETAPES_SANS_SUITE } from "./services/suites/regles";
 import { archiverSuitesOuvertes, archiverTachesDuProspect } from "./services/suites/taches";
@@ -11722,6 +11723,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
   registerParcoursRoutes(app);
   registerSuitesRoutes(app);
   registerSalonsRoutes(app);
+  registerWeekendRoutes(app);
   registerRapportsRoutes(app);
   registerAgentRoutes(app);
   registerFilRoutes(app);

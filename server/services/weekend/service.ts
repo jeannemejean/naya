@@ -111,6 +111,12 @@ export async function vue(userId: string, d: DepsWeekend): Promise<VueWeekend> {
   };
 }
 
+/** Le créneau choisi tel qu'il est maintenant (déplacé ou renommé dans le Planning), ou null. */
+export async function creneauAgenda(userId: string, d: DepsWeekend) {
+  const { samedi, w, principal: t } = await relire(userId, d);
+  return w?.statut === "decide" && t ? { samedi, titre: t.titre, jour: t.jour, heure: t.heure, duree: t.duree } : null;
+}
+
 /** Une phrase sur une ligne, 80 caractères au plus. */
 const enTitre = (s: string) => Array.from(s.replace(/\s+/g, " ").trim()).slice(0, TITRE_MAX).join("").trim();
 const titreDe = (choix: Choix, detail: Detail) => (choix === "cuisiner" ? enTitre(detail.idee?.titre ?? "")

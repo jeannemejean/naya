@@ -3,7 +3,7 @@ import type { ProfilViePerso } from "@shared/vie-perso";
 import type { apprentissage, Carte, Instant, Reponse, Statut, Weekend } from "@shared/weekend";
 import type { Occupes, TachePlacee } from "../vie-perso/placement";
 
-export interface TacheWeekend { id: number; cle: "principal" | "courses"; jour: string; heure: string; duree: number; completed: boolean; archivee: boolean }
+export interface TacheWeekend { id: number; cle: "principal" | "courses"; jour: string; heure: string; duree: number; completed: boolean; archivee: boolean; titre: string }
 export type Moment = { jour: string; heure: string };
 
 /** Ce que la ligne doit encore porter pour être écrite. Absent : pas de condition. `reponse: null` : aucune réponse. */
