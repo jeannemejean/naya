@@ -7,6 +7,7 @@
 import { plusLonguePlage } from "../schedule-repack";
 import { randomUUID } from "crypto";
 import { lundiDe, plusJours, etatPost } from "@shared/atelier";
+import { horsViePerso } from "@shared/vie-perso";
 import { dansLaFenetre, horairesDe, minutesTravaillees } from "@shared/journee";
 import type { InsertRepriseTache, RepriseTache } from "@shared/schema";
 import { grilleCreneaux, heureDeCreneau, joursTravailles, hhmmToMin, minToHHMM, type PlacementDeps } from "../campagne/placement";
@@ -497,7 +498,8 @@ async function passage(deps: DepsReprise, o: OptionsReprise, journal: InsertRepr
     if (o.ia !== false) {
       try {
         const { projets, objectifs } = await deps.libelles(userId);
-        const faites = (await deps.getTasksInRange(userId, plusJours(aujourdhui, -7), aujourdhui))
+        // Ce qui relève de sa vie perso (courses, week-end…) n'a rien à faire dans cet avis.
+        const faites = horsViePerso((await deps.getTasksInRange(userId, plusJours(aujourdhui, -7), aujourdhui)) as (Tache & { source?: string | null })[])
           .filter((t: Tache) => t.completed).map((t: Tache) => String(t.title)).slice(0, 40);
         sortie = await deps.decider(userId, {
           aujourdhui,

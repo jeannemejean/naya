@@ -11,7 +11,7 @@ export interface Attendu { reponse?: Reponse | null; decision?: string }
 
 export interface DepsWeekend {
   lire(userId: string, samedi: string): Promise<Weekend | null>;
-  /** Les `n` week-ends d'avant `avant` (exclu), du plus récent au plus ancien. */
+  /** Les `n` week-ends décidés d'avant `avant` (exclu), du plus récent au plus ancien. */
   passes(userId: string, avant: string, n: number): Promise<Weekend[]>;
   creerSiAbsent(userId: string, samedi: string): Promise<Weekend>;
   /**

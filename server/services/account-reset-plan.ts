@@ -51,6 +51,7 @@ export const ACCOUNT_RESET_PLAN: ResetStep[] = [
   { table: "companion_conversations", mode: "delete" },
   { table: "saved_articles", mode: "delete" },
   { table: "metrics", mode: "delete" },
+  { table: "weekends", mode: "delete", note: "week-ends décidés le vendredi (choix, prénom, réponses)" },
   { table: "day_availability", mode: "delete" },
   { table: "evenements_agenda_faits", mode: "delete", note: "Google Agenda lui-même n'est pas touché" },
   { table: "livrables", mode: "delete", note: "⚠️ les objets R2 (médias et fichiers privés) ne sont pas supprimés" },

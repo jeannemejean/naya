@@ -554,6 +554,18 @@ describe("rattrapage d'une cadence du plan", () => {
   });
 });
 
+describe("ce que Naya reçoit des tâches faites", () => {
+  it("rien de la vie perso ; les autres, avec ou sans source, restent", async () => {
+    const faite = (id: number, title: string, source: string | null) => ({ id, title, source, completed: true, scheduledDate: "2026-10-23" });
+    const { deps, decider } = base([
+      { id: 1, title: "À reprendre", scheduledDate: AUJ, estimatedDuration: 30 },
+      faite(2, "Courses", "vie_perso"), faite(3, "Envoyer le devis", "manual"), faite(4, "Ranger les visuels", null),
+    ]);
+    await reprendreTaches(deps, opts);
+    expect((decider.mock.calls[0] as any)[1].faitesRecemment).toEqual(["Envoyer le devis", "Ranger les visuels"]);
+  });
+});
+
 describe("annulerReprise", () => {
   function depsAnnul(ligne: any, taches: Record<number, any>) {
     const t = new Map<number, any>(Object.entries(taches).map(([k, v]) => [Number(k), v]));

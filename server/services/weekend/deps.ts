@@ -39,7 +39,10 @@ export const depsWeekend: DepsWeekend = {
     return l ? enWeekend(l) : null;
   },
   async passes(userId, avant, n) {
-    const r = await db.select().from(weekends).where(and(eq(weekends.userId, userId), lt(weekends.samedi, avant)))
+    // Décidés seulement, filtrés ici pour que la borne compte des lignes utiles : un week-end ouvert sans
+    // suite, ou refusé, masquerait sinon le rappel et le « trop gros » du dernier décidé.
+    const r = await db.select().from(weekends)
+      .where(and(eq(weekends.userId, userId), lt(weekends.samedi, avant), eq(weekends.statut, "decide")))
       .orderBy(desc(weekends.samedi)).limit(n);
     return r.map(enWeekend);
   },

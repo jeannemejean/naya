@@ -43,7 +43,7 @@ import {
   prospectionCampaigns,
   type ProspectionCampaign,
   type InsertProspectionCampaign,
-  dayAvailability,
+  dayAvailability, weekends,
   type DayAvailability,
   type InsertDayAvailability,
   type User,
@@ -4372,6 +4372,7 @@ export class DatabaseStorage implements IStorage {
       await tx.delete(companionConversations).where(eq(companionConversations.userId, userId));
       await tx.delete(savedArticles).where(eq(savedArticles.userId, userId));
       await tx.delete(metrics).where(eq(metrics.userId, userId));
+      await tx.delete(weekends).where(eq(weekends.userId, userId)); // choix, prénom, réponses
       await tx.delete(dayAvailability).where(eq(dayAvailability.userId, userId));
       // ⚠️ les objets R2 correspondants ne sont pas supprimés (seules les lignes le sont)
       await tx.delete(evenementsAgendaFaits).where(eq(evenementsAgendaFaits.userId, userId)); // état « fait » d'événements d'agenda

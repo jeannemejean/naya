@@ -190,14 +190,20 @@ describe("preparer", () => {
     expect(x.d.contexte).toHaveBeenCalledWith("u", null, "tiers");
     const y = choisi("monde", { qui: "Milan" }, { langue: "en", budget: 0 });
     await preparer("u", SAM, y.d);
-    expect(y.detail()).toMatchObject({ preparation: "sans_ia", message: "Hey, what are you up to on Saturday around 3 pm? I'd love to see you.", messagePour: "2027-01-09 15:00" });
+    expect(y.detail()).toMatchObject({ preparation: "sans_ia", message: "Hey Milan, what are you up to on Saturday around 3 pm? I'd love to see you.", messagePour: "2027-01-09 15:00" });
   });
   it("monde : jeton oublié ou abîmé, le message type ; personne sans prénom, rien d'elle n'est envoyé", async () => {
     for (const message of ["Coucou, un café ?", "Coucou [Prénom], un café ?"]) {
       const x = choisi("monde", { qui: "Milan" }, { sorties: [{ message }] });
       await preparer("u", SAM, x.d);
-      expect(x.detail()).toMatchObject({ preparation: "sans_ia", message: "Coucou, tu fais quoi samedi vers 15 h ? J'ai très envie de te voir." });
+      expect(x.detail()).toMatchObject({ preparation: "sans_ia", message: "Coucou Milan, tu fais quoi samedi vers 15 h ? J'ai très envie de te voir." });
+      // Le nom est dans le secours, jamais dans ce qui part à l'IA.
+      const [appel] = x.generer.mock.calls[0];
+      expect(appel.system + appel.prompt).not.toMatch(/milan/i);
     }
+    const z = choisi("monde", { qui: "ma sœur" }, { budget: 0 });
+    await preparer("u", SAM, z.d);
+    expect(z.detail().message).toBe("Coucou, tu fais quoi samedi vers 15 h ? J'ai très envie de te voir.");
     const y = choisi("monde", { qui: "ma sœur" }, { sorties: [{ message: "Coucou, on se voit samedi ?" }] });
     await preparer("u", SAM, y.d);
     expect(y.generer.mock.calls[0][0].prompt).toContain("À qui : non précisé");

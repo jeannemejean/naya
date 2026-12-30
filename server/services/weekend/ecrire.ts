@@ -2,7 +2,7 @@
 // geste, en fond. Sans IA (plafond, panne, réponse inutilisable), il reste toujours une version à montrer.
 import { languageDirective, type Language } from "@shared/language";
 import { apprentissage, carteDuMoment, samediDe, type Detail, type Idee, type Weekend } from "@shared/weekend";
-import { messageType, momentEcrit, nomDuJour } from "@shared/weekend-message";
+import { lireQui, messageType, momentEcrit, nomDuJour } from "@shared/weekend-message";
 import type { z } from "zod/v4";
 import { NAYA_SYSTEM_VOICE } from "../../naya-voice";
 import { nettoyerProfond } from "../vie-perso/consignes";
@@ -145,7 +145,8 @@ function travailPour(userId: string, w: Weekend, langue: Language, d: Deps): Tra
     // Le moment dont parle le texte : si le créneau bouge ensuite, l'écran ne le montre plus.
     const messagePour = momentEcrit(date, heure);
     return {
-      secours: { message: messageType({ quoi: quoi ?? null, jour, heure, langue }), messagePour },
+      // Le secours reste chez elle (rien n'en part à l'IA) : il peut nommer la personne, comme à l'écran.
+      secours: { message: messageType({ nom: lireQui(qui).nom, quoi: quoi ?? null, jour, heure, langue }), messagePour },
       ecrire: async () => {
         // Le nom reste ici : l'IA n'en voit que la place.
         const { nom, plusieurs, quoi: activite } = destinataire(qui ?? null, quoi ?? null, langue);

@@ -159,11 +159,15 @@ describe("les jours", () => {
     expect(occ.get(VEN)).toEqual([{ start: 0, end: 1440 }]);
     expect(occ.get(SAM)).toBeUndefined();
   });
-  it("les week-ends passés : avant celui-ci, bornés", async () => {
+  it("les week-ends passés : décidés seulement, filtrés par la base avant la borne", async () => {
     await depsWeekend.passes("u1", SAM, 8);
     const [lu] = de("select", "weekends");
     expect(lu.limite).toBe(8);
-    expect(q(lu.where)).toMatchObject({ params: ["u1", SAM], sql: expect.stringContaining(`"weekends"."samedi" < `) });
+    const ou = q(lu.where);
+    expect(ou.sql).toContain(`"weekends"."samedi" < `);
+    // Ouvert sans rien décider, « pas maintenant », « pas cette fois » : rien à en apprendre.
+    expect(ou.sql).toContain(`"weekends"."statut" = `);
+    expect(ou.params).toEqual(["u1", SAM, "decide"]);
   });
 });
 

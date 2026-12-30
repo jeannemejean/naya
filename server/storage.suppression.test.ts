@@ -47,6 +47,7 @@ vi.mock("./services/prospection-suppression", async (orig) => ({
 }));
 
 const { storage } = await import("./storage");
+const { ACCOUNT_RESET_PLAN } = await import("./services/account-reset-plan");
 const { supprimerLeadDansTransaction, purgerSuppressionsExpirees, desinscrireProspect, bloquerDesinscritsAvantSuppression } = await import("./services/prospection-suppression");
 const q = (w: any) => new PgDialect().sqlToQuery(w);
 beforeEach(() => { h.appels = []; h.resultats = []; h.transactions = 0; h.issues = []; h.journal = []; h.txFactory = null; vi.clearAllMocks(); });
@@ -236,6 +237,27 @@ describe("storage.getLeadIdsOfProspectionCampaign", () => {
     const { sql, params } = q(h.appels[0].where);
     expect(sql).toBe(`("leads"."prospection_campaign_id" = $1 and "leads"."user_id" = $2)`);
     expect(params).toEqual([7, "u1"]);
+  });
+});
+
+describe("remise à zéro du compte : le week-end", () => {
+  it("efface ses lignes de week-end, et les siennes seulement ; le plan le dit", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const effaces: { table: string; where: any }[] = [];
+    const chaine = (): any => new Proxy(function () {}, {
+      get: (_t, p) => (p === "then" ? (ok: any) => Promise.resolve([]).then(ok) : () => chaine()),
+      apply: () => chaine(),
+    });
+    h.txFactory = () => new Proxy({}, {
+      get: (_t, p) => (p === "delete"
+        ? (t: any) => ({ where: async (w: any) => { effaces.push({ table: getTableName(t), where: w }); } })
+        : () => chaine()),
+    });
+    await storage.resetUserOnboardingState("u1");
+    const lignes = effaces.filter((e) => e.table === "weekends");
+    expect(lignes).toHaveLength(1);
+    expect(q(lignes[0].where)).toMatchObject({ sql: `"weekends"."user_id" = $1`, params: ["u1"] });
+    expect(ACCOUNT_RESET_PLAN).toContainEqual(expect.objectContaining({ table: "weekends", mode: "delete" }));
   });
 });
 

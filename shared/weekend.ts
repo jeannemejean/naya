@@ -69,9 +69,9 @@ export function carteDuMoment(w: Weekend | null, i: Instant, joursLibres: string
   return i.jour < jour ? "decide" : "jour";
 }
 
-/** Ce que les week-ends passés changent au prochain vendredi. `passes` : du plus récent au plus ancien. */
+/** Ce que les week-ends passés changent au prochain vendredi. `passes` : les week-ends décidés, du plus récent au plus ancien. */
 export function apprentissage(passes: Weekend[]): { dureeMax: number | null; flemmeDabord: Choix[]; rappel: { titre: string; reponse: "fait" | "flemme" } | null } {
-  // « Trop gros » ne vaut que s'il vient du dernier week-end passé.
+  // « Trop gros » ne vaut que s'il vient du dernier week-end décidé.
   const dureeMax = passes[0]?.raison === "trop_gros" ? 30 : null;
 
   // Deux « pas fait » aux deux dernières réponses données pour un même choix (sans réponse : rien n'est supposé).
