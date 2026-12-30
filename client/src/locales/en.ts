@@ -6638,6 +6638,7 @@ const en = {
    garde: "It's saved. Naya won't put anything on top of it.",
    sansRecette: "It's saved. No written recipe this time: use one you know.",
    courses: "Shopping: {{jour}} at {{heure}}. The list is in the recipe.",
+   coursesSansListe: "Shopping: {{jour}} at {{heure}}, for whatever you're missing.",
    agenda: "Add to my calendar",
    voirRecette: "See the recipe",
   },

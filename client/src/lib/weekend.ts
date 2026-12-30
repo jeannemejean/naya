@@ -1,7 +1,7 @@
 // Le week-end décidé le vendredi (spec 2026-12-29) : lecture, gestes, et l'écran à montrer.
 // Le serveur dit quelle carte montrer (heure de Paris) ; ici, seulement où elle en est dans cette carte.
-import { useRef } from "react";
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
+import { useMutation, useQuery, useQueryClient, type QueryClient, type UseMutationOptions } from "@tanstack/react-query";
 import type { Carte, Choix, Idee, Weekend } from "@shared/weekend";
 import { estCleListeTaches } from "./cochage-optimiste";
 import { jourAffiche } from "./date-affichee";
@@ -14,6 +14,8 @@ export interface VueWeekend {
   actif: true; carte: Carte; weekend: Weekend | null; joursLibres: string[]; derniersBouger: string[];
   rappel: { titre: string; reponse: "fait" | "flemme" } | null; flemmeDabord: boolean;
   aPublier: Moment[]; courses: Moment | null; projetCuisine: number | null;
+  /** « Changer d'avis » serait accepté : l'heure de Paris reste au serveur. */
+  peutChanger: boolean;
 }
 export type ReponseWeekend = { actif: false } | VueWeekend;
 export type Refus = "introuvable" | "trop_tard" | "invalide" | "prise" | "passee" | "panne";
@@ -21,6 +23,8 @@ export type Refus = "introuvable" | "trop_tard" | "invalide" | "prise" | "passee
 export interface Issue { erreur: Refus | null; proposition: Moment | null; vue: VueWeekend | null }
 
 export const CLE_WEEKEND = ["/api/weekend"];
+export const AGENDA = "/api/weekend/agenda.ics";
+export type Chemin = "/decider" | "/geste" | "/reponse";
 const RELECTURE_MS = 3000;
 
 // ─── L'écran à montrer ───────────────────────────────────────────────────────────────────
@@ -62,6 +66,22 @@ export function prochainEcran(vue: ReponseWeekend | null | undefined, local: Loc
   return { nom: "jour", principale: !cuisine ? "fait" : vue.flemmeDabord ? "flemme" : "recette" };
 }
 
+/** La carte était ouverte, et ce même moment vient d'être noté fait : coché dans la journée, ou sur un autre écran. */
+export function faiteAilleurs(avant: ReponseWeekend | null | undefined, vue: ReponseWeekend | null | undefined): boolean {
+  if (!avant?.actif || !avant.carte || !vue?.actif) return false;
+  const a = avant.weekend, w = vue.weekend;
+  return !!a && !!w && a.statut === "decide" && !a.reponse && a.detail.decision === w.detail.decision
+    && (w.reponse === "fait" || w.reponse === "flemme");
+}
+
+/** Où en est l'écran après un appel : la suite s'il est passé, sinon la phrase qui dit pourquoi. */
+export function apresGeste(chemin: Chemin, { erreur }: Issue, avant: Local, ensuite: Local): Local {
+  if (!erreur) return ensuite;
+  // Une heure qui ne va pas se règle dans le formulaire, qui garde ce qu'elle a écrit.
+  if (chemin === "/decider" && (erreur === "prise" || erreur === "passee")) return avant;
+  return erreur === "trop_tard" || erreur === "introuvable" ? { avis: erreur } : { ...avant, avis: erreur };
+}
+
 /** Tant que Naya écrit, on relit ; sinon jamais tout seul. */
 export const intervalleWeekend = (vue: ReponseWeekend | null | undefined): number | false =>
   vue?.actif && vue.weekend?.detail.preparation === "en_cours" ? RELECTURE_MS : false;
@@ -88,9 +108,38 @@ export function useWeekend() {
   });
 }
 
-/** Après une tâche cochée ailleurs : la carte suit. Sans l'option, aucune requête. */
-export const relireWeekend = (qc: QueryClient) =>
+/** Sans l'option, aucune requête. */
+const relireWeekend = (qc: QueryClient) =>
   qc.invalidateQueries({ queryKey: CLE_WEEKEND, predicate: (q) => (q.state.data as ReponseWeekend | undefined)?.actif === true });
+
+const CLE_GESTE = ["weekend-geste"], CLE_COURSES = ["weekend-courses"];
+const GROUPER_MS = 150;
+/**
+ * La carte suit les tâches : cochée, déplacée, renommée, supprimée ou refusée, d'où que vienne le geste,
+ * la liste se relit après lui, et la carte après la liste. Une bascule optimiste ne compte pas (le serveur
+ * ne sait pas encore), ni la première lecture. Relire la carte ne relit aucune liste : pas de boucle.
+ */
+export function suivreTaches(qc: QueryClient): () => void {
+  let attente: ReturnType<typeof setTimeout> | undefined;
+  const fin = qc.getQueryCache().subscribe((e) => {
+    if (e.type !== "updated" || e.action.type !== "success" || e.action.manual) return;
+    if (!estCleListeTaches(e.query.queryKey) || e.query.state.dataUpdateCount < 2) return;
+    clearTimeout(attente);
+    attente = setTimeout(() => {
+      // Un geste de la carte en route : sa réponse est plus fraîche, et il fait relire à son tour.
+      if (!qc.isMutating({ mutationKey: CLE_GESTE }) && !qc.isMutating({ mutationKey: CLE_COURSES })) void relireWeekend(qc);
+    }, GROUPER_MS);
+  });
+  return () => { clearTimeout(attente); fin(); };
+}
+export function useSuivreTaches() {
+  const qc = useQueryClient();
+  useEffect(() => suivreTaches(qc), [qc]);
+}
+
+/** Le fichier d'agenda est-il là ? Demandé avant d'ouvrir le lien : une erreur s'afficherait à la place de Naya. */
+export const verifierAgenda = (): Promise<boolean> =>
+  fetch(AGENDA, { credentials: "include" }).then((r) => r.ok, () => false);
 
 // ─── Agir ────────────────────────────────────────────────────────────────────────────────
 
@@ -106,54 +155,55 @@ async function poster(chemin: string, corps: unknown): Promise<Issue> {
   return { erreur: lu.erreur, proposition: lu.proposition ?? null, vue: lu.vue ?? null };
 }
 
-/** Les gestes de la carte, un à la fois : un double appui n'en envoie qu'un (`null` pour le second). */
+/** Un geste, un à la fois : un double appui n'en envoie qu'un (`null` pour le second). Ne lève jamais. */
+export async function envoyerGeste(qc: QueryClient, verrou: { current: boolean }, chemin: Chemin, corps: unknown): Promise<Issue | null> {
+  if (verrou.current) return null;
+  verrou.current = true;
+  try {
+    // Une lecture partie avant le geste écraserait sa réponse.
+    await qc.cancelQueries({ queryKey: CLE_WEEKEND });
+    const r = await poster(chemin, corps);
+    if (r.vue) qc.setQueryData(CLE_WEEKEND, r.vue);
+    else void qc.invalidateQueries({ queryKey: CLE_WEEKEND });
+    // Des créneaux ont pu être posés, cochés ou retirés.
+    void qc.invalidateQueries({ predicate: (q) => estCleListeTaches(q.queryKey) });
+    return r;
+  } catch {
+    // Le geste est peut-être passé quand même : on relit.
+    void qc.invalidateQueries({ queryKey: CLE_WEEKEND });
+    return { erreur: "panne", proposition: null, vue: null };
+  } finally { verrou.current = false; }
+}
+
 export function useGesteWeekend() {
   const qc = useQueryClient();
   const verrou = useRef(false);
-  const m = useMutation({ mutationFn: (x: { chemin: string; corps: unknown }) => poster(x.chemin, x.corps), meta: { erreurGeree: true } });
-  const envoyer = async (chemin: "/decider" | "/geste" | "/reponse", corps: unknown): Promise<Issue | null> => {
-    if (verrou.current) return null;
-    verrou.current = true;
-    try {
-      // Une lecture partie avant le geste écraserait sa réponse.
-      await qc.cancelQueries({ queryKey: CLE_WEEKEND });
-      const r = await m.mutateAsync({ chemin, corps });
-      if (r.vue) qc.setQueryData(CLE_WEEKEND, r.vue);
-      else void qc.invalidateQueries({ queryKey: CLE_WEEKEND });
-      // Des créneaux ont pu être posés, cochés ou retirés.
-      void qc.invalidateQueries({ predicate: (q) => estCleListeTaches(q.queryKey) });
-      return r;
-    } catch {
-      // Le geste est peut-être passé quand même : on relit.
-      void qc.invalidateQueries({ queryKey: CLE_WEEKEND });
-      return { erreur: "panne", proposition: null, vue: null };
-    } finally { verrou.current = false; }
-  };
+  const m = useMutation({ mutationKey: CLE_GESTE, mutationFn: (x: { chemin: Chemin; corps: unknown }) => envoyerGeste(qc, verrou, x.chemin, x.corps) });
+  const envoyer = async (chemin: Chemin, corps: unknown) => (verrou.current ? null : m.mutateAsync({ chemin, corps }));
   return { envoyer, occupe: m.isPending };
 }
 
 /** Une course cochée se voit tout de suite, et revient si le serveur refuse. */
-export function useCocherCourse(onEchec: () => void) {
-  const qc = useQueryClient();
+export function courseACocher(qc: QueryClient, onEchec: () => void): UseMutationOptions<void, Error, { index: number; coche: boolean }> {
   const poser = (index: number, coche: boolean) => qc.setQueryData<ReponseWeekend | null>(CLE_WEEKEND, (v) => {
     if (!v?.actif || !v.weekend) return v;
     const reste = (v.weekend.detail.coches ?? []).filter((x) => x !== index);
     return { ...v, weekend: { ...v.weekend, detail: { ...v.weekend.detail, coches: coche ? [...reste, index] : reste } } };
   });
-  const cle = ["weekend-courses"];
-  return useMutation({
-    mutationKey: cle,
+  return {
+    mutationKey: CLE_COURSES,
     // L'une après l'autre : cocher puis décocher vite n'arrive jamais dans le désordre.
     scope: { id: "weekend-courses" },
-    mutationFn: async (x: { index: number; coche: boolean }) => {
+    mutationFn: async (x) => {
       if ((await poster("/courses", x)).erreur) throw new Error("409: weekend");
     },
     onMutate: async (x) => { await qc.cancelQueries({ queryKey: CLE_WEEKEND }); poser(x.index, x.coche); },
     onError: (_e, x) => { poser(x.index, !x.coche); onEchec(); },
     // Relire avant la dernière ferait « décocher » un instant les suivantes.
-    onSettled: () => { if (qc.isMutating({ mutationKey: cle }) <= 1) void qc.invalidateQueries({ queryKey: CLE_WEEKEND }); },
-  });
+    onSettled: () => { if (qc.isMutating({ mutationKey: CLE_COURSES }) <= 1) void qc.invalidateQueries({ queryKey: CLE_WEEKEND }); },
+  };
 }
+export const useCocherCourse = (onEchec: () => void) => useMutation(courseACocher(useQueryClient(), onEchec));
 
 // ─── Les idées de cuisine ────────────────────────────────────────────────────────────────
 

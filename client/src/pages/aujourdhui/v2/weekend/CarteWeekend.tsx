@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { Choix, Raison, Reponse } from "@shared/weekend";
 import { annoncer } from "@/lib/strategies-gestes";
-import { prochainEcran, useGesteWeekend, useProjetWeekend, useWeekend, type Issue, type Local } from "@/lib/weekend";
+import { apresGeste, faiteAilleurs, prochainEcran, useGesteWeekend, useProjetWeekend, useSuivreTaches, useWeekend, type Chemin, type Issue, type Local } from "@/lib/weekend";
 import { ApresReponse, Bilan } from "./Bilan";
 import { BTN, GESTES, LIEN_W, Titre, type Decision } from "./commun";
 import { Cuisiner } from "./Cuisiner";
@@ -20,9 +20,16 @@ export function CarteWeekend({ projets }: { projets: Array<{ id: number; name: s
   const { t } = useTranslation();
   const qc = useQueryClient();
   const { data } = useWeekend();
+  useSuivreTaches();
   const { envoyer, occupe } = useGesteWeekend();
   const [local, setLocal] = useState<Local>({});
   const [plusTard, setPlusTard] = useState(false);
+  // Coché dans la journée : la carte le dit et propose la suite, au lieu de disparaître.
+  const [vueDAvant, setVueDAvant] = useState(data);
+  if (data !== vueDAvant) {
+    setVueDAvant(data);
+    if (!local.apres && faiteAilleurs(vueDAvant, data)) setLocal({ apres: "bravo" });
+  }
   const vue = data?.actif ? data : null;
   const w = vue?.weekend ?? null;
   const idCuisine = vue?.projetCuisine ?? null;
@@ -70,16 +77,11 @@ export function CarteWeekend({ projets }: { projets: Array<{ id: number; name: s
    * la carte est là, `ensuite` ne change rien à l'écran : posé avant l'envoi, il est prêt quand la vue
    * arrive, et la carte ne disparaît pas entre les deux.
    */
-  const faire = async (chemin: "/decider" | "/geste" | "/reponse", corps: object, ensuite: Local): Promise<Issue | null> => {
+  const faire = async (chemin: Chemin, corps: object, ensuite: Local): Promise<Issue | null> => {
     const avantGeste: Local = { ...local, avis: undefined };
     setLocal(vue.carte ? { ...avantGeste, ...ensuite } : avantGeste);
     const r = await envoyer(chemin, corps);
-    if (!r) return null;
-    const { erreur } = r;
-    if (!erreur) setLocal(ensuite);
-    // Une heure qui ne va pas se règle dans le formulaire, qui garde ce qu'elle a écrit.
-    else if (chemin === "/decider" && (erreur === "prise" || erreur === "passee")) setLocal(avantGeste);
-    else setLocal(erreur === "trop_tard" || erreur === "introuvable" ? { avis: erreur } : { ...avantGeste, avis: erreur });
+    if (r) setLocal(apresGeste(chemin, r, avantGeste, ensuite));
     return r;
   };
   const geste = (corps: object, ensuite: Local = {}) => faire("/geste", corps, ensuite);
@@ -109,7 +111,7 @@ export function CarteWeekend({ projets }: { projets: Array<{ id: number; name: s
           <div className={GESTES}>
             <button type="button" className={LIEN_W} disabled={occupe} onClick={() => void geste({ geste: "annuler", cible: "statut" })}>{t("weekend.annuler")}</button>
             {/* Sa place a pu être prise depuis : elle repart de la question. */}
-            {local.retire === "pas_cette_fois" && vue.joursLibres.length > 0 && <button type="button" className={avis ? BTN : LIEN_W} disabled={occupe} onClick={changer}>{t("weekend.retire.autreMoment")}</button>}
+            {vue.peutChanger && <button type="button" className={avis ? BTN : LIEN_W} disabled={occupe} onClick={changer}>{t("weekend.retire.autreMoment")}</button>}
           </div>
         </>
       );

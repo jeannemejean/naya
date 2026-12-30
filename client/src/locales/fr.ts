@@ -6642,6 +6642,7 @@ const fr = {
    garde: "C'est gardé. Naya ne posera rien dessus.",
    sansRecette: "C'est gardé. Pas de recette écrite cette fois\u00a0: prends celle que tu connais.",
    courses: "Courses\u00a0: {{jour}} à {{heure}}. La liste est dans la recette.",
+   coursesSansListe: "Courses\u00a0: {{jour}} à {{heure}}, pour ce qu'il te manque.",
    agenda: "Ajouter à mon agenda",
    voirRecette: "Voir la recette",
   },

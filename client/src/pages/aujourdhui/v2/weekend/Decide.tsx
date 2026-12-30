@@ -25,13 +25,13 @@ export function Decide({ vue, w, attente, occupe, onRecette, onChanger }: { vue:
           <p>{t(recette ? "weekend.decide.pret" : cuisine ? "weekend.decide.sansRecette" : "weekend.decide.garde")}</p>
         </div>
       )}
-      {vue.courses && <p className={INFO}>{t("weekend.decide.courses", valeursQuand(i18n.language, vue.courses))}</p>}
+      {vue.courses && <p className={INFO}>{t(recette ? "weekend.decide.courses" : "weekend.decide.coursesSansListe", valeursQuand(i18n.language, vue.courses))}</p>}
       {w.choix === "monde" && <MessageACopier w={w} />}
       {w.choix === "autre" && <PremierGeste w={w} />}
       <div className={GESTES}>
         <LienAgenda className={BTN_FORT} />
         {recette && !attente && <button type="button" className={BTN} onClick={onRecette}>{t("weekend.decide.voirRecette")}</button>}
-        <button type="button" className={LIEN_W} disabled={occupe} onClick={onChanger}>{t("weekend.changer")}</button>
+        {vue.peutChanger && <button type="button" className={LIEN_W} disabled={occupe} onClick={onChanger}>{t("weekend.changer")}</button>}
       </div>
     </>
   );
@@ -50,7 +50,7 @@ export function Rien({ vue, occupe, onChanger }: { vue: VueWeekend; occupe: bool
           {vue.aPublier.map((m, i) => <li key={i}>{t("weekend.rien.post", valeursQuand(i18n.language, m))}</li>)}
         </ul>
       )}
-      <button type="button" className={LIEN_W} disabled={occupe} onClick={onChanger}>{t("weekend.changer")}</button>
+      {vue.peutChanger && <button type="button" className={LIEN_W} disabled={occupe} onClick={onChanger}>{t("weekend.changer")}</button>}
     </>
   );
 }

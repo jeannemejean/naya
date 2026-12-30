@@ -1,9 +1,10 @@
 // Ce que Naya a préparé : le message à copier, le premier geste, l'agenda. Jamais un bloc vide : tant
 // qu'elle écrit, on le dit ; si rien n'est venu, un texte d'ici prend la place.
-import { useState } from "react";
+import { useState, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { Weekend } from "@shared/weekend";
 import { cn } from "@/lib/utils";
+import { AGENDA, verifierAgenda } from "@/lib/weekend";
 import { BTN, LIEN_W, momentDe, TEXTE_LIBRE, valeursQuand } from "./commun";
 
 export function MessageACopier({ w }: { w: Weekend }) {
@@ -36,8 +37,25 @@ export function PremierGeste({ w }: { w: Weekend }) {
   return <p className={TEXTE_LIBRE}><b className="font-semibold">{t("weekend.geste.premier")}</b><br />{geste}</p>;
 }
 
-/** Un simple lien : la session voyage avec lui, comme pour les fichiers des livrables. */
+/**
+ * Le vrai lien, vérifié avant d'être suivi : une erreur se dit ici au lieu de remplacer Naya par une page
+ * illisible. Le fichier vient de son adresse, pas d'une copie : c'est elle que l'iPhone sait ouvrir dans l'agenda.
+ */
 export function LienAgenda({ className = BTN }: { className?: string }) {
   const { t } = useTranslation();
-  return <a href="/api/weekend/agenda.ics" className={className}>{t("weekend.decide.agenda")}</a>;
+  const [etat, setEtat] = useState<"verifie" | "rate" | null>(null);
+  const ouvrir = async (e: MouseEvent) => {
+    e.preventDefault();
+    if (etat === "verifie") return;
+    setEtat("verifie");
+    const la = await verifierAgenda();
+    setEtat(la ? null : "rate");
+    if (la) window.location.assign(AGENDA);
+  };
+  return (
+    <>
+      <a href={AGENDA} className={className} aria-disabled={etat === "verifie" || undefined} onClick={(e) => void ouvrir(e)}>{t("weekend.decide.agenda")}</a>
+      {etat === "rate" && <p role="alert" className="basis-full">{t("weekend.avis.panne")}</p>}
+    </>
+  );
 }

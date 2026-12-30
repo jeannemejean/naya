@@ -9,7 +9,7 @@ const w = (x: Partial<Weekend> = {}): Weekend => ({
   samedi: "2027-01-09", statut: "decide", choix: "cuisiner", jour: "2027-01-09", heure: "11:00", dureeMin: 105, detail: {}, reponse: null, raison: null, ...x,
 });
 const vue = (x: Partial<VueWeekend>): VueWeekend => ({
-  actif: true, carte: "decide", weekend: w(), joursLibres: ["2027-01-09"], derniersBouger: [], rappel: null, flemmeDabord: false, aPublier: [], courses: null, projetCuisine: 12, ...x,
+  actif: true, carte: "decide", weekend: w(), joursLibres: ["2027-01-09"], derniersBouger: [], rappel: null, flemmeDabord: false, aPublier: [], courses: null, projetCuisine: 12, peutChanger: true, ...x,
 });
 const carte = (data?: unknown) => {
   const cache = cacheNeuf();
@@ -41,5 +41,20 @@ describe("CarteWeekend", () => {
     const html = carte(vue({ weekend: w({ choix: "autre", detail: { quoi: "<img src=x> {{jour}} $t(common.save)" } }) }));
     expect(html).toContain("&lt;img src=x&gt; {{jour}} $t(common.save), samedi à 11 h");
     expect(html).not.toContain("<img");
+  });
+  it("les courses n'annoncent la liste que si elle existe", () => {
+    const courses = { jour: "2027-01-08", heure: "18:30" }, recette = { ingredients: [], etapes: [], plans: [] };
+    for (const detail of [{ preparation: "sans_ia" }, { preparation: "en_cours" }] as const) {
+      const html = carte(vue({ courses, weekend: w({ detail: { idee: { titre: "Gyoza", dureeMin: 75, pourquoi: "" }, ...detail } }) }));
+      expect(html).toContain("Courses : vendredi à 18 h 30, pour ce qu&#x27;il te manque.");
+      expect(html).not.toContain("La liste est dans la recette");
+    }
+    expect(carte(vue({ courses, weekend: w({ detail: { preparation: "prete", recette } }) }))).toContain("La liste est dans la recette");
+  });
+  it("« Changer d'avis » seulement si le serveur l'accepterait", () => {
+    for (const x of [{ carte: "decide", weekend: w() }, { carte: "rien", weekend: w({ choix: "rien" }) }] as const) {
+      expect(carte(vue(x))).toContain("Changer d&#x27;avis");
+      expect(carte(vue({ ...x, peutChanger: false }))).not.toContain("Changer d&#x27;avis");
+    }
   });
 });

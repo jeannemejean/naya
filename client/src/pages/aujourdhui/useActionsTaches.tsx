@@ -15,7 +15,6 @@ import { raisonRefusTache } from "@/lib/refus-tache";
 import { lienInterneDeTache } from "@/lib/lien-tache";
 import { CLE_MUTATION_COCHAGE, cocherDansLeCache, derniereCocheEnVol } from "@/lib/cochage-optimiste";
 import { basculerEvenementAgenda, estEvenementAgenda } from "@/lib/agenda-api";
-import { relireWeekend } from "@/lib/weekend";
 import { estTacheDeProduction } from "@shared/livrables";
 import type { Project, Task } from "@shared/schema";
 import type { LienFil } from "@shared/fil";
@@ -59,7 +58,6 @@ export function useActionsTaches() {
       qc.invalidateQueries({ queryKey: ["/api/dashboard/schedule-preview"] });
       // Le matin du fil (tâches clés, avancement) ; hors interrupteur, aucune requête.
       qc.invalidateQueries({ queryKey: CLE_FIL_MATIN });
-      void relireWeekend(qc);
     },
     onError: (e, _id, ctx) => {
       ctx?.annuler();
