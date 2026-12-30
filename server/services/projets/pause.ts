@@ -6,13 +6,13 @@ import type { JourISO } from "@shared/strategie/types";
 import { aujourdhuiParis } from "../repack-from";
 import { rangeeParLaPause, rangeeParLeWeekend } from "./origine";
 import { depsPause } from "./pause-deps";
-import { jourDeRetour } from "./retour";
+import { joursDeRetour, type JourPris } from "./retour";
 
 export { rangeeParLaPause };
 
 export type Refus = { ok: false; status: number; message: string };
 export interface PauseProjet { depuis: string; taches: number[]; campagnes: number[] }
-export interface TacheDePause { id: number; source: string | null; scheduledDate: string | null; actionData?: unknown; taskType?: string | null; contentId?: number | null }
+export interface TacheDePause { id: number; source: string | null; scheduledDate: string | null; actionData?: unknown; ritualId: number | null; taskType?: string | null; contentId?: number | null }
 
 export interface DepsPause {
   projet: (userId: string, projectId: number) => Promise<{ id: number; projectStatus: string | null; pause: PauseProjet | null; seFaitLeWeekend?: boolean } | undefined>;
@@ -20,6 +20,8 @@ export interface DepsPause {
   tachesOuvertes: (userId: string, projectId: number) => Promise<TacheDePause[]>;
   /** Parmi ces ids, celles encore archivées et jamais cochées. */
   archivees: (userId: string, ids: number[]) => Promise<TacheDePause[]>;
+  /** Tous les jours déjà pris par ces créneaux, archivés compris. */
+  joursDesRituels: (userId: string, rituels: number[]) => Promise<JourPris[]>;
   ecrireTache: (id: number, patch: Record<string, unknown>) => Promise<unknown>;
   campagnes: (userId: string, projectId: number) => Promise<{ id: number; name: string; status: string }[]>;
   changerCampagne: (userId: string, id: number, statut: "paused" | "active") => Promise<unknown>;
@@ -91,9 +93,11 @@ export async function reprendreProjet(
     const confiees = new Set(taches.filter(rangeeParLeWeekend).map((t) => t.id));
     if (await deps.confierAuWeekend(userId, projectId, [...confiees])) taches = taches.filter((t) => !confiees.has(t.id));
   }
+  const pris = await deps.joursDesRituels(userId, taches.flatMap((t) => t.ritualId ?? []));
+  const jours = joursDeRetour(taches, pris, { depuis: pause.depuis, aujourdhui, ouvre });
   for (const t of taches) {
-    const passee = t.scheduledDate != null && t.scheduledDate < aujourdhui;
-    await deps.ecrireTache(t.id, { archivedAt: null, ...(passee ? { scheduledDate: jourDeRetour(t.scheduledDate!, { depuis: pause.depuis, aujourdhui, ouvre }), scheduledTime: null, scheduledEndTime: null } : {}) });
+    const jour = jours.get(t.id);
+    await deps.ecrireTache(t.id, { archivedAt: null, ...(jour && { scheduledDate: jour, scheduledTime: null, scheduledEndTime: null }) });
   }
   const echecs: string[] = [];
   let relancees = 0;

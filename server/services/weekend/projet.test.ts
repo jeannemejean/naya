@@ -61,7 +61,8 @@ function base() {
     projet: async (u, id) => d.projet(u, id) as any,
     tachesOuvertes: async (u, p) => d.tachesOuvertes(u, p) as any,
     archivees: async (u, ids) => structuredClone(monde.taches.filter((x: any) => x.userId === u && ids.includes(x.id) && x.archivedAt && !x.completed)),
-    ecrireTache: async (id, p) => { Object.assign(monde.taches.find((x: any) => x.id === id), p); },
+    ecrireTache: async (id, p) => { await d.remettre(U, id, p as any); },
+    joursDesRituels: d.joursDesRituels,
     campagnes: async () => [], changerCampagne: async () => {}, postsProgrammes: async () => 0,
     ecrire: async (u, id, p) => { await d.ecrire(u, id, p as any); },
     confierAuWeekend: (u, id, ids) => confier(u, id, ids, d),
@@ -270,6 +271,18 @@ describe("avec la pause du projet", () => {
     expect(b.rangees()).toEqual([1, 2, 3, 5]);
     expect(b.projet().projectStatus).toBe("paused");
     await reprendre(b);
+    toutRevenu(b);
+  });
+  it("séances confiées à la pause : la reprise les pose à deux jours différents", async () => {
+    const b = base();
+    b.monde.taches.push({ ...b.tache(3), id: 12, scheduledDate: "2027-01-19" }); // la 3 : 12 janvier
+    await allumer(U, CUISINE, b.d);
+    const FEV = new Date("2027-02-01T09:00:00Z");
+    await mettreEnPause(U, CUISINE, FEV, b.pause);
+    b.le(FEV);
+    await eteindre(U, CUISINE, b.d);
+    expect(await reprendre(b, new Date("2027-02-02T09:00:00Z"))).toMatchObject({ ok: true });
+    expect([b.tache(3).scheduledDate, b.tache(12).scheduledDate].sort()).toEqual(["2027-02-02", "2027-02-03"]);
     toutRevenu(b);
   });
   it("en pause sans liste (ancien statut) : éteindre en ouvre une", async () => {

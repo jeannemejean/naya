@@ -5,7 +5,7 @@ const LUNDI = new Date("2027-01-04T09:00:00Z");
 /** Un projet en mémoire : 9 tâches, 3 campagnes, 3 posts programmés. */
 function base(o: { statut?: string; refuse?: number[] } = {}) {
   const projet: any = { id: 7, projectStatus: o.statut ?? "active", pause: null };
-  const t = (id: number, source: string, plus = {}) => ({ id, source, projectId: 7, completed: false, archivedAt: null as Date | null, scheduledDate: "2027-01-05", actionData: null, ...plus });
+  const t = (id: number, source: string, plus = {}) => ({ id, source, projectId: 7, completed: false, archivedAt: null as Date | null, scheduledDate: "2027-01-05", ritualId: null as number | null, actionData: null, ...plus });
   const taches: any[] = [
     t(1, "plan_rebours"), t(2, "auto", { scheduledDate: "2027-01-12" }), t(3, "replan"), t(4, "ritual"), t(5, "campaign", { scheduledDate: "2027-02-10" }), t(6, "generated", { scheduledDate: null }),
     t(7, "manual"), t(8, "replan", { actionData: { origine: "manual" } }), t(9, "auto", { completed: true }), t(10, "reponse_prospect"), t(11, "companion"),
@@ -16,7 +16,13 @@ function base(o: { statut?: string; refuse?: number[] } = {}) {
     projet: async (_u, id) => (id === 7 ? { ...projet } : undefined),
     tachesOuvertes: async () => taches.filter((x) => !x.completed && !x.archivedAt).map((x) => ({ ...x })),
     archivees: async (_u, ids) => taches.filter((x) => ids.includes(x.id) && x.archivedAt && !x.completed).map((x) => ({ ...x })),
-    ecrireTache: async (id, p) => { Object.assign(taches.find((x) => x.id === id), p); },
+    // Comme tasks_ritual_date_uq : une seule occurrence d'un créneau par jour, archivées comprises.
+    ecrireTache: async (id, p: any) => {
+      const x = taches.find((y) => y.id === id), jour = p.scheduledDate ?? x.scheduledDate;
+      if (x.ritualId != null && taches.some((y) => y !== x && y.ritualId === x.ritualId && y.scheduledDate === jour)) throw new Error("tasks_ritual_date_uq");
+      Object.assign(x, p);
+    },
+    joursDesRituels: async (_u, ids) => taches.filter((x) => ids.includes(x.ritualId)).map((x) => ({ ritualId: x.ritualId, jour: x.scheduledDate })),
     campagnes: async () => campagnes.map((c) => ({ ...c })),
     changerCampagne: async (_u, id, status) => { if (refuse.has(id)) throw new Error("refus"); campagnes.find((c) => c.id === id).status = status; },
     postsProgrammes: async () => 3,
@@ -75,6 +81,36 @@ describe("reprendreProjet", () => {
     await reprendreProjet("u", 7, { campagnes: false }, new Date("2027-01-08T09:00:00Z"), b.deps); // 4 jours : 5 janvier → samedi 9
     expect(b.tache(1).scheduledDate).toBe("2027-01-11");
     expect(b.tache(3).scheduledDate).toBe("2027-01-05");
+  });
+});
+
+describe("reprendreProjet : les séances d'un créneau", () => {
+  const VENDREDI = new Date("2027-01-08T09:00:00Z");
+  /** Deux séances en retard avant la pause, une déjà faite lundi 11. */
+  const avecSeances = async () => {
+    const b = base();
+    Object.assign(b.tache(4), { ritualId: 30, scheduledDate: "2026-12-22" });
+    b.taches.push({ ...b.tache(4), id: 20, scheduledDate: "2026-12-29" }, { ...b.tache(4), id: 21, scheduledDate: "2027-01-11", completed: true });
+    await mettreEnPause("u", 7, LUNDI, b.deps);
+    return b;
+  };
+  it("deux séances passées ne tombent jamais le même jour, ni sur une séance déjà là", async () => {
+    const b = await avecSeances();
+    expect(await reprendreProjet("u", 7, { campagnes: false }, VENDREDI, b.deps)).toMatchObject({ ok: true, taches: 7 });
+    expect([4, 20, 21].map((id) => b.tache(id).scheduledDate)).toEqual(["2027-01-08", "2027-01-12", "2027-01-11"]);
+    expect([4, 20].map((id) => b.tache(id).archivedAt)).toEqual([null, null]);
+    expect(b.projet).toMatchObject({ projectStatus: "active", pause: null });
+  });
+  it("une panne au milieu : recommencer finit, sans retoucher ce qui était déjà revenu", async () => {
+    const b = await avecSeances(), ecrire = b.deps.ecrireTache;
+    b.deps.ecrireTache = async (id, p) => { if (id === 20) throw new Error("base"); return ecrire(id, p); };
+    await expect(reprendreProjet("u", 7, { campagnes: false }, VENDREDI, b.deps)).rejects.toThrow("base");
+    expect(b.projet.projectStatus).toBe("paused");
+    b.deps.ecrireTache = ecrire;
+    expect(await reprendreProjet("u", 7, { campagnes: false }, VENDREDI, b.deps)).toMatchObject({ ok: true });
+    expect([4, 20].map((id) => b.tache(id).scheduledDate)).toEqual(["2027-01-08", "2027-01-12"]);
+    expect(b.taches.filter((x) => x.archivedAt && !x.completed)).toEqual([]);
+    expect(b.projet).toMatchObject({ projectStatus: "active", pause: null });
   });
 });
 

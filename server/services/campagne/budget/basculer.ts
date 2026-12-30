@@ -44,7 +44,8 @@ export interface DepsBascule {
   retirer(contentId: number): Promise<void>;
   archiverTache(taskId: number): Promise<void>;
   journaliser(lignes: Record<string, unknown>[]): Promise<void>;
-  ecrire(userId: string, projectId: number): Promise<unknown>;
+  /** Les projets dont des posts viennent d'être retirés : leurs sujets se réécrivent dans le budget. */
+  ecrire(userId: string, projets: number[]): Promise<unknown>;
   /** Les ateliers des semaines touchées suivent (atelier/reajuster.ts). */
   reajusterAteliers(userId: string, lundis: string[]): Promise<void>;
   /** `${campaignId}|${angle}` des pièces du fil marquées écrites par le budget. */
@@ -89,7 +90,7 @@ export async function executerBascule(
   const lundis = Array.from(new Set(retirables.map((p) => lundiDe(parisTodayString(new Date(p.scheduledFor!)))))).sort();
   if (lundis.length) await deps.reajusterAteliers(userId, lundis);
   const projets = Array.from(new Set(retirables.map((p) => p.projectId).filter((x): x is number => x != null)));
-  if (projets.length) await deps.ecrire(userId, projets[0]);
+  if (projets.length) await deps.ecrire(userId, projets);
   return { retires: retirables.length };
 }
 

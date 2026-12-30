@@ -1,11 +1,10 @@
 // « Ce projet se fait le week-end » (spec 2026-12-29) : Naya n'invente plus rien pour lui en semaine.
 // Allumer range les tâches qu'elle avait prévues et arrête ses créneaux réguliers ; éteindre rend
 // exactement cela. Rien n'est supprimé, et une demande explicite sur le projet marche comme avant.
-import { jourPlus } from "@shared/strategie/jours";
 import type { JourISO } from "@shared/strategie/types";
 import { rangeeParLeWeekend } from "../projets/origine";
 import type { PauseProjet } from "../projets/pause";
-import { jourDeRetour } from "../projets/retour";
+import { joursDeRetour, type JourPris } from "../projets/retour";
 import { aujourdhuiParis } from "../repack-from";
 import type { Issue } from "./types";
 
@@ -31,7 +30,7 @@ export interface OpsProjetWeekend {
   /** Parmi ces ids, celles archivées à cet instant précis et pas cochées. */
   rangees(userId: string, ids: number[], le: Date): Promise<TacheRangee[]>;
   /** Tous les jours déjà pris par ces créneaux : la base n'accepte qu'une occurrence par jour. */
-  joursDesRituels(userId: string, rituels: number[]): Promise<{ ritualId: number; jour: string }[]>;
+  joursDesRituels(userId: string, rituels: number[]): Promise<JourPris[]>;
   remettre(userId: string, id: number, patch: { archivedAt: null; scheduledDate?: string; scheduledTime?: null; scheduledEndTime?: null }): Promise<unknown>;
   relancerRituels(userId: string, ids: number[]): Promise<unknown>;
 }
@@ -104,17 +103,12 @@ export async function eteindre(userId: string, projectId: number, d: DepsProjetW
         pause = { ...deja, taches: [...new Set([...deja.taches, ...taches.map((t) => t.id)])] };
         taches = [];
       }
-      const cle = (rituel: number, jour: string) => `${rituel}|${jour}`;
-      const pris = new Set((await ops.joursDesRituels(userId, taches.flatMap((t) => t.ritualId ?? []))).map((x) => cle(x.ritualId, x.jour)));
+      // Jamais rendue dans le passé : même règle qu'au retour d'une pause.
+      const pris = await ops.joursDesRituels(userId, taches.flatMap((t) => t.ritualId ?? []));
+      const jours = joursDeRetour(taches, pris, { depuis, aujourdhui, ouvre });
       for (const t of taches) {
-        if (t.scheduledDate == null || t.scheduledDate >= aujourdhui) { await ops.remettre(userId, t.id, { archivedAt: null }); continue; }
-        // Jamais rendue dans le passé : même règle qu'au retour d'une pause.
-        let jour = jourDeRetour(t.scheduledDate, { depuis, aujourdhui, ouvre });
-        if (t.ritualId != null) {
-          while (pris.has(cle(t.ritualId, jour))) jour = jourDeRetour(jourPlus(jour, 1), { depuis: aujourdhui, aujourdhui, ouvre });
-          pris.add(cle(t.ritualId, jour));
-        }
-        await ops.remettre(userId, t.id, { archivedAt: null, scheduledDate: jour, scheduledTime: null, scheduledEndTime: null });
+        const jour = jours.get(t.id);
+        await ops.remettre(userId, t.id, { archivedAt: null, ...(jour && { scheduledDate: jour, scheduledTime: null, scheduledEndTime: null }) });
       }
       rendues = taches.length;
       await ops.relancerRituels(userId, m.rituels);

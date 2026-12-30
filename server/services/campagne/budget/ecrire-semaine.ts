@@ -69,11 +69,11 @@ export function placesRestantes(
 }
 
 /** La semaine en cours (à partir de demain), et la suivante à partir du jeudi. */
-export async function ecrireSemainesCourantes(userId: string, aujourdhui: string, deps: DepsSemaine): Promise<{ sources: number; declinaisons: number }> {
-  const a = await ecrireSemaine(userId, lundiDe(aujourdhui), aujourdhui, deps);
+export async function ecrireSemainesCourantes(userId: string, aujourdhui: string, deps: DepsSemaine, o: Pick<OptionsSemaine, "sauf"> = {}): Promise<{ sources: number; declinaisons: number }> {
+  const a = await ecrireSemaine(userId, lundiDe(aujourdhui), aujourdhui, deps, o);
   const suivante = lundiAEcrire(aujourdhui);
   if (!suivante) return a;
-  const b = await ecrireSemaine(userId, suivante, aujourdhui, deps);
+  const b = await ecrireSemaine(userId, suivante, aujourdhui, deps, o);
   return { sources: a.sources + b.sources, declinaisons: a.declinaisons + b.declinaisons };
 }
 

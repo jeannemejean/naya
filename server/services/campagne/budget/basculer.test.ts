@@ -84,7 +84,7 @@ describe("executerBascule", () => {
       avant: { title: "Sujet", scheduledFor: "2026-12-10T08:00:00.000Z", scheduledDate: "2026-12-10" },
       apres: { scheduledFor: null, archive: true, tachesArchivees: [50] },
     });
-    expect(d.ecrire).toHaveBeenCalledWith("u", 15);
+    expect(d.ecrire).toHaveBeenCalledWith("u", [15]);
     // Les ateliers des semaines touchées suivent (avant la réécriture).
     expect(d.reajusterAteliers).toHaveBeenCalledWith("u", ["2026-12-07", "2026-12-14"]);
     expect((d.reajusterAteliers as any).mock.invocationCallOrder[0]).toBeLessThan((d.ecrire as any).mock.invocationCallOrder[0]);

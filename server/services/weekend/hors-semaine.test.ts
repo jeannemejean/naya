@@ -102,6 +102,16 @@ describe("la reprise d'une pause confie ses tâches au week-end", () => {
     expect(q(de("update", "tasks")[0].where).sql).toContain(`"tasks"."archived_at" is not null`);
     for (const a of h.appels) expect(q(a.where).params).toContain("u1");
   });
+  it("les jours déjà pris par un créneau : tous, archivés compris, bornés à elle", async () => {
+    h.resultats = { "select:tasks": [{ ritualId: 30, jour: "2027-01-12" }] };
+    expect(await depsPause.joursDesRituels("u1", [30])).toEqual([{ ritualId: 30, jour: "2027-01-12" }]);
+    const lu = q(h.appels[0].where);
+    expect(lu.params).toEqual(["u1", 30]);
+    expect(lu.sql).not.toContain("archived_at");
+    h.appels = [];
+    expect(await depsPause.joursDesRituels("u1", [])).toEqual([]);
+    expect(h.appels).toEqual([]);
+  });
   it("éteint entre-temps : rien n'est confié", async () => {
     h.resultats = { "select:projects": [{ id: 18, seFaitLeWeekend: false, weekendMemoire: null }] };
     expect(await depsPause.confierAuWeekend("u1", 18, [1])).toBe(false);

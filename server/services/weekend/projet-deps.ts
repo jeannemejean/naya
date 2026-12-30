@@ -2,7 +2,7 @@
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { projects, recurringRituals, tasks } from "@shared/schema";
 import { db, type DbExecutor } from "../../db";
-import { depsPause } from "../projets/pause-deps";
+import { depsPause, lireJoursDesRituels } from "../projets/pause-deps";
 import { projetCuisine, weekendsActifsPour } from "./interrupteur";
 import type { DepsProjetWeekend, OpsProjetWeekend } from "./projet";
 
@@ -30,8 +30,7 @@ const ops = (x: DbExecutor, verrou: boolean): OpsProjetWeekend => ({
   },
   rangees: async (userId, ids, le) => (ids.length ? x.select({ id: tasks.id, scheduledDate: tasks.scheduledDate, ritualId: tasks.ritualId })
     .from(tasks).where(and(eq(tasks.userId, userId), inArray(tasks.id, ids), eq(tasks.archivedAt, le), pasFaite)) : []),
-  joursDesRituels: async (userId, rituels) => (rituels.length ? (await x.select({ ritualId: tasks.ritualId, jour: tasks.scheduledDate })
-    .from(tasks).where(and(eq(tasks.userId, userId), inArray(tasks.ritualId, rituels), isNotNull(tasks.scheduledDate)))) as { ritualId: number; jour: string }[] : []),
+  joursDesRituels: (userId, rituels) => lireJoursDesRituels(x, userId, rituels),
   remettre: (userId, id, patch) => x.update(tasks).set(patch).where(and(eq(tasks.id, id), eq(tasks.userId, userId), pasFaite)),
   relancerRituels: async (userId, ids) => {
     if (ids.length) await x.update(recurringRituals).set({ active: true }).where(and(eq(recurringRituals.userId, userId), inArray(recurringRituals.id, ids)));

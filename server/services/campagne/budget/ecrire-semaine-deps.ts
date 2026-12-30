@@ -108,12 +108,17 @@ export async function budgetSiActif(userId: string, projectId: number | null | u
   return budgetValide(p?.budget) ? p!.budget : null;
 }
 
-/** Sous budget : écrit la semaine en cours (et la suivante à partir du jeudi) ; null sinon. */
+/**
+ * Sous budget : écrit la semaine en cours (et la suivante à partir du jeudi) ; null sinon. Un projet qui se
+ * fait le week-end n'est écrit que s'il est demandé (`projectId`, ou `demandes` quand il y en a plusieurs).
+ */
 export async function ecrireDansLeBudget(
-  userId: string, projectId: number | null | undefined, aujourdhui = parisTodayString(new Date()),
+  userId: string, projectId: number | null | undefined, aujourdhui = parisTodayString(new Date()), demandes: number[] = [],
 ): Promise<{ sources: number; declinaisons: number } | null> {
   if (!(await budgetSiActif(userId, projectId))) return null;
-  return ecrireSemainesCourantes(userId, aujourdhui, depsSemaine);
+  const sauf = await projetsDuWeekend(userId);
+  for (const id of [projectId!, ...demandes]) sauf.delete(id);
+  return ecrireSemainesCourantes(userId, aujourdhui, depsSemaine, { sauf });
 }
 
 /**
