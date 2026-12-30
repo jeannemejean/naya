@@ -10,7 +10,7 @@ export interface RegleSuivie {
 }
 export interface TacheSuite { title: string; description?: string; type?: string; category?: string; priority?: number; estimatedDuration?: number; taskEnergyType?: string }
 /** Ce qui vient d'arriver. `tacheId` : la tâche terminée ; sinon une idée déposée. `le` absent : à l'instant. */
-export interface Evenement { texte: string; projectId: number | null; tacheId: number | null; le?: Date | null }
+export interface Evenement { texte: string; projectId: number | null; tacheId: number | null; le?: Date | null; source?: string | null }
 export interface Candidate { regle: RegleSuivie; evenement: Evenement }
 
 export interface DepsQuandAlors {

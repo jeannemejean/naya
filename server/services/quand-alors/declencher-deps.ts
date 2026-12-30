@@ -1,6 +1,7 @@
 // Branchements réels de « quand X, alors Y » : règles, IA, création des tâches, message du compagnon.
-import { and, eq, gte, isNotNull, lt, ne } from "drizzle-orm";
+import { and, eq, gte, isNotNull, isNull, lt, ne, or } from "drizzle-orm";
 import { milestoneTriggers, quickCaptureEntries, tasks, taskWorkspaceEntries } from "@shared/schema";
+import { horsViePerso, SOURCE_VIE_PERSO } from "@shared/vie-perso";
 import { db } from "../../db";
 import { storage } from "../../storage";
 import { callClaudeWithContext, CLAUDE_MODELS } from "../claude";
@@ -102,7 +103,8 @@ Réponds seulement avec ce JSON : {"remplis":[numéros des cas remplis]}`,
 async function evenementsDepuis(userId: string, depuis: Date, jusqua: Date): Promise<Evenement[]> {
   const [faites, idees, notes] = await Promise.all([
     db.select({ id: tasks.id, texte: tasks.title, projectId: tasks.projectId, le: tasks.completedAt }).from(tasks)
-      .where(and(eq(tasks.userId, userId), eq(tasks.completed, true), isNotNull(tasks.completedAt), gte(tasks.completedAt, depuis), lt(tasks.completedAt, jusqua))),
+      .where(and(eq(tasks.userId, userId), eq(tasks.completed, true), isNotNull(tasks.completedAt), gte(tasks.completedAt, depuis), lt(tasks.completedAt, jusqua),
+        or(isNull(tasks.source), ne(tasks.source, SOURCE_VIE_PERSO)))),
     db.select({ texte: quickCaptureEntries.content, projectId: quickCaptureEntries.projectId, le: quickCaptureEntries.createdAt }).from(quickCaptureEntries)
       .where(and(eq(quickCaptureEntries.userId, userId), gte(quickCaptureEntries.createdAt, depuis), lt(quickCaptureEntries.createdAt, jusqua))),
     db.select({ texte: taskWorkspaceEntries.content, projectId: taskWorkspaceEntries.projectId, le: taskWorkspaceEntries.updatedAt }).from(taskWorkspaceEntries)
@@ -117,7 +119,8 @@ async function evenementsDepuis(userId: string, depuis: Date, jusqua: Date): Pro
 /** Le seul point d'entrée : ces événements, ou tout ce qui est arrivé depuis deux jours. `projetDemande` : celui qu'elle fait préparer, même s'il se fait le week-end. */
 export async function verifierRegles(userId: string, quoi: Evenement[] | "48h", premierJour: string, projetDemande?: number | null): Promise<{ regles: number; taches: number }> {
   const maintenant = new Date();
-  const evenements = quoi === "48h" ? await evenementsDepuis(userId, new Date(maintenant.getTime() - 48 * 3_600_000), maintenant) : quoi;
+  // Un moment perso coché ne remplit aucune règle.
+  const evenements = quoi === "48h" ? await evenementsDepuis(userId, new Date(maintenant.getTime() - 48 * 3_600_000), maintenant) : horsViePerso(quoi);
   if (evenements.length === 0) return { regles: 0, taches: 0 };
   // Un projet qui se fait le week-end ne reçoit pas de tâche en semaine : ses règles restent suivies.
   const weekend = await projetsDuWeekend(userId);

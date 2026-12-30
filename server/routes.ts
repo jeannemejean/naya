@@ -4551,7 +4551,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
         // « Quand X, alors Y » : cette tâche remplit peut-être une de ses règles. Après la réponse,
         // la coche n'attend jamais ; ce qui échoue ici repasse demain matin.
         if (filActifPour(userId)) {
-          void suivreTravail("règles quand-alors", verifierRegles(userId, [{ texte: task.title, projectId: task.projectId ?? null, tacheId: task.id }], parisTodayString(new Date())))
+          void suivreTravail("règles quand-alors", verifierRegles(userId, [{ texte: task.title, projectId: task.projectId ?? null, tacheId: task.id, source: task.source }], parisTodayString(new Date())))
             .catch((e: any) => console.error("[toggle] règles quand-alors :", e?.message ?? e));
         }
       }

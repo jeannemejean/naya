@@ -1,6 +1,7 @@
 // Branchement réel du tri des tâches qui traînent (tri.ts) : base, contexte complet, modèle.
-import { and, desc, eq, gte, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, ne, or } from "drizzle-orm";
 import { tasks } from "@shared/schema";
+import { SOURCE_VIE_PERSO } from "@shared/vie-perso";
 import { db } from "../../db";
 import { storage } from "../../storage";
 import { depot } from "../agent/depot";
@@ -13,11 +14,14 @@ import { SYSTEME_TRI, lireReponseTri, promptTri, type DepsTri } from "./tri";
 
 export const NOM_OUTIL_TRI = "trier_taches";
 
+// Les moments perso ne regardent pas le tri ; une tâche sans source reste lue.
+const travail = () => or(isNull(tasks.source), ne(tasks.source, SOURCE_VIE_PERSO));
+
 export const depsTri: DepsTri = {
   actif: (userId) => filActifPour(userId),
   taches: (userId, ids) => ids
-    ? (ids.length ? db.select().from(tasks).where(and(eq(tasks.userId, userId), inArray(tasks.id, ids))) : Promise.resolve([]))
-    : db.select().from(tasks).where(and(eq(tasks.userId, userId), eq(tasks.completed, false), isNull(tasks.archivedAt))),
+    ? (ids.length ? db.select().from(tasks).where(and(eq(tasks.userId, userId), inArray(tasks.id, ids), travail())) : Promise.resolve([]))
+    : db.select().from(tasks).where(and(eq(tasks.userId, userId), eq(tasks.completed, false), isNull(tasks.archivedAt), travail())),
   async objectifs(userId) {
     const carte = await chargerCarteMemo(userId, null);
     return carte.objectifs.filter((o) => objectifTravaillable(o.id, carte)).map((o) => ({
@@ -27,7 +31,7 @@ export const depsTri: DepsTri = {
   },
   projets: async (userId) => new Map((await storage.getProjects(userId, 200)).map((p) => [p.id, p.name])),
   faites: async (userId) => (await db.select({ titre: tasks.title }).from(tasks)
-    .where(and(eq(tasks.userId, userId), eq(tasks.completed, true), gte(tasks.completedAt, new Date(Date.now() - 14 * 86_400_000))))
+    .where(and(eq(tasks.userId, userId), eq(tasks.completed, true), gte(tasks.completedAt, new Date(Date.now() - 14 * 86_400_000)), travail()))
     .orderBy(desc(tasks.completedAt)).limit(40)).map((t) => t.titre),
   propositionsRecentes: (userId, depuis) => depot.propositionsCreeesDepuis(userId, [NOM_OUTIL_TRI], depuis),
   async demander(userId, e) {

@@ -6,6 +6,7 @@ import { passageUnique } from "./passage-unique";
 import { parisWallClockToInstant } from "../utils/timezone";
 import { plusJours } from "@shared/atelier";
 import { enVacances } from "./vacances/jours";
+import { horsViePerso } from "@shared/vie-perso";
 
 // ════════════════════════════════════════════════════════════════════════════════
 // BILAN DE FIN DE JOURNÉE (Part 4)
@@ -99,7 +100,8 @@ export async function runEndOfDayReflectionForUser(
     if ((prefs as any)?.planningStatus === "paused" || await enVacances(userId, today)) return { asked: false };
 
     const todayTasks = await storage.getTasksInRange(userId, today, today).catch(() => []);
-    const real = (todayTasks as any[]).filter((t) => t.type !== "milestone" && t.source !== "milestone");
+    // Les moments perso, repas compris, ne « glissent » pas : ni comptés, ni cités.
+    const real = horsViePerso(todayTasks as any[]).filter((t) => t.type !== "milestone" && t.source !== "milestone");
     const incomplete = real.filter((t) => !t.completed);
     if (incomplete.length < SLIP_THRESHOLD) return { asked: false, slipped: incomplete.length };
 

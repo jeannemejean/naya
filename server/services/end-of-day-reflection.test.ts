@@ -18,6 +18,7 @@ vi.mock("../storage", () => ({ storage }));
 vi.mock("./claude", () => ({ callClaude: vi.fn(async () => "Qu'est-ce qui a bloqué ?"), CLAUDE_MODELS: {} }));
 
 const { runEndOfDayReflection, scheduleEndOfDayReflection } = await import("./end-of-day-reflection");
+const { callClaude } = await import("./claude");
 
 beforeEach(() => {
   messages.length = 0; signaux.length = 0; vi.clearAllMocks();
@@ -42,6 +43,20 @@ describe("runEndOfDayReflection", () => {
     storage.getDayAvailability.mockResolvedValueOnce({ date: "2026-12-15", dayType: "off", notes: null });
     await runEndOfDayReflection();
     expect(storage.createPendingMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it("les moments perso, repas compris, ne comptent pas comme glissés", async () => {
+    const t = (id: number, source?: string | null) => ({ id, title: `T${id}`, type: "admin", completed: false, source });
+    storage.getTasksInRange.mockResolvedValueOnce([t(1, "vie_perso"), t(2, "vie_perso"), t(3, null)]);
+    await runEndOfDayReflection();
+    expect(storage.createPendingMessage).not.toHaveBeenCalled();
+    storage.getTasksInRange.mockResolvedValueOnce([t(1, "vie_perso"), t(2), t(3, null)]);
+    await runEndOfDayReflection();
+    expect(storage.createPendingMessage).toHaveBeenCalledTimes(1);
+    expect(storage.createBehavioralSignal).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringMatching(/^2 tâches/) }));
+    const [{ messages: [dit] }] = vi.mocked(callClaude).mock.calls[0] as any;
+    expect(dit.content).toContain("T2 ; T3");
+    expect(dit.content).not.toContain("T1");
   });
 
   it("le lendemain : une nouvelle question", async () => {
