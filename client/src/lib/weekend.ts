@@ -16,6 +16,8 @@ export interface VueWeekend {
   aPublier: Moment[]; courses: Moment | null; projetCuisine: number | null;
   /** « Changer d'avis » serait accepté : l'heure de Paris reste au serveur. */
   peutChanger: boolean;
+  /** Le jour à Paris, AAAA-MM-JJ. */
+  aujourdhui: string;
 }
 export type ReponseWeekend = { actif: false } | VueWeekend;
 export type Refus = "introuvable" | "trop_tard" | "invalide" | "prise" | "passee" | "panne";

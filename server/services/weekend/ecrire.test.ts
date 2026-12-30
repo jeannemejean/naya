@@ -186,11 +186,11 @@ describe("preparer", () => {
     expect(appel).toMatchObject({ rapide: true, delaiMs: 35_000, reprises: 0 });
     expect(appel.system + appel.prompt).not.toMatch(/milan/i);
     expect(appel.prompt).toContain("un café avec [PRENOM]");
-    expect(x.detail()).toMatchObject({ preparation: "prete", message: "Coucou Milan, un café samedi ?" });
+    expect(x.detail()).toMatchObject({ preparation: "prete", message: "Coucou Milan, un café samedi ?", messagePour: "2027-01-09 15:00" });
     expect(x.d.contexte).toHaveBeenCalledWith("u", null, "tiers");
     const y = choisi("monde", { qui: "Milan" }, { langue: "en", budget: 0 });
     await preparer("u", SAM, y.d);
-    expect(y.detail()).toMatchObject({ preparation: "sans_ia", message: "Hey, what are you up to on Saturday around 3 pm? I'd love to see you." });
+    expect(y.detail()).toMatchObject({ preparation: "sans_ia", message: "Hey, what are you up to on Saturday around 3 pm? I'd love to see you.", messagePour: "2027-01-09 15:00" });
   });
   it("monde : jeton oublié ou abîmé, le message type ; personne sans prénom, rien d'elle n'est envoyé", async () => {
     for (const message of ["Coucou, un café ?", "Coucou [Prénom], un café ?"]) {

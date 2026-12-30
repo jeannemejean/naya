@@ -52,4 +52,6 @@ export interface VueWeekend {
   courses: Moment | null; projetCuisine: number | null;
   /** « Changer d'avis » serait accepté à cet instant. */
   peutChanger: boolean;
+  /** Le jour à Paris. */
+  aujourdhui: string;
 }

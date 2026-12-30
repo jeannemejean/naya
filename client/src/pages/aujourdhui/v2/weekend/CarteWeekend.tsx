@@ -122,7 +122,7 @@ export function CarteWeekend({ projets }: { projets: Array<{ id: number; name: s
       case "projet": return projet.etat && <PropositionProjet etat={projet.etat} nom={nomProjet} occupe={projet.regler.isPending} rate={projet.regler.isError} onRepondre={(oui) => void repondreProjet(oui)} onPlusTard={() => setPlusTard(true)} />;
       case "attente": case "decide": return <Decide vue={vue} w={w} attente={ecran.nom === "attente"} occupe={occupe} onRecette={() => setLocal({ recette: true })} onChanger={changer} />;
       case "rien": return <Rien vue={vue} occupe={occupe} onChanger={changer} />;
-      case "jour": return <Jour w={w} principale={ecran.principale} occupe={occupe} onRecette={() => setLocal({ recette: true })} onFlemme={flemme} onFait={() => void repondre("fait", "bravo")} onPasCetteFois={() => void geste({ geste: "pas_cette_fois" }, { retire: "pas_cette_fois" })} />;
+      case "jour": return <Jour w={w} aujourdhui={vue.aujourdhui} principale={ecran.principale} occupe={occupe} onRecette={() => setLocal({ recette: true })} onFlemme={flemme} onFait={() => void repondre("fait", "bravo")} onPasCetteFois={() => void geste({ geste: "pas_cette_fois" }, { retire: "pas_cette_fois" })} />;
       case "flemme": return <Flemme occupe={occupe} onFait={() => void repondre("flemme", "bravo")} onRevenir={() => void geste({ geste: "annuler", cible: "flemme" }, { recette: true })} />;
       case "recette": return <Recette vue={vue} w={w} occupe={occupe} onFait={() => void repondre("fait", "bravo")} onFlemme={flemme} onFermer={fermer} />;
       case "bilan": return <Bilan w={w} occupe={occupe} onRepondre={(r) => void repondre(r, r === "pas_fait" ? "pourquoi" : "bravo")} />;

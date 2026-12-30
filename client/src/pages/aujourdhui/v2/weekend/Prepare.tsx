@@ -3,24 +3,27 @@
 import { useState, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { Weekend } from "@shared/weekend";
+import { messageDuMoment } from "@shared/weekend-message";
 import { cn } from "@/lib/utils";
 import { AGENDA, verifierAgenda } from "@/lib/weekend";
-import { BTN, LIEN_W, momentDe, TEXTE_LIBRE, valeursQuand } from "./commun";
+import { BTN, LIEN_W, TEXTE_LIBRE } from "./commun";
 
-export function MessageACopier({ w }: { w: Weekend }) {
+export function MessageACopier({ w, aujourdhui }: { w: Weekend; aujourdhui: string }) {
   const { t, i18n } = useTranslation();
-  const [etat, setEtat] = useState<"copie" | "rate" | null>(null);
+  // Le texte copié, pas seulement « copié » : si le message change, la phrase ne vaut plus.
+  const [essai, setEssai] = useState<{ texte: string; issue: "copie" | "rate" } | null>(null);
   if (w.detail.preparation === "en_cours") return <p role="status" className="rounded-champ bg-card px-4 py-3">{t("weekend.message.enCours")}</p>;
-  const message = w.detail.message?.trim() || t("weekend.message.secours", valeursQuand(i18n.language, momentDe(w)));
+  const message = messageDuMoment(w, aujourdhui, i18n.language?.startsWith("en") ? "en" : "fr");
+  const issue = essai?.texte === message ? essai.issue : null;
   const copier = async () => {
-    try { await navigator.clipboard.writeText(message); setEtat("copie"); } catch { setEtat("rate"); }
+    try { await navigator.clipboard.writeText(message); setEssai({ texte: message, issue: "copie" }); } catch { setEssai({ texte: message, issue: "rate" }); }
   };
   return (
     <div className="rounded-champ bg-card px-4 py-3">
       <p className={cn(TEXTE_LIBRE, "select-text")}>{message}</p>
       <div className="flex flex-wrap items-center gap-x-4">
         <button type="button" className={LIEN_W} onClick={() => void copier()}>{t("weekend.message.copier")}</button>
-        <p role="status">{etat ? t(`weekend.message.${etat}`) : ""}</p>
+        <p role="status">{issue ? t(`weekend.message.${issue}`) : ""}</p>
       </div>
     </div>
   );

@@ -26,7 +26,7 @@ export function Decide({ vue, w, attente, occupe, onRecette, onChanger }: { vue:
         </div>
       )}
       {vue.courses && <p className={INFO}>{t(recette ? "weekend.decide.courses" : "weekend.decide.coursesSansListe", valeursQuand(i18n.language, vue.courses))}</p>}
-      {w.choix === "monde" && <MessageACopier w={w} />}
+      {w.choix === "monde" && <MessageACopier w={w} aujourdhui={vue.aujourdhui} />}
       {w.choix === "autre" && <PremierGeste w={w} />}
       <div className={GESTES}>
         <LienAgenda className={BTN_FORT} />

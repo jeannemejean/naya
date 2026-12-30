@@ -23,7 +23,7 @@ const refus = (erreur: Erreur): Issue => ({ ok: false, erreur });
 const SANS_CHOIX = {
   choix: null, jour: null, heure: null, dureeMin: null, reponse: null, raison: null,
   detail: {
-    idee: undefined, quoi: undefined, qui: undefined, message: undefined, premierGeste: undefined, recette: undefined,
+    idee: undefined, quoi: undefined, qui: undefined, message: undefined, messagePour: undefined, premierGeste: undefined, recette: undefined,
     preparation: undefined, prepareeDepuis: undefined, prepareePour: undefined, coursesAilleurs: undefined, coches: undefined, flemme: undefined,
     decision: undefined, creneauxPoses: undefined, cocheVue: undefined,
   },
@@ -120,7 +120,7 @@ export async function vue(userId: string, d: DepsWeekend): Promise<VueWeekend> {
     flemmeDabord: (w?.choix ?? "cuisiner") === "cuisiner" && appris.flemmeDabord.includes("cuisiner"),
     aPublier: carte === "rien" ? await d.aPublierALaMain(userId, e.samedi) : [],
     courses: courses ? { jour: courses.jour, heure: courses.heure } : null,
-    projetCuisine: d.projetCuisine(userId), peutChanger: peutChanger(w, e.i, joursLibres),
+    projetCuisine: d.projetCuisine(userId), peutChanger: peutChanger(w, e.i, joursLibres), aujourdhui: e.i.jour,
   };
 }
 

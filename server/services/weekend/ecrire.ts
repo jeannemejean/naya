@@ -2,12 +2,13 @@
 // geste, en fond. Sans IA (plafond, panne, réponse inutilisable), il reste toujours une version à montrer.
 import { languageDirective, type Language } from "@shared/language";
 import { apprentissage, carteDuMoment, samediDe, type Detail, type Idee, type Weekend } from "@shared/weekend";
+import { messageType, momentEcrit, nomDuJour } from "@shared/weekend-message";
 import type { z } from "zod/v4";
 import { NAYA_SYSTEM_VOICE } from "../../naya-voice";
 import { nettoyerProfond } from "../vie-perso/consignes";
 import type { DepsViePerso } from "../vie-perso/service";
 import {
-  cleTitre, GESTE_CUISINE, ideesSansIa, messageType, nomDuJour, promptGeste, promptIdees, promptMessage, promptRecette,
+  cleTitre, GESTE_CUISINE, ideesSansIa, promptGeste, promptIdees, promptMessage, promptRecette,
   SCHEMA_IDEES, SCHEMA_MESSAGE, SCHEMA_PREMIER_GESTE, SCHEMA_RECETTE, SYSTEME_GESTE, SYSTEME_IDEES, SYSTEME_MESSAGE, SYSTEME_RECETTE,
 } from "./consignes";
 import { avantParams } from "./journal";
@@ -140,9 +141,11 @@ function travailPour(userId: string, w: Weekend, langue: Language, d: Deps): Tra
     };
   }
   if (choix === "monde") {
-    const jour = nomDuJour(w.jour ?? samedi, d.maintenant().jour, langue), heure = w.heure ?? "15:00";
+    const date = w.jour ?? samedi, heure = w.heure ?? "15:00", jour = nomDuJour(date, d.maintenant().jour, langue);
+    // Le moment dont parle le texte : si le créneau bouge ensuite, l'écran ne le montre plus.
+    const messagePour = momentEcrit(date, heure);
     return {
-      secours: { message: messageType(quoi ?? null, jour, heure, langue) },
+      secours: { message: messageType({ quoi: quoi ?? null, jour, heure, langue }), messagePour },
       ecrire: async () => {
         // Le nom reste ici : l'IA n'en voit que la place.
         const { nom, plusieurs, quoi: activite } = destinataire(qui ?? null, quoi ?? null, langue);
@@ -151,7 +154,7 @@ function travailPour(userId: string, w: Weekend, langue: Language, d: Deps): Tra
           destinataire: "tiers", prompt: promptMessage({ nom: nom !== null, plusieurs, quoi: activite, jour, heure, langue }),
         }, d);
         const message = r && poserPrenom(r.message, nom);
-        return message ? { message } : null;
+        return message ? { message, messagePour } : null;
       },
     };
   }

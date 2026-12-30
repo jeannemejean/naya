@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { schemaJson } from "../ai/structure";
 import {
-  cleTitre, FLEMME, GESTE_CUISINE, ideesSansIa, messageType, nomDuJour, promptGeste, promptIdees, promptMessage, promptRecette,
+  cleTitre, FLEMME, GESTE_CUISINE, ideesSansIa, promptGeste, promptIdees, promptMessage, promptRecette,
   SCHEMA_IDEES, SCHEMA_MESSAGE, SCHEMA_PREMIER_GESTE, SCHEMA_RECETTE, SYSTEME_IDEES, SYSTEME_MESSAGE, SYSTEME_RECETTE,
 } from "./consignes";
 
@@ -131,22 +131,8 @@ describe("sans IA", () => {
     expect(cleTitre(" Crème  Brûlée ")).toBe(cleTitre("creme brulee"));
     expect(cleTitre("Crêpes")).not.toBe(cleTitre("Crêpes salées"));
   });
-  it("message type en français et en anglais, toujours sous 300 caractères", () => {
-    expect(messageType(null, "samedi", "11:00", "fr")).toBe("Coucou, tu fais quoi samedi vers 11 h ? J'ai très envie de te voir.");
-    expect(messageType("un café", "samedi", "15:30", "fr")).toBe("Coucou, tu fais quoi samedi vers 15 h 30 ? J'ai très envie de te voir. Mon idée : un café.");
-    expect(messageType("a coffee", "Saturday", "15:30", "en")).toBe("Hey, what are you up to on Saturday around 3:30 pm? I'd love to see you. My idea: a coffee.");
-    expect(messageType(null, "today", "12:00", "en")).toContain("up to today around 12 pm?");
-    for (const x of ["x", "🍜"]) {
-      const m = messageType(`a${x.repeat(900)}`, "aujourd'hui", "11:30", "fr");
-      expect(m.length).toBeLessThan(300);
-      expect(m.isWellFormed()).toBe(true);
-    }
+  it("une phrase coupée ne casse pas un caractère", () => {
     expect(promptGeste(`a${"🍜".repeat(400)}`).isWellFormed()).toBe(true);
-  });
-  it("le jour, dit simplement", () => {
-    expect(nomDuJour("2027-01-09", "2027-01-08", "fr")).toBe("samedi");
-    expect(nomDuJour("2027-01-10", "2027-01-08", "en")).toBe("Sunday");
-    expect([nomDuJour("2027-01-09", "2027-01-09", "fr"), nomDuJour("2027-01-09", "2027-01-09", "en")]).toEqual(["aujourd'hui", "today"]);
   });
   it("version flemme et premier geste, dans les deux langues", () => {
     expect(FLEMME.fr).toBe("Cuisine ce que tu veux, filme un seul plan de 20 secondes.");

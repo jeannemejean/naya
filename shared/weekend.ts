@@ -10,6 +10,8 @@ export interface Idee { titre: string; dureeMin: number; pourquoi: string }
 export interface Recette { ingredients: { article: string; quantite: string }[]; etapes: string[]; plans: string[] }
 export interface Detail {
   idees?: Idee[]; fournees?: number; idee?: Idee; quoi?: string; qui?: string; message?: string; premierGeste?: string;
+  /** « AAAA-MM-JJ HH:MM » : le créneau dont parle `message`. Déplacé depuis, le message ne vaut plus. */
+  messagePour?: string;
   recette?: Recette; preparation?: "en_cours" | "prete" | "sans_ia"; prepareeDepuis?: string;
   /** La décision déjà préparée, réussie ou non : une seule tentative chacune. */
   prepareePour?: string;

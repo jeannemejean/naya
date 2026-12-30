@@ -2,13 +2,12 @@
 // (Seule exception voulue : un prénom tapé dans une exclusion ou un régime, voir `membresAnonymes`.)
 // Message : un jeton tient la place du nom, remis ici après coup. Foyer : « Personne 1 », « Personne 2 ».
 import type { Language } from "@shared/language";
+import { lireQui, motCommun, uneLigne } from "@shared/weekend-message";
 import type { MembrePrompt } from "../vie-perso/consignes";
 
 export const PRENOM = "[PRENOM]";
 export const MESSAGE_MAX = 299;
-const NOM_MAX = 60;
 
-const uneLigne = (s: string) => s.replace(/\s+/g, " ").trim();
 /** Remplace un mot (ou des mots) entier, jamais un morceau de mot. */
 function remplacer(texte: string, mots: string, par: string, o: { exact: boolean }): string {
   if (!mots.trim()) return texte;
@@ -17,14 +16,6 @@ function remplacer(texte: string, mots: string, par: string, o: { exact: boolean
 }
 
 // ─── Le message à quelqu'un ──────────────────────────────────────────────────────────────
-
-const SEPARATEURS = /\s*(?:,|&|\+|\s(?:et|and)\s)\s*/i;
-const NOM = /^\p{Lu}[\p{L}\p{M}'’.-]*(?: \p{Lu}[\p{L}\p{M}'’.-]*){0,2}$/u;
-/** Le téléphone met une majuscule au premier mot : « Mes parents », « Copines » ne sont pas des prénoms. */
-const PAS_UN_NOM = new Set(("ma mon mes ta ton tes sa son ses notre nos la le les l un une des my our the a an some "
-  + "parents ami amie amis amies copain copine copains copines famille voisin voisine voisins voisines collègue collègues "
-  + "quelqu'un personne friend friends family neighbour neighbours neighbor neighbors colleague colleagues someone anyone").split(" "));
-const commun = (mot: string) => PAS_UN_NOM.has(mot.toLowerCase().replace(/’/g, "'"));
 
 const ACCENTS = /[\u0300-\u036f]/g;
 /** Comme `remplacer`, sans tenir compte de la casse ni des accents : « lea » est aussi Léa. */
@@ -46,19 +37,17 @@ export interface Destinataire { nom: string | null; plusieurs: boolean; quoi: st
 
 /** À qui écrire : `nom` n'est rempli que pour un ou des prénoms. `quoi` est rendu sans aucun nom de « qui ». */
 export function destinataire(qui: string | null, quoi: string | null, langue: Language): Destinataire {
-  const dit = uneLigne(qui ?? "");
-  const parts = dit.split(SEPARATEURS).filter(Boolean);
-  const estNom = parts.length > 0 && Array.from(dit).length <= NOM_MAX
-    && parts.every((p) => NOM.test(p) && !p.split(" ").some(commun));
+  const { dit, parts, nom } = lireQui(qui);
+  const estNom = nom !== null;
   let activite = quoi ? uneLigne(quoi) : null;
   if (activite) {
     const par = estNom ? PRENOM : langue === "en" ? "you" : "toi";
-    const mots = dit.split(/[\s,&+]+/).filter((m) => /^\p{Lu}.*\p{L}/u.test(m) && !commun(m));
+    const mots = dit.split(/[\s,&+]+/).filter((m) => /^\p{Lu}.*\p{L}/u.test(m) && !motCommun(m));
     for (const m of [dit, ...parts, ...mots].sort((a, b) => b.length - a.length)) activite = masquer(activite, m, par);
     // « Léa et Milan » : un seul jeton pour tous.
     if (estNom) activite = activite.replace(/\[PRENOM\](?:\s*(?:,|&|\+|et|and)\s*\[PRENOM\])+/g, PRENOM);
   }
-  return { nom: estNom ? dit : null, plusieurs: estNom && parts.length > 1, quoi: activite };
+  return { nom, plusieurs: estNom && parts.length > 1, quoi: activite };
 }
 
 /** Le message avec le nom à la place du jeton, ou null si le jeton manque, se répète, est abîmé, ou si c'est trop long. */

@@ -5,8 +5,8 @@ import { majuscule } from "@/lib/strategies-textes";
 import { BTN, BTN_FORT, GESTES, LIEN_W, momentDe, Titre, titreDuChoix, valeursQuand } from "./commun";
 import { LienAgenda, MessageACopier, PremierGeste } from "./Prepare";
 
-export function Jour({ w, principale, occupe, onRecette, onFlemme, onFait, onPasCetteFois }: {
-  w: Weekend; principale: "recette" | "flemme" | "fait"; occupe: boolean;
+export function Jour({ w, aujourdhui, principale, occupe, onRecette, onFlemme, onFait, onPasCetteFois }: {
+  w: Weekend; aujourdhui: string; principale: "recette" | "flemme" | "fait"; occupe: boolean;
   onRecette: () => void; onFlemme: () => void; onFait: () => void; onPasCetteFois: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -20,7 +20,7 @@ export function Jour({ w, principale, occupe, onRecette, onFlemme, onFait, onPas
       </div>
       <PremierGeste w={w} />
       {/* Décidé le jour même, l'écran « décidé » ne s'est jamais affiché : le message est ici aussi. */}
-      {w.choix === "monde" && <MessageACopier w={w} />}
+      {w.choix === "monde" && <MessageACopier w={w} aujourdhui={aujourdhui} />}
       <div className={GESTES}>
         {principale === "fait" ? <button type="button" className={BTN_FORT} disabled={occupe} onClick={onFait}>{t("weekend.jour.fait")}</button>
           : principale === "flemme" ? [flemme, y] : [y, flemme]}

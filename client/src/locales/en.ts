@@ -6644,7 +6644,6 @@ const en = {
   },
   message: {
    enCours: "Naya is writing your message…",
-   secours: "Hey, what are you up to on {{jour}} around {{heure}}? I'd love to see you.",
    copier: "Copy the message",
    copie: "Message copied",
    rate: "Copying didn't work: select the text.",

@@ -3,6 +3,7 @@
 import { z } from "zod/v4";
 import type { Language } from "@shared/language";
 import type { Idee } from "@shared/weekend";
+import { couper, heureDite, uneLigne } from "@shared/weekend-message";
 import { blocInspirations, ligneMembre, neutraliser, type MembrePrompt, type RecettePrompt } from "../vie-perso/consignes";
 import { dureeCreneau } from "./creneaux";
 import { membresAnonymes, MESSAGE_MAX, PRENOM, sansPrenoms } from "./prenoms";
@@ -87,9 +88,6 @@ export const SYSTEME_GESTE = `Elle a écrit en une phrase ce dont elle a envie c
 - N'invente aucun détail absent de sa phrase.
 ${REGLES_COMMUNES}`;
 
-const uneLigne = (s: string) => s.replace(/\s+/g, " ").trim();
-/** Par caractères entiers : un émoji coupé en deux ne s'écrit pas en base. */
-const couper = (s: string, n: number) => Array.from(s).slice(0, n).join("");
 /** Un texte saisi, sur une seule ligne et borné : un retour à la ligne n'y fabrique pas une rubrique. */
 const saisi = (s: string) => neutraliser(couper(uneLigne(s), 300));
 const demande = (lignes: string[]) => `<demande>\n${lignes.join("\n")}\n</demande>`;
@@ -135,22 +133,6 @@ export function promptMessage(o: { nom: boolean; plusieurs: boolean; quoi: strin
 
 export const promptGeste = (phrase: string) => demande([saisi(phrase)]);
 
-// ─── Dire le jour et l'heure ─────────────────────────────────────────────────────────────
-
-/** « samedi », ou « aujourd'hui » quand c'est le cas. Jours AAAA-MM-JJ. */
-export function nomDuJour(jour: string, aujourdhui: string, langue: Language): string {
-  if (jour === aujourdhui) return langue === "en" ? "today" : "aujourd'hui";
-  return new Intl.DateTimeFormat(langue === "en" ? "en-GB" : "fr-FR", { weekday: "long", timeZone: "UTC" }).format(new Date(`${jour}T12:00:00Z`));
-}
-
-/** « 15 h 30 », « 3:30 pm ». */
-function heureDite(heure: string, langue: Language): string {
-  const [h, m] = heure.split(":").map(Number);
-  const mm = String(m).padStart(2, "0");
-  if (langue === "en") return `${h % 12 || 12}${m ? `:${mm}` : ""} ${h < 12 ? "am" : "pm"}`;
-  return `${h} h${m ? ` ${mm}` : ""}`;
-}
-
 // ─── Sans IA ─────────────────────────────────────────────────────────────────────────────
 
 export const FLEMME: Record<Language, string> = {
@@ -171,13 +153,4 @@ export function ideesSansIa(recettes: RecettePrompt[], dejaFaites: string[], dur
   const dureeMin = dureeCreneau("cuisiner", undefined, { sansIa: true, dureeMax });
   return recettes.filter((r) => r.avis === "aime" && !ecartees.has(cleTitre(r.titre))).slice(0, 3)
     .map((r) => ({ titre: r.titre, dureeMin, pourquoi: "" }));
-}
-
-/** `jour` tel qu'il se dit (voir `nomDuJour`), `heure` HH:MM. */
-export function messageType(quoi: string | null, jour: string, heure: string, langue: Language): string {
-  const idee = quoi && couper(uneLigne(quoi), 100);
-  if (langue === "en") {
-    return `Hey, what are you up to ${jour === "today" ? jour : `on ${jour}`} around ${heureDite(heure, langue)}? I'd love to see you.${idee ? ` My idea: ${idee}.` : ""}`;
-  }
-  return `Coucou, tu fais quoi ${jour} vers ${heureDite(heure, langue)} ? J'ai très envie de te voir.${idee ? ` Mon idée : ${idee}.` : ""}`;
 }

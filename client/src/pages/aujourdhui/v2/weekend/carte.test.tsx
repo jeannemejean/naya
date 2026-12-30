@@ -9,7 +9,7 @@ const w = (x: Partial<Weekend> = {}): Weekend => ({
   samedi: "2027-01-09", statut: "decide", choix: "cuisiner", jour: "2027-01-09", heure: "11:00", dureeMin: 105, detail: {}, reponse: null, raison: null, ...x,
 });
 const vue = (x: Partial<VueWeekend>): VueWeekend => ({
-  actif: true, carte: "decide", weekend: w(), joursLibres: ["2027-01-09"], derniersBouger: [], rappel: null, flemmeDabord: false, aPublier: [], courses: null, projetCuisine: 12, peutChanger: true, ...x,
+  actif: true, carte: "decide", weekend: w(), joursLibres: ["2027-01-09"], derniersBouger: [], rappel: null, flemmeDabord: false, aPublier: [], courses: null, projetCuisine: 12, peutChanger: true, aujourdhui: "2027-01-08", ...x,
 });
 const carte = (data?: unknown) => {
   const cache = cacheNeuf();
@@ -34,13 +34,22 @@ describe("CarteWeekend", () => {
   it("sans IA et sans texte : un message et un premier geste quand même", () => {
     const monde = carte(vue({ weekend: w({ choix: "monde", heure: "15:00", detail: { qui: "Léa", preparation: "sans_ia" } }) }));
     expect(monde).toContain("Voir Léa, samedi à 15 h");
-    expect(monde).toContain("Coucou, tu fais quoi samedi vers 15 h ?");
+    expect(monde).toContain("Coucou Léa, tu fais quoi samedi vers 15 h ?");
     expect(carte(vue({ carte: "jour", weekend: w({ detail: { preparation: "sans_ia" } }) }))).toContain("Sortir les ingrédients");
   });
   it("le texte libre reste du texte, même s'il ressemble à du code ou à un modèle", () => {
     const html = carte(vue({ weekend: w({ choix: "autre", detail: { quoi: "<img src=x> {{jour}} $t(common.save)" } }) }));
     expect(html).toContain("&lt;img src=x&gt; {{jour}} $t(common.save), samedi à 11 h");
     expect(html).not.toContain("<img");
+  });
+  it("créneau déplacé : le message dit la nouvelle heure, sur les deux écrans qui le montrent", () => {
+    const detail = { qui: "Léa", message: "Coucou Léa, samedi vers 15 h ?", messagePour: "2027-01-09 15:00", preparation: "prete" as const };
+    expect(carte(vue({ weekend: w({ choix: "monde", heure: "15:00", detail }) }))).toContain("Coucou Léa, samedi vers 15 h ?");
+    for (const [ecran, aujourdhui, dit] of [["decide", "2027-01-08", "samedi vers 17 h"], ["jour", "2027-01-09", "aujourd&#x27;hui vers 17 h"]] as const) {
+      const html = carte(vue({ carte: ecran, aujourdhui, weekend: w({ choix: "monde", heure: "17:00", detail }) }));
+      expect(html).toContain(dit);
+      expect(html).not.toContain("15 h");
+    }
   });
   it("les courses n'annoncent la liste que si elle existe", () => {
     const courses = { jour: "2027-01-08", heure: "18:30" }, recette = { ingredients: [], etapes: [], plans: [] };

@@ -13,7 +13,7 @@ const w = (x: Partial<Weekend> = {}): Weekend => ({
 });
 const vue = (x: Partial<VueWeekend> = {}): VueWeekend => ({
   actif: true, carte: "question", weekend: null, joursLibres: ["2027-01-09", "2027-01-10"], derniersBouger: [], rappel: null,
-  flemmeDabord: false, aPublier: [], courses: null, projetCuisine: 12, peutChanger: true, ...x,
+  flemmeDabord: false, aPublier: [], courses: null, projetCuisine: 12, peutChanger: true, aujourdhui: "2027-01-08", ...x,
 });
 
 describe("prochainEcran", () => {

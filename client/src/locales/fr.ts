@@ -6648,7 +6648,6 @@ const fr = {
   },
   message: {
    enCours: "Naya écrit ton message…",
-   secours: "Coucou, tu fais quoi {{jour}} vers {{heure}}\u00a0? J'ai très envie de te voir.",
    copier: "Copier le message",
    copie: "Message copié",
    rate: "La copie n'a pas marché\u00a0: sélectionne le texte.",

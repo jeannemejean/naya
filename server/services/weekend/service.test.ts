@@ -214,7 +214,7 @@ describe("vue : la carte suit la tâche", () => {
     const x = await cuisinerDecide();
     Object.assign(x.principal()!, { jour: DIM, heure: "15:00", duree: 60 });
     x.m.quand = a(SAM, "12:00");
-    expect(await vue("u", x.d)).toMatchObject({ carte: "decide", weekend: { jour: DIM, heure: "15:00", dureeMin: 60 } });
+    expect(await vue("u", x.d)).toMatchObject({ carte: "decide", aujourdhui: SAM, weekend: { jour: DIM, heure: "15:00", dureeMin: 60 } });
   });
   it("principal supprimé ou archivé : « pas cette fois »", async () => {
     for (const oter of [(x: any) => { x.m.taches = x.m.taches.filter((t: Tache) => t.cle !== "principal"); }, (x: any) => { x.principal().archivee = true; }]) {
@@ -238,7 +238,7 @@ describe("vue : la carte suit la tâche", () => {
 describe("geste : changer", () => {
   it("retire les créneaux, efface l'ancien choix, garde les idées et rouvre jusqu'au dimanche", async () => {
     const x = await cuisinerDecide();
-    Object.assign(x.lu().detail, { recette: RECETTE, preparation: "prete", prepareeDepuis: "x", coches: [0], flemme: true });
+    Object.assign(x.lu().detail, { message: "Coucou", messagePour: `${SAM} 11:00`, recette: RECETTE, preparation: "prete", prepareeDepuis: "x", coches: [0], flemme: true });
     x.m.quand = a(SAM, "13:00");
     expect(await geste("u", "changer", x.d)).toEqual({ ok: true });
     expect(x.m.taches).toEqual([]);
