@@ -4638,7 +4638,7 @@ const en = {
    },
    video: "The video of the Reel {{titre}}",
    legende: "Caption", enregistre: "Saved", enregistrer: "Save",
-   depart: "Going out", musique: "Music", marques: "Accounts", changer: "Change", changerQuoi: "Change: {{quoi}}", fermer: "Close",
+   depart: "Going out", musique: "Music", marques: "Brands", changer: "Change", changerQuoi: "Change: {{quoi}}", fermer: "Close",
    departAide: "Date and time it goes out", musiqueAuto: "Today's top track", sansMusique: "No music", musiqueDe: "{{titre}}, {{artiste}}", musiqueIllisible: "Today's chart isn't loading. Try again in a moment.",
    aucunCompte: "None", comptesAide: "Tagged accounts, separated by commas", comptesInvalides: "One of these accounts isn't valid.",
    aVerifier: "To check on Instagram: {{comptes}}",

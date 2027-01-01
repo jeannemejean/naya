@@ -4642,7 +4642,7 @@ const fr = {
    },
    video: "La vidéo du Reel {{titre}}",
    legende: "Légende", enregistre: "Enregistré", enregistrer: "Enregistrer",
-   depart: "Départ", musique: "Musique", marques: "Comptes", changer: "Changer", changerQuoi: "Changer : {{quoi}}", fermer: "Fermer",
+   depart: "Départ", musique: "Musique", marques: "Marques", changer: "Changer", changerQuoi: "Changer : {{quoi}}", fermer: "Fermer",
    departAide: "Date et heure du départ", musiqueAuto: "La mieux classée du jour", sansMusique: "Sans musique", musiqueDe: "{{titre}}, {{artiste}}", musiqueIllisible: "Le classement du jour ne se charge pas. Réessaie dans un instant.",
    aucunCompte: "Aucun", comptesAide: "Les comptes identifiés, séparés par une virgule", comptesInvalides: "Un de ces comptes n'est pas valable.",
    aVerifier: "À vérifier sur Instagram : {{comptes}}",

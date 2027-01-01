@@ -17,7 +17,7 @@ export function Pourquoi({ sujet: s, avecThese = false }: { sujet: SujetVue; ave
   const these = avecThese ? s.these : "";
   if (!these && !s.decision && !s.hypothese) return null;
   return (
-    <details>
+    <details className="open:basis-full">
       <summary className={RESUME}>{t("edito.pourquoi")}</summary>
       <div className="space-y-2 pb-2 text-[15px] leading-relaxed text-foreground">
         {these && <p>{insecables(these)}</p>}
@@ -29,10 +29,10 @@ export function Pourquoi({ sujet: s, avecThese = false }: { sujet: SujetVue; ave
 }
 
 const LIEN_SOURCE = "block break-words py-2 text-[15px] text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-export function Sources({ sujet: s, images = [] }: { sujet: SujetVue; images?: ImageRendue[] }) {
+export function Sources({ sujet: s, images = [], className = "min-w-0 flex-1" }: { sujet: SujetVue; images?: ImageRendue[]; className?: string }) {
   const { t, i18n } = useTranslation();
   return (
-    <details className="min-w-0 flex-1">
+    <details className={className}>
       <summary className={RESUME}>{t("edito.sources", { count: s.sources.length })}</summary>
       <ul className="space-y-1 pb-1">
         {s.sources.map((x) => (

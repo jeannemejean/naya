@@ -11,10 +11,11 @@ import { editionApi, insecables, nomSujet } from "@/lib/edition";
 import { majuscule } from "@/lib/strategies-textes";
 import { erreurReel, momentDit, phraseReel, reelsApi, reglagesModifiables, texteModifiable, titreReel, type ResultatGeste } from "@/lib/reels-edito";
 import { Pourquoi, RESUME, Sources } from "./CarteSujet";
-import ReglagesReel, { CHAMP, type ReglagesRef } from "./ReglagesReel";
+import ReglagesReel, { CHAMP, CONTOUR, type ReglagesRef } from "./ReglagesReel";
 import TexteReel from "./TexteReel";
 
 // Une demi-seconde : la couverture est posée, c'est l'image que Metricool prendra aussi.
+const REPLI = "open:basis-full";
 const debutDe = (url: string) => `${url}#t=0.5`;
 
 function Demande({ prochainPassage, occupe, onEnvoyer, onFermer }: { prochainPassage: string; occupe: boolean; onEnvoyer: (texte: string) => void; onFermer: () => void }) {
@@ -55,15 +56,15 @@ export default function CarteReel({ sujet: s, reel: r, reels, jour, onChange }: 
   });
   const annuler = () => agir(async () => { const x: ResultatGeste = await reelsApi.annuler(r.id); if (x.etat === "en_ligne") toast({ title: t("edito.reel.dejaEnLigne") }); });
   const demander = (texte: string) => agir(async () => { await reelsApi.demander(r.id, texte); setDemande(false); });
-  const ecarter = <Button variant="ghost" className="h-11" disabled={occupe} aria-label={t("edito.ecarterSujet", { sujet: nomSujet(s) })} onClick={() => agir(() => editionApi.ecarter(s.id))}>{t("edito.ecarter")}</Button>;
-  const boutonDemande = <Button variant="outline" className="h-11" disabled={occupe} onClick={() => setDemande(true)}>{t("edito.reel.demander")}</Button>;
+  const ecarter = <Button variant="ghost" className="h-11 text-foreground" disabled={occupe} aria-label={t("edito.ecarterSujet", { sujet: nomSujet(s) })} onClick={() => agir(() => editionApi.ecarter(s.id))}>{t("edito.ecarter")}</Button>;
+  const boutonDemande = <Button variant="outline" className={`h-11 shadow-none ${CONTOUR}`} disabled={occupe} onClick={() => setDemande(true)}>{t("edito.reel.demander")}</Button>;
   const formulaire = <Demande prochainPassage={reels.prochainPassage} occupe={occupe} onEnvoyer={demander} onFermer={() => setDemande(false)} />;
 
   const entete = (
     <header className="min-w-0 space-y-1">
       <p className="text-[14px] text-muted-foreground">{[s.jour !== jour ? majuscule(jourAffiche(s.jour, i18n.language, { weekday: "long", day: "numeric", month: "long" })) : null, nomSujet(s)].filter(Boolean).join(" · ")}</p>
       <h2 className="text-[20px] font-semibold leading-snug text-foreground sm:text-[22px]">{titre}</h2>
-      {!aRegarder && <p role="status" className={`text-[16px] ${rate ? "text-destructive" : "text-foreground"}`}>{insecables(phraseReel(r, reels.prochainPassage, t, i18n.language))}</p>}
+      {!aRegarder && <p role="status" className={`text-[16px] ${rate ? "text-destructive" : r.affichage === "programme" ? "font-medium text-primary" : "text-foreground"}`}>{insecables(phraseReel(r, reels.prochainPassage, t, i18n.language))}</p>}
       {/* « raison » d'un Reel encore ouvert : ce que Naya ou Claude n'a pas pu changer. */}
       {r.raison && !rate && r.affichage !== "arrete" && <p className="text-[15px] text-foreground">{insecables(r.raison)}</p>}
       {r.demande && !aRegarder && <p className="text-[15px] text-muted-foreground">{t("edito.reel.taDemande", { texte: r.demande })}</p>}
@@ -89,15 +90,16 @@ export default function CarteReel({ sujet: s, reel: r, reels, jour, onChange }: 
             )}
           </div>
         </div>
-        <div className="pt-3">
-          {r.texte && <details><summary className={RESUME}>{t("edito.reel.texte")}</summary><TexteReel reel={r} prochainPassage={reels.prochainPassage} onChange={onChange} /></details>}
+        <div className="flex flex-wrap gap-x-7 pt-3">
+          {r.texte && <details className={REPLI}><summary className={RESUME}>{t("edito.reel.texte")}</summary><TexteReel reel={r} prochainPassage={reels.prochainPassage} onChange={onChange} /></details>}
           <Pourquoi sujet={s} avecThese />
-          <Sources sujet={s} images={r.images} />
+          <Sources sujet={s} images={r.images} className={REPLI} />
         </div>
       </article>
     );
   }
 
+  const ecartable = s.etat === "a_relire" && r.affichage !== "arrete";
   const partant = r.affichage === "programme" || r.affichage === "en_brouillon";
   return (
     <article className="space-y-3 rounded-2xl border border-border bg-card p-5">
@@ -111,18 +113,19 @@ export default function CarteReel({ sujet: s, reel: r, reels, jour, onChange }: 
         <div className="space-y-3 border-t border-border pt-3">
           <TexteReel reel={r} prochainPassage={reels.prochainPassage} onChange={onChange} />
           {reglagesModifiables(r) && <ReglagesReel reel={r} fige={occupe} onChange={onChange} />}
-          {texteModifiable(r) && (demande ? formulaire : boutonDemande)}
+          {demande && texteModifiable(r) ? formulaire : (texteModifiable(r) || ecartable) && <div className="flex flex-wrap gap-2">{texteModifiable(r) && boutonDemande}{ecartable && ecarter}</div>}
         </div>
       )}
-      <div>
-        {partant && <details><summary className={RESUME}>{t("edito.reel.reglages")}</summary><div className="pb-3 pt-1"><ReglagesReel reel={r} fige={occupe} onChange={onChange} /></div></details>}
-        {partant && <details><summary className={RESUME}>{t("edito.reel.texte")}</summary><TexteReel reel={r} prochainPassage={reels.prochainPassage} onChange={onChange} /></details>}
-        <Pourquoi sujet={s} avecThese />
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <Sources sujet={s} images={r.images} />
-          {s.etat === "a_relire" && r.affichage !== "arrete" && ecarter}
+      {/* Le texte d'abord : le reste ne s'ouvre qu'avec lui, ou quand il n'existe pas encore. */}
+      {(lu || partant || !r.texte) && (
+        <div className="flex flex-wrap items-start gap-x-7">
+          {partant && <details className={REPLI}><summary className={RESUME}>{t("edito.reel.reglages")}</summary><div className="pb-3 pt-1"><ReglagesReel reel={r} fige={occupe} onChange={onChange} /></div></details>}
+          {partant && <details className={REPLI}><summary className={RESUME}>{t("edito.reel.texte")}</summary><TexteReel reel={r} prochainPassage={reels.prochainPassage} onChange={onChange} /></details>}
+          <Pourquoi sujet={s} avecThese />
+          <Sources sujet={s} images={r.images} className={REPLI} />
+          {!r.texte && ecartable && <span className="ml-auto">{ecarter}</span>}
         </div>
-      </div>
+      )}
     </article>
   );
 }

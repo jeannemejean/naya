@@ -1,5 +1,5 @@
 // Ce qui change sur un Reel sans refaire la vidéo : la légende, l'heure, la musique, les comptes.
-import { useEffect, useId, useImperativeHandle, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { lireIdentifications, type MorceauMc } from "@shared/envoi-metricool";
@@ -12,7 +12,9 @@ import { majuscule } from "@/lib/strategies-textes";
 import { erreurReel, momentDit, pourChamp, reelsApi, type Correction } from "@/lib/reels-edito";
 
 const LIEN = "min-h-[44px] shrink-0 px-1 text-[15px] text-foreground underline underline-offset-4 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-export const CHAMP = "border border-input text-[16px] md:text-[16px]";
+/** Le contour des champs du site est invisible sur une carte : celui-ci se voit. */
+export const CONTOUR = "border border-solid border-muted-foreground";
+export const CHAMP = `${CONTOUR} text-[16px] md:text-[16px]`;
 
 /** Ce que la carte attend avant de valider : la légende en cours de frappe, enregistrée. */
 export interface ReglagesRef { enregistrer(): Promise<boolean> }
@@ -68,6 +70,20 @@ export default function ReglagesReel({ reel: r, fige, onChange, reglages }: { re
     garde.current.texte = r.legende;
   }, [r.legende]);
 
+  // La légende se lit en entier : le champ prend la hauteur de son texte.
+  const champ = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const e = champ.current;
+    if (!e) return;
+    const ajuster = () => { e.style.height = "auto"; if (e.scrollHeight) e.style.height = `${e.scrollHeight + 2}px`; };
+    ajuster();
+    // Un repli ouvert, une fenêtre élargie. À l'image suivante : changer la hauteur pendant la mesure est une erreur.
+    let largeur = e.clientWidth;
+    const o = new ResizeObserver(() => { if (e.clientWidth !== largeur) { largeur = e.clientWidth; requestAnimationFrame(ajuster); } });
+    o.observe(e.parentElement!);
+    return () => o.disconnect();
+  }, [legende]);
+
   const corriger = async (c: Correction): Promise<boolean> => {
     setOccupe(true);
     try {
@@ -114,7 +130,7 @@ export default function ReglagesReel({ reel: r, fige, onChange, reglages }: { re
           <span role="status" className="text-[14px] text-muted-foreground">{dit && legende === r.legende ? t("edito.reel.enregistre") : ""}</span>
         </div>
         <Textarea id={`${id}-legende`} value={legende} maxLength={2200} disabled={fige} onChange={(e) => { setLegende(e.target.value); setDit(false); }} onBlur={() => { void enregistrer(); }}
-          rows={Math.min(14, Math.max(6, legende.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 62)), 0) + 1))} className={`${CHAMP} leading-relaxed`} />
+          ref={champ} rows={6} className={`${CHAMP} resize-none overflow-hidden leading-relaxed`} />
       </div>
       <div>
         <Ligne nom={t("edito.reel.depart")} valeur={r.depart ? majuscule(momentDit(r.depart.le, t, i18n.language)) : ""} ouvert={ouvert === "depart"} fige={bloque} onOuvrir={() => basculer("depart")}>
