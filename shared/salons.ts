@@ -19,6 +19,8 @@ export interface LignePost {
   contentId: number | null; repris: boolean;
   /** Semaine déjà pleine : ce sujet pas encore écrit laisse sa place et passe au jour `vers`. */
   remplace: { id: number; titre: string; vers: string } | null;
+  /** Déjà prévu avec un salon voisin : à lire, pas à valider. `aEcrire` : son texte parlera des deux. Jamais enregistré. */
+  avec?: { salon: string; aEcrire: boolean };
 }
 /** Un jour de présence. `visite` : une tâche y est déjà posée, la journée n'est pas bloquée. */
 export interface LigneJour { cle: string; genre: "jour"; jour: string; visite: { id: number; titre: string; heure: string | null } | null }
@@ -49,7 +51,9 @@ export interface VueRencontre {
 }
 export interface VuePostSalon { id: number; role: RoleSalon; titre: string; reseau: string; projet: string; jour: string | null; heure: string | null; etat: EtatPost;
   /** Son texte annonce encore un ancien jour, ou une venue annulée. */
-  faux?: boolean }
+  faux?: boolean;
+  /** Posé avec ce salon voisin : il parle des deux. */
+  avec?: string }
 /** GET /api/salons/:id */
 export interface VueSalon {
   id: number; nom: string; genre: GenreSalon; lieu: string | null; debut: string; fin: string; jours: string[];

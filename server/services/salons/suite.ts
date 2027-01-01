@@ -56,7 +56,7 @@ export function construireSuite(o: { salon: SalonASuivre; aujourdhui: string; co
     const duReseau = c.posts.filter((p) => p.reseau === reseau);
     const format = plusFrequent(duReseau.map((p) => p.format).filter((f) => !VIDEOS.includes(f))) ?? (reseau === "linkedin" ? "text" : "feed_image");
     const heureUsuelle = plusFrequent(duReseau.map((p) => p.heure)) ?? (reseau === "linkedin" ? "08:30" : "19:00");
-    const poses: string[] = [];
+    const poses: string[] = [], recules: string[] = [];
     const occupe = (jour: string) => poses.includes(jour) || duReseau.some((p) => p.jour === jour && !cedes.has(p.id));
 
     const ajouter = (r: "annonce" | "apres", idee: Idee | null, voulu: string, de: string, a: string, langue: "en" | null) => {
@@ -81,8 +81,8 @@ export function construireSuite(o: { salon: SalonASuivre; aujourdhui: string; co
           .sort((x, y) => ecart(x.jour, voulu) - ecart(y.jour, voulu))[0];
         if (sujet) {
           let vers = plusJours(sujet.jour, 7);
-          for (let i = 0; i < 8 && (occupe(vers) || (vers >= premier && vers <= dernier)); i++) vers = plusJours(vers, 7);
-          cedes.add(sujet.id);
+          for (let i = 0; i < 8 && (occupe(vers) || recules.includes(vers) || (vers >= premier && vers <= dernier)); i++) vers = plusJours(vers, 7);
+          cedes.add(sujet.id); recules.push(vers);
           return { jour: sujet.jour, heure: sujet.heure, remplace: { id: sujet.id, titre: sujet.titre, vers } };
         }
       }
@@ -110,9 +110,13 @@ export function construireSuite(o: { salon: SalonASuivre; aujourdhui: string; co
   const prevue = comptes.flatMap((c) => c.taches.filter((t) => t.id === c.lecture.messages && !t.faite && t.jour > dernier)).sort((x, y) => (x.jour < y.jour ? -1 : 1))[0];
   lignes.push({ cle: "messages", genre: "messages", jour: prevue?.jour ?? reprise, tacheId: prevue?.id ?? null, repris: !!prevue, titre: prevue?.titre ?? titreMessages(salon) });
 
-  // Le jour d'abord, puis ses posts : l'ordre dans lequel elle le vivra.
+  return { lignes: enOrdre(lignes) };
+}
+
+/** Le jour d'abord, puis ses posts : l'ordre dans lequel elle le vivra. */
+export function enOrdre(lignes: LigneSuite[]): LigneSuite[] {
   const ordre = (l: LigneSuite) => `${l.jour} ${l.genre === "post" ? l.heure : "00:00"} ${l.cle}`;
-  return { lignes: lignes.sort((x, y) => (ordre(x) < ordre(y) ? -1 : 1)) };
+  return [...lignes].sort((x, y) => (ordre(x) < ordre(y) ? -1 : 1));
 }
 
 const ecart = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b));

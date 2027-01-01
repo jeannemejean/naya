@@ -6457,6 +6457,8 @@ const en = {
    bloquer: "Block your day in the Planning",
    visite: "Already in your Planning: {{titre}}",
    dejaPrevu: "Already planned",
+   avec: "Already planned with {{salon}}: {{titre}}",
+   avecAussi: "It will mention {{nom}} too.",
    avecNotes: "Naya writes it with the notes you take there.",
    messages: "One message per brand you met, written with your note. You send them yourself.",
    remplace: "It takes the place of “{{titre}}”, not written yet, which moves to {{jour}}.",
@@ -6485,6 +6487,7 @@ const en = {
   },
   posts: {
    titre: "Your posts",
+   avec: "with {{salon}}",
    sansTitre: "Untitled post",
    etat: { a_corriger: "To correct", attend_notes: "Waiting for your notes", a_rediger: "Naya writes it when you open it", brouillon: "To review", valide: "Approved", publie: "Published" },
   },

@@ -5,6 +5,7 @@ import {
   type ChangementSalon, type GenreSalon, type LigneMessages, type LignePost, type LigneSuite, type RoleSalon, type SignalSalon, type StatutSalon, type Suite,
 } from "@shared/salons";
 import { jourTravailleApres } from "./suite";
+import { partager, salonsAussi, type Voisinage } from "./voisins";
 
 export interface FicheSalon {
   id: number; nom: string; genre: GenreSalon; debut: string; fin: string; jours: string[]; statut: StatutSalon;
@@ -40,6 +41,8 @@ export interface DepsGeste {
   postsQuiAnnoncent(userId: string, f: FicheSalon): Promise<number[]>;
   /** Les premiers messages déjà validés qui annoncent l'ancien jour redemandent son accord. Combien. */
   relireMessages(userId: string, f: FicheSalon): Promise<number>;
+  /** Ses salons, et les posts reliés à ceux qui touchent celui-ci (le sien compris). */
+  voisinage(userId: string, f: FicheSalon): Promise<Voisinage>;
   /** Un seul geste à la fois. null : un autre est en cours. */
   seul<T>(userId: string, fn: () => Promise<T>): Promise<{ valeur: T } | null>;
 }
@@ -79,7 +82,9 @@ export function rafraichir(suite: Suite, jours: string[], aujourdhui: string): S
 export const validerSuite = (d: DepsGeste, userId: string, id: number, gardees: string[]) => geste<{ ok: true; alertes?: string[] }>(d, userId, id, async (f) => {
   if (f.statut === "suivi") return { ok: true };
   if (f.statut !== "propose" || !f.jours.length || !f.suite) return { ok: false, raison: "pas_prete" };
-  const lignes = rafraichir(f.suite, f.jours, d.aujourdhui()).lignes.filter((l) => gardees.includes(l.cle));
+  // Relu ici aussi : un salon voisin a pu être validé depuis que la page est ouverte.
+  const lignes = partager(rafraichir(f.suite, f.jours, d.aujourdhui()), f, await d.voisinage(userId, f)).lignes
+    .filter((l) => gardees.includes(l.cle) && !(l.genre === "post" && l.avec));
   // Chaque création est notée aussitôt sur la fiche : c'est ce qui évite les doublons après une panne.
   const noter = async (cle: string, patch: Partial<LignePost> | Partial<LigneMessages>) => {
     const i = lignes.findIndex((l) => l.cle === cle);
@@ -93,7 +98,8 @@ export const validerSuite = (d: DepsGeste, userId: string, id: number, gardees: 
       if (l.repris) { await d.lierPost(userId, l.contentId!, id, l.role); continue; }
       if (l.contentId === null) {
         const cede = l.remplace && await d.etatPost(userId, l.remplace.id);
-        if (cede?.libre && !cede.publie) await d.deplacerPost(userId, l.remplace!.id, l.remplace!.vers);
+        // Il n'est plus à cette place (reculé par un autre salon, ou par elle) : il ne bouge pas une deuxième fois.
+        if (cede?.libre && !cede.publie && cede.jour === l.jour) await d.deplacerPost(userId, l.remplace!.id, l.remplace!.vers);
         await noter(l.cle, { contentId: await d.creerPost(userId, id, l) });
       }
       crees.push((lignes.find((x) => x.cle === l.cle) as LignePost).contentId!);
@@ -249,11 +255,15 @@ export const annuler = (d: DepsGeste, userId: string, id: number) => geste<Bilan
   };
   if (statut === "ecarte") { const { dits, suite } = await defaireEbauche(d, userId, f); return finir(dits, { suite }); }
   const dits: (string | void)[] = [];
+  const { fiches, posts } = await d.voisinage(userId, f);
   for (const l of f.suite?.lignes ?? []) {
     if (l.genre === "messages" && l.tacheId !== null && !l.repris) await d.rangerTache(userId, l.tacheId, true);
     if (l.genre !== "post" || l.contentId === null) continue;
     const p = await d.etatPost(userId, l.contentId);
     if (!p || p.publie) continue;
+    // Ce post parlait aussi d'un salon voisin, où elle va toujours.
+    const relie = posts.find((x) => x.id === l.contentId), aussi = relie && !l.repris ? salonsAussi(relie, fiches, posts) : [];
+    if (aussi.length) dits.push(`« ${relie!.titre} » parlait aussi de ${aussi.map((v) => v.nom).join(" et ")} : ce post est rangé, aucun autre ne le remplace.`);
     dits.push(await (l.repris ? d.delierPost(userId, l.contentId) : d.rangerPost(userId, l.contentId)));
   }
   await d.rendreJours(userId, f.jours.filter((j) => j >= d.aujourdhui()), id);

@@ -23,16 +23,30 @@ function sansNom(texte: string, nom: string): string {
   return sortie;
 }
 
-export function matiereDuSalon(salon: SalonDeMatiere, rencontres: RencontreDeMatiere[], role: RoleSalon): Matiere {
-  const quoi = salon.genre === "voyage" ? "Le voyage" : "Le salon";
-  const entete = `${quoi} : ${salon.nom.replace(/[<>]/g, " ")}. Présence sur place : ${phraseJours(salon.jours, "fr")} (dates exactes : ${salon.jours.join(", ")}).`;
-  if (role === "annonce") return { attend: false, texte: `${entete}\nLe post l'annonce avant : ne donne aucun autre jour, aucun numéro de stand, aucun programme.` };
+interface Present { salon: SalonDeMatiere; rencontres: RencontreDeMatiere[] }
+const sansBalise = (t: string) => t.replace(/[<>]/g, " ");
+const presence = (s: SalonDeMatiere) => `${phraseJours(s.jours, "fr")} (dates exactes : ${s.jours.join(", ")})`;
 
+/** Ses notes à elle sur ce salon, sans le nom des marques qu'elle ne nomme pas elle-même. */
+function notesDe({ salon, rencontres }: Present): string {
   const generales = salon.notes.trim();
   const notes = rencontres.filter((r) => r.vue && r.notes.trim())
     .map((r) => (nu(generales).includes(nu(r.nom.trim())) ? r.notes.trim() : sansNom(r.notes.trim(), r.nom)));
-  if (!generales && !notes.length) return { attend: true, texte: "" };
-  const corps = [generales, ...notes.map((n) => `- ${n}`)].filter(Boolean).join("\n").replace(/[<>]/g, " ").slice(0, NOTES_MAX);
+  return [generales, ...notes.map((n) => `- ${n}`)].filter(Boolean).join("\n");
+}
+
+/** `aussi` : les salons voisins dont ce même post parle (voisins.ts). */
+export function matiereDuSalon(salon: SalonDeMatiere, rencontres: RencontreDeMatiere[], role: RoleSalon, aussi: Present[] = []): Matiere {
+  const quoi = salon.genre === "voyage" ? "Le voyage" : "Le salon";
+  const entete = [
+    `${quoi} : ${sansBalise(salon.nom)}. Présence sur place : ${presence(salon)}.`,
+    ...(aussi.length ? [`Ce post parle aussi de : ${aussi.map((a) => `${sansBalise(a.salon.nom)}, ${presence(a.salon)}`).join(" ; ")}. Tous comptent, même si le titre n'en nomme qu'un.`] : []),
+  ].join("\n");
+  if (role === "annonce") return { attend: false, texte: `${entete}\nLe post l'annonce avant : ne donne aucun autre jour, aucun numéro de stand, aucun programme.` };
+
+  const prises = [{ salon, rencontres }, ...aussi].map((p) => ({ nom: p.salon.nom, notes: notesDe(p) })).filter((p) => p.notes);
+  if (!prises.length) return { attend: true, texte: "" };
+  const corps = sansBalise(prises.map((p) => (aussi.length ? `À ${p.nom} :\n${p.notes}` : p.notes)).join("\n")).slice(0, NOTES_MAX);
   return {
     attend: false,
     texte: [

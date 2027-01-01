@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { LignePost, LigneSuite, StatutSalon } from "@shared/salons";
 import { annuler, changerJours, joursTenus, rafraichir, revenir, validerSuite, type DepsGeste, type FicheSalon } from "./geste";
+import type { PostRelie } from "./voisins";
 
 const lignePost = (s: Partial<LignePost> & { cle: string }): LignePost => ({
   genre: "post", role: "annonce", projetId: 15, projet: "Agence", reseau: "linkedin", format: "text", jour: "2027-01-12", heure: "08:30",
@@ -15,11 +16,13 @@ const SUITE: LigneSuite[] = [
 ];
 
 type Post = { jour: string; salonId: number | null; role: string | null; valide?: boolean; publie?: boolean; range?: boolean };
+let voisinage: { fiches: FicheSalon[]; posts: PostRelie[] };
 let fiche: FicheSalon, posts: Map<number, Post>, taches: Map<number, { jour: string; range?: boolean }>, fermes: Set<string>, horsSuite: number[], d: DepsGeste, ateliers: number[][], messages: string[], panne: number | null, aujourdhui: string;
 beforeEach(() => {
   fiche = { id: 1, nom: "Who's Next", genre: "salon", debut: "2027-01-16", fin: "2027-01-18", jours: ["2027-01-16"], statut: "propose" as StatutSalon, campagnes: [{ id: 11, extrait: "x" }], suite: { lignes: SUITE }, changement: null, signal: null };
   posts = new Map([[332, { jour: "2027-01-16", salonId: null, role: null }], [3, { jour: "2027-01-12", salonId: null, role: null }]]);
   taches = new Map(); fermes = new Set(); ateliers = []; horsSuite = []; messages = []; panne = null; aujourdhui = "2026-12-28";
+  voisinage = { fiches: [], posts: [] };
   let suivant = 900;
   d = {
     maintenant: () => new Date(`${aujourdhui}T09:00:00Z`), aujourdhui: () => aujourdhui,
@@ -42,6 +45,7 @@ beforeEach(() => {
     rangerTache: async (_u, id, range) => { taches.get(id)!.range = range; },
     postsQuiAnnoncent: async () => horsSuite,
     relireMessages: async (_u, f) => { messages.push(`${f.statut} ${f.changement?.anciens.join()}`); return 9; },
+    voisinage: async () => ({ ...voisinage, fiches: [...voisinage.fiches, structuredClone(fiche)] }),
     seul: async (_u, fn) => ({ valeur: await fn() }),
   };
 });
@@ -110,6 +114,40 @@ describe("valider la suite", () => {
     posts.get(3)!.valide = true;
     await validerSuite(d, "u", 1, tout());
     expect(posts.get(3)!.jour).toBe("2027-01-12");
+  });
+});
+
+describe("la veille, un autre salon déjà validé", () => {
+  const relie = (x: Partial<PostRelie> & { id: number }): PostRelie => ({ salonId: 7, projetId: 15, projet: "Agence", role: "annonce", anglais: false, titre: "Je serai à Maison&Objet", reseau: "linkedin", format: "text", jour: "2027-01-14", heure: "08:30", etat: "a_rediger", ...x });
+  beforeEach(() => {
+    voisinage = { fiches: [{ ...fiche, id: 7, nom: "Maison&Objet", debut: "2027-01-14", jours: ["2027-01-15"], statut: "suivi" }], posts: [relie({ id: 440 }), relie({ id: 289, role: "apres", jour: "2027-01-21" })] };
+    posts.set(440, { jour: "2027-01-14", salonId: 7, role: "annonce" }); posts.set(289, { jour: "2027-01-21", salonId: 7, role: "apres" });
+  });
+  it("valider ne recrée ni l'annonce ni le retour, même depuis une page ouverte avant", async () => {
+    const avant = posts.size;
+    expect(await validerSuite(d, "u", 1, tout())).toEqual({ ok: true });
+    expect(posts.size).toBe(avant);
+    expect(posts.get(3)!.jour).toBe("2027-01-12"); // rien à poser : le sujet garde sa place
+    expect([posts.get(440)!.salonId, posts.get(289)!.salonId]).toEqual([7, 7]);
+    expect(posts.get(332)!.salonId).toBe(1);
+    expect([...fermes]).toEqual(["2027-01-16"]);
+    expect(fiche.suite!.lignes.map((l) => l.cle)).toEqual(["jour-2027-01-16", "post-332", "messages"]);
+  });
+  it("le salon annulé emporte une annonce qui parlait aussi de l'autre : elle le sait", async () => {
+    await validerSuite(d, "u", 1, tout());
+    voisinage = { fiches: [{ ...fiche, id: 7, nom: "Maison&Objet", jours: ["2027-01-17"], statut: "suivi" }], posts: [] };
+    fiche = { ...fiche, suite: { lignes: [lignePost({ cle: "annonce-15", contentId: 901 })] } };
+    posts.set(901, { jour: "2027-01-12", salonId: 1, role: "annonce" });
+    voisinage.posts = [relie({ id: 901, salonId: 1, titre: "Je serai à Who's Next", jour: "2027-01-12" })];
+    expect(await annuler(d, "u", 1)).toEqual({ ok: true, messages: 9, alertes: ["« Je serai à Who's Next » parlait aussi de Maison&Objet : ce post est rangé, aucun autre ne le remplace."] });
+  });
+});
+
+describe("le sujet qui cède sa place", () => {
+  it("il a déjà changé de jour : il n'est pas déplacé une deuxième fois", async () => {
+    posts.get(3)!.jour = "2027-02-25";
+    await validerSuite(d, "u", 1, tout());
+    expect(posts.get(3)!.jour).toBe("2027-02-25");
   });
 });
 

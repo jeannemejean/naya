@@ -6461,6 +6461,8 @@ const fr = {
    bloquer: "Bloquer ta journée dans le Planning",
    visite: "Déjà dans ton Planning : {{titre}}",
    dejaPrevu: "Déjà prévu",
+   avec: "Déjà prévu avec {{salon}} : {{titre}}",
+   avecAussi: "Il parlera aussi de {{nom}}.",
    avecNotes: "Naya l'écrit avec les notes que tu prendras sur place.",
    messages: "Un message par marque rencontrée, écrit avec ta note. Tu les envoies toi-même.",
    remplace: "Il prend la place de « {{titre}} », pas encore écrit, qui passe au {{jour}}.",
@@ -6489,6 +6491,7 @@ const fr = {
   },
   posts: {
    titre: "Tes posts",
+   avec: "avec {{salon}}",
    sansTitre: "Post sans titre",
    etat: { a_corriger: "À corriger", attend_notes: "Attend tes notes", a_rediger: "Naya l'écrit à l'ouverture", brouillon: "À relire", valide: "Validé", publie: "Publié" },
   },

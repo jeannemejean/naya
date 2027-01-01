@@ -45,7 +45,7 @@ function Posts({ salon, roles, titre = "salons.posts.titre" }: { salon: VueSalon
             <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2.5">
               <div className="min-w-0 flex-1 basis-[240px]">
                 <Link href={lienPost(p)} className={`${LIEN} font-semibold`}>{p.titre || t("salons.posts.sansTitre")}</Link>
-                <p className={`text-[15px] ${GRIS}`}>{[nomReseau(p.reseau), p.projet, quand].filter(Boolean).join(" · ")}</p>
+                <p className={`text-[15px] ${GRIS}`}>{[nomReseau(p.reseau), p.projet, quand, p.avec && t("salons.posts.avec", { salon: p.avec })].filter(Boolean).join(" · ")}</p>
               </div>
               <span className={`text-[15px] ${etat === "a_corriger" ? "text-destructive" : GRIS}`}>{t(`salons.posts.etat.${etat}`)}</span>
             </li>
@@ -186,7 +186,7 @@ export function FicheSalon({ salon, onRelire }: { salon: VueSalon; onRelire: () 
         {moment === "a_dater" || changer ? choix : null}
 
         {moment === "a_valider" && !changer && (salon.suite
-          ? <SuiteAValider suite={salon.suite} occupe={occupe} onValider={(gardees) => agir("/valider", { gardees }, "salons.fait.valide")} />
+          ? <SuiteAValider suite={salon.suite} nom={salon.nom} occupe={occupe} onValider={(gardees) => agir("/valider", { gardees }, "salons.fait.valide")} />
           : <section className={PAVE} role={suiteDemandee && !salon.enTrain ? "alert" : "status"}>
               <p>{t(suiteDemandee && !salon.enTrain ? "salons.suite.ratee" : "salons.suite.enCours")}</p>
               {suiteDemandee && !salon.enTrain && <button type="button" className={`${BOUTON} mt-3`} disabled={occupe} onClick={() => lancer(setSuiteDemandee)}>{t("salons.suite.encore")}</button>}

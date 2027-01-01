@@ -92,6 +92,11 @@ describe("une semaine déjà pleine", () => {
     const l = bati([compte({ projetId: 15, posts: [...rythme, post(3, 15, "linkedin", "2027-01-12"), post(4, 15, "linkedin", "2027-01-14"), post(7, 15, "linkedin", "2027-01-19", { etat: "valide" })] })]);
     expect(posts(l).find((p) => p.role === "annonce")).toMatchObject({ jour: "2027-01-12", remplace: { id: 3, titre: "post 3", vers: "2027-02-02" } });
   });
+  it("deux sujets qui laissent leur place ne reculent pas au même jour", () => {
+    // Un post par semaine, l'annonce et le retour prennent chacun la place d'un sujet (le cas des posts 331 et 335).
+    const l = bati([compte({ projetId: 16, posts: ["2027-01-06", "2027-01-13", "2027-01-20", "2027-01-27", "2027-02-03", "2027-02-10", "2027-02-17"].map((j, i) => post(i + 1, 16, "linkedin", j)) })]);
+    expect(posts(l).flatMap((p) => (p.remplace ? [p.remplace.vers] : []))).toEqual(["2027-02-24", "2027-03-03"]);
+  });
   it("jamais un post déjà écrit, validé, ou d'une campagne", () => {
     const l = bati([compte({ projetId: 15, posts: [...rythme, post(3, 15, "linkedin", "2027-01-12", { etat: "brouillon" }), post(4, 15, "linkedin", "2027-01-14", { campagne: true })] })]);
     expect(posts(l).find((p) => p.role === "annonce")).toMatchObject({ jour: "2027-01-13", remplace: null });

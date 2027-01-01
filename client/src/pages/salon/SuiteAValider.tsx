@@ -9,7 +9,7 @@ import { heureAffichee, majuscule } from "@/lib/strategies-textes";
 const PARTIES = ["avant", "jour", "apres"] as const;
 const partieDe = (l: LigneSuite): (typeof PARTIES)[number] => (l.genre === "messages" ? "apres" : l.genre === "jour" ? "jour" : l.role === "annonce" ? "avant" : l.role);
 
-export function Ligne({ ligne: l, coche, onBasculer }: { ligne: LigneSuite; coche: boolean; onBasculer: () => void }) {
+export function Ligne({ ligne: l, nom, coche, onBasculer }: { ligne: LigneSuite; nom: string; coche: boolean; onBasculer: () => void }) {
   const { t, i18n } = useTranslation();
   const langue = i18n.language?.startsWith("en") ? "en" : "fr";
   const jour = phraseJours([l.jour], langue);
@@ -20,6 +20,14 @@ export function Ligne({ ligne: l, coche, onBasculer }: { ligne: LigneSuite; coch
   );
   const titre = l.genre === "jour" ? t("salons.suite.bloquer") : l.titre;
   const detail = l.genre === "post" ? `${t(`atelierV2.formats.${l.format}`, { defaultValue: "" })} ${nomReseau(l.reseau)} · ${l.projet} · ${heure(l.heure)}`.trim() : majuscule(jour);
+  // Validé avec le salon d'à côté : rien à décider non plus.
+  if (l.genre === "post" && l.avec) return (
+    <li className="py-3">
+      <p>{t("salons.suite.avec", { salon: l.avec.salon, titre: l.titre })}</p>
+      <p className={`text-[15px] ${GRIS}`}>{detail}</p>
+      {l.avec.aEcrire && <p className="mt-1 text-[15px]">{t("salons.suite.avecAussi", { nom })}</p>}
+    </li>
+  );
   const repris = l.genre !== "jour" && l.repris;
   return (
     <li>
@@ -39,7 +47,7 @@ export function Ligne({ ligne: l, coche, onBasculer }: { ligne: LigneSuite; coch
   );
 }
 
-export function SuiteAValider({ suite, occupe, onValider }: { suite: Suite; occupe: boolean; onValider: (gardees: string[]) => void }) {
+export function SuiteAValider({ suite, nom, occupe, onValider }: { suite: Suite; nom: string; occupe: boolean; onValider: (gardees: string[]) => void }) {
   const { t } = useTranslation();
   const [refusees, setRefusees] = useState<Set<string>>(new Set());
   const basculer = (cle: string) => setRefusees((s) => { const n = new Set(s); n.has(cle) ? n.delete(cle) : n.add(cle); return n; });
@@ -52,7 +60,7 @@ export function SuiteAValider({ suite, occupe, onValider }: { suite: Suite; occu
         return !lignes.length ? null : (
           <div key={p} className="mt-5">
             <h3 className={`text-[15px] font-semibold ${GRIS}`}>{t(`salons.suite.parties.${p}`)}</h3>
-            <ul className="divide-y divide-border">{lignes.map((l) => <Ligne key={l.cle} ligne={l} coche={!refusees.has(l.cle)} onBasculer={() => basculer(l.cle)} />)}</ul>
+            <ul className="divide-y divide-border">{lignes.map((l) => <Ligne key={l.cle} ligne={l} nom={nom} coche={!refusees.has(l.cle)} onBasculer={() => basculer(l.cle)} />)}</ul>
           </div>
         );
       })}

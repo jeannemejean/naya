@@ -43,6 +43,15 @@ describe("avant l'accord", () => {
     expect(h).toContain("Vendredi 15 janvier à 14 h");
     expect(h).not.toContain('type="checkbox"');
   });
+  it("un post commun avec le salon de la veille se lit, sans case, et dit qu'il parlera des deux", () => {
+    const l = base.suite!.lignes[0] as any;
+    const h = propre(page({ suite: { lignes: [{ ...l, cle: "avec-440", titre: "Je serai à Maison&Objet", jour: "2027-01-14", contentId: 440, repris: true, remplace: null, avec: { salon: "Maison&Objet", aEcrire: true } }] } }));
+    expect(h).toContain("Déjà prévu avec Maison&amp;Objet : Je serai à Maison&amp;Objet");
+    expect(h).toContain("LinkedIn · Agence JMD · jeudi 14 janvier à 8 h 30");
+    expect(h).toContain("Il parlera aussi de Who's Next.");
+    expect(h).not.toContain('type="checkbox"');
+    expect(propre(page({ suite: { lignes: [{ ...l, contentId: 440, repris: true, avec: { salon: "Maison&Objet", aEcrire: false } }] } }))).not.toContain("Il parlera aussi");
+  });
   it("pas encore préparée : une phrase, jamais un écran vide", () => {
     expect(propre(page({ suite: null, enTrain: true }))).toContain("Naya prépare la suite : une minute environ");
   });
@@ -59,6 +68,9 @@ describe("une fois en place", () => {
     const h = propre(page({ statut: "suivi", moment: "avant" }));
     for (const x of ["1 marque sait que tu viens.", "2 messages prêts l'annoncent", "Instagram · Agence JMD · jeudi 21 janvier à 19 h", "Naya l'écrit à l'ouverture", "Je n'y vais plus"]) expect(h).toContain(x);
     expect(h).toContain('href="/atelier?semaine=2027-01-18&amp;post=290"');
+  });
+  it("un post commun dit avec quel autre salon", () => {
+    expect(propre(page({ statut: "suivi", moment: "avant", posts: [{ ...base.posts[0], avec: "Maison&Objet" }] }))).toContain("jeudi 21 janvier à 19 h · avec Maison&amp;Objet");
   });
   it("jour changé : les messages retenus, les marques qui ont l'ancien jour", () => {
     const h = propre(page({ statut: "suivi", moment: "avant", jours: ["2027-01-17"], changement: { genre: "jour", le: "x", anciens: ["2027-01-16"] }, prospection: { ...base.prospection, retenus: [{ leadId: 8, campagneId: 11 }, { leadId: 9, campagneId: 11 }] } }));

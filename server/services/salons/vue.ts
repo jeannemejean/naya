@@ -5,6 +5,8 @@ import { rafraichir, type FicheSalon } from "./geste";
 import { aEcrire, type Rencontre } from "./rencontres";
 import { matiereDuSalon } from "./matiere";
 import { raisonSalon } from "./retenue";
+import { enOrdre } from "./suite";
+import { partager, salonsAussi, type Voisinage } from "./voisins";
 
 export interface FicheComplete extends FicheSalon { lieu: string | null; notes: string; photos: number[] }
 export interface ProspectDuSalon { id: number; campagneId: number; nom: string; entreprise: string | null; valide: boolean; messages: string[] }
@@ -16,7 +18,10 @@ export interface DonneesVue {
   envoyes: { leadId: number; texte: string; le: Date }[];
   rencontres: Rencontre[]; medias: Map<number, string>;
   /** Ses posts ; annulé, ceux qu'elle avait prévus elle-même et qui restent au calendrier. */
-  posts: VuePostSalon[]; desinscrits?: Set<number>; tacheRestante?: VueSalon["tacheRestante"];
+  posts: VuePostSalon[];
+  /** Les salons voisins et leurs posts. `actuels` : proposé, où sont maintenant les posts déjà prévus. */
+  voisinage?: Voisinage; actuels?: Map<number, { jour: string; heure: string }>;
+  desinscrits?: Set<number>; tacheRestante?: VueSalon["tacheRestante"];
 }
 
 /** Annulé : Naya n'a rangé que ce qu'elle avait ajouté. */
@@ -26,6 +31,18 @@ export function quiReste(suite: Suite | null): { posts: number[]; tacheId: numbe
     posts: siennes.flatMap((l) => (l.genre === "post" && l.contentId !== null ? [l.contentId] : [])),
     tacheId: siennes.flatMap((l) => (l.genre === "messages" ? [l.tacheId] : []))[0] ?? null,
   };
+}
+
+/** La suite telle qu'elle se validerait maintenant : préparée il y a des jours, des posts ont bougé depuis. */
+function suiteDuJour(o: DonneesVue, suite: Suite): Suite {
+  const lignes = rafraichir(suite, o.fiche.jours, o.aujourdhui).lignes.map((l) => (l.genre === "post" && l.repris && l.contentId !== null ? { ...l, ...o.actuels?.get(l.contentId) } : l));
+  return { lignes: enOrdre(partager({ lignes }, o.fiche, o.voisinage ?? { fiches: [], posts: [] }).lignes) };
+}
+
+/** Validé : les posts d'un salon voisin qui parlent aussi de celui-ci. */
+function postsCommuns({ fiche: f, voisinage: v }: DonneesVue): VuePostSalon[] {
+  return f.statut !== "suivi" || !v ? [] : v.posts.filter((p) => p.salonId !== f.id && salonsAussi(p, v.fiches, v.posts).some((s) => s.id === f.id))
+    .map(({ id, role, titre, reseau, projet, jour, heure, etat, salonId }) => ({ id, role, titre, reseau, projet, jour, heure, etat, avec: v.fiches.find((s) => s.id === salonId)!.nom }));
 }
 
 const nomDe = (p: ProspectDuSalon) => p.entreprise?.trim() || p.nom;
@@ -70,12 +87,14 @@ export function assemblerVue(o: DonneesVue): VueSalon {
     })),
   ].sort(alpha);
 
+  const communs = postsCommuns(o).filter((p) => !o.posts.some((x) => x.id === p.id));
+  // Un post commun s'écrit depuis la page de son salon : il n'est pas compté ici.
   const sansNotes = matiereDuSalon(f, o.rencontres, "apres").attend;
   const faire = aEcrire(f, aujourdhui, o.rencontres.filter((r) => r.leadId == null || !o.desinscrits?.has(r.leadId)), sansNotes ? [] : o.posts.filter((p) => p.etat === "a_rediger"));
   return {
     id: f.id, nom: f.nom, genre: f.genre, lieu: f.lieu, debut: f.debut, fin: f.fin, jours: [...f.jours].sort(), statut: f.statut, moment: momentDe(f, aujourdhui), notes: f.notes,
     campagnes: f.campagnes.flatMap((c) => (o.campagnes.has(c.id) ? [{ id: c.id, nom: o.campagnes.get(c.id)!, extrait: c.extrait }] : [])),
-    suite: f.suite && f.statut === "propose" ? rafraichir(f.suite, f.jours, aujourdhui) : f.suite,
+    suite: f.suite && f.statut === "propose" ? suiteDuJour(o, f.suite) : f.suite,
     signal: f.signal && { ...f.signal, campagne: o.campagnes.get(f.signal.campagneId) ?? "" }, changement: f.changement,
     prospection: {
       prevenues: o.prospects.filter((p) => premiere.has(p.id)).map((p) => {
@@ -84,7 +103,7 @@ export function assemblerVue(o: DonneesVue): VueSalon {
       }).sort(alpha),
       enAttente: annonces.length, retenus: retenus.map(lien), aValider: aValider.map(lien),
     },
-    rencontres, photos: photos(f.photos), posts: o.posts, aEcrire: faire.messages.length + faire.posts.length, enTrain: o.enTrain, tacheRestante: o.tacheRestante ?? null,
+    rencontres, photos: photos(f.photos), posts: communs.length ? [...o.posts, ...communs].sort((a, b) => ((a.jour ?? "") < (b.jour ?? "") ? -1 : 1)) : o.posts, aEcrire: faire.messages.length + faire.posts.length, enTrain: o.enTrain, tacheRestante: o.tacheRestante ?? null,
   };
 }
 

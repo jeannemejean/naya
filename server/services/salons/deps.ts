@@ -24,7 +24,8 @@ import { choisirComptes, preparerSuite, SCHEMA_COMPTE, type CompteLu, type DepsP
 import { apresSalon, memeNom, type DepsRencontres, type Rencontre } from "./rencontres";
 import { raisonSalon } from "./retenue";
 import { creerFiche, ecrireRencontre, lireFiche, lireFiches, lireRencontres, ecrireSuite, majFiche, marquerEnvoyee, mediasDe, roleLu } from "./stockage";
-import { assemblerVue, quiReste, type ProspectDuSalon } from "./vue";
+import { assemblerVue, quiReste, type FicheComplete, type ProspectDuSalon } from "./vue";
+import { salonsAussi, voisinsDe, type PostRelie } from "./voisins";
 
 const aujourdhui = () => parisTodayString(new Date());
 const nuit = (jour: string) => new Date(`${jour}T00:00:00Z`);
@@ -159,6 +160,7 @@ export const depsGeste: DepsGeste = {
     for (const x of faux) await storage.mettreEnPauseSiActive(x.id, x.raison);
     return faux.length;
   },
+  voisinage: voisinageDe,
   async seul(userId, fn) {
     const r = await passageUnique(`salons:${userId}`, null, fn);
     return r.etat === "fait" ? { valeur: r.valeur } : null;
@@ -314,22 +316,54 @@ async function postsDe(userId: string, quels: number | number[]): Promise<VuePos
   }));
 }
 
+// ── Les salons voisins ──────────────────────────────────────────────────────
+
+type PostDeSalon = Pick<typeof content.$inferSelect, "id" | "salonId" | "salonRole" | "projectId" | "langue" | "title" | "platform" | "postFormat" | "scheduledFor">;
+async function enRelie(p: PostDeSalon & Record<string, unknown>, projet = ""): Promise<PostRelie> {
+  const q = p.scheduledFor ? await jourHeure(p.scheduledFor) : null;
+  return {
+    id: p.id, salonId: p.salonId!, projetId: p.projectId, projet, role: roleLu(p.salonRole), anglais: p.langue === "en", titre: p.title ?? "",
+    reseau: p.platform, format: p.postFormat ?? "text", jour: q?.jour ?? null, heure: q?.heure ?? null, etat: etatPost(p as any),
+  };
+}
+async function voisinageDe(userId: string, f: FicheSalon): Promise<{ fiches: FicheComplete[]; posts: PostRelie[] }> {
+  const fiches = await lireFiches(userId);
+  const ids = [f.id, ...voisinsDe(f, fiches).map((v) => v.id)];
+  if (ids.length === 1) return { fiches, posts: [] };
+  const [l, projets] = await Promise.all([
+    db.select().from(content).where(and(eq(content.userId, userId), inArray(content.salonId, ids), isNull(content.supprimeLe))).orderBy(content.scheduledFor),
+    storage.getProjects(userId, 1000),
+  ]);
+  const noms = new Map(projets.map((p) => [p.id, p.name]));
+  return { fiches, posts: await Promise.all(l.map((p) => enRelie(p, (p.projectId != null && noms.get(p.projectId)) || ""))) };
+}
+
+/** De quoi écrire les posts de ce salon : le sien, et les voisins dont chacun parle aussi. */
+async function matieresDe(userId: string, f: FicheComplete, siens: PostDeSalon[]): Promise<Map<number, { attend: boolean; texte: string }>> {
+  const { fiches, posts } = await voisinageDe(userId, f);
+  const rencontres = await lireRencontres(userId, [f.id, ...voisinsDe(f, fiches).map((v) => v.id)]);
+  const de = (id: number) => rencontres.filter((r) => r.salonId === id);
+  return new Map(await Promise.all(siens.map(async (p): Promise<[number, { attend: boolean; texte: string }]> =>
+    [p.id, matiereDuSalon(f, de(f.id), roleLu(p.salonRole), salonsAussi(await enRelie(p), fiches, posts).map((salon) => ({ salon, rencontres: de(salon.id) })))])));
+}
+
 /** L'atelier : de quoi écrire ce post, ou l'attente de ses notes. */
-export async function matierePour(userId: string, post: { salonId?: number | null; salonRole?: string | null }): Promise<{ attend: boolean; texte: string } | null> {
+export async function matierePour(userId: string, post: { id: number; salonId?: number | null }): Promise<{ attend: boolean; texte: string } | null> {
   if (post.salonId == null) return null;
-  const f = await lireFiche(userId, post.salonId);
-  return f ? matiereDuSalon(f, await lireRencontres(userId, [f.id]), roleLu(post.salonRole)) : null;
+  const [f, p] = await Promise.all([lireFiche(userId, post.salonId), storage.getContentById(post.id, userId)]);
+  return f && p ? (await matieresDe(userId, f, [p])).get(p.id)! : null;
 }
 
 /** Les posts de l'atelier qui attendent des notes : { id du post → salon }. */
-export async function attentesDeNotes(userId: string, posts: { id: number; salonId?: number | null; salonRole?: string | null }[]): Promise<Map<number, { id: number; nom: string }>> {
-  const ids = Array.from(new Set(posts.flatMap((p) => (p.salonId != null && roleLu(p.salonRole) !== "annonce" ? [p.salonId] : []))));
-  if (!ids.length) return new Map();
-  const [fiches, rencontres] = await Promise.all([lireFiches(userId), lireRencontres(userId, ids)]);
-  return new Map(posts.flatMap((p): [number, { id: number; nom: string }][] => {
-    const f = p.salonId != null ? fiches.find((x) => x.id === p.salonId) : undefined;
-    return f && matiereDuSalon(f, rencontres.filter((r) => r.salonId === f.id), roleLu(p.salonRole)).attend ? [[p.id, { id: f.id, nom: f.nom }]] : [];
+export async function attentesDeNotes(userId: string, posts: PostDeSalon[]): Promise<Map<number, { id: number; nom: string }>> {
+  const attendent = posts.filter((p) => p.salonId != null && roleLu(p.salonRole) !== "annonce");
+  if (!attendent.length) return new Map();
+  const fiches = (await lireFiches(userId)).filter((f) => attendent.some((p) => p.salonId === f.id));
+  const l = await Promise.all(fiches.map(async (f) => {
+    const matieres = await matieresDe(userId, f, attendent.filter((p) => p.salonId === f.id));
+    return Array.from(matieres).flatMap(([id, m]): [number, { id: number; nom: string }][] => (m.attend ? [[id, { id: f.id, nom: f.nom }]] : []));
   }));
+  return new Map(l.flat());
 }
 
 // ── Le travail de fond : préparer la suite, écrire après ─────────────────────
@@ -393,6 +427,10 @@ export async function vueDe(userId: string, id: number): Promise<VueSalon | null
   const aEcrireA = rencontres.flatMap((r) => (r.leadId != null && r.vue && !r.message && !r.envoyeLe ? [r.leadId] : []));
   const desinscrits = new Set((await Promise.all(aEcrireA.map(async (l) => ((await storage.isLeadUnsubscribed(l, userId)) ? [l] : [])))).flat());
   const tacheRestante = tache && tache.userId === userId && !tache.completed && !tache.archivedAt && tache.scheduledDate ? { titre: tache.title, jour: tache.scheduledDate } : null;
+  const propose = f.statut === "propose" && f.suite;
+  const prevus = propose ? propose.lignes.flatMap((l) => (l.genre === "post" && l.repris && l.contentId !== null ? [l.contentId] : [])) : [];
+  const [voisinage, actuels] = await Promise.all([propose || f.statut === "suivi" ? voisinageDe(userId, f) : undefined, postsDe(userId, prevus)]);
   const medias = await mediasDe(userId, Array.from(new Set([...f.photos, ...rencontres.flatMap((r) => r.photos)])));
-  return assemblerVue({ fiche: f, aujourdhui: aujourdhui(), campagnes: new Map(campagnes.map((c) => [c.id, c.name])), enTrain: enTrain.has(`${userId}|${id}`), prospects, envoyes, rencontres, medias, posts, desinscrits, tacheRestante });
+  return assemblerVue({ fiche: f, aujourdhui: aujourdhui(), campagnes: new Map(campagnes.map((c) => [c.id, c.name])), enTrain: enTrain.has(`${userId}|${id}`), prospects, envoyes, rencontres, medias, posts, desinscrits, tacheRestante,
+    voisinage, actuels: new Map(actuels.flatMap((p): [number, { jour: string; heure: string }][] => (p.jour && p.heure ? [[p.id, { jour: p.jour, heure: p.heure }]] : []))) });
 }

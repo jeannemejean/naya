@@ -2,6 +2,7 @@
 import type { LigneNaya, MotLien } from "@shared/accueil";
 import { dernierJour, momentDe, phraseJours, plusJours } from "@shared/salons";
 import type { FicheSalon } from "./geste";
+import { voisinsDe } from "./voisins";
 
 const RAPPEL_JOURS = 7, MEMOIRE_JOURS = 14;
 
@@ -11,7 +12,9 @@ export function lignesSalons(fiches: (FicheSalon & { aDesNotes: boolean })[], au
     const ligne = (mot: MotLien, titre: string, raison: string, duree: number): LigneNaya[] =>
       [{ cle: `salon-${f.id}`, genre: "question", titre: `${f.nom} : ${titre}`, raison: `${raison} · ${duree} min`, duree, action: { kind: "lien", href: `/salons/${f.id}`, mot } }];
     if (moment === "a_dater" && f.fin >= aujourdhui) return ligne("choisir", "dire quel jour tu y vas", "Naya prépare la suite dès qu'elle le sait", 1);
-    if (moment === "a_valider" && f.suite && dernier >= aujourdhui) return ligne("valider", "valider ce que Naya a préparé", `Tu y vas ${phraseJours(f.jours, "fr")}`, 3);
+    // Deux salons de suite : la deuxième demande ne doit pas ressembler à la première, déjà faite.
+    const faits = voisinsDe(f, fiches).map((v) => v.nom).join(" et ");
+    if (moment === "a_valider" && f.suite && dernier >= aujourdhui) return ligne("valider", faits ? `valider ce qui s'ajoute à ${faits}` : "valider ce que Naya a préparé", `Tu y vas ${phraseJours(f.jours, "fr")}`, 3);
     if (moment === "avant" && f.signal) return ligne("confirmer", "confirmer ton jour", `« ${campagnes.get(f.signal.campagneId) ?? "Ta campagne"} » annonce ${phraseJours(f.signal.jours, "fr")}`, 1);
     if (moment === "jour") return ligne("noter", "noter qui tu vois", "Un mot par rencontre suffit, Naya écrit la suite", 2);
     if (moment === "apres" && !f.aDesNotes && aujourdhui <= plusJours(dernier, RAPPEL_JOURS)) return ligne("noter", "noter qui tu as vu", "Tes notes servent aux messages et aux posts d'après", 5);

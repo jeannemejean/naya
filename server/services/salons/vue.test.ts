@@ -52,6 +52,22 @@ describe("la page d'un salon", () => {
     const v = assemblerVue(base({ fiche: { ...base().fiche, statut: "propose", suite: { lignes: [annonce] } } }));
     expect(v.suite!.lignes[0].jour).toBe("2027-01-11");
   });
+  it("proposé : les posts communs avec le salon de la veille se montrent une fois, et un post déplacé dit son vrai jour", () => {
+    const l = (x: object): any => ({ genre: "post", role: "annonce", projetId: 15, projet: "A", reseau: "linkedin", format: "text", jour: "2027-01-12", heure: "08:30", titre: "T", idee: "", langue: null, contentId: null, repris: false, remplace: null, ...x });
+    const fiche = { ...base().fiche, statut: "propose" as const, suite: { lignes: [l({ cle: "annonce-15" }), l({ cle: "post-335", role: "apres", jour: "2027-01-20", contentId: 335, repris: true }), l({ cle: "post-333", role: "apres", jour: "2027-01-21", contentId: 333, repris: true })] } };
+    const voisinage = { fiches: [{ ...base().fiche, id: 7, nom: "Maison&Objet", jours: ["2027-01-15"] }], posts: [{ id: 440, salonId: 7, projetId: 15, projet: "A", role: "annonce" as const, anglais: false, titre: "Je serai à Maison&Objet", reseau: "linkedin", format: "text", jour: "2027-01-14", heure: "08:30", etat: "a_rediger" as const }] };
+    const v = assemblerVue(base({ aujourdhui: "2027-01-02", fiche, voisinage, actuels: new Map([[335, { jour: "2027-02-24", heure: "08:30" }]]) }));
+    expect(v.suite!.lignes.map((x: any) => [x.contentId, x.jour, x.avec?.salon])).toEqual([[440, "2027-01-14", "Maison&Objet"], [333, "2027-01-21", undefined], [335, "2027-02-24", undefined]]);
+  });
+  it("validé : le post commun avec le salon de la veille est sur sa page, et n'est pas compté deux fois à écrire", () => {
+    const p = (x: object): any => ({ id: 440, salonId: 7, projetId: 15, projet: "A", role: "annonce", anglais: false, titre: "Je serai à Maison&Objet", reseau: "linkedin", format: "text", jour: "2027-01-14", heure: "08:30", etat: "a_rediger", ...x });
+    const fiches = [base().fiche, { ...base().fiche, id: 7, nom: "Maison&Objet", jours: ["2027-01-15"] }];
+    const vu = (posts: any[], x: object = {}) => assemblerVue(base({ voisinage: { fiches, posts }, ...x }));
+    expect(vu([p({})]).posts).toEqual([{ id: 440, role: "annonce", titre: "Je serai à Maison&Objet", reseau: "linkedin", projet: "A", jour: "2027-01-14", heure: "08:30", etat: "a_rediger", avec: "Maison&Objet" }]);
+    expect(vu([p({}), p({ id: 500, salonId: 1 })]).posts).toEqual([]); // il a sa propre annonce
+    const notes = { aujourdhui: "2027-01-19", fiche: { ...base().fiche, notes: "Lin" } };
+    expect(vu([p({ id: 442, role: "apres", jour: "2027-01-22" })], notes)).toMatchObject({ aEcrire: 0, posts: [{ id: 442 }] });
+  });
   it("après : ce que Naya peut écrire ; un post en attente de notes n'est pas compté", () => {
     const r = { id: 1, leadId: 7, nom: "Maison Léa", vue: true, notes: "Lin", photos: [], canal: null, message: null, envoyeLe: null };
     const posts = [{ id: 52, role: "apres" as const, titre: "T", reseau: "linkedin", projet: "A", jour: "2027-01-20", heure: "08:30", etat: "a_rediger" as const }];
