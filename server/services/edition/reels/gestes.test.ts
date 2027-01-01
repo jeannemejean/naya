@@ -38,13 +38,19 @@ describe("corriger", () => {
     expect(patch(corriger(r({ prevuLe: MAINTENANT }), { depart: null }, MAINTENANT)).prevuLe).toBeNull();
   });
   it("validé : la légende et le départ se corrigent, le texte non", () => {
-    const v = r({ etat: "valide", prevuLe: new Date("2027-01-05T16:00:00Z") });
+    const v = r({ etat: "valide", prevuLe: new Date("2027-01-05T16:00:00Z"), envoiMetricool: { brouillon: false } });
     expect("patch" in corriger(v, { legende: "Autre." }, MAINTENANT)).toBe(true);
     expect(corriger(v, { texte: { ...TEXTE, titre: "AUTRE" } }, MAINTENANT)).toMatchObject({ statut: 409, erreur: "valide" });
     expect(corriger(v, { depart: null }, MAINTENANT)).toMatchObject({ statut: 400 });
     expect(corriger({ ...v, postStatus: "uploading" }, { legende: "Autre." }, MAINTENANT)).toMatchObject({ statut: 409, erreur: "en_cours" });
     // L'heure est passée : il est parti, ou il part.
     expect(corriger({ ...v, prevuLe: new Date("2027-01-05T08:59:00Z") }, { legende: "Autre." }, MAINTENANT)).toMatchObject({ statut: 409, erreur: "parti" });
+    expect(corriger({ ...v, prevuLe: new Date("2027-01-05T09:04:00Z") }, { legende: "Autre." }, MAINTENANT)).toMatchObject({ statut: 409, erreur: "imminent" });
+  });
+  it("un brouillon dont l'heure est passée n'est pas parti : il lui faut d'abord une nouvelle heure", () => {
+    const b = r({ etat: "valide", prevuLe: new Date("2027-01-05T08:00:00Z"), envoiMetricool: { brouillon: true } });
+    expect(corriger(b, { legende: "Autre." }, MAINTENANT)).toMatchObject({ statut: 409, erreur: "brouillon_passe" });
+    expect(patch(corriger(b, { depart: "2027-01-05T18:00:00Z" }, MAINTENANT)).prevuLe).toEqual(new Date("2027-01-05T18:00:00Z"));
   });
   it.each(["a_ecrire", "a_reprendre", "publie", "arrete"] as const)("%s : rien ne s'y corrige", (etat) => expect(corriger(r({ etat }), { legende: "Autre." }, MAINTENANT)).toMatchObject({ statut: 409 }));
 });

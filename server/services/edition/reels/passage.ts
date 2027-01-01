@@ -1,6 +1,6 @@
 // Les Reels de L'édito : Naya écrit les textes seule (spec 2027-01-01). Toutes les cinq minutes, les jours
-// réglés. Jusqu'à 11 h, les sujets du matin : le dossier de faits, puis au passage suivant le texte vérifié.
-// Ensuite, seulement les changements demandés. Chaque étape est enregistrée quand elle réussit.
+// réglés, jusqu'à 11 h, les sujets du matin : le dossier de faits, puis au passage suivant le texte vérifié.
+// Un changement demandé, lui, est lu à toute heure et tous les jours. Chaque étape est enregistrée quand elle réussit.
 import { isDeepStrictEqual } from "node:util";
 import type { DemandeReel, DossierReel, EcritReel, GenreDemande } from "@shared/edition";
 import type { Edition, EditionReglages, ReelEdito, SujetEdition } from "@shared/schema";
@@ -16,7 +16,6 @@ const ESSAIS_MAX = 3;
 const DEBUT_MIN = 6 * 60 + 15;
 /** Après 11 h, Claude ne repasse plus de la journée : un nouveau texte ne servirait à rien. */
 export const FIN_TEXTES_MIN = 11 * 60;
-const FIN_MIN = 20 * 60;
 /** Ce que coûte à peu près un Reel encore à écrire : on n'en commence pas un qu'on ne pourrait pas finir. */
 const COUT_PREVU_EUR = 0.6;
 
@@ -118,11 +117,10 @@ export async function avancerReels(d: DepsReels, userId: string, maintenant: Dat
   if (!d.actif(userId)) return 0;
   const reglages = await d.reglages(userId);
   const minute = minuteParis(maintenant), jour = parisTodayString(maintenant);
-  if (!reglages || !reglages.jours.includes(jourSemaine(maintenant)) || minute < DEBUT_MIN || minute >= FIN_MIN) return 0;
-  if (await d.enVacances(userId, jour)) return 0;
+  if (!reglages) return 0;
+  const tot = reglages.jours.includes(jourSemaine(maintenant)) && minute >= DEBUT_MIN && minute < FIN_TEXTES_MIN && !(await d.enVacances(userId, jour));
 
   const fait = await d.seul(userId, async () => {
-    const tot = minute < FIN_TEXTES_MIN;
     const duJour = tot ? await d.editionDuJour(userId, reglages.projectId, jour) : null;
     if (duJour?.etape === "prete") await d.creer(userId, duJour.projectId, (await d.sujets(duJour.id)).filter((s) => s.etat === "a_relire"));
 
@@ -187,5 +185,5 @@ async function tic(): Promise<void> {
 
 export function scheduleReelsEdito(): void {
   setInterval(passage("edito-reels", tic), 5 * 60_000);
-  console.log("[edito/reels] textes des Reels : passage de 6 h 15 à 20 h Paris (EDITO_REELS_USERS)");
+  console.log("[edito/reels] textes des Reels : chaque matin de 6 h 15 à 11 h Paris, changements à toute heure (EDITO_REELS_USERS)");
 }

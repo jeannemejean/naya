@@ -22,7 +22,7 @@ const d = {
     return pris.map((r) => r.id);
   }),
   maj: vi.fn(async (r: ReelEdito, patch: Partial<ReelEdito>) => {
-    const i = reels.findIndex((x) => x.id === r.id && x.etat === r.etat && x.versionTexte === r.versionTexte);
+    const i = reels.findIndex((x) => x.id === r.id && x.etat === r.etat && x.versionTexte === r.versionTexte && x.legende === r.legende);
     if (i < 0) return false;
     reels[i] = { ...reels[i], ...patch };
     return true;
@@ -126,6 +126,11 @@ describe("rendre une vidéo", () => {
     expect(await rendu()).toMatch(/texte a changé/i);
     expect(reels[0].mediaId).toBeNull();
   });
+  it("la légende corrigée pendant l'enregistrement est gardée, et la vidéo arrive quand même", async () => {
+    d.ranger.mockImplementationOnce(async () => { reels[0] = { ...reels[0], legende: "Corrigée par Jeanne, avec @nike." }; return 41; });
+    expect(await rendu({ comptes: [{ compte: "nike", existe: false }] })).toMatch(/Jeanne la regarde/);
+    expect(reels[0]).toMatchObject({ etat: "a_regarder", mediaId: 41, legende: "Corrigée par Jeanne, avec Nike." });
+  });
   it.each([
     ["d'une autre", { user: "u2" }, a("07:40"), /invalide/], ["expiré", {}, a("08:31"), /expiré/], ["d'un PDF", { type: "application/pdf" }, a("07:40"), /vidéo/], ["d'une image", { type: "image/png" }, a("07:40"), /vidéo/],
   ])("jeton %s : rien n'est écrit", async (_n, o, m, dit) => {
@@ -170,6 +175,11 @@ describe("abandonner", () => {
     sujets[2].etat = "remplacant";
     await rendu({ reelId: 102, jeton: undefined, abandon: "Rien." }, a("11:20"));
     expect(sujets.map((s) => s.etat)).toEqual(["sans_sources", "sans_sources", "remplacant"]);
+  });
+  it("un Reel de la veille : personne ne prend sa place, et Claude ne dit pas le contraire", async () => {
+    reels[0].jour = "2027-01-04";
+    expect(await rendu({ jeton: undefined, abandon: "Une seule photo." }, a("08:00"))).not.toMatch(/autre sujet/);
+    expect(sujets.map((s) => s.etat)).toEqual(["sans_sources", "a_relire", "remplacant"]);
   });
   it("un changement impossible garde la vidéo en place et le dit", async () => {
     Object.assign(reels[0], { mediaId: 40, versionVideo: 1, demandes: [{ le: "x", texte: "Une photo de dos.", genre: "video", faite: false }] });

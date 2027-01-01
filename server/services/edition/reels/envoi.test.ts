@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ReelEdito } from "@shared/schema";
 import { fauxMetricool, type OptionsFaux } from "../../metricool/envoi/faux-metricool";
@@ -14,6 +15,10 @@ function monde(o: { faux?: OptionsFaux; direct?: boolean; actif?: boolean; marqu
   const m = {
     faux, maintenant: a("08:10"), reels: new Map<number, ReelEdito>(), sujets: new Map<number, any>(), taches: [] as { id: number; message: string }[], prises: [] as Date[],
     direct: o.direct ?? false,
+    /** Rend une réponse à la place de Metricool, ou null pour le laisser répondre. */
+    panne: null as null | ((url: string, methode: string, corps: any) => Response | null),
+    /** Ce qui arrive pendant que Naya prépare l'envoi. */
+    pendant: null as null | (() => unknown),
     poser(id: number, r: Partial<ReelEdito> = {}) {
       m.reels.set(id, reel({
         id, sujetId: id * 10, etat: "a_regarder", mediaId: id, versionTexte: 1, versionVideo: 1, videoLe: a("07:40"), legende: `Légende ${id}.\n\n@marque${id}\n\n#ReadingRoom`,
@@ -26,16 +31,19 @@ function monde(o: { faux?: OptionsFaux; direct?: boolean; actif?: boolean; marqu
   const cx = { jeton: "j", mcUserId: "42", marques: o.marques ?? [{ blogId: "1", nom: "Agence", projectId: 15 }] };
   const d: DepsDepart = {
     metricool: {
-      f: faux.f, actif: () => o.actif !== false, connexion: async () => cx,
+      f: (async (url: string, init: any = {}) => m.panne?.(String(url), init.method ?? "GET", init.body ? JSON.parse(init.body) : null) ?? faux.f(url, init)) as typeof fetch, actif: () => o.actif !== false, connexion: async () => cx,
       profils: async () => { const r = await reseauxDesMarques("j", "42", faux.f); return r.ok ? r.parMarque : null; },
       comptes: async () => { const r = await reseauxDesMarques("j", "42", faux.f); return r.ok ? r.comptes : null; },
-      top: async () => o.top ?? { jour: "2027-01-05", morceaux },
+      top: async () => { const f = m.pendant; m.pendant = null; await f?.(); return o.top ?? { jour: "2027-01-05", morceaux }; },
       musiquesRecentes: async () => new Set(Array.from(m.reels.values()).filter((r) => r.etat === "valide").flatMap((r) => r.envoiMetricool?.musique?.audioId ?? [])),
     },
     maintenant: () => m.maintenant, direct: () => m.direct,
     reel: async (_u, id) => m.reels.get(id) ?? null,
     ouverts: async () => Array.from(m.reels.values()).filter((r) => r.etat !== "publie" && r.etat !== "arrete").map((r) => ({ r, s: m.sujets.get(r.sujetId) })),
-    maj, async verrouiller(id, u, patch) { const r = m.reels.get(id)!; return r.postStatus === "uploading" || !["a_regarder", "valide"].includes(r.etat) ? null : maj(id, u, patch); },
+    maj, async verrouiller(id, u, patch, lu) {
+      const r = m.reels.get(id)!, meme = (["legende", "prevuLe", "envoiMetricool", "mediaId", "versionTexte"] as const).every((k) => isDeepStrictEqual(r[k], lu[k]));
+      return r.postStatus === "uploading" || !["a_regarder", "valide"].includes(r.etat) || !meme ? null : maj(id, u, patch);
+    },
     video: async (_u, id) => `https://m/${id}.mp4`,
     sujet: async (id, etat) => { m.sujets.set(id, { ...m.sujets.get(id), etat }); },
     occupees: async () => [...m.prises, ...Array.from(m.reels.values()).filter((r) => r.etat === "valide").flatMap((r) => r.prevuLe ?? [])],
@@ -125,6 +133,11 @@ describe("valider un Reel", () => {
     expect(await validerReel(m.d, "u1", 1)).toMatchObject({ ok: true });
     expect(m.mc()).toHaveLength(1);
     expect(m.taches).toEqual([]);
+  });
+  it("Metricool le refuse deux fois : deux essais, pas un de plus", async () => {
+    m.faux.options.refuse = "Vidéo trop lourde";
+    for (const _ of [1, 2]) expect(await validerReel(m.d, "u1", 1)).toMatchObject({ ok: false, message: expect.stringContaining("Vidéo trop lourde") });
+    expect(m.ecritures()).toEqual(["POST", "POST"]);
   });
   it("raté mais arrivé dans Metricool : l'ancien est retiré avant le nouveau", async () => {
     m.faux.options.perdMusique = true;
@@ -247,5 +260,109 @@ describe("le passage de toutes les deux minutes", () => {
     expect(m.r(2)).toMatchObject({ postStatus: "failed", lastError: expect.stringContaining("interrompu") });
     expect(m.s(2)).toBe("valide");
     expect(m.ecritures()).toEqual(["POST"]);
+  });
+});
+
+describe("jamais deux fois en ligne", () => {
+  const publier = () => m.mc().forEach((p) => { p.providers[0].status = "PUBLISHED"; });
+  const coupure = (n: number) => { m.panne = (url, methode, corps) => { if (methode !== "POST" || n-- <= 0) return null; m.faux.repondre("POST", url, corps); throw new Error("connexion coupée"); }; };
+  beforeEach(() => { m.direct = true; });
+
+  it("une correction refusée juste avant l'heure : l'ancienne version est partie, et Naya le voit", async () => {
+    await validerReel(m.d, "u1", 1);
+    m.maintenant = a("16:50"); await m.d.maj(1, "u1", { legende: "Corrigée.", prevuLe: a("12:00", "2027-01-08") });
+    m.faux.options.refuse = "panne"; await suivreReel(m.d, "u1", 1); m.faux.options.refuse = null;
+    expect(m.r(1).postStatus).toBe("failed");
+    publier(); m.maintenant = a("17:10"); await passageReels(m.d, "u1");
+    expect(m.r(1)).toMatchObject({ etat: "publie", publieLe: a("17:00"), lastError: null });
+    expect(m.taches).toEqual([]);
+  });
+  it.each([["réessayer", validerReel], ["revenir en arrière", annulerReel]] as const)("%s avant que Naya l'ait vu : déjà en ligne, rien ne repart", async (_n, geste) => {
+    await validerReel(m.d, "u1", 1);
+    m.maintenant = a("16:50"); await m.d.maj(1, "u1", { prevuLe: a("12:00", "2027-01-08") });
+    m.faux.options.refuse = "panne"; await suivreReel(m.d, "u1", 1); m.faux.options.refuse = null;
+    publier(); m.maintenant = a("18:05");
+    expect(await geste(m.d, "u1", 1)).toEqual({ ok: true, etat: "en_ligne", le: a("17:00").toISOString() });
+    expect(m.ecritures()).toEqual(["POST", "PUT"]);
+    expect(m.r(1)).toMatchObject({ etat: "publie", postStatus: "posted" });
+    // Sur une page pas encore relue, un second clic dit la même chose.
+    expect(await geste(m.d, "u1", 1)).toMatchObject({ ok: true, etat: "en_ligne" });
+  });
+  it("la réponse de Metricool s'est perdue : réessayer retire le premier avant d'en créer un autre", async () => {
+    coupure(1);
+    expect(await validerReel(m.d, "u1", 1)).toMatchObject({ ok: false });
+    expect(m.mc()).toHaveLength(1);
+    await m.d.maj(1, "u1", { legende: "Corrigée entre-temps." });
+    expect(await validerReel(m.d, "u1", 1)).toMatchObject({ ok: true, etat: "programme" });
+    expect(m.mc().map((p) => p.text)).toEqual(["Corrigée entre-temps."]);
+  });
+  it("perdue, puis annulée : rien ne reste dans Metricool", async () => {
+    coupure(1);
+    await validerReel(m.d, "u1", 1);
+    expect(await annulerReel(m.d, "u1", 1)).toMatchObject({ ok: true, etat: "retire" });
+    expect(m.mc()).toEqual([]);
+    expect(m.r(1)).toMatchObject({ etat: "a_regarder", lastError: null });
+  });
+  it("perdue, puis partie seule : Naya la voit en ligne", async () => {
+    coupure(1);
+    await validerReel(m.d, "u1", 1);
+    publier(); m.maintenant = a("17:10"); await passageReels(m.d, "u1");
+    expect(m.r(1)).toMatchObject({ etat: "publie", publieLe: a("17:00") });
+  });
+  it("Metricool ne se laisse pas relire : Naya n'en renvoie pas un second à l'aveugle", async () => {
+    coupure(1);
+    await validerReel(m.d, "u1", 1);
+    m.panne = (_u, methode) => (methode === "GET" && _u.includes("/scheduler/posts") ? new Response("x", { status: 503 }) : null);
+    expect(await validerReel(m.d, "u1", 1)).toMatchObject({ ok: false, message: expect.stringContaining("lire Metricool") });
+    expect(m.mc()).toHaveLength(1);
+    expect(m.r(1).postStatus).toBe("failed");
+  });
+  it("le même texte publié par quelqu'un d'autre ne compte que si une réponse s'est perdue", async () => {
+    m.faux.posts.set(5, { id: 5, uuid: "x", text: m.r(1).legende, publicationDate: { dateTime: "2027-01-04T17:00:00", timezone: "Europe/Paris" }, providers: [{ network: "instagram", status: "PUBLISHED" }] });
+    expect(await validerReel(m.d, "u1", 1)).toMatchObject({ ok: true, etat: "programme" });
+    expect(await annulerReel(m.d, "u1", 1)).toMatchObject({ ok: true, etat: "retire" });
+  });
+});
+
+describe("ce qui part est ce qu'elle a écrit", () => {
+  it("corrigé ailleurs pendant la validation : la nouvelle légende et la nouvelle musique partent", async () => {
+    m.pendant = () => m.d.maj(1, "u1", { legende: "Corrigée ailleurs.", envoiMetricool: { musique: null } });
+    expect(await validerReel(m.d, "u1", 1)).toMatchObject({ ok: true });
+    expect(m.mc()).toHaveLength(1);
+    expect(m.mc()[0].text).toBe("Corrigée ailleurs.");
+    expect(m.mc()[0].instagramData.audioConfiguration).toBeUndefined();
+  });
+  it("un serveur arrêté entre l'écriture et l'envoi : le passage suivant rattrape, une seule fois", async () => {
+    await validerReel(m.d, "u1", 1);
+    await passageReels(m.d, "u1");
+    expect(m.ecritures()).toEqual(["POST"]);
+    await m.d.maj(1, "u1", { legende: "Corrigée." });
+    await passageReels(m.d, "u1"); await passageReels(m.d, "u1");
+    expect(m.ecritures()).toEqual(["POST", "PUT"]);
+    expect(m.mc()[0].text).toBe("Corrigée.");
+  });
+  it("les vieux Reels jamais validés ne prennent plus d'heure", async () => {
+    for (let i = 0; i < 10; i++) { const jour = `2026-12-${10 + i}`; m.poser(40 + i, { jour, videoLe: a("07:40", jour) }); m.sujets.get((40 + i) * 10).jour = jour; }
+    m.prises = [a("17:00")];
+    expect(await validerReel(m.d, "u1", 1, { depart: a("17:00") })).toMatchObject({ le: a("19:00").toISOString() });
+  });
+  it("raté et son heure passée : la correction est gardée, sans erreur, et part avec « Réessayer »", async () => {
+    m.direct = true;
+    await validerReel(m.d, "u1", 1);
+    Object.assign(m.mc()[0].providers[0], { status: "ERROR", detailedStatus: "x" });
+    m.maintenant = a("17:10"); await passageReels(m.d, "u1");
+    await m.d.maj(1, "u1", { legende: "Autre." });
+    expect(await suivreReel(m.d, "u1", 1)).toMatchObject({ ok: true, etat: "enregistre" });
+    expect(await validerReel(m.d, "u1", 1)).toMatchObject({ ok: true, le: a("19:00").toISOString() });
+    expect(m.mc().map((p) => p.text)).toEqual(["Autre."]);
+  });
+  it("un brouillon dont l'heure est passée reprend une heure, sauf s'il est déjà en ligne", async () => {
+    await validerReel(m.d, "u1", 1); await validerReel(m.d, "u1", 2);
+    m.maintenant = a("19:30");
+    m.mc().find((p) => p.text.startsWith("Légende 2"))!.providers[0].status = "PUBLISHED";
+    for (const n of [1, 2]) await m.d.maj(n, "u1", { prevuLe: a("21:00") });
+    expect(await suivreReel(m.d, "u1", 1)).toMatchObject({ ok: true, etat: "brouillon", le: a("21:00").toISOString() });
+    expect(await suivreReel(m.d, "u1", 2)).toMatchObject({ ok: true, etat: "en_ligne", le: a("19:00").toISOString() });
+    expect(m.r(2).etat).toBe("publie");
   });
 });

@@ -119,11 +119,15 @@ export async function rendre(d: DepsMontage, userId: string, a: RenduReel, maint
   if (!(await d.objetPresent(c.k, c.url))) return "Fichier pas encore reçu : vérifie que l'envoi (curl) a réussi, puis réessaie.";
 
   const mediaId = await d.ranger(userId, r.projectId, { url: c.url, nom: c.n, type: c.m, taille: c.s, dureeS });
-  const range = await d.maj(r, {
-    ...verifierComptes(r.comptes, r.legende, a.comptes ?? []), etat: "a_regarder", mediaId, versionVideo: r.versionTexte, dureeS, videoLe: maintenant, reserveJusqua: null, raison: null,
-    images: (a.images ?? []).filter((i) => /^https?:\/\//i.test(i.url)).slice(0, IMAGES_MAX).map((i) => ({ url: i.url.slice(0, 2000), page: i.page.slice(0, 40) })), demandes: finies(r),
-  });
-  return range ? `La vidéo de « ${s.marque} » est dans Naya. Jeanne la regarde et décide : rien ne part avant.` : CHANGE;
+  const images = (a.images ?? []).filter((i) => /^https?:\/\//i.test(i.url)).slice(0, IMAGES_MAX).map((i) => ({ url: i.url.slice(0, 2000), page: i.page.slice(0, 40) }));
+  // Jeanne a pu corriger la légende pendant le dépôt : on repart de ce qu'elle vient d'écrire.
+  for (let x: ReelEdito | null = r, essai = 0; x && x.versionTexte === a.version && (x.etat === "a_monter" || x.etat === "en_montage") && essai < 3; x = await d.reel(userId, a.reelId), essai++) {
+    const range = await d.maj(x, {
+      ...verifierComptes(x.comptes, x.legende, a.comptes ?? []), etat: "a_regarder", mediaId, versionVideo: x.versionTexte, dureeS, videoLe: maintenant, reserveJusqua: null, raison: null, images, demandes: finies(x),
+    });
+    if (range) return `La vidéo de « ${s.marque} » est dans Naya. Jeanne la regarde et décide : rien ne part avant.`;
+  }
+  return CHANGE;
 }
 
 async function abandonner(d: DepsMontage, r: ReelEdito, abandon: string, maintenant: Date): Promise<string> {
@@ -135,7 +139,8 @@ async function abandonner(d: DepsMontage, r: ReelEdito, abandon: string, mainten
     await d.maj(r, { etat: "a_monter", reserveJusqua: null });
     return "Ce Reel avait déjà une vidéo, mais son texte a changé : il repassera au prochain passage. Garde ses images en place et refais-la avec le nouveau texte.";
   }
-  const encore = minuteParis(maintenant) < FIN_TEXTES_MIN;
+  // Seule l'édition du jour reçoit encore des textes, et jusqu'à 11 h.
+  const encore = r.jour === parisTodayString(maintenant) && minuteParis(maintenant) < FIN_TEXTES_MIN;
   await d.ceder(r.userId, r.sujetId, encore);
   await d.maj(r, { etat: "arrete", reserveJusqua: null, raison: `Claude n'a pas pu monter ce Reel : ${abandon}` });
   return encore ? "C'est noté. Naya prépare un autre sujet : il sera à monter au prochain passage." : "C'est noté : Jeanne verra pourquoi.";

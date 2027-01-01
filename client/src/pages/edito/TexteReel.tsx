@@ -1,5 +1,5 @@
 // Le texte du Reel, page par page : à lire, et à corriger (la vidéo est alors refaite).
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { ReelVue, TexteReel as Texte } from "@shared/edition";
 import { Button } from "@/components/ui/button";
@@ -10,12 +10,14 @@ import { insecables } from "@/lib/edition";
 import { erreurReel, momentDit, reelsApi, texteModifiable } from "@/lib/reels-edito";
 import { CHAMP } from "./ReglagesReel";
 
-export default function TexteReel({ reel: r, prochainPassage, onChange }: { reel: ReelVue; prochainPassage: string; onChange: () => unknown }) {
+export default function TexteReel({ reel: r, prochainPassage, onChange, onSaisie }: { reel: ReelVue; prochainPassage: string; onChange: () => unknown; /** Une correction est ouverte : la carte garde sa forme. */ onSaisie: (ouverte: boolean) => void }) {
   const { t, i18n } = useTranslation();
   const { toast } = useToast();
   const id = useId();
   const [corrige, setCorrige] = useState<Texte | null>(null);
   const [occupe, setOccupe] = useState(false);
+  const ouverte = corrige !== null;
+  useEffect(() => { onSaisie(ouverte); return () => onSaisie(false); }, [ouverte, onSaisie]);
   if (!r.texte) return null;
 
   const enregistrer = async (e: FormEvent) => {

@@ -75,6 +75,8 @@ export interface ReelsVue {
   pasCommence: boolean;
   /** Son prochain passage, ISO. */
   prochainPassage: string;
+  /** Celui qui prendra un changement demandé maintenant, ISO. */
+  passageDemande: string;
   /** Faux : un Reel validé arrive en brouillon dans Metricool, sans partir seul. */
   direct: boolean;
 }

@@ -1,5 +1,5 @@
 // Les vraies dépendances du départ des Reels (base, Metricool, tâches), et son passage de toutes les deux minutes.
-import { and, eq, inArray, ne } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { db } from "../../../db";
 import { storage } from "../../../storage";
 import { reelsEdito, sujetsEdition, tasks, type ReelEdito } from "@shared/schema";
@@ -62,9 +62,13 @@ export const depsDepart: DepsDepart = {
     const [r] = await db.update(reelsEdito).set({ ...s.propre(patch), updatedAt: new Date() }).where(mien(id, userId)).returning();
     return r ?? null;
   },
-  async verrouiller(id, userId, patch) {
-    const [r] = await db.update(reelsEdito).set({ ...s.propre(patch), updatedAt: new Date() })
-      .where(and(mien(id, userId), inArray(reelsEdito.etat, ["a_regarder", "valide"]), ne(reelsEdito.postStatus, "uploading"))).returning();
+  async verrouiller(id, userId, patch, lu) {
+    const memeEnvoi = lu.envoiMetricool ? sql`${reelsEdito.envoiMetricool} = ${JSON.stringify(lu.envoiMetricool)}::jsonb` : isNull(reelsEdito.envoiMetricool);
+    const [r] = await db.update(reelsEdito).set({ ...s.propre(patch), updatedAt: new Date() }).where(and(
+      mien(id, userId), inArray(reelsEdito.etat, ["a_regarder", "valide"]), ne(reelsEdito.postStatus, "uploading"),
+      eq(reelsEdito.legende, lu.legende), eq(reelsEdito.versionTexte, lu.versionTexte), lu.mediaId ? eq(reelsEdito.mediaId, lu.mediaId) : isNull(reelsEdito.mediaId),
+      lu.prevuLe ? eq(reelsEdito.prevuLe, lu.prevuLe) : isNull(reelsEdito.prevuLe), memeEnvoi,
+    )).returning();
     return r ?? null;
   },
   video: async (userId, mediaId) => (await storage.getMediaItemById(mediaId, userId))?.url ?? null,

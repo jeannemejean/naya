@@ -18,7 +18,7 @@ import TexteReel from "./TexteReel";
 const REPLI = "open:basis-full";
 const debutDe = (url: string) => `${url}#t=0.5`;
 
-function Demande({ prochainPassage, occupe, onEnvoyer, onFermer }: { prochainPassage: string; occupe: boolean; onEnvoyer: (texte: string) => void; onFermer: () => void }) {
+function Demande({ passage, occupe, onEnvoyer, onFermer }: { passage: string; occupe: boolean; onEnvoyer: (texte: string) => void; onFermer: () => void }) {
   const { t, i18n } = useTranslation();
   const id = useId();
   const [texte, setTexte] = useState("");
@@ -30,7 +30,7 @@ function Demande({ prochainPassage, occupe, onEnvoyer, onFermer }: { prochainPas
         <Button type="submit" className="h-11" disabled={occupe || !texte.trim()}>{t("edito.reel.envoyerDemande")}</Button>
         <Button type="button" variant="ghost" className="h-11" disabled={occupe} onClick={onFermer}>{t("edito.reel.annuler")}</Button>
       </div>
-      <p className="text-[15px] text-muted-foreground">{t("edito.reel.demandeAide", { quand: momentDit(prochainPassage, t, i18n.language) })}</p>
+      <p className="text-[15px] text-muted-foreground">{t("edito.reel.demandeAide", { quand: momentDit(passage, t, i18n.language) })}</p>
     </form>
   );
 }
@@ -42,28 +42,45 @@ export default function CarteReel({ sujet: s, reel: r, reels, jour, onChange }: 
   const [valide, setValide] = useState(false);
   const [demande, setDemande] = useState(false);
   const [lu, setLu] = useState(false);
+  const [reglagesEnCours, setReglagesEnCours] = useState(false);
+  const [texteOuvert, setTexteOuvert] = useState(false);
   const reglages = useRef<ReglagesRef>(null);
   const titre = insecables(titreReel(s, r));
   const aRegarder = r.affichage === "a_regarder", rate = r.affichage === "rate";
+  const voulue = aRegarder || rate ? "grande" : r.affichage === "programme" || r.affichage === "en_brouillon" ? "partant" : "courte";
+  // La page se relit seule : la carte ne change pas de forme sous les doigts, sa saisie y serait perdue.
+  const [forme, setForme] = useState<"grande" | "partant" | "courte">(voulue);
+  if (forme !== voulue && !demande && !reglagesEnCours && !texteOuvert) setForme(voulue);
 
   const agir = async (f: () => Promise<unknown>) => {
     setOccupe(true);
+    reglages.current?.fermer();
     try { await f(); } catch (e) { toast({ title: erreurReel(e, t), variant: "destructive" }); } finally { await onChange(); setOccupe(false); setValide(false); }
   };
-  const valider = () => agir(async () => {
-    setValide(true);
-    if (await (reglages.current?.enregistrer() ?? true)) await reelsApi.valider(r);
-  });
+  const valider = () => {
+    if (texteOuvert) { toast({ title: t("edito.reel.texteOuvert"), variant: "destructive" }); return; }
+    return agir(async () => {
+      setValide(true);
+      if (!(await (reglages.current?.enregistrer() ?? true))) return;
+      const x = await reelsApi.valider(r);
+      if (x.etat === "en_ligne") toast({ title: t("edito.reel.pasRenvoye") });
+      else if (x.le && r.depart && x.le !== r.depart.le) toast({ title: insecables(t("edito.reel.autreHeure", { quand: momentDit(x.le, t, i18n.language) })) });
+    });
+  };
   const annuler = () => agir(async () => { const x: ResultatGeste = await reelsApi.annuler(r.id); if (x.etat === "en_ligne") toast({ title: t("edito.reel.dejaEnLigne") }); });
   const demander = (texte: string) => agir(async () => { await reelsApi.demander(r.id, texte); setDemande(false); });
   const ecarter = <Button variant="ghost" className="h-11 text-foreground" disabled={occupe} aria-label={t("edito.ecarterSujet", { sujet: nomSujet(s) })} onClick={() => agir(() => editionApi.ecarter(s.id))}>{t("edito.ecarter")}</Button>;
   const boutonDemande = <Button variant="outline" className={`h-11 shadow-none ${CONTOUR}`} disabled={occupe} onClick={() => setDemande(true)}>{t("edito.reel.demander")}</Button>;
-  const formulaire = <Demande prochainPassage={reels.prochainPassage} occupe={occupe} onEnvoyer={demander} onFermer={() => setDemande(false)} />;
+  const formulaire = <Demande passage={reels.passageDemande} occupe={occupe} onEnvoyer={demander} onFermer={() => setDemande(false)} />;
+
+  const reglagesVue = <ReglagesReel reel={r} fige={occupe} onChange={onChange} reglages={reglages} onSaisie={setReglagesEnCours} />;
+  const texteVue = <TexteReel reel={r} prochainPassage={reels.prochainPassage} onChange={onChange} onSaisie={setTexteOuvert} />;
 
   const entete = (
     <header className="min-w-0 space-y-1">
       <p className="text-[14px] text-muted-foreground">{[s.jour !== jour ? majuscule(jourAffiche(s.jour, i18n.language, { weekday: "long", day: "numeric", month: "long" })) : null, nomSujet(s)].filter(Boolean).join(" · ")}</p>
       <h2 className="text-[20px] font-semibold leading-snug text-foreground sm:text-[22px]">{titre}</h2>
+      {aRegarder && forme !== "grande" && <p role="status" className="text-[16px] font-medium text-foreground">{insecables(t("edito.reel.videoArrivee"))}</p>}
       {!aRegarder && <p role="status" className={`text-[16px] ${rate ? "text-destructive" : r.affichage === "programme" ? "font-medium text-primary" : "text-foreground"}`}>{insecables(phraseReel(r, reels.prochainPassage, t, i18n.language))}</p>}
       {/* « raison » d'un Reel encore ouvert : ce que Naya ou Claude n'a pas pu changer. */}
       {r.raison && !rate && r.affichage !== "arrete" && <p className="text-[15px] text-foreground">{insecables(r.raison)}</p>}
@@ -71,7 +88,7 @@ export default function CarteReel({ sujet: s, reel: r, reels, jour, onChange }: 
     </header>
   );
 
-  if (aRegarder || rate) {
+  if (forme === "grande") {
     return (
       <article className="rounded-2xl border border-border bg-card p-5 sm:p-6">
         <div className="flex flex-col gap-5 md:flex-row md:gap-6">
@@ -80,7 +97,7 @@ export default function CarteReel({ sujet: s, reel: r, reels, jour, onChange }: 
             {entete}
             {demande ? formulaire : (
               <>
-                <ReglagesReel reel={r} fige={occupe} onChange={onChange} reglages={reglages} />
+                {reglagesVue}
                 <div className="flex flex-wrap items-center gap-2">
                   <Button className="h-11" disabled={occupe} onClick={valider}>{t(valide ? "edito.reel.validation" : rate ? "edito.reel.reessayer" : "edito.reel.valider")}</Button>
                   {rate ? <Button variant="outline" className="h-11" disabled={occupe} onClick={annuler}>{t("edito.reel.revenir")}</Button> : <>{boutonDemande}{ecarter}</>}
@@ -91,7 +108,7 @@ export default function CarteReel({ sujet: s, reel: r, reels, jour, onChange }: 
           </div>
         </div>
         <div className="flex flex-wrap gap-x-7 pt-3">
-          {r.texte && <details className={REPLI}><summary className={RESUME}>{t("edito.reel.texte")}</summary><TexteReel reel={r} prochainPassage={reels.prochainPassage} onChange={onChange} /></details>}
+          {r.texte && <details className={REPLI}><summary className={RESUME}>{t("edito.reel.texte")}</summary>{texteVue}</details>}
           <Pourquoi sujet={s} avecThese />
           <Sources sujet={s} images={r.images} className={REPLI} />
         </div>
@@ -100,7 +117,7 @@ export default function CarteReel({ sujet: s, reel: r, reels, jour, onChange }: 
   }
 
   const ecartable = s.etat === "a_relire" && r.affichage !== "arrete";
-  const partant = r.affichage === "programme" || r.affichage === "en_brouillon";
+  const partant = forme === "partant";
   return (
     <article className="space-y-3 rounded-2xl border border-border bg-card p-5">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
@@ -111,16 +128,16 @@ export default function CarteReel({ sujet: s, reel: r, reels, jour, onChange }: 
       </div>
       {lu && !partant && (
         <div className="space-y-3 border-t border-border pt-3">
-          <TexteReel reel={r} prochainPassage={reels.prochainPassage} onChange={onChange} />
-          {reglagesModifiables(r) && <ReglagesReel reel={r} fige={occupe} onChange={onChange} />}
+          {texteVue}
+          {reglagesModifiables(r) && reglagesVue}
           {demande && texteModifiable(r) ? formulaire : (texteModifiable(r) || ecartable) && <div className="flex flex-wrap gap-2">{texteModifiable(r) && boutonDemande}{ecartable && ecarter}</div>}
         </div>
       )}
       {/* Le texte d'abord : le reste ne s'ouvre qu'avec lui, ou quand il n'existe pas encore. */}
       {(lu || partant || !r.texte) && (
         <div className="flex flex-wrap items-start gap-x-7">
-          {partant && <details className={REPLI}><summary className={RESUME}>{t("edito.reel.reglages")}</summary><div className="pb-3 pt-1"><ReglagesReel reel={r} fige={occupe} onChange={onChange} /></div></details>}
-          {partant && <details className={REPLI}><summary className={RESUME}>{t("edito.reel.texte")}</summary><TexteReel reel={r} prochainPassage={reels.prochainPassage} onChange={onChange} /></details>}
+          {partant && <details className={REPLI}><summary className={RESUME}>{t("edito.reel.reglages")}</summary><div className="pb-3 pt-1">{reglagesVue}</div></details>}
+          {partant && <details className={REPLI}><summary className={RESUME}>{t("edito.reel.texte")}</summary>{texteVue}</details>}
           <Pourquoi sujet={s} avecThese />
           <Sources sujet={s} images={r.images} className={REPLI} />
           {!r.texte && ecartable && <span className="ml-auto">{ecarter}</span>}

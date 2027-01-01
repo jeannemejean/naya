@@ -158,6 +158,13 @@ describe("les changements demandés", () => {
     expect(reels[0].demandes).toEqual([demande({ genre: "texte" })]);
     expect(d.rediger.mock.calls[0][2].reprise).toEqual({ ecrit: ecrit(), demande: "La page 2 est trop longue." });
   });
+  it.each([["le soir", a("21:30")], ["le samedi", a("10:00", "2027-01-09")], ["en vacances", a("10:00")]])("%s aussi : sa demande n'attend pas lundi", async (n, quand) => {
+    enPlace();
+    d.enVacances.mockResolvedValue(n === "en vacances");
+    d.rediger.mockResolvedValueOnce({ ecrit: ecrit("DEMAIN."), reserves: [] });
+    expect(await avancerReels(d, "u1", quand)).toBe(1);
+    expect(reels.map((r) => r.etat)).toEqual(["a_monter"]);
+  });
   it("la vidéo seule : aucun texte réécrit, une nouvelle version à monter", async () => {
     enPlace();
     d.classer.mockResolvedValue("video");

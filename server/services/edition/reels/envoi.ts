@@ -10,17 +10,20 @@ import { parisDayBoundsUTC, parisTodayString } from "../../../utils/timezone";
 import { lirePostsPlanifies, type PostPlanifieMc } from "../../metricool/client";
 import { relirePostsMc } from "../../metricool/envoi/api";
 import { MESSAGE_INTERROMPU } from "../../metricool/envoi/rattrapage";
-import { envoyerPost, mettreAJourPost, problemesAvantEnvoi, retirerPost, retirerPostPublie, routageMetricool, type DepsEnvoi, type ResultatEnvoi, type Routage } from "../../metricool/envoi/service";
+import { envoyerPost, mettreAJourPost, problemesAvantEnvoi, retirerPost, routageMetricool, type DepsEnvoi, type ResultatEnvoi, type Routage } from "../../metricool/envoi/service";
 import { MESSAGE_DISPARU, trierEnvoyes } from "../../metricool/suivi/envoyes";
-import { identifications, videoAJour } from "./etats";
+import { enCours, identifications, videoAJour } from "./etats";
 import { assezLoin, aRelire, heureLibre, premiereHeure } from "./horaires";
 import { ordreARegarder, propositions } from "./vue";
+import { PREFIXE_UUID_MC } from "@shared/envoi-metricool";
 
 const MIN = 60_000;
 const JOUR_MS = 86_400_000;
 /** Comme l'atelier : plus près, Metricool ne programme plus. */
 const INTERROMPU_MS = 15 * MIN;
 const RELECTURE_MAX_MS = 3 * JOUR_MS;
+/** Un départ se choisit dans les deux mois : plus loin, aucun Reel ne peut se trouver. */
+const HORIZON_MS = 62 * JOUR_MS;
 
 export interface DepsDepart {
   metricool: Pick<DepsEnvoi, "f" | "actif" | "connexion" | "profils" | "comptes" | "top" | "musiquesRecentes">;
@@ -30,8 +33,8 @@ export interface DepsDepart {
   reel(userId: string, id: number): Promise<ReelEdito | null>;
   ouverts(userId: string): Promise<{ r: ReelEdito; s: Pick<SujetEdition, "jour" | "rang" | "etat"> }[]>;
   maj(id: number, userId: string, patch: Partial<ReelEdito>): Promise<ReelEdito | null>;
-  /** Comme `maj`, seulement si le Reel est à regarder ou validé, et qu'aucun envoi n'est en cours. */
-  verrouiller(id: number, userId: string, patch: Partial<ReelEdito>): Promise<ReelEdito | null>;
+  /** Comme `maj`, seulement si aucun envoi n'est en cours et que le Reel est resté tel que `lu` : ce qui part est ce qu'elle a écrit. */
+  verrouiller(id: number, userId: string, patch: Partial<ReelEdito>, lu: ReelEdito): Promise<ReelEdito | null>;
   video(userId: string, mediaId: number): Promise<string | null>;
   sujet(id: number, etat: EtatSujet): Promise<void>;
   /** Ce que Naya sait des heures déjà prises sur l'Instagram du projet. */
@@ -41,7 +44,7 @@ export interface DepsDepart {
 }
 
 export type ResultatDepart =
-  | { ok: true; etat: "programme" | "brouillon" | "retire" | "en_ligne"; le: string | null }
+  | { ok: true; etat: "programme" | "brouillon" | "retire" | "en_ligne" | "enregistre"; le: string | null }
   | { ok: false; etat: "refus" | "echec"; message: string };
 const refus = (message: string): ResultatDepart => ({ ok: false, etat: "refus", message });
 const echec = (message: string): ResultatDepart => ({ ok: false, etat: "echec", message });
@@ -51,6 +54,8 @@ const REFUS_RETRAIT = {
   illisible: "Naya n'a pas pu lire Metricool pour vérifier ce Reel : réessaie dans un instant.",
   refuse: "Metricool n'a pas voulu retirer ce Reel : retire-le dans Metricool, sinon il partira quand même.",
 };
+
+const iso = (x: Date | null | undefined) => x?.toISOString() ?? null;
 
 /** Le Reel, tel que le service d'envoi lit un post. */
 export function postDuReel(r: ReelEdito) {
@@ -70,16 +75,26 @@ function patchDuReel(r: ReelEdito, p: Record<string, unknown>): Partial<ReelEdit
   if (p.scheduledFor instanceof Date) q.prevuLe = p.scheduledFor;
   if (p.envoiMetricool) {
     const { identifications: ids, ...reste } = p.envoiMetricool as EnvoiMetricool;
-    // Les comptes calculés ne deviennent pas un choix de Jeanne.
-    q.envoiMetricool = r.envoiMetricool?.identifications || !isDeepStrictEqual(ids, identifications(r)) ? { ...reste, identifications: ids } : reste;
+    const confie = p.postStatus === "uploading" || !!reste.envoyeLe;
+    q.envoiMetricool = {
+      ...reste, parti: confie ? { legende: r.legende, le: iso(q.prevuLe ?? r.prevuLe) } : null,
+      // Les comptes calculés ne deviennent pas un choix de Jeanne.
+      ...(r.envoiMetricool?.identifications || !isDeepStrictEqual(ids, identifications(r)) ? { identifications: ids } : {}),
+    };
   }
   return q;
 }
 
-function depsPour(d: DepsDepart): DepsEnvoi {
-  const ecrire = (f: DepsDepart["maj"]) => async (id: number, userId: string, patch: Record<string, unknown>) => {
+/** `lu` : le Reel tel qu'il a été lu pour préparer cet envoi ; `bouge` : il a changé depuis, ou un autre envoi est en cours. */
+function depsPour(d: DepsDepart, lu: ReelEdito, bouge?: () => void): DepsEnvoi {
+  const majPost = async (id: number, userId: string, patch: Record<string, unknown>) => {
     const r = await d.reel(userId, id);
-    const n = r && await f(id, userId, patchDuReel(r, patch));
+    const n = r && await d.maj(id, userId, patchDuReel(r, patch));
+    return n ? postDuReel(n) : null;
+  };
+  const verrouiller = async (id: number, userId: string, patch: Record<string, unknown>) => {
+    const n = await d.verrouiller(id, userId, patchDuReel(lu, patch), lu);
+    if (!n) bouge?.();
     return n ? postDuReel(n) : null;
   };
   const avec = (f: DepsDepart["apaiser"]) => async (userId: string, post: { id: number }) => { const r = await d.reel(userId, post.id); if (r) await f(userId, r); };
@@ -87,7 +102,7 @@ function depsPour(d: DepsDepart): DepsEnvoi {
     ...d.metricool, maintenant: d.maintenant, brouillon: () => !d.direct(), attendClient: async () => false,
     fichiers: async (userId, post) => { const url = post.mediaIds[0] && await d.video(userId, post.mediaIds[0]); return url ? [{ url, genre: "video" }] : []; },
     lirePost: async (id, userId) => { const r = await d.reel(userId, id); return r ? postDuReel(r) : undefined; },
-    majPost: ecrire(d.maj), verrouiller: ecrire(d.verrouiller), apaiser: avec(d.apaiser),
+    majPost, verrouiller, apaiser: avec(d.apaiser),
     signaler: async (userId, post, message) => { const r = await d.reel(userId, post.id); if (r) await d.signaler(userId, r, message); },
   };
 }
@@ -102,37 +117,88 @@ function enFile<T>(userId: string, f: () => Promise<T>): Promise<T> {
   return suite;
 }
 
-const iso = (x: Date | null | undefined) => x?.toISOString() ?? null;
 const rendu = (res: ResultatEnvoi, r: ReelEdito | null): ResultatDepart =>
   (res.envoi === "programme" || res.envoi === "brouillon" ? { ok: true, etat: res.envoi, le: iso(r?.prevuLe) } : echec("message" in res ? res.message : "Ce Reel n'est pas parti."));
+
+// ─── Ce que Metricool a vraiment ─────────────────────────────────────────────
+
+const serre = (t: string) => t.replace(/\s+/g, " ").trim();
+const uuidDe = (r: ReelEdito) => r.providerContainerId?.replace(PREFIXE_UUID_MC, "") ?? null;
+/** Son heure chez Metricool : celle de la dernière version confiée, même si Jeanne en a choisi une autre depuis. */
+const heureConfiee = (r: ReelEdito): Date | null => (r.envoiMetricool?.parti?.le ? new Date(r.envoiMetricool.parti.le) : r.prevuLe);
+const confie = (r: ReelEdito): boolean => !!r.metricoolRef || !!r.envoiMetricool?.parti;
+/** Par sa référence ; par sa légende seulement si la réponse à sa création s'est perdue. */
+const estLui = (r: ReelEdito) => (p: PostPlanifieMc): boolean => p.reseau === "instagram" && (r.metricoolRef
+  ? `${p.id}:instagram` === r.metricoolRef || (!!p.uuid && p.uuid === uuidDe(r))
+  : !!r.envoiMetricool?.parti && serre(p.texte) === serre(r.envoiMetricool.parti.legende));
+const enLigneMc = (p: PostPlanifieMc) => p.statut === "PUBLISHED" || p.statut === "PUBLISHING";
+
+async function chezMetricool(d: DepsDepart, userId: string, r: ReelEdito): Promise<{ ok: true; posts: PostPlanifieMc[] } | { ok: false; message: string }> {
+  const cx = await d.metricool.connexion(userId);
+  const blogId = r.envoiMetricool?.blogId ?? cx?.marques.find((m) => m.projectId === r.projectId)?.blogId;
+  if (!cx || !blogId) return { ok: false, message: REFUS_RETRAIT.nonRelie };
+  const debut = new Date(Math.min(r.createdAt.getTime(), heureConfiee(r)?.getTime() ?? Infinity) - JOUR_MS);
+  const lus = await relirePostsMc({ jeton: cx.jeton, mcUserId: cx.mcUserId, blogId }, debut, new Date(d.maintenant().getTime() + HORIZON_MS), d.metricool.f);
+  return lus.ok ? { ok: true, posts: lirePostsPlanifies(lus.liste).filter(estLui(r)) } : { ok: false, message: REFUS_RETRAIT.illisible };
+}
+
+type Sortie = { etat: "sorti" } | { etat: "en_ligne"; le: Date } | { etat: "echec"; message: string };
+/** Avant d'en renvoyer un, ou de l'annuler : rien ne doit rester programmé, et un Reel déjà en ligne ne repart pas. */
+async function sortirDeMetricool(d: DepsDepart, userId: string, r: ReelEdito): Promise<Sortie> {
+  if (!confie(r)) return { etat: "sorti" };
+  const lu = await chezMetricool(d, userId, r);
+  if (!lu.ok) return { etat: "echec", message: lu.message };
+  const publie = lu.posts.find(enLigneMc);
+  const post = postDuReel(r);
+  // Invisible à la lecture, mais sa référence existe : le retrait est demandé quand même.
+  const aRetirer = lu.posts.length ? lu.posts.filter((p) => !enLigneMc(p)).map((p) => ({ ...post, metricoolRef: `${p.id}:instagram`, providerContainerId: p.uuid && `${PREFIXE_UUID_MC}${p.uuid}`, scheduledFor: new Date(p.prevuLe) })) : r.metricoolRef ? [{ ...post, scheduledFor: heureConfiee(r) }] : [];
+  for (const p of aRetirer) {
+    const retrait = await retirerPost(depsPour(d, r), userId, p);
+    if (!retrait.ok) return { etat: "echec", message: REFUS_RETRAIT.refuse };
+  }
+  return publie ? { etat: "en_ligne", le: new Date(publie.prevuLe) } : { etat: "sorti" };
+}
 
 /** Les publications Instagram de la marque, lues dans Metricool à l'instant ; vide s'il ne répond pas. */
 async function prisesDansMetricool(d: DepsDepart, r: ReelEdito, route: Extract<Routage, { par: "metricool" }>): Promise<Date[]> {
   const maintenant = d.maintenant(), cx = { jeton: route.cx.jeton, mcUserId: route.cx.mcUserId, blogId: route.marque.blogId };
   const lus = await relirePostsMc(cx, new Date(maintenant.getTime() - 60 * MIN), parisDayBoundsUTC(plusJours(parisTodayString(maintenant), 3)).end, d.metricool.f).catch(() => null);
-  return lus?.ok ? lirePostsPlanifies(lus.liste).filter((p) => p.reseau === "instagram" && `${p.id}:instagram` !== r.metricoolRef).map((p) => new Date(p.prevuLe)) : [];
+  return lus?.ok ? lirePostsPlanifies(lus.liste).filter((p) => p.reseau === "instagram").map((p) => new Date(p.prevuLe)) : [];
 }
 
 /** `affiche` : l'heure et la musique que Jeanne a sous les yeux ; gardées tant qu'elles sont libres. */
-export const validerReel = (d: DepsDepart, userId: string, id: number, affiche: { depart?: Date; audioId?: string } = {}): Promise<ResultatDepart> => enFile(userId, async () => {
-  const deps = depsPour(d);
+export const validerReel = (d: DepsDepart, userId: string, id: number, affiche: Affiche = {}): Promise<ResultatDepart> => enFile(userId, async () => {
+  for (let essai = 0; essai < 3; essai++) {
+    const res = await validerUneFois(d, userId, id, affiche);
+    if (res) return res;
+  }
+  return refus("Ce Reel vient de changer : relis-le, puis valide de nouveau.");
+});
+
+interface Affiche { depart?: Date; audioId?: string }
+/** Null : Jeanne l'a corrigé ailleurs pendant la préparation, il faut le relire. */
+async function validerUneFois(d: DepsDepart, userId: string, id: number, affiche: Affiche): Promise<ResultatDepart | null> {
   let r = await d.reel(userId, id);
   if (!r) return refus("Ce Reel n'existe plus.");
   if (r.postStatus === "uploading") return refus("Un envoi de ce Reel est déjà en cours.");
+  if (r.etat === "publie") return { ok: true, etat: "en_ligne", le: iso(r.publieLe) };
   // Un second clic : il est déjà parti.
   if (r.etat === "valide" && r.postStatus !== "failed") return { ok: true, etat: r.envoiMetricool?.brouillon === false ? "programme" : "brouillon", le: iso(r.prevuLe) };
   if ((r.etat !== "a_regarder" && r.etat !== "valide") || !videoAJour(r)) return refus("La vidéo de ce Reel n'est pas prête.");
 
-  const route = await routageMetricool(deps, userId, postDuReel(r));
+  const route = await routageMetricool(depsPour(d, r), userId, postDuReel(r));
   if (route.par === "actuel") return refus("Ce projet n'est pas relié à Metricool dans Naya : ce Reel ne peut pas partir.");
   if (route.par === "refus") return refus(route.message);
 
-  // Raté, mais arrivé dans Metricool : il en sort d'abord, sinon il y serait deux fois.
-  if (r.metricoolRef) {
-    const retrait = await retirerPost(deps, userId, postDuReel(r));
-    if (!retrait.ok) return echec(retrait.message);
+  // Raté, mais peut-être arrivé dans Metricool, ou même parti.
+  if (confie(r)) {
+    const s = await sortirDeMetricool(d, userId, r);
+    if (s.etat === "echec") return echec(s.message);
+    if (s.etat === "en_ligne") { await enLigne(d, userId, r, s.le); return { ok: true, etat: "en_ligne", le: iso(s.le) }; }
     r = (await d.reel(userId, id)) ?? r;
   }
+  let bouge = false;
+  const deps = depsPour(d, r, () => { bouge = true; });
 
   const maintenant = d.maintenant();
   const [top, recentes, connues, lues, ouverts] = await Promise.all([
@@ -140,7 +206,8 @@ export const validerReel = (d: DepsDepart, userId: string, id: number, affiche: 
     d.occupees(userId, r.projectId).catch(() => []), prisesDansMetricool(d, r, route), d.ouverts(userId),
   ]);
   const occupees = [...connues, ...lues];
-  const propose = propositions(ordreARegarder(ouverts), { maintenant, occupees, top, recentes }).get(id);
+  const jour = parisTodayString(maintenant);
+  const propose = propositions(ordreARegarder(ouverts.filter((x) => enCours(x.r, jour))), { maintenant, occupees, top, recentes }).get(id);
   const vue = affiche.depart;
   const depart = assezLoin(r.prevuLe, maintenant) ? r.prevuLe : assezLoin(vue, maintenant) && heureLibre(vue, occupees) ? vue : propose?.depart ?? premiereHeure(maintenant, occupees);
   const entendue = affiche.audioId && !recentes.has(affiche.audioId) ? top.morceaux.find((x) => x.audioId === affiche.audioId) : undefined;
@@ -152,9 +219,10 @@ export const validerReel = (d: DepsDepart, userId: string, id: number, affiche: 
   if (problemes.length) return refus(problemes.join(" "));
   const res = await envoyerPost(deps, userId, post, route, { contentStatus: "ready", scheduledFor: depart });
   const apres = await d.reel(userId, id);
+  if (bouge) return null;
   if (apres?.etat === "valide") await d.sujet(apres.sujetId, "valide");
   return rendu(res, apres);
-});
+}
 
 /** Naya relit d'abord Metricool : un Reel publié, ou qui l'est en ce moment, ne s'annule pas. */
 export const annulerReel = (d: DepsDepart, userId: string, id: number): Promise<ResultatDepart> => enFile(userId, async () => {
@@ -163,9 +231,9 @@ export const annulerReel = (d: DepsDepart, userId: string, id: number): Promise<
   if (r.etat === "publie") return { ok: true, etat: "en_ligne", le: iso(r.publieLe) };
   if (r.etat !== "valide") return { ok: true, etat: "retire", le: null };
   if (r.postStatus === "uploading") return refus("Un envoi de ce Reel est en cours : réessaie dans un instant.");
-  const res = await retirerPostPublie(depsPour(d), userId, postDuReel(r), REFUS_RETRAIT);
+  const res = await sortirDeMetricool(d, userId, r);
   if (res.etat === "echec") return echec(res.message);
-  if (res.etat === "publiee_par_metricool") { await enLigne(d, userId, r, res.le); return { ok: true, etat: "en_ligne", le: iso(res.le) }; }
+  if (res.etat === "en_ligne") { await enLigne(d, userId, r, res.le); return { ok: true, etat: "en_ligne", le: iso(res.le) }; }
   const encoreLoin = assezLoin(r.prevuLe, d.maintenant());
   await d.maj(id, userId, { etat: "a_regarder", postStatus: "pending", lastError: null, reluLe: null, ...(encoreLoin ? {} : { prevuLe: null }) });
   await d.sujet(r.sujetId, "a_relire");
@@ -177,8 +245,17 @@ export const annulerReel = (d: DepsDepart, userId: string, id: number): Promise<
 export const suivreReel = (d: DepsDepart, userId: string, id: number): Promise<ResultatDepart> => enFile(userId, async () => {
   const r = await d.reel(userId, id);
   if (!r) return refus("Ce Reel n'existe plus.");
-  const res = await mettreAJourPost(depsPour(d), userId, postDuReel(r));
-  return "rien" in res ? { ok: true, etat: r.envoiMetricool?.brouillon === false ? "programme" : "brouillon", le: iso(r.prevuLe) } : rendu(res, await d.reel(userId, id));
+  if (!assezLoin(heureConfiee(r), d.maintenant())) {
+    // Raté, son heure passée : la correction est gardée, « Réessayer » l'enverra.
+    if (r.postStatus === "failed") return { ok: true, etat: "enregistre", le: null };
+    const lu = await chezMetricool(d, userId, r);
+    if (!lu.ok) return echec(lu.message);
+    const publie = lu.posts.find(enLigneMc);
+    if (publie) { const le = new Date(publie.prevuLe); await enLigne(d, userId, r, le); return { ok: true, etat: "en_ligne", le: iso(le) }; }
+  }
+  const res = await mettreAJourPost(depsPour(d, r), userId, postDuReel(r));
+  if (!("rien" in res)) return rendu(res, await d.reel(userId, id));
+  return r.postStatus === "failed" ? { ok: true, etat: "enregistre", le: null } : { ok: true, etat: r.envoiMetricool?.brouillon === false ? "programme" : "brouillon", le: iso(r.prevuLe) };
 });
 
 async function enLigne(d: DepsDepart, userId: string, r: ReelEdito, le: Date): Promise<void> {
@@ -193,7 +270,7 @@ async function rate(d: DepsDepart, userId: string, r: ReelEdito, message: string
   await d.signaler(userId, r, message);
 }
 
-/** Toutes les deux minutes : un envoi interrompu se dit, et Metricool est relu après l'heure prévue. */
+/** Toutes les deux minutes : un envoi interrompu se dit, une correction restée en route repart, et Metricool est relu après l'heure prévue. */
 export async function passageReels(d: DepsDepart, userId: string): Promise<{ publies: number; rates: number }> {
   const bilan = { publies: 0, rates: 0 }, maintenant = d.maintenant();
   const valides = (await d.ouverts(userId)).map((x) => x.r).filter((r) => r.etat === "valide");
@@ -201,14 +278,23 @@ export async function passageReels(d: DepsDepart, userId: string): Promise<{ pub
     await rate(d, userId, r, MESSAGE_INTERROMPU);
     bilan.rates++;
   }
-  const attendus = valides.filter((r) => r.postStatus === "pending" && r.metricoolRef && r.prevuLe && maintenant.getTime() - r.prevuLe.getTime() < RELECTURE_MAX_MS && aRelire(r.prevuLe, r.reluLe, maintenant));
+  // Rien n'est envoyé si rien n'a changé.
+  for (const r of valides.filter((x) => x.postStatus === "pending" && x.metricoolRef && assezLoin(x.prevuLe, maintenant) && assezLoin(heureConfiee(x), maintenant))) {
+    if (!(await suivreReel(d, userId, r.id)).ok) bilan.rates++;
+  }
+  // Un départ raté aussi : l'ancienne version, ou celle dont la réponse s'est perdue, a pu partir.
+  const attendus = valides.filter((r) => {
+    const le = heureConfiee(r);
+    return (r.postStatus === "pending" || r.postStatus === "failed") && confie(r) && le && maintenant.getTime() - le.getTime() < RELECTURE_MAX_MS && aRelire(le, r.reluLe, maintenant);
+  });
   const cx = attendus.length ? await d.metricool.connexion(userId) : null;
   for (const blogId of cx ? Array.from(new Set(attendus.flatMap((r) => r.envoiMetricool?.blogId ?? []))) : []) {
     const ceux = attendus.filter((r) => r.envoiMetricool?.blogId === blogId);
-    const fenetre = { debut: new Date(Math.min(...ceux.map((r) => r.prevuLe!.getTime())) - JOUR_MS), fin: new Date(maintenant.getTime() + 14 * JOUR_MS) };
+    const fenetre = { debut: new Date(Math.min(...ceux.map((r) => heureConfiee(r)!.getTime())) - JOUR_MS), fin: new Date(maintenant.getTime() + 14 * JOUR_MS) };
     const lus = await relirePostsMc({ jeton: cx!.jeton, mcUserId: cx!.mcUserId, blogId }, fenetre.debut, fenetre.fin, d.metricool.f);
     if (!lus.ok) { console.warn(`[edito/reels] Metricool illisible (${lus.raison}) : ${ceux.length} Reel(s) à relire au prochain passage`); continue; }
-    const t = trier(lirePostsPlanifies(lus.liste), ceux, fenetre, maintenant);
+    const posts = lirePostsPlanifies(lus.liste);
+    const t = trier(posts, ceux.flatMap((r) => { const ref = r.metricoolRef ?? refDe(posts.find(estLui(r))); return ref ? [{ ...r, metricoolRef: ref }] : []; }), fenetre, maintenant);
     for (const r of ceux) {
       const ref = t.references.find((x) => x.id === r.id)?.ref;
       await d.maj(r.id, userId, { reluLe: maintenant, ...(ref ? { metricoolRef: ref } : {}) });
@@ -222,6 +308,7 @@ export async function passageReels(d: DepsDepart, userId: string): Promise<{ pub
   return bilan;
 }
 
+const refDe = (p: PostPlanifieMc | undefined) => p && `${p.id}:instagram`;
 const trier = (lus: PostPlanifieMc[], ceux: ReelEdito[], fenetre: { debut: Date; fin: Date }, luLe: Date) => trierEnvoyes(lus, ceux.map((r) => ({
-  id: r.id, metricoolRef: r.metricoolRef!, uuid: r.providerContainerId?.replace(/^mc:/, "") ?? null, scheduledFor: iso(r.prevuLe), postStatus: r.postStatus, envoyeLe: r.envoiMetricool?.envoyeLe ?? null,
+  id: r.id, metricoolRef: r.metricoolRef!, uuid: uuidDe(r), scheduledFor: iso(heureConfiee(r)), postStatus: r.postStatus, envoyeLe: r.envoiMetricool?.envoyeLe ?? null,
 })), fenetre, luLe);

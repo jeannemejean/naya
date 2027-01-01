@@ -5,6 +5,7 @@ import { z } from "zod/v4";
 import type { ReelEdito } from "@shared/schema";
 import { lireChoixMetricool } from "@shared/envoi-metricool";
 import { sain } from "../texte-sain";
+import { assezLoin } from "./horaires";
 import { propreTexte } from "./texte";
 
 const LEGENDE_MAX = 2200;
@@ -21,13 +22,17 @@ type Geste = { patch: Partial<ReelEdito> } | Refus;
 
 const refus = (statut: Refus["statut"], erreur: string): Refus => ({ statut, erreur });
 /** Pourquoi cette carte ne bouge pas en ce moment ; null : elle le peut. */
-function bloque(r: ReelEdito, maintenant: Date, o: { valide: boolean }): Refus | null {
+function bloque(r: ReelEdito, maintenant: Date, o: { valide: boolean; nouvelleHeure?: boolean }): Refus | null {
+  const passee = !!r.prevuLe && r.prevuLe <= maintenant;
   switch (r.etat) {
     case "a_monter": case "en_montage": case "a_regarder": return null;
     case "valide":
       if (!o.valide) return refus(409, "valide");
       if (r.postStatus === "uploading") return refus(409, "en_cours");
-      return r.postStatus !== "failed" && r.prevuLe && r.prevuLe <= maintenant ? refus(409, "parti") : null;
+      if (r.postStatus === "failed" || !r.prevuLe || assezLoin(r.prevuLe, maintenant)) return null;
+      // Un brouillon ne part jamais seul : il lui faut une nouvelle heure, et tout redevient possible.
+      if (r.envoiMetricool?.brouillon !== false) return o.nouvelleHeure ? null : refus(409, "brouillon_passe");
+      return refus(409, passee ? "parti" : "imminent");
     case "a_ecrire": case "a_reprendre": return refus(409, "en_cours");
     default: return refus(409, r.etat);
   }
@@ -36,7 +41,7 @@ function bloque(r: ReelEdito, maintenant: Date, o: { valide: boolean }): Refus |
 /** Le texte refait un montage ; la légende, le départ, la musique et les comptes, non. */
 export function corriger(r: ReelEdito, corps: unknown, maintenant: Date): Geste {
   const c = (corps ?? {}) as Record<string, unknown>;
-  const non = bloque(r, maintenant, { valide: c.texte === undefined });
+  const non = bloque(r, maintenant, { valide: c.texte === undefined, nouvelleHeure: !!c.depart });
   if (non) return non;
   const patch: Partial<ReelEdito> = {};
 

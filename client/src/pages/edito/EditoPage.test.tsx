@@ -67,7 +67,7 @@ describe("L'édito avec les Reels", () => {
     identifications: ["asics_japan"], aVerifier: [], musique: { titre: "Nicole Kidman", artiste: "ADÉLA", audioId: "1" }, depart: { le: dans(19), choisi: false }, publieLe: null, demande: null, ...o,
   });
   const avec = (r: ReelVue[], o: Partial<ReelsVue> = {}, e: Partial<EditionVue> = {}) => vue({
-    sujets: r.map((x, i) => sujet({ id: i + 1, rang: i + 1, reel: x, etat: x.affichage === "programme" || x.affichage === "en_brouillon" ? "valide" : "a_relire" })), reels: { avant: [], cedes: [], pasCommence: false, prochainPassage: dans(9), direct: true, ...o }, ...e,
+    sujets: r.map((x, i) => sujet({ id: i + 1, rang: i + 1, reel: x, etat: x.affichage === "programme" || x.affichage === "en_brouillon" ? "valide" : "a_relire" })), reels: { avant: [], cedes: [], pasCommence: false, prochainPassage: dans(9), passageDemande: dans(11), direct: true, ...o }, ...e,
   });
   const principaux = (h: string) => (h.match(/<button[^>]*bg-primary[^>]*>/g) ?? []).length;
 

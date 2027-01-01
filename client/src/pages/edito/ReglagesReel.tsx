@@ -9,15 +9,15 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { majuscule } from "@/lib/strategies-textes";
-import { erreurReel, momentDit, pourChamp, reelsApi, type Correction } from "@/lib/reels-edito";
+import { erreurReel, gardeLegende, momentDit, pourChamp, reelsApi, type Correction } from "@/lib/reels-edito";
 
 const LIEN = "min-h-[44px] shrink-0 px-1 text-[15px] text-foreground underline underline-offset-4 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 /** Le contour des champs du site est invisible sur une carte : celui-ci se voit. */
 export const CONTOUR = "border border-solid border-muted-foreground";
 export const CHAMP = `${CONTOUR} text-[16px] md:text-[16px]`;
 
-/** Ce que la carte attend avant de valider : la légende en cours de frappe, enregistrée. */
-export interface ReglagesRef { enregistrer(): Promise<boolean> }
+/** Ce que la carte attend avant d'agir : la légende en cours de frappe, enregistrée ; les choix ouverts, refermés. */
+export interface ReglagesRef { enregistrer(): Promise<boolean>; fermer(): void }
 
 function Ligne({ nom, valeur, note, ouvert, fige, onOuvrir, children }: { nom: string; valeur: ReactNode; note?: string | null; ouvert: boolean; fige: boolean; onOuvrir: () => void; children: ReactNode }) {
   const { t } = useTranslation();
@@ -54,7 +54,7 @@ function ChoixMusique({ r, occupe, onChoisir }: { r: ReelVue; occupe: boolean; o
   );
 }
 
-export default function ReglagesReel({ reel: r, fige, onChange, reglages }: { reel: ReelVue; fige: boolean; onChange: () => unknown; reglages?: Ref<ReglagesRef> }) {
+export default function ReglagesReel({ reel: r, fige, onChange, reglages, onSaisie }: { reel: ReelVue; fige: boolean; onChange: () => unknown; reglages: Ref<ReglagesRef>; /** Quelque chose est en cours de frappe ou de choix : la carte garde sa forme. */ onSaisie: (enCours: boolean) => void }) {
   const { t, i18n } = useTranslation();
   const { toast } = useToast();
   const id = useId();
@@ -62,13 +62,11 @@ export default function ReglagesReel({ reel: r, fige, onChange, reglages }: { re
   const [occupe, setOccupe] = useState(false);
   const [legende, setLegende] = useState(r.legende);
   const [dit, setDit] = useState(false);
-  /** Ce qui est enregistré ou en train de l'être : sortir du champ et valider n'envoient pas deux fois. */
-  const garde = useRef({ texte: r.legende, suite: Promise.resolve(true) });
+  const [garde] = useState(() => gardeLegende(r.legende));
   // La page se relit seule : une légende en cours de frappe n'est jamais remplacée.
-  useEffect(() => {
-    setLegende((l) => (l === garde.current.texte ? r.legende : l));
-    garde.current.texte = r.legende;
-  }, [r.legende]);
+  useEffect(() => { setLegende(garde.relue(r.legende)); }, [r.legende, garde]);
+  const saisie = ouvert !== null || legende.trim() !== r.legende.trim();
+  useEffect(() => { onSaisie(saisie); return () => onSaisie(false); }, [saisie, onSaisie]);
 
   // La légende se lit en entier : le champ prend la hauteur de son texte.
   const champ = useRef<HTMLTextAreaElement>(null);
@@ -84,29 +82,26 @@ export default function ReglagesReel({ reel: r, fige, onChange, reglages }: { re
     return () => o.disconnect();
   }, [legende]);
 
-  const corriger = async (c: Correction): Promise<boolean> => {
-    setOccupe(true);
+  const envoyer = async (c: Correction): Promise<boolean> => {
+    let ok = true;
     try {
-      await reelsApi.corriger(r.id, c);
-      setOuvert(null);
-      await onChange();
-      return true;
+      if ((await reelsApi.corriger(r.id, c)).etat === "en_ligne") toast({ title: t("edito.reel.pasRenvoye") });
     } catch (e) {
       toast({ title: erreurReel(e, t), variant: "destructive" });
-      await onChange();
-      return false;
-    } finally {
-      setOccupe(false);
+      ok = false;
     }
+    await onChange();
+    return ok;
   };
-  const enregistrer = (): Promise<boolean> => {
-    const avant = garde.current.texte, voulu = legende;
-    if (voulu === avant) return garde.current.suite;
-    garde.current.texte = voulu;
-    garde.current.suite = corriger({ legende: voulu }).then((ok) => { if (ok) setDit(true); else garde.current.texte = avant; return ok; });
-    return garde.current.suite;
+  const corriger = async (c: Correction): Promise<void> => {
+    setOccupe(true);
+    await garde.attendre();
+    if (await envoyer(c)) setOuvert(null);
+    setOccupe(false);
   };
-  useImperativeHandle(reglages, () => ({ enregistrer }));
+  // Rien ne se fige pendant ce temps : quitter le champ en cliquant ailleurs ne doit pas avaler ce clic.
+  const enregistrer = (): Promise<boolean> => garde.enregistrer(legende, async (x) => { const ok = await envoyer({ legende: x }); if (ok) setDit(true); return ok; });
+  useImperativeHandle(reglages, () => ({ enregistrer, fermer: () => setOuvert(null) }));
 
   const basculer = (x: NonNullable<typeof ouvert>) => setOuvert((o) => (o === x ? null : x));
   const garderDepart = (e: FormEvent<HTMLFormElement>) => {

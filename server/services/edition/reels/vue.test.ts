@@ -60,5 +60,9 @@ describe("la vue des Reels", () => {
     const pret = { etat: "a_monter" as const, mediaId: null, videoLe: null };
     expect(vue({ maintenant: a(h), reels: [r(1, { ...pret, ...(o as any) }), r(2, pret)] }).reels.pasCommence).toBe(attendu);
   });
-  it("le prochain passage de Claude", () => expect(heure(vue().reels.prochainPassage)).toBe("09:15"));
+  it("le prochain passage de Claude ; une demande laisse d'abord à Naya le temps de la lire", () => {
+    const passages = (h: string) => { const { prochainPassage, passageDemande } = vue({ maintenant: a(h) }).reels; return [heure(prochainPassage), heure(passageDemande)]; };
+    expect(passages("08:10")).toEqual(["09:15", "09:15"]);
+    expect(passages("09:12")).toEqual(["09:15", "11:15"]);
+  });
 });

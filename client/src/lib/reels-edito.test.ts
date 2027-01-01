@@ -4,7 +4,7 @@ import { AFFICHAGES_REEL, type AffichageReel, type EditionVue, type ReelVue, typ
 import fr from "@/locales/fr";
 import en from "@/locales/en";
 import { rythme } from "./edition";
-import { cartesEdito, erreurReel, momentDit, phraseReel, pourChamp, resumeReels, titreReel } from "./reels-edito";
+import { cartesEdito, erreurReel, momentDit, phraseReel, pourChamp, resumeReels, titreReel, gardeLegende } from "./reels-edito";
 
 const init = async (lng: "fr" | "en", dict: unknown) => { const i = i18next.createInstance(); await i.init({ lng, resources: { [lng]: { translation: dict as any } }, interpolation: { escapeValue: false } }); return i.t; };
 const t = await init("fr", fr), tEn = await init("en", en);
@@ -64,5 +64,39 @@ describe("les phrases", () => {
     expect(erreurReel(new Error('502: {"ok":false,"etat":"echec","message":"Metricool n\'a pas répondu."}'), t)).toBe("Metricool n'a pas répondu.");
     expect(erreurReel(new Error('409: {"ok":false,"erreur":"change"}'), t)).toContain("vient de changer");
     expect(erreurReel(new Error("500: <html>"), t)).toBe("Ça n'a pas marché. Réessaie.");
+  });
+});
+
+describe("la légende en cours de frappe", () => {
+  const differe = () => { let finir!: (ok: boolean) => void; const p = new Promise<boolean>((r) => { finir = r; }); return { p, finir }; };
+  it("refusée puis remise comme avant : plus rien ne bloque la validation", async () => {
+    const g = gardeLegende("Pas envie."), envois: string[] = [];
+    expect(await g.enregistrer("", async (t) => { envois.push(t); return false; })).toBe(false);
+    expect(await g.enregistrer("Pas envie.", async (t) => { envois.push(t); return true; })).toBe(true);
+    expect(envois).toEqual([""]);
+  });
+  it("sortir du champ puis valider : un seul envoi, et valider attend sa réponse", async () => {
+    const g = gardeLegende("A"), d = differe();
+    let envois = 0;
+    const un = g.enregistrer("B", () => { envois++; return d.p; }), deux = g.enregistrer("B", async () => { envois++; return true; });
+    d.finir(true);
+    expect([await un, await deux, envois]).toEqual([true, true, 1]);
+    expect(await g.enregistrer("B", async () => { envois++; return true; })).toBe(true);
+    expect(envois).toBe(1);
+  });
+  it("retouchée pendant l'envoi : la dernière part après, jamais en même temps", async () => {
+    const g = gardeLegende("A"), d = differe(), ordre: string[] = [];
+    const un = g.enregistrer("B", async () => { ordre.push("B part"); const ok = await d.p; ordre.push("B arrive"); return ok; });
+    const deux = g.enregistrer("C", async () => { ordre.push("C part"); return true; });
+    d.finir(true);
+    expect([await un, await deux]).toEqual([true, true]);
+    expect(ordre).toEqual(["B part", "B arrive", "C part"]);
+  });
+  it("la page relue remplace ce qui est enregistré, jamais ce qu'elle est en train d'écrire", async () => {
+    const g = gardeLegende("A");
+    expect(g.relue("A corrigée par Naya")("A")).toBe("A corrigée par Naya");
+    expect(g.relue("Autre")("Je suis en train d'éc")).toBe("Je suis en train d'éc");
+    void g.enregistrer("  Espaces  ", async () => true);
+    expect(g.relue("Espaces")("  Espaces  ")).toBe("Espaces");
   });
 });

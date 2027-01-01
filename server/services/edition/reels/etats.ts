@@ -61,7 +61,7 @@ export function vueReel(r: ReelEdito, a: { maintenant: Date; video: string | nul
   const m = r.envoiMetricool?.musique;
   const choisi = !a.propose || assezLoin(r.prevuLe, a.maintenant), depart = choisi ? r.prevuLe : a.propose;
   return {
-    id: r.id, affichage: dit, raison: dit === "rate" ? r.lastError : r.raison, texte: r.texte, legende: r.legende,
+    id: r.id, affichage: dit, raison: dit === "rate" ? r.lastError : (r.etat === "valide" && r.lastError) || r.raison, texte: r.texte, legende: r.legende,
     video: a.video ? { url: a.video, dureeS: r.dureeS } : null, images: r.images,
     identifications: identifications(r), aVerifier: r.comptes.filter((c) => !c.vu).map((c) => c.compte),
     ...(m === undefined ? {} : { musique: m && { titre: m.titre, artiste: m.artiste } }),

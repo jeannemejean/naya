@@ -33,10 +33,10 @@ export async function creerReels(userId: string, projectId: number, sujets: Pick
 export const propre = (patch: Partial<ReelEdito>): Partial<ReelEdito> =>
   Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined).map(([k, v]) => [k, v === null || v instanceof Date ? v : sain(v)]));
 
-/** Écrit seulement si le Reel n'a pas bougé depuis sa lecture : même état, même texte, mêmes demandes, pas d'envoi en cours. */
+/** Écrit seulement si le Reel n'a pas bougé depuis sa lecture : même état, même texte, même légende, mêmes demandes, pas d'envoi en cours. */
 export async function majReel(r: ReelEdito, patch: Partial<ReelEdito>): Promise<boolean> {
   const l = await db.update(reelsEdito).set({ ...propre(patch), updatedAt: new Date() }).where(and(
-    eq(reelsEdito.id, r.id), eq(reelsEdito.etat, r.etat), eq(reelsEdito.versionTexte, r.versionTexte), eq(reelsEdito.postStatus, r.postStatus),
+    eq(reelsEdito.id, r.id), eq(reelsEdito.etat, r.etat), eq(reelsEdito.versionTexte, r.versionTexte), eq(reelsEdito.legende, r.legende), eq(reelsEdito.postStatus, r.postStatus),
     sql`jsonb_array_length(${reelsEdito.demandes}) = ${r.demandes.length}`,
   )).returning({ id: reelsEdito.id });
   return l.length > 0;

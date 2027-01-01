@@ -35,7 +35,8 @@ export function planTaches(a: { maintenant: Date; /** Un jour réglé, hors vaca
   suivre(SOURCE_MATIN, vivants.some((x) => x.r.etat === "a_regarder"), DEBUT_MIN, "Regarder les Reels du matin", "Les vidéos sont prêtes dans L'édito : corrige, valide ou écarte.", 10);
   suivre(SOURCE_ALERTE, rienCommence(vivants.filter((x) => x.r.jour === jour).map((x) => x.r)), ALERTE_MIN, "Les vidéos de L'édito n'ont pas commencé", "Claude n'a pris aucun Reel ce matin. Ouvre l'app Claude pour voir si sa tâche du matin est arrêtée.", 5);
 
-  const rates = new Set(vivants.filter((x) => x.r.etat === "valide" && x.r.postStatus === "failed").map((x) => x.r.id));
+  // Un message sans échec : Metricool n'a pas voulu le retirer, il faut le faire à la main.
+  const rates = new Set(vivants.filter((x) => x.r.etat === "valide" && (x.r.postStatus === "failed" || x.r.lastError)).map((x) => x.r.id));
   p.ranger.push(...ouvertes.filter((t) => t.reelId !== null && !rates.has(t.reelId)).map((t) => t.id));
   return p;
 }

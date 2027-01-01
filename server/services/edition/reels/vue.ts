@@ -11,6 +11,8 @@ import { rienCommence } from "./taches";
 
 /** À 8 h, Claude aurait dû commencer. */
 const ENCART_MIN = 8 * 60;
+/** Naya lit une demande, et réécrit s'il le faut, avant que Claude puisse la prendre. */
+const LECTURE_DEMANDE_MS = 10 * 60_000;
 
 export interface Proposition { depart?: Date; musique?: MorceauMc }
 interface Libre { maintenant: Date; occupees: Date[]; top: TopInstagram; recentes: ReadonlySet<string> }
@@ -58,7 +60,7 @@ export function vueReels(a: Libre & {
       avant: avant.map(({ s, r }) => vueSujet(s, voir(r))).sort((x, y) => rangReel(x.reel!.affichage) - rangReel(y.reel!.affichage) || x.jour.localeCompare(y.jour) || x.rang - y.rang),
       cedes: a.sujets.filter((s) => s.etat === "sans_sources").map((s) => ({ id: s.id, nom: nomSujet(s), raison: a.reels.find((r) => r.sujetId === s.id)?.raison ?? null })),
       pasCommence: cJour && a.jours.includes(jourSemaine(a.maintenant)) && minuteParis(a.maintenant) >= ENCART_MIN && rienCommence(vivants),
-      prochainPassage: prochainPassage(a.maintenant, a.jours).toISOString(), direct: a.direct,
+      prochainPassage: prochainPassage(a.maintenant, a.jours).toISOString(), passageDemande: prochainPassage(new Date(a.maintenant.getTime() + LECTURE_DEMANDE_MS), a.jours).toISOString(), direct: a.direct,
     },
   };
 }

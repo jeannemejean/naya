@@ -41,6 +41,8 @@ export interface EnvoiMetricool {
   /** Empreinte de ce qui est parti au dernier envoi (changement repéré par le rattrapage). */
   empreinte?: string | null;
   envoyeLe?: string | null;
+  /** Reels de L'édito : la dernière version confiée à Metricool, notée avant l'appel. Elle le retrouve si la réponse s'est perdue. */
+  parti?: { legende: string; le: string | null } | null;
   /** Validé dans Naya, pas encore par le client (lot 8) : il partira dès que le client l'aura validé. */
   attendClient?: boolean;
   /** Story validée après son heure : publiée à la main (tâche « Publier »), Metricool ne la prend pas. */

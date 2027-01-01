@@ -49,6 +49,10 @@ describe("les alertes", () => {
     expect(plan({ ouverts: [], taches }).ranger).toEqual([1]);
     expect(plan({ maintenant: a("08:10", "2027-01-08"), ouverts: rate(), taches }).ranger).toEqual([1]);
   });
+  it("« Retire ce post à la main » reste tant que Metricool ne l'a pas retiré", () => {
+    const taches = [t({ source: SOURCE_ALERTE, reelId: 7 })];
+    expect(plan({ ouverts: [ouvert("valide", { postStatus: "pending", lastError: "Retire ce post de Metricool à la main.", prevuLe: a("17:00") }, { etat: "valide" })], taches })).toEqual(RIEN);
+  });
   it("la reprise de minuit ne les touche pas", () => {
     for (const source of [SOURCE_MATIN, SOURCE_ALERTE]) expect(classer({ id: 1, source })).toEqual({ genre: "ignorer" });
   });

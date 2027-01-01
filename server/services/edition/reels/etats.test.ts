@@ -67,6 +67,8 @@ describe("la vue", () => {
   });
   it("la raison d'un envoi raté est celle de Metricool ; la demande en cours se lit", () => {
     expect(vueReel(reel({ etat: "valide", postStatus: "failed", lastError: "Metricool n'a pas répondu." }), { maintenant: MAINTENANT, video: null, propose: null }).raison).toBe("Metricool n'a pas répondu.");
+    // Toujours programmé, mais Metricool n'a pas voulu le retirer : la carte continue de le dire.
+    expect(vueReel(reel({ etat: "valide", lastError: "Retire-le à la main.", envoiMetricool: { brouillon: false } }), { maintenant: MAINTENANT, video: null, propose: null }).raison).toBe("Retire-le à la main.");
     expect(vueReel(reel({ etat: "a_reprendre", demandes: [demande({ texte: "Faite.", faite: true }), demande()] }), { maintenant: MAINTENANT, video: null, propose: null }).demande).toBe("Plus court.");
   });
   it("la légende publiée se relit comme elle a été écrite", () => {

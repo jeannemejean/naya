@@ -61,7 +61,33 @@ export function phraseReel(r: ReelVue, prochainPassage: string, t: TFunction, la
 export const texteModifiable = (r: ReelVue) => ["texte_pret", "montage", "refaire", "a_regarder"].includes(r.affichage);
 export const reglagesModifiables = (r: ReelVue) => texteModifiable(r) || ["programme", "en_brouillon", "rate"].includes(r.affichage);
 
-export interface ResultatGeste { ok: true; etat?: "programme" | "brouillon" | "retire" | "en_ligne"; le?: string | null }
+/**
+ * La légende en cours de frappe : enregistrée en quittant le champ, et avant de valider. Un envoi à la fois ; un refus
+ * ne bloque que le texte refusé.
+ */
+export function gardeLegende(initiale: string) {
+  let sue = initiale;
+  let vol: { texte: string; suite: Promise<boolean> } | null = null;
+  return {
+    enregistrer(voulu: string, envoyer: (texte: string) => Promise<boolean>): Promise<boolean> {
+      if (vol?.texte === voulu) return vol.suite;
+      if (!vol && voulu === sue) return Promise.resolve(true);
+      const avant = vol?.suite ?? Promise.resolve(true);
+      const ceci = { texte: voulu, suite: avant.then(() => envoyer(voulu)).then((ok) => { if (ok) sue = voulu; if (vol === ceci) vol = null; return ok; }) };
+      vol = ceci;
+      return ceci.suite;
+    },
+    attendre: (): Promise<boolean> => vol?.suite ?? Promise.resolve(true),
+    /** La page s'est relue : rend ce que le champ doit montrer. */
+    relue(texte: string): (champ: string) => string {
+      const connus = [sue, vol?.texte];
+      sue = texte;
+      return (champ) => (connus.includes(champ) ? texte : champ);
+    },
+  };
+}
+
+export interface ResultatGeste { ok: true; etat?: "programme" | "brouillon" | "retire" | "en_ligne" | "enregistre"; le?: string | null }
 export interface Musiques { jour: string | null; morceaux: (MorceauMc & { explicite: boolean })[]; proposition: MorceauMc | null; choisi?: MorceauMc | null }
 export type Correction = { texte?: TexteReel; legende?: string; depart?: string | null; musique?: MorceauMc | null; identifications?: string[] };
 
@@ -75,7 +101,7 @@ export const reelsApi = {
   musiques: async (id: number): Promise<Musiques> => (await apiRequest("GET", `${BASE}/${id}/musiques`)).json(),
 };
 
-const ERREURS = ["texte", "legende", "depart", "choix", "demande", "valide", "en_cours", "parti", "change", "ecarte"];
+const ERREURS = ["texte", "legende", "depart", "choix", "demande", "valide", "en_cours", "parti", "imminent", "brouillon_passe", "change", "ecarte"];
 /** Le message rendu par Metricool, sinon la phrase de ce refus, sinon « Ça n'a pas marché ». */
 export function erreurReel(e: unknown, t: TFunction): string {
   const corps = String(e instanceof Error ? e.message : e).match(/\{.*\}/s)?.[0];
