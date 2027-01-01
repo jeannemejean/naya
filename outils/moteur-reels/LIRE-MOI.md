@@ -9,6 +9,8 @@ mettre dans un dépôt ou sur un serveur.
     python3 -I controle.py reel.json <dossier>/<projet> <dossier>/<projet>.mp4 texte.json
     python3 -m unittest discover -s outils/moteur-reels
 
+La consigne de la tâche du matin est dans `CONSIGNE-DU-MATIN.md`.
+
 `controle.py` doit dire `OK`. Sinon on corrige et on refait : une vidéo refusée n'est jamais rendue à Naya.
 
 ## reel.json
