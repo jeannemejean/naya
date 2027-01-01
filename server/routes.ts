@@ -59,6 +59,7 @@ import { registerEquipeRoutes } from "./routes-equipe";
 import { registerEssaisRoutes } from "./routes-essais";
 import { registerCommunauteRoutes } from "./routes-communaute";
 import { registerEditionRoutes } from "./routes-edition";
+import { mediaDansUnReel } from "./services/edition/reels/stockage";
 import { registerVacancesRoutes } from "./routes-vacances";
 import { rendreJour } from "./services/vacances";
 import { enVacances } from "./services/vacances/jours";
@@ -8176,6 +8177,9 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
       const mediaItem = await storage.getMediaItemById(parseInt(id), userId);
       if (!mediaItem) {
         return res.status(404).json({ message: "Media item not found or access denied" });
+      }
+      if (await mediaDansUnReel(userId, mediaItem.id)) {
+        return res.status(409).json({ message: "Cette vidéo est celle d'un Reel de L'édito : elle ne se supprime pas ici." });
       }
       
       // Delete from object storage first

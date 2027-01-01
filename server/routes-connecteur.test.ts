@@ -22,10 +22,11 @@ function jetonsMemoire(): DepsJetons {
   };
 }
 
-function monter(sessionUser: string | null, actifs = ["u1"]) {
+function monter(sessionUser: string | null, actifs = ["u1"], montage: DepsConnecteur["montage"] = () => null) {
   const ranges: any[] = [], demandes: string[] = [], reelsCrees: any[] = [], contenusCrees: any[] = [], journal: any[] = [];
   const projetsGestes = new Map([[4, { id: 4, nom: "Atelier Lune", statut: "active" }]]);
   const d: DepsConnecteur = {
+    montage,
     jetons: jetonsMemoire(),
     outils: {
       async projetPerso() { return { id: 7, nom: "Jeanne" }; },
@@ -210,6 +211,29 @@ describe("connecteur — routes", () => {
       const cr = await (await mcp({ jsonrpc: "2.0", id: 15, method: "tools/call", params: { name: "naya_creer", arguments: { element: "contenu", elements: [{ titre: "x" }] } } })).json();
       expect(cr.result.isError).toBe(true);
       expect(cr.result.content[0].text).toContain("naya_ajouter_contenus");
+    });
+  });
+
+  it("les Reels du matin : deux outils de plus, seulement si c'est allumé pour elle", async () => {
+    const reels = vi.fn(async () => []);
+    const { a } = monter("u1", ["u1"], (u) => (u === "u1" ? { reels, reel: async () => null } as any : null));
+    await avecServeur(a, async (url) => {
+      const { reg, html } = await parcours(url);
+      const form = new URLSearchParams({
+        client_id: champ(html, "client_id"), redirect_uri: champ(html, "redirect_uri"), code_challenge: champ(html, "code_challenge"),
+        state: champ(html, "state"), response_type: "code", code_challenge_method: "S256", expire: champ(html, "expire"), sig: champ(html, "sig"), decision: "oui",
+      });
+      const code = new URL((await fetch(`${url}/oauth/authorize`, { method: "POST", body: form, redirect: "manual" })).headers.get("location")!).searchParams.get("code")!;
+      const tok = await (await fetch(`${url}/oauth/token`, { method: "POST", body: new URLSearchParams({ grant_type: "authorization_code", code, code_verifier: V, client_id: reg.client_id, redirect_uri: "https://claude.ai/cb" }) })).json();
+      const mcp = async (method: string, params: unknown) => (await (await fetch(`${url}/mcp`, { method: "POST", headers: {
+        "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${tok.access_token}`,
+      }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) })).json()).result;
+      const noms = (await mcp("tools/list", {})).tools.map((t: any) => t.name);
+      expect(noms).toHaveLength(30);
+      expect(noms).toEqual(expect.arrayContaining(["naya_reels_a_monter", "naya_rendre_reel"]));
+      expect((await mcp("tools/call", { name: "naya_reels_a_monter", arguments: {} })).content[0].text).toContain("Rien à monter");
+      expect(reels).toHaveBeenCalledWith("u1");
+      expect((await mcp("tools/call", { name: "naya_rendre_reel", arguments: { reelId: 9, version: 1 } })).content[0].text).toContain("introuvable");
     });
   });
 

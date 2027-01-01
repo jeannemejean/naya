@@ -153,7 +153,7 @@ describe("les changements demandés", () => {
     d.rediger.mockResolvedValueOnce({ ecrit: ecrit("DEMAIN."), reserves: [] });
     expect(await avancerReels(d, "u1", a("15:00"))).toBe(1);
     expect(avant).toBe(edition);
-    expect(reels[0]).toMatchObject({ etat: "a_monter", versionTexte: 2, mediaId: 4 });
+    expect(reels[0]).toMatchObject({ etat: "a_monter", versionTexte: 2, versionVideo: 1, mediaId: 4 });
     expect(reels[0].texte!.titre).toBe("DEMAIN.");
     expect(reels[0].demandes).toEqual([demande({ genre: "texte" })]);
     expect(d.rediger.mock.calls[0][2].reprise).toEqual({ ecrit: ecrit(), demande: "La page 2 est trop longue." });
@@ -163,7 +163,8 @@ describe("les changements demandés", () => {
     d.classer.mockResolvedValue("video");
     await avancerReels(d, "u1", a("09:00"));
     expect(d.rediger).not.toHaveBeenCalled();
-    expect(reels[0]).toMatchObject({ etat: "a_monter", versionTexte: 2 });
+    // La vidéo en place montre toujours le bon texte : si Claude échoue, elle reste valable.
+    expect(reels[0]).toMatchObject({ etat: "a_monter", versionTexte: 2, versionVideo: 2 });
   });
   it("la légende seule : pas de nouveau montage", async () => {
     enPlace();

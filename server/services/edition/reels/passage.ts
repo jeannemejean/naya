@@ -8,7 +8,7 @@ import { passage } from "../../../arret-propre";
 import { parisTodayString } from "../../../utils/timezone";
 import { utilisatricesReels } from "../interrupteur";
 import type { SujetReel } from "./dossier";
-import { ecritDuReel } from "./etats";
+import { ecritDuReel, videoAJour } from "./etats";
 import { jourSemaine, minuteParis } from "./horaires";
 import { legendeFinale } from "./texte";
 
@@ -63,8 +63,6 @@ const sujetReel = (s: SujetEdition): SujetReel => ({
   marque: s.marque, campagne: s.campagne, mecanisme: s.mecanisme, these: s.these, dates: s.dates, stade: s.stade as SujetReel["stade"], sources: s.sources,
 });
 const editeurs = (r: EditionReglages): string[] => r.sources.filter((m) => m.type !== "instagram").map((m) => new URL(m.url).hostname.replace(/^www\./, ""));
-/** La vidéo en place montre ce texte : rien à remonter. */
-export const videoAJour = (r: Pick<ReelEdito, "mediaId" | "versionVideo" | "versionTexte">): boolean => !!r.mediaId && r.versionVideo === r.versionTexte;
 const ecrire = (e: EcritReel) => ({ texte: e.texte, legende: legendeFinale(e), comptes: e.comptes });
 
 /** Une étape d'un Reel du matin : le dossier, sinon le texte. */
@@ -94,14 +92,16 @@ async function avancerChangement(d: DepsReels, r: ReelEdito, s: SujetEdition, e:
   if (!demande) { await d.maj(r, { etat: enPlace }); return; }
   const genre = await d.classer(e, reglages, demande, r);
   const remonter = { etat: "a_monter", versionTexte: r.versionTexte + 1, essais: 0, raison: null } as const;
-  if (genre === "video") { await d.maj(r, { ...remonter, demandes: lues(r, { genre }) }); return; }
+  // Le texte ne bouge pas : la vidéo en place reste juste, Claude peut échouer sans la perdre.
+  const memeTexte = videoAJour(r) ? { versionVideo: r.versionTexte + 1 } : {};
+  if (genre === "video") { await d.maj(r, { ...remonter, ...memeTexte, demandes: lues(r, { genre }) }); return; }
 
   if (!s.dossier) throw new Error("dossier absent");
   const passees = (await d.demandes(r.userId)).filter((x) => !demande.split("\n").includes(x));
   const t = await d.rediger(e, reglages, { sujet: sujetReel(s), dossier: s.dossier, jour, demandes: passees, reprise: { ecrit: ecritDuReel(r), demande } });
   if ("abandon" in t) {
     const raison = DIT.impossible(t.abandon);
-    await d.maj(r, genre === "les_deux" ? { ...remonter, raison, demandes: lues(r, { genre: "video" }) } : { etat: enPlace, essais: 0, raison, demandes: lues(r, { genre, faite: true }) });
+    await d.maj(r, genre === "les_deux" ? { ...remonter, ...memeTexte, raison, demandes: lues(r, { genre: "video" }) } : { etat: enPlace, essais: 0, raison, demandes: lues(r, { genre, faite: true }) });
     return;
   }
   const neuf = ecrire(t.ecrit);

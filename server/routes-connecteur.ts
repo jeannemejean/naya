@@ -16,6 +16,8 @@ import { AIDE_OPTIONS, CONTENUS_MAX, FORMATS_PAR_RESEAU, LISTE_RESEAUX } from ".
 import { FORMATS_POST } from "./services/atelier/validation";
 import { texteMax } from "@shared/articles";
 import { confirmerFichier, demanderANaya, envoyerFichier, lienDepot, type DepsTout } from "./services/connecteur/tout";
+import { reelsActifsPour } from "./services/edition/interrupteur";
+import { aMonter, rendre, type DepsMontage } from "./services/edition/reels/montage";
 import type { Appeler } from "./services/connecteur/pont";
 import * as gestes from "./services/gestes/service";
 import { ELEMENTS, GESTES_MAX, texteCatalogue } from "./services/gestes/catalogue";
@@ -44,6 +46,8 @@ export interface DepsConnecteur {
   echanges(userId: string, contentId: number): Promise<unknown[]>;
   tout: DepsTout;
   prospection: DepsProspection;
+  /** Les Reels du matin de L'édito à monter. Null : pas allumé pour elle, les deux outils n'existent pas. */
+  montage(userId: string): DepsMontage | null;
   /** Pont vers les routes de l'écran Prospection (gestion complète par Claude). */
   appeler: Appeler;
   /** Lire, créer, modifier, ranger, restaurer dans Naya (spec 2026-12-21-claude-modifie-tout-etape-1). */
@@ -56,7 +60,9 @@ export interface DepsConnecteur {
 async function depsParDefaut(): Promise<DepsConnecteur> {
   const d = await import("./services/connecteur/deps");
   const { depsProspection } = await import("./services/connecteur/deps-prospection");
+  const { depsMontage } = await import("./services/edition/reels/montage-deps");
   return {
+    montage: (u) => (reelsActifsPour(u) ? depsMontage : null),
     prospection: depsProspection,
     appeler: (await import("./services/connecteur/pont")).pont,
     gestes: (await import("./services/gestes/deps")).depsGestes,
@@ -312,6 +318,28 @@ function serveurMcp(d: DepsConnecteur, userId: string): McpServer {
     inputSchema: { jeton: z.string().max(4000) },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, async (a) => texte(await confirmerFichier(d.tout, userId, a, d.maintenant())));
+  const montage = d.montage(userId);
+  if (montage) {
+    s.registerTool("naya_reels_a_monter", {
+      title: "Les Reels du matin à monter",
+      description: "Pour la tâche du matin de L'édito : les Reels dont le texte est prêt, avec leurs photos, leurs sources et la consigne de montage. Par défaut ils sont réservés une heure : un autre passage ne les prendra pas. reserver: false pour seulement regarder. À rendre avec naya_rendre_reel.",
+      inputSchema: { reserver: z.boolean().optional().describe("Défaut : vrai.") },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    }, async (a) => texte(await aMonter(montage, userId, { reserver: a.reserver ?? true }, d.maintenant())));
+    s.registerTool("naya_rendre_reel", {
+      title: "Rendre un Reel monté",
+      description: "Range dans L'édito la vidéo d'un Reel pris avec naya_reels_a_monter : d'abord naya_envoyer_fichier et sa commande curl, puis ce geste avec le jeton. Sans assez de photos : abandon et sa raison, à la place du jeton. La vidéo attend que Jeanne la valide : rien n'est programmé ni publié.",
+      inputSchema: {
+        reelId: z.number().int().positive(), version: z.number().int().min(0).describe("La version reçue de naya_reels_a_monter."),
+        jeton: z.string().max(4000).optional().describe("Le jeton de naya_envoyer_fichier, une fois le fichier envoyé."),
+        dureeS: z.number().positive().max(600).optional().describe("Durée de la vidéo, en secondes."),
+        images: z.array(z.object({ url: z.string().max(2000).describe("L'adresse où la photo a été prise."), page: z.string().max(40).describe("couverture, 1, 2… ou fin.") })).max(30).optional(),
+        comptes: z.array(z.object({ compte: z.string().max(40), existe: z.boolean(), bonCompte: z.string().max(40).optional().describe("Le vrai compte, si tu l'as trouvé.") })).max(20).optional(),
+        abandon: z.string().max(500).optional().describe("Pourquoi ce Reel ne peut pas être monté, en une phrase simple pour Jeanne."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    }, async (a) => texte(await rendre(montage, userId, a, d.maintenant())));
+  }
   s.registerTool("naya_prospection_contexte", {
     title: "Contexte de prospection de Naya",
     description: "Lit ses projets, ses campagnes de prospection, ses consignes de rédaction et les règles que Naya contrôle sur chaque message. Avec campagneId : l'offre, la séquence et les prospects de cette campagne. À lire avant de créer une campagne ou d'ajouter des prospects.",

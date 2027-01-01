@@ -80,7 +80,7 @@ export async function lienDepot(deps: DepsTout, userId: string, a: { tacheId?: n
 }
 
 // ── Envoi direct (Claude Code, Codex) ──────────────────────────────────────────────────
-interface Charge { u: string; k: Kind; url: string; n: string; m: string; s: number; t: number | null; tt: string | null; p: number | null; d: string | null; e: number }
+export interface Charge { u: string; k: Kind; url: string; n: string; m: string; s: number; t: number | null; tt: string | null; p: number | null; d: string | null; e: number }
 
 const signer = (secret: string, corps: string) => createHmac("sha256", `connecteur-fichier:${secret}`).update(corps).digest("base64url");
 
@@ -113,13 +113,20 @@ export async function envoyerFichier(
   ].join("\n");
 }
 
-export async function confirmerFichier(deps: DepsTout, userId: string, a: { jeton: string }, maintenant: Date): Promise<string> {
-  const [corps, sig] = String(a.jeton ?? "").trim().split(".");
-  if (!corps || !sig || !egal(signer(deps.secret(), corps), sig)) return "Jeton invalide : rien n'est rangé.";
+/** Le fichier que ce jeton désigne, ou pourquoi il ne vaut rien. */
+export function lireJeton(secret: string, userId: string, jeton: string, maintenant: Date): Charge | { erreur: string } {
+  const invalide = { erreur: "Jeton invalide : rien n'est rangé." };
+  const [corps, sig] = String(jeton ?? "").trim().split(".");
+  if (!corps || !sig || !egal(signer(secret, corps), sig)) return invalide;
   let c: Charge;
-  try { c = JSON.parse(Buffer.from(corps, "base64url").toString("utf8")); } catch { return "Jeton invalide : rien n'est rangé."; }
-  if (c.u !== userId) return "Jeton invalide : rien n'est rangé.";
-  if (maintenant.getTime() > c.e) return "Jeton expiré : refais naya_envoyer_fichier.";
+  try { c = JSON.parse(Buffer.from(corps, "base64url").toString("utf8")); } catch { return invalide; }
+  if (c.u !== userId) return invalide;
+  return maintenant.getTime() > c.e ? { erreur: "Jeton expiré : refais naya_envoyer_fichier." } : c;
+}
+
+export async function confirmerFichier(deps: DepsTout, userId: string, a: { jeton: string }, maintenant: Date): Promise<string> {
+  const c = lireJeton(deps.secret(), userId, a.jeton, maintenant);
+  if ("erreur" in c) return c.erreur;
   if (await deps.livrableExiste(userId, c.url)) return "Ce fichier est déjà rangé dans Naya.";
   if (!(await deps.objetPresent(c.k, c.url))) return "Fichier pas encore reçu : vérifie que l'envoi (curl) a réussi, puis réessaie.";
   await deps.creerLivrable({
