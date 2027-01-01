@@ -18,14 +18,17 @@ export interface DepsRedaction {
 }
 export interface EntreeRedaction { sujet: SujetReel; dossier: DossierReel; images: ImageIa[]; jour: string; exemples: ExempleReel[]; demandes: string[] }
 
-export function promptRelecture(e: EcritReel, d: DossierReel, jour: string): string {
+export function promptRelecture(e: EcritReel, d: DossierReel, sujet: SujetReel, jour: string): string {
   return [
     `Nous sommes le ${jour}. Ce texte sera publié sous le nom de l'agence JMD. Une erreur de fait serait une faute. Relis chaque phrase face au dossier et aux images, comme une vérificatrice qui n'a pas écrit le texte.`,
     "douteuse : la phrase affirme quelque chose que le dossier et les images ne disent pas, ou disent autrement ; elle nomme quelqu'un sur une photo sans preuve ; elle donne pour fait ce qui est seulement annoncé ; elle attribue une intention ou une parole ; elle compte, date ou décrit de travers ; ou sa plaisanterie peut être prise pour une information.",
     "tenue : tout le reste. Un goût de JMD, une question, une image évidente ou une plaisanterie qui ne trompe personne sont tenus. Ne juge pas le style.",
     "Regarde vraiment les images pour chaque chose décrite : le nombre, la couleur, le côté, le geste. Si une phrase décrit une photo et qu'aucune image ne la montre, elle est douteuse.",
     "Rends chaque phrase, par son numéro. raison : vide si elle est tenue ; sinon ce qui est faux ou manque, en une phrase courte, avec ce que dit le dossier.",
-    DONNEES_SOURCES, "", "LE DOSSIER",
+    DONNEES_SOURCES, "", "LE SUJET, déjà vérifié : ces noms et ces dates peuvent être repris tels quels",
+    `marque : ${echapper(sujet.marque)}`, `campagne : ${echapper(sujet.campagne)}`, ...(sujet.dates ? [`dates : ${echapper(sujet.dates)}`] : []),
+    ...d.sources.map((s) => `source ${s.n}, ${echapper(s.editeur)} : ${echapper(s.titre)}`),
+    "", "LE DOSSIER",
     ...d.faits.map((f) => `${f.n}. ${echapper(f.fait)} (${f.image ? `vu sur l'image ${f.image}` : `source ${f.source} : « ${echapper(f.extrait)} »`})`),
     "", "LES PHRASES", ...unites(e).map((u, i) => `P${i + 1} | ${lieu(u.ou)} | ${echapper(u.phrase)}`),
   ].join("\n");
@@ -46,7 +49,7 @@ export async function redigerReel(d: DepsRedaction, a: EntreeRedaction): Promise
   const juger = async (e: EcritReel): Promise<Defaut[]> => {
     const code = controler(e, a.dossier, a.sujet, a.jour);
     const u = unites(e);
-    const relues = (await d.relire(promptRelecture(e, a.dossier, a.jour), a.images)).phrases.filter((p) => p.verdict === "douteuse" && u[p.n - 1])
+    const relues = (await d.relire(promptRelecture(e, a.dossier, a.sujet, a.jour), a.images)).phrases.filter((p) => p.verdict === "douteuse" && u[p.n - 1])
       .map((p): Defaut => ({ ...u[p.n - 1], raison: p.raison.trim() || "à vérifier", grave: true }));
     return [...code, ...relues];
   };

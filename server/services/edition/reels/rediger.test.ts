@@ -83,6 +83,12 @@ describe("redigerReel", () => {
     const d = deps([sortie(), sortie({ pages: ["Il en existe 12.", "Et 13.", "Et 14."] })], [["Elle est gantée"]]);
     expect(ecrit(await redigerReel(d, ENTREE)).ecrit.texte.pages[1]).toBe("Il en reste une troisième sur la photo.");
   });
+  it("la relecture connaît la marque, la campagne, les dates et les titres des sources : ils sont déjà vérifiés", async () => {
+    const d = deps([sortie()]);
+    const dossier = { ...DOSSIER, sources: [{ n: 1, url: "https://mag.fr/a", titre: "Dior dresses PSG <b>", editeur: "Mag", nature: "presse" as const }] };
+    await redigerReel(d, { ...ENTREE, dossier, sujet: { ...ENTREE.sujet, campagne: "Garde-robe d'hiver", dates: "présentée le 23 décembre 2026" } });
+    for (const m of ["marque : Dior", "campagne : Garde-robe d'hiver", "dates : présentée le 23 décembre 2026", "Mag : Dior dresses PSG &lt;b&gt;"]) expect(d.relire.mock.calls[0][0]).toContain(m);
+  });
   it("un numéro inventé par la relecture est ignoré", async () => {
     const d = { ...deps([sortie()]), relire: vi.fn(async () => ({ phrases: [{ n: 99, verdict: "douteuse" as const, raison: "x" }] })) };
     ecrit(await redigerReel(d, ENTREE));
