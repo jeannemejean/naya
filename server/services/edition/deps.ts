@@ -3,6 +3,7 @@ import type { Edition, EditionReglages } from "@shared/schema";
 import type { z } from "zod/v4";
 import { NAYA_SYSTEM_VOICE } from "../../naya-voice";
 import { route } from "../ai/router";
+import type { ImageIa } from "../ai/types";
 import { genererStructure } from "../ai/structure";
 import { collecterParLot, instagramDataset } from "../brightdata-enrich";
 import { CLAUDE_MODELS } from "../claude";
@@ -69,6 +70,24 @@ export async function lireArticle(url: string, max: number): Promise<string | nu
   return texte.length >= 300 ? texte : null;
 }
 
+/** Un appel IA de L'édito : la sortie vérifiée par son schéma, et son coût ajouté à l'édition, même raté. */
+export interface AppelEdition<T> {
+  schema: z.ZodType<T>; prompt: string; model: string; maxTokens: number; etape: string; images?: ImageIa[]; effort?: "low" | "medium" | "high"; delaiMs: number; reprises: number;
+}
+export async function appelEdition(e: Pick<Edition, "id" | "userId" | "projectId">, r: Pick<EditionReglages, "ligneEditoriale" | "corrections">) {
+  const system = systemeEdition(await buildNayaContext(e.userId, e.projectId, FOCUS, { destinataire: "audience" }), r);
+  return async <T>(o: AppelEdition<T>): Promise<T> => {
+    try {
+      const { valeur, coutEur } = await genererStructure({ ...o, system, taskKind: "edition", userId: e.userId, projectId: e.projectId });
+      await s.ajouterCout(e.id, coutEur);
+      return valeur;
+    } catch (err) {
+      await s.ajouterCout(e.id, coutApresEchec(err, { ...o, system }));
+      throw err;
+    }
+  };
+}
+
 export const depsEdition: DepsEdition = {
   actif: (u) => editionActivePour(u),
   reglages: s.reglagesDe, edition: s.editionOuCreer, memoire: s.memoireDe, dejaVus: s.unesPrecedentes,
@@ -83,17 +102,7 @@ export const depsEdition: DepsEdition = {
     return p.etat === "fait" ? p.valeur : null;
   },
   ia: async (e, r): Promise<DepsIa> => {
-    const system = systemeEdition(await buildNayaContext(e.userId, e.projectId, FOCUS, { destinataire: "audience" }), r);
-    const appeler = async <T>(o: { schema: z.ZodType<T>; prompt: string; model: string; maxTokens: number; etape: string; effort?: "low" | "medium" | "high"; delaiMs: number; reprises: number }): Promise<T> => {
-      try {
-        const { valeur, coutEur } = await genererStructure({ ...o, system, taskKind: "edition", userId: e.userId, projectId: e.projectId });
-        await s.ajouterCout(e.id, coutEur);
-        return valeur;
-      } catch (err) {
-        await s.ajouterCout(e.id, coutApresEchec(err, { ...o, system }));
-        throw err;
-      }
-    };
+    const appeler = await appelEdition(e, r);
     const model = route("edition").model;
     return {
       trier: (prompt) => appeler({ schema: SCHEMA_TRI, prompt, model: CLAUDE_MODELS.fast, maxTokens: 6000, etape: "tri des pistes", delaiMs: 180_000, reprises: 1 }),
