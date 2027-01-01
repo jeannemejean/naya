@@ -55,3 +55,17 @@ export interface EditionVue {
   /** Les autres jours qui ont une édition, du plus récent au plus ancien. */
   precedents: string[];
 }
+
+// ── Les Reels de L'édito (spec 2027-01-01) ──
+
+/** `marque` : son site ou son communiqué ; `presse` : un magazine réglé ou la source du sujet. */
+export type NatureSource = "marque" | "presse" | "autre";
+export interface SourceReel { n: number; url: string; titre: string; editeur: string; nature: NatureSource }
+export interface ImageReel { n: number; url: string; source: number }
+/** Un fait lu a l'extrait exact de sa page ; un fait vu a son image. */
+export interface FaitReel { n: number; fait: string; extrait: string; source: number; image: number | null }
+export interface DossierReel { sources: SourceReel[]; images: ImageReel[]; faits: FaitReel[]; comptes: string[] }
+
+export interface TexteReel { titre: string; sousTitre: string; pages: string[]; fin: { formule: string; lignes: string[] } }
+/** `comptes` : les marques nommées dans la légende et le compte Instagram proposé pour chacune. */
+export interface EcritReel { texte: TexteReel; legende: string; motsCles: string[]; comptes: { nom: string; compte: string }[] }
