@@ -1,6 +1,7 @@
 // Les Reels de L'édito : ce que dit la carte, et combien de temps elle attend (PUR).
 import { plusJours } from "@shared/atelier";
-import type { AffichageReel, EcritReel, ReelVue } from "@shared/edition";
+import { rangReel, type AffichageReel, type EcritReel, type ReelVue } from "@shared/edition";
+export { rangReel };
 import type { ReelEdito } from "@shared/schema";
 import { parisTodayString } from "../../../utils/timezone";
 
@@ -30,11 +31,6 @@ export function affichage(r: ReelEdito, maintenant: Date): AffichageReel {
       return r.prevuLe && r.prevuLe <= maintenant ? "parti" : "programme";
   }
 }
-
-const RANGS: Record<AffichageReel, number> = {
-  a_regarder: 0, rate: 0, reprise_texte: 1, refaire: 1, montage: 1, texte_pret: 1, texte_en_cours: 1, envoi: 2, programme: 2, en_brouillon: 2, parti: 2, publie: 3, arrete: 4,
-};
-export const rangReel = (a: AffichageReel): number => RANGS[a];
 
 /** Jamais validé depuis trop longtemps. Un changement demandé l'y garde jusqu'à la nouvelle vidéo. */
 export function perime(r: ReelEdito, jour: string): boolean {

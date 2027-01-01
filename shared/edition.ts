@@ -100,6 +100,11 @@ export type EtatReel = "a_ecrire" | "a_monter" | "en_montage" | "a_regarder" | "
 /** Ce que dit la carte ; les états rangés en base et l'envoi n'y suffisent pas chacun. */
 export const AFFICHAGES_REEL = ["a_regarder", "rate", "texte_en_cours", "texte_pret", "montage", "reprise_texte", "refaire", "envoi", "programme", "en_brouillon", "parti", "publie", "arrete"] as const;
 export type AffichageReel = (typeof AFFICHAGES_REEL)[number];
+const RANGS: Record<AffichageReel, number> = {
+  a_regarder: 0, rate: 0, reprise_texte: 1, refaire: 1, montage: 1, texte_pret: 1, texte_en_cours: 1, envoi: 2, programme: 2, en_brouillon: 2, parti: 2, publie: 3, arrete: 4,
+};
+/** L'ordre de l'écran : 0 à regarder, 1 en cours, 2 validé, 3 en ligne, 4 arrêté. */
+export const rangReel = (a: AffichageReel): number => RANGS[a];
 export type GenreDemande = "texte" | "video" | "les_deux";
 /** `genre` null : Naya ne l'a pas encore lue. */
 export interface DemandeReel { le: string; texte: string; genre: GenreDemande | null; faite: boolean }

@@ -2,12 +2,14 @@
 // matin de semaine, d'où ils viennent, et les magazines qu'elle parcourt.
 import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
-import type { EditionVue } from "@shared/edition";
+import type { EditionVue, SujetVue } from "@shared/edition";
 import Sidebar from "@/components/sidebar";
 import OngletsEspace from "@/components/navigation/OngletsEspace";
 import { Skeleton } from "@/components/ui/skeleton";
 import { jourAffiche } from "@/lib/date-affichee";
-import { nomSujet, sujetsAffiches, useEdition, useRafraichirEdition } from "@/lib/edition";
+import { insecables, nomSujet, sujetsAffiches, useEdition, useRafraichirEdition } from "@/lib/edition";
+import { cartesEdito, momentDit, resumeReels } from "@/lib/reels-edito";
+import CarteReel from "./CarteReel";
 import CarteSujet, { RESUME } from "./CarteSujet";
 import TesMagazines from "./TesMagazines";
 
@@ -23,10 +25,19 @@ function Etat({ titre, texte }: { titre: string; texte?: string | null }) {
 }
 
 export function Edition({ edition: e, passee, onChange }: { edition: EditionVue; passee: boolean; onChange: () => unknown }) {
-  const { t } = useTranslation();
-  const affiches = sujetsAffiches(e);
+  const { t, i18n } = useTranslation();
+  const reels = e.reels;
+  const prete = e.reglee && e.statut === "prete";
+  // Un matin sans édition (week-end, lecture en cours) montre quand même les Reels des jours d'avant.
+  const affiches = reels ? cartesEdito(prete ? e : { ...e, sujets: [], ecartes: [] }) : prete ? sujetsAffiches(e) : [];
+  const resume = reels && resumeReels(e, t, i18n.language);
+  const carte = (s: SujetVue) => (reels && s.reel && s.etat !== "ecarte"
+    ? <CarteReel key={s.id} sujet={s} reel={s.reel} reels={reels} jour={e.jour} onChange={onChange} /> : <CarteSujet key={s.id} sujet={s} onChange={onChange} />);
   return (
     <>
+      {resume && <p role="status" className="text-[16px] text-foreground">{resume}</p>}
+      {reels?.pasCommence && <Etat titre={t("edito.reel.pasCommence.titre")} texte={insecables(t("edito.reel.pasCommence.texte", { quand: momentDit(reels.prochainPassage, t, i18n.language) }))} />}
+      {!prete && affiches.map(carte)}
       {!e.reglee ? <Etat titre={t("edito.sansReglage.titre")} texte={t("edito.sansReglage.texte")} />
         : e.statut === "absente" ? <Etat titre={t(passee ? "edito.absente.titre" : "edito.avant.titre")} texte={t(passee ? "edito.absente.texte" : "edito.avant.texte")} />
         : e.statut === "en_preparation" ? <Etat titre={t("edito.enPreparation.titre")} texte={t("edito.enPreparation.texte")} />
@@ -34,14 +45,15 @@ export function Edition({ edition: e, passee, onChange }: { edition: EditionVue;
         : affiches.length === 0 ? <Etat titre={t("edito.aucun")} texte={e.raison} />
         : (
           <>
-            <p className="text-[15px] leading-relaxed text-muted-foreground">{t("edito.lus", { count: e.lus })} {t("edito.pourLInstant")}</p>
-            {affiches.map((s) => <CarteSujet key={s.id} sujet={s} onChange={onChange} />)}
+            {!resume && <p className="text-[15px] leading-relaxed text-muted-foreground">{t("edito.lus", { count: e.lus })} {t(reels ? "edito.lusReels" : "edito.pourLInstant")}</p>}
+            {affiches.map(carte)}
             {e.sujets.length === 0 && <p className="text-[15px] text-muted-foreground">{t("edito.tousEcartes")}</p>}
+            {reels?.cedes.map((c) => <p key={c.id} className="text-[15px] leading-relaxed text-muted-foreground">{insecables(t("edito.reel.cede", { nom: c.nom, raison: c.raison ?? "" }))}</p>)}
             {e.raison && <p className="text-[15px] leading-relaxed text-muted-foreground">{e.raison}</p>}
             {e.remplacants.length > 0 && (
               <details>
                 <summary className={RESUME}>{t("edito.reserve", { count: e.remplacants.length })}</summary>
-                <p className="text-[14px] text-muted-foreground">{t("edito.reserveAide")}</p>
+                <p className="text-[14px] text-muted-foreground">{t(reels ? "edito.reserveAideReels" : "edito.reserveAide")}</p>
                 <ul className="space-y-3 py-2">
                   {e.remplacants.map((s) => (
                     <li key={s.id} className="text-[15px] text-foreground">{s.mecanisme}<span className="block text-[14px] text-muted-foreground">{nomSujet(s)}</span></li>

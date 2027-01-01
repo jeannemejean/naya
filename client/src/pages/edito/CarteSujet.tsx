@@ -2,7 +2,7 @@
 // ligne, avec de quoi revenir en arrière ou dire pourquoi.
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { SujetVue } from "@shared/edition";
+import type { ImageRendue, SujetVue } from "@shared/edition";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
@@ -11,8 +11,49 @@ import { editionApi, insecables, nomSujet } from "@/lib/edition";
 
 export const RESUME = "flex min-h-[44px] cursor-pointer items-center text-[15px] font-medium text-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
-export default function CarteSujet({ sujet: s, onChange }: { sujet: SujetVue; onChange: () => unknown }) {
+/** Ce que Naya a décidé, et ce qui reste à vérifier. */
+export function Pourquoi({ sujet: s, avecThese = false }: { sujet: SujetVue; avecThese?: boolean }) {
+  const { t } = useTranslation();
+  const these = avecThese ? s.these : "";
+  if (!these && !s.decision && !s.hypothese) return null;
+  return (
+    <details>
+      <summary className={RESUME}>{t("edito.pourquoi")}</summary>
+      <div className="space-y-2 pb-2 text-[15px] leading-relaxed text-foreground">
+        {these && <p>{insecables(these)}</p>}
+        {s.decision && <p>{insecables(s.decision)}</p>}
+        {s.hypothese && <p><span className="font-semibold">{t("edito.aSurveiller")} : </span>{insecables(s.hypothese)}</p>}
+      </div>
+    </details>
+  );
+}
+
+const LIEN_SOURCE = "block break-words py-2 text-[15px] text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+export function Sources({ sujet: s, images = [] }: { sujet: SujetVue; images?: ImageRendue[] }) {
   const { t, i18n } = useTranslation();
+  return (
+    <details className="min-w-0 flex-1">
+      <summary className={RESUME}>{t("edito.sources", { count: s.sources.length })}</summary>
+      <ul className="space-y-1 pb-1">
+        {s.sources.map((x) => (
+          <li key={x.url}>
+            <a href={x.url} target="_blank" rel="noopener noreferrer" className={LIEN_SOURCE}>
+              {x.titre}
+              <span className="block text-[14px] text-muted-foreground">{x.magazine}, {jourAffiche(x.date, i18n.language, { day: "numeric", month: "long" }) || t("edito.sansDate")}</span>
+            </a>
+          </li>
+        ))}
+        {images.map((x) => (
+          <li key={x.url}><a href={x.url} target="_blank" rel="noopener noreferrer" className={LIEN_SOURCE}>{t("edito.reel.image", { page: x.page })}<span className="block text-[14px] text-muted-foreground">{siteDe(x.url)}</span></a></li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+const siteDe = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } };
+
+export default function CarteSujet({ sujet: s, onChange }: { sujet: SujetVue; onChange: () => unknown }) {
+  const { t } = useTranslation();
   const { toast } = useToast();
   const [occupe, setOccupe] = useState(false);
   const [raison, setRaison] = useState("");
@@ -55,29 +96,9 @@ export default function CarteSujet({ sujet: s, onChange }: { sujet: SujetVue; on
         {s.dates && <p className="text-[14px] text-muted-foreground">{insecables(s.dates)}</p>}
       </header>
       {s.these && <p className="text-[16px] leading-relaxed text-foreground">{insecables(s.these)}</p>}
-      {(s.decision || s.hypothese) && (
-        <details>
-          <summary className={RESUME}>{t("edito.pourquoi")}</summary>
-          <div className="space-y-2 pb-2 text-[15px] leading-relaxed text-foreground">
-            {s.decision && <p>{insecables(s.decision)}</p>}
-            {s.hypothese && <p><span className="font-semibold">{t("edito.aSurveiller")} : </span>{insecables(s.hypothese)}</p>}
-          </div>
-        </details>
-      )}
+      <Pourquoi sujet={s} />
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <details className="min-w-0 flex-1">
-          <summary className={RESUME}>{t("edito.sources", { count: s.sources.length })}</summary>
-          <ul className="space-y-1 pb-1">
-            {s.sources.map((x) => (
-              <li key={x.url}>
-                <a href={x.url} target="_blank" rel="noopener noreferrer" className="block break-words py-2 text-[15px] text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                  {x.titre}
-                  <span className="block text-[14px] text-muted-foreground">{x.magazine}, {jourAffiche(x.date, i18n.language, { day: "numeric", month: "long" }) || t("edito.sansDate")}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </details>
+        <Sources sujet={s} />
         <Button variant="outline" className="min-h-[44px] shrink-0" disabled={occupe} aria-label={t("edito.ecarterSujet", { sujet: nomSujet(s) })} onClick={() => agir(() => editionApi.ecarter(s.id))}>
           {t("edito.ecarter")}
         </Button>

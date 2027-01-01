@@ -8,9 +8,9 @@ describe("lib/edition", () => {
     expect(cleEdition("a&b=c")).toEqual(["/api/edition?jour=a%26b%3Dc"]);
   });
   it("une page laissée ouverte retrouve l'édition du matin ; un jour passé ne se relit pas", () => {
-    expect(rythme("en_preparation")).toBe(30_000);
-    for (const s of ["absente", "prete", "arretee", undefined] as const) expect(rythme(s)).toBe(300_000);
-    expect(rythme("prete", "2026-12-22")).toBe(false);
+    expect(rythme({ statut: "en_preparation" } as any)).toBe(30_000);
+    for (const s of ["absente", "prete", "arretee", undefined] as const) expect(rythme(s && ({ statut: s } as any))).toBe(300_000);
+    expect(rythme({ statut: "prete" } as any, "2026-12-22")).toBe(false);
   });
   it("ne répète pas la marque", () => {
     expect(nomSujet({ marque: "Mixa", campagne: "Crème Niacinamide" })).toBe("Mixa, Crème Niacinamide");

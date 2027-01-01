@@ -2,19 +2,20 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { EditionVue, SujetVue } from "@shared/edition";
 import { apiRequest } from "@/lib/queryClient";
+import { reelsAvancent } from "@/lib/reels-edito";
 
 const PREFIXE = "/api/edition";
 export const cleEdition = (jour?: string) => [`${PREFIXE}${jour ? `?jour=${encodeURIComponent(jour)}` : ""}`];
 
-/** Toutes les 30 s pendant la préparation, 5 min sinon ; un jour passé ne bouge plus. */
-export const rythme = (statut: EditionVue["statut"] | undefined, jour?: string): number | false =>
-  jour ? false : statut === "en_preparation" ? 30_000 : 5 * 60_000;
+/** Toutes les 30 s pendant la préparation ou quand un Reel avance, 5 min sinon ; un jour passé ne bouge plus. */
+export const rythme = (e: EditionVue | undefined, jour?: string): number | false =>
+  reelsAvancent(e) || (!jour && e?.statut === "en_preparation") ? 30_000 : jour ? false : 5 * 60_000;
 
 export function useEdition(jour?: string) {
   return useQuery<EditionVue>({
     queryKey: cleEdition(jour),
     // Une page laissée ouverte la nuit, ou ouverte avant l'heure, montre l'édition du matin sans rechargement.
-    refetchInterval: (q) => rythme(q.state.data?.statut, jour),
+    refetchInterval: (q) => rythme(q.state.data, jour),
     refetchOnWindowFocus: jour ? false : "always",
     // La page dit elle-même qu'elle n'a pas pu charger.
     throwOnError: false,
