@@ -59,10 +59,10 @@ export async function redigerReel(d: DepsRedaction, a: EntreeRedaction): Promise
     return reste.some((x) => x.grave) ? null : { ecrit, reserves: reste };
   };
 
-  const premier = lireEcrit(await d.ecrire(promptTexte(a), a.images));
+  const premier = lireEcrit(await d.ecrire(promptTexte(a), a.images), a.dossier.comptes);
   const defauts1 = await juger(premier);
   if (!defauts1.length) return { ecrit: premier, reserves: [] };
-  const second = lireEcrit(await d.ecrire(promptTexte({ ...a, avant: { ecrit: premier, defauts: defauts1 } }), a.images));
+  const second = lireEcrit(await d.ecrire(promptTexte({ ...a, avant: { ecrit: premier, defauts: defauts1 } }), a.images), a.dossier.comptes);
   const defauts2 = await juger(second);
   return nettoyer(second, defauts2) ?? nettoyer(premier, defauts1) ?? { abandon: "Trop de phrases ne se vérifient pas sur ce sujet." };
 }

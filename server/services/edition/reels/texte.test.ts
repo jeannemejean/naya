@@ -27,7 +27,11 @@ describe("lireEcrit", () => {
   it("un compte écrit dans la légende redevient un nom ; un compte inutile ou impossible est laissé", () => {
     const e = lireEcrit(sortie({ legende: "Chez @dior, rien.", comptes: [{ nom: "Dior", compte: "dior" }, { nom: "Absent", compte: "absent" }, { nom: "rien", compte: "pas un compte" }] }));
     expect(e.legende).toBe("Chez Dior, rien.");
-    expect(e.comptes).toEqual([{ nom: "Dior", compte: "dior" }]);
+    expect(e.comptes).toEqual([{ nom: "Dior", compte: "dior", vu: false }]);
+  });
+  it("un compte retrouvé sur une page lue est sûr ; un compte donné de mémoire reste à vérifier", () => {
+    const e = lireEcrit(sortie({ legende: "Dior et le PSG.", comptes: [{ nom: "Dior", compte: "dior" }, { nom: "PSG", compte: "psg" }] }), ["Dior"]);
+    expect(e.comptes).toEqual([{ nom: "Dior", compte: "dior", vu: true }, { nom: "PSG", compte: "psg", vu: false }]);
   });
   it("garde les paragraphes de la légende, sans mots-clés dans le corps", () => {
     expect(lireEcrit(sortie({ legende: "Titre.\n\n\nUn.  Deux.\nTrois.\n\n#Dior #PSG" })).legende).toBe("Titre.\n\nUn. Deux.\n\nTrois.");

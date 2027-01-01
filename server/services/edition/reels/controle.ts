@@ -86,7 +86,7 @@ const TOURNURES: [RegExp, string][] = [
   [/\bil ne s['’]agit pas\b/i, "tournure « il ne s'agit pas de »"],
   [/\b(?:c['’]est )?avant tout\b|\bpas moins de\b|\bà l['’]heure où\b|\bplus que jamais\b|\b(?:vrai|véritable) enjeu\b|\bse joue\b/i, "formule toute faite"],
   [/\b(?:vibrante?s?|incarn\p{L}*|disrupti\p{L}*|storytelling|résonn\p{L}*|trajectoires?|puissante?s?|ADN)(?!\p{L})/iu, "mot banni de la voix JMD"],
-  [/\b(?:questionne\p{L}*|interroge\p{L}*|révèle\p{L}*|souligne\p{L}*|satir\p{L}*|dispositifs?|univers|décalage|paradoxe|mise en scène|met en scène|récit)(?!\p{L})/iu, "mot de commentaire : montre, n'explique pas"],
+  [/\b(?:questionne\p{L}*|révèle\p{L}*|souligne\p{L}*|satir\p{L}*|dispositifs?|univers|décalage|paradoxe|mise en scène|met en scène|récit)(?!\p{L})/iu, "mot de commentaire : montre, n'explique pas"],
   [/\b(?:une|les|la|toute) marques? (?:doi\p{L}+|peu\p{L}+|gagne\p{L}*|aur\p{L}+ intérêt)|\bleçons?\b|\bstratégi\p{L}+/iu, "conseil ou leçon aux marques"],
 ];
 

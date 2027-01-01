@@ -24,7 +24,8 @@ const litteral = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 /** Ce nom, entier, et pas déjà dans un compte. */
 const nomSeul = (nom: string): RegExp => new RegExp(`(?<![\\p{L}\\p{N}@._])${litteral(nom)}(?![\\p{L}\\p{N}])`, "u");
 
-export function lireEcrit(s: SortieTexte): EcritReel {
+export function lireEcrit(s: SortieTexte, comptesVus: string[] = []): EcritReel {
+  const vus = new Set(comptesVus.map((c) => c.replace(/^@/, "").toLowerCase()));
   const proposes = s.comptes.map((c) => ({ nom: propre(c.nom), compte: c.compte.replace(/^@/, "").trim().toLowerCase() })).filter((c) => c.nom && /^[a-z0-9._]{1,30}$/.test(c.compte));
   let legende = s.legende.split(/\n+/).map((l) => propre(l.replace(/(^|\s)#[\p{L}\p{N}_]+/gu, " "))).filter(Boolean).join("\n\n");
   for (const c of proposes) legende = legende.replace(new RegExp(`@${litteral(c.compte)}(?![\\w])`, "gi"), c.nom);
@@ -35,7 +36,7 @@ export function lireEcrit(s: SortieTexte): EcritReel {
       fin: { formule: capitales(s.fin_formule), lignes: [...s.fin_lignes.map(capitales).filter((l) => l && l !== "JMD"), "JMD"] },
     },
     legende, motsCles: [...Array.from(new Set(cles)).slice(0, 3), ...MAISON],
-    comptes: proposes.filter((c) => nomSeul(c.nom).test(legende)),
+    comptes: proposes.filter((c) => nomSeul(c.nom).test(legende)).map((c) => ({ ...c, vu: vus.has(c.compte) })),
   };
 }
 

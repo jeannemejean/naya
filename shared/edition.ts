@@ -67,5 +67,8 @@ export interface FaitReel { n: number; fait: string; extrait: string; source: nu
 export interface DossierReel { sources: SourceReel[]; images: ImageReel[]; faits: FaitReel[]; comptes: string[] }
 
 export interface TexteReel { titre: string; sousTitre: string; pages: string[]; fin: { formule: string; lignes: string[] } }
-/** `comptes` : les marques nommées dans la légende et le compte Instagram proposé pour chacune. */
-export interface EcritReel { texte: TexteReel; legende: string; motsCles: string[]; comptes: { nom: string; compte: string }[] }
+/**
+ * `comptes` : les marques nommées dans la légende et le compte Instagram proposé pour chacune.
+ * `vu` : retrouvé sur une page lue ; sinon l'IA le cite de mémoire, et il reste à vérifier.
+ */
+export interface EcritReel { texte: TexteReel; legende: string; motsCles: string[]; comptes: { nom: string; compte: string; vu: boolean }[] }

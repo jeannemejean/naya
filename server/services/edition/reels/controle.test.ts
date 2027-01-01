@@ -87,6 +87,7 @@ describe("controler : la forme", () => {
   it("les tournures refusées par Jeanne", () => {
     for (const p of ["Ce n’est pas une main. C’est un message.", "Derrière la manche, il y a une équipe.", "Cette campagne questionne le luxe.", "Une marque doit savoir couper.", "La photo incarne le club.", "Ce n’est pas une pose, c’est un aveu."]) expect(legers(p), p).toBeGreaterThan(0);
   });
+  it("« interroger » quelqu'un pour de vrai passe", () => expect(legers("La fondatrice interroge elle-même les auteurs.")).toBe(0));
   it("une négation simple passe", () => expect(legers("Ce n’est pas la sienne.")).toBe(0));
   it("trop court ou trop long", () => {
     expect(controler(ecrit({ pages: PAGES.slice(1) }), DOSSIER, SUJET, JOUR).some((d) => d.raison.includes("pages"))).toBe(true);
