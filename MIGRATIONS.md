@@ -1032,3 +1032,16 @@ select table_name, count(*) from information_schema.columns
 
 Les écrans ne changent que pour les comptes de `SALONS_USERS` (avec `FIL_CONDUCTEUR_USERS`). Retour arrière : vider
 `SALONS_USERS` ; les tables et les colonnes peuvent rester.
+
+## 32. Le week-end décidé le vendredi — `0082` APPLIQUÉE en prod le 1er janv. 2027
+
+Appliquée à la main à 19 h 42 par `scripts/migrate-prod.ts` (83 migrations, 143 tables), répétée avant le même jour
+sur une base Neon jetable, supprimée ensuite. Sauvegarde Neon : `sauvegarde-avant-0082-2027-01-01` (comptages
+identiques à la production avant migration).
+
+Fichier : `migrations/0082_last_tyger_tiger.sql` (branche `feat/week-end`). Une table neuve, vide : `weekends`. Deux
+colonnes de `projects` : `se_fait_le_weekend` (`boolean NOT NULL DEFAULT false`) et `weekend_memoire` (jsonb nullable).
+Aucun `DROP`, aucun `UPDATE`. Migration AVANT le push : toute lecture des projets nomme les nouvelles colonnes.
+
+La carte ne s'affiche que pour les comptes de `WEEKENDS_USERS` (avec `VIE_PERSO_USERS`). Retour arrière : vider
+`WEEKENDS_USERS` ; la table et les colonnes peuvent rester.
