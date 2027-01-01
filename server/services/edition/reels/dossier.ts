@@ -35,14 +35,15 @@ export interface DepsDossier {
   faits(prompt: string, images: ImageIa[]): Promise<SortieFaits>;
 }
 
-const normal = (t: string): string => t.normalize("NFKC").toLowerCase().replace(/[‘’ʼ`´]/g, "'").replace(/\s*[«»“”„"]\s*/g, '"')
+const plat = (t: string): string => t.normalize("NFKC").toLowerCase().replace(/[‘’ʼ`´]/g, "'").replace(/\s*[«»“”„"]\s*/g, '"')
   .replace(/[‐‑‒–—−]/g, "-").replace(/\s+/g, " ").trim();
-const serre = (t: string): string => normal(t).replace(/ ?" ?/g, '"');
+/** Pour comparer deux textes : mêmes espaces, guillemets, tirets et casse. */
+export const normaliser = (t: string): string => plat(t).replace(/ ?" ?/g, '"');
 
 /** L'extrait est dans la page, aux espaces, guillemets, tirets et majuscules près. */
 export function contient(page: string, extrait: string): boolean {
-  const e = serre(extrait);
-  return e.length >= EXTRAIT_MIN && serre(page).includes(e);
+  const e = normaliser(extrait);
+  return e.length >= EXTRAIT_MIN && normaliser(page).includes(e);
 }
 
 const SOCIAUX = /(^|\.)(instagram|facebook|tiktok|youtube|youtu|pinterest|twitter|x|threads|linkedin|reddit|snapchat|weibo)\.(com|be|net|fr)$/;
