@@ -1,0 +1,3 @@
+#!/bin/bash
+# HyperFrames, installé avec les outils de Claude sur ce Mac
+exec node "$HOME/.claude/skills/hyperframes/scripts/plugin-cli.mjs" "$@"
