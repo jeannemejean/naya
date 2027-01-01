@@ -89,6 +89,11 @@ describe("constituerDossier", () => {
     expect(r.dossier.images.map((i) => i.n)).toEqual([1, 2, 3, 4, 5, 6]);
     expect(r.dossier.images.some((i) => i.url.endsWith("dior/1.jpg"))).toBe(false);
   });
+  it("cherche aussi avec le titre de l'article, dans sa langue : un sujet étranger n'a presque rien en français", async () => {
+    const d = deps();
+    await constituerDossier(d, { ...sujet, sources: [{ ...sujet.sources[0], titre: "Hiromichi Ochiai Appointed as Team Japan\u2019s Fashion Director" }] }, "2026-12-24", []);
+    expect(d.chercher.mock.calls.map((c) => c[0])[1]).toBe("Hiromichi Ochiai Appointed as Team Japan\u2019s Fashion Director press release official");
+  });
   it("trois recherches au plus ; la troisième seulement sans page de la marque", async () => {
     const d = deps();
     await lancer(d);

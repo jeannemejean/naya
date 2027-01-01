@@ -117,7 +117,9 @@ export async function constituerDossier(d: DepsDossier, s: SujetReel, jour: stri
 
   const q = `${s.marque} ${s.campagne}`.replace(/[«»"—–]/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
   await lire(s.sources.map((x) => x.url).slice(0, 4), false);
-  const [presseTrouvee, officiel] = await Promise.all([chercher(q), chercher(`${q} communiqué press release official`)]);
+  // Le titre de l'article, dans sa langue : un sujet étranger n'a presque rien en français.
+  const titre = s.sources.find((x) => x.titre)?.titre.replace(/[«»"“”—–|]/g, " ").replace(/\s+/g, " ").trim().slice(0, 120) || q;
+  const [presseTrouvee, officiel] = await Promise.all([chercher(q), chercher(`${titre} press release official`)]);
   await lire([...officiel, ...presseTrouvee], true);
   if (!aLaMarque()) await lire(lues.flatMap((x) => x.page.liens).filter((u) => nature(u) === "marque").slice(0, 2), true);
   if (!aLaMarque()) await lire((await chercher(`${s.marque} site officiel ${s.campagne}`.slice(0, 120))).filter((u) => nature(u) === "marque").slice(0, 2), true);
