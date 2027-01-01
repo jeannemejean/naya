@@ -4,6 +4,7 @@ import { rangReel, type AffichageReel, type EcritReel, type ReelVue } from "@sha
 export { rangReel };
 import type { ReelEdito } from "@shared/schema";
 import { parisTodayString } from "../../../utils/timezone";
+import { assezLoin } from "./horaires";
 
 /** Deux jours de travail après l'arrivée de la vidéo, un Reel jamais validé sort de la liste. */
 const ATTENTE_JOURS = 2;
@@ -58,13 +59,13 @@ export const identifications = (r: Pick<ReelEdito, "envoiMetricool" | "comptes">
 export function vueReel(r: ReelEdito, a: { maintenant: Date; video: string | null; propose: Date | null }): ReelVue {
   const dit = affichage(r, a.maintenant);
   const m = r.envoiMetricool?.musique;
-  const depart = r.prevuLe ?? a.propose;
+  const choisi = !a.propose || assezLoin(r.prevuLe, a.maintenant), depart = choisi ? r.prevuLe : a.propose;
   return {
     id: r.id, affichage: dit, raison: dit === "rate" ? r.lastError : r.raison, texte: r.texte, legende: r.legende,
     video: a.video ? { url: a.video, dureeS: r.dureeS } : null, images: r.images,
     identifications: identifications(r), aVerifier: r.comptes.filter((c) => !c.vu).map((c) => c.compte),
     ...(m === undefined ? {} : { musique: m && { titre: m.titre, artiste: m.artiste } }),
-    depart: depart && { le: depart.toISOString(), choisi: !!r.prevuLe }, publieLe: r.publieLe?.toISOString() ?? null,
+    depart: depart && { le: depart.toISOString(), choisi }, publieLe: r.publieLe?.toISOString() ?? null,
     demande: demandeEnCours(r)?.texte ?? null,
   };
 }

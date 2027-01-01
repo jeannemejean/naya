@@ -39,6 +39,10 @@ export interface SujetVue {
   reel: ReelVue | null;
 }
 
+/** « Mixa, Crème Niacinamide », sans répéter la marque quand la campagne la nomme déjà. */
+export const nomSujet = (s: Pick<SujetVue, "marque" | "campagne">): string =>
+  !s.marque || s.campagne.toLowerCase().includes(s.marque.toLowerCase()) ? s.campagne : `${s.marque}, ${s.campagne}`;
+
 /** `arretee` : commencée, pas finie, et plus rien ne la fera avancer. */
 export type StatutEdition = "absente" | "en_preparation" | "arretee" | "prete";
 

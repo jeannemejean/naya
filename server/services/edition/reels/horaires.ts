@@ -18,6 +18,8 @@ export function jourSemaine(d: Date): number {
 }
 export const minuteParis = (d: Date): number => localWallClock("Europe/Paris", d).minuteOfDay;
 
+/** Encore le temps de l'envoyer à Metricool. */
+export const assezLoin = (x: Date | null | undefined, maintenant: Date): x is Date => !!x && x.getTime() - maintenant.getTime() > 5 * MIN;
 export const heureLibre = (quand: Date, occupees: Date[]): boolean => occupees.every((o) => Math.abs(o.getTime() - quand.getTime()) >= ECART_MS);
 
 /** La première heure de départ sans autre publication autour. */

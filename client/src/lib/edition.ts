@@ -1,6 +1,6 @@
 // L'édito : données et actions de l'écran /edito.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { EditionVue, SujetVue } from "@shared/edition";
+import { nomSujet, type EditionVue, type SujetVue } from "@shared/edition";
 import { apiRequest } from "@/lib/queryClient";
 import { reelsAvancent } from "@/lib/reels-edito";
 
@@ -37,9 +37,7 @@ export const editionApi = {
 /** Les sujets proposés et ceux qu'elle a écartés, à leur place : un geste ne fait pas sauter la page. */
 export const sujetsAffiches = (e: Pick<EditionVue, "sujets" | "ecartes">): SujetVue[] => [...e.sujets, ...e.ecartes].sort((a, b) => a.rang - b.rang);
 
-/** « Mixa, Crème Niacinamide », sans répéter la marque quand la campagne la nomme déjà. */
-export const nomSujet = (s: Pick<SujetVue, "marque" | "campagne">): string =>
-  !s.marque || s.campagne.toLowerCase().includes(s.marque.toLowerCase()) ? s.campagne : `${s.marque}, ${s.campagne}`;
+export { nomSujet };
 
 /** « : », « ; », « ? » et les guillemets ne se retrouvent pas seuls en début ou en fin de ligne. */
 export const insecables = (t: string): string => t.replace(/ (?=[:;?!»])/g, "\u00a0").replace(/« /g, "«\u00a0");

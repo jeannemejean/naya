@@ -18,6 +18,12 @@ describe("propositions", () => {
     expect([101, 102, 103].map((id) => heure(p.get(id)?.depart))).toEqual(["19:00", undefined, "21:00"]);
     expect([101, 102, 103].map((id) => p.get(id)?.musique?.audioId)).toEqual(["a3", undefined, "a4"]);
   });
+  it("une heure choisie et passée en reprend une nouvelle, comme un départ raté ; à venir, elle reste", () => {
+    const rate = { etat: "valide" as const, postStatus: "failed", envoiMetricool: { brouillon: false } };
+    const v = vue({ maintenant: a("17:12"), sujets: [s(1), s(2, { etat: "valide" }), s(3, { etat: "valide" })], reels: [r(1, { prevuLe: a("17:00") }), r(2, { ...rate, prevuLe: a("17:00") }), r(3, { ...rate, prevuLe: a("20:00") })] });
+    expect([1, 2, 3].map((n) => [heure(v.par.get(n)!.depart!.le), v.par.get(n)!.depart!.choisi])).toEqual([["19:00", false], ["21:00", false], ["20:00", true]]);
+    expect(v.par.get(2)!.affichage).toBe("rate");
+  });
   it("« sans musique » est un choix ; sans top, aucune proposition", () => {
     expect(propositions([r(1, { envoiMetricool: { musique: null } })], { maintenant: a("08:10"), occupees: [], top, recentes: new Set() }).get(101)!.musique).toBeUndefined();
     expect(propositions([r(1)], { maintenant: a("08:10"), occupees: [], top: { jour: null, morceaux: [] }, recentes: new Set() }).get(101)!.musique).toBeUndefined();
@@ -43,6 +49,7 @@ describe("la vue des Reels", () => {
     expect(v.reels).toMatchObject({ avant: [], pasCommence: false });
   });
   it("les sujets qui ont cédé leur place, avec leur raison", () => {
+    expect(vue({ sujets: [s(1, { etat: "sans_sources", marque: "Dior", campagne: "Garde-robe Dior" })], reels: [] }).reels.cedes[0].nom).toBe("Garde-robe Dior");
     expect(vue({ sujets: [s(1, { etat: "sans_sources" }), s(2)], reels: [r(1, { etat: "arrete", raison: "Une seule photo." }), r(2)] }).reels.cedes).toEqual([{ id: 1, nom: "M1, C1", raison: "Une seule photo." }]);
   });
   it.each([

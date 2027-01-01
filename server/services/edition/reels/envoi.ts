@@ -13,13 +13,12 @@ import { MESSAGE_INTERROMPU } from "../../metricool/envoi/rattrapage";
 import { envoyerPost, mettreAJourPost, problemesAvantEnvoi, retirerPost, retirerPostPublie, routageMetricool, type DepsEnvoi, type ResultatEnvoi, type Routage } from "../../metricool/envoi/service";
 import { MESSAGE_DISPARU, trierEnvoyes } from "../../metricool/suivi/envoyes";
 import { identifications, videoAJour } from "./etats";
-import { aRelire, heureLibre, premiereHeure } from "./horaires";
+import { assezLoin, aRelire, heureLibre, premiereHeure } from "./horaires";
 import { ordreARegarder, propositions } from "./vue";
 
 const MIN = 60_000;
 const JOUR_MS = 86_400_000;
 /** Comme l'atelier : plus près, Metricool ne programme plus. */
-const MARGE_MS = 5 * MIN;
 const INTERROMPU_MS = 15 * MIN;
 const RELECTURE_MAX_MS = 3 * JOUR_MS;
 
@@ -135,7 +134,7 @@ export const validerReel = (d: DepsDepart, userId: string, id: number, affiche: 
     r = (await d.reel(userId, id)) ?? r;
   }
 
-  const maintenant = d.maintenant(), assezLoin = (x?: Date | null) => !!x && x.getTime() - maintenant.getTime() > MARGE_MS;
+  const maintenant = d.maintenant();
   const [top, recentes, connues, lues, ouverts] = await Promise.all([
     d.metricool.top().catch(() => ({ jour: null, morceaux: [] })), d.metricool.musiquesRecentes(userId, r.projectId, new Date(maintenant.getTime() - 30 * JOUR_MS)).catch(() => new Set<string>()),
     d.occupees(userId, r.projectId).catch(() => []), prisesDansMetricool(d, r, route), d.ouverts(userId),
@@ -143,7 +142,7 @@ export const validerReel = (d: DepsDepart, userId: string, id: number, affiche: 
   const occupees = [...connues, ...lues];
   const propose = propositions(ordreARegarder(ouverts), { maintenant, occupees, top, recentes }).get(id);
   const vue = affiche.depart;
-  const depart = assezLoin(r.prevuLe) ? r.prevuLe! : vue && assezLoin(vue) && heureLibre(vue, occupees) ? vue : propose?.depart ?? premiereHeure(maintenant, occupees);
+  const depart = assezLoin(r.prevuLe, maintenant) ? r.prevuLe : assezLoin(vue, maintenant) && heureLibre(vue, occupees) ? vue : propose?.depart ?? premiereHeure(maintenant, occupees);
   const entendue = affiche.audioId && !recentes.has(affiche.audioId) ? top.morceaux.find((x) => x.audioId === affiche.audioId) : undefined;
   const musique = r.envoiMetricool?.musique !== undefined ? r.envoiMetricool.musique
     : entendue ? { audioId: entendue.audioId, titre: entendue.titre, artiste: entendue.artiste, rang: entendue.rang, jour: top.jour } : propose?.musique;
@@ -167,7 +166,7 @@ export const annulerReel = (d: DepsDepart, userId: string, id: number): Promise<
   const res = await retirerPostPublie(depsPour(d), userId, postDuReel(r), REFUS_RETRAIT);
   if (res.etat === "echec") return echec(res.message);
   if (res.etat === "publiee_par_metricool") { await enLigne(d, userId, r, res.le); return { ok: true, etat: "en_ligne", le: iso(res.le) }; }
-  const encoreLoin = !!r.prevuLe && r.prevuLe.getTime() - d.maintenant().getTime() > MARGE_MS;
+  const encoreLoin = assezLoin(r.prevuLe, d.maintenant());
   await d.maj(id, userId, { etat: "a_regarder", postStatus: "pending", lastError: null, reluLe: null, ...(encoreLoin ? {} : { prevuLe: null }) });
   await d.sujet(r.sujetId, "a_relire");
   await d.apaiser(userId, r);
