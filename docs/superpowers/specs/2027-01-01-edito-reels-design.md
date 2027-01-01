@@ -19,7 +19,7 @@ dernier est celui du 29 décembre.
 
 ## Ce que ça fait
 
-Du lundi au vendredi, sauf en vacances, trois Reels attendent Jeanne dans L'édito vers 8 h. Elle regarde,
+Du lundi au vendredi, sauf vacances et salons, trois Reels attendent Jeanne dans L'édito vers 8 h. Elle regarde,
 corrige la légende ou demande un changement, puis valide. Chaque Reel validé part seul dans la journée, en
 Reel d'essai, avec musique et marques identifiées.
 
@@ -67,13 +67,18 @@ montage sans le Mac, l'app mobile.
 
 ## 1. Le texte, écrit par Naya
 
-Un passage `avancerReels()` rejoint celui de L'édito (toutes les 5 minutes, 6 h 15 à 12 h). Il prend chaque sujet
-visible qui n'a pas encore de texte, y compris un remplaçant arrivé parce que Jeanne a écarté un sujet. Une
-étape par passage et par sujet, résultat enregistré, trois essais.
+Un passage à part, `avancerReels()`, avec son propre verrou : celui de L'édito s'arrête dès que les sujets sont
+prêts, et à 9 h. Toutes les 5 minutes, de 6 h 15 à 20 h, jamais un jour de vacances ou de salon (même règle que les
+sujets). Une étape par passage et par sujet, résultat enregistré, trois essais. Un sujet sans texte est écrit
+jusqu'à 11 h, y compris un remplaçant arrivé parce que Jeanne a écarté un sujet ; un sujet écarté plus tard n'est
+pas remplacé, la journée a deux Reels. Ensuite, le passage ne sert qu'aux changements demandés.
 
-1. **Dossier (code, puis IA).** Trois à six sources relues par `lireArticle`. L'IA en tire des faits, chacun avec
+1. **Dossier (code, puis IA).** Un sujet ne garde aujourd'hui que les articles de ses pistes, parfois un seul. Naya
+   cherche donc la page de la marque et le communiqué (trois recherches au plus par sujet, `chercher`), puis relit
+   trois à six sources par `lireArticle`. L'IA en tire des faits, chacun avec
    son extrait exact et son adresse ; le code refuse un extrait absent de la page. Il faut deux sources, dont la
-   marque, son communiqué ou un titre de presse. Sinon le sujet cède sa place au premier remplaçant.
+   marque, son communiqué ou un titre de presse. Sinon le sujet cède sa place au premier remplaçant, sous un nouvel état,
+   `sans_sources` : `ecarte` dirait que Jeanne n'en veut pas et bloquerait la campagne trente jours.
 2. **Texte et légende (IA).** À partir du dossier seulement :
    - couverture : un titre de 1 à 5 mots, et une petite ligne facultative (la marque) ;
    - 5 à 7 pages d'une ou deux phrases courtes, 50 à 85 mots en tout. C'est la mesure des neuf derniers Reels
@@ -89,7 +94,11 @@ visible qui n'a pas encore de texte, y compris un remplaçant arrivé parce que 
    au passé. Un second appel relit chaque phrase face aux extraits. Une seule réécriture ; si un doute reste, la
    phrase est retirée, ou le sujet remplacé s'il ne tient plus.
 
-**Coût** : les deux vraies éditions ont coûté 0,49 € et 0,58 €. Avec les textes, j'estime 1,50 à 2,50 € par matin,
+**Les changements demandés passent d'abord par Naya.** Un appel court dit si la phrase de Jeanne touche au texte, à
+la vidéo ou aux deux. Pour le texte, Naya le réécrit et le revérifie avec le même dossier, puis Claude refait la
+vidéo ; pour le reste, la demande va droit à Claude. Claude ne change jamais un mot.
+
+**Coût** : les deux vraies éditions ont coûté 0,49 € et 0,58 €. Avec les textes, j'estime 1,50 à 3 € par matin,
 à mesurer. Le plafond de 5 € reste ; s'il est atteint, le sujet le moins bien classé est abandonné et l'écran le dit.
 
 ## 2. Le travail de Claude sur le Mac
@@ -125,11 +134,14 @@ mot différent du texte de Naya ; un texte hors de la zone sûre ; une image noi
 - **`naya_edito_a_monter`** : rend les Reels prêts à monter ou à refaire (texte par page, légende, comptes
   proposés, faits et sources, demande de Jeanne, version du texte). Avec `reserver: true`, les réserve 60 minutes :
   deux passages ne montent jamais le même. Une réservation dépassée se libère seule.
-- **`naya_edito_rendre`** : reçoit le jeton confirmé de `naya_envoyer_fichier`, la durée, les images et leurs
+- **`naya_edito_rendre`** : reçoit le jeton de `naya_envoyer_fichier` **sans** passer par `naya_confirmer_fichier`, qui
+  créerait aussi un livrable (le supprimer effacerait la vidéo) ; vérifie l'arrivée du fichier et le range dans
+  `media_library`. Il reçoit aussi la durée, les images et leurs
   adresses, les comptes vérifiés, la version du texte ; ou bien la raison d'un abandon. Refus si la version a changé (Jeanne a
   corrigé pendant le montage) : Claude relit et refait. Rendre deux fois la même vidéo ne change rien.
 
-Ces outils n'apparaissent que pour les comptes de `EDITO_REELS_USERS`, et aucun ne valide.
+Ces outils n'apparaissent que pour les comptes de `EDITO_REELS_USERS`, et aucun ne valide. Une vidéo utilisée par un
+Reel ne peut pas être supprimée de la médiathèque, comme pour un post.
 
 ## 4. L'écran
 
@@ -141,16 +153,18 @@ La carte du sujet s'enrichit ; la page reste la même (`CarteSujet.tsx`). Ordre 
 | texte prêt | « Claude monte la vidéo vers 7 h 15 ». Texte lisible et corrigeable, page par page |
 | montage | « Claude monte la vidéo » |
 | à regarder | la vidéo, la légende, départ, musique, marques ; **Valider**, Demander un changement, Écarter |
-| validé | « Part aujourd'hui à 17 h » ; Annuler le départ |
-| publié | « En ligne depuis 17 h » |
+| changement demandé | « Naya reprend le texte », puis « Claude refait la vidéo vers 9 h 15 » |
+| validé | « Part aujourd'hui à 17 h » ; Annuler le départ. En mode brouillon : « En brouillon dans Metricool, prévu à 17 h » |
+| publié | « En ligne depuis 17 h », une fois lu dans Metricool ; d'ici là, « Parti à 17 h, Naya vérifie » |
 | arrêté | la raison, en une phrase |
 
 - **Mac éteint** : à 8 h, si rien n'est réservé, un seul encart le dit : « Claude n'a pas encore commencé les
   vidéos. Ouvre ton Mac et l'app Claude : il s'y met tout seul. »
-- **Demander un changement** : une phrase. Claude la prend au passage suivant ; l'écran donne l'heure, ou « demain
-  matin » après le dernier passage. Corriger le texte d'une page après le montage fait la même chose. La version
+- **Demander un changement** : une phrase. La vidéo est refaite au passage suivant ; l'écran donne l'heure, ou le
+  prochain matin de travail après le dernier passage. Corriger le texte d'une page après le montage fait la même chose. La version
   d'avant reste visible jusqu'à la nouvelle.
-- **Légende** : modifiable sur place, sans refaire la vidéo.
+- **Légende** : modifiable sur place, sans refaire la vidéo ; après validation, la correction part dans Metricool.
+- **Annuler un écart** : si le remplaçant est déjà réservé ou monté, il reste, et le sujet repris s'ajoute.
 - **« Le texte du Reel », « Pourquoi ce sujet », « Sources »** restent repliés. Les adresses des images sont dans
   Sources.
 - **Accueil** : une tâche du jour, « Regarder les Reels du matin » (10 min), quand la première vidéo arrive.
@@ -159,26 +173,37 @@ La carte du sujet s'enrichit ; la page reste la même (`CarteSujet.tsx`). Ordre 
 
 ## 5. Le départ
 
-**Valider** reprend l'envoi Metricool qui existe (`server/services/metricool/envoi/service.ts`), dont les accès à la
-base sont déjà injectés : un adaptateur lui présente le Reel comme un post `trial_reel`. Rien n'est réécrit côté
-Metricool : type `TRIAL_REEL`, `shareTrialAutomatically: false`, couverture à 0,5 seconde, marques
-identifiées, musique la mieux classée du jour jamais utilisée en 30 jours (Atelier et L'édito confondus).
+**Valider** reprend la construction du message et la confirmation de l'envoi Metricool existant
+(`server/services/metricool/envoi/`) : type `TRIAL_REEL`, `shareTrialAutomatically: false`, couverture à 0,5
+seconde, marques identifiées. Le service reçoit ses accès de l'extérieur ; un adaptateur lui présente le Reel. Mais
+les accès actuels ne connaissent que `content`. Il faut donc, pour les Reels :
+- **leurs propres alertes** : une tâche sans `content_id`, rangée quand c'est réparé (l'actuelle est cochée) ;
+- **leur propre rattrapage**, toutes les 2 minutes : envoi interrompu, légende corrigée après validation, retrait à
+  réessayer ; et la relecture de Metricool 10 minutes après l'heure, puis une heure après. Le suivi général ne
+  passe qu'à 8 h, 13 h et 19 h : un Reel de 21 h raté ne se saurait que le lendemain ;
+- **aucune validation client**.
 
-- **Heures** : la première libre parmi 17 h, 19 h et 21 h, à 30 minutes au moins. Après 20 h 30 : le lendemain,
-  12 h. Modifiable sur la carte avant et après validation.
+Les règles :
+- **Heures** : 17 h, 19 h, 21 h le jour même, à 30 minutes au moins ; 12 h, 17 h, 19 h, 21 h les jours suivants. Naya
+  prend la première libre, c'est-à-dire sans autre publication à moins de 45 minutes sur l'Instagram de l'agence, lu dans
+  Metricool au moment de valider (sans réponse : d'après ses seuls Reels). Modifiable sur la carte avant et après.
+- **Musique** : la mieux classée du jour jamais utilisée en 30 jours. La fonction partagée `musiquesRecentes` lira
+  aussi les Reels, pour que l'Atelier et L'édito ne se répètent pas. Les validations passent une par une. Les
+  musiques de l'ancienne chaîne restent inconnues de Naya.
 - **Brouillon ou direct** : réglage propre aux Reels de L'édito, `EDITO_REELS_ENVOI`, `brouillon` par défaut. Le
   mode brouillon du reste d'Instagram ne change pas.
-- **Annuler le départ** retire le Reel de Metricool et le remet « à regarder ». S'il ne peut pas être retiré, la
-  carte dit de le faire dans Metricool.
-- **Suivi** : trois fois par jour, Naya lit déjà Metricool. Un Reel de L'édito y est reconnu par sa référence, pas par
-  ses mots-clés : il passe « en ligne » ou « raté » avec la raison. Il reste compté dans « N Reels d'essai » de
-  l'Atelier, une seule fois, et ne devient jamais une carte, même si Jeanne retire `#ReadingRoom`.
-- **Raté** : message en clair sur la carte et une tâche du jour, comme pour les posts.
+- **Annuler le départ** : Naya relit d'abord Metricool, comme le fait `retirerPostPublie`. Déjà publié ou en train de
+  l'être : la carte passe « en ligne », rien n'est annulé. Sinon le Reel est retiré et revient « à regarder ». C'est ce
+  qui empêche une double publication.
+- **Compteur et cartes** : le suivi général laisse un Reel de L'édito dans sa lecture, reconnu par sa référence (publiés
+  compris) et traité comme un Reel d'essai de news. Il compte une fois dans « N Reels d'essai » et ne devient jamais
+  une carte, même sans `#ReadingRoom`. Les relevés de régularité suivent la même règle.
+- **Raté** : message en clair sur la carte et une tâche du jour.
 
 ## Données
 
 Migration `0083`, une table, rien de modifié ailleurs. **`reels_edito`** : utilisatrice, projet, sujet (unique),
-`etat` (`a_ecrire`, `a_monter`, `en_montage`, `a_regarder`, `valide`, `publie`, `arrete`), essais, raison ; `texte`,
+`etat` (`a_ecrire`, `a_monter`, `en_montage`, `a_regarder`, `valide`, `publie`, `a_reprendre`, `arrete`), essais, raison ; `texte`,
 `version_texte`, `legende`, `comptes` ; `demandes` (toutes, avec leur date) ; `reserve_jusqua` ; `media_id`, `duree_s`,
 `images` ; puis l'envoi : `prevu_le`, `envoi_metricool`, `metricool_ref`, `provider_container_id`, `post_status`,
 `last_error`, `publie_le`. Le dossier va dans `sujets_edition.dossier`, colonne déjà prévue et vide.
@@ -190,13 +215,13 @@ Un sujet validé passe à `valide` : la mémoire des sujets le bloque comme les 
 
 | Cas | Ce qui arrive |
 |---|---|
-| Mac éteint toute la matinée | les textes attendent ; la tâche part au réveil du Mac ; Jeanne peut valider jusqu'au lendemain soir |
+| Mac éteint toute la matinée | les textes attendent ; la tâche part au réveil du Mac ; les Reels de la veille restent à regarder au-dessus de ceux du jour |
 | Claude s'arrête au milieu | les vidéos déjà déposées restent ; la réservation tombe après 60 minutes ; le passage suivant reprend |
 | Une autorisation manque dans l'app Claude | la tâche s'arrête et l'app le signale ; L'édito montre l'encart. Le premier matin se fait avec Jeanne pour les accorder |
 | Naya en mise à jour au moment du dépôt | Claude réessaie trois fois, garde la vidéo, et la rend au passage suivant |
 | Metricool refuse | rien n'est perdu : carte « raté », raison, Valider de nouveau |
 | Sujet écarté pendant le montage | le dépôt est refusé poliment ; le remplaçant prend la place au passage suivant |
-| Reel jamais validé | après deux jours, il sort de la liste ; il reste dans « Les jours d'avant » |
+| Reel jamais validé | deux jours de travail après l'arrivée de la vidéo, il sort de la liste ; il reste dans « Les jours d'avant ». Un changement demandé l'y garde jusqu'à la nouvelle vidéo |
 
 Stockage : environ 30 Mo par matin dans R2, comme les autres vidéos. Rien n'est supprimé.
 
@@ -211,7 +236,8 @@ Stockage : environ 30 Mo par matin dans R2, comme les autres vidéos. Rien n'est
 ## Essais et mise en route
 
 Tests d'abord : extrait absent refusé, longueurs, « nous », dates, réservation double, réservation dépassée, version
-périmée, choix de l'heure, annulation, suivi par référence, décompte unique, interrupteur vide, vacances.
+périmée, choix de l'heure, annulation d'un Reel déjà publié, suivi par référence après publication, décompte unique,
+musique des deux côtés, interrupteur vide, vacances et salons.
 
 1. **Le moteur** : rangé, les Reels du 28 et du 29 décembre refaits et comparés.
 2. **Les textes** : écrits pour les six vrais sujets des 24 et 25 décembre, montrés à Jeanne. Elle juge le ton avant
@@ -223,8 +249,8 @@ périmée, choix de l'heure, annulation, suivi par référence, décompte unique
 
 ## Décidé par moi, à corriger si besoin
 
-Du lundi au vendredi, comme aujourd'hui, et rien en vacances. Départs à 17 h, 19 h et 21 h, les heures du 29 décembre.
-Trois passages par matin. Un changement demandé attend le passage suivant ; pour aller plus vite, Jeanne parle à
+Du lundi au vendredi, comme aujourd'hui, et rien les jours de vacances ou de salon (donc pas le vendredi 15 janvier). Départs à 17 h, 19 h et 21 h, les heures du 29 décembre.
+Trois passages par matin. Une vidéo à refaire attend le passage suivant ; pour aller plus vite, Jeanne parle à
 Claude dans la session du matin. Une tâche sur l'accueil plutôt qu'une notification.
 
 ## Laissé au constructeur
