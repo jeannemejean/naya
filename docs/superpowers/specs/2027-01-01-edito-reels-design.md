@@ -199,6 +199,11 @@ Les règles :
   compris) et traité comme un Reel d'essai de news. Il compte une fois dans « N Reels d'essai » et ne devient jamais
   une carte, même sans `#ReadingRoom`. Les relevés de régularité suivent la même règle.
 - **Raté** : message en clair sur la carte et une tâche du jour.
+- **Jamais deux fois** : avant l'appel, Naya note ce qu'elle confie à Metricool (légende et heure, `envoi_metricool.parti`). Un Reel
+  raté est relu dans Metricool après son heure, et toujours avant « Réessayer » ou « Revenir en arrière » : par sa
+  référence, ou par sa légende si la réponse à sa création s'est perdue. En ligne : rien ne repart. Metricool illisible : Naya attend.
+- **Ce qui part est ce qu'elle a écrit** : le verrou de l'envoi ne prend que si le Reel n'a pas bougé depuis sa lecture ;
+  une correction restée en route (serveur redémarré) repart au passage suivant.
 
 ## Données
 
@@ -222,6 +227,7 @@ Un sujet validé passe à `valide` : la mémoire des sujets le bloque comme les 
 | Metricool refuse | rien n'est perdu : carte « raté », raison, Valider de nouveau |
 | Sujet écarté pendant le montage | le dépôt est refusé poliment ; le remplaçant prend la place au passage suivant |
 | Reel jamais validé | deux jours de travail après l'arrivée de la vidéo, il sort de la liste ; il reste dans « Les jours d'avant ». Un changement demandé l'y garde jusqu'à la nouvelle vidéo |
+| La vidéo arrive pendant qu'elle écrit | la carte garde sa forme et sa saisie, et dit que la vidéo est prête |
 
 Stockage : environ 30 Mo par matin dans R2, comme les autres vidéos. Rien n'est supprimé.
 
