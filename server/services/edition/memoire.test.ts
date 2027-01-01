@@ -54,6 +54,13 @@ describe("campagneBloquee", () => {
     expect(campagneBloquee(s, h("2026-11-23"), JOUR)).not.toBeNull();
     expect(campagneBloquee(s, h("2026-11-22"), JOUR)).toBeNull();
   });
+  it("un sujet sans sources se repose trois jours : demain, il manquerait des mêmes pages", () => {
+    const h = (jour: string) => [m({ jour, etat: "sans_sources", marque: "Mixa", campagne: "Crème Niacinamide × Anna RVR" })];
+    const s = { marque: "Mixa", campagne: "Crème Niacinamide × Anna RVR" };
+    const avant = (n: number) => new Date(Date.parse(`${JOUR}T12:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
+    expect(campagneBloquee(s, h(avant(3)), JOUR)).not.toBeNull();
+    expect(campagneBloquee(s, h(avant(4)), JOUR)).toBeNull();
+  });
   it.each(["remplacant", "en_cours", "a_suivre"] as const)("un sujet %s ne bloque rien", (etat) => {
     expect(campagneBloquee({ marque: "Mixa", campagne: "Anna RVR podcast" }, [m({ etat, marque: "Mixa", campagne: "Anna RVR podcast" })], JOUR)).toBeNull();
   });

@@ -1,5 +1,5 @@
 {
-  "id": "518cb965-1f75-4558-b290-48f3e8a9e6c5",
+  "id": "ee9dcd10-85fd-48fa-9a02-4d402393ed8b",
   "prevId": "83c6cc3f-5d90-4a6b-b493-fd471cbf072f",
   "version": "7",
   "dialect": "postgresql",
@@ -12867,6 +12867,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
+        },
+        "version_video": {
+          "name": "version_video",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         },
         "legende": {
           "name": "legende",

@@ -1,6 +1,6 @@
 // L'édito (spec 2026-12-23-edition-du-matin) : les types partagés entre le serveur et l'écran.
 export type EtapeEdition = "collecte" | "choix" | "prete";
-/** `sans_sources` : proposé, mais Naya ou Claude n'a pas pu en faire un Reel. Ne bloque rien ensuite. */
+/** `sans_sources` : proposé, mais Naya ou Claude n'a pas pu en faire un Reel. Il se repose trois jours. */
 export type EtatSujet = "en_cours" | "a_relire" | "valide" | "ecarte" | "a_suivre" | "importe" | "remplacant" | "sans_sources";
 export const STADES = ["annonce", "accessible", "lance", "deploye"] as const;
 export type Stade = (typeof STADES)[number];

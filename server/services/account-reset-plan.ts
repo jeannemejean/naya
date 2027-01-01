@@ -55,6 +55,7 @@ export const ACCOUNT_RESET_PLAN: ResetStep[] = [
   { table: "day_availability", mode: "delete" },
   { table: "evenements_agenda_faits", mode: "delete", note: "Google Agenda lui-même n'est pas touché" },
   { table: "livrables", mode: "delete", note: "⚠️ les objets R2 (médias et fichiers privés) ne sont pas supprimés" },
+  { table: "reels_edito", mode: "delete", note: "Reels de L'édito (media_id)" },
   { table: "media_library", mode: "delete", note: "⚠️ les fichiers R2 eux-mêmes ne sont pas supprimés" },
   { table: "prospection_usage", mode: "delete", note: "remet aussi le compteur LinkedIn hebdo à zéro" },
 

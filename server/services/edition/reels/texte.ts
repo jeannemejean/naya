@@ -53,8 +53,11 @@ const montrer = (e: { titre: string; sousTitre: string; pages: string[]; fin: { 
 const LIEU: Record<Exclude<Endroit, number>, string> = { titre: "titre", sousTitre: "petite ligne", fin: "fin", legende: "légende" };
 export const lieu = (ou: Endroit): string => (typeof ou === "number" ? `page ${ou + 1}` : LIEU[ou]);
 
+/** Un changement demandé sur un texte déjà lu. */
+export interface Reprise { ecrit: EcritReel; demande: string }
+
 export function promptTexte(a: {
-  sujet: SujetReel; dossier: DossierReel; jour: string; exemples: ExempleReel[]; demandes: string[]; avant?: { ecrit: EcritReel; defauts: Defaut[] };
+  sujet: SujetReel; dossier: DossierReel; jour: string; exemples: ExempleReel[]; demandes: string[]; reprise?: Reprise; avant?: { ecrit: EcritReel; defauts: Defaut[] };
 }): string {
   const marque = new Set(mots(a.sujet.marque));
   // Un exemple de la même marque serait recopié.
@@ -89,8 +92,13 @@ export function promptTexte(a: {
     "LE DOSSIER", DONNEES_SOURCES, "Chaque fait a été retrouvé dans sa source.",
     ...a.dossier.sources.map((s) => `<source n="${s.n}" site="${echapper(s.editeur)}" nature="${s.nature}">${echapper(s.titre)}</source>`),
     ...a.dossier.faits.map((f) => `${f.n}. ${echapper(f.fait)} (${f.image ? `vu sur l'image ${f.image}` : `lu dans la source ${f.source} : « ${echapper(f.extrait)} »`})`),
+    ...(a.reprise ? [
+      "", "LA VERSION EN PLACE, déjà lue par Jeanne", montrer({ ...a.reprise.ecrit.texte, legende: a.reprise.ecrit.legende }), `mots-clés : ${a.reprise.ecrit.motsCles.join(" ")}`,
+      "", "CE QUE JEANNE DEMANDE DE CHANGER", echapper(a.reprise.demande),
+      "Fais ce changement et lui seul. Tout le reste revient mot pour mot, y compris les comptes et les mots-clés ; la légende ne bouge que si la demande la touche ou si elle raconte ce qui vient de changer. Ce que Jeanne affirme est vrai et peut s'écrire. Sa demande passe avant les longueurs et les règles de forme ci-dessus.",
+    ] : []),
     ...(a.avant ? [
-      "", "TA PREMIÈRE VERSION", montrer({ ...a.avant.ecrit.texte, legende: a.avant.ecrit.legende }),
+      "", a.reprise ? "TA PREMIÈRE VERSION DE CE CHANGEMENT" : "TA PREMIÈRE VERSION", montrer({ ...a.avant.ecrit.texte, legende: a.avant.ecrit.legende }),
       "", "CE QUI NE VA PAS. Corrige ces points et garde le reste, sauf si une phrase ne tient plus :",
       ...[...a.avant.defauts].sort((x, y) => Number(y.grave) - Number(x.grave)).map((d) => `- ${lieu(d.ou)}${d.phrase ? `, « ${echapper(d.phrase)} »` : ""} : ${d.raison}`),
     ] : []),

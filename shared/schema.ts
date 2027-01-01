@@ -25,7 +25,7 @@ import type { ProfilJournee } from "./profil-journee";
 import type { EnvoiMetricool } from "./envoi-metricool";
 import type { Annulation, Bilan, Brouillon, Changement, Facon, ItemPhoto, Mesure, Rattrapage, Releve, StatutStrategie, Verdict } from "./strategie/types";
 import { lireOptionsReseau, type OptionsReseau } from "./options-reseau";
-import type { CompteReel, DemandeReel, EtatReel, ImageRendue, TexteReel } from "./edition";
+import type { CompteReel, DemandeReel, DossierReel, EtatReel, ImageRendue, TexteReel } from "./edition";
 import type { ChangementSalon, GenreSalon, SignalSalon, StatutSalon, Suite } from "./salons";
 import type { Brouillon as MessageSuite, CanalSuite } from "./suites";
 import type { Choix, Detail, Raison, Reponse, Statut } from "./weekend";
@@ -3651,7 +3651,7 @@ export const sujetsEdition = pgTable("sujets_edition", {
   dates: text("dates").notNull().default(""),
   dateRelance: text("date_relance"),                         // AAAA-MM-JJ : une anticipation à revoir
   sources: jsonb("sources").$type<{ titre: string; url: string; magazine: string; date: string | null }[]>().notNull().default([]),
-  dossier: jsonb("dossier"),
+  dossier: jsonb("dossier").$type<DossierReel | null>(),
   article: jsonb("article"),
   carrousel: jsonb("carrousel"),
   legende: text("legende"),
@@ -3676,6 +3676,8 @@ export const reelsEdito = pgTable("reels_edito", {
   raison: text("raison"),                                    // pourquoi il est arrêté, ou ce qui n'a pas pu changer
   texte: jsonb("texte").$type<TexteReel | null>(),
   versionTexte: integer("version_texte").notNull().default(0), // augmente à chaque changement à monter
+  /** La version du texte que montre la vidéo en place. */
+  versionVideo: integer("version_video"),
   legende: text("legende").notNull().default(""),            // telle qu'elle sera publiée
   comptes: jsonb("comptes").$type<CompteReel[]>().notNull().default([]),
   demandes: jsonb("demandes").$type<DemandeReel[]>().notNull().default([]),

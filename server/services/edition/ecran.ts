@@ -32,12 +32,20 @@ export function vueEdition(a: { jour: string; reglages: EditionReglages | null; 
 
 type Changement = { id: number; etat: EtatSujet; raisonEcart?: string | null };
 
+const premierRemplacant = (sujets: SujetEdition[]): Changement[] =>
+  sujets.filter((s) => s.etat === "remplacant").sort((x, y) => x.rang - y.rang).slice(0, 1).map((s) => ({ id: s.id, etat: "a_relire" }));
+
+/** Naya ou Claude n'a pas pu en faire un Reel : il sort, et le premier remplaçant monte s'il est encore temps. */
+export function ceder(sujets: SujetEdition[], id: number, remplacer: boolean): Changement[] | null {
+  if (sujets.find((s) => s.id === id)?.etat !== "a_relire") return null;
+  return [{ id, etat: "sans_sources" }, ...(remplacer ? premierRemplacant(sujets) : [])];
+}
+
 /** Le sujet sort, le premier remplaçant prend sa place. Déjà écarté : seule la raison s'ajoute. Null : ne s'écarte pas. */
 export function ecarter(sujets: SujetEdition[], id: number, raison: string | null): Changement[] | null {
   if (raison && sujets.find((s) => s.id === id)?.etat === "ecarte") return [{ id, etat: "ecarte", raisonEcart: raison }];
   if (sujets.find((s) => s.id === id)?.etat !== "a_relire") return null;
-  const suivant = sujets.filter((s) => s.etat === "remplacant").sort((x, y) => x.rang - y.rang)[0];
-  return [{ id, etat: "ecarte", raisonEcart: raison }, ...(suivant ? [{ id: suivant.id, etat: "a_relire" as const }] : [])];
+  return [{ id, etat: "ecarte", raisonEcart: raison }, ...premierRemplacant(sujets)];
 }
 
 /** Le sujet revient ; s'il y en a alors trop, le dernier arrivé redevient remplaçant. */

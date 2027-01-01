@@ -2,6 +2,7 @@
 //  - `valide` et `importe` : la campagne ne revient pas, l'idée se repose 7 jours ;
 //  - `ecarte` : la campagne se repose 30 jours, l'idée reste libre ;
 //  - `a_relire` : proposée et pas encore relue, la campagne ne revient pas avant 7 jours ; l'idée reste libre ;
+//  - `sans_sources` : pas assez de pages ou de photos pour un Reel, la campagne se repose 3 jours ;
 //  - un remplaçant jamais montré ne bloque rien.
 import type { EtatSujet } from "@shared/edition";
 
@@ -24,6 +25,7 @@ export interface SujetMemoire {
 const IDEE_JOURS = 7;
 const ECART_JOURS = 30;
 const PROPOSE_JOURS = 7;
+const SANS_SOURCES_JOURS = 3;
 
 export function mots(t: string): string[] {
   return (t ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/['’`]s\b/g, "")
@@ -78,7 +80,8 @@ export const ecart = (jour: string, avant: string): number => Math.round((Date.p
 /** Le sujet déjà traité (ou écarté, ou proposé récemment) qui empêche celui-ci, ou null. */
 export function campagneBloquee(s: { marque: string; campagne: string }, memoire: SujetMemoire[], jour: string): SujetMemoire | null {
   return memoire.find((m) => {
-    const bloque = m.etat === "valide" || m.etat === "importe" || (m.etat === "ecarte" && ecart(jour, m.jour) <= ECART_JOURS) || (m.etat === "a_relire" && ecart(jour, m.jour) <= PROPOSE_JOURS);
+    const bloque = m.etat === "valide" || m.etat === "importe" || (m.etat === "ecarte" && ecart(jour, m.jour) <= ECART_JOURS) || (m.etat === "a_relire" && ecart(jour, m.jour) <= PROPOSE_JOURS)
+      || (m.etat === "sans_sources" && ecart(jour, m.jour) <= SANS_SOURCES_JOURS);
     return bloque && memeCampagne(s, m);
   }) ?? null;
 }

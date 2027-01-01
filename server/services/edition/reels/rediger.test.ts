@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import type { DossierReel } from "@shared/edition";
 import { schemaJson } from "../../ai/structure";
 import { redigerReel, SCHEMA_RELECTURE, type DepsRedaction } from "./rediger";
-import type { SortieTexte } from "./texte";
+import { lireEcrit, type SortieTexte } from "./texte";
 
 const PAGES = [
   "Chez Dior, un joueur du Paris Saint-Germain noue sa cravate avec ses deux mains.", "Il en reste une troisième sur la photo. Elle est gantée.",
@@ -88,6 +88,29 @@ describe("redigerReel", () => {
     const dossier = { ...DOSSIER, sources: [{ n: 1, url: "https://mag.fr/a", titre: "Dior dresses PSG <b>", editeur: "Mag", nature: "presse" as const }] };
     await redigerReel(d, { ...ENTREE, dossier, sujet: { ...ENTREE.sujet, campagne: "Garde-robe d'hiver", dates: "présentée le 23 décembre 2026" } });
     for (const m of ["marque : Dior", "campagne : Garde-robe d'hiver", "dates : présentée le 23 décembre 2026", "Mag : Dior dresses PSG &lt;b&gt;"]) expect(d.relire.mock.calls[0][0]).toContain(m);
+  });
+  describe("une demande de changement", () => {
+    const avant = lireEcrit(sortie());
+    const reprise = { ecrit: avant, demande: "Dis que la photo a été prise à Lyon." };
+    it("part du texte en place, et ce qu'elle affirme compte comme un fait", async () => {
+      const d = deps([sortie({ pages: [...PAGES.slice(0, 4), "La photo vient de Lyon.", PAGES[5]] })]);
+      const r = ecrit(await redigerReel(d, { ...ENTREE, reprise }));
+      expect(r.ecrit.texte.pages[4]).toBe("La photo vient de Lyon.");
+      expect(d.ecrire).toHaveBeenCalledTimes(1);
+      const prompt = d.ecrire.mock.calls[0][0];
+      for (const m of ["LA VERSION EN PLACE", PAGES[1], "Dis que la photo a été prise à Lyon."]) expect(prompt).toContain(m);
+      expect(d.relire.mock.calls[0][0]).toContain("Dis que la photo a été prise à Lyon.");
+    });
+    it("ne touche pas aux phrases déjà en place, même si la relecture en doute aujourd'hui", async () => {
+      const d = deps([sortie({ pages: [...PAGES.slice(0, 5), "Nous garderions la manche."] })], [["Elle est gantée"]]);
+      const r = ecrit(await redigerReel(d, { ...ENTREE, reprise }));
+      expect(r.ecrit.texte.pages[1]).toBe(PAGES[1]);
+      expect(d.ecrire).toHaveBeenCalledTimes(1);
+    });
+    it("une phrase nouvelle et fausse est refusée comme d'habitude", async () => {
+      const d = deps([sortie({ pages: [...PAGES.slice(0, 4), "Il en existe 12.", PAGES[5]] })]);
+      expect(ecrit(await redigerReel(d, { ...ENTREE, reprise })).ecrit.texte.pages).not.toContain("Il en existe 12.");
+    });
   });
   it("un numéro inventé par la relecture est ignoré", async () => {
     const d = { ...deps([sortie()]), relire: vi.fn(async () => ({ phrases: [{ n: 99, verdict: "douteuse" as const, raison: "x" }] })) };

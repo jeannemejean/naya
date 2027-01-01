@@ -13,6 +13,7 @@ import {
   reglagesCommunaute,
   mediaLibrary,
   livrables,
+  reelsEdito,
   evenementsAgendaFaits,
   projects,
   projectGoals,
@@ -4377,6 +4378,7 @@ export class DatabaseStorage implements IStorage {
       // ⚠️ les objets R2 correspondants ne sont pas supprimés (seules les lignes le sont)
       await tx.delete(evenementsAgendaFaits).where(eq(evenementsAgendaFaits.userId, userId)); // état « fait » d'événements d'agenda
       await tx.delete(livrables).where(eq(livrables.userId, userId));                   // task_id/project_id/media_id
+      await tx.delete(reelsEdito).where(eq(reelsEdito.userId, userId));                 // media_id
       await tx.delete(mediaLibrary).where(eq(mediaLibrary.userId, userId));
       // Ledger de coûts prospection : remet aussi le compteur LinkedIn hebdo à zéro.
       await tx.delete(prospectionUsage).where(eq(prospectionUsage.userId, userId));

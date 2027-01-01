@@ -1,15 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { ReelEdito } from "@shared/schema";
 import { affichage, ecritDuReel, enCours, perime, rangReel, vueReel } from "./etats";
+import { reel } from "./faux-reel";
 import { legendeFinale } from "./texte";
 
 const MAINTENANT = new Date("2027-01-05T09:00:00Z");
 const TEXTE = { titre: "PAS ENVIE.", sousTitre: "ASICS", pages: ["Une.", "Deux."], fin: { formule: "DEMAIN.", lignes: ["ASICS", "JMD"] } };
-export const reel = (o: Partial<ReelEdito> = {}): ReelEdito => ({
-  id: 1, userId: "u1", projectId: 15, sujetId: 10, jour: "2027-01-05", etat: "a_ecrire", essais: 0, raison: null, texte: null, versionTexte: 0, legende: "", comptes: [], demandes: [],
-  reserveJusqua: null, mediaId: null, dureeS: null, images: [], videoLe: null, prevuLe: null, envoiMetricool: null, metricoolRef: null, providerContainerId: null, postStatus: "pending",
-  lastError: null, reluLe: null, publieLe: null, createdAt: MAINTENANT, updatedAt: MAINTENANT, ...o,
-});
 const dans = (min: number) => new Date(MAINTENANT.getTime() + min * 60_000);
 const demande = (o = {}) => ({ le: "2027-01-05T08:00:00Z", texte: "Plus court.", genre: null, faite: false, ...o });
 

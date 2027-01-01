@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { constituerDossier, contient, natureDe, SCHEMA_FAITS, type DepsDossier, type SortieFaits, type SujetReel } from "./dossier";
+import { constituerDossier, contient, natureDe, relireImages, SCHEMA_FAITS, type DepsDossier, type SortieFaits, type SujetReel } from "./dossier";
 import { schemaJson } from "../../ai/structure";
 import type { PageLue } from "./page";
 
@@ -11,11 +11,11 @@ const sujet: SujetReel = {
 };
 const f = (fait: string, extrait: string, source = 1, image = 0) => ({ fait, extrait, source, image });
 const QUATRE = [f("a", "Dior a présenté le costume"), f("b", "Theo Wenner signe les photographies"), f("c", "Le sac Jett accompagne"), f("d", "costume « Montaigne » pour")];
-const deps = (o: Partial<DepsDossier> = {}, faits: SortieFaits["faits"] = QUATRE) => ({
+const deps = (o: Partial<DepsDossier> = {}, faits: SortieFaits["faits"] = QUATRE, photos = 3) => ({
   chercher: vi.fn(async (_: string) => [] as { link: string; title: string }[]),
   lirePage: vi.fn(async (_: string): Promise<PageLue | null> => lue()),
   lireImage: vi.fn(async (url: string) => ({ mediaType: "image/jpeg" as const, base64: url, legende: "" })),
-  faits: vi.fn(async (_p: string, _i: unknown[]) => ({ faits })),
+  faits: vi.fn(async (_p: string, _i: unknown[]) => ({ faits, photos })),
   ...o,
 });
 const lancer = (d: DepsDossier, s = sujet) => constituerDossier(d, s, "2026-12-24", ["mag.fr", "vogue.fr"]);
@@ -132,6 +132,17 @@ describe("constituerDossier", () => {
   });
   it("moins de quatre faits : le sujet ne tient pas", async () => {
     expect(await lancer(deps({}, QUATRE.slice(0, 3)))).toEqual({ manque: "Trop peu de faits vérifiés sur ce sujet." });
+  });
+  it("un seul portrait, même recadré partout : pas de quoi faire un Reel", async () => {
+    const images = { lirePage: vi.fn(async (u: string) => lue({ images: [`${u}/1.jpg`, `${u}/2.jpg`] })) };
+    expect(await lancer(deps(images, QUATRE, 1))).toEqual({ manque: "Une seule photo de cette campagne : pas de quoi faire un Reel." });
+    expect("dossier" in (await lancer(deps(images, QUATRE, 2)))).toBe(true);
+    // Sans aucune image vue par Naya, c'est Claude qui cherchera.
+    expect("dossier" in (await lancer(deps({}, QUATRE, 0)))).toBe(true);
+  });
+  it("relire les images du dossier garde leurs numéros, même si l'une ne répond plus", async () => {
+    const l = await relireImages(async (u) => (u.includes("2") ? null : { mediaType: "image/jpeg", base64: u, legende: "" }), [1, 2, 3].map((n) => ({ n, url: `https://a.fr/${n}.jpg`, source: 1 })));
+    expect(l.map((x) => x.legende)).toEqual(["Image 1, prise dans la source 1", "Image 3, prise dans la source 1"]);
   });
   it("les comptes Instagram des pages, sans doublon", async () => {
     expect((await dossier(deps({ lirePage: vi.fn(async () => lue({ comptes: ["dior", "psg"] })) }))).dossier.comptes).toEqual(["dior", "psg"]);

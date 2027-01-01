@@ -28,6 +28,7 @@ import { scheduleCommunaute } from "./services/communaute/planificateur";
 import { scheduleSuiviMetricool } from "./services/metricool/suivi/planificateur";
 import { scheduleStoriesPubliees } from "./services/stories-publiees/passage";
 import { scheduleEdition } from "./services/edition/passage";
+import { scheduleReelsEdito } from "./services/edition/reels/passage";
 import { suivrePassage } from "./services/fil/etat-taches-fond";
 import { dernierMoment, passageUnique } from "./services/passage-unique";
 import { raisonSansTachesDeFond } from "./taches-de-fond-permises";
@@ -296,6 +297,7 @@ function demarrerTachesDeFond() {
 
   // ─── L'édito : de 6 h 15 à 9 h Paris en semaine, le tour des magazines puis les sujets (EDITION_USERS) ──
   scheduleEdition();
+  scheduleReelsEdito();
 
   // ─── Envoi des posts validés à Metricool : rattrapage toutes les 2 min (METRICOOL_ENVOI_USERS) ──
   import("./services/metricool/envoi/deps")

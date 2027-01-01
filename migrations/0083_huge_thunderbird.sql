@@ -9,6 +9,7 @@ CREATE TABLE "reels_edito" (
 	"raison" text,
 	"texte" jsonb,
 	"version_texte" integer DEFAULT 0 NOT NULL,
+	"version_video" integer,
 	"legende" text DEFAULT '' NOT NULL,
 	"comptes" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"demandes" jsonb DEFAULT '[]'::jsonb NOT NULL,
