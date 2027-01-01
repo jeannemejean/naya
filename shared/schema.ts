@@ -25,6 +25,7 @@ import type { ProfilJournee } from "./profil-journee";
 import type { EnvoiMetricool } from "./envoi-metricool";
 import type { Annulation, Bilan, Brouillon, Changement, Facon, ItemPhoto, Mesure, Rattrapage, Releve, StatutStrategie, Verdict } from "./strategie/types";
 import { lireOptionsReseau, type OptionsReseau } from "./options-reseau";
+import type { CompteReel, DemandeReel, EtatReel, ImageRendue, TexteReel } from "./edition";
 import type { ChangementSalon, GenreSalon, SignalSalon, StatutSalon, Suite } from "./salons";
 import type { Brouillon as MessageSuite, CanalSuite } from "./suites";
 import type { Choix, Detail, Raison, Reponse, Statut } from "./weekend";
@@ -3661,6 +3662,40 @@ export const sujetsEdition = pgTable("sujets_edition", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 }, (t) => [index("sujets_edition_jour_idx").on(t.userId, t.projectId, t.jour), index("sujets_edition_edition_idx").on(t.editionId)]);
 export type SujetEdition = typeof sujetsEdition.$inferSelect;
+
+// Le Reel d'un sujet de L'édito (spec 2027-01-01-edito-reels). À part des posts : il n'entre ni dans l'Atelier,
+// ni dans le calendrier, ni dans les comptes. Son dossier de faits est dans `sujets_edition.dossier`.
+export const reelsEdito = pgTable("reels_edito", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  sujetId: integer("sujet_id").notNull().references(() => sujetsEdition.id, { onDelete: "cascade" }),
+  jour: text("jour").notNull(),                              // le jour de l'édition, AAAA-MM-JJ
+  etat: text("etat").$type<EtatReel>().notNull().default("a_ecrire"),
+  essais: integer("essais").notNull().default(0),            // essais ratés de l'étape en cours
+  raison: text("raison"),                                    // pourquoi il est arrêté, ou ce qui n'a pas pu changer
+  texte: jsonb("texte").$type<TexteReel | null>(),
+  versionTexte: integer("version_texte").notNull().default(0), // augmente à chaque changement à monter
+  legende: text("legende").notNull().default(""),            // telle qu'elle sera publiée
+  comptes: jsonb("comptes").$type<CompteReel[]>().notNull().default([]),
+  demandes: jsonb("demandes").$type<DemandeReel[]>().notNull().default([]),
+  reserveJusqua: timestamp("reserve_jusqua"),                // Claude le monte jusque-là
+  mediaId: integer("media_id").references(() => mediaLibrary.id), // la vidéo : ne se supprime pas tant qu'un Reel l'utilise
+  dureeS: doublePrecision("duree_s"),
+  images: jsonb("images").$type<ImageRendue[]>().notNull().default([]),
+  videoLe: timestamp("video_le"),                            // arrivée de la dernière vidéo
+  prevuLe: timestamp("prevu_le"),
+  envoiMetricool: jsonb("envoi_metricool").$type<EnvoiMetricool | null>(),
+  metricoolRef: text("metricool_ref"),
+  providerContainerId: text("provider_container_id"),
+  postStatus: text("post_status").notNull().default("pending"),
+  lastError: text("last_error"),
+  reluLe: timestamp("relu_le"),                              // dernière relecture de Metricool après l'heure prévue
+  publieLe: timestamp("publie_le"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (t) => [uniqueIndex("reels_edito_sujet_idx").on(t.sujetId), index("reels_edito_user_idx").on(t.userId, t.etat), index("reels_edito_media_idx").on(t.mediaId)]);
+export type ReelEdito = typeof reelsEdito.$inferSelect;
 
 export const editionsReglages = pgTable("editions_reglages", {
   id: serial("id").primaryKey(),

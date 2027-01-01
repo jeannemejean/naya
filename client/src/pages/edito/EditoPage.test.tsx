@@ -12,9 +12,9 @@ const i18n = i18next.createInstance();
 await i18n.use(initReactI18next).init({ lng: "fr", resources: { fr: { translation: fr } }, fallbackLng: false, interpolation: { escapeValue: false } });
 const sujet = (o: Partial<SujetVue> = {}): SujetVue => ({
   id: 1, rang: 1, etat: "a_relire", marque: "COS", campagne: "Cai Xukun", mecanisme: "Montrer la coupe de dos", these: "Une seule pose suffit.", hypothese: "À confirmer le 28.", decision: "Choisir un angle.",
-  stade: "accessible", dates: "Dévoilée le 21 décembre", sources: [{ titre: "COS unveils", url: "https://m.fr/1", magazine: "Vogue", date: "2026-12-21T10:00:00Z" }, { titre: "Sans date", url: "https://m.fr/2", magazine: "The Drum", date: null }], raisonEcart: null, ...o,
+  stade: "accessible", dates: "Dévoilée le 21 décembre", sources: [{ titre: "COS unveils", url: "https://m.fr/1", magazine: "Vogue", date: "2026-12-21T10:00:00Z" }, { titre: "Sans date", url: "https://m.fr/2", magazine: "The Drum", date: null }], raisonEcart: null, jour: "2026-12-23", reel: null, ...o,
 });
-const vue = (o: Partial<EditionVue> = {}): EditionVue => ({ jour: "2026-12-23", reglee: true, statut: "prete", raison: null, sujets: [sujet()], remplacants: [], ecartes: [], magazines: [], lus: 212, precedents: [], ...o });
+const vue = (o: Partial<EditionVue> = {}): EditionVue => ({ jour: "2026-12-23", reglee: true, statut: "prete", raison: null, sujets: [sujet()], remplacants: [], ecartes: [], magazines: [], lus: 212, precedents: [], reels: null, ...o });
 const html = (e: EditionVue, passee = false) => renderToStaticMarkup(
   <QueryClientProvider client={new QueryClient()}><I18nextProvider i18n={i18n}><Router ssrPath="/edito"><Edition edition={e} passee={passee} onChange={() => {}} /></Router></I18nextProvider></QueryClientProvider>,
 ).replace(/&#x27;/g, "'");

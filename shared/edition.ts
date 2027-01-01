@@ -1,6 +1,7 @@
 // L'édito (spec 2026-12-23-edition-du-matin) : les types partagés entre le serveur et l'écran.
 export type EtapeEdition = "collecte" | "choix" | "prete";
-export type EtatSujet = "en_cours" | "a_relire" | "valide" | "ecarte" | "a_suivre" | "importe" | "remplacant";
+/** `sans_sources` : proposé, mais Naya ou Claude n'a pas pu en faire un Reel. Ne bloque rien ensuite. */
+export type EtatSujet = "en_cours" | "a_relire" | "valide" | "ecarte" | "a_suivre" | "importe" | "remplacant" | "sans_sources";
 export const STADES = ["annonce", "accessible", "lance", "deploye"] as const;
 export type Stade = (typeof STADES)[number];
 
@@ -33,6 +34,9 @@ export interface SujetVue {
   dates: string;
   sources: SourceSujet[];
   raisonEcart: string | null;
+  /** Le jour de son édition. */
+  jour: string;
+  reel: ReelVue | null;
 }
 
 /** `arretee` : commencée, pas finie, et plus rien ne la fera avancer. */
@@ -54,6 +58,21 @@ export interface EditionVue {
   lus: number;
   /** Les autres jours qui ont une édition, du plus récent au plus ancien. */
   precedents: string[];
+  /** Null : les Reels ne sont pas allumés, la page reste comme avant. */
+  reels: ReelsVue | null;
+}
+
+export interface ReelsVue {
+  /** Les Reels des jours d'avant qui attendent encore, ou qui ne sont pas encore partis. */
+  avant: SujetVue[];
+  /** Les sujets dont Naya ou Claude n'a pas pu faire un Reel. */
+  cedes: { id: number; nom: string; raison: string }[];
+  /** À 8 h passées, Claude n'a commencé aucune vidéo du matin. */
+  pasCommence: boolean;
+  /** Son prochain passage, ISO. */
+  prochainPassage: string;
+  /** Faux : un Reel validé arrive en brouillon dans Metricool, sans partir seul. */
+  direct: boolean;
 }
 
 // ── Les Reels de L'édito (spec 2027-01-01) ──
@@ -72,3 +91,35 @@ export interface TexteReel { titre: string; sousTitre: string; pages: string[]; 
  * `vu` : retrouvé sur une page lue ; sinon l'IA le cite de mémoire, et il reste à vérifier.
  */
 export interface EcritReel { texte: TexteReel; legende: string; motsCles: string[]; comptes: { nom: string; compte: string; vu: boolean }[] }
+
+export type EtatReel = "a_ecrire" | "a_monter" | "en_montage" | "a_regarder" | "a_reprendre" | "valide" | "publie" | "arrete";
+/** Ce que dit la carte ; les états rangés en base et l'envoi n'y suffisent pas chacun. */
+export const AFFICHAGES_REEL = ["a_regarder", "rate", "texte_en_cours", "texte_pret", "montage", "reprise_texte", "refaire", "envoi", "programme", "en_brouillon", "parti", "publie", "arrete"] as const;
+export type AffichageReel = (typeof AFFICHAGES_REEL)[number];
+export type GenreDemande = "texte" | "video" | "les_deux";
+/** `genre` null : Naya ne l'a pas encore lue. */
+export interface DemandeReel { le: string; texte: string; genre: GenreDemande | null; faite: boolean }
+/** Une image du montage : l'adresse où elle a été prise, et la page du Reel qui la montre. */
+export interface ImageRendue { url: string; page: string }
+export type CompteReel = EcritReel["comptes"][number];
+
+export interface ReelVue {
+  id: number;
+  affichage: AffichageReel;
+  raison: string | null;
+  texte: TexteReel | null;
+  legende: string;
+  video: { url: string; dureeS: number | null } | null;
+  images: ImageRendue[];
+  /** Les comptes identifiés sur la vidéo, sans @. */
+  identifications: string[];
+  /** Cités de mémoire par Naya, pas encore retrouvés sur Instagram. */
+  aVerifier: string[];
+  /** Absent : la mieux classée du jour ; null : sans musique. */
+  musique?: { titre: string; artiste: string } | null;
+  /** ISO. `choisi` : par Jeanne, ou retenu à la validation ; sinon c'est une proposition. */
+  depart: { le: string; choisi: boolean } | null;
+  publieLe: string | null;
+  /** La demande de changement en cours. */
+  demande: string | null;
+}

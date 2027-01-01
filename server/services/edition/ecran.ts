@@ -1,6 +1,6 @@
 // L'édito : ce que l'écran montre et ce que ses boutons changent (PUR).
 import type { Edition, EditionReglages, SujetEdition } from "@shared/schema";
-import type { EditionVue, EtatSujet, Magazine, Stade, StatutEdition, SujetVue } from "@shared/edition";
+import type { EditionVue, EtatSujet, Magazine, ReelVue, Stade, StatutEdition, SujetVue } from "@shared/edition";
 import { SUJETS_MAX } from "./choisir";
 import { ReponseSansPage } from "./adresse-sure";
 import { attribut, balisesSeules } from "./balises";
@@ -9,8 +9,8 @@ import { dansLaFenetre, ESSAIS_MAX, type Collecte } from "./passage";
 import { cleAdresse } from "./regrouper";
 import { parisTodayString } from "../../utils/timezone";
 
-const vueSujet = (s: SujetEdition): SujetVue => ({
-  id: s.id, rang: s.rang, etat: s.etat as EtatSujet, marque: s.marque, campagne: s.campagne, mecanisme: s.mecanisme, these: s.these, hypothese: s.hypothese,
+export const vueSujet = (s: SujetEdition, reel: ReelVue | null = null): SujetVue => ({
+  id: s.id, jour: s.jour, reel, rang: s.rang, etat: s.etat as EtatSujet, marque: s.marque, campagne: s.campagne, mecanisme: s.mecanisme, these: s.these, hypothese: s.hypothese,
   decision: s.decision, stade: s.stade as Stade | null, dates: s.dates, sources: s.sources, raisonEcart: s.raisonEcart,
 });
 
@@ -20,13 +20,13 @@ export function vueEdition(a: { jour: string; reglages: EditionReglages | null; 
   const statut: StatutEdition = !e ? "absente" : e.etape === "prete" ? "prete" : avance ? "en_preparation" : "arretee";
   const c = (e?.collecte ?? null) as Collecte | null;
   const muets = new Set(c?.muets ?? []);
-  const vues = a.sujets.map(vueSujet);
+  const vues = a.sujets.filter((s) => s.etat !== "sans_sources").map((s) => vueSujet(s));
   return {
     jour: a.jour, reglee: !!r, statut,
     raison: e?.raison ?? (statut === "arretee" ? "Naya n'a pas eu le temps de finir cette édition." : null),
     sujets: vues.filter((s) => s.etat !== "remplacant" && s.etat !== "ecarte"), remplacants: vues.filter((s) => s.etat === "remplacant"), ecartes: vues.filter((s) => s.etat === "ecarte"),
     magazines: (r?.sources ?? []).map((m) => ({ ...m, muet: m.actif && muets.has(m.nom) })), lus: c?.lus ?? 0,
-    precedents: a.precedents.filter((j) => j !== a.jour),
+    precedents: a.precedents.filter((j) => j !== a.jour), reels: null,
   };
 }
 
