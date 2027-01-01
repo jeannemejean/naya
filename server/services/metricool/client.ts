@@ -24,7 +24,7 @@ export type RefusMc = { ok: false; raison: "refuse" | "indisponible" | "erreur" 
 export interface MarqueMc { blogId: string; nom: string; /** Projet Naya de la marque (null : aucun). */ projectId?: number | null }
 /** Connexion enregistrée : un jeton, un compte, plusieurs marques suivies. */
 export interface ConnexionMarquesMc { jeton: string; mcUserId: string; marques: MarqueMc[] }
-export interface PostMc { id?: string; reseau: string; prevuLe: string; publie: boolean; texte: string }
+export interface PostMc { id?: string; /** Reste le même quand l'id change. */ uuid?: string; reseau: string; prevuLe: string; publie: boolean; texte: string }
 
 import { wallClockToInstant } from "../../utils/timezone";
 
@@ -80,11 +80,15 @@ export async function postsMetricool(cx: ConnexionMc, debut: Date, fin: Date, f:
     const texte = String(p?.text ?? "");
     for (const prov of Array.isArray(p?.providers) ? p.providers : []) {
       if (!prov?.network) continue;
-      posts.push({ id: p?.id != null ? String(p.id) : undefined, reseau: String(prov.network).toLowerCase(), prevuLe, publie: String(prov.status ?? "").toUpperCase() === "PUBLISHED", texte });
+      posts.push({ id: p?.id != null ? String(p.id) : undefined, ...(p?.uuid ? { uuid: String(p.uuid) } : {}), reseau: String(prov.network).toLowerCase(), prevuLe, publie: String(prov.status ?? "").toUpperCase() === "PUBLISHED", texte });
     }
   }
   return { ok: true, posts };
 }
+
+/** Sans les Reels de L'édito (leurs références, services/edition/reels/references.ts) : des essais, pas des publications. */
+export const sansReelsEdito = (posts: PostMc[], refs: ReadonlySet<string>): PostMc[] =>
+  (refs.size ? posts.filter((p) => !refs.has(`${p.id}:${p.reseau}`) && !(p.uuid && refs.has(`uuid:${p.uuid}`))) : posts);
 
 /** Un post planifié dans Metricool, une entrée par réseau (id Metricool commun aux réseaux d'un même post). */
 export interface PostPlanifieMc {

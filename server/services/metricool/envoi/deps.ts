@@ -1,7 +1,7 @@
 // Les vraies dépendances de l'envoi à Metricool (base, jeton, top du jour).
-import { and, eq, gte, isNull, isNotNull, notInArray, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, isNotNull, notInArray, or, sql } from "drizzle-orm";
 import { db } from "../../../db";
-import { content, tasks } from "@shared/schema";
+import { content, reelsEdito, tasks } from "@shared/schema";
 import { storage } from "../../../storage";
 import { etatPost, genreDuMedia } from "@shared/atelier";
 import { lireConnexionMetricool } from "../store";
@@ -14,6 +14,7 @@ import { passageRattrapage, type DepsRattrapage } from "./rattrapage";
 import type { DepsAllumage } from "./allumage";
 import { sqlProjetRelie } from "./interrupteur";
 import { passage } from "../../../arret-propre";
+import { editionActivePour } from "../../edition/interrupteur";
 import { sqlBloqueParValidation } from "../../validation/garde-publication";
 import { topDuJour } from "./musique-deps";
 import { annonceMetricool, envoyerPost, problemesAvantEnvoi, retirerPost, retirerPostPublie, routageMetricool, mettreAJourPost, type DepsEnvoi } from "./service";
@@ -37,7 +38,7 @@ async function marquesLues(cx: { jeton: string; mcUserId: string }) {
 }
 
 const jourParis = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
-const heureProche = (): string | null => {
+export const heureProche = (): string | null => {
   const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hour12: false })
     .format(new Date()).split(":").map(Number);
   const min = Math.ceil((h * 60 + m + 1) / 15) * 15;
@@ -112,7 +113,10 @@ export const depsEnvoi: DepsEnvoi = {
     const lignes = await db.select({ audio: sql<string | null>`${content.envoiMetricool}->'musique'->>'audioId'` }).from(content)
       .where(and(eq(content.userId, userId), projectId == null ? isNull(content.projectId) : eq(content.projectId, projectId),
         isNotNull(content.envoiMetricool), gte(content.scheduledFor, depuis)));
-    return new Set(lignes.map((l) => l.audio).filter((a): a is string => !!a));
+    // Les Reels de L'édito aussi : l'atelier et L'édito ne prennent pas la même musique.
+    const reels = projectId == null || !editionActivePour(userId) ? [] : await db.select({ audio: sql<string | null>`${reelsEdito.envoiMetricool}->'musique'->>'audioId'` }).from(reelsEdito)
+      .where(and(eq(reelsEdito.userId, userId), eq(reelsEdito.projectId, projectId), inArray(reelsEdito.etat, ["valide", "publie"]), gte(reelsEdito.prevuLe, depuis)));
+    return new Set([...lignes, ...reels].map((l) => l.audio).filter((a): a is string => !!a));
   },
   // Relu en base à chaque fois : le client a pu valider (ou la relance le renvoyer) entre-temps.
   async attendClient(userId, post) {

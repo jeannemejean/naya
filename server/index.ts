@@ -298,6 +298,9 @@ function demarrerTachesDeFond() {
   // ─── L'édito : de 6 h 15 à 9 h Paris en semaine, le tour des magazines puis les sujets (EDITION_USERS) ──
   scheduleEdition();
   scheduleReelsEdito();
+  import("./services/edition/reels/envoi-deps")
+    .then(({ scheduleEnvoiReels }) => scheduleEnvoiReels())
+    .catch((e) => console.error("[edito/reels] démarrage :", e?.message ?? e));
 
   // ─── Envoi des posts validés à Metricool : rattrapage toutes les 2 min (METRICOOL_ENVOI_USERS) ──
   import("./services/metricool/envoi/deps")

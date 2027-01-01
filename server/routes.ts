@@ -59,6 +59,7 @@ import { registerEquipeRoutes } from "./routes-equipe";
 import { registerEssaisRoutes } from "./routes-essais";
 import { registerCommunauteRoutes } from "./routes-communaute";
 import { registerEditionRoutes } from "./routes-edition";
+import { registerEditionReelsRoutes } from "./routes-edition-reels";
 import { mediaDansUnReel } from "./services/edition/reels/stockage";
 import { registerVacancesRoutes } from "./routes-vacances";
 import { rendreJour } from "./services/vacances";
@@ -11713,6 +11714,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
   registerEssaisRoutes(app);
   registerCommunauteRoutes(app);
   registerEditionRoutes(app);
+  registerEditionReelsRoutes(app);
   registerVacancesRoutes(app);
   registerCeQuiMarcheRoutes(app);
   registerChiffresLinkedinRoutes(app);

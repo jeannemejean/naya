@@ -1,6 +1,6 @@
 // L'édito : ce que l'écran montre et ce que ses boutons changent (PUR).
 import type { Edition, EditionReglages, SujetEdition } from "@shared/schema";
-import type { EditionVue, EtatSujet, Magazine, ReelVue, Stade, StatutEdition, SujetVue } from "@shared/edition";
+import type { EditionVue, EtatSujet, Magazine, ReelsVue, ReelVue, Stade, StatutEdition, SujetVue } from "@shared/edition";
 import { SUJETS_MAX } from "./choisir";
 import { ReponseSansPage } from "./adresse-sure";
 import { attribut, balisesSeules } from "./balises";
@@ -14,19 +14,19 @@ export const vueSujet = (s: SujetEdition, reel: ReelVue | null = null): SujetVue
   decision: s.decision, stade: s.stade as Stade | null, dates: s.dates, sources: s.sources, raisonEcart: s.raisonEcart,
 });
 
-export function vueEdition(a: { jour: string; reglages: EditionReglages | null; edition: Edition | null; sujets: SujetEdition[]; precedents: string[]; maintenant: Date }): EditionVue {
+export function vueEdition(a: { jour: string; reglages: EditionReglages | null; edition: Edition | null; sujets: SujetEdition[]; precedents: string[]; maintenant: Date; reels?: { par: Map<number, ReelVue>; reels: ReelsVue } | null }): EditionVue {
   const { edition: e, reglages: r } = a;
   const avance = !!e && !!r && e.etape !== "prete" && e.essais < ESSAIS_MAX && a.jour === parisTodayString(a.maintenant) && dansLaFenetre(a.maintenant, r.jours);
   const statut: StatutEdition = !e ? "absente" : e.etape === "prete" ? "prete" : avance ? "en_preparation" : "arretee";
   const c = (e?.collecte ?? null) as Collecte | null;
   const muets = new Set(c?.muets ?? []);
-  const vues = a.sujets.filter((s) => s.etat !== "sans_sources").map((s) => vueSujet(s));
+  const vues = a.sujets.filter((s) => s.etat !== "sans_sources").map((s) => vueSujet(s, a.reels?.par.get(s.id) ?? null));
   return {
     jour: a.jour, reglee: !!r, statut,
     raison: e?.raison ?? (statut === "arretee" ? "Naya n'a pas eu le temps de finir cette édition." : null),
     sujets: vues.filter((s) => s.etat !== "remplacant" && s.etat !== "ecarte"), remplacants: vues.filter((s) => s.etat === "remplacant"), ecartes: vues.filter((s) => s.etat === "ecarte"),
     magazines: (r?.sources ?? []).map((m) => ({ ...m, muet: m.actif && muets.has(m.nom) })), lus: c?.lus ?? 0,
-    precedents: a.precedents.filter((j) => j !== a.jour), reels: null,
+    precedents: a.precedents.filter((j) => j !== a.jour), reels: a.reels?.reels ?? null,
   };
 }
 
@@ -41,18 +41,18 @@ export function ceder(sujets: SujetEdition[], id: number, remplacer: boolean): C
   return [{ id, etat: "sans_sources" }, ...(remplacer ? premierRemplacant(sujets) : [])];
 }
 
-/** Le sujet sort, le premier remplaçant prend sa place. Déjà écarté : seule la raison s'ajoute. Null : ne s'écarte pas. */
-export function ecarter(sujets: SujetEdition[], id: number, raison: string | null): Changement[] | null {
+/** Le sujet sort, le premier remplaçant prend sa place si `remplacer`. Déjà écarté : seule la raison s'ajoute. Null : ne s'écarte pas. */
+export function ecarter(sujets: SujetEdition[], id: number, raison: string | null, remplacer = true): Changement[] | null {
   if (raison && sujets.find((s) => s.id === id)?.etat === "ecarte") return [{ id, etat: "ecarte", raisonEcart: raison }];
   if (sujets.find((s) => s.id === id)?.etat !== "a_relire") return null;
-  return [{ id, etat: "ecarte", raisonEcart: raison }, ...premierRemplacant(sujets)];
+  return [{ id, etat: "ecarte", raisonEcart: raison }, ...(remplacer ? premierRemplacant(sujets) : [])];
 }
 
-/** Le sujet revient ; s'il y en a alors trop, le dernier arrivé redevient remplaçant. */
-export function reprendre(sujets: SujetEdition[], id: number): Changement[] | null {
+/** Le sujet revient ; s'il y en a alors trop, le dernier arrivé redevient remplaçant, sauf si Claude a déjà pris sa vidéo (`gardes`). */
+export function reprendre(sujets: SujetEdition[], id: number, gardes: ReadonlySet<number> = new Set()): Changement[] | null {
   if (sujets.find((s) => s.id === id)?.etat !== "ecarte") return null;
-  const visibles = sujets.filter((s) => s.etat !== "remplacant" && s.etat !== "ecarte");
-  const dernier = visibles.filter((s) => s.etat === "a_relire").sort((x, y) => y.rang - x.rang)[0];
+  const visibles = sujets.filter((s) => s.etat !== "remplacant" && s.etat !== "ecarte" && s.etat !== "sans_sources");
+  const dernier = visibles.filter((s) => s.etat === "a_relire" && !gardes.has(s.id)).sort((x, y) => y.rang - x.rang)[0];
   return [{ id, etat: "a_relire", raisonEcart: null }, ...(visibles.length >= SUJETS_MAX && dernier ? [{ id: dernier.id, etat: "remplacant" as const }] : [])];
 }
 

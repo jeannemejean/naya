@@ -7,6 +7,7 @@ import { db } from "../../../db";
 import { storage } from "../../../storage";
 import { content, reelsEssaiJour, socialAccounts } from "@shared/schema";
 import { PREFIXE_UUID_MC } from "@shared/envoi-metricool";
+import { referencesReels } from "../../edition/reels/references";
 import { depsEnvoi } from "../envoi/deps";
 import { postsPlanifiesMetricool } from "../client";
 import { lireConnexionMetricool } from "../store";
@@ -164,6 +165,8 @@ export const depsSuivi: DepsSuivi = {
       envoyeLe: typeof l.envoi?.envoyeLe === "string" ? l.envoi.envoyeLe : null,
     }));
   },
+
+  reelsEdito: referencesReels,
 
   async majEnvoye(userId, id, patch) {
     // Jamais un post en cours d'envoi : l'envoi pose lui-même sa référence et son état.

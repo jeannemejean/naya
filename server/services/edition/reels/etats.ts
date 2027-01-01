@@ -48,7 +48,12 @@ export function perime(r: ReelEdito, jour: string): boolean {
 }
 
 /** Encore à l'écran les jours suivants. */
-export const enCours = (r: ReelEdito, jour: string): boolean => r.etat !== "publie" && r.etat !== "arrete" && !perime(r, jour);
+export const enCours = (r: ReelEdito, jour: string): boolean => {
+  if (r.etat === "publie" || r.etat === "arrete") return false;
+  // Un brouillon que Jeanne n'a pas publié dans Metricool ne reste pas là pour toujours.
+  if (r.etat === "valide") return !r.prevuLe || jour <= plusJours(parisTodayString(r.prevuLe), ATTENTE_JOURS);
+  return !perime(r, jour);
+};
 
 /** Les comptes identifiés : son choix, sinon ceux qui existent vraiment. */
 export const identifications = (r: Pick<ReelEdito, "envoiMetricool" | "comptes">): string[] =>

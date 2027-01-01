@@ -4,6 +4,7 @@
 import { and, eq, gte, isNull, lte } from "drizzle-orm";
 import { db } from "../../db";
 import { content } from "@shared/schema";
+import { sansReelsEdito } from "../metricool/client";
 import type { ConnexionMarquesMc, ConnexionMc, PostMc, RefusMc } from "../metricool/client";
 
 export interface ReseauEvalue {
@@ -25,6 +26,8 @@ export interface DepsEvaluation {
   postsNaya(userId: string, depuis: Date, maintenant: Date): Promise<any[]>;
   connexionMetricool(userId: string): Promise<ConnexionMarquesMc | null>;
   postsMetricool(cx: ConnexionMc, debut: Date, fin: Date): Promise<{ ok: true; posts: PostMc[] } | RefusMc>;
+  /** Les références de ses Reels de L'édito : des essais, pas des publications de plus. */
+  reelsEdito?(userId: string): Promise<Set<string>>;
   marquerMetricoolRefuse(userId: string): Promise<void>;
   compteInstagram(userId: string): Promise<{ jeton: string } | null>;
   lireInstagram(compte: { jeton: string }, debut: Date, fin: Date): Promise<LectureInstagram>;
@@ -91,6 +94,7 @@ export const depsEvaluation: DepsEvaluation = {
   )),
   connexionMetricool: async (userId) => (await import("../metricool/store")).lireConnexionMetricool(userId),
   postsMetricool: async (cx, d, f) => (await import("../metricool/client")).postsMetricool(cx, d, f),
+  reelsEdito: async (userId) => (await import("../edition/reels/references")).referencesReels(userId),
   marquerMetricoolRefuse: async (userId) => (await import("../metricool/store")).marquerEtat(userId, "refuse"),
   compteInstagram: async (userId) => {
     const { storage } = await import("../../storage");
@@ -132,6 +136,7 @@ export async function evaluationReseaux(deps: DepsEvaluation, userId: string, de
   const cx = await deps.connexionMetricool(userId);
   if (!cx) limites.add("metricool_absent");
   else {
+    const reels = (await deps.reelsEdito?.(userId).catch(() => null)) ?? new Set<string>();
     for (const marque of cx.marques) {
       const r = await deps.postsMetricool({ jeton: cx.jeton, mcUserId: cx.mcUserId, blogId: marque.blogId }, depuis, maintenant);
       if (!r.ok) {
@@ -140,7 +145,7 @@ export async function evaluationReseaux(deps: DepsEvaluation, userId: string, de
         limites.add("metricool_indisponible");
         continue;
       }
-      for (const p of r.posts) {
+      for (const p of sansReelsEdito(r.posts, reels)) {
         const cle = cleDoublon(p.reseau, p.prevuLe, p.texte);
         if (vus.has(cle)) continue; // déjà compté côté Naya
         vus.add(cle);

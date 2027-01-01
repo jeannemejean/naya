@@ -6,6 +6,7 @@
 // a sa propre règle (rituel, étape d'un post, atelier) la suit ; seul le reste est confié à
 // Naya. PUR.
 import { TYPE_ATELIER, TYPE_VALIDATION, plusJours } from "@shared/atelier";
+import { SOURCE_ALERTE_REELS, SOURCE_REELS_MATIN } from "@shared/edition";
 import { SOURCE_VIE_PERSO } from "@shared/vie-perso";
 
 export type Classe =
@@ -44,6 +45,8 @@ export function classer(t: TacheTriable): Classe {
   if (t.source === "appel_offres") return { genre: "ignorer" };
   // Vie perso : posée par sa propre logique (repas, activités), jamais reprise par le travail.
   if (t.source === SOURCE_VIE_PERSO) return { genre: "ignorer" };
+  // « Regarder les Reels du matin » et ses alertes : L'édito les range lui-même.
+  if (t.source === SOURCE_REELS_MATIN || t.source === SOURCE_ALERTE_REELS) return { genre: "ignorer" };
   if (t.ritualId != null) return { genre: "rituel" };
   if (estTacheAtelier(t)) {
     const semaine = (t.actionData as { semaine?: unknown } | null)?.semaine;

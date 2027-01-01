@@ -299,9 +299,10 @@ const REFUS_RETRAIT = {
  * publierait une seconde fois. Si Metricool l'a déjà publié (ou le publie), rien n'est retiré : c'est
  * le réseau qui l'a publié. Un retrait impossible se dit en clair ; le post reste comme il était.
  */
-export async function retirerPostPublie(deps: DepsEnvoi, userId: string, post: any): Promise<RetraitPostPublie> {
+export async function retirerPostPublie(
+  deps: DepsEnvoi, userId: string, post: any, refus: (typeof REFUS_RETRAIT)["post"] = REFUS_RETRAIT[estStory(post?.postFormat) ? "story" : "post"],
+): Promise<RetraitPostPublie> {
   if (!post || !estEnvoyeParNaya(post)) return { etat: "retire" };
-  const refus = REFUS_RETRAIT[estStory(post.postFormat) ? "story" : "post"];
   const cx = await connexionDuPost(deps, userId, post);
   if (!cx) return { etat: "echec", message: refus.nonRelie };
   const quand = post.scheduledFor ? new Date(post.scheduledFor) : deps.maintenant();

@@ -560,6 +560,18 @@ describe("executerTour — posts envoyés par Naya (spec 2026-12-21-metricool-en
     expect(d.signalerEnvoye).toHaveBeenCalledWith("u1", 7, message);
   });
 
+  it("un Reel de L'édito, même sans #ReadingRoom : compté en essai, jamais une carte ni un rapprochement", async () => {
+    const lus = [mc({ id: "950", uuid: "u-950", reseau: "instagram", texte: "Reel" } as any), mc({ id: "977", uuid: "u-2", reseau: "instagram", statut: "PUBLISHED", texte: "Reel 2" } as any)];
+    const d = deps({ lire: vi.fn(async () => ({ ok: true as const, posts: lus })), reelsEdito: vi.fn(async () => new Set(["950:instagram", "uuid:u-2"])), postsNaya: vi.fn(async () => [postNaya({ id: 3 })]) } as any);
+    const r = await executerTour(d, T);
+    expect(d.inserer).not.toHaveBeenCalled();
+    expect(d.reclamer).not.toHaveBeenCalled();
+    expect(r.utilisatrices[0].projets[0].essais.reduce((n: number, e: any) => n + e.nombre, 0)).toBe(2);
+    const panne = deps({ lire: vi.fn(async () => ({ ok: true as const, posts: lus })), reelsEdito: vi.fn(async () => { throw new Error("base"); }) } as any);
+    await executerTour(panne, T);
+    for (const k of ECRITURES) expect(panne[k]).not.toHaveBeenCalled();
+  });
+
   it("disparu de Metricool : échec et tâche", async () => {
     const d = deps({ envoyes: vi.fn(async () => [envoye]) });
     await executerTour(d, T);

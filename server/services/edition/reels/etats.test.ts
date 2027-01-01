@@ -47,6 +47,11 @@ describe("combien de temps il attend", () => {
     const l = (["a_monter", "a_regarder", "a_reprendre", "valide", "publie", "arrete"] as const).filter((etat) => enCours(reel({ etat }), "2027-01-06"));
     expect(l).toEqual(["a_monter", "a_regarder", "a_reprendre", "valide"]);
   });
+  it("un brouillon jamais publié quitte la liste deux jours après son heure", () => {
+    const v = reel({ etat: "valide", prevuLe: new Date("2027-01-05T16:00:00Z") });
+    expect(enCours(v, "2027-01-07")).toBe(true);
+    expect(enCours(v, "2027-01-08")).toBe(false);
+  });
 });
 
 describe("la vue", () => {

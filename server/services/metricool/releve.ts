@@ -2,6 +2,7 @@
 // Naya. La régularité (posts publiés par semaine sur 4 semaines, ce qui est déjà programmé) et
 // les chiffres par post (Instagram, Reels, TikTok ; LinkedIn se lit dans releve-linkedin.ts). Rien
 // n'est deviné : une lecture refusée ou en échec est dite dans `limites`.
+import { sansReelsEdito } from "./client";
 import type { ConnexionMarquesMc, ConnexionMc, PostMc, RefusMc, ReseauStatsMc, StatPostMc } from "./client";
 
 const JOUR_MS = 86_400_000;
@@ -74,12 +75,15 @@ export function agregerReleve(e: { posts: PostMc[] | null; stats: StatPostMc[]; 
 export interface DepsReleve {
   connexion(userId: string): Promise<ConnexionMarquesMc | null>;
   posts(cx: ConnexionMc, debut: Date, fin: Date): Promise<{ ok: true; posts: PostMc[] } | RefusMc>;
+  /** Les références de ses Reels de L'édito : des essais, pas des publications de plus. */
+  reelsEdito?(userId: string): Promise<Set<string>>;
   stats(cx: ConnexionMc, reseau: ReseauStatsMc, debut: Date, fin: Date): Promise<{ ok: true; posts: StatPostMc[] } | RefusMc>;
 }
 
 export const depsReleve: DepsReleve = {
   connexion: async (u) => (await import("./store")).lireConnexionMetricool(u),
   posts: async (cx, d, f) => (await import("./client")).postsMetricool(cx, d, f),
+  reelsEdito: async (u) => (await import("../edition/reels/references")).referencesReels(u),
   stats: async (cx, r, d, f) => (await import("./client")).statsPostsMetricool(cx, r, d, f),
 };
 
@@ -98,12 +102,13 @@ async function lire(userId: string, projectId: number, maintenant: Date, deps: D
   const limites = new Set<string>();
   const debut = new Date(maintenant.getTime() - SEMAINES * 7 * JOUR_MS);
   const fin = new Date(maintenant.getTime() + 7 * JOUR_MS);
+  const reels = (await deps.reelsEdito?.(userId).catch(() => null)) ?? new Set<string>();
   let posts: PostMc[] | null = [];
   const stats: StatPostMc[] = [];
   for (const m of marques) {
     const c = { jeton: cx.jeton, mcUserId: cx.mcUserId, blogId: m.blogId };
     const p = await deps.posts(c, debut, fin).catch(() => ({ ok: false as const, raison: "erreur" as const }));
-    if (p.ok) posts?.push(...p.posts);
+    if (p.ok) posts?.push(...sansReelsEdito(p.posts, reels));
     else { posts = null; limites.add(p.raison === "refuse" ? "posts_refuses" : "posts_indisponibles"); }
     for (const r of ["instagram", "instagram_reels", "tiktok"] as ReseauStatsMc[]) {
       const s = await deps.stats(c, r, debut, maintenant).catch(() => ({ ok: false as const, raison: "erreur" as const }));

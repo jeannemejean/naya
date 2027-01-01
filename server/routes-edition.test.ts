@@ -27,6 +27,7 @@ const deps = {
   }),
   changerMagazines: vi.fn(async (_u: string, calculer: any) => { const l = calculer(sources); if (!l) return "refuse"; sources = l; return "fait"; }),
   telecharger: vi.fn(async (_: string) => rss),
+  reels: () => null,
   now: () => maintenant,
 };
 

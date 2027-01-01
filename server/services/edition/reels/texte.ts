@@ -1,6 +1,6 @@
 // Les Reels de L'édito : la consigne d'écriture et la lecture de ce que l'IA rend (PUR).
 import { z } from "zod/v4";
-import type { DossierReel, EcritReel } from "@shared/edition";
+import type { DossierReel, EcritReel, TexteReel } from "@shared/edition";
 import { mots } from "../memoire";
 import { echapper } from "../trier";
 import { PAGES_MAX, PAGES_MIN, type Defaut, type Endroit } from "./controle";
@@ -24,6 +24,12 @@ const litteral = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 /** Ce nom, entier, et pas déjà dans un compte. */
 const nomSeul = (nom: string): RegExp => new RegExp(`(?<![\\p{L}\\p{N}@._])${litteral(nom)}(?![\\p{L}\\p{N}])`, "u");
 
+/** Un texte prêt à monter : capitales, apostrophes, pages vides retirées. */
+export const propreTexte = (t: TexteReel): TexteReel => ({
+  titre: capitales(t.titre), sousTitre: propre(t.sousTitre), pages: t.pages.map((p) => propre(p.replace(/\s+/g, " "))).filter(Boolean),
+  fin: { formule: capitales(t.fin.formule), lignes: t.fin.lignes.map(capitales).filter(Boolean) },
+});
+
 export function lireEcrit(s: SortieTexte, comptesVus: string[] = []): EcritReel {
   const vus = new Set(comptesVus.map((c) => c.replace(/^@/, "").toLowerCase()));
   const proposes = s.comptes.map((c) => ({ nom: propre(c.nom), compte: c.compte.replace(/^@/, "").trim().toLowerCase() })).filter((c) => c.nom && /^[a-z0-9._]{1,30}$/.test(c.compte));
@@ -31,10 +37,9 @@ export function lireEcrit(s: SortieTexte, comptesVus: string[] = []): EcritReel 
   for (const c of proposes) legende = legende.replace(new RegExp(`@${litteral(c.compte)}(?![\\w])`, "gi"), c.nom);
   const cles = s.mots_cles.map((m) => `#${m.replace(/^#/, "").replace(/[^\p{L}\p{N}]/gu, "")}`).filter((m) => m.length > 1 && !MAISON.some((x) => x.toLowerCase() === m.toLowerCase()));
   return {
-    texte: {
-      titre: capitales(s.titre), sousTitre: propre(s.sous_titre), pages: s.pages.map((p) => propre(p.replace(/\s+/g, " "))).filter(Boolean),
-      fin: { formule: capitales(s.fin_formule), lignes: [...s.fin_lignes.map(capitales).filter((l) => l && l !== "JMD"), "JMD"] },
-    },
+    texte: propreTexte({
+      titre: s.titre, sousTitre: s.sous_titre, pages: s.pages, fin: { formule: s.fin_formule, lignes: [...s.fin_lignes.filter((l) => l.trim().toUpperCase() !== "JMD"), "JMD"] },
+    }),
     legende, motsCles: [...Array.from(new Set(cles)).slice(0, 3), ...MAISON],
     comptes: proposes.filter((c) => nomSeul(c.nom).test(legende)).map((c) => ({ ...c, vu: vus.has(c.compte) })),
   };

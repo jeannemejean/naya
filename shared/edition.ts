@@ -66,7 +66,7 @@ export interface ReelsVue {
   /** Les Reels des jours d'avant qui attendent encore, ou qui ne sont pas encore partis. */
   avant: SujetVue[];
   /** Les sujets dont Naya ou Claude n'a pas pu faire un Reel. */
-  cedes: { id: number; nom: string; raison: string }[];
+  cedes: { id: number; nom: string; raison: string | null }[];
   /** À 8 h passées, Claude n'a commencé aucune vidéo du matin. */
   pasCommence: boolean;
   /** Son prochain passage, ISO. */
@@ -76,6 +76,10 @@ export interface ReelsVue {
 }
 
 // ── Les Reels de L'édito (spec 2027-01-01) ──
+
+/** Sources des deux tâches que Naya pose et range seule. */
+export const SOURCE_REELS_MATIN = "edito_reels";
+export const SOURCE_ALERTE_REELS = "edito_reels_alerte";
 
 /** `marque` : son site ou son communiqué ; `presse` : un magazine réglé ou la source du sujet. */
 export type NatureSource = "marque" | "presse" | "autre";
@@ -116,7 +120,7 @@ export interface ReelVue {
   /** Cités de mémoire par Naya, pas encore retrouvés sur Instagram. */
   aVerifier: string[];
   /** Absent : la mieux classée du jour ; null : sans musique. */
-  musique?: { titre: string; artiste: string } | null;
+  musique?: { titre: string; artiste: string; /** Celle que Naya propose : validée telle quelle. */ audioId?: string } | null;
   /** ISO. `choisi` : par Jeanne, ou retenu à la validation ; sinon c'est une proposition. */
   depart: { le: string; choisi: boolean } | null;
   publieLe: string | null;

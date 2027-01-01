@@ -57,6 +57,8 @@ export interface DepsSuivi {
   /** Posts du projet envoyés par Naya à Metricool, non publiés (spec 2026-12-21-metricool-envoi). */
   envoyes(userId: string, projectId: number): Promise<EnvoyeNaya[]>;
   majEnvoye(userId: string, id: number, patch: Record<string, unknown>): Promise<void>;
+  /** Les références de ses Reels de L'édito (`<id>:<réseau>`, `uuid:<uuid>`) : comptés en Reels d'essai, jamais des cartes. */
+  reelsEdito?(userId: string): Promise<Set<string>>;
   /** Une tâche du jour sur le post (une seule ouverte par post). */
   signalerEnvoye(userId: string, id: number, message: string): Promise<void>;
 }
@@ -165,8 +167,10 @@ async function suivreProjet(deps: DepsSuivi, userId: string, cx: ConnexionMarque
   // hors de Naya), leur état Metricool revient sur le post Naya. Sans eux, rien n'est écrit.
   const envoyes = await essayer("posts envoyés", () => deps.envoyes(userId, projectId));
   if (!envoyes) return rp;
+  const reels = await essayer("Reels de L'édito", async () => (await deps.reelsEdito?.(userId)) ?? new Set<string>());
+  if (!reels) return rp;
   const tri = trierEnvoyes(lus, envoyes, { debut, fin }, maintenant);
-  lus = tri.externes;
+  lus = tri.externes.map((p) => (reels.has(`${p.id}:${p.reseau}`) || (p.uuid && reels.has(`uuid:${p.uuid}`)) ? { ...p, essaiNews: true } : p));
   for (const { id, ref } of tri.references) await essayer(`référence ${id}`, () => deps.majEnvoye(userId, id, { metricoolRef: ref }));
   for (const { id, le } of tri.publies) {
     const patch = { postStatus: "posted", status: "published", contentStatus: "published", publishedAt: new Date(le), lastError: null };

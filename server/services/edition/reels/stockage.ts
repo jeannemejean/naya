@@ -1,7 +1,7 @@
 // Les Reels de L'édito : la base. Un Reel par sujet, jamais supprimé.
-import { and, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { db } from "../../../db";
-import { editions, mediaLibrary, reelsEdito, sujetsEdition, type Edition, type ReelEdito, type SujetEdition } from "@shared/schema";
+import { content, editions, mediaLibrary, reelsEdito, sujetsEdition, type Edition, type ReelEdito, type SujetEdition } from "@shared/schema";
 import type { DossierReel, EtatReel } from "@shared/edition";
 import { sain } from "../texte-sain";
 
@@ -29,10 +29,15 @@ export async function creerReels(userId: string, projectId: number, sujets: Pick
   if (sujets.length) await db.insert(reelsEdito).values(sujets.map((s) => ({ userId, projectId, sujetId: s.id, jour: s.jour }))).onConflictDoNothing();
 }
 
-/** Écrit seulement si le Reel n'a pas bougé depuis sa lecture : même état, même texte, mêmes demandes. */
+/** Les textes sans caractère qui casse la base ; les dates restent des dates. */
+export const propre = (patch: Partial<ReelEdito>): Partial<ReelEdito> =>
+  Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined).map(([k, v]) => [k, v === null || v instanceof Date ? v : sain(v)]));
+
+/** Écrit seulement si le Reel n'a pas bougé depuis sa lecture : même état, même texte, mêmes demandes, pas d'envoi en cours. */
 export async function majReel(r: ReelEdito, patch: Partial<ReelEdito>): Promise<boolean> {
-  const l = await db.update(reelsEdito).set({ ...sain(patch), updatedAt: new Date() }).where(and(
-    eq(reelsEdito.id, r.id), eq(reelsEdito.etat, r.etat), eq(reelsEdito.versionTexte, r.versionTexte), sql`jsonb_array_length(${reelsEdito.demandes}) = ${r.demandes.length}`,
+  const l = await db.update(reelsEdito).set({ ...propre(patch), updatedAt: new Date() }).where(and(
+    eq(reelsEdito.id, r.id), eq(reelsEdito.etat, r.etat), eq(reelsEdito.versionTexte, r.versionTexte), eq(reelsEdito.postStatus, r.postStatus),
+    sql`jsonb_array_length(${reelsEdito.demandes}) = ${r.demandes.length}`,
   )).returning({ id: reelsEdito.id });
   return l.length > 0;
 }
@@ -75,4 +80,34 @@ export async function rangerVideo(userId: string, projectId: number, f: { url: s
 /** La vidéo d'un Reel de L'édito ne se supprime pas de la médiathèque. */
 export async function mediaDansUnReel(userId: string, mediaId: number): Promise<boolean> {
   return (await db.select({ id: reelsEdito.id }).from(reelsEdito).where(and(eq(reelsEdito.userId, userId), eq(reelsEdito.mediaId, mediaId))).limit(1)).length > 0;
+}
+
+// ─── L'écran et le départ ────────────────────────────────────────────────────
+
+export const reelsDeSujets = (userId: string, sujetIds: number[]): Promise<ReelEdito[]> =>
+  sujetIds.length ? db.select().from(reelsEdito).where(and(eq(reelsEdito.userId, userId), inArray(reelsEdito.sujetId, sujetIds))) : Promise.resolve([]);
+
+/** Tous ceux qui ne sont ni publiés ni arrêtés, avec leur sujet ; un mois au plus. */
+export async function reelsOuverts(userId: string): Promise<{ r: ReelEdito; s: SujetEdition }[]> {
+  const depuis = new Date(Date.now() - 31 * 86_400_000);
+  return db.select({ r: reelsEdito, s: sujetsEdition }).from(reelsEdito).innerJoin(sujetsEdition, eq(sujetsEdition.id, reelsEdito.sujetId))
+    .where(and(eq(reelsEdito.userId, userId), gte(reelsEdito.updatedAt, depuis), sql`${reelsEdito.etat} not in ('publie', 'arrete')`)).orderBy(reelsEdito.jour, sujetsEdition.rang);
+}
+
+export async function urlsMedias(ids: number[]): Promise<Map<number, string>> {
+  const l = ids.length ? await db.select({ id: mediaLibrary.id, url: mediaLibrary.url }).from(mediaLibrary).where(inArray(mediaLibrary.id, ids)) : [];
+  return new Map(l.map((m) => [m.id, m.url]));
+}
+
+/** Les heures déjà prises sur l'Instagram du projet : ses Reels validés et ses posts validés, programmés ou publiés. */
+export async function heuresPrises(userId: string, projectId: number, maintenant: Date): Promise<Date[]> {
+  const depuis = new Date(maintenant.getTime() - 3_600_000);
+  const [reels, posts] = await Promise.all([
+    db.select({ le: reelsEdito.prevuLe }).from(reelsEdito).where(and(eq(reelsEdito.userId, userId), eq(reelsEdito.projectId, projectId), inArray(reelsEdito.etat, ["valide", "publie"]), gte(reelsEdito.prevuLe, depuis))),
+    db.select({ le: content.scheduledFor }).from(content).where(and(
+      eq(content.userId, userId), eq(content.projectId, projectId), sql`lower(${content.platform}) = 'instagram'`, isNull(content.supprimeLe), gte(content.scheduledFor, depuis),
+      sql`(${content.contentStatus} = 'ready' or ${content.autoPost} or ${content.postStatus} = 'posted' or coalesce(${content.origine}, '') like 'metricool%')`,
+    )),
+  ]);
+  return [...reels, ...posts].flatMap((x) => x.le ?? []);
 }
