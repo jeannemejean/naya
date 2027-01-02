@@ -12,7 +12,7 @@ const edition = (sujets: SujetVue[], avant: SujetVue[] = []) =>
   ({ jour: "2027-01-05", sujets, reels: { avant, cedes: [], pasCommence: false, prochainPassage: "2027-01-05T08:15:00.000Z", passageDemande: "2027-01-05T08:45:00.000Z", direct: false } }) as unknown as EditionVue;
 const post = (id: number, scheduledFor: string, x: Partial<PostLu> = {}): PostLu => ({
   id, title: `Post ${id}`, body: "Texte", platform: "linkedin", postFormat: "document", projet: "Agence JMD", scheduledFor, etat: "brouillon", manques: [], externe: false,
-  medias: [], couvertureUrl: null, erreurPublication: null, compteConnecte: true, metricool: null, finirSurTelephone: false, ...x,
+  medias: [], couvertureUrl: null, erreurPublication: null, aLaMain: false, metricool: null, ...x,
 });
 const prospect = (id: number, x: Partial<ProspectLu> = {}): ProspectLu => ({
   id, name: `P${id}`, company: "Maison", role: "Gérante", campagne: "Lyon", campagneActive: true, stage: "messages_ready", validatedAt: null, archivedAt: null, tags: null, sequence: null, ...x,
@@ -46,10 +46,13 @@ describe("ce qui attend un oui", () => {
     const le = "2027-01-06T08:00:00.000Z", mc = (enBrouillon: boolean) => ({ etat: null, enBrouillon }) as any;
     const sortie = (x: Partial<PostLu>) => (reunir({ ...vide, posts: [post(1, le, x)] }).aVoir[0] as any).sortie;
     expect(sortie({})).toBe("seul");
-    expect(sortie({ compteConnecte: false })).toBe("a_la_main");
-    expect(sortie({ finirSurTelephone: true })).toBe("a_la_main");
-    expect(sortie({ compteConnecte: false, metricool: mc(false) })).toBe("seul");
+    expect(sortie({ aLaMain: true })).toBe("a_la_main");
+    expect(sortie({ metricool: mc(false) })).toBe("seul");
     expect(sortie({ metricool: mc(true) })).toBe("brouillon");
+  });
+  it("une story du jour se valide jusqu'à minuit, même son heure passée ; pas celle d'hier", () => {
+    const v = reunir({ ...vide, posts: [post(1, "2027-01-05T06:00:00.000Z", { postFormat: "story" }), post(2, "2027-01-04T22:00:00.000Z", { postFormat: "story" }), post(3, "2027-01-05T06:00:00.000Z")] });
+    expect(cles(v.aVoir)).toEqual(["post:1"]);
   });
   it("les prospects : mêmes règles que la tâche « Valider les messages »", () => {
     const v = reunir({ ...vide, prospects: [
@@ -80,6 +83,17 @@ describe("ce qui part et ce qui est refait", () => {
     const v = reunir({ ...vide, posts: [post(1, le, { etat: "valide", metricool: mc("echec") }), post(2, le, { etat: "valide", metricool: mc("a_envoyer") }), post(3, le, { etat: "valide", metricool: mc("programme") }), post(4, le, { etat: "valide", erreurPublication: "Jeton expiré" })] });
     expect(cles(v.partent)).toEqual(["post:3"]);
   });
+  it("un post accepté qui n'est pas parti se dit, avec sa raison, même si son heure vient de passer", () => {
+    const mc = (etat: string, message: string | null = null) => ({ etat, message, enBrouillon: false }) as any;
+    const v = reunir({ ...vide, posts: [
+      post(1, "2027-01-06T08:00:00.000Z", { etat: "valide", metricool: mc("echec", "Instagram refuse cette image.") }), post(2, "2027-01-05T06:00:00.000Z", { etat: "valide", erreurPublication: "Jeton expiré" }),
+      post(3, "2027-01-06T08:00:00.000Z", { etat: "valide", metricool: mc("programme") }), post(4, "2027-01-06T08:00:00.000Z", { externe: true, etat: "valide", erreurPublication: "x" })] });
+    expect(v.bloques.map(({ id, raison }) => [id, raison])).toEqual([[2, "Jeton expiré"], [1, "Instagram refuse cette image."]]);
+  });
+  it("un post qui attend l'accord d'un client n'est pas annoncé comme partant seul", () => {
+    const v = reunir({ ...vide, posts: [post(1, "2027-01-06T08:00:00.000Z", { etat: "valide", metricool: { etat: "attente_client", enBrouillon: false } as any })] });
+    expect(v.partent[0]).toMatchObject({ id: 1, sortie: "client" });
+  });
   it("les vidéos qu'elle a demandé de refaire, pas celles du matin encore en montage", () => {
     const v = reunir({ ...vide, edition: edition([sujet(1, reel(11, "refaire", null, { demande: "La photo" })), sujet(2, reel(12, "montage", null)), sujet(3, reel(13, "montage", null, { demande: "Plus lent" })), sujet(4, reel(14, "reprise_texte", null, { demande: "Le titre" }))]) });
     expect(cles(v.refaits)).toEqual(["reel:11", "reel:13", "reel:14"]);
@@ -87,6 +101,6 @@ describe("ce qui part et ce qui est refait", () => {
   });
   it("sans les Reels : ni passage de Claude, ni erreur ; une panne est dite", () => {
     expect(reunir({ ...vide, edition: { ...edition([]), reels: null }, pannes: ["posts"] })).toEqual({
-      aVoir: [], prospectsEnPlus: 0, partent: [], refaits: [], passageDemande: null, reelsDirects: false, pannes: ["posts"] });
+      aVoir: [], prospectsEnPlus: 0, partent: [], bloques: [], refaits: [], passageDemande: null, reelsDirects: false, pannes: ["posts"] });
   });
 });

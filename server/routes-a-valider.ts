@@ -3,11 +3,12 @@
 import type { Express } from "express";
 import type { PartieAValider } from "@shared/a-valider";
 import type { EditionVue } from "@shared/edition";
+import { debutDuJourParis } from "@shared/stories-du-jour";
 import { isAuthenticated } from "./auth";
 import { reunir, type PostLu, type ProspectLu } from "./services/a-valider/reunir";
 import { parisTodayString } from "./utils/timezone";
 
-/** Les posts des deux semaines qui viennent : plus loin, rien ne presse. */
+/** Les posts depuis ce matin et pour deux semaines : plus loin, rien ne presse. */
 const HORIZON_MS = 14 * 86_400_000;
 
 export interface DepsAValider {
@@ -34,7 +35,7 @@ export function registerAValiderRoutes(app: Express, deps: DepsAValider = depsAV
     const lire = <T>(partie: PartieAValider, p: Promise<T>, sinon: T) => p.catch((e: any) => { console.error(`[a-valider] ${partie}:`, e?.message ?? e); pannes.push(partie); return sinon; });
     const [edition, posts, prospects] = await Promise.all([
       lire("reels", deps.edition(req.userId, parisTodayString(maintenant), maintenant), null),
-      lire("posts", deps.posts(req.userId, maintenant, new Date(maintenant.getTime() + HORIZON_MS)), []),
+      lire("posts", deps.posts(req.userId, debutDuJourParis(maintenant), new Date(maintenant.getTime() + HORIZON_MS)), []),
       lire("prospects", deps.prospects(req.userId), []),
     ]);
     res.json(reunir({ maintenant, edition, posts, prospects, pannes }));

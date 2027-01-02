@@ -5,6 +5,7 @@ import { nomSujet, type AffichageReel, type EditionVue, type ReelVue, type Sujet
 import type { CarteMetricool } from "@shared/envoi-metricool";
 import { estLeadTest } from "@shared/mode-test";
 import type { GenreMedia } from "@shared/programmation";
+import { debutDuJourParis, estStory } from "@shared/stories-du-jour";
 import { etatProspect } from "../prospection/a-faire";
 
 /** Autant de prospects à la fois : une revue se finit. */
@@ -18,7 +19,8 @@ export interface PostLu {
   etat: EtatPost; manques: string[]; externe: boolean; medias: { id: number; url: string; genre: GenreMedia }[]; couvertureUrl: string | null;
   /** La publication a échoué : ce post ne part plus seul. */
   erreurPublication: string | null;
-  compteConnecte: boolean; metricool: CarteMetricool | null; finirSurTelephone: boolean;
+  /** Naya ne le publie pas seule (article, compte absent ou expiré, format que le réseau ne prend pas, ou demandé). */
+  aLaMain: boolean; metricool: CarteMetricool | null;
 }
 export interface ProspectLu {
   id: number; name: string; company: string | null; role: string | null; campagne: string; campagneActive: boolean;
@@ -30,12 +32,16 @@ const PARTENT: AffichageReel[] = ["envoi", "programme", "en_brouillon"];
 const REFAITS: AffichageReel[] = ["refaire", "reprise_texte"];
 
 const sortie = (p: PostLu): SortiePost => {
-  if (p.finirSurTelephone || p.metricool?.etat === "a_la_main") return "a_la_main";
-  if (p.metricool) return p.metricool.enBrouillon ? "brouillon" : "seul";
-  return p.compteConnecte ? "seul" : "a_la_main";
+  if (p.aLaMain || p.metricool?.etat === "a_la_main") return "a_la_main";
+  if (p.metricool?.etat === "attente_client") return "client";
+  return p.metricool?.enBrouillon ? "brouillon" : "seul";
 };
+const SANS_RAISON = "Il n'est pas parti, et le réseau ne dit pas pourquoi.";
+/** Accepté, puis refusé : la raison ; null si rien ne le bloque. */
+const blocage = (p: PostLu): string | null =>
+  p.etat !== "valide" || !(p.erreurPublication || p.metricool?.etat === "echec") ? null : p.erreurPublication || p.metricool?.message || SANS_RAISON;
 /** Accepté, et rien ne l'arrête. */
-const partVraiment = (p: PostLu) => p.etat === "valide" && !p.erreurPublication && p.metricool?.etat !== "echec" && p.metricool?.etat !== "a_envoyer";
+const partVraiment = (p: PostLu) => p.etat === "valide" && !blocage(p) && p.metricool?.etat !== "a_envoyer";
 const parDepart = (a: ElementAValider, b: ElementAValider) => (a.depart ?? "9").localeCompare(b.depart ?? "9");
 
 export function reunir(e: { maintenant: Date; edition: EditionVue | null; posts: PostLu[]; prospects: ProspectLu[]; pannes: PartieAValider[] }): AValiderVue {
@@ -43,7 +49,9 @@ export function reunir(e: { maintenant: Date; edition: EditionVue | null; posts:
     .filter((s): s is SujetVue & { reel: ReelVue } => !!s.reel && (s.etat === "a_relire" || s.etat === "valide"))
     .map((s): ReelAValider => ({ genre: "reel", id: s.reel.id, sujetId: s.id, sujet: nomSujet(s), depart: s.reel.depart?.le ?? null, reel: s.reel }));
 
-  const posts = e.posts.filter((p) => !p.externe && p.scheduledFor && new Date(p.scheduledFor) > e.maintenant);
+  // Une story garde sa journée ; un post bloqué aussi, pour qu'elle le voie. Le reste doit être à venir.
+  const matin = debutDuJourParis(e.maintenant), nes = e.posts.filter((p) => !p.externe && p.scheduledFor && new Date(p.scheduledFor) >= matin);
+  const posts = nes.filter((p) => estStory(p.postFormat) || new Date(p.scheduledFor!) > e.maintenant);
   const enPost = (p: PostLu): PostAValider => ({
     genre: "post", id: p.id, titre: p.title ?? "", texte: p.body ?? "", reseau: p.platform, format: p.postFormat, projet: p.projet,
     depart: new Date(p.scheduledFor!).toISOString(), medias: p.medias.map(({ id, url, genre }) => ({ id, url, genre })), couverture: p.couvertureUrl, sortie: sortie(p),
@@ -60,6 +68,7 @@ export function reunir(e: { maintenant: Date; edition: EditionVue | null; posts:
       ...attendent.slice(0, PROSPECTS_MAX).map(enProspect)].sort(parDepart),
     prospectsEnPlus: Math.max(0, attendent.length - PROSPECTS_MAX),
     partent: [...reels.filter((r) => PARTENT.includes(r.reel.affichage)), ...posts.filter(partVraiment).map(enPost), ...acceptes.map(enProspect)].sort(parDepart),
+    bloques: nes.flatMap((p) => { const raison = blocage(p); return raison ? [{ ...enPost(p), raison }] : []; }).sort(parDepart),
     refaits: reels.filter((r) => REFAITS.includes(r.reel.affichage) || (r.reel.affichage === "montage" && !!r.reel.demande)),
     passageDemande: e.edition?.reels?.passageDemande ?? null, reelsDirects: e.edition?.reels?.direct ?? false, pannes: e.pannes,
   };

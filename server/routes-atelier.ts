@@ -25,6 +25,8 @@ import { estUrlMediaDe } from "./services/livrables/urls";
 import { oublierCreationDe } from "./services/fil/creation";
 import { journaliser } from "./services/gestion-posts/historique";
 import { estExterne } from "@shared/posts-externes";
+import { raisonsTelephone } from "@shared/finir-telephone";
+import { problemesProgrammation } from "@shared/programmation";
 import { raisonLisible } from "./services/publication/fiabilite";
 import { suiviMetricoolActifPour } from "./services/metricool/suivi/interrupteur";
 import { brouillonMetricoolPour, envoiMetricoolActifPour } from "./services/metricool/envoi/interrupteur";
@@ -58,6 +60,7 @@ async function vuePost(userId: string, p: any, noms: Map<number, string>, compte
   ]);
   const etat = etatPost(p);
   const carteMetricool = etatCarteMetricool(p, p.projectId != null && parMetricool.has(p.projectId) && p.postFormat !== "article" && p.finirSurTelephone !== true);
+  const programme = p.autoPost === true && etat === "valide" && p.finirSurTelephone !== true && !parMetricool.has(p.projectId);
   return {
     id: p.id,
     title: p.title,
@@ -78,7 +81,10 @@ async function vuePost(userId: string, p: any, noms: Map<number, string>, compte
     publieParReseau: etat === "publie" && (p.postStatus === "posted" || !!p.platformPostId),
     // Naya publiera seule ce post (programmé) ; sinon, validé, il attend une publication à la main.
     // Un projet qui publie par Metricool : jamais Naya (la carte dit l'état Metricool).
-    programme: p.autoPost === true && etat === "valide" && p.finirSurTelephone !== true && !parMetricool.has(p.projectId),
+    programme,
+    // Validé, il attendra une publication à la main (mêmes raisons que `validerPost`).
+    aLaMain: !carteMetricool && (etat === "valide" ? !programme
+      : raisonsTelephone(p, problemesProgrammation({ post: p, medias: medias.map((m) => m.genre), compte, maintenant: new Date() })).length > 0),
     // Envoi à Metricool (spec 2026-12-21-metricool-envoi) : null hors d'un projet relié à une marque.
     // Le même réglage que l'envoi, jamais la trace d'un ancien envoi : le bouton dit ce qui va partir.
     metricool: carteMetricool && { ...carteMetricool, enBrouillon: brouillonMetricoolPour(userId, p.platform) },
