@@ -372,13 +372,18 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  body: JSON.stringify(data),
  }).then(async (res) => {
  // Refus du serveur (post publié ou en train de partir) : une erreur, jamais un faux succès.
- if (!res.ok) throw new Error((await res.json().catch(() => ({})))?.message || 'update_failed');
+ if (!res.ok) {
+ const refus = await res.json().catch(() => ({}));
+ throw Object.assign(new Error(refus?.message || 'update_failed'), { detail: refus?.detail });
+ }
  return res.json();
  }),
  onError: (e: unknown) => {
  queryClient.invalidateQueries({ queryKey: ['/api/content'] });
  const m = e instanceof Error ? e.message : '';
- toast({ title: t(cleRefusModification(m)), variant: 'destructive' });
+ // `detail` : la phrase de Metricool quand il n'a pas pu retirer le post.
+ const detail = (e as { detail?: unknown })?.detail;
+ toast({ title: t(cleRefusModification(m)), description: typeof detail === 'string' ? detail : undefined, variant: 'destructive' });
  },
  onSuccess: (data) => {
  queryClient.invalidateQueries({ queryKey: ['/api/content'] });
@@ -876,10 +881,6 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  }
  };
 
- const handleUpdatePost = (id: number, updates: Partial<Content>) => {
- updateContentMutation.mutate({ id, data: updates });
- };
-
  const handleSelectEvent = (event: ContentEvent) => {
  setSelectedPost(event.resource);
  setFormData({
@@ -984,8 +985,9 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  updates.status = 'published';
  updates.publishedAt = new Date();
  }
- handleUpdatePost(item.id, updates);
- toast({ title: t('contentCalendar.movedTo', { status: t(`contentCalendar.${newStatus}`) }) });
+ updateContentMutation.mutate({ id: item.id, data: updates }, {
+ onSuccess: () => toast({ title: t('contentCalendar.movedTo', { status: t(`contentCalendar.${newStatus}`) }) }),
+ });
  };
 
  const openEditModal = (item: Content) => {

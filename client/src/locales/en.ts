@@ -765,6 +765,7 @@ const en = {
  publicationEnCours: "Publishing in progress: the network is processing the post, it will show as published in a few minutes.",
  dejaPublie: "This post is published (or being published): its date can no longer change.",
  failedToUpdate: "The change was not saved.",
+ pasRetireDeMetricool: "Not removed from Metricool: this post is not marked as published.",
  contentPublished: "Content published successfully!",
  failedToPublish: "Failed to publish content",
  connectAccount: "Connect Account",

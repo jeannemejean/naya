@@ -331,7 +331,8 @@ import multer from "multer";
 import { gardeSonHeurePassee, tachesARebalancer } from "./services/schedule-repack";
 import { parisMaintenant } from "./services/taches/jour-fait";
 import { assainirPatchPreferences } from "./services/apparence";
-import { publicationManuelle } from "./services/atelier/validation";
+import { marquerPublie, publicationManuelle, reponsePublie } from "./services/atelier/validation";
+import { depsValidation } from "./services/atelier/deps";
 import { etapesActives } from "./services/fil/carte";
 import { normaliserLangue, normaliserMarche } from "./services/cerveau/prospection-contenu";
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
@@ -7023,6 +7024,16 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
         updates.publishedAt = new Date(updates.publishedAt);
       }
       
+      // Déplacé vers « Publié » (la flèche du calendrier, qui n'envoie rien d'autre) : le geste « Déjà publié »
+      // de l'atelier. Il retire d'abord le post de Metricool, sinon il y sortirait une seconde fois.
+      if (updates.publishedAt && !existing.publishedAt && (existing as any).postStatus !== 'posted') {
+        const r = await marquerPublie(depsValidation, userId, existing.id, true);
+        const { code, corps } = reponsePublie(r);
+        if (code !== 200) return res.status(code).json(corps);
+        await journaliser(userId, existing.id, 'publie', r.statut === 'publiee_par_metricool' ? { parMetricool: true } : { aLaMain: true });
+        return res.json(await storage.getContentById(existing.id, userId));
+      }
+
       // Un vrai texte à la place de la consigne : un brouillon, que Naya ne réécrira plus toute seule.
       const premier = champsPremierTexte(existing as any, updates.body);
       if (premier.contentStatus && (updates.contentStatus ?? 'idea') !== 'idea') delete premier.contentStatus;

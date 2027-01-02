@@ -130,6 +130,8 @@ Ensuite, pour un projet par Metricool :
    - **« Déjà publié » cherche aussi un envoi resté sans réponse**, et le retire avant de cocher.
      Sorti par Metricool : noté publié, avec sa référence. Illisible : rien n'est coché. Metricool
      débranché et aucune référence : la case se coche, et une tâche demande d'aller regarder.
+   - **La flèche « Déplacer vers « Publié » » du calendrier est ce même geste** : le post sort de
+     Metricool avant d'être noté publié, et un refus se dit, sans rien noter.
 7. **Le suivi** (section 5) fait ensuite passer le post en « publié ».
 8. **Réparé** (« Renvoyer », ou une mise à jour confirmée) : la tâche ouverte du post se ferme
    seule.

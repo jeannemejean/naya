@@ -18,16 +18,25 @@ const h = vi.hoisted(() => ({
     createContent: vi.fn(async (c: any) => ({ id: 77, ...c })),
     getMediaItemById: vi.fn(async () => undefined),
     mettreALaCorbeille: vi.fn(async () => true),
+    getTasksForContents: vi.fn(async () => []),
+    getPostsEntre: vi.fn(async () => []),
+    getTachesAtelier: vi.fn(async () => []),
   },
   historique: { journaliser: vi.fn(async () => {}), journaliserChangement: vi.fn(async () => {}) },
   dbUpdate: vi.fn(),
-  metricool: { publieAvantChangement: vi.fn(async () => false), suivreChangement: vi.fn(async () => {}) },
+  /** Ce qui s'écrit directement en base (l'atelier), sans passer par `storage`. */
+  ecrits: [] as any[],
+  metricool: {
+    publieAvantChangement: vi.fn(async () => false), suivreChangement: vi.fn(async () => {}),
+    passerelleMetricool: { retirerPostPublie: vi.fn(async (): Promise<any> => ({ etat: "retire" })) },
+  },
 }));
 
 vi.mock("./db", () => {
   const chaine = (): any => {
     const suite: any = { then: (ok: any, ko: any) => Promise.resolve([]).then(ok, ko) };
     for (const m of ["from", "where", "orderBy", "limit", "leftJoin", "innerJoin", "groupBy", "set", "values", "returning", "onConflictDoUpdate", "onConflictDoNothing", "for"]) suite[m] = () => suite;
+    suite.set = (v: any) => { h.ecrits.push(v); return suite; };
     return suite;
   };
   h.dbUpdate.mockImplementation(() => chaine());
@@ -58,6 +67,7 @@ let server: http.Server;
 let port = 0;
 beforeEach(async () => {
   vi.clearAllMocks();
+  h.ecrits.length = 0;
   if (!server) {
     const app = express();
     app.use(express.json());
@@ -160,6 +170,60 @@ describe("PATCH /api/content/:id : un post confié à Metricool", () => {
     h.storage.getContentById.mockResolvedValue(confie({ metricoolRef: null }));
     await req("PATCH", "/api/content/9", { body: "Après" });
     expect(h.metricool.publieAvantChangement).not.toHaveBeenCalled();
+  });
+});
+
+// La flèche « Déplacer vers « Publié » » du calendrier : elle l'a publié elle-même.
+describe("PATCH /api/content/:id : un post déplacé vers « Publié »", () => {
+  const programme = (o: Record<string, unknown> = {}) => enValidation({
+    validationStatut: null, contentStatus: "ready", metricoolRef: "901:linkedin", platform: "linkedin", projectId: 4,
+    scheduledFor: new Date("2026-12-22T16:00:00Z"), ...o,
+  });
+  const fleche = () => req("PATCH", "/api/content/9", { contentStatus: "published", status: "published", publishedAt: "2026-12-22T10:00:00.000Z" });
+  const retirer = h.metricool.passerelleMetricool.retirerPostPublie;
+  const rienEcrit = () => { expect(h.ecrits).toEqual([]); expect(h.storage.updateContent).not.toHaveBeenCalled(); };
+  const notePublie = { publishedAt: expect.any(Date), status: "published", contentStatus: "published", autoPost: false };
+
+  it("programmé dans Metricool : retiré là-bas d'abord, puis noté publié (il ne sortira pas une seconde fois)", async () => {
+    h.storage.getContentById.mockResolvedValue(programme());
+    let ecritsAvant = -1;
+    retirer.mockImplementationOnce(async () => { ecritsAvant = h.ecrits.length; return { etat: "retire" }; });
+    expect((await fleche()).status).toBe(200);
+    expect(retirer).toHaveBeenCalledWith("user-1", expect.objectContaining({ id: 9, metricoolRef: "901:linkedin" }));
+    expect(ecritsAvant).toBe(0);
+    expect(h.ecrits).toEqual([expect.objectContaining(notePublie)]);
+    expect(h.historique.journaliser).toHaveBeenCalledWith("user-1", 9, "publie", { aLaMain: true });
+  });
+
+  it("Metricool ne veut pas le retirer : 409 avec la phrase à montrer, rien n'est noté publié", async () => {
+    h.storage.getContentById.mockResolvedValue(programme());
+    retirer.mockResolvedValueOnce({ etat: "echec", message: "Metricool n'a pas voulu le retirer." });
+    const r = await fleche();
+    expect([r.status, await r.json()]).toEqual([409, { message: "retrait_impossible", detail: "Metricool n'a pas voulu le retirer." }]);
+    rienEcrit();
+    expect(h.historique.journaliser).not.toHaveBeenCalled();
+  });
+
+  it("Metricool l'avait déjà publié : sa vraie heure n'est pas écrasée par celle du clic", async () => {
+    h.storage.getContentById.mockResolvedValue(programme());
+    retirer.mockResolvedValueOnce({ etat: "publiee_par_metricool", le: new Date("2026-12-22T08:00:00Z") });
+    expect((await fleche()).status).toBe(200);
+    rienEcrit();
+    expect(h.historique.journaliser).toHaveBeenCalledWith("user-1", 9, "publie", { parMetricool: true });
+  });
+
+  it("en train de partir vers Metricool : refusé, sinon il serait noté publié et programmé à la fois", async () => {
+    h.storage.getContentById.mockResolvedValue(programme({ postStatus: "uploading", metricoolRef: null }));
+    const r = await fleche();
+    expect([r.status, await r.json()]).toEqual([409, { message: "en_cours" }]);
+    rienEcrit();
+  });
+
+  it("jamais confié à Metricool : noté publié, et Naya ne l'enverra plus", async () => {
+    h.storage.getContentById.mockResolvedValue(programme({ metricoolRef: null, autoPost: true }));
+    expect((await fleche()).status).toBe(200);
+    expect(retirer).not.toHaveBeenCalled();
+    expect(h.ecrits).toEqual([expect.objectContaining(notePublie)]);
   });
 });
 

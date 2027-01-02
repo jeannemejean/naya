@@ -16,6 +16,11 @@ describe("modifier un post dans le calendrier : le refus dit sa raison", () => {
   it("publié ou en train de partir par Naya : sa date ne change plus", () => {
     expect(texte("fr", "post_deja_publie_ou_en_cours")).toContain("sa date ne change plus");
   });
+  it("déplacé vers « Publié » : pas retiré de Metricool, ou encore en train de partir", () => {
+    expect(texte("fr", "retrait_impossible")).toBe("Pas retiré de Metricool : ce post n'est pas noté publié.");
+    expect(texte("en", "retrait_impossible")).toBe("Not removed from Metricool: this post is not marked as published.");
+    expect(texte("fr", "en_cours")).toBe("Ce post est en cours de publication.");
+  });
   it("toute autre erreur : le texte général", () => {
     expect(cleRefusModification("update_failed")).toBe("contentCalendar.failedToUpdate");
   });

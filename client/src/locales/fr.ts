@@ -769,6 +769,7 @@ const fr = {
  publicationEnCours: "Publication en cours : le réseau traite le post, il apparaîtra publié dans quelques minutes.",
  dejaPublie: "Ce post est publié (ou en train de partir) : sa date ne change plus.",
  failedToUpdate: "La modification n'a pas été enregistrée.",
+ pasRetireDeMetricool: "Pas retiré de Metricool : ce post n'est pas noté publié.",
  contentPublished: "Contenu publié avec succès !",
  failedToPublish: "Échec de la publication du contenu",
  connectAccount: "Connecter un compte",
