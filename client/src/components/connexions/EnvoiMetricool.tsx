@@ -238,14 +238,14 @@ export function AllumageMetricool() {
   const ligne = (p: LigneAllumage) => (
     <li key={p.id} className="text-sm">
       <span className="text-muted-foreground">{quand(p.date)} · {nomReseau(p.reseau) || p.reseau}</span> — {p.titre}
-      {!p.partira && p.raison && <span className="block text-[11px] text-naya-mauve">{p.raison}</span>}
+      {!p.partira && p.raison && <span className="block text-[11px] text-naya-alerte">{p.raison}</span>}
     </li>
   );
   return (
     <div className="space-y-2 pt-3 border-t border-border" data-testid="metricool-allumage">
       <p className="text-sm font-medium">{t("metricool.allumage.titre")}</p>
       <p className="text-xs text-muted-foreground">{t("metricool.allumage.aide")}</p>
-      {data && !data.actif && <p className="text-xs text-naya-mauve">{t("metricool.allumage.eteint")}</p>}
+      {data && !data.actif && <p className="text-xs text-naya-alerte">{t("metricool.allumage.eteint")}</p>}
       {isError ? <p className="text-sm text-destructive">{t("metricool.allumage.erreur")}</p>
         : !data?.posts.length ? <p className="text-sm text-muted-foreground">{t("metricool.allumage.vide")}</p>
           : (

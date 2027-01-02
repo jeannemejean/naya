@@ -103,7 +103,7 @@ function GoogleCalendarCard() {
  size="sm"
  onClick={() => disconnectMutation.mutate()}
  disabled={disconnectMutation.isPending}
- className="text-[color:var(--mauve-texte)] border-[rgb(var(--ton-rose-rgb)/0.35)] hover:bg-[rgb(var(--ton-rose-rgb)/0.12)] "
+ className="text-[color:var(--erreur-texte)] border-[rgb(var(--ton-rose-rgb)/0.35)] hover:bg-[rgb(var(--ton-rose-rgb)/0.12)] "
  >
  {disconnectMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : t('settingsPage.disconnect')}
  </Button>
@@ -276,7 +276,7 @@ function SocialConnectionsCard() {
  <div className="flex-1 min-w-0">
  <p className="text-sm font-medium text-foreground">{name}</p>
  {estExpiree ? (
- <p className="text-xs text-[color:var(--mauve-texte)] flex items-center gap-1 mt-0.5">
+ <p className="text-xs text-[color:var(--erreur-texte)] flex items-center gap-1 mt-0.5">
  <AlertCircle className="h-3 w-3 flex-shrink-0" />
  {t('settingsPage.connectionExpired', { compte: info?.accountName || name })}
  </p>
@@ -313,7 +313,7 @@ function SocialConnectionsCard() {
  <Button
  variant="outline"
  size="sm"
- className="text-[color:var(--mauve-texte)] border-[rgb(var(--ton-rose-rgb)/0.35)] hover:bg-[rgb(var(--ton-rose-rgb)/0.12)] flex-shrink-0"
+ className="text-[color:var(--erreur-texte)] border-[rgb(var(--ton-rose-rgb)/0.35)] hover:bg-[rgb(var(--ton-rose-rgb)/0.12)] flex-shrink-0"
  onClick={() => disconnectMutation.mutate(id)}
  disabled={isPending}
  >
@@ -1271,7 +1271,7 @@ function ProspectionSenderCard() {
   const statusBadge =
     status === "verified" ? { labelKey: "settingsPage.senderVerified", cls: "bg-naya-olive-10 text-naya-olive" }
     : status === "pending" ? { labelKey: "settingsPage.senderPending", cls: "bg-[rgb(var(--ton-jaune-rgb)/0.20)] text-[color:var(--sulphur-texte)]" }
-    : { labelKey: "settingsPage.senderUnverified", cls: "bg-[rgb(var(--ton-rose-rgb)/0.15)] text-[color:var(--mauve-texte)]" };
+    : { labelKey: "settingsPage.senderUnverified", cls: "bg-[rgb(var(--ton-rose-rgb)/0.15)] text-[color:var(--erreur-texte)]" };
 
   return (
     <Card>

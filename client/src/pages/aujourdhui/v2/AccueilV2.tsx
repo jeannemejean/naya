@@ -39,6 +39,7 @@ export function AccueilV2({ donnees, taches, etat = "pret", today, prenom, enAtt
   const [, naviguer] = useLocation();
   // Une question qui se règle ailleurs (bilan d'un essai) mène à sa page au lieu d'ouvrir le panneau.
   const ouvrirLigne = (l: LigneNaya) => (l.action.kind === "lien" ? naviguer(l.action.href) : setLigne(l));
+  const brouillon = useState(""); // gardé ici : passer sous 768 px change la mise en page, pas ce qu'on écrivait
   const [repriseOuverte, setRepriseOuverte] = useState(false);
   const [changementsOuverts, setChangementsOuverts] = useState(false);
   const noms = useMemo(() => new Map(projets.map((p) => [p.id, p.name])), [projets]);
@@ -96,7 +97,7 @@ export function AccueilV2({ donnees, taches, etat = "pret", today, prenom, enAtt
                   {chiffres}
                   <div className="rounded-carte bg-card p-5 shadow-cocon">
                     <h2 className="mb-3 text-[16px] font-semibold">{t("aquarelle.idee")}</h2>
-                    <QuickCapture variante="pilule" />
+                    <QuickCapture variante="pilule" brouillon={brouillon} />
                   </div>
                 </aside>
               </div>
@@ -116,7 +117,7 @@ export function AccueilV2({ donnees, taches, etat = "pret", today, prenom, enAtt
               </header>
               {weekend}
               {chiffres}
-              <QuickCapture variante="pilule" />
+              <QuickCapture variante="pilule" brouillon={brouillon} />
               {journee}
               {suite}
             </main>

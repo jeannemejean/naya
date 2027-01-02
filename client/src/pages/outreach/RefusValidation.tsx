@@ -31,7 +31,7 @@ export function RefusValidation({ refus, enCours, onOuvrir, onForcer, onFermer }
   const { t } = useTranslation();
   if (refus.length === 0) return null;
   return (
-    <section role="alert" className="rounded-lg border border-naya-mauve/40 bg-naya-mauve/5 p-3 space-y-3">
+    <section role="alert" className="rounded-lg border border-naya-alerte/40 bg-naya-alerte/5 p-3 space-y-3">
       <div className="flex items-start gap-2">
         <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0" aria-hidden />
         <div className="flex-1">

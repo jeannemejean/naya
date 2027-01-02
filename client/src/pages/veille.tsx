@@ -173,7 +173,7 @@ function Avertissement({ kind, fournisseurs }: { kind: Kind; fournisseurs: Donne
       </p>
     );
   }
-  if (!fournisseurs.recherche) return <p className="text-[11px] text-naya-mauve">{t("veille.routines.sansRecherche")}</p>;
+  if (!fournisseurs.recherche) return <p className="text-[11px] text-naya-alerte">{t("veille.routines.sansRecherche")}</p>;
   return null;
 }
 

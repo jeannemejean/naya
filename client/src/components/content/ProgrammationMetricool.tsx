@@ -121,7 +121,7 @@ export default function ProgrammationMetricool({ annonce, post, body, title, sch
       </p>
       {manques.length > 0 && (
         <ul className="space-y-1" data-testid="manques-fenetre">
-          {manques.map((m) => <li key={m} className="text-[13px] text-naya-mauve">{t(`atelier.manques.${m}`)}</li>)}
+          {manques.map((m) => <li key={m} className="text-[13px] text-naya-alerte">{t(`atelier.manques.${m}`)}</li>)}
         </ul>
       )}
       <Button type="button" size="sm" className="gap-1.5" disabled={manques.length > 0 || occupe} onClick={() => { void programmer(); }} data-testid="programmer-metricool">

@@ -669,7 +669,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
         <footer className={cn("sticky bottom-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-border bg-card px-5 py-3.5 sm:px-7", !enPanneau && "rounded-b-2xl")} data-testid="pied-carte">
           <div className="min-w-0 flex-1 basis-56 text-[13px] leading-snug text-muted-foreground" aria-live="polite">
             {manques.length > 0 && !enRedaction ? (
-              <ul className="space-y-0.5 text-naya-mauve">{manques.map((m) => m === "texte" && attendNotes ? <li key={m} className="text-muted-foreground">{t("salons.posts.etat.attend_notes")}</li> : <li key={m}>{t(m === "visuel" && !formatsDu(post.platform).includes("text") ? "atelier.carte.visuelManque" : `atelier.manques.${m}`)}</li>)}</ul>
+              <ul className="space-y-0.5 text-naya-alerte">{manques.map((m) => m === "texte" && attendNotes ? <li key={m} className="text-muted-foreground">{t("salons.posts.etat.attend_notes")}</li> : <li key={m}>{t(m === "visuel" && !formatsDu(post.platform).includes("text") ? "atelier.carte.visuelManque" : `atelier.manques.${m}`)}</li>)}</ul>
             ) : <p>{suite}</p>}
             {/* Une story pas sortie garde sa journée : son heure passée n'est ni un retard ni un manqué. */}
             {storyDuJour({ postFormat: format, scheduledFor: date }, new Date()) && (
@@ -683,7 +683,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
             <Popover open={dateOuverte} onOpenChange={setDateOuverte}>
               <PopoverTrigger asChild>
                 <Button type="button" variant="outline" aria-label={t("atelier.carte.changerDate", { quand: quandPublie })} data-testid="date-carte"
-                  className={cn("min-h-11 flex-1 whitespace-nowrap rounded-full px-3 text-[13px] font-normal sm:flex-none sm:px-4 sm:text-sm", manques.includes("date") && "border-naya-mauve text-naya-mauve")}>
+                  className={cn("min-h-11 flex-1 whitespace-nowrap rounded-full px-3 text-[13px] font-normal sm:flex-none sm:px-4 sm:text-sm", manques.includes("date") && "border-naya-alerte text-naya-alerte")}>
                   <CalendarClock className="mr-2 h-4 w-4" /><span className="first-letter:uppercase">{quandCourt}</span>
                 </Button>
               </PopoverTrigger>

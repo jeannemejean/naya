@@ -416,7 +416,7 @@ function TriggerCard({
  </Button>
  </>
  )}
- <Button size="sm" variant="ghost" onClick={onDelete} className="h-7 w-7 p-0 text-naya-olive-35 hover:text-naya-mauve">
+ <Button size="sm" variant="ghost" onClick={onDelete} className="h-7 w-7 p-0 text-naya-olive-35 hover:text-naya-alerte">
  <Trash2 className="h-3.5 w-3.5" />
  </Button>
  </div>

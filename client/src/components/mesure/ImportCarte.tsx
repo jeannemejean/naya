@@ -73,7 +73,7 @@ export default function ImportCarte({ projectId, onFini }: { projectId: number; 
             </ul>
           )}
           {apercu.erreurs.map((e) => (
-            <p key={e.ligne} className="text-naya-mauve">{t("mesure.import.erreurLigne", { ligne: e.ligne, message: t(`mesure.import.erreurs.${e.message}`, { defaultValue: e.message }) })}</p>
+            <p key={e.ligne} className="text-naya-alerte">{t("mesure.import.erreurLigne", { ligne: e.ligne, message: t(`mesure.import.erreurs.${e.message}`, { defaultValue: e.message }) })}</p>
           ))}
           {apercu.inconnues.length > 0 && <p className="text-muted-foreground">{t("mesure.import.inconnues", { colonnes: apercu.inconnues.join(", ") })}</p>}
           <Button type="button" size="sm" className="h-8 text-xs gap-1" disabled={!apercu.lignes.length || envoyer.isPending} onClick={() => envoyer.mutate(true)}>

@@ -102,6 +102,9 @@
   --naya-sulphur-rgb: 164 188 200;
   --naya-salvia-rgb:  57 87 163;
   --naya-mauve-rgb:   131 57 69;
+  /* Erreur ou suppression, et bon résultat : à part du mauve et du bleu, qui servent aussi à décorer. */
+  --naya-alerte-rgb:  131 57 69;
+  --bon-rgb:          57 87 163;
   --ombre-rgb:        34 39 58;
   --olive-clair:      #2B3247;
   --olive-doux:       #5A6480;
@@ -110,6 +113,7 @@
   --sulphur-texte:    #2E4652;
   --salvia-texte:     #2D4683;
   --mauve-texte:      #6E2F3A;
+  --erreur-texte:     #6E2F3A;
   --nuit:             #1F2B4D;
   --nuit-texte:       #F8F3EE;
   --calendrier-trait: #ECE4DB;

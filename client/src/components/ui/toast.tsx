@@ -43,7 +43,7 @@ const toastVariants = cva(
         success:     "before:bg-naya-olive",
         info:        "before:bg-naya-salvia",
         warning:     "before:bg-naya-sulphur",
-        destructive: "before:bg-naya-mauve",
+        destructive: "before:bg-naya-alerte",
       },
     },
     defaultVariants: {

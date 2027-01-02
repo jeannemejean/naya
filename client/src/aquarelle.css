@@ -41,6 +41,8 @@ html.aquarelle:root {
   --naya-sulphur-rgb: 234 220 155;
   --naya-salvia-rgb: 88 44 53;
   --naya-mauve-rgb: 88 44 53;
+  --naya-alerte-rgb: 155 52 34;
+  --bon-rgb: 63 107 64;
   --ombre-rgb: 63 62 34;
   --olive-clair: #3F3E22;
   --olive-doux: #55533F;
@@ -49,6 +51,8 @@ html.aquarelle:root {
   --sulphur-texte: #2B2A1B;
   --salvia-texte: #582C35;
   --mauve-texte: #582C35;
+  --erreur-texte: #9B3422;
+  --jaune-lisible: #6B5A14;
   --sulphur: #EADC9B;
   --salvia: #582C35;
   --mauve: #582C35;
@@ -201,17 +205,6 @@ html.aquarelle:root {
   --campagne-sat-fond: 34%;
   --campagne-sat-texte: 30%;
   --campagne-sat-trait: 26%;
-  --reseau-encre: #3F3E22;
-  --reseau-message: #B59B36;
-  --reseau-instagram: #9C5F6B;
-  --reseau-linkedin: #6F9A70;
-  --reseau-facebook: #85836C;
-  --point-reseau-instagram: #9C5F6B;
-  --point-reseau-linkedin: #6F9A70;
-  --point-reseau-twitter: #3F3E22;
-  --point-reseau-facebook: #85836C;
-  --point-reseau-email: #B59B36;
-  --point-reseau-blog: #55533F;
   --voile-35: #6B6952;
   --voile-18: #DCD8C6;
   --voile-10: #EAE5D3;
@@ -262,12 +255,19 @@ html.aquarelle .mot-accent { font-family: "Instrument Serif", Georgia, serif; fo
 /* Jamais plus étroit que 1440 px : sinon l'arbre viendrait sous le titre. Il sort alors à droite. */
 .paysage-grand { left: 0; top: calc(max(100vw, 1440px) * -0.034); width: max(100%, 1440px); height: auto; }
 .paysage-discret { right: 0; top: 0; width: 800px; height: 360px; -webkit-mask: linear-gradient(90deg, transparent, #000 55%); mask: linear-gradient(90deg, transparent, #000 55%); }
+/* Fenêtre étroite : les branches passeraient sous le titre et sa phrase. */
+@media (max-width: 1023px) { .paysage-discret { display: none; } }
 @media (prefers-reduced-motion: reduce) { .paysage-saison { transition: none; } }
 
 /* Le menu : une carte claire, posée sur la page. Il garde sa place dans la rangée des pages. */
 html.aquarelle .menu-aquarelle { position: relative; z-index: 10; width: 212px; height: calc(100% - 40px); margin: 20px 0 20px 20px; padding: 24px 12px 14px; border-radius: 28px; box-shadow: var(--ombre-cocon); }
 html.aquarelle .menu-aquarelle li > a, html.aquarelle .menu-aquarelle button { border-radius: 23px; }
 html.aquarelle .menu-aquarelle button > span + span.ml-2 { margin-left: auto; }
+html.aquarelle .menu-aquarelle :is(a, button):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+/* Sur la ligne olive du projet ouvert, le point prune ne se verrait plus. */
+html.aquarelle .menu-aquarelle a[aria-current="page"] { --menu-point: var(--accent); }
+/* Le jaune pâle est un fond : en texte ou en icône, il serait illisible. */
+html.aquarelle .text-naya-sulphur { color: var(--jaune-lisible); }
 
 /* Une page sous le menu : la zone qui défile prend tout l'écran, le contenu commence après la carte du menu. */
 .page-aquarelle { position: absolute; inset: 0; overflow: hidden auto; padding-left: 232px; background: var(--background); }

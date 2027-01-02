@@ -42,7 +42,7 @@ export default function SequenceStepCard({
   const Icon = meta.Icon;
 
   return (
-    <Card className={`p-4 flex flex-col gap-3 overflow-hidden ${hasError ? 'border-naya-mauve' : ''}`}>
+    <Card className={`p-4 flex flex-col gap-3 overflow-hidden ${hasError ? 'border-naya-alerte' : ''}`}>
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2 flex-wrap min-w-0">
           <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs ${meta.chip}`}>
@@ -82,7 +82,7 @@ export default function SequenceStepCard({
             type="button"
             variant="ghost"
             size="icon"
-            className="h-7 w-7 hover:text-naya-mauve"
+            className="h-7 w-7 hover:text-naya-alerte"
             onClick={() => onRemove(index)}
             aria-label="Supprimer l'étape"
           >
@@ -131,10 +131,10 @@ export default function SequenceStepCard({
             value={step.intention}
             onChange={(e) => onChange(index, { intention: e.target.value })}
             placeholder="Ex. Présenter l'offre, relancer si pas de réponse…"
-            className={`h-9 text-sm w-full ${hasError ? 'border-naya-mauve' : ''}`}
+            className={`h-9 text-sm w-full ${hasError ? 'border-naya-alerte' : ''}`}
             aria-invalid={hasError}
           />
-          {hasError && <p className="text-xs text-naya-mauve">L'intention est requise.</p>}
+          {hasError && <p className="text-xs text-naya-alerte">L'intention est requise.</p>}
         </div>
 
         <div className="space-y-1 min-w-0">

@@ -29,7 +29,7 @@ export default function ProspectionAccessBar({ status }: { status?: ProspectionS
       </span>
       <div className="min-w-[80px] flex-1 max-w-xs h-1.5 rounded-full bg-naya-olive-10 overflow-hidden">
         <div
-          className={`h-full rounded-full transition-all ${m.atLimit ? 'bg-naya-mauve' : 'bg-naya-olive'}`}
+          className={`h-full rounded-full transition-all ${m.atLimit ? 'bg-naya-alerte' : 'bg-naya-olive'}`}
           style={{ width: `${m.percent}%` }}
         />
       </div>

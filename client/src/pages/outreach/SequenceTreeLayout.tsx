@@ -17,7 +17,7 @@ import {
 
 const AFFORDANCE_META: Record<Affordance, { Icon: LucideIcon; text: string }> = {
   positive: { Icon: Check, text: 'text-naya-olive-70' },
-  negative: { Icon: X, text: 'text-naya-mauve' },
+  negative: { Icon: X, text: 'text-naya-alerte' },
 };
 
 // Label d'une branche : pastille de canal + icône ✓/✗ + libellé de condition (« si invitation

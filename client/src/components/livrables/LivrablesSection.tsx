@@ -176,7 +176,7 @@ export default function LivrablesSection({
             value={b.content}
             onChange={(e) => maj(b.id, { content: e.target.value })}
           />
-          {b.erreur && <p className="text-xs text-naya-mauve">{b.erreur}</p>}
+          {b.erreur && <p className="text-xs text-naya-alerte">{b.erreur}</p>}
           <div className="flex gap-2">
             <Button size="sm" disabled={b.envoi || (b.kind === "texte" && !b.content.trim()) || (b.kind === "lien" && !b.url.trim())} onClick={() => deposer(b)}>
               {b.envoi ? t("livrables.saving") : b.erreur ? t("livrables.retry") : t("livrables.save")}

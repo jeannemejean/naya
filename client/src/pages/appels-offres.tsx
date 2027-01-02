@@ -296,7 +296,7 @@ export function ListeAppelsOffres({ enOnglet = false }: { enOnglet?: boolean }) 
               {isLoading && (
                 <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
               )}
-              {isError && <p className="text-sm text-naya-mauve">{t("appelsOffres.erreur")}</p>}
+              {isError && <p className="text-sm text-naya-alerte">{t("appelsOffres.erreur")}</p>}
               {vide && <p className="text-sm text-muted-foreground py-6">{t("appelsOffres.vide")}</p>}
               {rienAvecFiltres && <p className="text-sm text-muted-foreground py-6">{t("appelsOffres.aucunFiltre")}</p>}
 

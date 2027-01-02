@@ -896,7 +896,7 @@ export default function TodaysTasks() {
  if (ci.state === 'none') return null;
  const st = (task as any).scheduledTime as string;
  const cls = ci.state === 'now' ? 'bg-primary text-white'
- : ci.state === 'late' ? 'bg-naya-mauve/15 text-naya-mauve'
+ : ci.state === 'late' ? 'bg-naya-alerte/15 text-naya-alerte'
  : 'bg-naya-olive-10 text-naya-olive-70';
  const label = ci.state === 'now' ? ' · maintenant' : ci.state === 'late' ? ' · en retard' : '';
  return (

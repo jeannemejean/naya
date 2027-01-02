@@ -25,6 +25,8 @@ export default {
           sulphur:    "rgb(var(--naya-sulphur-rgb) / <alpha-value>)",
           salvia:     "rgb(var(--naya-salvia-rgb) / <alpha-value>)",
           mauve:      "rgb(var(--naya-mauve-rgb) / <alpha-value>)",
+          alerte:     "rgb(var(--naya-alerte-rgb) / <alpha-value>)",
+          bon:        "rgb(var(--bon-rgb) / <alpha-value>)",
           "olive-90": "rgb(var(--naya-olive-rgb) / 0.90)",
           "olive-70": "rgb(var(--naya-olive-rgb) / 0.75)",
           "olive-55": "rgb(var(--naya-olive-rgb) / 0.75)", // texte secondaire : ≥ 4,5:1 sur carte et fond

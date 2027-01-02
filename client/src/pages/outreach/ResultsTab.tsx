@@ -123,7 +123,7 @@ export default function ResultsTab({ campaignId }: ResultsTabProps) {
                     <MetricBar label="Envoyés" value={step.sent} max={stepMax} fillClass={meta.dot} />
                     <MetricBar label="Ouverts" value={step.opened} max={stepMax} fillClass="bg-naya-sulphur" />
                     <MetricBar label="Cliqués" value={step.clicked} max={stepMax} fillClass="bg-naya-salvia" />
-                    <MetricBar label="Bounces" value={step.bounced} max={stepMax} fillClass="bg-naya-mauve" />
+                    <MetricBar label="Bounces" value={step.bounced} max={stepMax} fillClass="bg-naya-alerte" />
                   </div>
                 </Card>
               );

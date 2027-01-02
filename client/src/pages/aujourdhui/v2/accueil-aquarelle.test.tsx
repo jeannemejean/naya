@@ -5,6 +5,7 @@ import { ProjectProvider } from "@/lib/project-context";
 import type { Carte } from "@shared/accueil";
 import type { TacheV2 } from "./journee";
 import { AccueilV2 } from "./AccueilV2";
+import QuickCapture from "@/components/quick-capture";
 
 const tache = (id: number, o: Partial<TacheV2> = {}): TacheV2 =>
   ({ id, title: `Tâche ${id}`, completed: false, scheduledTime: null, priority: 2, estimatedDuration: 30, projectId: null, source: null, ...o }) as TacheV2;
@@ -27,6 +28,11 @@ const page = (aquarelle: boolean, o: { prenom?: string; cartes?: Carte[]; taches
 };
 
 describe("Aujourd'hui", () => {
+  it("une note commencée tient dans la page, pas dans le champ : elle survit au changement de mise en page", () => {
+    const cache = cacheNeuf();
+    cache.setQueryData(["/api/auth/user"], { id: "1", firstName: "Essai" });
+    expect(rendre(<ProjectProvider><QuickCapture variante="pilule" brouillon={["mon brouillon", () => {}]} /></ProjectProvider>, cache)).toContain("mon brouillon");
+  });
   it.each([false, true])("rien ne manque (aquarelle : %s)", (aq) => {
     const h = page(aq);
     for (const x of ["Marquer « Tâche 1 » comme faite", "10:00", "14:00", "Valider", 'href="/semaine"', "Ce qui a changé (1)", 'href="/bilan"', "+38", "Une idée, une note pour Naya"]) expect(h).toContain(x);

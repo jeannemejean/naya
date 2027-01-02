@@ -115,7 +115,7 @@ export default function ActionsGroupees({ ids, projets, onFini }: {
         <Send className="h-3.5 w-3.5 mr-1" />{t("validationClient.groupe.envoyer")}
       </Button>
 
-      <Button size="sm" variant="outline" disabled={agir.isPending} className="text-[color:var(--mauve-texte)] border-[rgb(var(--ton-rose-rgb)/0.35)]"
+      <Button size="sm" variant="outline" disabled={agir.isPending} className="text-[color:var(--erreur-texte)] border-[rgb(var(--ton-rose-rgb)/0.35)]"
         onClick={() => { if (window.confirm(t("gestionPost.groupe.confirmerCorbeille", { count: ids.length }))) agir.mutate({ action: "supprimer" }); }}>
         <Trash2 className="h-3.5 w-3.5 mr-1" />{t("gestionPost.groupe.supprimer")}
       </Button>

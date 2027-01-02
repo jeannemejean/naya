@@ -22,7 +22,7 @@ export default function IndicateursCarte({ mois }: { mois: Mois }) {
               <p className="text-[11px] text-muted-foreground">{t(`mesure.indicateurs.${ind}.nom`)}</p>
               <p className="text-lg font-semibold tabular-nums text-foreground">{v ?? <span className="text-sm font-normal text-muted-foreground">{t("mesure.indicateurs.manque")}</span>}</p>
               {ecart && (
-                <p className={`text-[11px] tabular-nums ${bon ? "text-naya-salvia" : "text-naya-mauve"}`}>{t("mesure.indicateurs.vsPrecedent", { ecart })}</p>
+                <p className={`text-[11px] tabular-nums ${bon ? "text-naya-bon" : "text-naya-alerte"}`}>{t("mesure.indicateurs.vsPrecedent", { ecart })}</p>
               )}
               {!v && <p className="text-[10px] text-muted-foreground">{t(`mesure.indicateurs.${ind}.besoin`)}</p>}
             </Card>

@@ -227,7 +227,7 @@ export default function ProjectSummaryBar({
         </div>
 
         {aiLimitReached && (
-          <p className="mt-3 text-sm text-naya-mauve">
+          <p className="mt-3 text-sm text-naya-alerte">
             Limite d'utilisation de l'IA atteinte pour ce mois-ci.
           </p>
         )}

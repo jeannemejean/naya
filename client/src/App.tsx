@@ -27,7 +27,7 @@ import { ErrorBoundary, oublierLecturesRatees } from "@/components/ErrorBoundary
 import NouvelleVersionBanner from "@/components/NouvelleVersionBanner";
 import { AmbianceSaison } from "@/components/AmbianceSaison";
 import { useAccueilV2Actif } from "@/lib/accueil";
-import { useAquarelle } from "@/lib/aquarelle";
+import { accorderAquarelle, useAquarelle } from "@/lib/aquarelle";
 import { useStrategiesActif } from "@/lib/strategies";
 import RedirectionOnglet, { RedirectionAppelsOffres } from "@/pages/project/RedirectionOnglet";
 
@@ -87,11 +87,10 @@ function ClasseThemeV2() {
 /** Hors de la zone connectée : elle doit aussi RETIRER la classe à l'écran d'entrée. */
 function ClasseAquarelle() {
  const visible = useAquarelle();
- const { isLoading } = useAuth();
+ const { isLoading, isAuthenticated } = useAuth();
  useLayoutEffect(() => {
- // Tant que la session se vérifie, on garde ce qu'index.html a posé : pas d'aller-retour visible.
- if (!isLoading) document.documentElement.classList.toggle("aquarelle", visible);
- }, [visible, isLoading]);
+ accorderAquarelle({ enCours: isLoading, connecte: isAuthenticated, visible }, document.documentElement.classList);
+ }, [visible, isLoading, isAuthenticated]);
  return null;
 }
 

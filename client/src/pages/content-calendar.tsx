@@ -182,7 +182,7 @@ function PastillePublication({ item }: { item: Content }) {
  if (!pastille) return null;
  const ton = {
  publie: 'bg-naya-olive-10 text-naya-olive',
- echec: 'bg-[rgb(var(--ton-rose-rgb)/0.15)] text-[color:var(--mauve-texte)]',
+ echec: 'bg-[rgb(var(--ton-rose-rgb)/0.15)] text-[color:var(--erreur-texte)]',
  enCours: 'bg-naya-olive-10 text-naya-olive-70',
  programme: 'bg-naya-olive text-white',
  }[pastille];
@@ -761,7 +761,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  </p>
  {receptionImportResult.errors.length > 0 && (
  <div className="bg-[rgb(var(--ton-rose-rgb)/0.08)] border border-[rgb(var(--ton-rose-rgb)/0.25)] rounded-lg p-3 space-y-1.5 max-h-40 overflow-y-auto">
- <p className="text-xs text-naya-mauve">{t('contentCalendar.reception.importErrorsTitle')}</p>
+ <p className="text-xs text-naya-alerte">{t('contentCalendar.reception.importErrorsTitle')}</p>
  {normalizeReceptionImportErrors(receptionImportResult.errors).map(row => (
  <p key={row.key} className="text-xs text-naya-olive-55">
  {row.kind === 'line'
@@ -968,7 +968,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
 
  const getCharacterStatus = (count: number, limit: number) => {
  const percentage = (count / limit) * 100;
- if (percentage >= 100) return { status: 'error', color: 'text-[color:var(--mauve-texte)]' };
+ if (percentage >= 100) return { status: 'error', color: 'text-[color:var(--erreur-texte)]' };
  if (percentage >= 90) return { status: 'warning', color: 'text-[color:var(--sulphur-texte)]' };
  if (percentage >= 75) return { status: 'caution', color: 'text-[color:var(--sulphur-texte)]' };
  return { status: 'ok', color: 'text-naya-cream0' };
@@ -1170,7 +1170,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  className="w-6 h-6 rounded bg-[rgb(var(--ton-rose-rgb)/0.12)] hover:bg-[rgb(var(--ton-rose-rgb)/0.20)] flex items-center justify-center"
  onClick={() => deleteContentMutation.mutate(item.id)}
  >
- <Trash2 className="w-3.5 h-3.5 text-naya-mauve" />
+ <Trash2 className="w-3.5 h-3.5 text-naya-alerte" />
  </button>
  )}
  </div>
@@ -2119,7 +2119,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  size="sm"
  onClick={() => disconnectAccountMutation.mutate(connectedAccount.id)}
  disabled={disconnectAccountMutation.isPending}
- className="w-full text-[color:var(--mauve-texte)] border-[rgb(var(--ton-rose-rgb)/0.35)] hover:bg-[rgb(var(--ton-rose-rgb)/0.12)]"
+ className="w-full text-[color:var(--erreur-texte)] border-[rgb(var(--ton-rose-rgb)/0.35)] hover:bg-[rgb(var(--ton-rose-rgb)/0.12)]"
  data-testid={`disconnect-${platform.value}`}
  >
  {disconnectAccountMutation.isPending ? t('contentCalendar.disconnecting') : t('contentCalendar.disconnect')}

@@ -120,7 +120,7 @@ function ContenuGestion({ projets }: { projets: MarqueMin[] }) {
               <Button type="button" variant="ghost" size="sm" onClick={() => setEdition(g.id)}>{t("groupesMarques.modifier")}</Button>
               <Button type="button" variant="ghost" size="sm" aria-label={t("groupesMarques.supprimer")} disabled={supprimer.isPending}
                 onClick={() => { if (window.confirm(t("groupesMarques.confirmerSuppression", { nom: g.nom }))) supprimer.mutate(g.id); }}>
-                <Trash2 className="h-4 w-4 text-naya-mauve" />
+                <Trash2 className="h-4 w-4 text-naya-alerte" />
               </Button>
             </div>
           )))}

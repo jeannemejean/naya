@@ -430,7 +430,7 @@ export default function ReadingHub({ onSearchClick }: ReadingHubProps) {
  variant="ghost"
  size="sm"
  onClick={() => deleteArticleMutation.mutate(article.id)}
- className="h-8 w-8 p-0 text-naya-mauve hover:bg-[rgb(var(--ton-rose-rgb)/0.12)]"
+ className="h-8 w-8 p-0 text-naya-alerte hover:bg-[rgb(var(--ton-rose-rgb)/0.12)]"
  >
  <Trash2 className="h-4 w-4" />
  </Button>

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { aquarelleVisible, MEMOIRE_AQUARELLE, oublierAquarelle } from "./aquarelle";
+import { accorderAquarelle, aquarelleVisible, MEMOIRE_AQUARELLE, oublierAquarelle } from "./aquarelle";
 import { lireActif } from "./accueil";
 
 const base = { permis: true, connecte: true, telephone: false, chemin: "/projects" };
@@ -40,6 +40,17 @@ describe("la mémoire du navigateur", () => {
     expect(m[MEMOIRE_AQUARELLE]).toBeUndefined();
   });
   it("sans stockage, rien ne casse", () => { vi.stubGlobal("localStorage", undefined); expect(() => oublierAquarelle()).not.toThrow(); });
+});
+
+describe("la session", () => {
+  const jouer = (x: { enCours: boolean; connecte: boolean; visible: boolean }) => {
+    const m = memoire({ [MEMOIRE_AQUARELLE]: "1" }); const poses: unknown[] = [];
+    accorderAquarelle(x, { toggle: (c: string, v?: boolean) => { poses.push([c, v]); return !!v; } });
+    return { poses, memoire: m[MEMOIRE_AQUARELLE] };
+  };
+  it("expirée : ni style, ni souvenir pour le compte suivant", () => expect(jouer({ enCours: false, connecte: false, visible: false })).toEqual({ poses: [["aquarelle", false]], memoire: undefined }));
+  it("en cours de vérification : on ne touche à rien", () => expect(jouer({ enCours: true, connecte: false, visible: false })).toEqual({ poses: [], memoire: "1" }));
+  it("ouverte : le style, et on s'en souvient", () => expect(jouer({ enCours: false, connecte: true, visible: true })).toEqual({ poses: [["aquarelle", true]], memoire: "1" }));
 });
 
 describe("avant le premier affichage (script d'index.html)", () => {

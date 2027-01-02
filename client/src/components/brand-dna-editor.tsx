@@ -48,7 +48,7 @@ export function KeywordChipInput({
       {values.map(kw => (
         <span key={kw} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs bg-primary/10 text-primary border border-primary/20">
           {kw}
-          <button type="button" onClick={() => onChange(values.filter(v => v !== kw))} className="hover:text-naya-mauve transition-colors leading-none">×</button>
+          <button type="button" onClick={() => onChange(values.filter(v => v !== kw))} className="hover:text-naya-alerte transition-colors leading-none">×</button>
         </span>
       ))}
       {values.length < max && (
@@ -175,7 +175,7 @@ export function PillarListEditor({
             </div>
             <div className="flex gap-1 flex-shrink-0">
               <button onClick={() => startEdit(i)} className="text-[10px] text-naya-olive-35 hover:text-primary transition-colors px-1">{t('brandDna.edit')}</button>
-              <button onClick={() => removePillar(i)} className="text-[10px] text-naya-olive-35 hover:text-naya-mauve transition-colors px-1">{t('brandDna.remove')}</button>
+              <button onClick={() => removePillar(i)} className="text-[10px] text-naya-olive-35 hover:text-naya-alerte transition-colors px-1">{t('brandDna.remove')}</button>
             </div>
           </div>
         </div>
@@ -323,7 +323,7 @@ export function MilestoneListEditor({
               </div>
               <div className="flex gap-1 flex-shrink-0">
                 <button onClick={() => startEdit(i)} className="text-[10px] text-naya-olive-35 hover:text-primary transition-colors px-1">{t('brandDna.edit')}</button>
-                <button onClick={() => onChange(milestones.filter((_, j) => j !== i))} className="text-[10px] text-naya-olive-35 hover:text-naya-mauve transition-colors px-1">{t('brandDna.remove')}</button>
+                <button onClick={() => onChange(milestones.filter((_, j) => j !== i))} className="text-[10px] text-naya-olive-35 hover:text-naya-alerte transition-colors px-1">{t('brandDna.remove')}</button>
               </div>
             </div>
           </div>

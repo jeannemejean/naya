@@ -44,7 +44,7 @@ export default function ListePosts({ posts, actif, enRedaction, onChoisir }: {
             <p className="mt-1 text-sm font-medium text-foreground line-clamp-2">{p.title}</p>
             <div className="mt-1 flex items-center gap-2 text-[11px]">
               <span className="text-muted-foreground">{redige ? t("atelier.etat.redaction") : t(`atelier.etat.${p.etat}`)}</span>
-              {manque && <span className="text-naya-mauve">{t("atelier.ilManque")}</span>}
+              {manque && <span className="text-naya-alerte">{t("atelier.ilManque")}</span>}
               {p.projet && <span className="ml-auto truncate max-w-[45%] text-muted-foreground">{p.projet}</span>}
             </div>
           </button>

@@ -190,7 +190,7 @@ export default function TaskWorkspace({ task, project, open, onClose, onDeleted,
  </button>
  <button
  onClick={() => { setShowDeleteConfirm(v => !v); setShowReschedule(false); }}
- className="p-1.5 rounded-md text-naya-olive-35 hover:text-[color:var(--mauve-texte)] hover:bg-[rgb(var(--ton-rose-rgb)/0.12)] transition-colors"
+ className="p-1.5 rounded-md text-naya-olive-35 hover:text-[color:var(--erreur-texte)] hover:bg-[rgb(var(--ton-rose-rgb)/0.12)] transition-colors"
  title="Supprimer"
  >
  <Trash2 className="h-4 w-4" />
@@ -232,13 +232,13 @@ export default function TaskWorkspace({ task, project, open, onClose, onDeleted,
  {/* Confirmation suppression */}
  {showDeleteConfirm && (
  <div className="mt-3 p-3 bg-[rgb(var(--ton-rose-rgb)/0.12)] rounded-lg border border-[rgb(var(--ton-rose-rgb)/0.35)] ">
- <p className="text-xs text-[color:var(--mauve-texte)] mb-2">Supprimer cette tâche définitivement ?</p>
+ <p className="text-xs text-[color:var(--erreur-texte)] mb-2">Supprimer cette tâche définitivement ?</p>
  <div className="flex gap-2 justify-end">
  <button onClick={() => setShowDeleteConfirm(false)} className="text-xs text-naya-cream0 hover:text-naya-olive-70 px-2 py-1">Annuler</button>
  <button
  onClick={() => deleteMutation.mutate()}
  disabled={deleteMutation.isPending}
- className="text-xs px-3 py-1 bg-naya-mauve text-white rounded-md hover:bg-naya-mauve disabled:opacity-50 transition-colors"
+ className="text-xs px-3 py-1 bg-naya-alerte text-white rounded-md hover:bg-naya-alerte disabled:opacity-50 transition-colors"
  >
  {deleteMutation.isPending ? "..." : "Supprimer"}
  </button>

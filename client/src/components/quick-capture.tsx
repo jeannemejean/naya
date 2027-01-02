@@ -29,13 +29,15 @@ const CLASSIFIED_TYPE_CONFIG: Record<string, { icon: string; colorClass: string;
 // « carte » : le bloc complet de l'ancien dashboard (champ + boîte de réception).
 // « pilule » : le champ discret de l'accueil, suivi de la boîte de réception repliée
 // (« Tes notes (n) »), qui n'apparaît que s'il reste des notes à traiter.
-export default function QuickCapture({ variante = "carte" }: { variante?: "carte" | "pilule" }) {
+// « brouillon » : le texte en cours, tenu par la page quand sa mise en page peut changer (fenêtre agrandie ou réduite).
+export default function QuickCapture({ variante = "carte", brouillon }: { variante?: "carte" | "pilule"; brouillon?: [string, (texte: string) => void] }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const { activeProjectId } = useProject();
   const pageVisible = usePageVisible();
-  const [content, setContent] = useState("");
+  const interne = useState("");
+  const [content, setContent] = brouillon ?? interne;
   const [classifyingIds, setClassifyingIds] = useState<Set<number>>(new Set());
   const [expandedMilestones, setExpandedMilestones] = useState<Set<number>>(new Set());
   const [notesOuvertes, setNotesOuvertes] = useState(false);

@@ -152,7 +152,7 @@ export default function ProgrammationPost({
           <p className="text-xs text-naya-olive-55 mt-0.5 ml-6">{compte} — {format}</p>
           {problemes.filter(p => p !== "date_passee").length > 0 && (
             <ul className="mt-2 ml-6 space-y-0.5">
-              {problemes.filter(p => p !== "date_passee").map(p => <li key={p} className="text-xs text-[color:var(--mauve-texte)]">{libelleProbleme(p)}</li>)}
+              {problemes.filter(p => p !== "date_passee").map(p => <li key={p} className="text-xs text-[color:var(--erreur-texte)]">{libelleProbleme(p)}</li>)}
             </ul>
           )}
         </div>
@@ -172,7 +172,7 @@ export default function ProgrammationPost({
     contenu = (
       <div className="space-y-2">
         {echec && (
-          <p className="flex items-start gap-2 text-sm text-[color:var(--mauve-texte)]">
+          <p className="flex items-start gap-2 text-sm text-[color:var(--erreur-texte)]">
             <AlertTriangle className="h-4 w-4 mt-0.5 flex-shrink-0" />
             <span>{t("programmation.echec")}{raison ? ` ${raison}` : ""}</span>
           </p>

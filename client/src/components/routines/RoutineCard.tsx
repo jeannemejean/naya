@@ -74,7 +74,7 @@ export default function RoutineCard({
         </p>
       )}
       {routine?.derniereErreur && (
-        <p className="text-xs text-naya-mauve">{routine.derniereErreur}</p>
+        <p className="text-xs text-naya-alerte">{routine.derniereErreur}</p>
       )}
       {actif && routine?.prochainPassage && (
         <p className="text-[11px] text-muted-foreground">{t("routines.prochain", { date: date(routine.prochainPassage) })}</p>

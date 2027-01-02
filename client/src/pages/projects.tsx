@@ -902,7 +902,7 @@ export default function Projects({ onSearchClick }: ProjectsProps) {
  <Button
  size="sm"
  variant="ghost"
- className="gap-1 text-naya-mauve hover:text-[color:var(--mauve-texte)]"
+ className="gap-1 text-naya-alerte hover:text-[color:var(--erreur-texte)]"
  onClick={() => deleteProjectMutation.mutate(selectedProject.id)}
  disabled={deleteProjectMutation.isPending}
  >

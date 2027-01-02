@@ -22,7 +22,7 @@ const badgeVariants = cva(
         salvia:      "bg-[rgb(var(--ton-bleu-rgb)/0.22)] text-[color:var(--salvia-texte)]",
         mauve:       "bg-[rgb(var(--ton-rose-rgb)/0.22)] text-[color:var(--mauve-texte)]",
         outline:     "bg-transparent text-naya-olive-70 border border-naya-olive-18",
-        destructive: "bg-[rgb(var(--ton-rose-rgb)/0.22)] text-[color:var(--mauve-texte)]",
+        destructive: "bg-[rgb(var(--ton-rose-rgb)/0.22)] text-[color:var(--erreur-texte)]",
       },
     },
     defaultVariants: { variant: "default" },

@@ -120,7 +120,7 @@ export default function GestionPost({ postId, projets, projetCourantId }: { post
                   </div>
                   <button type="button" onClick={() => retirer.mutate(n.id)} aria-label={t("gestionPost.notes.supprimer")} title={t("gestionPost.notes.supprimer")}
                     className="opacity-60 hover:opacity-100">
-                    <Trash2 className="h-3.5 w-3.5 text-naya-mauve" />
+                    <Trash2 className="h-3.5 w-3.5 text-naya-alerte" />
                   </button>
                 </li>
               ))}
@@ -128,7 +128,7 @@ export default function GestionPost({ postId, projets, projetCourantId }: { post
           )}
           <Textarea value={texte} onChange={(e) => setTexte(e.target.value)} rows={2} placeholder={t("gestionPost.notes.placeholder")} />
           <div className="flex items-center justify-between">
-            <span className={`text-[10px] ${trop ? "text-[color:var(--mauve-texte)]" : "text-naya-olive-35"}`}>{t("gestionPost.notes.compteur", { n: texte.trim().length, max: TEXTE_NOTE_MAX })}</span>
+            <span className={`text-[10px] ${trop ? "text-[color:var(--erreur-texte)]" : "text-naya-olive-35"}`}>{t("gestionPost.notes.compteur", { n: texte.trim().length, max: TEXTE_NOTE_MAX })}</span>
             <Button size="sm" type="button" disabled={!texte.trim() || trop || ajouter.isPending} onClick={() => ajouter.mutate()}>
               {t("gestionPost.notes.ajouter")}
             </Button>
