@@ -14,15 +14,17 @@ vi.mock("../prospection-access", async (io) => ({
 }));
 vi.mock("../routines/garde", () => ({ gardeDepense: vi.fn(async () => null) }));
 vi.mock("../prospection-verification", () => ({ synchroniserValidationsProspection: vi.fn(async () => ({})) }));
+vi.mock("../email-finder", () => ({ emailFinderActif: vi.fn(() => false), chercherEmailPourLead: vi.fn(), noterAdresseIntrouvable: vi.fn(async () => {}) }));
 vi.mock("./ecrire-sequence", () => ({ ecrireSequence: vi.fn(async () => ({ steps: [], etapes: [] })) }));
 
 import { storage } from "../../storage";
 import * as pipeline from "../prospection-pipeline";
 import * as access from "../prospection-access";
 import * as garde from "../routines/garde";
+import * as finder from "../email-finder";
 import { ecrireSequence } from "./ecrire-sequence";
 import { synchroniserValidationsProspection } from "../prospection-verification";
-import { choisirAPreparer, preparerCampagne, passagePreparation, _reinitialiser } from "./preparation-auto";
+import { ADRESSES_PAR_PASSAGE, choisirAPreparer, preparerCampagne, passagePreparation, rechercherAdresses, _reinitialiser } from "./preparation-auto";
 
 const MAINTENANT = new Date("2026-12-15T10:00:00Z");
 const neuf = (id: number, o: any = {}) => ({ id, stage: "identified", enriched: false, archivedAt: null, validatedAt: null, tags: [], linkedinUrl: `https://linkedin.com/in/p${id}`, ...o });
@@ -218,5 +220,59 @@ describe("passagePreparation", () => {
     (garde.gardeDepense as any).mockImplementation(async (u: string) => (u === "u2" ? { statut: "rien_a_faire", resume: "budget" } : null));
     await passagePreparation(MAINTENANT);
     expect((storage.getLeadsByCampaign as any).mock.calls.map((c: any[]) => c[0])).toEqual([5]);
+  });
+});
+
+describe("rechercherAdresses : l'adresse se cherche pendant la préparation", () => {
+  const lu = (id: number, o: any = {}) => neuf(id, { stage: "messages_ready", enriched: true, email: null, enrichedProfile: {}, ...o });
+  const cherches = () => (finder.chercherEmailPourLead as any).mock.calls.map((c: any[]) => c[1]);
+  beforeEach(() => {
+    vi.clearAllMocks();
+    _reinitialiser();
+    (finder.emailFinderActif as any).mockReturnValue(true);
+    (finder.chercherEmailPourLead as any).mockResolvedValue({ statut: "introuvable", domaine: "x" });
+  });
+
+  it("une fois par personne lue, sans attendre la validation", async () => {
+    await rechercherAdresses("u1", [
+      lu(1), lu(2, { stage: "identified" }), neuf(3), lu(4, { email: "a@b.com" }), lu(5, { enrichedProfile: { rechercheEmail: { statut: "introuvable" } } }),
+      lu(6, { validatedAt: MAINTENANT }), lu(7, { archivedAt: MAINTENANT }), lu(8, { tags: ["naya_test"] }), lu(9, { stage: "no_follow" }),
+      neuf(10, { stage: "messages_ready" }),
+    ], MAINTENANT);
+    expect(cherches()).toEqual([1, 2, 10]);
+    expect((finder.chercherEmailPourLead as any).mock.calls[0]).toEqual(["u1", 1, { auto: true }]);
+  });
+  it("rien pour un compte où la recherche est fermée", async () => {
+    (finder.emailFinderActif as any).mockReturnValue(false);
+    await rechercherAdresses("u1", [lu(1)], MAINTENANT);
+    expect(finder.chercherEmailPourLead).not.toHaveBeenCalled();
+  });
+  it("un nombre borné par passage", async () => {
+    await rechercherAdresses("u1", Array.from({ length: ADRESSES_PAR_PASSAGE + 4 }, (_, i) => lu(i + 1)), MAINTENANT);
+    expect(cherches()).toHaveLength(ADRESSES_PAR_PASSAGE);
+  });
+  it("service en panne : un essai par heure, et au troisième la personne n'attend plus", async () => {
+    (finder.chercherEmailPourLead as any).mockResolvedValue({ statut: "erreur", message: "icypeas_500" });
+    const a = (h: number) => new Date(MAINTENANT.getTime() + h * 3600_000);
+    await rechercherAdresses("u1", [lu(1)], a(0));
+    await rechercherAdresses("u1", [lu(1)], a(0.5));
+    expect(cherches()).toHaveLength(1);
+    await rechercherAdresses("u1", [lu(1)], a(1));
+    expect(finder.noterAdresseIntrouvable).not.toHaveBeenCalled();
+    await rechercherAdresses("u1", [lu(1)], a(2));
+    expect(finder.noterAdresseIntrouvable).toHaveBeenCalledWith("u1", 1, "panne");
+  });
+  it("une exception compte comme une panne et n'arrête pas les autres", async () => {
+    (finder.chercherEmailPourLead as any).mockRejectedValueOnce(new Error("coupé"));
+    await rechercherAdresses("u1", [lu(1), lu(2)], MAINTENANT);
+    expect(cherches()).toEqual([1, 2]);
+  });
+  it("préparer une campagne cherche les adresses avant d'écrire", async () => {
+    (access.hasProspectionEnrichment as any).mockResolvedValue(true);
+    (access.getLinkedInRequestsThisWeek as any).mockResolvedValue(30);
+    (storage.getLeadsByCampaign as any).mockResolvedValue([lu(1)]);
+    await preparerCampagne("u1", campagne, MAINTENANT);
+    expect(cherches()).toEqual([1]);
+    expect((finder.chercherEmailPourLead as any).mock.invocationCallOrder[0]).toBeLessThan((ecrireSequence as any).mock.invocationCallOrder[0]);
   });
 });

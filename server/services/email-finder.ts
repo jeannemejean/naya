@@ -6,6 +6,7 @@
 // n'est donc ouverte qu'aux comptes listés dans EMAIL_FINDER_USERS (jamais aux autres
 // utilisateurs, qui consommeraient ses crédits).
 import { storage } from "../storage";
+import { lirePosteEtEntreprise, ressembleAUnPoste } from "./prospection-entreprises";
 
 const API = "https://app.icypeas.com/api";
 
@@ -26,6 +27,48 @@ export function decouperNom(nom: string): { prenom: string; nom: string } | null
   const mots = nom.trim().split(/\s+/).filter(Boolean);
   if (mots.length < 2) return null;
   return { prenom: mots[0], nom: mots.slice(1).join(" ") };
+}
+
+/** Une marque écrite à la place du nom (« alison lush jewellery design »). */
+const MOTS_DE_MARQUE = /\b(?:design|designs|studio|studios|jewell?ery|agency|agence|collection|collections|official|ltd|limited)\b/i;
+
+/** Le nom à chercher, ou null : un nom abrégé (« Grant A. »), un poste ou une marque à sa place. PURE. */
+export function nomPourRecherche(brut: string | null | undefined): string | null {
+  const nom = (brut ?? "").replace(/\([^)]*\)/g, " ").split(/[,|]/)[0].replace(/[^\p{L}\p{M}'’.\- ]/gu, " ").replace(/\s+/g, " ").trim();
+  const mots = nom.split(" ").filter(Boolean);
+  if (mots.length < 2 || mots.length > 5 || ressembleAUnPoste(nom) || POSTE_ANGLAIS.test(nom) || MOTS_DE_MARQUE.test(nom)) return null;
+  // « Grant A. », « Rach L J. » : LinkedIn cache le nom de famille, la recherche tomberait à côté.
+  return mots[mots.length - 1].replace(/\W/g, "").length <= 1 ? null : nom;
+}
+
+/** Postes anglais que `ressembleAUnPoste` ne connaît pas : « Brand Director », « Fashion Buyer ». */
+const POSTE_ANGLAIS = /\b(?:director|buyer|stylist|specialist|officer|advis[eo]r|strategist|merchandiser|executive|editor|merchandising)\b/i;
+const PAS_UNE_MARQUE = /^(?:stealth\b.*|confidenti(?:al|el(?:le)?)|n\/?a|none|aucune?|-+)$/i;
+
+/** Le nom de marque porté par un texte libre (« Brand Director at DELSEY PARIS »), ou null. */
+function marqueDans(texte: unknown): string | null {
+  if (typeof texte !== "string") return null;
+  const t = texte.trim();
+  // Un titre coupé par Google finit par des points de suspension : le nom n'est pas entier.
+  if (!t || /(?:\.\.\.|…)$/.test(t)) return null;
+  const marque = lirePosteEtEntreprise(null, t).company?.split("/")[0].trim() ?? "";
+  return !marque || ressembleAUnPoste(marque) || POSTE_ANGLAIS.test(marque) || PAS_UNE_MARQUE.test(marque) ? null : marque;
+}
+
+export interface FicheAChercher {
+  name?: string | null; company?: string | null; role?: string | null;
+  notes?: string | null; strategicNotes?: string | null; enrichedProfile?: any;
+}
+
+/** La marque de la personne : sa fiche, sinon son profil LinkedIn, sinon son poste (« Founder at X »). PURE. */
+export function marquePourRecherche(lead: FicheAChercher): string | null {
+  const li = lead.enrichedProfile?.linkedin;
+  const poste = typeof lead.role === "string" && /\s(?:chez|at|@)\s/i.test(lead.role) ? lead.role : null;
+  for (const texte of [lead.company, li?.company, li?.raw?.current_company?.name, poste]) {
+    const marque = marqueDans(texte);
+    if (marque) return marque;
+  }
+  return null;
 }
 
 const lettres = (s: string) =>
@@ -49,8 +92,8 @@ const SITES_TIERS = /(linkedin|instagram|facebook|twitter|x\.com|tiktok|youtube|
  * ressemble à celui de la marque (ex. « universalworks.com » pour Universal Works) ;
  * sinon le nom de la marque, qu'Icypeas sait aussi résoudre (moins bien).
  */
-export function domainePourRecherche(lead: { company?: string | null; notes?: string | null; strategicNotes?: string | null }): string | null {
-  const marque = (lead.company ?? "").split("/")[0].trim();
+export function domainePourRecherche(lead: FicheAChercher): string | null {
+  const marque = marquePourRecherche(lead) ?? "";
   const cle = lettres(marque);
   const texte = `${lead.notes ?? ""}\n${lead.strategicNotes ?? ""}`;
   if (cle.length >= 3) {
@@ -107,6 +150,19 @@ export async function chercherIcypeas(
 const dateFr = (d: Date) => d.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" });
 
 /**
+ * Note qu'aucune adresse ne sera trouvée (recherche impossible, ou service en panne trop longtemps) :
+ * sans trace, la personne attendrait indéfiniment dans « Naya prépare ».
+ */
+export async function noterAdresseIntrouvable(userId: string, leadId: number, raison: "nom_ou_marque_manquant" | "panne"): Promise<void> {
+  const lead: any = await storage.getLead(leadId, userId);
+  const profil = lead?.enrichedProfile && typeof lead.enrichedProfile === "object" ? lead.enrichedProfile : {};
+  if (!lead || lead.email || profil.rechercheEmail) return;
+  await storage.updateLead(leadId, userId, {
+    enrichedProfile: { ...profil, rechercheEmail: { statut: "introuvable", raison, le: new Date().toISOString() } },
+  } as any);
+}
+
+/**
  * Cherche l'adresse d'un prospect et la range sur sa fiche (adresse + note de fiabilité).
  * `auto` : appel déclenché par la validation — ne relance pas une recherche déjà faite.
  */
@@ -122,9 +178,13 @@ export async function chercherEmailPourLead(
   if (lead.email && opts.auto) return { statut: "ignore", raison: "deja_un_email" };
   const profil = (lead.enrichedProfile && typeof lead.enrichedProfile === "object") ? lead.enrichedProfile : {};
   if (opts.auto && profil.rechercheEmail) return { statut: "ignore", raison: "deja_cherche" };
-  const nom = decouperNom(lead.name ?? "");
+  const propre = nomPourRecherche(lead.name);
+  const nom = propre ? decouperNom(propre) : null;
   const domaine = opts.domaine?.trim() ? normaliserDomaine(opts.domaine) : domainePourRecherche(lead);
-  if (!nom || !domaine) return { statut: "ignore", raison: "nom_ou_marque_manquant" };
+  if (!nom || !domaine) {
+    if (opts.auto) await noterAdresseIntrouvable(userId, leadId, "nom_ou_marque_manquant");
+    return { statut: "ignore", raison: "nom_ou_marque_manquant" };
+  }
 
   const issue = await chercherIcypeas({ ...nom, domaine }, deps);
   if (issue.statut === "erreur") {

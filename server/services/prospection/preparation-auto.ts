@@ -14,6 +14,7 @@ import {
 } from "../prospection-access";
 import { LINKEDIN_WEEKLY_LIMIT } from "../prospection-config";
 import { gardeDepense } from "../routines/garde";
+import { chercherEmailPourLead, emailFinderActif, noterAdresseIntrouvable } from "../email-finder";
 import { ecrireSequence } from "./ecrire-sequence";
 import { briefActionnable, lireBrief } from "./brief";
 import { etapeApresEnrichissement } from "../prospection-validation";
@@ -38,10 +39,12 @@ const completes = new Set<number>();
 const ecritures = new Map<number, number>();
 /** Essais où un message restait trop proche d'un précédent (il n'est alors pas gardé). */
 const tropProches = new Map<number, number>();
+/** Recherches d'adresse en panne : combien, et la dernière. */
+const pannesAdresse = new Map<number, { n: number; le: number }>();
 const enCours = new Set<number>();
 
 export function _reinitialiser() {
-  essais.clear(); completes.clear(); ecritures.clear(); tropProches.clear(); enCours.clear();
+  essais.clear(); completes.clear(); ecritures.clear(); tropProches.clear(); pannesAdresse.clear(); enCours.clear();
 }
 
 type LeadMin = {
@@ -80,6 +83,45 @@ export function redactionARefaire(l: any, maintenant: Date): boolean {
   return !brief || briefActionnable(brief);
 }
 
+/** Une recherche dure jusqu'à une minute : quelques-unes à la fois, le reste au passage suivant. */
+export const ADRESSES_PAR_PASSAGE = 12;
+const ADRESSES_EN_MEME_TEMPS = 4;
+const PANNES_MAX = 3;
+
+/**
+ * L'adresse e-mail fait partie de la préparation (demande de Jeanne, 2 janv. 2027) : une seule
+ * recherche par personne lue, avant qu'elle arrive dans « À toi ». Une personne déjà validée est
+ * laissée tranquille : son envoi est décidé avec ce qu'on savait d'elle.
+ */
+export async function rechercherAdresses(userId: string, leads: any[], maintenant: Date): Promise<void> {
+  if (!emailFinderActif(userId)) return;
+  const file = leads.filter((l) => {
+    if (l.email || l.validatedAt || l.archivedAt || estLeadTest(l) || l.enrichedProfile?.rechercheEmail) return false;
+    if (l.stage !== "messages_ready" && !(l.enriched && (!l.stage || l.stage === "identified"))) return false;
+    const panne = pannesAdresse.get(l.id);
+    return !panne || maintenant.getTime() - panne.le >= DELAI_REPRISE_MS;
+  }).slice(0, ADRESSES_PAR_PASSAGE);
+
+  const chercher = async (l: any) => {
+    let message: string;
+    try {
+      const r = await chercherEmailPourLead(userId, l.id, { auto: true });
+      if (r.statut === "trouve") l.email = r.email;
+      if (r.statut !== "erreur") return void pannesAdresse.delete(l.id);
+      message = r.message;
+    } catch (e: any) {
+      message = e?.message ?? String(e);
+    }
+    const n = (pannesAdresse.get(l.id)?.n ?? 0) + 1;
+    pannesAdresse.set(l.id, { n, le: maintenant.getTime() });
+    console.warn(`[prospection/preparation] adresse du prospect ${l.id}, essai ${n} : ${message}`);
+    if (n >= PANNES_MAX) await noterAdresseIntrouvable(userId, l.id, "panne").catch((e: any) => console.error("[prospection/preparation] adresse :", e?.message));
+  };
+  await Promise.all(Array.from({ length: ADRESSES_EN_MEME_TEMPS }, async () => {
+    for (let l = file.shift(); l && !arretDemande(); l = file.shift()) await chercher(l);
+  }));
+}
+
 export interface BilanPreparationCampagne { prepares: number; etat: EtatEnrichissement; enAttenteLimite: number }
 
 /** Prépare les nouveaux prospects d'une campagne, puis écrit toute la séquence des prospects à valider. */
@@ -108,6 +150,8 @@ export async function preparerCampagne(userId: string, campaign: any, maintenant
       }
       leads = await storage.getLeadsByCampaign(campaign.id, userId);
     }
+
+    await rechercherAdresses(userId, leads, maintenant);
 
     // Tous les messages écrits avant de valider : l'enrichissement n'écrit que les premières touches.
     // Une rédaction ratée est reprise ici : sans cela, le prospect restait « préparé » sans message.

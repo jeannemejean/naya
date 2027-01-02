@@ -10,7 +10,7 @@ vi.mock("../storage", () => ({
 
 import {
   emailFinderActif, decouperNom, normaliserDomaine, domainePourRecherche, lireResultat,
-  chercherIcypeas, chercherEmailPourLead,
+  chercherIcypeas, chercherEmailPourLead, marquePourRecherche, nomPourRecherche, noterAdresseIntrouvable,
 } from "./email-finder";
 
 const ENV = { ICYPEAS_API_KEY: "k", EMAIL_FINDER_USERS: "jeanne, autre" } as any;
@@ -53,6 +53,43 @@ describe("helpers", () => {
     expect(lireResultat({ results: { emails: [{ email: "A@x.com", certainty: "ultra_sure" }] } })).toEqual({ email: "a@x.com", fiabilite: "verifie" });
     expect(lireResultat({ results: { emails: [{ email: "b@x.com", certainty: "probable" }] } })).toEqual({ email: "b@x.com", fiabilite: "probable" });
     expect(lireResultat({ results: { emails: [] } })).toBeNull();
+  });
+});
+
+// Vraies fiches du 2 janv. 2027 : la colonne « entreprise » porte souvent un poste, un titre coupé ou rien.
+describe("marquePourRecherche", () => {
+  const li = (company: string | null, name?: string) => ({ enrichedProfile: { linkedin: { company, raw: name ? { current_company: { name } } : {} } } });
+  it("garde la marque de la fiche quand c'en est une", () => {
+    expect(marquePourRecherche({ company: "Kemi Telford", ...li("Autre maison") })).toBe("Kemi Telford");
+    expect(marquePourRecherche({ company: "Joma Jewellery / Katie Loxton" })).toBe("Joma Jewellery");
+  });
+  it("prend l'entreprise du profil LinkedIn quand la fiche n'en dit rien ou porte un poste", () => {
+    expect(marquePourRecherche({ company: "...", ...li("Hearth & Scent") })).toBe("Hearth & Scent");
+    expect(marquePourRecherche({ company: null, ...li(null, "SANDRO") })).toBe("SANDRO");
+    expect(marquePourRecherche({ company: "Brand Director", ...li("Burberry") })).toBe("Burberry");
+    expect(marquePourRecherche({ company: "Fondatrice | CEO Collection ...", ...li("Alivate") })).toBe("Alivate");
+  });
+  it("lit la marque dans le poste", () => {
+    expect(marquePourRecherche({ company: "Global Brand Director at DELSEY PARIS" })).toBe("DELSEY PARIS");
+    expect(marquePourRecherche({ company: null, role: "Founder at Style Me Celeb" })).toBe("Style Me Celeb");
+  });
+  it("une activité indépendante ou un titre coupé n'est pas une marque", () => {
+    for (const company of ["Indépendant", "Freelance", "Self Employed", "Freelance | Self-Employed", "Confidential", "...", " ", "Maison qui n'en finit ..."]) {
+      expect(marquePourRecherche({ company })).toBeNull();
+    }
+  });
+});
+
+describe("nomPourRecherche", () => {
+  it("nettoie ce qui n'est pas le nom", () => {
+    expect(nomPourRecherche("📍Blandine JACQUINET")).toBe("Blandine JACQUINET");
+    expect(nomPourRecherche("Jade Sammour (she/her)")).toBe("Jade Sammour");
+    expect(nomPourRecherche("Anne-Sophie d'Arcy, MBA")).toBe("Anne-Sophie d'Arcy");
+  });
+  it("refuse un nom abrégé, un poste ou une marque", () => {
+    for (const nom of ["About", "Grant A.", "Nati M.", "Rach L J.", "Founder & Creative Director of Bianca Saunders", "alison lush jewellery design"]) {
+      expect(nomPourRecherche(nom)).toBeNull();
+    }
   });
 });
 
@@ -126,5 +163,30 @@ describe("chercherEmailPourLead", () => {
     expect(appels[0].body.domainOrCompany).toBe("aspiga.co.uk");
     expect(store.updates[0].email).toBeUndefined();
     expect(store.updates[0].notes).toMatch(/Aucun e-mail trouvé par Icypeas .*aspiga\.co\.uk/);
+  });
+
+  it("en automatique, sans nom complet ni marque, note « introuvable » sans rien dépenser : la personne n'attend pas", async () => {
+    const { f } = fauxFetch({});
+    store.lead = { id: 1, name: "Grant A.", company: "Freelance", notes: "Vu au salon", email: null, enrichedProfile: { linkedin: { a: 1 } } };
+    const r = await chercherEmailPourLead("jeanne", 1, { auto: true }, { fetch: f as any });
+    expect(r).toEqual({ statut: "ignore", raison: "nom_ou_marque_manquant" });
+    expect(f).not.toHaveBeenCalled();
+    expect(store.updates).toHaveLength(1);
+    expect(store.updates[0].enrichedProfile).toMatchObject({ linkedin: { a: 1 }, rechercheEmail: { statut: "introuvable", raison: "nom_ou_marque_manquant" } });
+    expect(store.updates[0].notes).toBeUndefined();
+  });
+
+  it("à la main, la même fiche incomplète n'est pas marquée", async () => {
+    store.lead = { id: 1, name: "Grant A.", company: null, notes: null, email: null, enrichedProfile: null };
+    await chercherEmailPourLead("jeanne", 1, {}, { fetch: fauxFetch({}).f as any });
+    expect(store.updates).toEqual([]);
+  });
+
+  it("noter « introuvable » n'écrase ni une adresse ni une recherche arrivées entre-temps", async () => {
+    store.lead = { id: 1, email: "x@y.com", enrichedProfile: {} };
+    await noterAdresseIntrouvable("jeanne", 1, "panne");
+    store.lead = { id: 1, email: null, enrichedProfile: { rechercheEmail: { statut: "introuvable" } } };
+    await noterAdresseIntrouvable("jeanne", 1, "panne");
+    expect(store.updates).toEqual([]);
   });
 });
