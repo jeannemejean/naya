@@ -4480,6 +4480,7 @@ const fr = {
    invalide: "Valeur non valide.",
    en_cours: "Ce post est en cours de publication.",
    deja_publie: "Ce post est déjà publié.",
+   publiee_par_metricool: "Metricool a publié ce post, ou le publie en ce moment : il ne se modifie plus dans Naya.",
    deja_valide: "Ce post est déjà validé : clique sur « Modifier » d'abord.",
    invalid_url: "Ce fichier n'a pas pu être joint.",
    file_too_large: "Fichier trop lourd (25 Mo pour une image, 200 Mo pour une vidéo).",

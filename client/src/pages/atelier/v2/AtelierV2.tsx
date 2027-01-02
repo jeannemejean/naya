@@ -176,6 +176,8 @@ export default function AtelierV2({ onSearchClick }: { onSearchClick?: () => voi
         toast({ title: t("atelier.manquesTitre"), description: r.manques.map((m) => t(`atelier.manques.${m}`)).join(" "), variant: "destructive" });
       } else if (r.statut === "refus") {
         toast({ title: t("atelier.envoiMetricool.refus"), description: r.message, variant: "destructive" });
+      } else if (r.statut === "publie") {
+        toast({ title: t("atelier.erreurs.publiee_par_metricool"), variant: "destructive" });
       } else if (r.avertissement) {
         toast({ title: t("atelierV2.board.avertissementMetricool"), description: r.avertissement, variant: "destructive" });
       }

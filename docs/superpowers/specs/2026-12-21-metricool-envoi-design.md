@@ -121,6 +121,9 @@ Ensuite, pour un projet par Metricool :
    - Si la réponse à la création s'est perdue, `metricool_ref` est vide alors que le post existe
      peut-être. `envoi_metricool.parti` garde la version confiée (texte, heure, réseau), notée
      avant l'appel : elle sert à le retrouver.
+   - **« Modifier », la corbeille et le rattrapage regardent aussi avant de retirer** : un post
+     déjà en ligne est noté publié au lieu de redevenir brouillon. Et valider de nouveau ne crée
+     rien tant qu'une ancienne version est peut-être encore dans Metricool.
 7. **Le suivi** (section 5) fait ensuite passer le post en « publié ».
 8. **Réparé** (« Renvoyer », ou une mise à jour confirmée) : la tâche ouverte du post se ferme
    seule.

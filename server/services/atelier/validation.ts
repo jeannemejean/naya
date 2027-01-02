@@ -11,7 +11,7 @@ import { lireOptionsPost } from "@shared/options-post";
 import { contenuTelephone, raisonsTelephone, type RaisonTelephone } from "@shared/finir-telephone";
 import { estEtapeDuPost, estEtapeEcran, estTachePublier, jourDuPost, postAProduire } from "../campagne/production";
 import { texteMax } from "@shared/articles";
-import { estEnvoyeParNaya, storyALaMain } from "@shared/envoi-metricool";
+import { confieAMetricool, estEnvoyeParNaya, storyALaMain } from "@shared/envoi-metricool";
 import { FORMATS_POST, formatPermis, reseauDe } from "@shared/formats-reseaux";
 import { lireOptionsReseau } from "@shared/options-reseau";
 import { COUVERTURE_IMAGE } from "@shared/couverture";
@@ -59,7 +59,8 @@ export interface PasserelleMetricool {
   problemes(userId: string, post: any): Promise<string[]>;
   /** Envoie ; `valider` part dans la même écriture que le verrou d'envoi. */
   envoyer(userId: string, post: any, routage: any, valider: Record<string, unknown>): Promise<{ envoi: string; message?: string }>;
-  retirer(userId: string, post: any): Promise<{ ok: boolean; message?: string }>;
+  /** `publie` : Metricool l'avait déjà publié (ou le publie) ; rien n'est retiré, le post est noté publié. */
+  retirer(userId: string, post: any): Promise<{ ok: boolean; message?: string; publie?: boolean }>;
   /** « Déjà publié » : retiré du planificateur, sauf si Metricool l'a publié (ou le publie). */
   retirerPostPublie(userId: string, post: any): Promise<
     { etat: "retire" } | { etat: "publiee_par_metricool"; le: Date } | { etat: "echec"; message: string }>;
@@ -69,6 +70,8 @@ export type ResultatValidation =
   | { statut: "programme" | "a_publier_soi_meme" }
   | { statut: "manques"; manques: Array<Manque | "trop_de_visuels" | "format_reseau"> }
   | { statut: "introuvable" | "en_cours" | "deja_publie" | "deja_valide" | "invalide" }
+  /** Metricool l'a publié (ou le publie) et Naya l'apprend ici : il est noté publié, rien ne change ni ne repart. */
+  | { statut: "publiee_par_metricool" }
   /** Envoyé à Metricool : programmé, en brouillon, arrivé à moitié ou en échec (avec le message). */
   | { statut: "metricool"; envoi: string; message?: string }
   /** Metricool refuserait ce post : rien n'est validé, la raison est dite. */
@@ -311,6 +314,7 @@ async function validerParMetricool(deps: DepsValidation, mc: PasserelleMetricool
   const r = await mc.envoyer(userId, post, routage, { contentStatus: "ready", platform: plateformeDe(post.platform) });
   await cocherSiSemainePrete(deps, userId, { ...post, contentStatus: "ready" }).catch((e) =>
     console.error("[atelier] coche des tâches d'atelier :", e?.message ?? e));
+  if (r.envoi === "deja_publie") return { statut: "publiee_par_metricool" };
   return { statut: "metricool", envoi: r.envoi, ...(r.message ? { message: r.message } : {}) };
 }
 
@@ -320,19 +324,20 @@ export async function devaliderPost(deps: DepsValidation, userId: string, id: nu
   if (!post) return { statut: "introuvable" };
   if (EN_COURS.includes(post.postStatus)) return { statut: "en_cours" };
   if (etatPost(post) === "publie") return { statut: "deja_publie" };
+  // Confié à Metricool : sorti de son planificateur d'abord (sinon il partirait quand même). Déjà en
+  // ligne, il ne redevient pas un brouillon : le valider de nouveau le publierait une seconde fois.
+  const retrait = deps.metricool && confieAMetricool(post) ? await deps.metricool.retirer(userId, post) : null;
+  if (retrait?.publie) return { statut: "publiee_par_metricool" };
+  // Le retrait a pu effacer la trace de l'envoi : elle est relue avant d'être réécrite.
+  const envoi = (retrait ? await deps.lirePost(id, userId) : post)?.envoiMetricool;
   await deps.majPost(id, userId, {
     autoPost: false, postStatus: "pending", contentStatus: "draft",
     // Une story passée à la main : revalidée (un autre jour), elle repartira par Metricool.
-    ...(post.envoiMetricool?.aLaMain ? { envoiMetricool: { ...post.envoiMetricool, aLaMain: false } } : {}),
+    ...(envoi?.aLaMain ? { envoiMetricool: { ...envoi, aLaMain: false } } : {}),
   });
   const publier = nonFaites(await deps.tachesDuPost(userId, id)).filter((t) => estTachePublier(t.title)).map((t) => t.id);
   if (publier.length) await deps.archiverTaches(userId, publier);
-  // Envoyé par Naya à Metricool : retiré de son planificateur (sinon il partirait quand même).
-  if (deps.metricool && estEnvoyeParNaya(post)) {
-    const r = await deps.metricool.retirer(userId, { ...post, autoPost: false, postStatus: "pending", contentStatus: "draft" });
-    if (!r.ok) return { statut: "brouillon", ...(r.message ? { message: r.message } : {}) };
-  }
-  return { statut: "brouillon" };
+  return { statut: "brouillon", ...(retrait && !retrait.ok && retrait.message ? { message: retrait.message } : {}) };
 }
 
 /**

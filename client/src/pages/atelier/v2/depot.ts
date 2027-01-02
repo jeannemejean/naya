@@ -15,9 +15,20 @@ export type IssueDepot =
   | { statut: "ok"; avertissement?: string }
   /** Metricool refuse le post : rien n'est validé, la raison est dite. */
   | { statut: "refus"; message: string }
+  /** Metricool vient de le publier : il ne bouge plus. */
+  | { statut: "publie" }
   | { statut: "manques"; manques: Extract<ResultatValider, { statut: "manques" }>["manques"] };
 
 export async function executerDepot(postId: number, actions: readonly ActionDepot[], deps: DepsDepot): Promise<IssueDepot> {
+  try {
+    return await enchainer(postId, actions, deps);
+  } catch (e: any) {
+    if (e?.message === "publiee_par_metricool") return { statut: "publie" };
+    throw e;
+  }
+}
+
+async function enchainer(postId: number, actions: readonly ActionDepot[], deps: DepsDepot): Promise<IssueDepot> {
   let avertissement: string | null = null;
   for (const a of actions) {
     if (a.type === "valider") {

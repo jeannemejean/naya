@@ -70,7 +70,7 @@ export async function envoyerAllumage(deps: DepsAllumage, userId: string, ids: n
     const res = await deps.envoyer(userId, post, r);
     if ("message" in res) bilan.echecs.push({ id: ligne.id, titre: ligne.titre, message: res.message });
     else if (res.envoi === "attente_client") bilan.attenteClient++;
-    else bilan.envoyes++;
+    else if (res.envoi !== "deja_publie") bilan.envoyes++;
   }
   return bilan;
 }

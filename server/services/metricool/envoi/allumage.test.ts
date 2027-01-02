@@ -78,4 +78,10 @@ describe("envoyerAllumage", () => {
     d.envoyer.mockImplementation(async (_u: string, p: any) => ({ envoi: p.id === 3 ? "attente_client" : "programme" }) as any);
     expect(await envoyerAllumage(d, "u1", [1, 3])).toEqual({ envoyes: 1, attenteClient: 1, echecs: [] });
   });
+
+  it("un post que Metricool avait déjà publié n'est pas compté comme envoyé", async () => {
+    const d = deps([post({ id: 1 }), post({ id: 3 })]);
+    d.envoyer.mockImplementation(async (_u: string, p: any) => ({ envoi: p.id === 3 ? "deja_publie" : "programme" }) as any);
+    expect(await envoyerAllumage(d, "u1", [1, 3])).toEqual({ envoyes: 1, attenteClient: 0, echecs: [] });
+  });
 });

@@ -233,7 +233,8 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
       toast({ title: r.statut === "programme" ? t("atelier.programmeToast", { quand }) : t("atelier.aPublierToast", { quand }) });
       onChange();
       onValide();
-    } catch (e) { erreur(e); }
+      // Refusé : le post a pu changer d'état ailleurs (publié par Metricool), la carte se relit.
+    } catch (e) { erreur(e); onChange(); }
     finally { setOccupe(null); }
   }, [modifiable, occupe, enRedaction, manques.length, vider, post.id, texte, date, i18n.language]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -298,7 +299,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
       // Dévalidé, mais Metricool a refusé le retrait : une tâche le porte, la carte le dit.
       if (message) toast({ title: t("atelier.envoiMetricool.retraitEchec"), description: message, variant: "destructive" });
       onChange();
-    } catch (e) { erreur(e); }
+    } catch (e) { erreur(e); onChange(); }
     finally { setOccupe(null); }
   };
 

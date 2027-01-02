@@ -4476,6 +4476,7 @@ const en = {
    invalide: "Invalid value.",
    en_cours: "This post is being published.",
    deja_publie: "This post is already published.",
+   publiee_par_metricool: "Metricool has published this post, or is publishing it right now: it can no longer be edited in Naya.",
    deja_valide: "This post is already approved: click “Edit” first.",
    invalid_url: "This file couldn't be attached.",
    file_too_large: "File too large (25 MB for an image, 200 MB for a video).",

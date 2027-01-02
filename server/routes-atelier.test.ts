@@ -22,8 +22,9 @@ vi.mock("./storage", () => ({ storage: h.storage }));
 vi.mock("./auth", () => ({ isAuthenticated: (req: any, _res: any, next: any) => { req.userId = "user-1"; next(); } }));
 const note = vi.hoisted(() => ({ refuser: vi.fn(async () => ({ statut: "refuse", remplacement: null })) }));
 const red = vi.hoisted(() => ({ lirePost: vi.fn(), garde: vi.fn(async () => null as unknown), ia: vi.fn(async () => "Le texte proposé.") }));
+const val = vi.hoisted(() => ({ lirePost: vi.fn(), majPost: vi.fn(), metricool: { retirer: vi.fn(async () => ({ ok: true, publie: true })) } }));
 vi.mock("./services/atelier/deps", () => ({
-  depsRedaction: red, depsValidation: {}, mediasDuPost: vi.fn(async () => []), compteDuPost: vi.fn(async () => null),
+  depsRedaction: red, depsValidation: val, mediasDuPost: vi.fn(async () => []), compteDuPost: vi.fn(async () => null),
   depsNote: { lirePost: (id: number, userId: string) => h.storage.getContentById(id, userId), refuser: note.refuser },
 }));
 vi.mock("./services/livrables/deps", () => ({ livrablesDeps: {} }));
@@ -429,5 +430,15 @@ describe("POST /api/atelier/posts/:id/proposer : un texte pour la fenêtre du ca
     red.ia.mockRejectedValueOnce(new Error("panne"));
     expect(await lire(post)).toEqual([502, "redaction_failed"]);
     expect((await req("POST", "/api/atelier/posts/abc/proposer", {})).status).toBe(404);
+  });
+});
+
+describe("« Modifier » un post que Metricool vient de publier", () => {
+  it("409 avec la raison, et rien n'entre dans l'historique", async () => {
+    val.lirePost.mockResolvedValue({ id: 9, userId: "user-1", contentStatus: "ready", postStatus: "pending", body: "Le texte", metricoolRef: "901:linkedin", publishedAt: null });
+    const r = await fetch(`http://127.0.0.1:${port}/api/atelier/posts/9/valider`, { method: "DELETE" });
+    expect([r.status, await r.json()]).toEqual([409, { message: "publiee_par_metricool" }]);
+    expect(val.majPost).not.toHaveBeenCalled();
+    expect(h.historique.journaliser).not.toHaveBeenCalled();
   });
 });

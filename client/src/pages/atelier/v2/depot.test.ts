@@ -39,6 +39,14 @@ describe("glisser-déposer : les actions d'un dépôt", () => {
     expect(appels).toEqual(["tache 3 → cochée"]);
   });
 
+  it("Metricool vient de le publier : on s'arrête, et c'est dit (ni un échec, ni un dépôt réussi)", async () => {
+    const publie = async () => { throw new Error("publiee_par_metricool"); };
+    const { d, appels } = deps({ valider: publie, devalider: publie });
+    expect(await executerDepot(9, [{ type: "devalider" }, { type: "decocher", tacheId: 3 }], d)).toEqual({ statut: "publie" });
+    expect(await executerDepot(9, [{ type: "valider" }, { type: "cocher", tacheId: 3 }], d)).toEqual({ statut: "publie" });
+    expect(appels).toEqual([]);
+  });
+
   it("une autre erreur remonte", async () => {
     const { d } = deps({ valider: async () => { throw new Error("en_cours"); } });
     await expect(executerDepot(9, [{ type: "valider" }], d)).rejects.toThrow("en_cours");

@@ -17,7 +17,7 @@ import { passage } from "../../../arret-propre";
 import { editionActivePour } from "../../edition/interrupteur";
 import { sqlBloqueParValidation } from "../../validation/garde-publication";
 import { topDuJour } from "./musique-deps";
-import { annonceMetricool, envoyerPost, problemesAvantEnvoi, retirerPost, retirerPostPublie, routageMetricool, mettreAJourPost, type DepsEnvoi } from "./service";
+import { annonceMetricool, envoyerPost, problemesAvantEnvoi, retirerPostPublie, retirerSaufEnLigne, routageMetricool, mettreAJourPost, type DepsEnvoi } from "./service";
 import type { PasserelleMetricool } from "../../atelier/validation";
 
 export const SOURCE_ALERTE_ENVOI = "metricool_envoi";
@@ -140,7 +140,7 @@ export const passerelleMetricool: PasserelleMetricool = {
   routage: (userId, post) => routageMetricool(depsEnvoi, userId, post),
   problemes: (userId, post) => problemesAvantEnvoi(depsEnvoi, userId, post),
   envoyer: (userId, post, r, valider) => envoyerPost(depsEnvoi, userId, post, r, valider),
-  retirer: (userId, post) => retirerPost(depsEnvoi, userId, post),
+  retirer: (userId, post) => retirerSaufEnLigne(depsEnvoi, userId, post),
   retirerPostPublie: (userId, post) => retirerPostPublie(depsEnvoi, userId, post),
 };
 
@@ -170,7 +170,7 @@ export async function suivreChangement(userId: string, id: number): Promise<void
     const post = await storage.getContentById(id, userId);
     if (!post) return;
     const etat = etatPost(post as any);
-    if ((post as any).supprimeLe || etat === "brouillon" || etat === "a_rediger") await retirerPost(depsEnvoi, userId, post);
+    if ((post as any).supprimeLe || etat === "brouillon" || etat === "a_rediger") await retirerSaufEnLigne(depsEnvoi, userId, post);
     else if (etat === "valide") await mettreAJourPost(depsEnvoi, userId, post);
   } catch (e: any) {
     console.error(`[metricool] suivi du post ${id} après un changement :`, e?.message ?? e);
@@ -191,7 +191,7 @@ export const depsRattrapage: DepsRattrapage = {
       and(eq(content.postStatus, "pending"), sql`${content.envoiMetricool}->>'attendClient' = 'true'`),
     ),
   )),
-  retirer: (userId, post) => retirerPost(depsEnvoi, userId, post),
+  retirer: (userId, post) => retirerSaufEnLigne(depsEnvoi, userId, post),
   mettreAJour: (userId, post) => mettreAJourPost(depsEnvoi, userId, post),
   majPost: (id, userId, patch) => depsEnvoi.majPost(id, userId, patch),
   signaler: (userId, post, message) => depsEnvoi.signaler(userId, post, message),

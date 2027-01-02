@@ -8,6 +8,13 @@ const i18n = i18next.createInstance();
 await i18n.init({ resources: { fr: { translation: fr }, en: { translation: en } }, fallbackLng: false, interpolation: { escapeValue: false } });
 const dit = (langue: "fr" | "en", r: Parameters<typeof annonceRenvoi>[0]) => annonceRenvoi(r, i18n.getFixedT(langue) as any);
 
+describe("ce que dit l'écran quand Metricool a déjà publié le post (« Modifier », « Valider »)", () => {
+  it("la raison, dans les deux langues, jamais « l'opération n'a pas abouti »", () => {
+    expect(i18n.getFixedT("fr")("atelier.erreurs.publiee_par_metricool")).toContain("Metricool a publié ce post, ou le publie en ce moment");
+    expect(i18n.getFixedT("en")("atelier.erreurs.publiee_par_metricool")).toContain("Metricool has published this post, or is publishing it right now");
+  });
+});
+
 describe("ce que dit l'écran après « Renvoyer »", () => {
   it("renvoyé : comme avant", () => {
     expect(dit("fr", { envoi: "programme" })).toEqual({ title: "Renvoyé à Metricool" });

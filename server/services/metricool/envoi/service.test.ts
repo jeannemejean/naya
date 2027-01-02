@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { fauxMetricool, type OptionsFaux } from "./faux-metricool";
 import { reseauxDesMarques } from "./api";
-import { routageMetricool, envoyerPost, retirerPost, retirerPostPublie, mettreAJourPost, renvoyerPost, compteDuPost, annonceMetricool, type DepsEnvoi } from "./service";
+import * as service from "./service";
+import { routageMetricool, problemesAvantEnvoi, envoyerPost, retirerPost, retirerPostPublie, mettreAJourPost, renvoyerPost, compteDuPost, annonceMetricool, type DepsEnvoi } from "./service";
+import { devaliderPost, validerPost } from "../../atelier/validation";
 
 const MAINTENANT = new Date("2026-12-21T10:00:00.000Z");
 const DEMAIN_14H = "2026-12-22T13:00:00.000Z";
@@ -368,7 +370,7 @@ describe("renvoyerPost", () => {
   });
 });
 
-describe("renvoyerPost : un post ne sort jamais deux fois", () => {
+describe("un post ne sort jamais deux fois : « Renvoyer », puis « Modifier »", () => {
   const LE_JOUR = "2026-12-22";
   const a = (heure: string, jour = LE_JOUR) => new Date(`${jour}T${heure}:00+01:00`);
   /** Un post LinkedIn en texte, prévu à 17 h, sur une horloge qu'on avance. */
@@ -589,6 +591,155 @@ describe("renvoyerPost : un post ne sort jamais deux fois", () => {
       m.faux.options.refuse = null;
       expect(await renvoyer(m)).toEqual({ envoi: "programme" });
       expect(m.faux.posts.has(5)).toBe(true);
+    });
+  });
+
+  describe("« Modifier », puis valider de nouveau", () => {
+    const retirer: typeof retirerPost = (...x) => ((service as any).retirerSaufEnLigne ?? retirerPost)(...x);
+    /** La vraie validation de l'atelier, branchée sur le vrai service d'envoi et le faux Metricool. */
+    const atelier = (m: ReturnType<typeof linkedin>) => ({
+      lirePost: m.deps.lirePost, majPost: m.deps.majPost, maintenant: () => m.horloge.maintenant,
+      mediasDuPost: async () => [], compteDuPost: async () => null, tachesDuPost: async () => [], postsEntre: async () => [], tachesAtelier: async () => [],
+      archiverTaches: async () => {}, cocherTaches: async () => {}, decocherTaches: async () => {}, majTache: async () => {}, creerTache: async () => {},
+      metricool: {
+        routage: (u: string, p: any) => routageMetricool(m.deps, u, p), problemes: (u: string, p: any) => problemesAvantEnvoi(m.deps, u, p),
+        envoyer: (u: string, p: any, r: any, v: any) => envoyerPost(m.deps, u, p, r, v), retirer: (u: string, p: any) => retirer(m.deps, u, p),
+        retirerPostPublie: (u: string, p: any) => retirerPostPublie(m.deps, u, p),
+      },
+    }) as unknown as Parameters<typeof devaliderPost>[0];
+    const modifier = (m: ReturnType<typeof linkedin>) => devaliderPost(atelier(m), "u1", 7);
+    const valider = (m: ReturnType<typeof linkedin>, quand: Date, body = "Version corrigée") =>
+      validerPost(atelier(m), "u1", 7, { body, scheduledFor: quand.toISOString() });
+    const programme = async () => { const m = linkedin(); await envoyerSur(m, m.posts.get(7)); return m; };
+    const publie = { postStatus: "posted", status: "published", contentStatus: "published", publishedAt: a("17:00"), autoPost: false, lastError: null };
+
+    it.each(["PUBLISHED", "PUBLISHING"])("Metricool l'a publié (%s), Naya l'apprend ici : il reste publié, rien n'est retiré ni renvoyé", async (statut) => {
+      const m = await programme();
+      m.statut(statut);
+      m.horloge.maintenant = a("18:05");
+      expect(await modifier(m)).toEqual({ statut: "publiee_par_metricool" });
+      expect(m.posts.get(7)).toMatchObject({ ...publie, metricoolRef: "901:linkedin" });
+      expect(await valider(m, a("19:00"))).toEqual({ statut: "deja_publie" });
+      expect(m.ecritures()).toEqual(["POST"]);
+    });
+
+    it("il attend encore son heure : retiré, redevenu brouillon, puis une seule version repart", async () => {
+      const m = await programme();
+      expect(await modifier(m)).toEqual({ statut: "brouillon" });
+      expect(m.posts.get(7)).toMatchObject({ contentStatus: "draft", postStatus: "pending", metricoolRef: null });
+      expect(m.chezMc()).toEqual([]);
+      expect(await valider(m, a("19:00"))).toEqual({ statut: "metricool", envoi: "programme" });
+      expect(m.chezMc().map((p) => p.text)).toEqual(["Version corrigée"]);
+    });
+
+    it("il avait été passé « à publier soi-même » : la trace de l'envoi effacée par le retrait ne revient pas", async () => {
+      const m = await programme();
+      await m.deps.majPost(7, "u1", { envoiMetricool: { ...m.posts.get(7).envoiMetricool, aLaMain: true } });
+      expect(await modifier(m)).toEqual({ statut: "brouillon" });
+      expect(m.posts.get(7).envoiMetricool).toMatchObject({ aLaMain: false, parti: null, envoyeLe: null, empreinte: null });
+    });
+
+    it("Metricool illisible : rien n'est retiré à l'aveugle ; au tour suivant, Naya voit qu'il est sorti", async () => {
+      const m = await programme();
+      m.statut("PUBLISHED");
+      m.horloge.maintenant = a("18:05");
+      const f = m.deps.f;
+      m.illisible();
+      expect(await modifier(m)).toMatchObject({ statut: "brouillon", message: expect.stringContaining("elle réessaie dans deux minutes") });
+      expect(m.ecritures()).toEqual(["POST"]);
+      expect(m.posts.get(7)).toMatchObject({ contentStatus: "draft", metricoolRef: "901:linkedin" });
+      m.deps.f = f;
+      // Le rattrapage, toutes les deux minutes.
+      await retirer(m.deps, "u1", m.posts.get(7));
+      expect(m.posts.get(7)).toMatchObject(publie);
+      expect(m.ecritures()).toEqual(["POST"]);
+    });
+
+    it("retrait refusé, puis validé de nouveau : l'ancienne version est retirée avant d'en créer une autre", async () => {
+      const m = await programme();
+      m.faux.options.refuseSuppression = true;
+      expect(await modifier(m)).toEqual({ statut: "brouillon", message: "Retire ce post de Metricool à la main : il partirait quand même." });
+      m.faux.options.refuseSuppression = false;
+      expect(await valider(m, a("19:00"))).toEqual({ statut: "metricool", envoi: "programme" });
+      expect(m.chezMc().map((p) => p.text)).toEqual(["Version corrigée"]);
+    });
+
+    it("toujours refusé : aucune seconde version, et le post validé le dit, avec « Renvoyer »", async () => {
+      const m = await programme();
+      m.faux.options.refuseSuppression = true;
+      await modifier(m);
+      expect(await valider(m, a("19:00"))).toMatchObject({ statut: "metricool", envoi: "echec", message: expect.stringContaining("sortirait deux fois") });
+      expect(m.ecritures().filter((x) => x === "POST")).toHaveLength(1);
+      expect(m.posts.get(7)).toMatchObject({ contentStatus: "ready", postStatus: "failed", metricoolRef: "901:linkedin", lastError: expect.stringContaining("sortirait deux fois") });
+      m.faux.options.refuseSuppression = false;
+      expect(await renvoyer(m)).toEqual({ envoi: "programme" });
+      expect(m.chezMc().map((p) => p.text)).toEqual(["Version corrigée"]);
+    });
+
+    it("sorti pendant qu'elle le modifie (le retrait avait échoué) : valider ne le renvoie pas", async () => {
+      const m = await programme();
+      m.faux.options.refuseSuppression = true;
+      await modifier(m);
+      m.faux.options.refuseSuppression = false;
+      m.statut("PUBLISHED");
+      m.horloge.maintenant = a("18:05");
+      expect(await valider(m, a("19:00"))).toEqual({ statut: "publiee_par_metricool" });
+      expect(m.ecritures().filter((x) => x === "POST")).toHaveLength(1);
+      expect(m.posts.get(7)).toMatchObject(publie);
+    });
+
+    it("la réponse à l'envoi s'était perdue : le post retrouvé est retiré, ou noté publié s'il est sorti", async () => {
+      const m = linkedin();
+      await m.reponsePerdue();
+      expect(await modifier(m)).toEqual({ statut: "brouillon" });
+      expect(m.chezMc()).toEqual([]);
+
+      const n = linkedin();
+      await n.reponsePerdue();
+      n.statut("PUBLISHED");
+      n.horloge.maintenant = a("18:05");
+      expect(await modifier(n)).toEqual({ statut: "publiee_par_metricool" });
+      expect(n.posts.get(7)).toMatchObject({ ...publie, metricoolRef: "901:linkedin" });
+      expect(n.ecritures()).toEqual(["POST"]);
+    });
+
+    it("réponse perdue et Metricool illisible : c'est dit, et valider de nouveau n'en laisse qu'un", async () => {
+      const m = linkedin();
+      await m.reponsePerdue();
+      const f = m.deps.f;
+      m.illisible();
+      expect(await modifier(m)).toMatchObject({ statut: "brouillon", message: expect.stringContaining("peut-être dans Metricool") });
+      m.deps.f = f;
+      expect(await valider(m, a("19:00"))).toEqual({ statut: "metricool", envoi: "programme" });
+      expect(m.chezMc().map((p) => p.text)).toEqual(["Version corrigée"]);
+    });
+
+    it("refusé net par Metricool : il n'y est pas, aucune fausse alerte en le modifiant", async () => {
+      const m = linkedin({ faux: { refuse: "texte trop long" } });
+      expect(await envoyerSur(m, m.posts.get(7))).toMatchObject({ envoi: "echec" });
+      m.illisible();
+      expect(await modifier(m)).toEqual({ statut: "brouillon" });
+    });
+
+    it("mis à la corbeille après sa sortie : noté publié, rien n'est retiré (restauré, il ne repartira pas)", async () => {
+      const m = await programme();
+      m.statut("PUBLISHED");
+      m.horloge.maintenant = a("18:05");
+      await m.deps.majPost(7, "u1", { supprimeLe: a("18:05") });
+      await retirer(m.deps, "u1", m.posts.get(7));
+      expect(m.posts.get(7)).toMatchObject(publie);
+      expect(m.ecritures()).toEqual(["POST"]);
+    });
+
+    it("renvoyé au client après sa sortie : noté publié, il n'attend pas un accord qui le ferait repartir", async () => {
+      const m = await programme();
+      m.statut("PUBLISHED");
+      m.horloge.maintenant = a("18:05");
+      m.bloques.add(7);
+      expect(await mettreAJourPost(m.deps, "u1", m.posts.get(7))).toEqual({ rien: true });
+      expect(m.posts.get(7)).toMatchObject(publie);
+      expect(m.posts.get(7).envoiMetricool.attendClient).toBe(false);
+      expect(m.ecritures()).toEqual(["POST"]);
     });
   });
 });

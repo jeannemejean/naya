@@ -2,7 +2,7 @@
 // confirmation, et les changements après l'envoi (retrait, mise à jour, renvoi). Jamais un échec
 // silencieux : chaque raté pose `failed`, un message en clair et une tâche du jour.
 import { instantMc, type ConnexionMarquesMc, type MarqueMc } from "../client";
-import { estEnvoyeParNaya, MARGE_ENVOI_MS, PREFIXE_UUID_MC, type EnvoiMetricool } from "@shared/envoi-metricool";
+import { confieAMetricool, estEnvoyeParNaya, MARGE_ENVOI_MS, PREFIXE_UUID_MC, type EnvoiMetricool } from "@shared/envoi-metricool";
 import { etatPost } from "@shared/atelier";
 import { etatCarteMetricool, optionsRetirees, type AnnonceMetricool, type ComptesMarque } from "@shared/envoi-metricool";
 import { nomReseau as nomDuReseau } from "@shared/formats-reseaux";
@@ -49,13 +49,19 @@ export type Routage =
 
 export type ResultatEnvoi =
   | { envoi: "programme" | "brouillon" | "attente_client" }
-  | { envoi: "incomplet" | "echec"; message: string };
+  | { envoi: "incomplet" | "echec"; message: string }
+  /** Rien n'est parti : `raison` dit pourquoi, pour l'écran. */
+  | { envoi: "echec"; message: string; raison: keyof typeof REFUS_RENVOI }
+  /** Metricool l'avait publié (ou le publie). `ancienneVersion` : le texte en ligne n'est pas celui de Naya. */
+  | { envoi: "deja_publie"; le: string; ancienneVersion: boolean };
 
 const nomReseau = (r: string) => nomDuReseau(r) || "Ce réseau";
 const JOUR_MS = 24 * 3600_000;
 export { MARGE_ENVOI_MS };
 const EN_COURS = ["uploading", "posting", "processing"];
 export const MESSAGE_RETRAIT_MAIN = "Retire ce post de Metricool à la main : il partirait quand même.";
+const MESSAGE_RETRAIT_A_VERIFIER = "Naya n'a pas pu vérifier le retrait dans Metricool : elle réessaie dans deux minutes.";
+const MESSAGE_PEUT_ETRE_LA = "Ce post est peut-être dans Metricool, et Naya n'arrive pas à le vérifier : regarde, et retire-le s'il y est.";
 
 const cxDe = (cx: ConnexionMarquesMc, blogId: string): CxEnvoi => ({ jeton: cx.jeton, mcUserId: cx.mcUserId, blogId });
 const idMc = (post: any) => String(post.metricoolRef ?? "").split(":")[0];
@@ -209,6 +215,18 @@ export async function envoyerPost(deps: DepsEnvoi, userId: string, post: any, r:
     });
     return attente ? { envoi: "attente_client" } : { envoi: "echec", message: "Un envoi de ce post est déjà en cours." };
   }
+  // Une ancienne version y est peut-être encore (retrait raté, réponse perdue) : jamais deux.
+  if (confieAMetricool(post)) {
+    const s = await sortirDeMetricool(deps, userId, post);
+    if (s.etat === "en_ligne") return noterPublie(deps, userId, post, s);
+    if (s.etat === "echec") {
+      const message = REFUS_RENVOI[s.raison];
+      // Validé, en échec : sa carte le dit, et « Renvoyer » reprend d'ici.
+      await echouer(deps, userId, post, message, { ...valider, autoPost: false });
+      return { envoi: "echec", raison: s.raison, message };
+    }
+    post = (await deps.lirePost(post.id, userId)) ?? post;
+  }
   const medias = await deps.fichiers(userId, post);
   const brouillon = deps.brouillon(userId, post.platform);
   const cx = cxDe(r.cx, r.marque.blogId);
@@ -222,7 +240,8 @@ export async function envoyerPost(deps: DepsEnvoi, userId: string, post: any, r:
   const cree = await creerPostMc(cx, charge, deps.f);
   if (!cree.ok) {
     const message = messageEchec(cree);
-    await echouer(deps, userId, verrouille, message);
+    // Un refus net : il n'y est pas. Sans réponse lisible, il y est peut-être : `parti` reste.
+    await echouer(deps, userId, verrouille, message, cree.raison === "erreur" ? {} : { envoiMetricool: { ...e, parti: null } });
     return { envoi: "echec", message };
   }
   return confirmer(deps, userId, verrouille, cx, charge, cree, e, empreinteDe({ ...post, envoiMetricool: e }, medias, brouillon));
@@ -257,12 +276,6 @@ function fenetreDuPost(deps: DepsEnvoi, post: any): { debut: Date; fin: Date } {
   return { debut: new Date(Math.min(...t) - JOUR_MS), fin: new Date(Math.max(...t) + JOUR_MS) };
 }
 
-/** Sans référence, mais Metricool a pu le créer : la réponse s'est perdue. (`parti` absent : un envoi d'avant cette trace.) */
-function sansReponse(post: any): boolean {
-  const e = envoiDe(post);
-  return !post.metricoolRef && !(post.origine ?? "").startsWith("metricool") && (!!e.parti || (e.parti === undefined && !!e.blogId));
-}
-
 /**
  * Ce post dans Metricool, par sa référence ; par son texte et son heure seulement si la réponse à sa
  * création s'est perdue, et jamais celui d'un autre post de Naya. null : Metricool ne se lit pas.
@@ -291,7 +304,8 @@ type Sortie =
   | { etat: "sorti" }
   /** Publié, ou en train de l'être. `reference` : à écrire sur le post, sauf si une autre ligne la porte déjà. */
   | { etat: "en_ligne"; le: Date; texte: string; reference: { metricoolRef?: string; providerContainerId?: string } }
-  | { etat: "echec"; raison: RaisonRefus };
+  /** `message` : ce que le retrait refusé a déjà dit (tâche, carte). */
+  | { etat: "echec"; raison: RaisonRefus; message?: string };
 
 /** Avant d'en renvoyer un, ou de le noter publié : rien ne reste programmé, et ce qui est en ligne n'est pas touché. */
 async function sortirDeMetricool(deps: DepsEnvoi, userId: string, post: any): Promise<Sortie> {
@@ -306,7 +320,7 @@ async function sortirDeMetricool(deps: DepsEnvoi, userId: string, post: any): Pr
   // Invisible à la lecture, mais sa référence existe : le retrait est demandé quand même.
   if (aRetirer.length || (!publie && estEnvoyeParNaya(post))) {
     const r = await retirerPost(deps, userId, post, aRetirer);
-    if (!r.ok) return { etat: "echec", raison: "refuse" };
+    if (!r.ok) return { etat: "echec", raison: "refuse", message: r.message };
   }
   if (!publie) return { etat: "sorti" };
   const ref = `${publie.id}:${reseau}`;
@@ -318,9 +332,35 @@ async function sortirDeMetricool(deps: DepsEnvoi, userId: string, post: any): Pr
   };
 }
 
+/** Metricool l'a publié (ou le publie) avant que Naya l'apprenne : noté publié, avec sa vraie référence. */
+async function noterPublie(deps: DepsEnvoi, userId: string, post: any, s: Extract<Sortie, { etat: "en_ligne" }>): Promise<Extract<ResultatEnvoi, { envoi: "deja_publie" }>> {
+  await deps.majPost(post.id, userId, {
+    ...s.reference, publishedAt: s.le, postStatus: "posted", status: "published", contentStatus: "published", autoPost: false, lastError: null,
+  });
+  await deps.apaiser(userId, post);
+  const voulu = chargeMetricool(post, await deps.fichiers(userId, post), { brouillon: false }).text;
+  return { envoi: "deja_publie", le: s.le.toISOString(), ancienneVersion: serre(s.texte) !== serre(voulu) };
+}
+
 /**
- * Retire de Metricool un post envoyé par Naya (dévalidé, à la corbeille, supprimé), vérifie
- * qu'il n'y est plus, puis vide sa référence. Un retrait raté laisse la référence et une tâche.
+ * « Modifier », la corbeille, le rattrapage : le post sort de Metricool, sauf s'il est déjà en ligne
+ * (ou en train de l'être). Il est alors noté publié : redevenu brouillon, le valider le republierait.
+ */
+export async function retirerSaufEnLigne(deps: DepsEnvoi, userId: string, post: any): Promise<{ ok: true; publie?: true } | { ok: false; message: string }> {
+  if (!post || !confieAMetricool(post) || post.publishedAt || post.postStatus === "posted") return { ok: true };
+  const s = await sortirDeMetricool(deps, userId, post);
+  if (s.etat === "en_ligne") { await noterPublie(deps, userId, post, s); return { ok: true, publie: true }; }
+  if (s.etat === "sorti") return { ok: true };
+  if (s.message) return { ok: false, message: s.message };
+  // Sans référence, le rattrapage ne le suit pas : c'est à elle de regarder.
+  if (!estEnvoyeParNaya(post)) return { ok: false, message: MESSAGE_PEUT_ETRE_LA };
+  // Plus relié : retirerPost le dit, avec une tâche.
+  return s.raison === "nonRelie" ? retirerPost(deps, userId, post) : { ok: false, message: MESSAGE_RETRAIT_A_VERIFIER };
+}
+
+/**
+ * Retire de Metricool un post envoyé par Naya, sans regarder s'il est sorti (voir retirerSaufEnLigne),
+ * vérifie qu'il n'y est plus, puis vide sa référence. Un retrait raté laisse la référence et une tâche.
  * `vus` : ses versions lues dans Metricool, quand sa référence ne suffit pas à les désigner.
  */
 export async function retirerPost(deps: DepsEnvoi, userId: string, post: any, vus: any[] = []): Promise<{ ok: true } | { ok: false; message: string }> {
@@ -345,7 +385,7 @@ export async function retirerPost(deps: DepsEnvoi, userId: string, post: any, vu
     }
     const lus = await relirePostsMc(cx, debut, fin, deps.f);
     // Relecture impossible : la référence reste, le rattrapage réessaie (sans tâche, rien n'est perdu).
-    if (!lus.ok) return { ok: false, message: "Naya n'a pas pu vérifier le retrait dans Metricool : elle réessaie dans deux minutes." };
+    if (!lus.ok) return { ok: false, message: MESSAGE_RETRAIT_A_VERIFIER };
     const restants = lus.liste.filter((p) => ids.includes(String(p?.id)) || uuids.has(p?.uuid)).map((p) => String(p.id));
     if (!restants.length) {
       await deps.majPost(post.id, userId, {
@@ -406,8 +446,9 @@ export async function mettreAJourPost(deps: DepsEnvoi, userId: string, post: any
     || EN_COURS.includes(post.postStatus) || etatPost(post) !== "valide") return { rien: true };
   // Renvoyé au client (modifié, ou « Envoyer en validation ») : retiré de Metricool jusqu'à son accord.
   if (await deps.attendClient(userId, post)) {
-    const retrait = await retirerPost(deps, userId, post);
+    const retrait = await retirerSaufEnLigne(deps, userId, post);
     if (!retrait.ok) return { envoi: "echec", message: retrait.message };
+    if (retrait.publie) return { rien: true };
     const lu = (await deps.lirePost(post.id, userId)) ?? post;
     await deps.majPost(post.id, userId, { envoiMetricool: { ...envoiDe(lu), attendClient: true } });
     return { envoi: "attente_client" };
@@ -452,12 +493,7 @@ const REFUS_RENVOI: Record<RaisonRefus | "enCours", string> = {
   refuse: "L'ancienne version est peut-être encore dans Metricool, Naya n'a pas pu la retirer : rien n'a été renvoyé, sinon ce post sortirait deux fois. Réessaie, ou retire-la dans Metricool.",
 };
 
-export type ResultatRenvoi = ResultatEnvoi
-  | { envoi: "refus"; message: string }
-  /** Rien n'est parti : `raison` dit pourquoi, pour l'écran. */
-  | { envoi: "echec"; message: string; raison: keyof typeof REFUS_RENVOI }
-  /** Metricool l'avait publié (ou le publie). `ancienneVersion` : le texte en ligne n'est pas celui de Naya. */
-  | { envoi: "deja_publie"; le: string; ancienneVersion: boolean };
+export type ResultatRenvoi = ResultatEnvoi | { envoi: "refus"; message: string };
 
 /** Un renvoi à la fois par post : deux fenêtres ouvertes n'en créent pas deux. */
 const renvois = new Set<string>();
@@ -483,17 +519,10 @@ async function renvoyerUneFois(deps: DepsEnvoi, userId: string, post: any): Prom
     return { envoi: "refus", message: "Ce post n'est pas un envoi en échec." };
   }
   let courant = post;
-  if (estEnvoyeParNaya(post) || sansReponse(post)) {
+  if (confieAMetricool(post)) {
     const s = await sortirDeMetricool(deps, userId, post);
     if (s.etat === "echec") return { envoi: "echec", raison: s.raison, message: REFUS_RENVOI[s.raison] };
-    if (s.etat === "en_ligne") {
-      await deps.majPost(post.id, userId, {
-        ...s.reference, publishedAt: s.le, postStatus: "posted", status: "published", contentStatus: "published", autoPost: false, lastError: null,
-      });
-      await deps.apaiser(userId, post);
-      const voulu = chargeMetricool(post, await deps.fichiers(userId, post), { brouillon: false }).text;
-      return { envoi: "deja_publie", le: s.le.toISOString(), ancienneVersion: serre(s.texte) !== serre(voulu) };
-    }
+    if (s.etat === "en_ligne") return noterPublie(deps, userId, post, s);
     courant = (await deps.lirePost(post.id, userId)) ?? post;
   }
   const r = await routageMetricool(deps, userId, courant);

@@ -385,13 +385,22 @@ describe("validerPost — par Metricool (spec 2026-12-21-metricool-envoi)", () =
     const mc = passerelle();
     const envoye = fabrique(reel({ contentStatus: "ready", metricoolRef: "901:instagram" }), { metricool: mc });
     expect(await devaliderPost(envoye, "u", 5)).toEqual({ statut: "brouillon" });
-    expect(mc.retirer).toHaveBeenCalledWith("u", expect.objectContaining({ id: 5, contentStatus: "draft", metricoolRef: "901:instagram" }));
+    expect(mc.retirer).toHaveBeenCalledWith("u", expect.objectContaining({ id: 5, metricoolRef: "901:instagram" }));
+    expect(envoye.ecrits.at(-1)).toMatchObject({ contentStatus: "draft", postStatus: "pending", autoPost: false });
     const rate = passerelle({ retirer: vi.fn(async () => ({ ok: false, message: "Retire ce post de Metricool à la main : il partirait quand même." })) });
     expect(await devaliderPost(fabrique(reel({ contentStatus: "ready", metricoolRef: "901:instagram" }), { metricool: rate }), "u", 5))
       .toEqual({ statut: "brouillon", message: "Retire ce post de Metricool à la main : il partirait quand même." });
     const jamaisEnvoye = passerelle();
     await devaliderPost(fabrique(reel({ contentStatus: "ready" }), { metricool: jamaisEnvoye }), "u", 5);
     expect(jamaisEnvoye.retirer).not.toHaveBeenCalled();
+  });
+
+  it("Metricool l'a publié entre-temps : « Modifier » ne le remet pas en brouillon, « Valider » ne le dit pas programmé", async () => {
+    const sorti = fabrique(reel({ contentStatus: "ready", metricoolRef: "901:instagram" }), { metricool: passerelle({ retirer: vi.fn(async () => ({ ok: true, publie: true })) }) });
+    expect(await devaliderPost(sorti, "u", 5)).toEqual({ statut: "publiee_par_metricool" });
+    expect(sorti.ecrits).toEqual([]);
+    const garde = parMetricool(reel({ metricoolRef: "901:instagram" }), passerelle({ envoyer: vi.fn(async () => ({ envoi: "deja_publie", le: "2026-12-22T16:00:00.000Z", ancienneVersion: true })) }));
+    expect(await validerPost(garde, "u", 5, {})).toEqual({ statut: "publiee_par_metricool" });
   });
 });
 

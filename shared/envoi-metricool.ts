@@ -58,6 +58,17 @@ export function estEnvoyeParNaya(p: { metricoolRef?: string | null; origine?: st
 }
 
 /**
+ * Metricool a ce post, ou l'a peut-être : sa référence, ou un envoi resté sans réponse (`parti`
+ * gardé sans référence ; `parti` absent : un échec d'avant cette trace). À vérifier là-bas avant
+ * de le retirer ou d'en créer un autre.
+ */
+export function confieAMetricool(p: { metricoolRef?: string | null; origine?: string | null; postStatus?: string | null; envoiMetricool?: unknown }): boolean {
+  if (p.metricoolRef || (p.origine ?? "").startsWith("metricool")) return estEnvoyeParNaya(p);
+  const e = p.envoiMetricool as EnvoiMetricool | null | undefined;
+  return !!e?.parti || (e?.parti === undefined && !!e?.blogId && p.postStatus === "failed");
+}
+
+/**
  * Ce qu'une copie de post ne doit JAMAIS hériter : la trace de l'envoi à Metricool. Sans ça,
  * le double d'un post envoyé se ferait passer pour lui (même référence, même uuid).
  */
