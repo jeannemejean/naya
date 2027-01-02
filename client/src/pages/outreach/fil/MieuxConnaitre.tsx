@@ -47,6 +47,7 @@ export default function MieuxConnaitre({ lead, personne, langue, onReecrire, onS
       <div className="space-y-6 pb-4">
         {lead.prospectionCampaignId && <Partie titre={t("prospectionFil.personne.pourquoi")}><BriefPanel lead={lead} /></Partie>}
         {langue && <LangueProspect leadId={lead.id} langue={langue} onRetires={onReecrire} />}
+        <ChampFiche label={<span className="font-semibold text-foreground">{t("prospectionFil.personne.notes")}</span>} lignes={3} valeur={lead.notes ?? ""} onChange={(notes) => changer({ notes: notes || null })} />
         <Partie titre={t("prospectionFil.personne.coordonnees")}>
           {liens.length > 0 && <p className="flex flex-wrap gap-x-5">{liens.map((l) => <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" className={LIEN}>{l.nom}</a>)}</p>}
           <AdresseEmail lead={lead} onChange={(email) => changer({ email: email || null })} />
@@ -79,14 +80,19 @@ export default function MieuxConnaitre({ lead, personne, langue, onReecrire, onS
 const Partie = ({ titre, children }: { titre: ReactNode; children: ReactNode }) => <section className="space-y-2.5"><h3 className="font-semibold">{titre}</h3>{children}</section>;
 
 /** Enregistré en quittant le champ, pas à chaque frappe. */
-function ChampFiche({ label, valeur, type = "text", onChange }: { label: string; valeur: string; type?: string; onChange: (v: string) => void }) {
+function ChampFiche({ label, valeur, type = "text", lignes, onChange }: { label: ReactNode; valeur: string; type?: string; lignes?: number; onChange: (v: string) => void }) {
   const id = useId();
   const [saisi, setSaisi] = useState(valeur);
   useEffect(() => setSaisi(valeur), [valeur]);
+  const champ = {
+    id, className: CHAMP, value: saisi,
+    onChange: (e: { target: { value: string } }) => setSaisi(e.target.value),
+    onBlur: () => { if (saisi.trim() !== valeur) onChange(saisi.trim()); },
+  };
   return (
     <div>
       <label htmlFor={id} className={cn("mb-1 block text-[15px]", GRIS)}>{label}</label>
-      <input id={id} type={type} className={CHAMP} value={saisi} onChange={(e) => setSaisi(e.target.value)} onBlur={() => { if (saisi.trim() !== valeur) onChange(saisi.trim()); }} />
+      {lignes ? <textarea {...champ} rows={lignes} /> : <input {...champ} type={type} />}
     </div>
   );
 }

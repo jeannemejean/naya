@@ -5,9 +5,9 @@
 // (`enriched_profile.linkedin`). Mesuré en production : 7,7 s pour /api/leads (2,6 Mo envoyés au
 // navigateur), 8,7 s pour /api/prospection/a-faire, 7,9 s pour /api/suites. Chaque requête ne lit
 // ici que ce dont elle se sert. Les requêtes sont exportées pour être vérifiées sans base (toSQL).
-import { and, asc, desc, eq, getTableColumns, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import {
-  campaignSequenceSteps, inboxConversations, leads, leadSequenceState, leadStepMessages, outreachMessages, prospectionCampaigns,
+  campaignSequenceSteps, inboxConversations, leads, leadSequenceState, leadStepMessages, outreachMessages, outreachStepSends, prospectionCampaigns,
 } from "@shared/schema";
 import { db } from "./db";
 
@@ -66,7 +66,7 @@ export function requeteProspectsAValider(userId: string) {
 const texteDe = (chemin: ReturnType<typeof sql>) => sql<string | null>`nullif(btrim(${chemin}), '')`;
 
 /**
- * Le fil de la prospection (services/prospection/fil-vue.ts) : six lectures, lancées ensemble. Du
+ * Le fil de la prospection (services/prospection/fil-vue.ts) : sept lectures, lancées ensemble. Du
  * profil et du brief, seulement les morceaux qui décident de l'étape.
  */
 export function requetesDuFil(userId: string, campagneId?: number) {
@@ -108,6 +108,9 @@ export function requetesDuFil(userId: string, campagneId?: number) {
       .from(outreachMessages).innerJoin(leads, eq(leads.id, outreachMessages.leadId))
       .where(and(siennes, isNotNull(outreachMessages.sentAt), isNull(outreachMessages.bouncedAt)))
       .orderBy(outreachMessages.leadId, desc(outreachMessages.sentAt)),
+    envois: db.select({ leadId: outreachStepSends.leadId, stepOrder: outreachStepSends.stepOrder })
+      .from(outreachStepSends).innerJoin(leads, and(eq(leads.id, outreachStepSends.leadId), eq(leads.prospectionCampaignId, outreachStepSends.campaignId)))
+      .where(and(siennes, ne(outreachStepSends.status, "draft"))),
     aTraiter: db.select({ leadId: inboxConversations.leadId }).from(inboxConversations)
       .where(and(eq(inboxConversations.userId, userId), eq(inboxConversations.statut, "a_traiter"))),
   };

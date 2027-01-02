@@ -126,7 +126,7 @@ function Gestes({ lead, p, suivi, onFermer }: { lead: Lead; p: PersonneFil; suiv
       return (
         <>
           <button type="button" className={BOUTON} onClick={() => setRevient(true)}>{t("prospectionFil.rajouter.bouton")}</button>
-          {revient && <Rajouter personne={p} avecAdresse={p.motif === "jamais_joint" && !p.linkedin} onFermer={() => setRevient(false)} onFait={onFermer} />}
+          {revient && <Rajouter personne={p} avecAdresse={p.motif === "jamais_joint"} onFermer={() => setRevient(false)} onFait={onFermer} />}
         </>
       );
     default:

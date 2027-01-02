@@ -192,8 +192,13 @@ export async function synchroniserValidationsProspection(
   jour: string = aujourdhuiParis(),
   opts: { campaignId?: number } = {},
 ): Promise<{ creees: number; majs: number; closes: number }> {
-  const [campagnes, leads, taches] = await Promise.all([
-    storage.getProspectionCampaigns(userId),
+  const campagnes = ((await storage.getProspectionCampaigns(userId)) as any[])
+    .filter((c) => opts.campaignId == null || c.id === opts.campaignId);
+  if (!campagnes.length) return { creees: 0, majs: 0, closes: 0 };
+  // Import tardif : fil-deps.ts se sert de cette synchro.
+  const { lireFil } = await import("./prospection/fil-deps");
+  const [fil, leads, taches] = await Promise.all([
+    lireFil(userId, campagnes, opts.campaignId),
     storage.getLeads(userId),
     storage.getTasksInRange(userId, jourMoins(jour, RETROSPECTIVE_JOURS), jourMoins(jour, -HORIZON_JOURS)),
   ]);
@@ -201,10 +206,12 @@ export async function synchroniserValidationsProspection(
   // Fil conducteur : `{}` hors interrupteur ; la carte n'est chargée qu'à la première création.
   const rattacher = rattacheurDuPassage(userId);
 
-  for (const c of campagnes as any[]) {
-    if (opts.campaignId != null && c.id !== opts.campaignId) continue;
+  // Le nombre de la tâche est celui de l'écran qu'elle ouvre : qui est encore dans « Naya prépare »
+  // n'attend rien d'elle.
+  const aToi = new Set(fil.personnes.filter((p) => p.etape === "a_toi").map((p) => p.id));
+  for (const c of campagnes) {
     const active = (c.status ?? "active") === "active";
-    const n = active ? prospectsAValider(leads as any[], c.id).length : 0;
+    const n = active ? prospectsAValider(leads as any[], c.id).filter((l) => aToi.has(l.id)).length : 0;
     const plan = planTacheValidation({ campagne: c, aValider: n, taches: taches as any[], jour });
 
     if (plan.creer) {

@@ -50,7 +50,7 @@ export function etapeDuFil(p: ProspectDuFil, o: { maintenant: Date; rechercheOuv
   if (p.stage === "signed") return dans("termine", "signe");
   if (s?.status === "unsubscribed") return dans("termine", "desinscrit");
   // Ni réponse ni refus : rien n'est jamais arrivé à cette personne. Le dire, même rangée depuis.
-  const injoignable = (s?.status === "failed" || s?.status === "bounced") && !p.touche;
+  const injoignable = !!s && ["failed", "bounced", "completed"].includes(s.status) && !p.touche;
   if (injoignable) return dans("termine", "jamais_joint");
   if (p.stage === "no_follow" || s?.status === "excluded_audience") return dans("termine", "ecarte");
   if (s?.status === "stopped_replied" || CONVERSATION.has(p.stage ?? "")) return dans("en_route", "conversation");

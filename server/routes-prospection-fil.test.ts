@@ -7,7 +7,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./auth", () => ({ isAuthenticated: (req: any, _res: any, next: any) => { req.userId = "user-1"; next(); } }));
 const s = vi.hoisted(() => ({
   getProspectionCampaign: vi.fn(), getProspectionCampaigns: vi.fn(), getSequenceSteps: vi.fn(async () => []),
-  getLeadsByCampaign: vi.fn(async () => []), getMessagesEcrits: vi.fn(async () => []), getStepSendsForLead: vi.fn(async () => []), creerSalve: vi.fn(async () => ({ id: 1 })),
+  getLeadsByCampaign: vi.fn(async () => []), getMessagesEcrits: vi.fn(async () => []), getEnvoisEtapes: vi.fn(async () => []), creerSalve: vi.fn(async () => ({ id: 1 })),
 }));
 vi.mock("./storage", () => ({ storage: s }));
 const d = vi.hoisted(() => ({ lireFil: vi.fn(), prochainsDeparts: vi.fn(), depsProgrammer: {}, depsTri: {}, depsRajouter: {} }));
@@ -70,7 +70,7 @@ describe("GET /api/prospection/campaigns/:id/relire", () => {
     expect(r.personnes.map((p: any) => p.id)).toEqual([1, 4]);
     expect(r.depart).toEqual(DEPART);
     expect(s.getMessagesEcrits).toHaveBeenCalledWith([1, 4]);
-    expect(s.getStepSendsForLead.mock.calls).toEqual([[4]]);
+    expect(s.getEnvoisEtapes).toHaveBeenCalledWith([1, 4], 5);
   });
   it("404 chez une autre", async () => {
     expect((await lire("/api/prospection/campaigns/9/relire")).status).toBe(404);
@@ -80,9 +80,11 @@ describe("GET /api/prospection/campaigns/:id/relire", () => {
 describe("programmer, annuler", () => {
   it("rend le bilan", async () => {
     regles.programmer.mockResolvedValue({ ok: true, programmes: [{ leadId: 1, le: "2027-01-04T08:00:00.000Z" }], refus: [] });
-    const res = await poster("/api/prospection/campaigns/5/programmer", { leadIds: [1], forcer: true });
+    const res = await poster("/api/prospection/campaigns/5/programmer", { leadIds: [1], accepter: ["a_revoir", "desinscrit", 3] });
     expect(await res.json()).toEqual({ programmes: [{ leadId: 1, le: "2027-01-04T08:00:00.000Z" }], refus: [] });
-    expect(regles.programmer).toHaveBeenCalledWith("user-1", CAMPAGNE, [1], { forcer: true }, d.depsProgrammer);
+    expect(regles.programmer).toHaveBeenCalledWith("user-1", CAMPAGNE, [1], { accepter: ["a_revoir"] }, d.depsProgrammer);
+    await poster("/api/prospection/campaigns/5/programmer", { leadIds: [1], accepter: "tout" });
+    expect(regles.programmer.mock.calls[1][3]).toEqual({ accepter: [] });
   });
   it("campagne en pause, sans séquence ou sans jour de travail : un refus qui dit pourquoi", async () => {
     regles.programmer.mockResolvedValue({ ok: false, raison: "campagne_en_pause" });

@@ -41,9 +41,12 @@ function dire(t: TFunction, langue: Langue, p: PersonneFil, maintenant: Date, ou
       return p.raison || cle("trier");
     case "ecarte":
       return p.raison && EXCLUSIONS.has(p.raison) ? t(`prospectionFil.exclusion.${p.raison}`) : cle("ecarte");
-    case "programme":
+    case "programme": {
+      // Déjà dans ses relations : un message part, il n'y a personne à inviter.
+      const quoi = canal === "linkedin" && p.connecte ? "linkedinMessage" : canal;
       return p.le && new Date(p.le) > maintenant
-        ? cle(`programme.${canal}`, { jour: jourPrevu(langue, p.le, maintenant) }) : cle(`programme.${canal}Bientot`);
+        ? cle(`programme.${quoi}`, { jour: jourPrevu(langue, p.le, maintenant) }) : cle(`programme.${quoi}Bientot`);
+    }
     case "envoye":
       return p.le ? cle(`envoye.${canal}`, { jour: jourPasse(langue, p.le, maintenant) }) : cle("envoye.sansDate");
     case "invitation": case "sans_reponse":
@@ -99,6 +102,9 @@ export function urlCampagne(id: number, o: { etape?: EtapeFil; vue?: VueDemandee
   if (o.personne) q.set("personne", String(o.personne));
   return `/outreach/campaigns/${id}${q.size ? `?${q}` : ""}`;
 }
+
+/** Là où s'écrivent les messages prévus de la campagne. */
+export const urlMessages = (id: number) => `/outreach/campaigns/${id}?onglet=sequence`;
 
 // ─── Relire ──────────────────────────────────────────────────────────────────
 

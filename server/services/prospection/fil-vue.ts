@@ -3,9 +3,9 @@
 import { estLeadTest } from "@shared/mode-test";
 import type { CanalFil, MotifFil, PersonneFil, VueFil } from "@shared/fil-prospection";
 import { marquePourRecherche } from "../email-finder";
-import { estValide } from "../prospection-validation";
+import { estValide, RAISON_VALIDATION_MANQUANTE } from "../prospection-validation";
 import { briefPerime, lireBrief } from "./brief";
-import { premiereTouche, type EtapeSequence } from "./creneaux";
+import { premierDepart, type EtapeSequence } from "./creneaux";
 import { compterFil, etapeDuFil } from "./etapes";
 import { redactionARefaire } from "./preparation-auto";
 import { propositionDeTri } from "./trier";
@@ -33,6 +33,8 @@ export interface DonneesFil {
   sequences: { leadId: number; status: string; nextRunAt: Date | null; lastStepSentAt: Date | null }[];
   /** Dernier message vraiment parti, et pas revenu, vers chaque personne. */
   touches: { leadId: number; canal: CanalFil }[];
+  /** Étapes de la campagne déjà parties : après « Rajouter », elles ne repartent pas. */
+  envois: { leadId: number; stepOrder: number }[];
   aTraiter: number[];
 }
 
@@ -48,6 +50,8 @@ export function construireFil(d: DonneesFil): VueFil {
   const sequences = new Map(d.sequences.map((s) => [s.leadId, s]));
   const touches = new Map(d.touches.map((t) => [t.leadId, t.canal]));
   const aTraiter = new Set(d.aTraiter);
+  const partis = new Map<number, Set<number>>();
+  for (const e of d.envois) partis.set(e.leadId, (partis.get(e.leadId) ?? new Set()).add(e.stepOrder));
 
   const personnes = d.lignes.flatMap((l): PersonneFil[] => {
     const campagne = l.campagneId == null ? undefined : campagnes.get(l.campagneId);
@@ -71,16 +75,19 @@ export function construireFil(d: DonneesFil): VueFil {
 
     const fiche = { company: l.entreprise, role: l.poste, enrichedProfile: { linkedin: { company: l.marqueLinkedin } } };
     const marque = marquePourRecherche(fiche as any);
-    const programme = etape.motif === "programme" && sequence?.nextRunAt;
-    const premiere = programme
-      ? premiereTouche(d.etapes.filter((e) => e.campagneId === campagne.id), { email: !!l.email, linkedin: !!l.linkedinUrl }) : null;
+    const connecte = !!l.connecteLe;
+    let programme = etape.motif === "programme" && sequence?.nextRunAt;
+    const premier = programme
+      ? premierDepart(d.etapes.filter((e) => e.campagneId === campagne.id), { email: !!l.email, linkedin: !!l.linkedinUrl, connecte }, partis.get(l.id)) : null;
+    // L'invitation d'avant « Rajouter » décide de la suite : une date serait fausse.
+    if (premier?.recul === null) { programme = null; etape.motif = "invitation"; }
     const trier = etape.motif === "trier";
     return [{
       id: l.id, nom: l.nom, poste: l.poste ?? l.posteLinkedin, entreprise: l.entreprise ?? marque, campagneId: campagne.id, ...etape,
-      canal: premiere ? (premiere.channel === "linkedin" ? "linkedin" : "email") : touches.get(l.id) ?? null,
+      canal: programme && premier ? (premier.etape.channel === "linkedin" ? "linkedin" : "email") : etape.motif === "invitation" ? "linkedin" : touches.get(l.id) ?? null,
       le: (programme ? sequence!.nextRunAt! : sequence?.lastStepSentAt)?.toISOString() ?? null,
-      email: l.email, emailCherche: !!l.rechercheEmail, linkedin: !!l.linkedinUrl, valide: estValide(l.validatedAt),
-      raison: trier ? l.verdictRaison : etape.motif === "ecarte" ? l.exclusionRaison : ["relire", "pause"].includes(etape.motif) ? l.attention : null,
+      email: l.email, emailCherche: !!l.rechercheEmail, linkedin: !!l.linkedinUrl, connecte, valide: estValide(l.validatedAt),
+      raison: trier ? l.verdictRaison : etape.motif === "ecarte" ? l.exclusionRaison : ["relire", "pause"].includes(etape.motif) && l.attention !== RAISON_VALIDATION_MANQUANTE ? l.attention : null,
       avis: trier ? propositionDeTri({ verdict: l.verdict, confiance: l.confiance, marque, salon: campagne.salon }) : null,
     }];
   });

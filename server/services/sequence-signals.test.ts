@@ -22,6 +22,14 @@ describe("deriveSignals", () => {
     expect(s.opened).toBe(true);
     expect(s.bounced).toBe(true);
   });
+  it("un refus d'avant cette séquence ne l'arrête pas : la personne est revenue avec une autre adresse", () => {
+    const refus = new Date("2026-12-14T09:00:00Z");
+    const lire = (enrolledAt: Date | null) => deriveSignals([{ platform: "email", openedAt: null, clickedAt: null, bouncedAt: refus }],
+      { linkedinConnectedAt: null }, { repliedAt: null, status: "active", enrolledAt }).bounced;
+    expect(lire(new Date("2027-01-02T09:00:00Z"))).toBe(false);
+    expect(lire(new Date("2026-12-10T09:00:00Z"))).toBe(true);
+    expect(lire(null)).toBe(true);
+  });
   it("réponse via repliedAt ou status stopped_replied", () => {
     expect(deriveSignals([], { linkedinConnectedAt: null }, { repliedAt: d, status: "active" }).replied).toBe(true);
     expect(deriveSignals([], { linkedinConnectedAt: null }, { repliedAt: null, status: "stopped_replied" }).replied).toBe(true);

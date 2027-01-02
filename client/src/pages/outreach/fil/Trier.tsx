@@ -9,13 +9,13 @@ import { cn } from "@/lib/utils";
 import { annoncer, annoncerRefus } from "./annonce";
 import { ligne, urlCampagne } from "./fil-affichage";
 import FicheDuFil from "./FicheDuFil";
-import { Groupe, LIGNE, qui } from "./Groupe";
+import { Chargement, EchecLecture, Groupe, LIGNE, qui } from "./Groupe";
 import { useFil, useTrier } from "./useFil";
 
 export default function Trier({ campagne }: { campagne: any }) {
   const { t, i18n } = useTranslation();
   const [, naviguer] = useLocation();
-  const { data } = useFil(campagne.id);
+  const { data, isError, isFetching, refetch } = useFil(campagne.id);
   const trier = useTrier(campagne.id);
   /** Seulement ce qu'elle a changé : une personne arrivée entre-temps garde l'avis de Naya. */
   const [change, setChange] = useState<Record<number, boolean>>({});
@@ -43,7 +43,7 @@ export default function Trier({ campagne }: { campagne: any }) {
   return (
     <div className="max-w-[800px]">
       <button type="button" className={cn(LIEN, "mb-3 gap-2 no-underline hover:underline")} onClick={retour}><ArrowLeft className="h-5 w-5" aria-hidden />{campagne.name}</button>
-      {!data ? <p role="status">{t("common.loading")}</p> : !aTrier.length ? (
+      {!data ? (isError ? <EchecLecture occupe={isFetching} onReessayer={() => refetch()} /> : <Chargement />) : !aTrier.length ? (
         <section className={cn(CARTE, "p-6")}><p className="mb-4">{t("prospectionFil.tri.vide")}</p><button type="button" className={BOUTON_FORT} onClick={retour}>{campagne.name}</button></section>
       ) : (
         <>
@@ -51,7 +51,7 @@ export default function Trier({ campagne }: { campagne: any }) {
           <p className="mb-6 mt-1 text-[17px] font-medium">{t("prospectionFil.tri.chapo")} <span className="mot-accent">{t("prospectionFil.tri.chapoAccent")}</span></p>
           {garder.length > 0 && <Groupe titre={t("prospectionFil.tri.garder", { count: garder.length })} texte={t("prospectionFil.tri.garderTexte")}><ul>{garder.map(rangee)}</ul></Groupe>}
           {ecarter.length > 0 && <Groupe titre={t("prospectionFil.tri.ecarter", { count: ecarter.length })} texte={t("prospectionFil.tri.ecarterTexte")}><ul>{ecarter.map(rangee)}</ul></Groupe>}
-          <div className={cn(CARTE, "sticky bottom-3 z-10 flex flex-wrap items-center gap-3 px-5 py-3.5 shadow-cocon")}>
+          <div className={cn(CARTE, "z-10 flex flex-wrap items-center gap-3 px-5 py-3.5 shadow-cocon md:sticky md:bottom-3")}>
             <p role="status" className={cn("flex-[1_1_200px]", GRIS)}>{t("prospectionFil.tri.bilan", { garder: garder.length, ecarter: ecarter.length })}</p>
             <button type="button" className={BOUTON_FORT} disabled={trier.isPending} onClick={valider}>{trier.isPending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}{t("prospectionFil.tri.valider")}</button>
           </div>

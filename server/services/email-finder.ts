@@ -162,6 +162,14 @@ export async function noterAdresseIntrouvable(userId: string, leadId: number, ra
   } as any);
 }
 
+/** Un message est revenu de cette adresse : « Rajouter » ne la reprendra pas. */
+export async function noterAdresseRefusee(userId: string, leadId: number, adresse: string): Promise<void> {
+  const lead: any = await storage.getLead(leadId, userId);
+  if (!lead) return;
+  const profil = lead.enrichedProfile && typeof lead.enrichedProfile === "object" ? lead.enrichedProfile : {};
+  await storage.updateLead(leadId, userId, { enrichedProfile: { ...profil, adresseRefusee: adresse.trim().toLowerCase() } } as any);
+}
+
 /**
  * Cherche l'adresse d'un prospect et la range sur sa fiche (adresse + note de fiabilité).
  * `auto` : appel déclenché par la validation — ne relance pas une recherche déjà faite.
@@ -192,15 +200,15 @@ export async function chercherEmailPourLead(
     return issue;
   }
   const maintenant = new Date();
-  // La recherche dure jusqu'à une minute : la fiche est relue pour n'effacer ni une note écrite ni
-  // un état posé entre-temps.
+  // La recherche dure jusqu'à une minute : la fiche est relue pour n'effacer ni une note, ni une
+  // adresse écrite à la main, ni un état posé entre-temps.
   const actuel: any = (await storage.getLead(leadId, userId)) ?? lead;
   const rechercheEmail = { statut: issue.statut, domaine, le: maintenant.toISOString(), ...(issue.statut === "trouve" ? { fiabilite: issue.fiabilite } : {}) };
   const ligne = issue.statut === "trouve"
     ? `E-mail trouvé par Icypeas le ${dateFr(maintenant)} (${issue.fiabilite === "verifie" ? "vérifié" : "probable, serveur qui accepte tout"}).`
     : `Aucun e-mail trouvé par Icypeas le ${dateFr(maintenant)} (recherche sur ${domaine}).`;
   await storage.updateLead(leadId, userId, {
-    ...(issue.statut === "trouve" ? { email: issue.email } : {}),
+    ...(issue.statut === "trouve" && (actuel.email ?? null) === (lead.email ?? null) ? { email: issue.email } : {}),
     enrichedProfile: { ...(actuel.enrichedProfile && typeof actuel.enrichedProfile === "object" ? actuel.enrichedProfile : {}), rechercheEmail },
     notes: actuel.notes ? `${actuel.notes}\n${ligne}` : ligne,
   } as any);

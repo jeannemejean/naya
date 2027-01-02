@@ -9,11 +9,12 @@ type MsgRow = { platform: string; openedAt: Date | null; clickedAt: Date | null;
 export function deriveSignals(
   messages: MsgRow[],
   lead: { linkedinConnectedAt: Date | null },
-  state: { repliedAt: Date | null; status: string },
+  state: { repliedAt: Date | null; status: string; enrolledAt?: Date | null },
 ): LeadSignals {
   const clicked = messages.some((m) => m.clickedAt != null);
   const opened = clicked || messages.some((m) => m.openedAt != null); // un clic implique une ouverture
-  const bounced = messages.some((m) => m.bouncedAt != null);
+  // Un refus d'avant cette séquence concernait l'ancienne adresse (« Rajouter » en demande une autre).
+  const bounced = messages.some((m) => m.bouncedAt != null && !(state.enrolledAt && m.bouncedAt < state.enrolledAt));
   const replied = state.repliedAt != null || state.status === "stopped_replied";
   const inviteAcceptedAt = lead.linkedinConnectedAt ?? null;
   const inviteAccepted = inviteAcceptedAt != null;

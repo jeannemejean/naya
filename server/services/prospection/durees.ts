@@ -51,6 +51,15 @@ const nomEnMotif = (nom: string) => nom.trim().split(/\s+/)
 export interface SalonDate { nom: string; debut: string; jours: string[] }
 export interface Correction { texte: string; avant: string; apres: string }
 
+const majuscule = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+/** Ce qui change entre les deux, mot à mot, sans ce qu'ils ont en commun au début. */
+function difference(avant: string, apres: string): { avant: string; apres: string; commun: number } {
+  let commun = 0;
+  for (let i = 0; i < Math.min(avant.length, apres.length) && avant[i] === apres[i]; i++) if (/\s/.test(avant[i])) commun = i + 1;
+  return { avant: avant.slice(commun), apres: apres.slice(commun), commun };
+}
+
 /** Remplace la durée par la date du salon que la phrase nomme. Null s'il n'y a rien de sûr à corriger. */
 export function corrigerDurees(texte: string, o: { ecritLe: Date; salons: SalonDate[]; langue: "fr" | "en" }): Correction | null {
   for (const p of phrases(texte)) {
@@ -61,21 +70,27 @@ export function corrigerDurees(texte: string, o: { ecritLe: Date; salons: SalonD
       const [, mois, j] = jour.split("-").map(Number);
       const nomMois = new Date(Date.UTC(2027, mois - 1, 1)).toLocaleDateString(o.langue === "en" ? "en-GB" : "fr-FR", { month: "long", timeZone: "UTC" });
       const date = o.langue === "en" ? `on ${j} ${nomMois}` : `le ${j === 1 ? "1er" : j} ${nomMois}`;
-      const essais: { motif: RegExp; par: (m: RegExpExecArray) => string; jours: (m: RegExpExecArray) => number | null; avant: (m: RegExpExecArray) => string }[] = [
+      const essais: { motif: RegExp; par: (m: RegExpExecArray) => string; jours: (m: RegExpExecArray) => number | null }[] = [
         // « Who's Next is three weeks away » : le salon est le sujet.
-        { motif: new RegExp(`(${nom}(?:\\s+is|['’]s)\\s+)(${EN}\\s+away)(?!\\s+from)`, "i"), par: (m) => m[1] + date, jours: (m) => enJours(m[3], m[4]), avant: (m) => m[2] },
+        { motif: new RegExp(`(${nom}(?:\\s+is|['’]s)\\s+)(${EN}\\s+away)(?!\\s+from)`, "i"), par: (m) => m[1] + date, jours: (m) => enJours(m[3], m[4]) },
         // « Style Me Celeb is three weeks (away) from Who's Next » : la marque est le sujet.
-        { motif: new RegExp(`\\b((?:is|are)\\s+)(${EN}\\s+(?:away\\s+)?from)\\s+(${nom})`, "i"), par: (m) => `${m[1]}at ${m[5]} ${date}`, jours: (m) => enJours(m[3], m[4]), avant: (m) => m[2] },
-        { motif: new RegExp(`\\b(in\\s+${EN}(?:['’]s?\\s+time)?)\\b`, "i"), par: () => date, jours: (m) => enJours(m[2], m[3]), avant: (m) => m[1] },
-        { motif: new RegExp(`\\b(dans\\s+${FR})\\b`, "i"), par: () => date, jours: (m) => enJours(m[2], m[3]), avant: (m) => m[1] },
-        { motif: new RegExp(`\\b(${PROCHAIN})\\b`, "i"), par: () => date, jours: () => null, avant: (m) => m[1] },
+        { motif: new RegExp(`\\b((?:is|are)\\s+)(${EN}\\s+(?:away\\s+)?from)\\s+(${nom})`, "i"), par: (m) => `${m[1]}at ${m[5]} ${date}`, jours: (m) => enJours(m[3], m[4]) },
+        { motif: new RegExp(`\\b(in\\s+${EN}(?:['’]s?\\s+time)?)\\b`, "i"), par: () => date, jours: (m) => enJours(m[2], m[3]) },
+        { motif: new RegExp(`\\b(dans\\s+${FR})\\b`, "i"), par: () => date, jours: (m) => enJours(m[2], m[3]) },
+        { motif: new RegExp(`\\b(${PROCHAIN})\\b`, "i"), par: () => date, jours: () => null },
       ];
       if (PROMESSE.test(p)) continue;
       for (const e of essais) {
         const m = e.motif.exec(p);
         if (!m || !tombeSur(e.jours(m), o.ecritLe, jour)) continue;
-        const neuve = p.slice(0, m.index) + e.par(m) + p.slice(m.index + m[0].length);
-        return { texte: texte.replace(p, () => neuve), avant: e.avant(m), apres: date };
+        const mis = /^\p{Lu}/u.test(m[0]) ? majuscule(e.par(m)) : e.par(m);
+        const debut = texte.indexOf(p) + m.index;
+        const corrige = texte.slice(0, debut) + mis + texte.slice(debut + m[0].length);
+        // « Remettre » remplace `apres` par `avant` : les deux morceaux doivent se correspondre, et
+        // `apres` n'être nulle part avant.
+        const c = difference(m[0], mis);
+        const unique = corrige.indexOf(c.apres) === debut + c.commun;
+        return { texte: corrige, avant: unique ? c.avant : m[0], apres: unique ? c.apres : mis };
       }
     }
   }

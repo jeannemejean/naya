@@ -10,7 +10,7 @@ vi.mock("../storage", () => ({
 
 import {
   emailFinderActif, decouperNom, normaliserDomaine, domainePourRecherche, lireResultat,
-  chercherIcypeas, chercherEmailPourLead, marquePourRecherche, nomPourRecherche, noterAdresseIntrouvable,
+  chercherIcypeas, chercherEmailPourLead, noterAdresseRefusee, marquePourRecherche, nomPourRecherche, noterAdresseIntrouvable,
 } from "./email-finder";
 
 const ENV = { ICYPEAS_API_KEY: "k", EMAIL_FINDER_USERS: "jeanne, autre" } as any;
@@ -138,6 +138,18 @@ describe("chercherEmailPourLead", () => {
     await chercherEmailPourLead("jeanne", 1, {}, { fetch: f as any, attendre: pendant });
     expect(store.updates[0].notes).toMatch(/^Vue au salon\nE-mail trouvé/);
     expect(store.updates[0].enrichedProfile).toMatchObject({ nayaSequence: { attention: "x" }, rechercheEmail: { statut: "trouve" } });
+  });
+
+  it("une adresse écrite à la main pendant la recherche l'emporte", async () => {
+    const { f } = fauxFetch({ status: "DEBITED", results: { emails: [{ email: "lucy@aspiga.com", certainty: "sure" }] } });
+    const pendant = async () => { store.lead = { ...store.lead, email: "lucy.m@aspiga.com" }; };
+    await chercherEmailPourLead("jeanne", 1, { auto: true }, { fetch: f as any, attendre: pendant });
+    expect(store.updates[0]).not.toHaveProperty("email");
+  });
+
+  it("une adresse qui refuse un message est notée, sans toucher au reste de la fiche", async () => {
+    await noterAdresseRefusee("jeanne", 1, " Lucy@Aspiga.com ");
+    expect(store.updates).toEqual([{ enrichedProfile: { linkedin: { a: 1 }, adresseRefusee: "lucy@aspiga.com" } }]);
   });
 
   it("ne fait rien pour un compte non listé (crédits de Jeanne)", async () => {

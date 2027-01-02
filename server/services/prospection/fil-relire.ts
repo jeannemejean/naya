@@ -34,11 +34,11 @@ export function construireRelire(d: DonneesRelire): PersonneARelire[] {
       const etape = d.etapes[i], canal = m.channel === "linkedin" ? "linkedin" as const : "email" as const;
       if (partis.has(m.stepOrder) || !(canal === "linkedin" ? p.linkedin : p.email)) continue;
       const condition = CONDITIONS[etape.condition] ?? null;
-      if (acceptee && condition === "si_non_acceptee") continue;
+      if (acceptee ? condition === "si_non_acceptee" : !p.linkedin && condition === "si_acceptee") continue;
       const c = m.defauts.find((x: any) => x?.code === "duree_corrigee" && x.avant && x.apres);
       messages.push({
-        stepId: m.stepId, canal, invitation: canal === "linkedin" && m.role === "invitation", sujet: m.subject, texte: m.body ?? "",
-        ecrit: m.body != null, apresJours: messages.length ? etape.delayDays ?? 0 : null, condition: acceptee ? null : condition,
+        stepId: m.stepId, canal, invitation: canal === "linkedin" && m.role === "invitation" && !acceptee, sujet: m.subject, texte: m.body ?? "",
+        ecrit: m.body != null, apresJours: messages.length ? etape.delayDays ?? 0 : null, condition: acceptee || !p.linkedin ? null : condition,
         defauts: m.body == null ? [] : bloquants.get(m.stepId) ?? [], correction: c ? { avant: c.avant, apres: c.apres } : null,
       });
     }

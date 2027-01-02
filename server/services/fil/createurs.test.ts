@@ -15,6 +15,8 @@ const storageMock = vi.hoisted(() => ({
   fixOverlappingTasks: vi.fn(),
 }));
 vi.mock("../../storage", () => ({ storage: storageMock }));
+// La tâche de validation ne compte que « À toi » : ici, la personne y est.
+vi.mock("../prospection/fil-deps", () => ({ lireFil: async () => ({ comptes: {}, personnes: [{ id: 1, etape: "a_toi", motif: "relire" }] }) }));
 vi.mock("../../db", () => ({ db: {}, pool: { query: vi.fn(), on: vi.fn() } }));
 
 import { placerTachesProductionPosts, placerTachesCampagne } from "../campagne/placement";

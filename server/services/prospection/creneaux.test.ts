@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { creneauxLibres, premiereTouche, RYTHME_DEFAUT, rythmeDe } from "./creneaux";
+import { creneauxLibres, premierDepart, RYTHME_DEFAUT, rythmeDe } from "./creneaux";
 
 // Samedi 2 janvier 2027, 12 h à Paris (11 h UTC).
 const SAMEDI = { maintenant: new Date("2027-01-02T11:00:00Z"), nowMin: 12 * 60, jour: "sat" };
@@ -44,7 +44,9 @@ describe("rythmeDe", () => {
   });
 });
 
-describe("premiereTouche : ce qui partira vraiment en premier", () => {
+describe("premierDepart : ce qui partira vraiment en premier, et si la date tient", () => {
+  const premiereTouche = (etapes: any[], canaux: { email: boolean; linkedin: boolean; connecte?: boolean }, partis?: Set<number>) =>
+    premierDepart(etapes, { connecte: false, ...canaux }, partis)?.etape ?? null;
   const etape = (stepOrder: number, channel: string, delayDays = 0, condition = "always") => ({ stepOrder, channel, delayDays, condition });
   const emailDabord = [etape(1, "email"), etape(2, "linkedin", 1), etape(3, "linkedin", 3, "if_invite_accepted"), etape(4, "email", 4)];
   it("l'e-mail quand l'adresse est connue, sinon l'invitation", () => {
@@ -57,5 +59,20 @@ describe("premiereTouche : ce qui partira vraiment en premier", () => {
   });
   it("passe ce qui est déjà parti", () => {
     expect(premiereTouche(emailDabord, { email: true, linkedin: true }, new Set([1, 2]))?.stepOrder).toBe(3);
+  });
+  it("le délai de la première étape se rattrape : elle part le jour dit", () => {
+    expect(premierDepart(emailDabord, { email: false, linkedin: true, connecte: false })?.recul).toBe(1);
+  });
+  it("la suite dépend d'une invitation déjà partie : aucune date à promettre", () => {
+    const invitation = [etape(1, "linkedin"), etape(2, "linkedin", 1, "if_invite_accepted"), etape(3, "email", 2, "if_invite_not_accepted")];
+    expect(premierDepart(invitation, { email: true, linkedin: true, connecte: false }, new Set([1]))).toMatchObject({ etape: { stepOrder: 2 }, recul: null });
+    expect(premierDepart(invitation.slice(0, 1).concat(invitation[2]), { email: true, linkedin: true, connecte: false }, new Set([1]))).toMatchObject({ etape: { stepOrder: 3 }, recul: null });
+    // Acceptée : le message a une date, et l'e-mail « si elle ne l'est pas » n'existe plus.
+    expect(premierDepart(invitation, { email: true, linkedin: true, connecte: true }, new Set([1]))).toMatchObject({ etape: { stepOrder: 2 }, recul: 1 });
+    expect(premierDepart(invitation.slice(0, 1).concat(invitation[2]), { email: true, linkedin: true, connecte: true }, new Set([1]))).toBeNull();
+  });
+  it("sans profil LinkedIn, l'e-mail n'attend pas quatorze jours une invitation qui ne partira pas", () => {
+    const invitation = [etape(1, "linkedin"), etape(2, "email", 2, "if_invite_not_accepted")];
+    expect(premierDepart(invitation, { email: true, linkedin: false, connecte: false })).toMatchObject({ etape: { stepOrder: 2 }, recul: 16 });
   });
 });

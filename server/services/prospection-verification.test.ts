@@ -11,6 +11,15 @@ vi.mock("../storage", () => ({
   },
 }));
 
+// « À toi » : ce que l'écran de la campagne lui montre. Par défaut, tout le monde.
+const aToi = vi.hoisted(() => ({ ids: [1, 2, 3], appels: [] as any[] }));
+vi.mock("./prospection/fil-deps", () => ({
+  lireFil: vi.fn(async (...a: any[]) => {
+    aToi.appels.push(a);
+    return { comptes: {}, personnes: aToi.ids.map((id) => ({ id, etape: "a_toi", motif: "relire" })).concat({ id: 99, etape: "prepare", motif: "recherche_email" }) };
+  }),
+}));
+
 import { storage } from "../storage";
 import {
   prospectsAValider,
@@ -177,6 +186,18 @@ describe("synchroniserValidationsProspection", () => {
     expect(storage.createTask).toHaveBeenCalledTimes(1);
     expect((storage.createTask as any).mock.calls[0][0]).toMatchObject({ userId: "u1", title: expect.stringContaining("2 prospects") });
     expect(r).toMatchObject({ creees: 1, majs: 0, closes: 0 });
+  });
+
+  it("ne compte que les personnes de « À toi » : celles que Naya prépare encore attendent leur tour", async () => {
+    aToi.ids = [1]; aToi.appels = [];
+    await synchroniserValidationsProspection("u1", JOUR, { campaignId: 7 });
+    expect((storage.createTask as any).mock.calls[0][0].title).toContain("1 prospect (");
+    expect(aToi.appels[0]).toEqual(["u1", [expect.objectContaining({ id: 7 })], 7]);
+    aToi.ids = [];
+    (storage.getTasksInRange as any).mockResolvedValue([tache({ id: 9, actionData: { prospectionCampaignId: 7 } })]);
+    await synchroniserValidationsProspection("u1", JOUR);
+    expect(storage.updateTask).toHaveBeenCalledWith(9, expect.objectContaining({ completed: true }));
+    aToi.ids = [1, 2, 3];
   });
 
   it("deux passages successifs → toujours une seule tâche (idempotent)", async () => {

@@ -52,6 +52,8 @@ describe("une phrase par personne", () => {
   it("programmé : le canal et le jour", () => {
     expect(dit(p("programme", { canal: "email", le: "2027-01-04T08:00:00Z" }))).toBe("E-mail prévu lundi 4 janvier");
     expect(dit(p("programme", { canal: "linkedin", le: "2027-01-04T08:00:00Z" }))).toBe("Invitation LinkedIn prévue lundi 4 janvier");
+    // Déjà dans ses relations : un message part, il n'y a personne à inviter.
+    expect(dit(p("programme", { canal: "linkedin", connecte: true, le: "2027-01-04T08:00:00Z" }))).toBe("Message LinkedIn prévu lundi 4 janvier");
     expect(fiche(p("programme", { canal: "email", le: "2027-01-04T08:00:00Z" }))).toBe("Son e-mail part lundi 4 janvier. Rien à faire d'ici là.");
   });
   it("heure déjà passée : le départ est imminent, pas « prévu » dans le passé", () => {

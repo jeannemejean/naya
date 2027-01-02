@@ -15,6 +15,25 @@ describe("corrigerDurees", () => {
     expect(en("You are showing at Maison&Objet in three weeks.")?.texte).toBe("You are showing at Maison&Objet on 15 January.");
     expect(en("Viva La Gentil is at Who's Next in three weeks")?.texte).toBe("Viva La Gentil is at Who's Next on 16 January");
   });
+  it("« Remettre » rend la phrase d'origine, quelle que soit la tournure", () => {
+    const remettre = (c: { texte: string; avant: string; apres: string }) => c.texte.replace(c.apres, () => c.avant);
+    const essais: [string, typeof en, Date?][] = [
+      ["Who's Next is three weeks away. I'll stop by.", en], ["Style Me Celeb is three weeks away from Who’s Next, with a first stand.", en],
+      ["In three weeks, you are showing at Who's Next.", en], ["You are showing at Maison&Objet in three weeks.", en],
+      ["Dans trois semaines, vous exposez à Who's Next.", fr], ["La semaine prochaine, Who's Next ouvre.", fr, new Date("2027-01-08T10:00:00Z")],
+      ["I read that doors open on 16 January. Who's Next is three weeks away.", en],
+    ];
+    for (const [phrase, corriger, le] of essais) {
+      const c = corriger(phrase, le);
+      expect(c, phrase).not.toBeNull();
+      expect(c!.texte).not.toBe(phrase);
+      expect(remettre(c!)).toBe(phrase);
+    }
+  });
+  it("en tête de phrase, la date garde sa majuscule", () => {
+    expect(en("In three weeks, you are showing at Who's Next.")?.texte).toBe("On 16 January, you are showing at Who's Next.");
+    expect(fr("Dans trois semaines, vous exposez à Who's Next.")?.texte).toBe("Le 16 janvier, vous exposez à Who's Next.");
+  });
   it("en français", () => {
     expect(fr("Vous exposez à Who's Next dans trois semaines.")?.texte).toBe("Vous exposez à Who's Next le 16 janvier.");
     expect(fr("Who's Next est la semaine prochaine.", new Date("2027-01-08T10:00:00Z"))?.texte).toBe("Who's Next est le 16 janvier.");

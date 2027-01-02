@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronRight } from "lucide-react";
 import type { PersonneFil } from "@shared/fil-prospection";
-import { CARTE, GRIS } from "@/components/strategies/formes";
+import { BOUTON_FORT, CARTE, GRIS } from "@/components/strategies/formes";
 import { cn } from "@/lib/utils";
 import { ligne } from "./fil-affichage";
 
@@ -24,6 +24,25 @@ export function Groupe({ titre, texte, gestes, children }: { titre: ReactNode; t
     </section>
   );
 }
+
+export const Chargement = () => {
+  const { t } = useTranslation();
+  return (
+    <div role="status" className={cn(CARTE, "mt-3 divide-y divide-border")}>
+      <span className="sr-only">{t("common.loading")}</span>
+      {[0, 1, 2].map((i) => <div key={i} className="h-[92px] animate-pulse bg-muted/50 motion-reduce:animate-none" />)}
+    </div>
+  );
+};
+export const EchecLecture = ({ occupe, onReessayer }: { occupe: boolean; onReessayer: () => void }) => {
+  const { t } = useTranslation();
+  return (
+    <div role="alert" className={cn(CARTE, "mt-3 flex flex-wrap items-center justify-between gap-4 p-6")}>
+      <p>{t("prospectionFil.campagne.echec")}</p>
+      <button type="button" className={BOUTON_FORT} disabled={occupe} onClick={onReessayer}>{t("prospectionFil.campagne.reessayer")}</button>
+    </div>
+  );
+};
 
 export function Personne({ p, onOuvrir, geste }: { p: PersonneFil; onOuvrir: (id: number) => void; geste?: ReactNode }) {
   const { t, i18n } = useTranslation();

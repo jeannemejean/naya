@@ -2,6 +2,7 @@
 // Sa raison est facultative ; donnée, elle sert à écrire les messages. Rien ne part d'ici : la personne
 // repasse par « Naya prépare » puis « À toi ». Accès injectés : testé sans base.
 import { estLeadTest } from "@shared/mode-test";
+import { RAISON_EXCLUSION } from "../campagne-public";
 import { deciderBrief, lireBrief } from "./brief";
 import type { DepsTri } from "./trier";
 
@@ -15,7 +16,7 @@ export interface DepsRajouter extends Pick<DepsTri, "maintenant" | "lead" | "con
   synchroniser(userId: string, campagneId: number): Promise<unknown>;
 }
 
-export type RefusRajout = "introuvable" | "sans_campagne" | "desinscrit" | "deja_client" | "email_invalide" | "envoi_en_cours";
+export type RefusRajout = "introuvable" | "sans_campagne" | "desinscrit" | "deja_client" | "email_invalide" | "email_refusee" | "envoi_en_cours";
 export type IssueRajout = { ok: true; etape: "prepare" | "a_toi" } | { ok: false; raison: RefusRajout };
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -30,6 +31,11 @@ export async function rajouter(userId: string, leadId: number, o: { raison?: str
   const email = o.email?.trim().toLowerCase() || null;
   if (email && !EMAIL.test(email)) return refus("email_invalide");
   if (await deps.desinscrit(userId, leadId)) return refus("desinscrit");
+  // L'adresse qui a refusé un message ne sert plus : une autre, ou LinkedIn seul.
+  const refusee = lead.enrichedProfile?.adresseRefusee?.toLowerCase() ?? null;
+  if (email && email === refusee) return refus("email_refusee");
+  const perdue = !email && !!lead.email && lead.email.trim().toLowerCase() === refusee;
+  if (perdue && !lead.linkedinUrl) return refus("email_refusee");
 
   const [envois, messages] = await Promise.all([deps.envois(leadId, campagne.id), deps.messages(leadId, campagne.id)]);
   if (envois.some((e) => e.status === "claimed")) return refus("envoi_en_cours");
@@ -47,7 +53,8 @@ export async function rajouter(userId: string, leadId: number, o: { raison?: str
   await deps.enregistrer(userId, leadId, {
     validatedAt: null,
     stage: prets ? "messages_ready" : "identified",
-    ...(email ? { email } : {}),
+    ...(email ? { email } : perdue ? { email: null } : {}),
+    ...(lead.exclusionRaison === RAISON_EXCLUSION.froid && !lead.linkedinConnectedAt ? { linkedinConnectedAt: deps.maintenant() } : {}),
     ...(raison ? { notes: [lead.notes?.trim(), raison].filter(Boolean).join("\n") } : {}),
     ...(prets ? {} : {
       linkedinMessage: null, emailMessage: null,

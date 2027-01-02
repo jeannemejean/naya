@@ -583,6 +583,7 @@ export interface IStorage {
   saveSequencePlan(campaignId: number, userId: string, plan: { steps: { channel: string; delayDays: number; intention: string; condition: string; role?: string | null }[] }): Promise<void>;
   getLeadSequenceState(leadId: number): Promise<LeadSequenceState | undefined>;
   getStepSendsForLead(leadId: number): Promise<OutreachStepSend[]>;
+  getEnvoisEtapes(leadIds: number[], campaignId: number): Promise<{ leadId: number; stepOrder: number }[]>;
   getEnrollmentsByCampaign(campaignId: number): Promise<{ leadId: number; status: string }[]>;
   enrollLead(leadId: number, campaignId: number, userId: string, opts?: { salveId: number; nextRunAt: Date }): Promise<LeadSequenceState | null>;
   creerSalve(userId: string, campaignId: number, parJour: number): Promise<ProspectionSalve>;
@@ -2266,6 +2267,13 @@ export class DatabaseStorage implements IStorage {
     return db.select().from(outreachStepSends).where(eq(outreachStepSends.leadId, leadId)).orderBy(outreachStepSends.stepOrder);
   }
 
+  /** Étapes d'une campagne déjà parties, ou en train de partir, vers ces personnes. */
+  async getEnvoisEtapes(leadIds: number[], campaignId: number): Promise<{ leadId: number; stepOrder: number }[]> {
+    if (!leadIds.length) return [];
+    return db.select({ leadId: outreachStepSends.leadId, stepOrder: outreachStepSends.stepOrder }).from(outreachStepSends)
+      .where(and(inArray(outreachStepSends.leadId, leadIds), eq(outreachStepSends.campaignId, campaignId), ne(outreachStepSends.status, "draft")));
+  }
+
   // État d'enrôlement groupé par campagne — sert la sélection manuelle (badge de statut par
   // prospect dans ProspectsTab) sans faire un aller-retour par lead.
   async getEnrollmentsByCampaign(campaignId: number): Promise<{ leadId: number; status: string }[]> {
@@ -3248,7 +3256,7 @@ export class DatabaseStorage implements IStorage {
     return deriveSignals(
       msgs.map((m) => ({ platform: m.platform, openedAt: m.openedAt, clickedAt: m.clickedAt, bouncedAt: m.bouncedAt })),
       { linkedinConnectedAt: leadRow?.linkedinConnectedAt ?? null },
-      { repliedAt: state?.repliedAt ?? null, status: state?.status ?? "active" },
+      { repliedAt: state?.repliedAt ?? null, status: state?.status ?? "active", enrolledAt: state?.enrolledAt ?? null },
     );
   }
 

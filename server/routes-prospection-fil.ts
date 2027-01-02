@@ -2,6 +2,7 @@
 // une personne. Les règles sont dans services/prospection ; ici, à qui est la campagne et la forme
 // des demandes. Chaque geste part d'un clic de l'utilisatrice, aucun minuteur n'appelle ces routes.
 import type { Express } from "express";
+import { ACCEPTABLES } from "@shared/fil-prospection";
 import { isAuthenticated } from "./auth";
 import { storage } from "./storage";
 import { RYTHME_MAX } from "./services/prospection/creneaux";
@@ -48,22 +49,25 @@ export function registerFilProspectionRoutes(app: Express) {
   app.get("/api/prospection/campaigns/:id/relire", isAuthenticated, surCampagne(async (req, res, campagne) => {
     const fil = await lireFil(req.userId, [campagne], campagne.id);
     const personnes = fil.personnes.filter((p) => p.motif === "relire");
+    const ids = personnes.map((p) => p.id);
     const [fiches, etapes, messages, depart, envois] = await Promise.all([
       storage.getLeadsByCampaign(campagne.id, req.userId),
       storage.getSequenceSteps(campagne.id),
-      storage.getMessagesEcrits(personnes.map((p) => p.id)),
+      storage.getMessagesEcrits(ids),
       prochainsDeparts(req.userId, campagne.id, personnes.length),
-      // Déjà touchées et de retour (séquence arrêtée) : ce qui est parti ne se relit pas.
-      Promise.all(personnes.filter((p) => p.le).map(async (p) => [p.id, await storage.getStepSendsForLead(p.id)] as const)),
+      // Arrêtées en route, ou rajoutées : ce qui est déjà parti ne se relit pas.
+      storage.getEnvoisEtapes(ids, campagne.id),
     ]);
-    const partis = new Map(envois.map(([id, e]) => [id, new Set(e.filter((x) => x.campaignId === campagne.id && x.status !== "draft").map((x) => x.stepOrder))]));
+    const partis = new Map<number, Set<number>>();
+    for (const e of envois) partis.set(e.leadId, (partis.get(e.leadId) ?? new Set()).add(e.stepOrder));
     res.json({ personnes: construireRelire({ personnes, fiches, campagne, etapes, messages, partis, maintenant: new Date() }), depart });
   }));
 
   app.post("/api/prospection/campaigns/:id/programmer", isAuthenticated, surCampagne(async (req, res, campagne) => {
     const leadIds = ids(req.body?.leadIds);
     if (!leadIds?.length) return res.status(400).json({ message: "ids_invalides" });
-    const { ok, ...r } = await programmer(req.userId, campagne, leadIds, { forcer: req.body?.forcer === true }, depsProgrammer);
+    const accepter = ACCEPTABLES.filter((a) => Array.isArray(req.body?.accepter) && req.body.accepter.includes(a));
+    const { ok, ...r } = await programmer(req.userId, campagne, leadIds, { accepter }, depsProgrammer);
     if (!ok) return res.status(409).json({ message: (r as any).raison });
     res.json(r);
   }));

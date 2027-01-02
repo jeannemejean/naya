@@ -1,6 +1,8 @@
 // Quand part le premier message d'une personne qu'on programme (spec 2027-01-02) : le rythme de la
 // campagne (5 personnes par jour), en comptant les départs déjà prévus. Remplace la salve à l'écran ;
 // `prospection_salves` garde le rythme choisi et qui est parti quand. PUR.
+import { INVITE_ACCEPT_WAIT_DAYS } from "../sequence-engine";
+
 export { RYTHME_MAX } from "@shared/fil-prospection";
 
 export const RYTHME_DEFAUT = 5;
@@ -13,11 +15,22 @@ export function rythmeDe(salves: { id: number; parJour: number }[]): number {
 
 export interface EtapeSequence { stepOrder: number; channel: string; delayDays: number | null; condition: string | null }
 
-/** La première étape qui atteindra cette personne : sans adresse, le robot saute les e-mails. */
-export function premiereTouche<E extends EtapeSequence>(
-  etapes: E[], canaux: { email: boolean; linkedin: boolean }, partis: ReadonlySet<number> = new Set(),
-): E | null {
-  return etapes.find((e) => !partis.has(e.stepOrder) && (e.channel === "linkedin" ? canaux.linkedin : canaux.email)) ?? null;
+/**
+ * La première étape qui atteindra cette personne (sans adresse, le robot saute les e-mails), et de combien
+ * de jours reculer son ancre pour qu'elle parte le jour dit : mêmes attentes que `decideNextStep`. `recul`
+ * null : elle dépend d'une invitation LinkedIn déjà partie, aucune date ne se promet.
+ */
+export function premierDepart<E extends EtapeSequence>(
+  etapes: E[], canaux: { email: boolean; linkedin: boolean; connecte: boolean }, partis: ReadonlySet<number> = new Set(),
+): { etape: E; recul: number | null } | null {
+  const etape = etapes.find((e) => !partis.has(e.stepOrder) && (e.channel === "linkedin" ? canaux.linkedin : canaux.email)
+    && !(canaux.connecte && e.condition === "if_invite_not_accepted"));
+  if (!etape) return null;
+  const delai = etape.delayDays ?? 0;
+  if (etape.condition === "if_invite_accepted" && !canaux.connecte) return { etape, recul: null };
+  if (etape.condition !== "if_invite_not_accepted") return { etape, recul: delai };
+  const invitee = canaux.linkedin && etapes.some((e) => e.channel === "linkedin" && partis.has(e.stepOrder));
+  return { etape, recul: invitee ? null : INVITE_ACCEPT_WAIT_DAYS + delai };
 }
 
 const JOURS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];

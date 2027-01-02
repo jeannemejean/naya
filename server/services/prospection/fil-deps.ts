@@ -4,7 +4,7 @@ import { and, eq, gt, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { campaignSequenceSteps, leadSequenceState, leadStepMessages, outreachMessages, outreachStepSends, prospectionSalves, salons } from "@shared/schema";
 import { langueDuProspect } from "@shared/langue-prospect";
 import { dernierJour } from "@shared/salons";
-import type { VueFil } from "@shared/fil-prospection";
+import type { DepartFil, VueFil } from "@shared/fil-prospection";
 import { db } from "../../db";
 import { storage } from "../../storage";
 import { requetesDuFil } from "../../lectures-prospects";
@@ -12,6 +12,7 @@ import { fuseauUtilisatrice } from "../../utils/timezone";
 import { emailFinderActif } from "../email-finder";
 import { salonsActifsPour } from "../fil/interrupteur";
 import { hhmmToMin, localNow } from "../prospection-sender";
+import { RAISON_VALIDATION_MANQUANTE } from "../prospection-validation";
 import { aujourdhuiParis, synchroniserValidationsProspection } from "../prospection-verification";
 import { gardeDepense } from "../routines/garde";
 import { estRaisonSalon } from "../salons/retenue";
@@ -22,7 +23,7 @@ import { creneauxLibres, rythmeDe } from "./creneaux";
 import { accepterMessagesARevoir, messagesARevoir, tracerValidation } from "./edition-lead";
 import { construireFil } from "./fil-vue";
 import { preparerCampagne, relancerEcriture } from "./preparation-auto";
-import type { DepsProgrammer } from "./programmer";
+import { sortieDeSequence, type DepsProgrammer } from "./programmer";
 import type { DepsRajouter } from "./rajouter";
 import { contexteDeCampagne, type DepsTri } from "./trier";
 
@@ -37,14 +38,14 @@ async function salonsAVenir(userId: string) {
 
 export async function lireFil(userId: string, campagnes: { id: number }[], campagneId?: number): Promise<VueFil> {
   const q = requetesDuFil(userId, campagneId);
-  const [lignes, etapes, messages, sequences, touches, aTraiter, aVenir] = await Promise.all([
-    q.lignes, q.etapes, q.messages, q.sequences, q.touches, q.aTraiter, salonsAVenir(userId),
+  const [lignes, etapes, messages, sequences, touches, envois, aTraiter, aVenir] = await Promise.all([
+    q.lignes, q.etapes, q.messages, q.sequences, q.touches, q.envois, q.aTraiter, salonsAVenir(userId),
   ]);
   const deSalon = new Set(aVenir.flatMap((s) => s.campagnes.map((c) => c.id)));
   return construireFil({
     maintenant: new Date(), rechercheOuverte: emailFinderActif(userId),
     campagnes: campagnes.map((c) => ({ id: c.id, salon: deSalon.has(c.id) })),
-    lignes, etapes, messages, sequences, aTraiter: aTraiter.map((c) => c.leadId),
+    lignes, etapes, messages, sequences, envois, aTraiter: aTraiter.map((c) => c.leadId),
     touches: touches.map((t) => ({ leadId: t.leadId, canal: t.platform === "linkedin" ? "linkedin" as const : "email" as const })),
   });
 }
@@ -96,6 +97,7 @@ export const depsProgrammer: DepsProgrammer = {
     if (lead) await tracerValidation(userId, lead);
   },
   devalider: (userId, leadId) => storage.updateLead(leadId, userId, { validatedAt: null } as any),
+  rendreAccord: (userId, leadId, le) => storage.updateLead(leadId, userId, { validatedAt: le } as any),
   async reprendre(_userId, lead) {
     const garde = lireGarde(lead), etat = await storage.getLeadSequenceState(lead.id);
     await storage.updateLeadSequenceState(lead.id, { status: "active", nextRunAt: (etat?.status === "active" && etat.nextRunAt) || new Date() } as any);
@@ -108,28 +110,33 @@ export const depsProgrammer: DepsProgrammer = {
   creerSalve: (userId, campagneId, parJour) => storage.creerSalve(userId, campagneId, parJour),
   supprimerSalve: (userId, id) => storage.supprimerSalve(id, userId),
   async dejaPartis(leadId, campagneId) {
-    return new Set((await storage.getStepSendsForLead(leadId)).filter((e) => e.campaignId === campagneId && e.status !== "draft").map((e) => e.stepOrder));
+    return new Set((await storage.getEnvoisEtapes([leadId], campagneId)).map((e) => e.stepOrder));
   },
-  async enroler(userId, campagneId, leadId, { salveId, le, ancre }) {
+  async enroler(userId, campagneId, leadId, { salveId, le, ancre, publicVerifie }) {
     // `enrollLead` ajoute le délai de la première étape, pour les salves : ici, `le` est la date promise.
+    const raison = publicVerifie ? (await storage.getLead(leadId, userId))?.exclusionRaison ?? null : null;
     const delai = ((await storage.getSequenceSteps(campagneId))[0]?.delayDays ?? 0) * JOUR_MS;
     if (!(await storage.enrollLead(leadId, campagneId, userId, { salveId, nextRunAt: new Date(le.getTime() - delai) }))) return false;
     if (ancre) await storage.updateLeadSequenceState(leadId, { delayAnchorAt: ancre } as any);
+    // `enrollLead` fait oublier la sortie : la raison reste, pour tenir après « Annuler » puis « Programmer ».
+    if (publicVerifie) await storage.updateLead(leadId, userId, { relationVerifieeAt: new Date(), exclusionRaison: raison } as any);
     return true;
   },
-  retirer: (userId, leadId) => db.transaction(async (tx) => {
-    const sien = and(eq(leadSequenceState.leadId, leadId), eq(leadSequenceState.userId, userId));
-    const [etat] = await tx.select().from(leadSequenceState).where(sien).for("update");
-    if (!etat) return true;
-    if (etat.lastStepSentAt || !["active", "paused"].includes(etat.status)) return false;
-    const envois = await tx.select({ status: outreachStepSends.status }).from(outreachStepSends)
-      .where(and(eq(outreachStepSends.leadId, leadId), eq(outreachStepSends.campaignId, etat.campaignId)));
-    if (envois.some((e) => e.status === "claimed")) return false;
-    // Rajoutée après un premier passage : sa séquence reste, en pause, jusqu'au prochain accord.
-    if (envois.some((e) => e.status === "sent")) await tx.update(leadSequenceState).set({ status: "paused", nextRunAt: null, updatedAt: new Date() }).where(sien);
-    else await tx.delete(leadSequenceState).where(sien);
-    return true;
-  }),
+  async retirer(userId, leadId, accordLe) {
+    const sortie = await db.transaction(async (tx) => {
+      const sien = and(eq(leadSequenceState.leadId, leadId), eq(leadSequenceState.userId, userId));
+      const [etat] = await tx.select().from(leadSequenceState).where(sien).for("update");
+      const envois = !etat ? [] : await tx.select({ status: outreachStepSends.status, sentAt: outreachStepSends.sentAt }).from(outreachStepSends)
+        .where(and(eq(outreachStepSends.leadId, leadId), eq(outreachStepSends.campaignId, etat.campaignId)));
+      const sortie = sortieDeSequence(etat, envois, accordLe);
+      if (sortie === "pause") await tx.update(leadSequenceState).set({ status: "paused", nextRunAt: null, updatedAt: new Date() }).where(sien);
+      if (sortie === "efface") await tx.delete(leadSequenceState).where(sien);
+      return sortie;
+    });
+    // La raison que note le robot : valider au téléphone relance la suite (prospection-validation.ts).
+    if (sortie === "pause") await storage.setLeadSequenceGuard(leadId, { tropProcheConsecutifs: 0, stepId: null, attention: RAISON_VALIDATION_MANQUANTE });
+    return sortie !== "parti";
+  },
   synchroniser,
 };
 
@@ -193,9 +200,9 @@ export const depsRajouter: DepsRajouter = {
 };
 
 /** Le rythme de la campagne et les dates des `nombre` prochains premiers messages. */
-export async function prochainsDeparts(userId: string, campagneId: number, nombre: number): Promise<{ parJour: number; creneaux: string[] }> {
+export async function prochainsDeparts(userId: string, campagneId: number, nombre: number): Promise<DepartFil> {
   const [depart, horaires] = await Promise.all([depsProgrammer.depart(userId, campagneId), depsProgrammer.horaires(userId)]);
   const parJour = rythmeDe(depart.salves);
   const creneaux = creneauxLibres({ ...horaires, nombre: Math.max(1, nombre), parJour, occupes: depart.occupes, maintenant: new Date() });
-  return { parJour, creneaux: creneaux.map((d) => d.toISOString()) };
+  return { parJour, creneaux: creneaux.map((d) => d.toISOString()), ...(depart.etapes.length ? {} : { sansSequence: true }) };
 }

@@ -1,4 +1,4 @@
-import { chercherEmailPourLead, emailFinderActif } from "./services/email-finder";
+import { chercherEmailPourLead, emailFinderActif, noterAdresseRefusee } from "./services/email-finder";
 import { savoirPourCampagne } from "./services/memory/savoir-campagne";
 import { lignesReponsesBrief } from './services/reponses/point-du-jour';
 import type { Express } from "express";
@@ -9304,6 +9304,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
           await storage.updateOutreachMessage(msg.id, { clickedAt: when } as any);
         } else if (['bounce', 'dropped'].includes(ev.event)) {
           await storage.updateOutreachMessage(msg.id, { bouncedAt: when } as any);
+          if (typeof ev.email === 'string') await noterAdresseRefusee(msg.userId, leadId, ev.email).catch((e: any) => console.error('[SendGrid webhook] adresse refusée :', e?.message));
           // Stop : ne plus envoyer à une adresse morte. Un « dropped » qui suit une
           // désinscription ne l'efface pas (updateLeadSequenceState la protège).
           await storage.updateLeadSequenceState(leadId, { status: 'bounced', nextRunAt: null }).catch(() => {});

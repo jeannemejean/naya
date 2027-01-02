@@ -83,6 +83,11 @@ describe("la fiche d'une personne", () => {
   it("un envoi dont on ne connaît plus l'étape garde un nom", () => {
     expect(texte(fiche(personne("envoye", { etape: "en_route" }), { fil: [element({ type: "envoye", role: null, date: "2026-12-14T09:00:00Z" })] }))).toMatch(/Message · /);
   });
+  it("ses notes se relisent et se complètent : c'est là qu'arrive la raison de « Rajouter »", () => {
+    const html = fiche(personne("relire"), {}, null, { ...LEAD, notes: "Croisée au salon" });
+    expect(html).toMatch(/<textarea[^>]*>Croisée au salon<\/textarea>/);
+    expect(texte(html)).toContain("Tes notes");
+  });
   it("le reste est replié : langue, coordonnées, suppression", () => {
     const html = fiche(personne("envoye", { etape: "en_route" }));
     for (const m of ["Coordonnées", "Supprimer"]) { expect(texte(html)).toContain(m); expect(texte(visible(html))).not.toContain(m); }

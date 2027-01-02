@@ -1,5 +1,6 @@
 // La vue du fil : des lignes lues en base aux personnes affichées. Sans base.
 import { describe, expect, it } from "vitest";
+import { RAISON_VALIDATION_MANQUANTE } from "../prospection-validation";
 import { construireFil, type DonneesFil, type LigneFil } from "./fil-vue";
 
 const MAINTENANT = new Date("2027-01-02T10:00:00Z");
@@ -19,7 +20,7 @@ const donnees = (lignes: LigneFil[], o: Partial<DonneesFil> = {}): DonneesFil =>
     { campagneId: 15, stepOrder: 2, channel: "linkedin", delayDays: 1, condition: "always" },
   ],
   messages: lignes.map((l) => ({ leadId: l.id, n: 4, edites: 0 })),
-  sequences: [], touches: [], aTraiter: [], ...o,
+  sequences: [], touches: [], envois: [], aTraiter: [], ...o,
 });
 const une = (l: Partial<LigneFil>, o: Partial<DonneesFil> = {}) => construireFil(donnees([ligne(1, l)], o)).personnes[0];
 
@@ -37,6 +38,21 @@ describe("construireFil", () => {
     const sequences = [{ leadId: 1, status: "active", nextRunAt: le, lastStepSentAt: null }];
     expect(une({ validatedAt: MAINTENANT }, { sequences })).toMatchObject({ etape: "en_route", motif: "programme", canal: "linkedin", le: le.toISOString() });
     expect(une({ validatedAt: MAINTENANT, email: "a@b.co" }, { sequences })).toMatchObject({ canal: "email" });
+  });
+  it("programmée, mais la suite dépend de l'invitation déjà partie : on attend l'acceptation, sans date", () => {
+    const sequences = [{ leadId: 1, status: "active", nextRunAt: new Date("2027-01-04T08:00:00Z"), lastStepSentAt: null }];
+    const o = {
+      sequences, envois: [{ leadId: 1, stepOrder: 1 }],
+      etapes: [{ campagneId: 15, stepOrder: 1, channel: "linkedin", delayDays: 0, condition: "always" }, { campagneId: 15, stepOrder: 2, channel: "linkedin", delayDays: 1, condition: "if_invite_accepted" }],
+    };
+    expect(une({ validatedAt: MAINTENANT }, o)).toMatchObject({ etape: "en_route", motif: "invitation", canal: "linkedin", le: null });
+    // Acceptée : c'est un message qui part, à la date dite.
+    expect(une({ validatedAt: MAINTENANT, connecteLe: MAINTENANT }, o)).toMatchObject({ motif: "programme", canal: "linkedin", connecte: true, le: "2027-01-04T08:00:00.000Z" });
+  });
+  it("arrêtée faute d'accord : « à relire » le dit déjà, pas de mise en garde en plus", () => {
+    const sequences = [{ leadId: 1, status: "paused", nextRunAt: null, lastStepSentAt: MAINTENANT }];
+    expect(une({ attention: RAISON_VALIDATION_MANQUANTE }, { sequences })).toMatchObject({ motif: "relire", raison: null });
+    expect(une({ attention: "Ce message ressemble trop au précédent." }, { sequences }).raison).toBe("Ce message ressemble trop au précédent.");
   });
   it("partie : le dernier canal et sa date", () => {
     const d = new Date("2026-12-30T09:00:00Z");

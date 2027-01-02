@@ -227,7 +227,7 @@ export function construireSuivi(e: EntreeSuivi): Suivi {
     code = "termine";
     const d = etat.lastStepSentAt ?? (dernier?.date ? new Date(dernier.date) : null);
     // Un échec n'est pas un silence : rien n'est jamais arrivé à cette personne.
-    const jamaisJointe = ["failed", "bounced"].includes(etat.status) && !fil.some((x) => x.type === "envoye" && !x.refuse);
+    const jamaisJointe = ["failed", "bounced", "completed"].includes(etat.status) && !fil.some((x) => x.type === "envoye" && !x.refuse);
     phrase = jamaisJointe ? "Aucun message ne lui est arrivé."
       : d ? `Tout est parti, sans réponse. Le dernier message date du ${jour(d)}` : "Tout est parti, sans réponse.";
   } else if (!etat) {

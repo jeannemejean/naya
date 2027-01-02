@@ -5,7 +5,10 @@ import { cacheNeuf, premiereLectureRatee, rafraichissementRate, rendre } from "@
 import type { ComptesFil, PersonneARelire, PersonneFil, VueFil } from "@shared/fil-prospection";
 import CampagneDuFil from "./CampagneDuFil";
 import ListeCampagnes from "./ListeCampagnes";
-import Relire from "./Relire";
+import { FormulaireRajouter } from "./Rajouter";
+import Relire, { Decision } from "./Relire";
+import { aAccepter, texteModifie } from "./relire-logique";
+import { ListeAProgrammer } from "./ToutProgrammer";
 import Trier from "./Trier";
 import { cleFil, cleRelire } from "./useFil";
 
@@ -161,8 +164,70 @@ describe("relire, une personne à la fois", () => {
     expect(bouton(html, "Reprendre la campagne")).toContain("bg-primary");
     expect(bouton(html, "Programmer l'envoi")).toBe("");
   });
+  it("un texte en cours de modification se garde ou s'annule d'abord : sinon c'est l'ancien qui partirait", () => {
+    const barre = (modifie: boolean) => {
+      const geste = () => {};
+      return rendre(createElement(Decision, { phrase: "Son e-mail part lundi.", modifie, occupe: false, onEcarter: geste, onPlusTard: geste, children: createElement("button", { type: "button", disabled: modifie }, "Programmer l'envoi") }), cacheNeuf());
+    };
+    for (const b of ["Écarter", "Plus tard"]) { expect(bouton(barre(true), b)).toContain("disabled"); expect(bouton(barre(false), b)).not.toContain("disabled=\"\""); }
+    expect(texte(barre(true))).toContain("Garde ou annule ta modification d'abord.");
+    expect(texte(barre(true))).not.toContain("part lundi");
+    expect(texte(barre(false))).toContain("Son e-mail part lundi.");
+    const m = message();
+    expect(texteModifie(m, { texte: m.texte, sujet: "Bath" })).toBe(false);
+    expect(texteModifie(m, { texte: `${m.texte} See you.`, sujet: "Bath" })).toBe(true);
+    expect(texteModifie(m, { texte: m.texte, sujet: "Bristol" })).toBe(true);
+    expect(texteModifie(message({ canal: "linkedin", sujet: null }), { texte: m.texte, sujet: "" })).toBe(false);
+  });
+  it("« quand même » n'accepte que ce qu'elle a lu, un refus après l'autre", () => {
+    const defaut = [{ code: "objet", raison: "Objet trop long." }];
+    expect(aAccepter(a(1), null, [])).toEqual([]);
+    expect(aAccepter(a(1, { messages: [message({ defauts: defaut })] }), null, [])).toEqual(["a_revoir"]);
+    expect(aAccepter(a(1), { raison: "collegue_a_repondu" }, ["a_revoir"])).toEqual(["a_revoir", "collegue_a_repondu"]);
+    expect(aAccepter(a(1), { raison: "desinscrit" }, [])).toEqual([]);
+  });
+  it("aucun message prévu dans la campagne : on le dit, avec le chemin pour les écrire", () => {
+    const cache = cacheNeuf();
+    cache.setQueryData([cleRelire(15)], { personnes: [a(1, { messages: [] })], depart: { parJour: 5, creneaux: DEPART.creneaux, sansSequence: true } });
+    const html = rendre(createElement(Relire, { campagne: CAMPAGNE, personneId: null }), cache, "/outreach/campaigns/15?vue=relire");
+    expect(texte(html)).toContain("Cette campagne n'a pas encore de messages prévus.");
+    expect(texte(html)).not.toContain("il manque une adresse");
+    expect(html).toContain("/outreach/campaigns/15?onglet=sequence");
+    expect(bouton(html, "Programmer")).toBe("");
+  });
+  it("rajoutée alors que son invitation est déjà partie : aucune date promise", () => {
+    const t = texte(relire([a(1, { messages: [message({ canal: "linkedin", sujet: null, condition: "si_acceptee" })] })]));
+    expect(t).toContain("Message LinkedIn · si l'invitation est acceptée");
+    expect(t).toContain("La suite dépend de son invitation LinkedIn, déjà partie.");
+    expect(t).not.toContain("lundi 4 janvier");
+  });
+  it("déjà dans ses relations : « message », pas « invitation »", () => {
+    expect(texte(relire([a(1, { messages: [message({ canal: "linkedin", sujet: null })] })]))).toContain("Son message LinkedIn part lundi 4 janvier.");
+  });
   it("plus rien à relire", () => {
     expect(texte(relire([]))).toContain("Il n'y a plus de message à relire dans cette campagne.");
+  });
+});
+
+describe("tout programmer", () => {
+  const p = (id: number, o: any = {}): PersonneARelire => ({
+    id, nom: `Personne ${id}`, poste: null, entreprise: null, email: "un@test.co", emailCherche: true, linkedin: true, reprise: false, pourquoi: null, valide: false, raison: null,
+    messages: [{ stepId: 51, canal: "email", invitation: false, sujet: "Bath", texte: "Hello", ecrit: true, apresJours: null, condition: null, defauts: [], correction: null, ...o }],
+  });
+  const liste = (personnes: PersonneARelire[], depart: any = DEPART) => texte(rendre(createElement(ListeAProgrammer, { personnes, depart }), cacheNeuf()));
+  it("qui, par quel canal, quel jour ; sans date quand la suite dépend d'une invitation", () => {
+    const t = liste([p(1), p(2, { canal: "linkedin", condition: "si_acceptee" })]);
+    expect(t).toContain("Personne 1 E-mail · lundi 4 janvier");
+    expect(t).toContain("Personne 2 Message LinkedIn · selon la réponse à son invitation");
+  });
+});
+
+describe("rajouter quelqu'un", () => {
+  const rajouter = (o: any) => rendre(createElement(FormulaireRajouter, { personne: { id: 1, nom: "Alba", linkedin: true, email: null, ...o }, avecAdresse: true, onFermer: () => {} }), cacheNeuf());
+  it("jamais jointe : l'adresse se demande toujours, facultative s'il reste LinkedIn ou une autre adresse", () => {
+    expect(texte(rajouter({}))).toContain("Son adresse e-mail (facultatif)");
+    expect(texte(rajouter({ linkedin: false, email: "a@b.co" }))).toContain("Son adresse e-mail (facultatif)");
+    expect(texte(rajouter({ linkedin: false }))).not.toContain("Son adresse e-mail (facultatif)");
   });
 });
 
@@ -172,6 +237,14 @@ describe("trier en une fois", () => {
     cache.setQueryData([cleFil(15)], vue(personnes));
     return rendre(createElement(Trier, { campagne: CAMPAGNE }), cache, "/outreach/campaigns/15?vue=trier");
   };
+  it("lecture ratée : on le dit, avec « Réessayer », au lieu d'attendre sans fin", () => {
+    const cache = cacheNeuf();
+    premiereLectureRatee(cache, [cleFil(15)]);
+    cache.setDefaultOptions({ queries: { ...cache.getDefaultOptions().queries, retryOnMount: false } });
+    const html = rendre(createElement(Trier, { campagne: CAMPAGNE }), cache, "/outreach/campaigns/15?vue=trier");
+    expect(texte(html)).toContain("Je n'arrive pas à lire cette campagne.");
+    expect(bouton(html, "Réessayer")).toBeTruthy();
+  });
   it("deux groupes selon l'avis de Naya, un seul bouton pour valider", () => {
     const html = trier([personne(1, { motif: "trier", avis: "garder" }), personne(2, { motif: "trier", avis: "ecarter", raison: "Agence, pas une marque." }), personne(3, { motif: "trier", avis: "ecarter" }), personne(4)]);
     const t = texte(html);

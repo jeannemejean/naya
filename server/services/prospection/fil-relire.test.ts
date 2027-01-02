@@ -44,6 +44,14 @@ describe("construireRelire", () => {
     const [p] = vue({ partis: new Map([[1, new Set([1, 2])]]), fiches: [fiche(1, { linkedinConnectedAt: MAINTENANT })] });
     expect(p.messages.map((m) => [m.stepId, m.condition])).toEqual([[53, null]]);
   });
+  it("déjà dans ses relations : c'est un message qui part, pas une invitation", () => {
+    const [p] = vue({ fiches: [fiche(1, { linkedinConnectedAt: MAINTENANT })] });
+    expect(p.messages.every((m) => !m.invitation)).toBe(true);
+  });
+  it("sans profil LinkedIn, aucun e-mail ne dépend d'une invitation", () => {
+    const [p] = vue({ personnes: [personne(1, { linkedin: false })] });
+    expect(p.messages.map((m) => [m.stepId, m.condition])).toEqual([[51, null], [54, null]]);
+  });
   it("la date mise par Naya se dit, sans passer pour un défaut", () => {
     const correction = { code: "duree_corrigee", raison: "…", avant: "in three weeks", apres: "on 16 January" };
     const [p] = vue({ messages: [texte(1, 51, { edited: false, defauts: [correction] })] });

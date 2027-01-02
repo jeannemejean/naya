@@ -34,6 +34,8 @@ export interface PersonneFil {
   /** Naya a cherché son adresse, trouvée ou non. */
   emailCherche: boolean;
   linkedin: boolean;
+  /** Déjà dans ses relations LinkedIn : ce qui part par là est un message, pas une invitation. */
+  connecte?: boolean;
   /** Messages déjà validés (au téléphone) : il ne reste qu'à programmer. */
   valide: boolean;
   /** Pourquoi l'envoi est retenu, ou pourquoi Naya hésite. */
@@ -49,7 +51,7 @@ export interface ComptesFil {
 /** Au-delà, LinkedIn et les boîtes mail prennent la prospection pour du spam. */
 export const RYTHME_MAX = 30;
 /** Rythme de la campagne, et dates des prochains premiers messages libres. */
-export interface DepartFil { parJour: number; creneaux: string[] }
+export interface DepartFil { parJour: number; creneaux: string[]; /** Aucun message prévu : rien ne peut partir. */ sansSequence?: boolean }
 /** Sans campagne demandée (l'accueil), seuls les comptes sont donnés. */
 export interface VueFil { comptes: Record<number, ComptesFil>; personnes: PersonneFil[]; depart?: DepartFil }
 
@@ -91,7 +93,11 @@ export interface VueRelire { personnes: PersonneARelire[]; depart: DepartFil }
 
 export type RefusProgrammation =
   | "introuvable" | "a_revoir" | "desinscrit" | "collegue_a_repondu" | "pas_prete" | "deja_en_route" | "sans_canal" | "echec";
+/** Les refus que Jeanne peut passer outre, chacun séparément. */
+export const ACCEPTABLES = ["a_revoir", "collegue_a_repondu"] as const;
+export type AcceptationEnvoi = (typeof ACCEPTABLES)[number];
 export interface BilanProgrammation {
-  programmes: { leadId: number; le: string }[];
+  /** `attend` : la suite dépend d'une invitation LinkedIn déjà partie, la date ne se promet pas. */
+  programmes: { leadId: number; le: string; attend?: true }[];
   refus: { leadId: number; raison: RefusProgrammation; defauts?: { code: string; raison: string }[] }[];
 }

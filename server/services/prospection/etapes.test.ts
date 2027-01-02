@@ -89,6 +89,10 @@ describe("Terminé", () => {
     expect(lire({ validatedAt: il_y_a(9), sequence: seq({ status: "failed" }) })).toBe("termine/jamais_joint");
     expect(lire({ stage: "no_follow", sequence: seq({ status: "failed" }) })).toBe("termine/jamais_joint");
   });
+  it("séquence finie sans qu'un seul message soit parti : jamais joint, pas « sans réponse »", () => {
+    expect(lire({ sequence: seq({ status: "completed", lastStepSentAt: null }) })).toBe("termine/jamais_joint");
+    expect(lire({ sequence: seq({ status: "completed", lastStepSentAt: il_y_a(9) }) })).toBe("termine/jamais_joint");
+  });
   it("adresse refusée : rien n'est arrivé", () => expect(lire({ sequence: seq({ status: "bounced" }) })).toBe("termine/jamais_joint"));
   it("sans réponse, une semaine après le dernier message", () => {
     expect(lire({ touche: true, sequence: seq({ status: "completed", lastStepSentAt: il_y_a(8) }) })).toBe("termine/sans_reponse");

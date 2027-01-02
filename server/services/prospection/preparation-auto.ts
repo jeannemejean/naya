@@ -154,6 +154,9 @@ export async function daterLesMessages(userId: string, campaign: any, leads: any
     const langue = langueDuProspect(lead, campaign).langue ?? (messageHorsLangue(m.body, "fr") ? "en" : "fr");
     const c = corrigerDurees(m.body, { ecritLe: new Date(m.generatedAt), salons, langue });
     if (!c) continue;
+    // Les recherches d'adresse durent des minutes : validée entre-temps, son message ne bouge plus.
+    const actuel = (await storage.getLead(m.leadId, userId)) ?? lead;
+    if (actuel.validatedAt || actuel.stage !== "messages_ready") continue;
     const autres = (Array.isArray(m.defauts) ? m.defauts : []).filter((d: any) => d?.code !== "duree_relative" && d?.code !== "duree_corrigee");
     await storage.upsertLeadStepMessage({
       leadId: m.leadId, stepId: m.stepId, subject: m.subject, body: c.texte, edited: false, qualite: m.qualite,

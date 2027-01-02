@@ -240,6 +240,10 @@ describe("jamais joint", () => {
     const s = construireSuivi(entree({ lead: { validatedAt: J(9), stage: "messages_ready" }, etat: { ...enSequence(1, null, "failed"), lastStepSentAt: null } }));
     expect(s.etat).toEqual({ code: "termine", phrase: "Aucun message ne lui est arrivé." });
   });
+  it("séquence finie sans rien envoyer : jamais joint aussi", () => {
+    const s = construireSuivi(entree({ lead: { validatedAt: J(9), stage: "messages_ready" }, etat: { ...enSequence(3, null, "completed"), lastStepSentAt: null } }));
+    expect(s.etat).toEqual({ code: "termine", phrase: "Aucun message ne lui est arrivé." });
+  });
   it("un e-mail revenu à l'envoyeur se dit refusé, et ne compte pas comme un message reçu", () => {
     const s = construireSuivi(entree({
       lead: { validatedAt: J(9), stage: "connection_sent" }, etat: enSequence(1, null, "bounced"),

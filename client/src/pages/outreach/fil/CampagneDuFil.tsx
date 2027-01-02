@@ -17,7 +17,7 @@ import AjouterProspects from "./AjouterProspects";
 import EtapesDuFil, { COMPTES_VIDES } from "./EtapesDuFil";
 import FicheDuFil from "./FicheDuFil";
 import { demandeDepuisRecherche, jourPrevu, urlCampagne } from "./fil-affichage";
-import { Groupe } from "./Groupe";
+import { Chargement, EchecLecture, Groupe } from "./Groupe";
 import ListePersonnes from "./ListePersonnes";
 import { Rajouter } from "./Rajouter";
 import Reglages from "./Reglages";
@@ -50,25 +50,6 @@ export default function CampagneDuFil({ id }: { id: number }) {
   if (demande.vue === "reglages") return <Reglages campagne={campagne} section={demande.section} />;
   return <Campagne campagne={campagne} />;
 }
-
-const Chargement = () => {
-  const { t } = useTranslation();
-  return (
-    <div role="status" className={cn(CARTE, "mt-3 divide-y divide-border")}>
-      <span className="sr-only">{t("common.loading")}</span>
-      {[0, 1, 2].map((i) => <div key={i} className="h-[92px] animate-pulse bg-muted/50 motion-reduce:animate-none" />)}
-    </div>
-  );
-};
-const EchecLecture = ({ occupe, onReessayer }: { occupe: boolean; onReessayer: () => void }) => {
-  const { t } = useTranslation();
-  return (
-    <div role="alert" className={cn(CARTE, "mt-3 flex flex-wrap items-center justify-between gap-4 p-6")}>
-      <p>{t("prospectionFil.campagne.echec")}</p>
-      <button type="button" className={BOUTON_FORT} disabled={occupe} onClick={onReessayer}>{t("prospectionFil.campagne.reessayer")}</button>
-    </div>
-  );
-};
 
 function Campagne({ campagne }: { campagne: any }) {
   const { t, i18n } = useTranslation();
@@ -174,9 +155,9 @@ function AToi({ campagneId, fil, comptes, onOuvrir }: { campagneId: number; fil:
       )}
       {comptes.relire > 0 && (
         <Groupe titre={t("prospectionFil.aToi.relire", { count: comptes.relire })}
-          texte={creneaux[0] ? t("prospectionFil.aToi.relireTexte", { count: parJour, jour: jourPrevu(i18n.language, creneaux[0]) }) : t("prospectionFil.aToi.relireSansJour")}
+          texte={fil.depart?.sansSequence ? t("prospectionFil.refus.sans_sequence") : creneaux[0] ? t("prospectionFil.aToi.relireTexte", { count: parJour, jour: jourPrevu(i18n.language, creneaux[0]) }) : t("prospectionFil.aToi.relireSansJour")}
           gestes={<>
-            {comptes.relire > 1 && <button type="button" className={cn(LIEN, "px-2")} onClick={() => setTout(true)}>{t("prospectionFil.aToi.toutProgrammer")}</button>}
+            {comptes.relire > 1 && !fil.depart?.sansSequence && <button type="button" className={cn(LIEN, "px-2")} onClick={() => setTout(true)}>{t("prospectionFil.aToi.toutProgrammer")}</button>}
             <button type="button" className={bouton("relire")} onClick={() => aller("relire")}>{t("prospectionFil.aToi.boutonRelire")}</button>
           </>}>
           <ListePersonnes personnes={par("relire")} campagneId={campagneId} max={A_RELIRE_MONTREES} onOuvrir={onOuvrir} />
@@ -206,7 +187,7 @@ function Etape({ etape, personnes, campagneId, onOuvrir }: { etape: Exclude<Etap
             <button type="button" aria-label={`${t("prospectionFil.rajouter.bouton")} : ${p.nom}`} className={cn(BOUTON, "shrink-0")} onClick={() => setRevient(p)}>{t("prospectionFil.rajouter.bouton")}</button>
           ) : undefined} />
       )}
-      {revient && <Rajouter personne={revient} avecAdresse={revient.motif === "jamais_joint" && !revient.linkedin} onFermer={() => setRevient(null)} />}
+      {revient && <Rajouter personne={revient} avecAdresse={revient.motif === "jamais_joint"} onFermer={() => setRevient(null)} />}
     </Groupe>
   );
 }

@@ -57,6 +57,28 @@ describe("rajouter", () => {
     await aller();
     expect(patchs[0].prospectBrief.edite).toBe(true);
   });
+  it("son adresse a refusé un message : elle est oubliée, LinkedIn prend le relais", async () => {
+    lead.email = "elle@marque.com"; lead.enrichedProfile.adresseRefusee = "Elle@marque.com";
+    messages = [msg(51, 1, "email"), msg(52, 2, "linkedin")];
+    expect(await aller()).toEqual({ ok: true, etape: "a_toi" });
+    expect(patchs[0]).toMatchObject({ email: null, stage: "messages_ready" });
+  });
+  it("sans autre adresse ni profil LinkedIn, rien ne peut l'atteindre : on le dit ; la même adresse est refusée", async () => {
+    lead.email = "elle@marque.com"; lead.enrichedProfile.adresseRefusee = "elle@marque.com"; lead.linkedinUrl = null;
+    expect(await aller()).toEqual({ ok: false, raison: "email_refusee" });
+    expect(await aller({ email: "elle@marque.com" })).toEqual({ ok: false, raison: "email_refusee" });
+    expect(patchs).toEqual([]);
+    expect(await aller({ email: "contact@marque.com" })).toMatchObject({ ok: true });
+    expect(patchs[0].email).toBe("contact@marque.com");
+  });
+  it("sortie parce qu'elle est déjà dans ses relations LinkedIn : on s'en souvient, il n'y a pas d'invitation à attendre", async () => {
+    lead.exclusionRaison = "deja_en_relation";
+    await aller();
+    expect(patchs[0].linkedinConnectedAt).toEqual(MAINTENANT);
+    lead.exclusionRaison = "pas_en_relation";
+    await aller();
+    expect(patchs[1]).not.toHaveProperty("linkedinConnectedAt");
+  });
   it("refuse : désinscrit, signé, en route, introuvable, adresse invalide, envoi en cours", async () => {
     deps.desinscrit = async () => true;
     expect(await aller()).toEqual({ ok: false, raison: "desinscrit" });

@@ -2,7 +2,7 @@
 // les lectures affichées se refont d'elles-mêmes (useOutreach.ts).
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { BilanProgrammation, EtapeFil, VueFil, VueRelire } from "@shared/fil-prospection";
+import type { AcceptationEnvoi, BilanProgrammation, EtapeFil, VueFil, VueRelire } from "@shared/fil-prospection";
 import { invaliderLecturesDeSuivi } from "../useOutreach";
 
 const LECTURE = { staleTime: 0, throwOnError: false } as const;
@@ -19,11 +19,11 @@ export const useRelire = (campagneId: number, actif = true) =>
   useQuery<VueRelire>({ queryKey: [cleRelire(campagneId)], enabled: actif, ...LECTURE });
 
 const poster = async <T>(url: string, corps: unknown): Promise<T> => (await apiRequest("POST", url, corps)).json();
-/** Les fiches affichées portent l'étape et l'adresse : elles se relisent aussi. */
-const relireFiches = () => queryClient.invalidateQueries({ queryKey: ["/api/leads"] });
+/** Les fiches affichées portent l'étape et l'adresse ; le serveur tient à jour la tâche « Valider les messages ». */
+const relireFiches = () => Promise.all(["/api/leads", "/api/tasks", "/api/tasks/range"].map((cle) => queryClient.invalidateQueries({ queryKey: [cle] })));
 
 export const useProgrammer = (campagneId: number) =>
-  useMutation<BilanProgrammation, Error, { leadIds: number[]; forcer?: boolean }>({
+  useMutation<BilanProgrammation, Error, { leadIds: number[]; accepter?: AcceptationEnvoi[] }>({
     meta: ERREUR_GEREE, mutationFn: (corps) => poster(campagne(campagneId, "programmer"), corps), onSettled: relireFiches,
   });
 /** Hors composant : « Annuler » doit marcher même quand l'écran d'où il vient est refermé. */

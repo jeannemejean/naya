@@ -340,6 +340,13 @@ describe("daterLesMessages : « in three weeks » écrit en décembre", () => {
     await daterLesMessages("u1", campagne, [pret(1)]);
     expect(storage.upsertLeadStepMessage).not.toHaveBeenCalled();
   });
+  it("validée pendant que Naya cherchait les adresses : ses messages ne bougent plus", async () => {
+    (storage.getMessagesEcrits as any).mockResolvedValue([message(1)]);
+    (storage.getLead as any).mockResolvedValue(pret(1, { validatedAt: MAINTENANT }));
+    await daterLesMessages("u1", campagne, [pret(1)]);
+    expect(storage.upsertLeadStepMessage).not.toHaveBeenCalled();
+    expect(storage.updateLead).not.toHaveBeenCalled();
+  });
   it("ne relit pas les mêmes personnes à chaque passage", async () => {
     await daterLesMessages("u1", campagne, [pret(1)]);
     await daterLesMessages("u1", campagne, [pret(1)]);
