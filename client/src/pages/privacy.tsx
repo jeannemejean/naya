@@ -34,7 +34,7 @@ export default function Privacy() {
         </h1>
 
         <p className="font-mono text-[11px] text-naya-olive-35 tracking-[0.02em] mb-14">
-          Dernière mise à jour : juin 2026
+          Dernière mise à jour : janvier 2027
         </p>
 
         <div className="space-y-10 text-[15px] leading-[1.75] text-naya-olive-70">
@@ -60,7 +60,7 @@ export default function Privacy() {
             </h2>
             <ul className="space-y-2 pl-4">
               {[
-                "Votre adresse email — pour vous contacter lors de l'ouverture de la bêta.",
+                "Votre adresse email, pour vous répondre, vous donner des nouvelles du lancement et vous prévenir de l'ouverture de la bêta.",
                 "Une description optionnelle de ce que vous construisez — pour filtrer les profils pertinents.",
                 "La langue de votre navigateur — pour vous répondre dans votre langue.",
               ].map((item, i) => (

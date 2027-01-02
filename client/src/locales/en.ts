@@ -165,10 +165,10 @@ const en = {
  waitlistCta: "Request access",
  waitlistCtaLoading: "Submitting…",
  waitlistConfirm: "You're on the list.",
- waitlistConfirmSub: "Reply within 72h. One email, no spam.",
+ waitlistConfirmSub: "Reply within 72h, then a few updates about the launch.",
  waitlistDuplicate: "This email is already registered.",
  waitlistError: "Something went wrong. Try again.",
- waitlistFormFooter: "Reply within 72h · no spam, no sharing",
+ waitlistFormFooter: "Reply within 72h, then a few updates about the launch · no sharing",
  // ── Footer ──
  footerTagline: "Your solo strategic OS",
  confidentialite: "Privacy policy",
