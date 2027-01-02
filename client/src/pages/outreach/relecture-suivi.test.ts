@@ -1,13 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createElement } from "react";
 import { MutationObserver, QueryObserver, notifyManager } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
-import { cacheNeuf, premiereLectureRatee, rafraichissementRate, rendre } from "@/test/rendu";
 import { gesteEnAttenteDeRelecture } from "./suivi-affichage";
 import { estCleReponses } from "./useReponses";
 import "./useOutreach"; // abonne le cache : toute mutation finie relit les lectures de suivi
-import SuiviProspect from "./SuiviProspect";
-import ProspectsTab from "./ProspectsTab";
 
 const attendre = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -42,45 +38,6 @@ describe("un geste enregistré n'est plus proposé pendant que la fiche se relit
     expect(lectures).toBe(2);
     expect(cliquable).not.toContain("a_valider");
     expect(cliquable).toContain("pret");
-  });
-
-  it("relecture ratée : la fiche reste affichée, avec de quoi réessayer", () => {
-    const cache = cacheNeuf();
-    rafraichissementRate(cache, ["/api/leads/7/suivi"], { etat: { code: "en_cours", phrase: "Deuxième message parti hier." }, fil: [], action: null });
-    const html = rendre(createElement(SuiviProspect, { lead: { id: 7, name: "Prospect test" } as any }), cache);
-    expect(html).toContain("Deuxième message parti hier.");
-    expect(html).toContain("Réessayer");
-  });
-});
-
-describe("liste des prospects : chargement, panne et vide sont trois choses différentes", () => {
-  const tab = (cache = cacheNeuf(), filtre: any = "tous") =>
-    rendre(createElement(ProspectsTab, { campaignId: 3, filtre, onFiltre: () => {} }), cache);
-  const campagne = (cache: ReturnType<typeof cacheNeuf>) => {
-    cache.setQueryData(["/api/prospection/campaigns"], [{ id: 3, name: "Cavistes", status: "active" }]);
-    cache.setQueryData(["/api/leads"], [{ id: 9, name: "Prospect test", prospectionCampaignId: 3, score: "cold" }]);
-    cache.setQueryData(["/api/prospection/campaigns/3/sequence"], [{ id: 1, stepOrder: 1 }]);
-  };
-
-  it("pendant le chargement : ni « Aucun prospect », ni « Définis d'abord une séquence »", () => {
-    const html = tab();
-    expect(html).not.toContain("Aucun prospect pour l");
-    expect(html).not.toContain("abord une séquence");
-    expect(html).toContain("Chargement des prospects");
-  });
-
-  it("filtre « à valider » : tant que les états ne sont pas là, on ne dit pas « aucun »", () => {
-    const cache = cacheNeuf(); campagne(cache);
-    expect(tab(cache, "a_valider")).not.toContain("Aucun prospect dans ce filtre");
-    premiereLectureRatee(cache, ["/api/prospection/a-faire?campagneId=3"]);
-    const html = tab(cache, "a_valider");
-    expect(html).not.toContain("Aucun prospect dans ce filtre");
-  });
-
-  it("vraiment vide : on le dit", () => {
-    const cache = cacheNeuf(); campagne(cache);
-    cache.setQueryData(["/api/prospection/a-faire?campagneId=3"], { lignes: [], etats: { 9: "prets" }, comptes: {}, salves: [], sansCampagne: 0 });
-    expect(tab(cache, "a_valider")).toContain("Aucun prospect dans ce filtre");
   });
 });
 

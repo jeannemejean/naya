@@ -4,13 +4,14 @@ import { CarteAccueil } from './CarteAccueil';
 import { CarteSuite, CarteTacheSuite } from './CarteSuite';
 import { useSuitesProspect } from './useSuites';
 
-export function SuitesProspect({ lead }: { lead: Lead }) {
+/** `decider` : proposer une suite à une séquence sans réponse. Faux pour qui n'a jamais rien reçu : se taire n'est pas un refus. */
+export function SuitesProspect({ lead, decider = true }: { lead: Lead; decider?: boolean }) {
   const s = useSuitesProspect(lead.id, lead.stage === 'signed');
   if (!s) return null;
   return (
     <>
       {s.accueil && <CarteAccueil key={s.accueil.propositionId} accueil={s.accueil} />}
-      {s.suite && <CarteSuite lead={lead} suite={s.suite} />}
+      {decider && s.suite && <CarteSuite lead={lead} suite={s.suite} />}
       {s.tache && <CarteTacheSuite key={s.tache.id} lead={lead} tache={s.tache} />}
     </>
   );

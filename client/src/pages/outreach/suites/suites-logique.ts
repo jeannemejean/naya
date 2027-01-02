@@ -1,11 +1,5 @@
 // Règles d'affichage des suites de la prospection, sans React (types : shared/suites.ts).
-import type { BilanSuites, SensChoisi, SuiteAVenir, SuiteSequence, VueSuiteReponse } from "@shared/suites";
-
-export function compterSuites(suites: SuiteAVenir[]): Record<SuiteSequence["type"], number> {
-  const n = { autre_canal: 0, reposer: 0, clore: 0 };
-  for (const { suite } of suites) n[suite.type]++;
-  return n;
-}
+import type { BilanSuites, SensChoisi, VueSuiteReponse } from "@shared/suites";
 
 /** Le sens d'une réponse quand il est clair (lu par Naya, ou choisi). */
 export const sensClair = (suite: VueSuiteReponse | null | undefined): SensChoisi | null =>

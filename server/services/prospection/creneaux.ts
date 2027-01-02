@@ -1,10 +1,9 @@
 // Quand part le premier message d'une personne qu'on programme (spec 2027-01-02) : le rythme de la
 // campagne (5 personnes par jour), en comptant les départs déjà prévus. Remplace la salve à l'écran ;
 // `prospection_salves` garde le rythme choisi et qui est parti quand. PUR.
-import { SALVE_PAR_JOUR_MAX } from "../prospection-salves";
+export { RYTHME_MAX } from "@shared/fil-prospection";
 
 export const RYTHME_DEFAUT = 5;
-export const RYTHME_MAX = SALVE_PAR_JOUR_MAX;
 
 /** Le rythme en vigueur : celui de la dernière salve ouverte. */
 export function rythmeDe(salves: { id: number; parJour: number }[]): number {

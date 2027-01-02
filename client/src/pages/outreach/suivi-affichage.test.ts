@@ -48,7 +48,7 @@ describe("libelleElement", () => {
   });
   it("toutes les clés existent en français et en anglais", () => {
     for (const loc of [fr, en] as any[]) {
-      for (const k of ["envoye", "envoyeAcceptee", "enCours", "recu", "sortant", "aVenirDate", "aVenir", "siAcceptee", "siNonAcceptee", "sansNote", "pasRedige"]) {
+      for (const k of ["envoye", "envoyeAcceptee", "enCours", "recu", "sortant", "aVenirDate", "aVenir", "siAcceptee", "siNonAcceptee", "sansNote"]) {
         expect(typeof loc.outreach.suivi.libelles[k]).toBe("string");
       }
     }

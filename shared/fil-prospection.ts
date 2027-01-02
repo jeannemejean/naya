@@ -31,6 +31,8 @@ export interface PersonneFil {
   /** Date qui va avec le motif : départ prévu, dernier envoi. */
   le: string | null;
   email: string | null;
+  /** Naya a cherché son adresse, trouvée ou non. */
+  emailCherche: boolean;
   linkedin: boolean;
   /** Messages déjà validés (au téléphone) : il ne reste qu'à programmer. */
   valide: boolean;
@@ -44,6 +46,8 @@ export interface ComptesFil {
   reponse: number; linkedin: number; relire: number; trier: number;
 }
 
+/** Au-delà, LinkedIn et les boîtes mail prennent la prospection pour du spam. */
+export const RYTHME_MAX = 30;
 /** Rythme de la campagne, et dates des prochains premiers messages libres. */
 export interface DepartFil { parJour: number; creneaux: string[] }
 /** Sans campagne demandée (l'accueil), seuls les comptes sont donnés. */
@@ -73,7 +77,10 @@ export interface PersonneARelire {
   poste: string | null;
   entreprise: string | null;
   email: string | null;
+  emailCherche: boolean;
   linkedin: boolean;
+  /** Suite déjà commencée puis arrêtée : elle repart dès qu'on programme, sans prendre un jour de départ. */
+  reprise: boolean;
   pourquoi: string | null;
   valide: boolean;
   raison: string | null;

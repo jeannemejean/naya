@@ -2,7 +2,7 @@
 // 404 : rien n'est rendu. Après chaque geste, les lectures se refont (voir useOutreach.ts).
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { BilanSuites, Brouillon, DemandeValidation, SuiteAVenir, SuitesDuProspect } from "@shared/suites";
+import type { BilanSuites, Brouillon, DemandeValidation, SuitesDuProspect } from "@shared/suites";
 import { lotsDe } from "../dialogs/suppression-messages";
 import { attendreAccueil } from "./suites-logique";
 
@@ -17,11 +17,6 @@ async function lire<T>(url: string): Promise<T | null> {
   return res.json();
 }
 const OPTIONS = { retry: false, throwOnError: false, staleTime: 30_000 } as const;
-
-export function useSuitesCampagne(campagneId: number): SuiteAVenir[] {
-  const url = `/api/suites?campagneId=${campagneId}`;
-  return useQuery<{ suites: SuiteAVenir[] } | null>({ queryKey: [url], queryFn: () => lire(url), ...OPTIONS }).data?.suites ?? [];
-}
 
 /** `signe` : la proposition d'accueil s'écrit en quelques secondes, on la guette un moment. */
 export function useSuitesProspect(leadId: number, signe: boolean): SuitesDuProspect | null {

@@ -13,7 +13,7 @@ const ETAPES = [
 ];
 const personne = (id: number, o: Partial<PersonneFil> = {}): PersonneFil => ({
   id, nom: `Personne ${id}`, poste: "Founder", entreprise: "Hartley", campagneId: 15, etape: "a_toi", motif: "relire", canal: null, le: null,
-  email: "a@hartley.co", linkedin: true, valide: false, raison: null, avis: null, ...o,
+  email: "a@hartley.co", linkedin: true, valide: false, raison: null, avis: null, emailCherche: true, ...o,
 });
 const fiche = (id: number, o: any = {}) => ({
   id, company: "Hartley", stage: "messages_ready", validatedAt: null, linkedinConnectedAt: null, enrichedProfile: { langueMessages: "en" },
@@ -64,5 +64,12 @@ describe("construireRelire", () => {
     expect(brief({})).toBe("Hartley ouvre à Bath");
     expect(brief({ declencheur: { fait: "Who's Next", source: "campagne" } })).toBeNull();
     expect(vue({ fiches: [fiche(1, { prospectBrief: null })] })[0].pourquoi).toBeNull();
+  });
+  it("une suite arrêtée repart tout de suite : elle ne prend pas de jour de départ", () => {
+    expect(vue()[0].reprise).toBe(false);
+    expect(vue({ personnes: [personne(1, { le: "2026-12-28T09:00:00Z" })] })[0].reprise).toBe(true);
+  });
+  it("garde si l'adresse a été cherchée", () => {
+    expect(vue({ personnes: [personne(1, { email: null, emailCherche: false })] })[0].emailCherche).toBe(false);
   });
 });

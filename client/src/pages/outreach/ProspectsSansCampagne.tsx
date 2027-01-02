@@ -1,63 +1,49 @@
-// Prospects sans campagne (spec 2026-12-14) : le Pipeline était le seul endroit où on les voyait.
-// Liste repliée sur l'accueil, fiche au clic, et « Déplacer vers une campagne » (déplacement groupé
-// existant, POST /api/leads/bulk-move).
+// Prospects sans campagne : le seul endroit où on les voit. Repliés sur l'accueil ; on ouvre la fiche,
+// ou on en met plusieurs dans une campagne (POST /api/leads/bulk-move).
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowRightLeft } from 'lucide-react';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { useToast } from '@/hooks/use-toast';
-import type { Lead } from '@shared/schema';
+import { CARTE, CHAMP, GRIS } from '@/components/strategies/formes';
+import { toast } from '@/hooks/use-toast';
+import { cn } from '@/lib/utils';
+import FicheDuFil from './fil/FicheDuFil';
+import { LIGNE } from './fil/Groupe';
 import { useBulkMoveLeads, useCampaigns, useLeads } from './useOutreach';
-import LeadDetail from './LeadDetail';
 
-export default function ProspectsSansCampagne({ nombre }: { nombre: number }) {
+export default function ProspectsSansCampagne() {
   const { t } = useTranslation();
-  const { toast } = useToast();
-  const { data: leads = [] } = useLeads();
+  const { data: fiches = [] } = useLeads();
   const { data: campagnes = [] } = useCampaigns();
   const deplacer = useBulkMoveLeads();
   const [choisis, setChoisis] = useState<Set<number>>(new Set());
-  const [ouvert, setOuvert] = useState<Lead | null>(null);
-  if (nombre === 0) return null;
-  const liste = leads.filter((l: any) => l.prospectionCampaignId == null && !l.archivedAt);
-  const basculer = (id: number) => setChoisis((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const [ouvert, setOuvert] = useState<number | null>(null);
+  const liste = fiches.filter((l) => l.prospectionCampaignId == null && !l.archivedAt);
+  if (!liste.length) return null;
+  const ids = liste.filter((l) => choisis.has(l.id)).map((l) => l.id);
+  const basculer = (id: number) => setChoisis((p) => { const n = new Set(p); if (!n.delete(id)) n.add(id); return n; });
 
   return (
-    <details className="rounded-lg border border-border bg-white px-4 py-2.5">
-      <summary className="text-sm text-muted-foreground cursor-pointer select-none">
-        {t('outreach.aToiDeJouer.sansCampagne', { count: nombre })}
-      </summary>
-      <div className="mt-3 space-y-2">
-        {choisis.size > 0 && (
-          <Select
-            value=""
-            disabled={deplacer.isPending}
-            onValueChange={(v) => deplacer.mutate({ ids: Array.from(choisis), campaignId: Number(v) }, {
-              onSuccess: (r) => { setChoisis(new Set()); toast({ title: t('outreach.sansCampagne.deplaces', { count: r.moved }) }); },
-              onError: () => toast({ title: t('outreach.sansCampagne.erreur'), variant: 'destructive' }),
-            })}
-          >
-            <SelectTrigger className="w-64 h-8 text-xs">
-              <ArrowRightLeft className="w-3.5 h-3.5 mr-1 shrink-0" />
-              <SelectValue placeholder={t('outreach.sansCampagne.deplacer')} />
-            </SelectTrigger>
-            <SelectContent>
-              {campagnes.map((c: any) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
-            </SelectContent>
-          </Select>
-        )}
+    <details className={cn(CARTE, 'mt-5 px-5 sm:px-6')}>
+      <summary className="min-h-[44px] cursor-pointer py-3.5 font-semibold">{t('prospectionFil.accueil.sansCampagne', { count: liste.length })}</summary>
+      {ids.length > 0 && campagnes.length > 0 && (
+        <select className={cn(CHAMP, 'mb-3 w-auto max-w-full')} value="" disabled={deplacer.isPending} aria-label={t('outreach.sansCampagne.deplacer')}
+          onChange={(e) => deplacer.mutate({ ids, campaignId: Number(e.target.value) }, {
+            onSuccess: (r) => { setChoisis(new Set()); toast({ title: t('outreach.sansCampagne.deplaces', { count: r.moved }) }); },
+          })}>
+          <option value="">{t('outreach.sansCampagne.deplacer')}</option>
+          {campagnes.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+      )}
+      <ul className="pb-3">
         {liste.map((l) => (
-          <div key={l.id} className="flex items-center gap-3 rounded-lg border border-border px-3 py-2">
-            <Checkbox checked={choisis.has(l.id)} onCheckedChange={() => basculer(l.id)} aria-label={l.name} />
-            <button type="button" className="flex-1 min-w-0 text-left" onClick={() => setOuvert(l)}>
-              <p className="text-sm font-medium text-foreground truncate">{l.name}</p>
-              {l.company && <p className="text-xs text-muted-foreground truncate">{l.company}</p>}
+          <li key={l.id} className={cn(LIGNE, 'flex items-center gap-3')}>
+            <input type="checkbox" aria-label={l.name} className="h-5 w-5 shrink-0 accent-[var(--primary)]" checked={choisis.has(l.id)} onChange={() => basculer(l.id)} />
+            <button type="button" className="min-h-[44px] min-w-0 flex-1 rounded-sm text-left hover:underline hover:underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setOuvert(l.id)}>
+              <span className="font-semibold">{l.name}</span>{l.company && <span className={GRIS}> · {l.company}</span>}
             </button>
-          </div>
+          </li>
         ))}
-      </div>
-      <LeadDetail lead={ouvert ? liste.find((l) => l.id === ouvert.id) ?? ouvert : null} open={!!ouvert} onOpenChange={(o) => !o && setOuvert(null)} />
+      </ul>
+      <FicheDuFil id={ouvert} onFermer={() => setOuvert(null)} />
     </details>
   );
 }

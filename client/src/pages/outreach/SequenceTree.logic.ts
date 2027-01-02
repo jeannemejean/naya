@@ -8,9 +8,7 @@ import { CONDITION_LABELS, type DraftSequenceStep } from './types';
 export type Affordance = 'positive' | 'negative';
 
 // Le dérivateur ne lit que `channel` (pour la pastille de canal) et `condition` (pour la
-// polarité) — il est donc générique sur toute forme d'étape portant ces deux champs. Cela permet
-// à l'onglet Aperçu de faire passer ses `PreviewStep` (qui ajoutent subject/body/error) dans le
-// même arbre que les `DraftSequenceStep` éditables de l'onglet Séquence, sans copier la logique.
+// polarité) — il est donc générique sur toute forme d'étape portant ces deux champs.
 export type TreeStep = { channel: string; condition: string };
 
 export type IndexedStep<T extends TreeStep = DraftSequenceStep> = { step: T; index: number };

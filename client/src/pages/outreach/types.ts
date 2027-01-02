@@ -15,64 +15,6 @@ export type SequenceStepDTO = {
   role?: string | null;
 };
 
-export type PreviewStep = {
-  stepOrder: number;
-  channel: string;
-  delayDays: number;
-  intention: string | null;
-  condition: string;
-  subject: string | null;
-  body: string | null;
-  error: boolean;
-  /** Texte resté trop proche d'un message antérieur à ce prospect : non mis en cache, pas envoyé tel quel. */
-  tropProche?: boolean;
-  /** Étape sur laquelle le moteur a renoncé (trop de messages trop proches d'affilée). */
-  bloqueParMoteur?: boolean;
-  /** Le contrôle qualité a encore trouvé des défauts : non envoyé tant qu'il n'est pas corrigé. */
-  aRevoir?: boolean;
-  defauts?: { code: string; raison: string }[];
-  /** Pas de déclencheur réel pour ce prospect : rien n'est rédigé. */
-  briefIncomplet?: boolean;
-  stepId?: number;
-};
-
-export type PreviewResponse = {
-  lead: { id: number; name: string; company: string };
-  /** Raison pour laquelle le moteur a mis la séquence de ce prospect en pause (sinon null). */
-  attention?: string | null;
-  steps: PreviewStep[];
-};
-
-// État d'enrôlement d'un prospect dans la séquence de sa campagne (GET .../enrollments).
-export type EnrollmentDTO = {
-  leadId: number;
-  status: string; // active | awaiting_linkedin | paused | completed | stopped_replied | bounced | unsubscribed | failed | excluded_audience
-};
-
-// Une salve et son bilan (GET .../salves). Les chiffres viennent des états de ses prospects.
-export type SalveDTO = {
-  id: number;
-  parJour: number;
-  createdAt: string | null;
-  prevus: number;
-  partis: number;
-  reponses: number;
-  enAttente: number;
-  bloques: number;
-  prochainEnvoi: string | null;
-};
-
-export type ReponseLancementSalve = {
-  salveId: number | null;
-  programmes: number;
-  ignores: number;
-  demandes: number;
-  /** Demandés mais non programmés : collègue d'un prospect qui a répondu, ou plus prêt. */
-  ecartes: number;
-  premierEnvoi: string | null;
-  dernierEnvoi: string | null;
-};
-
 export type StepAnalytics = {
   byStep: { stepOrder: number; channel: string; sent: number; opened: number; clicked: number; bounced: number }[];
   byChannel: { channel: string; sent: number; replied: number }[];

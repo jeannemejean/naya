@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { cacheNeuf, rendre } from "@/test/rendu";
-import type { LigneAccueil, SuiteAVenir, SuitesDuProspect, VueSuiteReponse } from "@shared/suites";
-import { attendreAccueil, brouillonAPreparer, compterSuites, texteAvecBrouillon } from "./suites-logique";
+import type { LigneAccueil, SuitesDuProspect, VueSuiteReponse } from "@shared/suites";
+import { attendreAccueil, brouillonAPreparer, texteAvecBrouillon } from "./suites-logique";
 import { SuitesProspect } from "./SuitesProspect";
 import { CarteAccueil } from "./CarteAccueil";
-import { BandeauSuites } from "./BandeauSuites";
 import { CarteSuiteReponse } from "./CarteSuiteReponse";
 import ConversationView from "../ConversationView";
 
@@ -82,35 +81,15 @@ describe("une séquence finie sans réponse", () => {
     expect(html).toContain("Votre site");
     expect(html).toContain("mailto:claire%40exemple.test?subject=Votre%20site&amp;body=Bonjour");
   });
+  it("qui n'a jamais rien reçu n'a pas « pas répondu » : aucune suite n'est proposée", () => {
+    const cache = cacheNeuf();
+    cache.setQueryData(["/api/suites/leads/7"], { accueil: null, suite: { type: "clore", raison: "injoignable" }, tache: null });
+    expect(rendre(createElement(SuitesProspect, { lead: LEAD, decider: false }), cache)).toBe("");
+  });
   it("rien à décider, ou hors du fil (rien de lu) : aucune carte", () => {
     expect(fiche({})).toBe("");
     expect(fiche(null)).toBe("");
   });
-});
-
-describe("toute une campagne d'un coup", () => {
-  const s = (leadId: number, suite: SuiteAVenir["suite"]): SuiteAVenir => ({ leadId, nom: `Prospect ${leadId}`, entreprise: null, campagneId: 3, suite });
-  const suites = [
-    s(1, { type: "autre_canal", canal: "linkedin", date: "2027-01-14" }), s(2, { type: "autre_canal", canal: "linkedin", date: "2027-01-14" }),
-    s(3, { type: "reposer", canal: "email", date: "2027-03-16" }), s(4, { type: "clore", raison: "sans_reponse" }),
-  ];
-  const bandeau = (l: SuiteAVenir[] | null) => {
-    const cache = cacheNeuf();
-    if (l) cache.setQueryData(["/api/suites?campagneId=3"], { suites: l });
-    return rendre(createElement(BandeauSuites, { campagneId: 3, onOuvrir: () => {} }), cache);
-  };
-  it("compte par type", () => { expect(compterSuites(suites)).toEqual({ autre_canal: 2, reposer: 1, clore: 1 }); });
-  it("le bandeau dit combien, et quoi", () => {
-    const html = bandeau(suites);
-    expect(html).toContain("4 prospects n&#x27;ont pas répondu");
-    expect(html).toContain("2 à contacter autrement");
-    expect(html).toContain("1 à laisser reposer");
-    expect(html).toContain("1 à classer sans suite");
-    expect(html).toContain("Tout valider");
-    expect(html).toContain("Prospect 3");
-    expect(bandeau([suites[0]])).not.toContain("à laisser reposer");
-  });
-  it("rien à décider ou hors du fil : pas de bandeau", () => { expect(bandeau([])).toBe(""); expect(bandeau(null)).toBe(""); });
 });
 
 describe("la suite d'une réponse", () => {

@@ -79,7 +79,7 @@ export function construireFil(d: DonneesFil): VueFil {
       id: l.id, nom: l.nom, poste: l.poste ?? l.posteLinkedin, entreprise: l.entreprise ?? marque, campagneId: campagne.id, ...etape,
       canal: premiere ? (premiere.channel === "linkedin" ? "linkedin" : "email") : touches.get(l.id) ?? null,
       le: (programme ? sequence!.nextRunAt! : sequence?.lastStepSentAt)?.toISOString() ?? null,
-      email: l.email, linkedin: !!l.linkedinUrl, valide: estValide(l.validatedAt),
+      email: l.email, emailCherche: !!l.rechercheEmail, linkedin: !!l.linkedinUrl, valide: estValide(l.validatedAt),
       raison: trier ? l.verdictRaison : etape.motif === "ecarte" ? l.exclusionRaison : ["relire", "pause"].includes(etape.motif) ? l.attention : null,
       avis: trier ? propositionDeTri({ verdict: l.verdict, confiance: l.confiance, marque, salon: campagne.salon }) : null,
     }];

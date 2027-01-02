@@ -2,6 +2,7 @@
 // serveur (server/services/prospection/suivi.ts) : les garder identiques.
 
 import type { LangueProspect } from "@shared/langue-prospect";
+import type { PersonneFil } from "@shared/fil-prospection";
 
 export type CodeEtatSuivi = "hors_sequence" | "a_valider" | "retenu" | "pret" | "invitation_envoyee"
   | "en_cours" | "a_repondu" | "termine" | "ecarte";
@@ -23,6 +24,8 @@ export interface ElementFil {
   stepId: number | null; stepOrder: number | null; role: string | null;
   texte: string; sujet: string | null;
   sansNote: boolean;
+  /** Parti, puis refusé par la messagerie : cette personne ne l'a pas reçu. */
+  refuse: boolean;
   accepteeLe: string | null;
   conditionAVenir: "si_acceptee" | "si_non_acceptee" | null;
   edite: boolean; qualite: "ok" | "a_revoir" | null;
@@ -35,7 +38,7 @@ export interface ElementFil {
 /** Langue de ses messages, ce qui la fait retenir, et les étapes à venir encore dans l'autre. Absente hors campagne. */
 export type LangueSuivi = LangueProspect & { autres: number[] };
 
-export interface Suivi { etat: { code: CodeEtatSuivi; phrase: string }; fil: ElementFil[]; action: ActionSuivi | null; langue?: LangueSuivi }
+export interface Suivi { etat: { code: CodeEtatSuivi; phrase: string }; fil: ElementFil[]; action: ActionSuivi | null; langue?: LangueSuivi; /** Sa place dans le fil ; null hors campagne. */ personne?: PersonneFil | null }
 
 export interface Libelle { cle: string; params: Record<string, string>; condition?: string }
 

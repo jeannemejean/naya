@@ -74,4 +74,8 @@ describe("construireFil", () => {
     const v = construireFil(donnees([ligne(1, { validatedAt: MAINTENANT }), ligne(2, { validatedAt: MAINTENANT })], { sequences: [seq(1, "2027-01-05"), seq(2, "2027-01-04")] }));
     expect(v.personnes.map((p) => p.id)).toEqual([2, 1]);
   });
+  it("dit si l'adresse a été cherchée : « introuvable » ne s'écrit que dans ce cas", () => {
+    expect(une({ rechercheEmail: { statut: "introuvable" } }).emailCherche).toBe(true);
+    expect(une({ rechercheEmail: null }).emailCherche).toBe(false);
+  });
 });

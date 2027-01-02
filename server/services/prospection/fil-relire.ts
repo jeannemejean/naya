@@ -44,7 +44,7 @@ export function construireRelire(d: DonneesRelire): PersonneARelire[] {
     }
     const brief = lireBrief(lead.prospectBrief), fait = brief?.declencheur;
     return [{
-      id: p.id, nom: p.nom, poste: p.poste, entreprise: p.entreprise, email: p.email, linkedin: p.linkedin, valide: p.valide, raison: p.raison,
+      id: p.id, nom: p.nom, poste: p.poste, entreprise: p.entreprise, email: p.email, emailCherche: p.emailCherche, linkedin: p.linkedin, reprise: !!p.le, valide: p.valide, raison: p.raison,
       pourquoi: fait?.source === "campagne" ? null : brief?.raison || fait?.fait || null, messages,
     }];
   });
