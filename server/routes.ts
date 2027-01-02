@@ -4,7 +4,7 @@ import { lignesReponsesBrief } from './services/reponses/point-du-jour';
 import type { Express } from "express";
 import { saisonEffective, normaliserApparence } from "@shared/saisons";
 import { estExterne } from "@shared/posts-externes";
-import { estEnvoyeParNaya } from "@shared/envoi-metricool";
+import { confieAMetricool, estEnvoyeParNaya } from "@shared/envoi-metricool";
 import { champsPremierTexte } from "@shared/atelier";
 import { consigneMotDuMatin, phraseDeSecours, LONGUEUR_MAX_MOT } from "./services/brief-saison";
 import { createServer, type Server } from "http";
@@ -7027,6 +7027,12 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const premier = champsPremierTexte(existing as any, updates.body);
       if (premier.contentStatus && (updates.contentStatus ?? 'idea') !== 'idea') delete premier.contentStatus;
       Object.assign(updates, premier);
+
+      // Confié à Metricool, et peut-être déjà sorti sans que Naya le sache : rien ne s'écrit sur un post en ligne.
+      if (confieAMetricool(existing as any)) {
+        const { publieAvantChangement } = await import('./services/metricool/envoi/deps');
+        if (await publieAvantChangement(userId, existing, updates)) return res.status(409).json({ message: 'publiee_par_metricool' });
+      }
 
       // Texte, médias, date ou options modifiés : le client revoit le post (repasse « à valider »),
       // dans la MÊME écriture que la modification.

@@ -61,6 +61,7 @@ export { MARGE_ENVOI_MS };
 const EN_COURS = ["uploading", "posting", "processing"];
 export const MESSAGE_RETRAIT_MAIN = "Retire ce post de Metricool à la main : il partirait quand même.";
 const MESSAGE_RETRAIT_A_VERIFIER = "Naya n'a pas pu vérifier le retrait dans Metricool : elle réessaie dans deux minutes.";
+const MESSAGE_CHANGEMENT_A_REPRENDRE = "Naya n'a pas pu lire Metricool pour savoir si ce post est déjà sorti : ton changement n'y est pas parti. Clique sur « Renvoyer » dans un instant.";
 const MESSAGE_PEUT_ETRE_LA = "Ce post est peut-être dans Metricool, et Naya n'arrive pas à le vérifier : regarde, et retire-le s'il y est.";
 
 const cxDe = (cx: ConnexionMarquesMc, blogId: string): CxEnvoi => ({ jeton: cx.jeton, mcUserId: cx.mcUserId, blogId });
@@ -299,11 +300,33 @@ async function chezMetricool(deps: DepsEnvoi, userId: string, cx: CxEnvoi, post:
 const tenusPar = async (deps: DepsEnvoi, userId: string, post: any, lus: any[]) => (lus.length && deps.tenus
   ? deps.tenus(userId, post.id, lus.map((p) => `${p.id}:${reseauMc(post)}`), lus.flatMap((p) => (p.uuid ? [String(p.uuid)] : []))) : []);
 
+/** Publié, ou en train de l'être. `reference` : à écrire sur le post, sauf si une autre ligne la porte déjà. */
+type EnLigne = { etat: "en_ligne"; le: Date; texte: string; reference: { metricoolRef?: string; providerContainerId?: string } };
+
+/** Ses versions dans Metricool : celle qui est en ligne, et celles qui attendent leur heure. null : il ne se lit pas. */
+async function versionsDuPost(deps: DepsEnvoi, userId: string, cx: CxEnvoi, post: any): Promise<{ enLigne: EnLigne | null; attendent: any[] } | null> {
+  const lus = await chezMetricool(deps, userId, cx, post);
+  if (!lus) return null;
+  const reseau = reseauMc(post);
+  const estEnLigne = (p: any) => ["PUBLISHED", "PUBLISHING"].includes(statutMc(p, reseau) ?? "");
+  const publie = lus.find(estEnLigne), attendent = lus.filter((p) => !estEnLigne(p));
+  if (!publie) return { enLigne: null, attendent };
+  const ref = `${publie.id}:${reseau}`;
+  const prise = ref !== post.metricoolRef && (await tenusPar(deps, userId, post, [publie])).some((t) => t.ref === ref);
+  const le = heureMc(publie);
+  return {
+    attendent,
+    enLigne: {
+      etat: "en_ligne", le: isNaN(le.getTime()) ? deps.maintenant() : le, texte: String(publie.text ?? ""),
+      reference: prise ? {} : { metricoolRef: ref, ...(publie.uuid ? { providerContainerId: `${PREFIXE_UUID_MC}${publie.uuid}` } : {}) },
+    },
+  };
+}
+
 type RaisonRefus = "nonRelie" | "illisible" | "refuse";
 type Sortie =
   | { etat: "sorti" }
-  /** Publié, ou en train de l'être. `reference` : à écrire sur le post, sauf si une autre ligne la porte déjà. */
-  | { etat: "en_ligne"; le: Date; texte: string; reference: { metricoolRef?: string; providerContainerId?: string } }
+  | EnLigne
   /** `message` : ce que le retrait refusé a déjà dit (tâche, carte). */
   | { etat: "echec"; raison: RaisonRefus; message?: string };
 
@@ -311,31 +334,22 @@ type Sortie =
 async function sortirDeMetricool(deps: DepsEnvoi, userId: string, post: any): Promise<Sortie> {
   const cx = await connexionDuPost(deps, userId, post);
   if (!cx) return { etat: "echec", raison: "nonRelie" };
-  const lus = await chezMetricool(deps, userId, cx, post);
-  if (!lus) return { etat: "echec", raison: "illisible" };
-  const reseau = reseauMc(post);
-  const enLigne = (p: any) => ["PUBLISHED", "PUBLISHING"].includes(statutMc(p, reseau) ?? "");
-  const publie = lus.find(enLigne);
-  const aRetirer = lus.filter((p) => !enLigne(p));
+  const vu = await versionsDuPost(deps, userId, cx, post);
+  if (!vu) return { etat: "echec", raison: "illisible" };
   // Invisible à la lecture, mais sa référence existe : le retrait est demandé quand même.
-  if (aRetirer.length || (!publie && estEnvoyeParNaya(post))) {
-    const r = await retirerPost(deps, userId, post, aRetirer);
+  if (vu.attendent.length || (!vu.enLigne && estEnvoyeParNaya(post))) {
+    const r = await retirerPost(deps, userId, post, vu.attendent);
     if (!r.ok) return { etat: "echec", raison: "refuse", message: r.message };
   }
-  if (!publie) return { etat: "sorti" };
-  const ref = `${publie.id}:${reseau}`;
-  const prise = ref !== post.metricoolRef && (await tenusPar(deps, userId, post, [publie])).some((t) => t.ref === ref);
-  const le = heureMc(publie);
-  return {
-    etat: "en_ligne", le: isNaN(le.getTime()) ? deps.maintenant() : le, texte: String(publie.text ?? ""),
-    reference: prise ? {} : { metricoolRef: ref, ...(publie.uuid ? { providerContainerId: `${PREFIXE_UUID_MC}${publie.uuid}` } : {}) },
-  };
+  return vu.enLigne ?? { etat: "sorti" };
 }
 
-/** Metricool l'a publié (ou le publie) avant que Naya l'apprenne : noté publié, avec sa vraie référence. */
-async function noterPublie(deps: DepsEnvoi, userId: string, post: any, s: Extract<Sortie, { etat: "en_ligne" }>): Promise<Extract<ResultatEnvoi, { envoi: "deja_publie" }>> {
+/** Metricool l'a publié (ou le publie) avant que Naya l'apprenne : noté publié, avec sa vraie référence et sa vraie date. */
+async function noterPublie(deps: DepsEnvoi, userId: string, post: any, s: EnLigne): Promise<Extract<ResultatEnvoi, { envoi: "deja_publie" }>> {
+  // Déplacé entre-temps : sa nouvelle date n'aura pas lieu, le calendrier ne doit pas l'afficher.
+  const deplace = post.scheduledFor && minute(new Date(post.scheduledFor)) !== minute(s.le);
   await deps.majPost(post.id, userId, {
-    ...s.reference, publishedAt: s.le, postStatus: "posted", status: "published", contentStatus: "published", autoPost: false, lastError: null,
+    ...s.reference, ...(deplace ? { scheduledFor: s.le } : {}), publishedAt: s.le, postStatus: "posted", status: "published", contentStatus: "published", autoPost: false, lastError: null,
   });
   await deps.apaiser(userId, post);
   const voulu = chargeMetricool(post, await deps.fichiers(userId, post), { brouillon: false }).text;
@@ -440,7 +454,24 @@ export async function retirerPostPublie(
   return s.etat === "en_ligne" ? { etat: "publiee_par_metricool", le: s.le } : { etat: "retire" };
 }
 
-/** Un post validé modifié dans Naya après l'envoi : PUT du post entier, puis confirmation. */
+/**
+ * Avant d'écrire un changement (date, texte, visuel) sur un post confié : si Metricool l'a déjà publié
+ * (ou le publie), il est noté publié et le changement n'a plus lieu (true). Illisible : false, et
+ * mettreAJourPost n'enverra rien à l'aveugle.
+ */
+export async function publieAvantChangement(deps: DepsEnvoi, userId: string, post: any, changements: Record<string, unknown>): Promise<boolean> {
+  if (!post || !confieAMetricool(post) || post.publishedAt || post.supprimeLe || post.postStatus === "posted" || EN_COURS.includes(post.postStatus)) return false;
+  // Rien de ce qui part ne change : Metricool n'est pas dérangé.
+  const empreinte = async (p: any) => empreinteDe(p, await deps.fichiers(userId, p), false);
+  if (await empreinte(post) === await empreinte({ ...post, ...changements })) return false;
+  const cx = await connexionDuPost(deps, userId, post);
+  const vu = cx && await versionsDuPost(deps, userId, cx, post);
+  if (!vu || !vu.enLigne) return false;
+  await noterPublie(deps, userId, post, vu.enLigne);
+  return true;
+}
+
+/** Un post validé modifié dans Naya après l'envoi : PUT du post entier, puis confirmation. Jamais s'il est déjà en ligne. */
 export async function mettreAJourPost(deps: DepsEnvoi, userId: string, post: any): Promise<ResultatEnvoi | { rien: true }> {
   if (!post || !estEnvoyeParNaya(post) || post.publishedAt || post.supprimeLe || post.postStatus === "posted"
     || EN_COURS.includes(post.postStatus) || etatPost(post) !== "valide") return { rien: true };
@@ -468,6 +499,12 @@ export async function mettreAJourPost(deps: DepsEnvoi, userId: string, post: any
     await echouer(deps, userId, post, message);
     return { envoi: "echec", message };
   }
+  const vu = await versionsDuPost(deps, userId, cx, post);
+  if (!vu) {
+    await echouer(deps, userId, post, MESSAGE_CHANGEMENT_A_REPRENDRE);
+    return { envoi: "echec", message: MESSAGE_CHANGEMENT_A_REPRENDRE };
+  }
+  if (vu.enLigne) return noterPublie(deps, userId, post, vu.enLigne);
   const problemes = problemesEnvoi(post, medias, deps.maintenant(), 0).map((x) => messageProbleme(x, reseauEnvoi(post.platform), post.postFormat));
   if (problemes.length) {
     const message = `${problemes.join(" ")} ${ancienne}`;

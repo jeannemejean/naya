@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fauxMetricool, type OptionsFaux } from "./faux-metricool";
 import { reseauxDesMarques } from "./api";
-import * as service from "./service";
-import { routageMetricool, problemesAvantEnvoi, envoyerPost, retirerPost, retirerPostPublie, mettreAJourPost, renvoyerPost, compteDuPost, annonceMetricool, type DepsEnvoi } from "./service";
+import { routageMetricool, problemesAvantEnvoi, publieAvantChangement, envoyerPost, retirerPost, retirerPostPublie, retirerSaufEnLigne, mettreAJourPost, renvoyerPost, compteDuPost, annonceMetricool, type DepsEnvoi } from "./service";
 import { devaliderPost, validerPost } from "../../atelier/validation";
 
 const MAINTENANT = new Date("2026-12-21T10:00:00.000Z");
@@ -370,7 +369,7 @@ describe("renvoyerPost", () => {
   });
 });
 
-describe("un post ne sort jamais deux fois : « Renvoyer », puis « Modifier »", () => {
+describe("un post ne sort jamais deux fois : « Renvoyer », « Modifier », un changement dans le calendrier", () => {
   const LE_JOUR = "2026-12-22";
   const a = (heure: string, jour = LE_JOUR) => new Date(`${jour}T${heure}:00+01:00`);
   /** Un post LinkedIn en texte, prévu à 17 h, sur une horloge qu'on avance. */
@@ -595,7 +594,7 @@ describe("un post ne sort jamais deux fois : « Renvoyer », puis « Modifier »
   });
 
   describe("« Modifier », puis valider de nouveau", () => {
-    const retirer: typeof retirerPost = (...x) => ((service as any).retirerSaufEnLigne ?? retirerPost)(...x);
+    const retirer = retirerSaufEnLigne;
     /** La vraie validation de l'atelier, branchée sur le vrai service d'envoi et le faux Metricool. */
     const atelier = (m: ReturnType<typeof linkedin>) => ({
       lirePost: m.deps.lirePost, majPost: m.deps.majPost, maintenant: () => m.horloge.maintenant,
@@ -739,6 +738,99 @@ describe("un post ne sort jamais deux fois : « Renvoyer », puis « Modifier »
       expect(await mettreAJourPost(m.deps, "u1", m.posts.get(7))).toEqual({ rien: true });
       expect(m.posts.get(7)).toMatchObject(publie);
       expect(m.posts.get(7).envoiMetricool.attendClient).toBe(false);
+      expect(m.ecritures()).toEqual(["POST"]);
+    });
+  });
+
+  describe("changer sa date, son texte ou son visuel (calendrier, rattrapage)", () => {
+    const avantChangement = (m: ReturnType<typeof linkedin>, changements: Record<string, unknown>) =>
+      publieAvantChangement(m.deps, "u1", m.posts.get(7), changements);
+    const suivre = (m: ReturnType<typeof linkedin>) => mettreAJourPost(m.deps, "u1", m.posts.get(7));
+    const programme = async () => { const m = linkedin(); await envoyerSur(m, m.posts.get(7)); return m; };
+    const sorti = async (statut = "PUBLISHED") => { const m = await programme(); m.statut(statut); m.horloge.maintenant = a("18:05"); return m; };
+    const publie = { postStatus: "posted", status: "published", contentStatus: "published", publishedAt: a("17:00"), autoPost: false, lastError: null };
+    const demain = a("09:00", "2026-12-23").toISOString();
+
+    it.each(["PUBLISHED", "PUBLISHING"])("déplacé après sa sortie (%s) : le changement est refusé, le post est noté publié à sa vraie heure", async (statut) => {
+      const m = await sorti(statut);
+      expect(await avantChangement(m, { scheduledFor: new Date(demain) })).toBe(true);
+      expect(m.posts.get(7)).toMatchObject({ ...publie, scheduledFor: a("17:00").toISOString() });
+      expect(m.ecritures()).toEqual(["POST"]);
+    });
+
+    it("texte changé après sa sortie : refusé aussi", async () => {
+      const m = await sorti();
+      expect(await avantChangement(m, { body: "Version corrigée" })).toBe(true);
+      expect(m.posts.get(7)).toMatchObject({ ...publie, body: "Première version" });
+    });
+
+    it("rien de ce qui part ne change : Metricool n'est pas lu, le geste passe", async () => {
+      const m = await sorti();
+      const lectures = m.faux.appels.length;
+      expect(await avantChangement(m, { pillar: "x", scheduledFor: a("17:00") })).toBe(false);
+      expect(m.faux.appels.length).toBe(lectures);
+    });
+
+    it("pas encore sorti, ou Metricool illisible : le geste passe, rien n'est noté", async () => {
+      const m = await programme();
+      expect(await avantChangement(m, { scheduledFor: new Date(demain) })).toBe(false);
+      m.illisible();
+      expect(await avantChangement(m, { scheduledFor: new Date(demain) })).toBe(false);
+      expect(m.posts.get(7)).toMatchObject({ postStatus: "pending", publishedAt: null });
+      expect(m.ecritures()).toEqual(["POST"]);
+    });
+
+    it("la réponse à l'envoi s'était perdue, et il est sorti : refusé, noté publié", async () => {
+      const m = linkedin();
+      await m.reponsePerdue();
+      m.statut("PUBLISHED");
+      m.horloge.maintenant = a("18:05");
+      expect(await avantChangement(m, { scheduledFor: new Date(demain) })).toBe(true);
+      expect(m.posts.get(7)).toMatchObject({ ...publie, metricoolRef: "901:linkedin" });
+    });
+
+    it("pas encore sorti : une seule version, à sa nouvelle heure", async () => {
+      const m = await programme();
+      await m.deps.majPost(7, "u1", { scheduledFor: demain });
+      expect(await suivre(m)).toEqual({ envoi: "programme" });
+      expect(m.chezMc().map((p) => p.publicationDate.dateTime)).toEqual(["2026-12-23T09:00:00"]);
+    });
+
+    it.each(["PUBLISHED", "PUBLISHING"])("changé par un autre chemin après sa sortie (%s) : rien n'est envoyé, sa date redevient la vraie", async (statut) => {
+      const m = await sorti(statut);
+      await m.deps.majPost(7, "u1", { scheduledFor: demain });
+      expect(await suivre(m)).toEqual({ envoi: "deja_publie", le: a("17:00").toISOString(), ancienneVersion: false });
+      expect(m.ecritures()).toEqual(["POST"]);
+      expect(m.posts.get(7)).toMatchObject(publie);
+      expect(new Date(m.posts.get(7).scheduledFor).toISOString()).toBe(a("17:00").toISOString());
+    });
+
+    it("envoyé avant que Naya garde la trace de son heure, puis reporté de dix jours : trouvé quand même", async () => {
+      const m = await sorti();
+      const { parti: _parti, ...trace } = m.posts.get(7).envoiMetricool;
+      await m.deps.majPost(7, "u1", { envoiMetricool: trace, scheduledFor: a("09:00", "2027-01-01").toISOString() });
+      expect(await suivre(m)).toMatchObject({ envoi: "deja_publie" });
+      expect(m.ecritures()).toEqual(["POST"]);
+    });
+
+    it("reporté, puis son heure passée : il n'est pas dit « toujours programmé » alors qu'il est en ligne", async () => {
+      const m = await sorti();
+      await m.deps.majPost(7, "u1", { scheduledFor: a("17:30").toISOString() });
+      expect(await suivre(m)).toMatchObject({ envoi: "deja_publie" });
+      expect(m.taches).toEqual([]);
+    });
+
+    it("Metricool illisible : rien n'est envoyé à l'aveugle, la carte le dit, et « Renvoyer » voit qu'il est sorti", async () => {
+      const m = await sorti();
+      const f = m.deps.f;
+      await m.deps.majPost(7, "u1", { scheduledFor: demain });
+      m.illisible();
+      expect(await suivre(m)).toMatchObject({ envoi: "echec", message: expect.stringContaining("n'a pas pu lire Metricool") });
+      expect(m.ecritures()).toEqual(["POST"]);
+      expect(m.posts.get(7)).toMatchObject({ postStatus: "failed", metricoolRef: "901:linkedin" });
+      m.deps.f = f;
+      expect(await renvoyer(m)).toMatchObject({ envoi: "deja_publie" });
+      expect(m.posts.get(7)).toMatchObject(publie);
       expect(m.ecritures()).toEqual(["POST"]);
     });
   });

@@ -66,6 +66,7 @@ import { useRefuserPost } from '@/hooks/useRefuserPost';
 import CarteRetenir from '@/components/regles/CarteRetenir';
 import type { PropositionVue } from '@shared/agent';
 import { postRefusable } from '@/lib/refus-post';
+import { cleRefusModification } from '@/lib/refus-modification';
 import { estExterne } from '@shared/posts-externes';
 import { LIMITE_CONTENUS_PAGE, plafondAtteint } from './content-calendar-limit';
 const locales = { 'en-US': enUS, fr };
@@ -221,6 +222,9 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  const [showCreateDialog, setShowCreateDialog] = useState(false);
  const [showComposer, setShowComposer] = useState(false);
  const [selectedPost, setSelectedPost] = useState<Content | null>(null);
+ // Le post ouvert au moment où le serveur répond : peut-être plus celui qui a été enregistré.
+ const postOuvert = useRef<number | null>(null);
+ postOuvert.current = selectedPost?.id ?? null;
  // Actions groupées (vue pipeline) : les posts cochés, et la corbeille.
  const [selection, setSelection] = useState<number[]>([]);
  const [showCorbeille, setShowCorbeille] = useState(false);
@@ -374,7 +378,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  onError: (e: unknown) => {
  queryClient.invalidateQueries({ queryKey: ['/api/content'] });
  const m = e instanceof Error ? e.message : '';
- toast({ title: t(m === 'post_deja_publie_ou_en_cours' ? 'contentCalendar.dejaPublie' : 'contentCalendar.failedToUpdate'), variant: 'destructive' });
+ toast({ title: t(cleRefusModification(m)), variant: 'destructive' });
  },
  onSuccess: (data) => {
  queryClient.invalidateQueries({ queryKey: ['/api/content'] });
@@ -1508,8 +1512,9 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  {selectedPost ? (
  <Button
  onClick={() => {
+ const { id } = selectedPost;
  updateContentMutation.mutate({
- id: selectedPost.id,
+ id,
  data: {
  title: formData.title,
  body: formData.body,
@@ -1521,9 +1526,14 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  contentStatus: formData.contentStatus,
  scheduledFor: formData.scheduledFor,
  },
- });
+ }, {
+ // Refusé, la fenêtre reste ouverte : ce qui vient d'être écrit n'est pas perdu.
+ onSuccess: () => {
+ if (postOuvert.current !== id) return;
  setShowCreateDialog(false);
  resetForm();
+ },
+ });
  }}
  disabled={updateContentMutation.isPending}
  >

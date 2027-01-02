@@ -21,6 +21,7 @@ const h = vi.hoisted(() => ({
   },
   historique: { journaliser: vi.fn(async () => {}), journaliserChangement: vi.fn(async () => {}) },
   dbUpdate: vi.fn(),
+  metricool: { publieAvantChangement: vi.fn(async () => false), suivreChangement: vi.fn(async () => {}) },
 }));
 
 vi.mock("./db", () => {
@@ -41,6 +42,7 @@ vi.mock("./auth", () => ({
   isAuthenticated: (req: any, _res: any, next: any) => { req.userId = "user-1"; next(); },
   hashPassword: vi.fn(), verifyPassword: vi.fn(), generateUserId: vi.fn(), generateJWT: vi.fn(),
 }));
+vi.mock("./services/metricool/envoi/deps", async (orig) => ({ ...(await orig<object>()), ...h.metricool }));
 vi.mock("./services/content-deduction", () => ({ deduireChampsContenu: vi.fn(async () => ({})) }));
 vi.mock("./services/memory/retrieve", () => ({ retrieveMemories: vi.fn(async () => ({ savoir: [] })) }));
 vi.mock("./services/memory/extract", () => ({ extractToMemory: vi.fn(async () => undefined) }));
@@ -130,6 +132,34 @@ describe("PATCH /api/content/:id : déplacer un post en échec", () => {
     h.storage.getContentById.mockResolvedValue(enEchec("media_manquant"));
     await req("PATCH", "/api/content/9", { body: "x" });
     expect(h.storage.updateContent.mock.calls[0][1]).not.toHaveProperty("postStatus");
+  });
+});
+
+describe("PATCH /api/content/:id : un post confié à Metricool", () => {
+  const confie = (o: Record<string, unknown> = {}) => enValidation({
+    validationStatut: null, contentStatus: "ready", metricoolRef: "901:linkedin", platform: "linkedin", projectId: 4,
+    scheduledFor: new Date("2026-12-22T16:00:00Z"), ...o,
+  });
+  it("Metricool l'a publié : 409 avec la raison, rien n'est écrit ni envoyé", async () => {
+    h.storage.getContentById.mockResolvedValue(confie());
+    h.metricool.publieAvantChangement.mockResolvedValueOnce(true);
+    const r = await req("PATCH", "/api/content/9", { scheduledFor: "2026-12-23T08:00:00.000Z" });
+    expect([r.status, await r.json()]).toEqual([409, { message: "publiee_par_metricool" }]);
+    expect(h.metricool.publieAvantChangement).toHaveBeenCalledWith("user-1", expect.objectContaining({ id: 9 }), expect.objectContaining({ scheduledFor: new Date("2026-12-23T08:00:00.000Z") }));
+    expect(h.storage.updateContent).not.toHaveBeenCalled();
+    expect(h.historique.journaliserChangement).not.toHaveBeenCalled();
+    expect(h.metricool.suivreChangement).not.toHaveBeenCalled();
+  });
+  it("pas encore sorti : le changement s'écrit, puis part à Metricool", async () => {
+    h.storage.getContentById.mockResolvedValue(confie());
+    expect((await req("PATCH", "/api/content/9", { body: "Après" })).status).toBe(200);
+    expect(h.storage.updateContent).toHaveBeenCalledTimes(1);
+    expect(h.metricool.suivreChangement).toHaveBeenCalledWith("user-1", 9);
+  });
+  it("jamais envoyé à Metricool : il n'est pas interrogé", async () => {
+    h.storage.getContentById.mockResolvedValue(confie({ metricoolRef: null }));
+    await req("PATCH", "/api/content/9", { body: "Après" });
+    expect(h.metricool.publieAvantChangement).not.toHaveBeenCalled();
   });
 });
 

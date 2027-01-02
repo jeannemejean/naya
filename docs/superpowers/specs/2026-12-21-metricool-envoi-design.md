@@ -124,6 +124,9 @@ Ensuite, pour un projet par Metricool :
    - **« Modifier », la corbeille et le rattrapage regardent aussi avant de retirer** : un post
      déjà en ligne est noté publié au lieu de redevenir brouillon. Et valider de nouveau ne crée
      rien tant qu'une ancienne version est peut-être encore dans Metricool.
+   - **Un changement (date, texte, visuel) ne part jamais vers un post déjà en ligne.** Dans le
+     calendrier, Metricool est lu avant d'écrire : publié, le post est noté publié et le
+     changement refusé. Par un autre chemin, la mise à jour relit aussi, et la date redevient la vraie.
 7. **Le suivi** (section 5) fait ensuite passer le post en « publié ».
 8. **Réparé** (« Renvoyer », ou une mise à jour confirmée) : la tâche ouverte du post se ferme
    seule.

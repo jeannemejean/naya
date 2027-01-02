@@ -17,7 +17,7 @@ import { passage } from "../../../arret-propre";
 import { editionActivePour } from "../../edition/interrupteur";
 import { sqlBloqueParValidation } from "../../validation/garde-publication";
 import { topDuJour } from "./musique-deps";
-import { annonceMetricool, envoyerPost, problemesAvantEnvoi, retirerPostPublie, retirerSaufEnLigne, routageMetricool, mettreAJourPost, type DepsEnvoi } from "./service";
+import { annonceMetricool, envoyerPost, problemesAvantEnvoi, publieAvantChangement as publieAvant, retirerPostPublie, retirerSaufEnLigne, routageMetricool, mettreAJourPost, type DepsEnvoi } from "./service";
 import type { PasserelleMetricool } from "../../atelier/validation";
 
 export const SOURCE_ALERTE_ENVOI = "metricool_envoi";
@@ -163,6 +163,16 @@ export async function reseauxDeLaMarque(userId: string, projectId: number | null
 
 /** Ce que la fenêtre du calendrier annonce de ce post ; null : Naya le publie elle-même. */
 export const annoncePost = (userId: string, post: any) => annonceMetricool(depsEnvoi, userId, post);
+
+/** Avant d'écrire un changement du calendrier : true si Metricool l'a déjà publié (il est noté publié, rien ne change). */
+export async function publieAvantChangement(userId: string, post: any, changements: Record<string, unknown>): Promise<boolean> {
+  try {
+    return await publieAvant(depsEnvoi, userId, post, changements);
+  } catch (e: any) {
+    console.error(`[metricool] post ${post?.id} avant un changement :`, e?.message ?? e);
+    return false;
+  }
+}
 
 /** Après un geste hors de l'atelier (corbeille, calendrier) : retrait ou mise à jour, sans jamais casser le geste. */
 export async function suivreChangement(userId: string, id: number): Promise<void> {
