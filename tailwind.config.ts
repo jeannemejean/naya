@@ -9,59 +9,59 @@ export default {
         /* Petit Formal Script : logo et grands titres de page (26 px et plus) seulement.
            Cormorant italique : intertitres, chiffres mis en avant, titres de panneaux.
            Questrial partout ailleurs. */
-        accueil:    ['"Petit Formal Script"', '"Snell Roundhand"', 'cursive'],
-        intertitre: ['"Cormorant Garamond"', 'Georgia', 'serif'],
-        display: ['"Questrial"', 'system-ui', 'sans-serif'],
-        body:    ['"Questrial"', 'system-ui', 'sans-serif'],
-        sans:    ['"Questrial"', 'system-ui', '-apple-system', 'sans-serif'],
-        inter:   ['"Questrial"', 'system-ui', 'sans-serif'],
+        accueil:    ['var(--police-titre)'],
+        intertitre: ['var(--police-accent)'],
+        display: ['var(--police-texte)'],
+        body:    ['var(--police-texte)'],
+        sans:    ['var(--police-texte)'],
+        inter:   ['var(--police-texte)'],
         mono:    ['ui-monospace', '"SF Mono"', 'Menlo', 'Consolas', 'monospace'],
       },
       colors: {
         /* ── Palette Naya — namespace direct (brand kit) ── */
         naya: {
           cream:      "rgb(var(--fond-rgb) / <alpha-value>)",
-          olive:      "#22273A",
-          sulphur:    "#A4BCC8",
-          salvia:     "#3957A3",
-          mauve:      "#833945",
-          "olive-90": "rgb(34 39 58 / 0.90)",
-          "olive-70": "rgb(34 39 58 / 0.75)",
-          "olive-55": "rgb(34 39 58 / 0.75)", // texte secondaire : ≥ 4,5:1 sur carte et fond
-          "olive-35": "rgb(34 39 58 / 0.35)",
-          "olive-18": "rgb(34 39 58 / 0.18)",
-          "olive-10": "rgb(34 39 58 / 0.10)",
-          "olive-06": "rgb(34 39 58 / 0.06)",
+          olive:      "rgb(var(--naya-olive-rgb) / <alpha-value>)",
+          sulphur:    "rgb(var(--naya-sulphur-rgb) / <alpha-value>)",
+          salvia:     "rgb(var(--naya-salvia-rgb) / <alpha-value>)",
+          mauve:      "rgb(var(--naya-mauve-rgb) / <alpha-value>)",
+          "olive-90": "rgb(var(--naya-olive-rgb) / 0.90)",
+          "olive-70": "rgb(var(--naya-olive-rgb) / 0.75)",
+          "olive-55": "rgb(var(--naya-olive-rgb) / 0.75)", // texte secondaire : ≥ 4,5:1 sur carte et fond
+          "olive-35": "rgb(var(--naya-olive-rgb) / 0.35)",
+          "olive-18": "rgb(var(--naya-olive-rgb) / 0.18)",
+          "olive-10": "rgb(var(--naya-olive-rgb) / 0.10)",
+          "olive-06": "rgb(var(--naya-olive-rgb) / 0.06)",
         },
 
         /* ── Palette principale Naya (legacy) ── */
         cream: {
           DEFAULT: "rgb(var(--fond-rgb) / <alpha-value>)",
-          dark:    "#EEE7E2",
-          light:   "#FBF8F5",
+          dark:    "var(--creme-fonce)",
+          light:   "var(--creme-clair)",
         },
         olive: {
-          DEFAULT: "#22273A",
-          light:   "#2B3247",
-          muted:   "#5A6480",
-          faint:   "rgba(34, 39, 58, 0.08)",
+          DEFAULT: "rgb(var(--naya-olive-rgb) / <alpha-value>)",
+          light:   "var(--olive-clair)",
+          muted:   "var(--olive-doux)",
+          faint:   "rgb(var(--naya-olive-rgb) / 0.08)",
         },
 
         /* ── Accents Sanzo Wada ── */
         sulphur: {
-          DEFAULT: "#A4BCC8",
-          subtle:  "rgba(164, 188, 200, 0.24)",
-          text:    "#2E4652",
+          DEFAULT: "rgb(var(--naya-sulphur-rgb) / <alpha-value>)",
+          subtle:  "rgb(var(--naya-sulphur-rgb) / 0.24)",
+          text:    "var(--sulphur-texte)",
         },
         salvia: {
-          DEFAULT: "#3957A3",
-          subtle:  "rgba(57, 87, 163, 0.12)",
-          text:    "#2D4683",
+          DEFAULT: "rgb(var(--naya-salvia-rgb) / <alpha-value>)",
+          subtle:  "rgb(var(--naya-salvia-rgb) / 0.12)",
+          text:    "var(--salvia-texte)",
         },
         mauve: {
-          DEFAULT: "#833945",
-          subtle:  "rgba(131, 57, 69, 0.12)",
-          text:    "#6E2F3A",
+          DEFAULT: "rgb(var(--naya-mauve-rgb) / <alpha-value>)",
+          subtle:  "rgb(var(--naya-mauve-rgb) / 0.12)",
+          text:    "var(--mauve-texte)",
         },
 
         /* ── Variables shadcn/ui ── */
@@ -118,10 +118,10 @@ export default {
 
         /* ── Tâches — tons sur fond crème ── */
         task: {
-          sulphur: "rgba(164, 188, 200, 0.24)",
-          salvia:  "rgba(57, 87, 163, 0.12)",
-          mauve:   "rgba(131, 57, 69, 0.12)",
-          olive:   "rgba(34, 39, 58, 0.08)",
+          sulphur: "var(--task-sulphur)",
+          salvia:  "var(--task-salvia)",
+          mauve:   "var(--task-mauve)",
+          olive:   "var(--task-olive)",
         },
       },
       letterSpacing: {

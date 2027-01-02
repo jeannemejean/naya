@@ -96,6 +96,30 @@
   --salvia:  #3957A3;
   --mauve:   #833945;
 
+  /* ── Réglages lus par tailwind.config.ts et les composants. Le style aquarelle (aquarelle.css) leur
+        donne d'autres valeurs ; celles d'ici sont ce que voient tous les autres comptes. ── */
+  --naya-olive-rgb:   34 39 58;
+  --naya-sulphur-rgb: 164 188 200;
+  --naya-salvia-rgb:  57 87 163;
+  --naya-mauve-rgb:   131 57 69;
+  --ombre-rgb:        34 39 58;
+  --olive-clair:      #2B3247;
+  --olive-doux:       #5A6480;
+  --creme-fonce:      #EEE7E2;
+  --creme-clair:      #FBF8F5;
+  --sulphur-texte:    #2E4652;
+  --salvia-texte:     #2D4683;
+  --mauve-texte:      #6E2F3A;
+  --nuit:             #1F2B4D;
+  --nuit-texte:       #F8F3EE;
+  --calendrier-trait: #ECE4DB;
+  --calendrier-doux:  #F1EBE4;
+  --calendrier-hors:  #FAF6F2;
+  --calendrier-pale:  #B4B9C8;
+  --police-texte:     "Questrial", system-ui, -apple-system, sans-serif;
+  --police-titre:     "Petit Formal Script", "Snell Roundhand", cursive;
+  --police-accent:    "Cormorant Garamond", Georgia, serif;
+
   /* ── Champs et jauges des écrans Projets et Stratégie : contour visible (3,3:1) ── */
   --contour: #808AA3;
   --creux:   #E6E4E8;
@@ -148,7 +172,7 @@ html {
   body {
     background-color: var(--background);
     color: var(--foreground);
-    font-family: "Questrial", system-ui, -apple-system, sans-serif;
+    font-family: var(--police-texte);
     font-weight: 400;
     font-size: 16px;
     line-height: 1.6;
@@ -157,11 +181,11 @@ html {
     text-rendering: optimizeLegibility;
   }
 
-  ::selection { background: var(--touche-2); color: #22273A; }
+  ::selection { background: var(--touche-2); color: var(--foreground); }
 
   /* Titres : Questrial 600, casse normale, échelle 28 / 22 / 17 / 16 / 13 */
   h1, h2, h3, h4 {
-    font-family: "Questrial", system-ui, -apple-system, sans-serif;
+    font-family: var(--police-texte);
     font-weight: 600;
     letter-spacing: 0;
     text-transform: none;
@@ -173,7 +197,7 @@ html {
   h4 { font-size: 16px; line-height: 1.5; }
 
   h5, h6 {
-    font-family: "Questrial", system-ui, -apple-system, sans-serif;
+    font-family: var(--police-texte);
     font-weight: 600;
     font-size: 13px;
     line-height: 1.5;
@@ -202,13 +226,13 @@ html {
 @layer utilities {
   /* ── Titres utilitaires : Questrial, casse normale ── */
   .wordmark {
-    font-family: "Questrial", system-ui, -apple-system, sans-serif;
+    font-family: var(--police-texte);
     font-weight: 600;
     color: var(--foreground);
   }
 
   .titre-accueil {
-    font-family: "Petit Formal Script", "Snell Roundhand", cursive;
+    font-family: var(--police-titre);
     font-weight: 500;
     font-size: 36px;
     line-height: 1.15;
@@ -216,7 +240,7 @@ html {
   }
 
   .h1 {
-    font-family: "Questrial", system-ui, -apple-system, sans-serif;
+    font-family: var(--police-texte);
     font-weight: 600;
     font-size: 28px;
     line-height: 1.2;
@@ -224,7 +248,7 @@ html {
   }
 
   .h2 {
-    font-family: "Questrial", system-ui, -apple-system, sans-serif;
+    font-family: var(--police-texte);
     font-weight: 600;
     font-size: 22px;
     line-height: 1.3;
@@ -232,7 +256,7 @@ html {
   }
 
   .h3 {
-    font-family: "Questrial", system-ui, -apple-system, sans-serif;
+    font-family: var(--police-texte);
     font-weight: 600;
     font-size: 17px;
     line-height: 1.4;
@@ -240,7 +264,7 @@ html {
   }
 
   .eyebrow {
-    font-family: "Questrial", system-ui, -apple-system, sans-serif;
+    font-family: var(--police-texte);
     font-size: 13px;
     font-weight: 600;
     color: var(--muted-foreground);
@@ -248,17 +272,17 @@ html {
 
   /* ── Paper texture — fond crème papier légèrement grainé ── */
   .naya-paper {
-    background-color: #F8F3EE;
+    background-color: var(--background);
     background-image:
-      radial-gradient(rgba(34, 39, 58, 0.025) 1px, transparent 1px),
-      radial-gradient(rgba(34, 39, 58, 0.018) 1px, transparent 1px);
+      radial-gradient(rgb(var(--ombre-rgb) / 0.025) 1px, transparent 1px),
+      radial-gradient(rgb(var(--ombre-rgb) / 0.018) 1px, transparent 1px);
     background-size: 3px 3px, 7px 7px;
     background-position: 0 0, 1px 2px;
   }
 
   .naya-paper-inverse {
-    background-color: #1F2B4D;
-    color: #F8F3EE;
+    background-color: var(--nuit);
+    color: var(--nuit-texte);
     background-image: radial-gradient(rgba(248, 243, 238, 0.04) 1px, transparent 1px);
     background-size: 4px 4px;
   }
@@ -268,25 +292,25 @@ html {
     outline: none;
   }
   .focus-naya:focus-visible {
-    box-shadow: 0 0 0 1px #1F2B4D, 0 0 0 3px #F8F3EE;
+    box-shadow: 0 0 0 1px var(--nuit), 0 0 0 3px var(--background);
   }
 
   /* font-display : Questrial, casse normale (16 fichiers l'utilisent) */
   .font-display {
-    font-family: "Questrial", system-ui, -apple-system, sans-serif;
+    font-family: var(--police-texte);
     font-weight: 600;
   }
 
   /* Labels / métadonnées : 13 px, casse normale */
   .font-label {
-    font-family: "Questrial", system-ui, -apple-system, sans-serif;
+    font-family: var(--police-texte);
     font-weight: 600;
     font-size: 13px;
   }
 
   /* Chiffres / stats */
   .text-stat {
-    font-family: "Questrial", system-ui, -apple-system, sans-serif;
+    font-family: var(--police-texte);
     font-weight: 600;
     letter-spacing: -0.03em;
     font-variant-numeric: tabular-nums;
@@ -297,14 +321,14 @@ html {
     background: var(--card);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    box-shadow: 0 1px 3px rgba(34, 39, 58, 0.06);
+    box-shadow: 0 1px 3px rgb(var(--ombre-rgb) / 0.06);
   }
 
   .card-elevated {
     background: var(--card);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    box-shadow: 0 4px 16px rgba(34, 39, 58, 0.10);
+    box-shadow: 0 4px 16px rgb(var(--ombre-rgb) / 0.10);
   }
 
   /* ── Tâches ── */
@@ -342,12 +366,12 @@ html {
 
   /* ── Tag / Badge ── */
   .tag {
-    font-family: "Questrial", system-ui, sans-serif;
+    font-family: var(--police-texte);
     font-weight: 600;
     font-size: 13px;
     padding: 2px 8px;
     border-radius: 4px;
-    background: rgba(34, 39, 58, 0.08);
+    background: rgb(var(--ombre-rgb) / 0.08);
     color: var(--muted-foreground);
     display: inline-block;
     line-height: 1.6;
@@ -365,7 +389,7 @@ html {
 
   .view-toggle-btn {
     padding: 4px 14px;
-    font-family: "Questrial", system-ui, -apple-system, sans-serif;
+    font-family: var(--police-texte);
     font-size: 0.75rem;
     font-weight: 500;
     color: var(--muted-foreground);
@@ -379,12 +403,12 @@ html {
   .view-toggle-btn.active {
     background: var(--card);
     color: var(--foreground);
-    box-shadow: 0 1px 3px rgba(34, 39, 58, 0.08);
+    box-shadow: 0 1px 3px rgb(var(--ombre-rgb) / 0.08);
   }
 
   /* ── Numbers / stats ── */
   .num-xl {
-    font-family: "Questrial", system-ui, -apple-system, sans-serif;
+    font-family: var(--police-texte);
     font-size: clamp(2.5rem, 5vw, 4rem);
     font-weight: 700;
     letter-spacing: -0.04em;
@@ -392,7 +416,7 @@ html {
   }
 
   .num-lg {
-    font-family: "Questrial", system-ui, -apple-system, sans-serif;
+    font-family: var(--police-texte);
     font-size: 2rem;
     font-weight: 700;
     letter-spacing: -0.03em;
@@ -400,11 +424,11 @@ html {
   }
 
   /* ── Shadows utilitaires ── */
-  .shadow-card       { box-shadow: 0 1px 3px rgba(34, 39, 58, 0.08); }
-  .shadow-card-hover { box-shadow: 0 4px 16px rgba(34, 39, 58, 0.12); }
-  .shadow-float      { box-shadow: 0 8px 28px rgba(34, 39, 58, 0.16); }
+  .shadow-card       { box-shadow: 0 1px 3px rgb(var(--ombre-rgb) / 0.08); }
+  .shadow-card-hover { box-shadow: 0 4px 16px rgb(var(--ombre-rgb) / 0.12); }
+  .shadow-float      { box-shadow: 0 8px 28px rgb(var(--ombre-rgb) / 0.16); }
   .hover-lift        { transition: transform 150ms ease, box-shadow 150ms ease; }
-  .hover-lift:hover  { transform: translateY(-1px); box-shadow: 0 4px 16px rgba(34, 39, 58, 0.12); }
+  .hover-lift:hover  { transform: translateY(-1px); box-shadow: 0 4px 16px rgb(var(--ombre-rgb) / 0.12); }
 
   /* ── Overrides globaux — remapper les classes Tailwind hardcodées ── */
 
@@ -560,7 +584,7 @@ html {
     border: 1px solid var(--border);
     border-radius: 12px;
     outline: none;
-    font-family: "Questrial", system-ui, -apple-system, sans-serif;
+    font-family: var(--police-texte);
     /* 16 px : en dessous, iOS zoome au focus */
     font-size: 16px;
     font-weight: 400;
@@ -573,7 +597,7 @@ html {
   input:where(:not([type="checkbox"]):not([type="radio"]):not([type="range"])):focus,
   textarea:focus {
     border-color: var(--foreground);
-    box-shadow: 0 0 0 3px rgba(34, 39, 58, 0.08);
+    box-shadow: 0 0 0 3px rgb(var(--ombre-rgb) / 0.08);
   }
 
   input::placeholder,
@@ -723,17 +747,17 @@ html {
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(34, 39, 58, 0.18) transparent;
+  scrollbar-color: rgb(var(--ombre-rgb) / 0.18) transparent;
 }
 
 *::-webkit-scrollbar        { width: 12px; height: 12px; }
 *::-webkit-scrollbar-track  { background: transparent; }
 *::-webkit-scrollbar-thumb  {
-  background: rgba(34, 39, 58, 0.18);
+  background: rgb(var(--ombre-rgb) / 0.18);
   border-radius: 9999px;
-  border: 3px solid #F8F3EE;
+  border: 3px solid var(--background);
 }
-*::-webkit-scrollbar-thumb:hover { background: rgba(34, 39, 58, 0.35); }
+*::-webkit-scrollbar-thumb:hover { background: rgb(var(--ombre-rgb) / 0.35); }
 
 /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
    Radix UI / shadcn
@@ -795,42 +819,42 @@ html.theme-v2 {
 }
 
 /* ── Vue calendrier du contenu (react-big-calendar) aux couleurs Dusk ── */
-.calendrier-naya .rbc-calendar { font-family: "Questrial", system-ui, sans-serif; color: #22273A; }
+.calendrier-naya .rbc-calendar { font-family: var(--police-texte); color: var(--foreground); }
 .calendrier-naya .rbc-toolbar { margin-bottom: 14px; gap: 10px; flex-wrap: wrap; }
-.calendrier-naya .rbc-toolbar .rbc-toolbar-label { font-family: "Cormorant Garamond", serif; font-style: italic; font-weight: 600; font-size: 26px; text-transform: capitalize; order: -1; flex: 1 1 auto; text-align: left; padding: 0; }
-.calendrier-naya .rbc-btn-group { display: inline-flex; gap: 4px; background: #F1EBE4; border-radius: 999px; padding: 3px; }
-.calendrier-naya .rbc-btn-group > button { border: none !important; border-radius: 999px !important; background: transparent; color: #5A6480; font-size: 13px; padding: 6px 14px; margin: 0 !important; box-shadow: none !important; }
-.calendrier-naya .rbc-btn-group > button:hover { background: #FFFDFB; color: #22273A; }
-.calendrier-naya .rbc-toolbar .rbc-btn-group > button.rbc-active, .calendrier-naya .rbc-toolbar .rbc-btn-group > button.rbc-active:hover, .calendrier-naya .rbc-toolbar .rbc-btn-group > button.rbc-active:focus { background: #3957A3 !important; color: #fff !important; }
+.calendrier-naya .rbc-toolbar .rbc-toolbar-label { font-family: var(--police-accent); font-style: italic; font-weight: 600; font-size: 26px; text-transform: capitalize; order: -1; flex: 1 1 auto; text-align: left; padding: 0; }
+.calendrier-naya .rbc-btn-group { display: inline-flex; gap: 4px; background: var(--calendrier-doux); border-radius: 999px; padding: 3px; }
+.calendrier-naya .rbc-btn-group > button { border: none !important; border-radius: 999px !important; background: transparent; color: var(--muted-foreground); font-size: 13px; padding: 6px 14px; margin: 0 !important; box-shadow: none !important; }
+.calendrier-naya .rbc-btn-group > button:hover { background: var(--card); color: var(--foreground); }
+.calendrier-naya .rbc-toolbar .rbc-btn-group > button.rbc-active, .calendrier-naya .rbc-toolbar .rbc-btn-group > button.rbc-active:hover, .calendrier-naya .rbc-toolbar .rbc-btn-group > button.rbc-active:focus { background: var(--primary) !important; color: var(--primary-foreground) !important; }
 .calendrier-naya .rbc-time-view .rbc-event.post-cal { min-height: 44px; }
-.calendrier-naya .rbc-month-view, .calendrier-naya .rbc-time-view, .calendrier-naya .rbc-agenda-view table.rbc-agenda-table { border: 1px solid #ECE4DB; border-radius: 14px; overflow: hidden; }
-.calendrier-naya .rbc-header { border-bottom: 1px solid #ECE4DB !important; border-left-color: #ECE4DB !important; padding: 8px 6px; font-weight: 400; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: #5A6480; }
-.calendrier-naya .rbc-month-row + .rbc-month-row, .calendrier-naya .rbc-day-bg + .rbc-day-bg, .calendrier-naya .rbc-time-content > * + * > *, .calendrier-naya .rbc-timeslot-group, .calendrier-naya .rbc-time-header-content { border-color: #F1EBE4 !important; }
-.calendrier-naya .rbc-off-range-bg { background: #FAF6F2; }
-.calendrier-naya .rbc-off-range { color: #B4B9C8; }
-.calendrier-naya .rbc-today { background: rgba(164, 188, 200, 0.16); }
-.calendrier-naya .rbc-date-cell { padding: 6px 8px 2px; font-size: 13px; color: #5A6480; text-align: left; }
-.calendrier-naya .rbc-date-cell.rbc-now > * { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; border-radius: 999px; background: #3957A3; color: #fff; }
+.calendrier-naya .rbc-month-view, .calendrier-naya .rbc-time-view, .calendrier-naya .rbc-agenda-view table.rbc-agenda-table { border: 1px solid var(--calendrier-trait); border-radius: 14px; overflow: hidden; }
+.calendrier-naya .rbc-header { border-bottom: 1px solid var(--calendrier-trait) !important; border-left-color: var(--calendrier-trait) !important; padding: 8px 6px; font-weight: 400; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted-foreground); }
+.calendrier-naya .rbc-month-row + .rbc-month-row, .calendrier-naya .rbc-day-bg + .rbc-day-bg, .calendrier-naya .rbc-time-content > * + * > *, .calendrier-naya .rbc-timeslot-group, .calendrier-naya .rbc-time-header-content { border-color: var(--calendrier-doux) !important; }
+.calendrier-naya .rbc-off-range-bg { background: var(--calendrier-hors); }
+.calendrier-naya .rbc-off-range { color: var(--calendrier-pale); }
+.calendrier-naya .rbc-today { background: rgb(var(--naya-sulphur-rgb) / 0.16); }
+.calendrier-naya .rbc-date-cell { padding: 6px 8px 2px; font-size: 13px; color: var(--muted-foreground); text-align: left; }
+.calendrier-naya .rbc-date-cell.rbc-now > * { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; border-radius: 999px; background: var(--primary); color: var(--primary-foreground); }
 .calendrier-naya .rbc-month-row { flex: 1 0 auto !important; height: auto; min-height: 118px; overflow: visible; }
 .calendrier-naya .rbc-month-row .rbc-row-content-scrollable { height: auto; }
 .calendrier-naya .rbc-month-row .rbc-row-content-scroll-container { height: auto; overflow: visible; }
 .calendrier-naya .rbc-row-segment { padding: 1px 5px 2px; }
 .calendrier-naya .rbc-event.post-cal, .calendrier-naya .rbc-day-slot .rbc-event.post-cal {
-  background: color-mix(in srgb, var(--reseau) 11%, #FFFDFB); color: #22273A;
+  background: color-mix(in srgb, var(--reseau) 11%, var(--card)); color: var(--foreground);
   border: none; border-left: 3px solid var(--reseau); border-radius: 8px; padding: 4px 7px; box-shadow: none; }
-.calendrier-naya .rbc-event.post-cal:hover { background: color-mix(in srgb, var(--reseau) 18%, #FFFDFB); }
-.calendrier-naya .rbc-event.post-cal.rbc-selected { background: color-mix(in srgb, var(--reseau) 24%, #FFFDFB); outline: 1.5px solid var(--reseau); }
+.calendrier-naya .rbc-event.post-cal:hover { background: color-mix(in srgb, var(--reseau) 18%, var(--card)); }
+.calendrier-naya .rbc-event.post-cal.rbc-selected { background: color-mix(in srgb, var(--reseau) 24%, var(--card)); outline: 1.5px solid var(--reseau); }
 .calendrier-naya .rbc-event-label { display: none; }
 .calendrier-naya .post-cal-contenu { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.calendrier-naya .post-cal-meta { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #5A6480; min-width: 0; }
+.calendrier-naya .post-cal-meta { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted-foreground); min-width: 0; }
 .calendrier-naya .post-cal-point { width: 6px; height: 6px; border-radius: 999px; background: var(--reseau); flex-shrink: 0; }
-.calendrier-naya .post-cal-heure { font-variant-numeric: tabular-nums; color: #22273A; }
+.calendrier-naya .post-cal-heure { font-variant-numeric: tabular-nums; color: var(--foreground); }
 .calendrier-naya .post-cal-titre { font-size: 12.5px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; }
-.calendrier-naya .post-cal-marque { font-size: 10.5px; color: #5A6480; }
-.calendrier-naya .rbc-show-more { color: #3957A3; background: transparent; font-size: 12px; padding-left: 6px; }
-.calendrier-naya .rbc-time-view .rbc-label { font-size: 11px; color: #5A6480; }
-.calendrier-naya .rbc-current-time-indicator { background: #3957A3; }
-.calendrier-naya .rbc-agenda-view table.rbc-agenda-table thead > tr > th { font-weight: 400; color: #5A6480; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
-.calendrier-naya .rbc-agenda-view table.rbc-agenda-table tbody > tr > td { border-color: #F1EBE4; padding: 8px 10px; }
+.calendrier-naya .post-cal-marque { font-size: 10.5px; color: var(--muted-foreground); }
+.calendrier-naya .rbc-show-more { color: var(--primary); background: transparent; font-size: 12px; padding-left: 6px; }
+.calendrier-naya .rbc-time-view .rbc-label { font-size: 11px; color: var(--muted-foreground); }
+.calendrier-naya .rbc-current-time-indicator { background: var(--primary); }
+.calendrier-naya .rbc-agenda-view table.rbc-agenda-table thead > tr > th { font-weight: 400; color: var(--muted-foreground); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+.calendrier-naya .rbc-agenda-view table.rbc-agenda-table tbody > tr > td { border-color: var(--calendrier-doux); padding: 8px 10px; }
 .calendrier-naya .rbc-agenda-event-cell .post-cal-titre { -webkit-line-clamp: 1; }
 .calendrier-naya .rbc-month-view { overflow-y: auto; }
