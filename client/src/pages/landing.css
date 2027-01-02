@@ -147,7 +147,7 @@
 .landing.lp-entree { overflow:clip;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:32px 20px 240px }
 .landing .lp-acces { position:relative;width:100%;max-width:420px;padding:34px 32px 32px }
 .landing .lp-acces h1 { font-size:30px;margin:22px 0 24px }
-.landing.lp-entree .lp-peint { top:auto;bottom:-20px;width:max(100%,860px) }
+.landing.lp-entree .lp-peint { top:auto;bottom:-20px;width:max(114%,860px) }
 .landing .lp-acces .lp-b { margin-top:4px }
 .landing .lp-facultatif { font-weight:400;color:var(--doux) }
 .landing .lp-promesse { margin-top:20px;color:var(--doux) }
