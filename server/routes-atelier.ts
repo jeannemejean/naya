@@ -113,6 +113,19 @@ async function vuePost(userId: string, p: any, noms: Map<number, string>, compte
   };
 }
 
+/** Les posts écrits ou acceptés entre deux dates, avec ce qui leur manque : la liste « À valider » du téléphone. */
+export async function lirePostsAValider(userId: string, debut: Date, fin: Date) {
+  const posts = (await storage.getPostsEntre(userId, debut, fin)).filter((p: any) => !estExterne(p) && ["brouillon", "valide"].includes(etatPost(p)));
+  const comptes = depsComptesMemorisees();
+  const pids = Array.from(new Set(posts.flatMap((p) => p.projectId ?? [])));
+  const [projets, parMetricool] = await Promise.all([
+    Promise.all(pids.map((pid) => comptes.getProject(pid, userId))),
+    envoiMetricoolActifPour(userId) ? import("./services/metricool/envoi/deps").then((m) => m.projetsParMetricool(userId)) : new Set<number>(),
+  ]);
+  const noms = new Map(projets.flatMap((p, i) => (p ? [[pids[i], p.name] as const] : [])));
+  return Promise.all(posts.map((p) => vuePost(userId, p, noms, comptes, undefined, null, undefined, parMetricool)));
+}
+
 export function registerAtelierRoutes(app: Express): void {
   // Fil conducteur : un geste réussi dans l'atelier (rédiger, enregistrer, valider, noter…) change
   // ce que le matin signale en création et en réconciliation ; leurs caches (20 min) sont oubliés.

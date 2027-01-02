@@ -6,7 +6,7 @@ import { describe, it, expect, vi } from "vitest";
 
 vi.mock("./db", async () => await import("./services/fil/__fixtures__/db-factice"));
 
-const { requeteEtatsProspects, requeteFichesSuites, requeteListeProspects } = await import("./lectures-prospects");
+const { requeteEtatsProspects, requeteFichesSuites, requeteListeProspects, requeteProspectsAValider } = await import("./lectures-prospects");
 
 const LOURDES = ['"enriched_profile"', '"audit_notes"', '"prospect_brief"', '"strategic_notes"', '"message1"'];
 
@@ -50,5 +50,16 @@ describe("liste des prospects (/api/leads)", () => {
     expect(sql).toContain('"audit_notes"');
     expect(sql).toContain('"prospect_brief"');
     expect(sql).toMatch(/"leads"\."archived_at" is null/);
+  });
+});
+
+describe("prospects à valider (téléphone)", () => {
+  it("rien de lourd, messages prêts seulement, campagne et prospect du même compte, ordre stable", () => {
+    const { sql, params } = requeteProspectsAValider("u1").toSQL();
+    for (const c of LOURDES) expect(sql).not.toContain(c);
+    expect(sql).toMatch(/"leads"\."archived_at" is null/);
+    expect(sql).toMatch(/left join "lead_sequence_state"/);
+    expect(params).toEqual(["u1", "u1", "messages_ready"]);
+    expect(sql).toMatch(/order by "leads"\."prospection_campaign_id" asc, "leads"\."id" asc/);
   });
 });

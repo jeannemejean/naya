@@ -2,7 +2,7 @@
 // sujet, régler ses magazines. Hors EDITION_USERS : 404. Rien ici ne lance d'IA ni ne publie.
 import type { Express } from "express";
 import type { Edition, EditionReglages, ReelEdito, SujetEdition } from "@shared/schema";
-import type { Magazine } from "@shared/edition";
+import type { EditionVue, Magazine } from "@shared/edition";
 import { isAuthenticated } from "./auth";
 import { AdresseRefusee, telechargerTexte } from "./services/edition/adresse-sure";
 import { activerMagazine, adresseSaisie, ajouterMagazine, dejaPresent, ecarter, MAGAZINES_MAX, reconnaitre, reprendre, vueEdition } from "./services/edition/ecran";
@@ -73,6 +73,25 @@ const vite = <T>(p: Promise<T>, sinon: T, ms = 1500): Promise<T> =>
 const id = (v: unknown) => { const n = Number(v); return Number.isInteger(n) && n > 0 && n <= 2_147_483_647 ? n : null; };
 const jourValide = (j: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(j) && !Number.isNaN(Date.parse(`${j}T00:00:00Z`)) && new Date(`${j}T00:00:00Z`).toISOString().startsWith(j);
 
+async function lireReels(deps: DepsRoutesEdition, userId: string, reglages: EditionReglages, jour: string, sujets: SujetEdition[], maintenant: Date) {
+  const d = deps.reels(userId);
+  if (!d) return null;
+  const [reels, avant, occupees, top, recentes] = await Promise.all([
+    d.deSujets(sujets.map((s) => s.id)), d.ouverts(), d.occupees(reglages.projectId).catch(() => []), vite(d.top(), SANS_TOP), vite(d.recentes(reglages.projectId), new Set<string>()),
+  ]);
+  const videos = await d.videos([...reels, ...avant.map((x) => x.r)].flatMap((r) => r.mediaId ?? []));
+  return vueReels({ jour, maintenant, jours: reglages.jours, sujets, reels, avant, videos, occupees, top, recentes, direct: d.direct });
+}
+
+/** L'édition d'un jour telle que l'écran la montre : la page L'édito et la liste « À valider » du téléphone. */
+export async function lireEdition(deps: DepsRoutesEdition, userId: string, jour: string, maintenant: Date): Promise<EditionVue> {
+  const reglages = await deps.reglages(userId);
+  const [edition, precedents] = reglages
+    ? await Promise.all([deps.edition(userId, reglages.projectId, jour), deps.precedents(userId, reglages.projectId)]) : [null, []];
+  const sujets = edition ? await deps.sujets(edition.id) : [];
+  return vueEdition({ jour, reglages, edition, sujets, precedents, maintenant, reels: reglages && await lireReels(deps, userId, reglages, jour, sujets, maintenant) });
+}
+
 export function registerEditionRoutes(app: Express, deps: DepsRoutesEdition = depsRoutesEdition): void {
   app.get("/api/edition/actif", isAuthenticated, (req: any, res) => { res.json({ actif: deps.actif(req.userId) }); });
   app.use("/api/edition", isAuthenticated, (req: any, res, next) => {
@@ -85,25 +104,11 @@ export function registerEditionRoutes(app: Express, deps: DepsRoutesEdition = de
   const repondre = (res: any, r: "introuvable" | "refuse" | "fait") =>
     r === "fait" ? res.json({ ok: true }) : res.status(r === "introuvable" ? 404 : 409).json({ ok: false, erreur: r });
 
-  async function lireReels(userId: string, reglages: EditionReglages, jour: string, sujets: SujetEdition[], maintenant: Date) {
-    const d = deps.reels(userId);
-    if (!d) return null;
-    const [reels, avant, occupees, top, recentes] = await Promise.all([
-      d.deSujets(sujets.map((s) => s.id)), d.ouverts(), d.occupees(reglages.projectId).catch(() => []), vite(d.top(), SANS_TOP), vite(d.recentes(reglages.projectId), new Set<string>()),
-    ]);
-    const videos = await d.videos([...reels, ...avant.map((x) => x.r)].flatMap((r) => r.mediaId ?? []));
-    return vueReels({ jour, maintenant, jours: reglages.jours, sujets, reels, avant, videos, occupees, top, recentes, direct: d.direct });
-  }
-
   app.get("/api/edition", prudent(async (req, res) => {
     const maintenant = deps.now();
     const jour = req.query.jour === undefined ? parisTodayString(maintenant) : String(req.query.jour);
     if (!jourValide(jour)) return res.status(400).json({ message: "jour_invalide" });
-    const reglages = await deps.reglages(req.userId);
-    const [edition, precedents] = reglages
-      ? await Promise.all([deps.edition(req.userId, reglages.projectId, jour), deps.precedents(req.userId, reglages.projectId)]) : [null, []];
-    const sujets = edition ? await deps.sujets(edition.id) : [];
-    res.json(vueEdition({ jour, reglages, edition, sujets, precedents, maintenant, reels: reglages && await lireReels(req.userId, reglages, jour, sujets, maintenant) }));
+    res.json(await lireEdition(deps, req.userId, jour, maintenant));
   }));
 
   app.post("/api/edition/sujets/:id/ecarter", prudent(async (req, res) => {
