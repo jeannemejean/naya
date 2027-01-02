@@ -132,6 +132,10 @@ Ensuite, pour un projet par Metricool :
      débranché et aucune référence : la case se coche, et une tâche demande d'aller regarder.
    - **La flèche « Déplacer vers « Publié » » du calendrier est ce même geste** : le post sort de
      Metricool avant d'être noté publié, et un refus se dit, sans rien noter.
+   - **Le statut « Publié » de la fenêtre du post aussi.** Le texte changé en même temps est gardé ;
+     refusé, rien n'est écrit. Un post créé directement « Publié » est daté du moment.
+   - **Quitter « Publié »** (fenêtre, flèche retour) reprend le post, sauf s'il est publié pour de
+     vrai par le réseau. Rien ne repart seul, même s'il attendait l'accord du client : il faut le revalider.
 7. **Le suivi** (section 5) fait ensuite passer le post en « publié ».
 8. **Réparé** (« Renvoyer », ou une mise à jour confirmée) : la tâche ouverte du post se ferme
    seule.

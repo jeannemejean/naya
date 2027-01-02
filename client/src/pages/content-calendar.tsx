@@ -67,6 +67,7 @@ import CarteRetenir from '@/components/regles/CarteRetenir';
 import type { PropositionVue } from '@shared/agent';
 import { postRefusable } from '@/lib/refus-post';
 import { cleRefusModification } from '@/lib/refus-modification';
+import { estCleAtelier } from '@/pages/atelier/api';
 import { estExterne } from '@shared/posts-externes';
 import { LIMITE_CONTENUS_PAGE, plafondAtteint } from './content-calendar-limit';
 const locales = { 'en-US': enUS, fr };
@@ -333,6 +334,9 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  } catch { return { noms: [], incomplet: true }; }
  };
 
+ // L'atelier garde ses semaines en mémoire : sans ça, il montrerait encore l'ancien état du post.
+ const rafraichirAtelier = () => void queryClient.invalidateQueries({ predicate: (q) => estCleAtelier(q.queryKey) });
+
  const createContentMutation = useMutation({
  mutationFn: async (data: PostFormData) => {
  const cree = await fetchJson<any>('/api/content', {
@@ -346,6 +350,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  },
  onSuccess: (data, form) => {
  queryClient.invalidateQueries({ queryKey: ['/api/content'] });
+ rafraichirAtelier();
  setShowCreateDialog(false);
  resetForm();
  // L'alerte de collision (Tâche 7 : POST /api/content peut rendre un champ `collision`)
@@ -387,6 +392,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  },
  onSuccess: (data) => {
  queryClient.invalidateQueries({ queryKey: ['/api/content'] });
+ rafraichirAtelier();
  // Alerte de collision : informative, jamais bloquante — la mise à jour (donc une
  // reprogrammation éventuelle) est déjà appliquée quand ce toast s'affiche. Rien ne
  // s'affiche si le serveur n'a rien trouvé, ou si la réponse n'a pas la forme attendue.
@@ -849,7 +855,8 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  const response = await fetch('/api/content', {
  method: 'POST',
  headers: { 'Content-Type': 'application/json' },
- body: JSON.stringify({ ...formData, ...visuelsACreer(), projectId: selectedProjectId }),
+ // C'est Naya qui le publie : noté « Publié » dès sa création, le serveur refuserait de le faire partir.
+ body: JSON.stringify({ ...formData, ...visuelsACreer(), ...(formData.contentStatus === 'published' ? { contentStatus: 'draft' } : {}), projectId: selectedProjectId }),
  });
  if (!response.ok) throw new Error('Failed to create content');
  const createdContent = await response.json();

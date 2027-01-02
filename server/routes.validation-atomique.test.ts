@@ -227,6 +227,103 @@ describe("PATCH /api/content/:id : un post déplacé vers « Publié »", () => 
   });
 });
 
+// La fenêtre du post envoie tous ses champs d'un coup, avec le statut choisi.
+describe("le statut « Publié » de la fenêtre du post", () => {
+  const LE = new Date("2026-12-22T16:00:00Z");
+  const post = (o: Record<string, unknown> = {}) => enValidation({
+    validationStatut: null, contentStatus: "ready", platform: "linkedin", projectId: 4, campaignId: null, consigne: null, goal: "engagement",
+    metricoolRef: null, publishedAt: null, status: "draft", scheduledFor: LE, ...o,
+  });
+  const enregistrer = (o: Record<string, unknown> = {}) => req("PATCH", "/api/content/9", {
+    title: "T", body: "Avant", platform: "linkedin", goal: "engagement", contentStatus: "published", scheduledFor: LE.toISOString(), ...o,
+  });
+  const retirer = h.metricool.passerelleMetricool.retirerPostPublie;
+  const notePublie = { publishedAt: expect.any(Date), status: "published", contentStatus: "published", autoPost: false };
+
+  it("choisi : le post est vraiment noté publié, et non plus lu comme un brouillon par l'atelier", async () => {
+    h.storage.getContentById.mockResolvedValue(post());
+    expect((await enregistrer()).status).toBe(200);
+    expect(h.ecrits).toEqual([expect.objectContaining(notePublie)]);
+    expect(h.historique.journaliser).toHaveBeenCalledWith("user-1", 9, "publie", { aLaMain: true });
+  });
+
+  it("programmé dans Metricool : il en sort, et le texte changé dans la même fenêtre est gardé", async () => {
+    h.storage.getContentById.mockResolvedValue(post({ metricoolRef: "901:linkedin" }));
+    expect((await enregistrer({ body: "Ce que j'ai vraiment publié" })).status).toBe(200);
+    expect(retirer).toHaveBeenCalledTimes(1);
+    expect(h.ecrits).toEqual([expect.objectContaining(notePublie)]);
+    expect(h.storage.updateContent).toHaveBeenCalledTimes(1);
+    expect(h.storage.updateContent.mock.calls[0][1]).toMatchObject({ body: "Ce que j'ai vraiment publié" });
+  });
+
+  it("Metricool ne veut pas le retirer : rien n'est écrit, pas même le texte (la fenêtre reste ouverte)", async () => {
+    h.storage.getContentById.mockResolvedValue(post({ metricoolRef: "901:linkedin" }));
+    retirer.mockResolvedValueOnce({ etat: "echec", message: "Metricool n'a pas voulu le retirer." });
+    const r = await enregistrer({ body: "Autre" });
+    expect([r.status, await r.json()]).toEqual([409, { message: "retrait_impossible", detail: "Metricool n'a pas voulu le retirer." }]);
+    expect(h.ecrits).toEqual([]);
+    expect(h.storage.updateContent).not.toHaveBeenCalled();
+  });
+
+  it("Metricool l'avait déjà publié, à une autre heure : la date de la fenêtre n'écrase pas la vraie", async () => {
+    h.storage.getContentById.mockResolvedValue(post({ metricoolRef: "901:linkedin" }));
+    retirer.mockResolvedValueOnce({ etat: "publiee_par_metricool", le: new Date("2026-12-22T08:00:00Z") });
+    expect((await enregistrer({ goal: "ventes" })).status).toBe(200);
+    expect(h.storage.updateContent.mock.calls[0][1]).toMatchObject({ goal: "ventes" });
+    expect(h.storage.updateContent.mock.calls[0][1]).not.toHaveProperty("scheduledFor");
+  });
+
+  it("pas encore rédigé : il se range quand même dans la colonne « Publié » du calendrier", async () => {
+    h.storage.getContentById.mockResolvedValue(post({ campaignId: 3, contentStatus: "idea", body: "L'idée" }));
+    expect((await enregistrer({ body: "L'idée" })).status).toBe(200);
+    expect(h.ecrits[0]).toMatchObject({ publishedAt: expect.any(Date), status: "published" });
+    expect(h.storage.updateContent.mock.calls[0][1]).toMatchObject({ contentStatus: "published" });
+  });
+
+  it("déjà publié : le modifier ne change pas sa date de publication", async () => {
+    h.storage.getContentById.mockResolvedValue(post({ contentStatus: "published", status: "published", publishedAt: LE }));
+    expect((await enregistrer({ body: "Une coquille corrigée" })).status).toBe(200);
+    expect(h.ecrits).toEqual([]);
+    expect(h.storage.updateContent.mock.calls[0][1]).not.toHaveProperty("publishedAt");
+  });
+
+  it("quitté pour « Brouillon » : il n'est plus publié, sinon l'atelier ne le laisserait plus partir", async () => {
+    h.storage.getContentById.mockResolvedValue(post({ contentStatus: "published", status: "published", publishedAt: LE }));
+    expect((await enregistrer({ contentStatus: "draft" })).status).toBe(200);
+    expect(h.ecrits[0]).toMatchObject({ publishedAt: null, status: "draft" });
+    expect(h.storage.updateContent.mock.calls[0][1]).toMatchObject({ contentStatus: "draft" });
+    expect(h.historique.journaliser).not.toHaveBeenCalledWith("user-1", 9, "publie", expect.anything());
+  });
+
+  it("quitté pour « Brouillon » avec une nouvelle date, d'un seul coup : accepté, il n'est pas encore sorti", async () => {
+    h.storage.getContentById.mockResolvedValue(post({ contentStatus: "published", status: "published", publishedAt: LE }));
+    expect((await enregistrer({ contentStatus: "draft", scheduledFor: "2026-12-28T09:00:00.000Z" })).status).toBe(200);
+    expect(h.storage.updateContent.mock.calls[0][1]).toMatchObject({ contentStatus: "draft", scheduledFor: new Date("2026-12-28T09:00:00Z") });
+  });
+
+  it("publié, et seule sa date change : toujours refusé", async () => {
+    h.storage.getContentById.mockResolvedValue(post({ contentStatus: "published", status: "published", publishedAt: LE }));
+    const r = await enregistrer({ scheduledFor: "2026-12-28T09:00:00.000Z" });
+    expect([r.status, (await r.json()).message]).toEqual([409, "post_deja_publie_ou_en_cours"]);
+  });
+
+  it("publié pour de vrai par le réseau : changer son statut ne le dépublie pas", async () => {
+    h.storage.getContentById.mockResolvedValue(post({ contentStatus: "published", status: "published", publishedAt: LE, postStatus: "posted" }));
+    expect((await enregistrer({ contentStatus: "draft" })).status).toBe(200);
+    expect(h.ecrits).toEqual([]);
+  });
+
+  it("un post créé directement « Publié » est daté, et noté publié", async () => {
+    expect((await req("POST", "/api/content", { title: "T", body: "B", platform: "linkedin", contentType: "post", pillar: "", goal: "engagement", contentStatus: "published" })).status).toBe(200);
+    expect(h.storage.createContent.mock.calls[0][0]).toMatchObject({ contentStatus: "published", status: "published", publishedAt: expect.any(Date), autoPost: false });
+  });
+
+  it("un post créé avec un autre statut ne l'est pas", async () => {
+    expect((await req("POST", "/api/content", { title: "T", body: "B", platform: "linkedin", contentType: "post", pillar: "", goal: "engagement", contentStatus: "draft" })).status).toBe(200);
+    expect(h.storage.createContent.mock.calls[0][0].publishedAt ?? null).toBeNull();
+  });
+});
+
 describe("post écrit hors de Naya (metricool)", () => {
   it("PATCH /api/content/:id d'un post externe : 409 post_externe, rien d'écrit", async () => {
     h.storage.getContentById.mockResolvedValueOnce(enValidation({ origine: "metricool" }));

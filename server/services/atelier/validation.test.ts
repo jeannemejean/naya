@@ -567,6 +567,18 @@ describe("marquerPublie sur un projet Metricool : jamais publié deux fois", () 
 });
 
 describe("marquerPublie — publié directement dans l'app, coché sur la carte", () => {
+  it("repris alors qu'il attendait le client : il n'attend plus, l'accord du client ne le ferait pas partir seul", async () => {
+    const deps = fabrique(post({ contentStatus: "published", status: "published", publishedAt: maintenant, postStatus: "pending", envoiMetricool: { attendClient: true, choix: "garde" } }));
+    expect(await marquerPublie(deps as any, "u", 5, false)).toEqual({ statut: "a_publier" });
+    expect(deps.ecrits[0]).toMatchObject({ publishedAt: null, envoiMetricool: { attendClient: false, choix: "garde" } });
+  });
+
+  it("pas encore rédigé, rangé « Publié » par le calendrier, puis décoché : il redevient une idée, pas un faux publié", async () => {
+    const deps = fabrique(post({ consigne: null, body: "", contentStatus: "published", status: "published", publishedAt: maintenant }));
+    expect(await marquerPublie(deps as any, "u", 5, false)).toEqual({ statut: "a_publier" });
+    expect(deps.ecrits[0]).toMatchObject({ publishedAt: null, contentStatus: "idea" });
+  });
+
   const story = (over: any = {}) => post({ platform: "instagram", postFormat: "story", contentType: "post", ...over });
   const publier = { id: 61, title: "Publier — Mon post", completed: false, archivedAt: null };
 

@@ -362,6 +362,19 @@ export function publicationManuelle(
   return null;
 }
 
+/**
+ * Ce qu'un changement du calendrier (flèche, statut de la fenêtre du post) dit de sa publication : notée
+ * à la main (true), reprise (false), ou rien (null). Publié pour de vrai par un réseau, il le reste.
+ */
+export function basculePublie(
+  post: Parameters<typeof etatPost>[0] & { platformPostId?: string | null },
+  changements: { publishedAt?: unknown; contentStatus?: unknown },
+): boolean | null {
+  if (etatPost(post) !== "publie") return changements.publishedAt || changements.contentStatus === "published" ? true : null;
+  const quitte = post.contentStatus === "published" && changements.contentStatus != null && changements.contentStatus !== "published";
+  return quitte && post.postStatus !== "posted" && !post.platformPostId ? false : null;
+}
+
 export type ResultatPublie =
   | { statut: "publiee" | "a_publier" | "introuvable" | "externe" | "en_cours" | "publiee_par_le_reseau" | "publiee_par_metricool" }
   /** Envoyé à Metricool, qui n'a pas pu le retirer : rien n'est coché (il partirait une seconde fois). */
@@ -414,8 +427,10 @@ export async function marquerPublie(deps: DepsValidation, userId: string, id: nu
   // Rien ne repart seul dans Metricool : le revalider l'enverra (comme après une dévalidation).
   await deps.majPost(id, userId, {
     publishedAt: null, status: "draft", autoPost: false,
-    ...(etatPost({ ...post, publishedAt: null }) === "a_rediger" ? {} : { contentStatus: "draft" }),
-    ...(post.envoiMetricool?.aLaMain ? { envoiMetricool: { ...post.envoiMetricool, aLaMain: false } } : {}),
+    // Pas rédigé : son étape est gardée, sauf « Publié » (choisi dans le calendrier), qui n'est plus vrai.
+    ...(etatPost({ ...post, publishedAt: null }) !== "a_rediger" ? { contentStatus: "draft" } : post.contentStatus === "published" ? { contentStatus: "idea" } : {}),
+    ...(post.envoiMetricool?.aLaMain || post.envoiMetricool?.attendClient
+      ? { envoiMetricool: { ...post.envoiMetricool, aLaMain: false, ...(post.envoiMetricool.attendClient ? { attendClient: false } : {}) } } : {}),
   });
   const faites = (await deps.tachesDuPost(userId, id)).filter((t) => t.completed && !t.archivedAt);
   const publier = faites.filter((t) => estTachePublier(t.title)).map((t) => t.id);

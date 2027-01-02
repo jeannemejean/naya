@@ -5,7 +5,7 @@ import type { Express } from "express";
 import { saisonEffective, normaliserApparence } from "@shared/saisons";
 import { estExterne } from "@shared/posts-externes";
 import { confieAMetricool, estEnvoyeParNaya } from "@shared/envoi-metricool";
-import { champsPremierTexte } from "@shared/atelier";
+import { champsPremierTexte, etatPost } from "@shared/atelier";
 import { consigneMotDuMatin, phraseDeSecours, LONGUEUR_MAX_MOT } from "./services/brief-saison";
 import { createServer, type Server } from "http";
 import crypto from "node:crypto";
@@ -331,7 +331,7 @@ import multer from "multer";
 import { gardeSonHeurePassee, tachesARebalancer } from "./services/schedule-repack";
 import { parisMaintenant } from "./services/taches/jour-fait";
 import { assainirPatchPreferences } from "./services/apparence";
-import { marquerPublie, publicationManuelle, reponsePublie } from "./services/atelier/validation";
+import { basculePublie, marquerPublie, publicationManuelle, reponsePublie } from "./services/atelier/validation";
 import { depsValidation } from "./services/atelier/deps";
 import { etapesActives } from "./services/fil/carte";
 import { normaliserLangue, normaliserMarche } from "./services/cerveau/prospection-contenu";
@@ -6821,9 +6821,13 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       // La publication automatique n'est activée que sur demande EXPLICITE : la colonne
       // vaut « oui » par défaut, et un contenu créé sans y penser partirait seul à sa date.
       requestBody.autoPost = requestBody.autoPost === true;
+      // Créé directement « Publié » : elle l'a déjà publié. Sans date, l'atelier le lirait comme un brouillon.
+      const dejaPublie = requestBody.contentStatus === 'published' && !requestBody.publishedAt;
+      if (dejaPublie) Object.assign(requestBody, { publishedAt: new Date(), status: 'published', autoPost: false });
       const contentData = insertContentSchema.parse(requestBody);
       const content = await storage.createContent(contentData);
       await journaliser(userId, content?.id, 'cree', null);
+      if (dejaPublie) await journaliser(userId, content?.id, 'publie', { aLaMain: true });
 
       // Alerte de collision : informative, jamais bloquante. Elle s'exécute APRÈS
       // l'écriture, pour qu'un échec de jugement ne puisse jamais empêcher la
@@ -6988,7 +6992,7 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
     try {
       const userId = req.userId;
       const { id } = req.params;
-      const existing = await storage.getContentById(parseInt(id), userId);
+      let existing = await storage.getContentById(parseInt(id), userId);
       if (!existing) return res.status(404).json({ message: "Content not found" });
 
       // Un post écrit hors de Naya (Metricool) ne se modifie pas ici : seule la corbeille (`supprimeLe`,
@@ -7001,7 +7005,9 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       const { supprimeLe: _corbeille, validationStatut: _vs, validationDemandeeAt: _vd, reshareParent: _rp, ...updates } = sansChampsProteges(req.body);
       // Un post publié, ou en train de partir, ne se déplace plus (glisser-déposer du calendrier) :
       // changer sa date ne le dépublierait pas, et l'écran mentirait.
-      const verrouille = !!existing.publishedAt || ['posted', 'posting', 'processing', 'uploading'].includes((existing as any).postStatus ?? '');
+      // Sauf si elle revient sur « Publié » dans le même enregistrement : il n'est pas sorti.
+      const publie = basculePublie(existing as any, updates);
+      const verrouille = publie === false ? false : !!existing.publishedAt || ['posted', 'posting', 'processing', 'uploading'].includes((existing as any).postStatus ?? '');
       const instant = (v: unknown) => (v == null || v === '' ? null : new Date(v as any).getTime());
       const dateChange = 'scheduledFor' in (updates ?? {}) && instant(updates.scheduledFor) !== instant(existing.scheduledFor);
       const autoChange = 'autoPost' in (updates ?? {}) && !!updates.autoPost !== !!(existing as any).autoPost;
@@ -7024,16 +7030,6 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
         updates.publishedAt = new Date(updates.publishedAt);
       }
       
-      // Déplacé vers « Publié » (la flèche du calendrier, qui n'envoie rien d'autre) : le geste « Déjà publié »
-      // de l'atelier. Il retire d'abord le post de Metricool, sinon il y sortirait une seconde fois.
-      if (updates.publishedAt && !existing.publishedAt && (existing as any).postStatus !== 'posted') {
-        const r = await marquerPublie(depsValidation, userId, existing.id, true);
-        const { code, corps } = reponsePublie(r);
-        if (code !== 200) return res.status(code).json(corps);
-        await journaliser(userId, existing.id, 'publie', r.statut === 'publiee_par_metricool' ? { parMetricool: true } : { aLaMain: true });
-        return res.json(await storage.getContentById(existing.id, userId));
-      }
-
       // Un vrai texte à la place de la consigne : un brouillon, que Naya ne réécrira plus toute seule.
       const premier = champsPremierTexte(existing as any, updates.body);
       if (premier.contentStatus && (updates.contentStatus ?? 'idea') !== 'idea') delete premier.contentStatus;
@@ -7043,6 +7039,23 @@ Réponds UNIQUEMENT avec du JSON valide. Aucun texte avant ou après.`,
       if (confieAMetricool(existing as any)) {
         const { publieAvantChangement } = await import('./services/metricool/envoi/deps');
         if (await publieAvantChangement(userId, existing, updates)) return res.status(409).json({ message: 'publiee_par_metricool' });
+      }
+
+      // « Publié » choisi ou quitté (flèche, fenêtre du post) : le geste « Déjà publié » de l'atelier. Il retire
+      // d'abord le post de Metricool, sinon il y sortirait une seconde fois ; refusé, rien n'est écrit.
+      if (publie !== null) {
+        const r = await marquerPublie(depsValidation, userId, existing.id, publie);
+        const { code, corps } = reponsePublie(r);
+        if (code !== 200) return res.status(code).json(corps);
+        const parMetricool = r.statut === 'publiee_par_metricool';
+        if (publie) await journaliser(userId, existing.id, 'publie', parMetricool ? { parMetricool: true } : { aLaMain: true });
+        // Le reste de la fenêtre (texte, objectif…) s'écrit ensuite, sans défaire ce que le geste vient de noter.
+        delete updates.publishedAt;
+        delete updates.status;
+        if (parMetricool) delete updates.scheduledFor;
+        if (publie && etatPost(existing as any) !== 'a_rediger') delete updates.contentStatus;
+        existing = (await storage.getContentById(existing.id, userId)) ?? existing;
+        if (!Object.keys(updates).length) return res.json(existing);
       }
 
       // Texte, médias, date ou options modifiés : le client revoit le post (repasse « à valider »),
