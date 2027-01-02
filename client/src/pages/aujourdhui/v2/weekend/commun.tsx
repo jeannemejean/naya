@@ -9,7 +9,7 @@ import { quandDit, type Issue, type Moment, type VueWeekend } from "@/lib/weeken
 // La carte est déjà bleu poudre : au survol, les boutons s'éclaircissent au lieu de s'y fondre.
 export const BTN = cn(BOUTON, "text-[16px] hover:border-primary hover:bg-white max-sm:w-full");
 export const BTN_FORT = cn(BOUTON_FORT, "text-[16px] max-sm:w-full");
-export const LIEN_W = cn(LIEN, "text-[16px] text-[#2D4683] disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-[44px]");
+export const LIEN_W = cn(LIEN, "text-[16px] text-[color:var(--salvia-texte)] disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-[44px]");
 export const CHAMP_W = cn(CHAMP, "mt-1.5 font-normal");
 export const GESTES = "flex flex-wrap items-center gap-x-4 gap-y-2.5";
 export const TEXTE_LIBRE = "whitespace-pre-line [overflow-wrap:anywhere]";

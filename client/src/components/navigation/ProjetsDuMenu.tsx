@@ -33,11 +33,11 @@ export default function ProjetsDuMenu() {
         return (
           <li key={p.id}>
             <Link href={`/projects/${p.id}`} aria-current={courant ? "page" : undefined} onClick={() => setActiveProjectId(p.id)}
-              className={cn(SOUS, courant ? "bg-primary font-semibold text-white" : "text-[#E3EAF0] hover:bg-white/10")}>
+              className={cn(SOUS, courant ? "bg-[var(--menu-actif)] font-semibold text-[color:var(--menu-actif-texte)]" : "text-[color:var(--menu-texte)] hover:bg-[var(--menu-survol)]")}>
               <span className="truncate" title={p.nom}>{p.nom}</span>
               {p.etat?.besoin && (
                 <span className="flex shrink-0 items-center">
-                  <span aria-hidden="true" title={t("strategies.menu.attend")} className="h-[9px] w-[9px] rounded-full bg-[#A4BCC8]" />
+                  <span aria-hidden="true" title={t("strategies.menu.attend")} className="h-[9px] w-[9px] rounded-full bg-[var(--menu-point)]" />
                   <span className="sr-only">{t("strategies.menu.attend")}</span>
                 </span>
               )}
@@ -45,7 +45,7 @@ export default function ProjetsDuMenu() {
           </li>
         );
       })}
-      {reste && <li><Link href="/projects" className={cn(SOUS, "text-[#E3EAF0] underline underline-offset-4 hover:bg-white/10")}>{t("strategies.menu.tous")}</Link></li>}
+      {reste && <li><Link href="/projects" className={cn(SOUS, "text-[color:var(--menu-texte)] underline underline-offset-4 hover:bg-[var(--menu-survol)]")}>{t("strategies.menu.tous")}</Link></li>}
     </ul>
   );
 }

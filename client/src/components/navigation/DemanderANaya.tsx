@@ -13,7 +13,7 @@ export default function DemanderANaya({ className, children }: { className: stri
       {children}
       <span>{t("strategies.menu.demander")}</span>
       {n > 0 && (
-        <span className="ml-2 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#F0DADE] px-1.5 text-[12px] font-semibold text-[#22273A]">
+        <span className="ml-2 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--menu-compte)] px-1.5 text-[12px] font-semibold text-[color:var(--menu-compte-texte)]">
           <span aria-hidden="true">{n}</span><span className="sr-only">{t("strategies.menu.messages", { count: n })}</span>
         </span>
       )}

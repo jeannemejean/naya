@@ -40,6 +40,6 @@ export type ActionLigne =
 export type LigneNaya = { cle: string; genre: "question" | "geste"; titre: string; raison: string; duree: number; action: ActionLigne };
 
 export type FamilleCarte = "reseaux" | "fonctionnement" | "prospection";
-export type Carte = { cle: CleCarte; famille: FamilleCarte; libelle: string; valeur: string; evolution: string | null; teinte: "rose" | "sauge" | "sable" };
+export type Carte = { cle: CleCarte; famille: FamilleCarte; libelle: string; valeur: string; evolution: string | null; teinte: "rose" | "sauge" | "sable"; /** Faites sur prévues, de 0 à 1 : tâches de la semaine seulement. */ part?: number };
 export type EntreeCatalogue = { cle: CleCarte; famille: FamilleCarte; libelle: string };
 export type FavoriAccueil = { projectId: number; nom: string; reseaux: string[] };

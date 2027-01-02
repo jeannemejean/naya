@@ -4593,6 +4593,15 @@ const en = {
   rangeAide: "I'll use it for what comes next.",
   relais: "What you already have",
  },
+ aquarelle: {
+  bonjour: "Hello {{prenom}},",
+  bonjourSansPrenom: "Hello,",
+  journee: "have a good day.",
+  soiree: "have a good evening.",
+  premier: "Do this first",
+  ensuite: "Then",
+  idee: "An idea?",
+ },
  accueilV2: {
   journee: "Your day",
   rien: "Nothing planned today.",

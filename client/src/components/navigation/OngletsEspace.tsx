@@ -52,7 +52,7 @@ export default function OngletsEspace() {
                   href={o.href}
                   aria-current={estActif ? "page" : undefined}
                   className={cn(
-                    "inline-flex h-11 items-center whitespace-nowrap rounded-full px-4 text-[16px] font-semibold transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                    "onglet-espace inline-flex h-11 items-center whitespace-nowrap rounded-full px-4 text-[16px] font-semibold transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
                     estActif
                       ? "bg-primary text-primary-foreground"
                       : "text-muted-foreground hover:bg-card hover:text-foreground",

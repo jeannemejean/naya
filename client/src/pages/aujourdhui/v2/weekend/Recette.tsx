@@ -28,7 +28,7 @@ function Courses({ vue, w }: { vue: VueWeekend; w: Weekend }) {
         {recette!.ingredients.map((x, index) => (
           <li key={index}>
             <label className="flex min-h-[44px] items-start gap-3 py-2.5 sm:min-h-[36px] sm:py-1.5">
-              <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[#3957A3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" checked={coches.includes(index)}
+              <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" checked={coches.includes(index)}
                 onChange={(e) => { setEchec(false); cocher.mutate({ index, coche: e.target.checked }); }} />
               <span className="min-w-0 [overflow-wrap:anywhere]">{x.article}, {x.quantite}</span>
             </label>

@@ -6,9 +6,16 @@ const vide: Resolu = { reseau: null, releve: null, meilleur: null, abonnes: null
 describe("calculerCarte", () => {
   it("tâches de la semaine", () => {
     expect(calculerCarte("taches_semaine", { ...vide, taches: { faites: 14, prevues: 19, faitesAvant: 11, prevuesAvant: 18 } }))
-      .toEqual({ cle: "taches_semaine", famille: "fonctionnement", libelle: "Tâches faites cette semaine", valeur: "14 / 19", evolution: "74 % · semaine dernière 61 %", teinte: "sauge" });
+      .toEqual({ cle: "taches_semaine", famille: "fonctionnement", libelle: "Tâches faites cette semaine", valeur: "14 / 19", evolution: "74 % · semaine dernière 61 %", teinte: "sauge", part: 14 / 19 });
     expect(calculerCarte("taches_semaine", { ...vide, taches: { faites: 3, prevues: 4, faitesAvant: null, prevuesAvant: null } })?.evolution).toBeNull();
     expect(calculerCarte("taches_semaine", { ...vide, taches: { faites: 0, prevues: 0, faitesAvant: null, prevuesAvant: null } })).toBeNull();
+  });
+  it("la part faite, pour l'anneau : 0 à 1, sur cette carte seulement", () => {
+    const part = (faites: number, prevues: number) => calculerCarte("taches_semaine", { ...vide, taches: { faites, prevues, faitesAvant: null, prevuesAvant: null } })?.part;
+    expect(part(3, 5)).toBe(0.6);
+    expect(part(7, 5)).toBe(1);
+    expect(part(0, 0)).toBeUndefined();
+    expect(calculerCarte("prospects_interesses", { ...vide, prospects: { interesses: 4 } } as any)).not.toHaveProperty("part");
   });
   it("abonnés gagnés : jamais sans point de comparaison", () => {
     expect(calculerCarte("abonnes_gagnes", { ...vide, reseau: "instagram", abonnes: { actuel: 2431, ilYa7j: 2393 } }))

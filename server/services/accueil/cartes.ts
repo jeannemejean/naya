@@ -75,7 +75,7 @@ const LIBELLES: Record<CleCarte, (reseau: string) => string> = {
   rendez_vous: () => "Rendez-vous obtenus",
 };
 
-function valeurEtEvolution(cle: CleCarte, r: Resolu): { valeur: string; evolution: string | null } | null {
+function valeurEtEvolution(cle: CleCarte, r: Resolu): { valeur: string; evolution: string | null; part?: number } | null {
   switch (cle) {
     case "abonnes_gagnes": {
       if (!r.abonnes || r.abonnes.ilYa7j == null) return null;
@@ -98,7 +98,7 @@ function valeurEtEvolution(cle: CleCarte, r: Resolu): { valeur: string; evolutio
       const t = r.taches;
       if (!t || t.prevues === 0) return null;
       const avant = t.prevuesAvant ? ` · semaine dernière ${pct(t.faitesAvant ?? 0, t.prevuesAvant)} %` : null;
-      return { valeur: `${t.faites} / ${t.prevues}`, evolution: avant ? `${pct(t.faites, t.prevues)} %${avant}` : null };
+      return { valeur: `${t.faites} / ${t.prevues}`, evolution: avant ? `${pct(t.faites, t.prevues)} %${avant}` : null, part: Math.min(1, t.faites / t.prevues) };
     }
     case "reprises_semaine":
       return r.reprises != null ? { valeur: nf(r.reprises), evolution: "cette semaine" } : null;
@@ -130,7 +130,7 @@ export function calculerCarte(cle: CleCarte, r: Resolu): Carte | null {
   if (!v) return null;
   const famille = FAMILLE[cle];
   const reseau = NOMS_RESEAUX[r.reseau ?? ""] ?? r.reseau ?? "";
-  return { cle, famille, libelle: LIBELLES[cle](reseau), valeur: v.valeur, evolution: v.evolution, teinte: TEINTE[famille] };
+  return { cle, famille, libelle: LIBELLES[cle](reseau), valeur: v.valeur, evolution: v.evolution, teinte: TEINTE[famille], ...(v.part != null ? { part: v.part } : {}) };
 }
 
 const JOUR = 86400000;

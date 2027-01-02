@@ -88,6 +88,16 @@ export function saisonEffective(apparence: Apparence, maintenant: Date, fuseau: 
   return apparence.saison === "auto" ? saisonDuJour(maintenant, fuseau) : apparence.saison;
 }
 
+/** Le paysage du style aquarelle : la saison, et Noël du 1er décembre au 6 janvier. */
+export type Paysage = Saison | "noel";
+
+export function paysageDuJour(apparence: Apparence, maintenant: Date, fuseau: string): Paysage {
+  const { mois, jour } = dateLocale(maintenant, fuseau);
+  const fetes = mois === 12 || (mois === 1 && jour <= 6);
+  if (fetes && (apparence.saison === "auto" || apparence.saison === "hiver")) return "noel";
+  return saisonEffective(apparence, maintenant, fuseau);
+}
+
 const SAISONS: readonly string[] = ["automne", "hiver", "printemps", "ete"];
 
 // Tolérant : la valeur vient de la base ou du réseau, on ne fait confiance qu'aux champs valides.

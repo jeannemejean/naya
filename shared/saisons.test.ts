@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  saisonDuJour, saisonEffective, normaliserApparence, photoDuJour, rapportContraste,
+  saisonDuJour, saisonEffective, normaliserApparence, photoDuJour, rapportContraste, paysageDuJour,
   APPARENCE_DEFAUT, PALETTES, COULEURS,
 } from "./saisons";
 
@@ -50,4 +50,20 @@ describe("contrastes (règle de la spec : ≥ 4,5:1)", () => {
   }
   it("texte secondaire sur la carte", () => expect(rapportContraste(COULEURS.secondaire, COULEURS.carte)).toBeGreaterThanOrEqual(4.5));
   it("texte clair sur l'ancre sombre", () => expect(rapportContraste(COULEURS.surAncre, COULEURS.ancre)).toBeGreaterThanOrEqual(4.5));
+});
+
+describe("paysageDuJour (style aquarelle)", () => {
+  const P = "Europe/Paris", auto = { saison: "auto", decor: true } as const;
+  it.each([
+    ["2026-11-30T12:00:00Z", "automne"], ["2026-12-01T12:00:00Z", "noel"], ["2026-12-25T12:00:00Z", "noel"],
+    ["2027-01-06T22:59:00Z", "noel"], ["2027-01-06T23:01:00Z", "hiver"], ["2027-03-19T12:00:00Z", "hiver"],
+    ["2027-03-20T12:00:00Z", "printemps"], ["2027-07-14T12:00:00Z", "ete"],
+  ])("%s → %s", (iso, attendu) => expect(paysageDuJour(auto, new Date(iso), P)).toBe(attendu));
+  const noel = new Date("2026-12-25T12:00:00Z");
+  it("une saison choisie l'emporte", () => expect(paysageDuJour({ saison: "ete", decor: true }, noel, P)).toBe("ete"));
+  it("l'hiver choisi garde le sapin à Noël, pas en février", () => {
+    expect(paysageDuJour({ saison: "hiver", decor: true }, noel, P)).toBe("noel");
+    expect(paysageDuJour({ saison: "hiver", decor: true }, new Date("2027-02-10T12:00:00Z"), P)).toBe("hiver");
+  });
+  it("le fond suit la saison même si le décor est coupé", () => expect(paysageDuJour({ saison: "auto", decor: false }, noel, P)).toBe("noel"));
 });

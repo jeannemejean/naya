@@ -8,6 +8,7 @@ import { useLanguageToggle } from "@/hooks/useLanguageToggle";
 import { useProject } from "@/lib/project-context";
 import { ESPACES, espaceDuChemin, estPageProjet, hrefEspace } from "@/lib/espaces";
 import { entreesBarre } from "@/lib/accueil";
+import { useAquarelle } from "@/lib/aquarelle";
 import { useStrategiesActif } from "@/lib/strategies";
 import DemanderANaya from "./DemanderANaya";
 import { ICONES } from "./icones";
@@ -28,13 +29,15 @@ export default function BarreLaterale({ onSearchClick }: { onSearchClick?: () =>
   const { activeProjectId, setActiveProjectId } = useProject();
   const { current: langue, toggle: basculerLangue } = useLanguageToggle();
   const strategies = useStrategiesActif();
+  const aquarelle = useAquarelle();
   const pageProjet = strategies && estPageProjet(location);
   const actif = pageProjet ? null : location === "/bilan" ? "bilan" : espaceDuChemin(recherche ? `${location}?${recherche}` : location)?.espace ?? null;
   const initiale = (user?.firstName?.charAt(0) || user?.email?.charAt(0) || "N").toUpperCase();
 
   return (
-    <nav aria-label={t("navigation.espaces")} className={cn("flex h-full flex-col bg-sidebar px-3 py-5 text-[#E3EAF0]", strategies ? "w-[232px] overflow-y-auto" : "w-[200px]")}>
-      <p className="px-3 pb-6 font-accueil text-[28px]">{t("navigation.nomApp")}</p>
+    <nav aria-label={t("navigation.espaces")} className={cn("flex h-full flex-col bg-sidebar px-3 py-5 text-[color:var(--menu-texte)]", strategies ? "w-[232px] overflow-y-auto" : "w-[200px]", aquarelle && "menu-aquarelle")}>
+      {aquarelle ? <img src="/naya-mot.png" alt={t("navigation.nomApp")} className="mx-3 mb-6 mt-1 block w-[112px] shrink-0 self-start" />
+        : <p className="px-3 pb-6 font-accueil text-[28px]">{t("navigation.nomApp")}</p>}
       <ul className="space-y-1">
         {entreesBarre(ESPACES, true, strategies).map((e) => {
           const Icone = ICONES[e.id] ?? Sun;
@@ -48,7 +51,7 @@ export default function BarreLaterale({ onSearchClick }: { onSearchClick?: () =>
                 href={href}
                 aria-current={estActif ? "page" : undefined}
                 onClick={() => { if (href === "/" || (strategies && href === "/projects")) setActiveProjectId(null); }}
-                className={cn(LIGNE, estActif ? "bg-primary font-semibold text-white" : "text-[#E3EAF0] hover:bg-white/10")}
+                className={cn(LIGNE, estActif ? "bg-[var(--menu-actif)] font-semibold text-[color:var(--menu-actif-texte)]" : "text-[color:var(--menu-texte)] hover:bg-[var(--menu-survol)]")}
               >
                 <Icone className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} aria-hidden="true" />
                 <span className="truncate">{t(e.cle)}</span>
@@ -60,19 +63,19 @@ export default function BarreLaterale({ onSearchClick }: { onSearchClick?: () =>
       </ul>
       <div className={cn("mt-auto space-y-1", strategies && "pt-6")}>
         {strategies && (
-          <DemanderANaya className={cn(LIGNE, "text-[#E3EAF0] hover:bg-white/10")}>
+          <DemanderANaya className={cn(LIGNE, "text-[color:var(--menu-texte)] hover:bg-[var(--menu-survol)]")}>
             <MessageCircle className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
           </DemanderANaya>
         )}
         {onSearchClick && (
-          <button type="button" onClick={onSearchClick} className={cn(LIGNE, "text-[#E3EAF0] hover:bg-white/10")}>
+          <button type="button" onClick={onSearchClick} className={cn(LIGNE, "text-[color:var(--menu-texte)] hover:bg-[var(--menu-survol)]")}>
             <Search className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
             <span>{t("navigation.rechercher")}</span>
           </button>
         )}
         <DropdownMenu>
-          <DropdownMenuTrigger aria-label={t("navigation.compte")} className={cn(LIGNE, location === "/settings" ? "bg-primary text-white" : "text-[#E3EAF0] hover:bg-white/10")}>
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/15 text-[13px] font-semibold" aria-hidden="true">{initiale}</span>
+          <DropdownMenuTrigger aria-label={t("navigation.compte")} className={cn(LIGNE, location === "/settings" ? "bg-[var(--menu-actif)] text-[color:var(--menu-actif-texte)]" : "text-[color:var(--menu-texte)] hover:bg-[var(--menu-survol)]")}>
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--menu-pastille)] text-[color:var(--menu-pastille-texte)] text-[13px] font-semibold" aria-hidden="true">{initiale}</span>
             <span className="truncate">{user?.firstName || t("navigation.compte")}</span>
           </DropdownMenuTrigger>
           <DropdownMenuContent side="right" align="end" sideOffset={12} className="w-56">

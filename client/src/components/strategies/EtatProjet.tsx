@@ -6,9 +6,9 @@ import { libelleEtat } from "@/lib/strategies-textes";
 
 const FORMES: Record<CodeEtat, [LucideIcon, string]> = {
   vacances: [Sun, "text-muted-foreground"], a_poser: [Flag, "text-muted-foreground"], a_finir: [Flag, "text-muted-foreground"], a_completer: [Hash, "text-muted-foreground"],
-  but_atteint: [CircleCheck, "text-[#2D4683]"], a_conclure: [Flag, "text-destructive"], arret_atteint: [Flag, "text-destructive"], chiffre_attendu: [Hash, "text-muted-foreground"],
+  but_atteint: [CircleCheck, "text-[color:var(--salvia-texte)]"], a_conclure: [Flag, "text-destructive"], arret_atteint: [Flag, "text-destructive"], chiffre_attendu: [Hash, "text-muted-foreground"],
   rattrapage: [Clock, "text-muted-foreground"], a_surveiller: [TriangleAlert, "text-destructive"], sans_nouvelles: [Clock, "text-muted-foreground"],
-  trop_tot: [Clock, "text-muted-foreground"], en_bonne_voie: [TrendingUp, "text-[#2D4683]"],
+  trop_tot: [Clock, "text-muted-foreground"], en_bonne_voie: [TrendingUp, "text-[color:var(--salvia-texte)]"],
 };
 
 export function EtatProjet({ etat }: { etat: Etat }) {

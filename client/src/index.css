@@ -123,11 +123,16 @@
   --menu-actif:       #3957A3;
   --menu-actif-texte: #FFFFFF;
   --menu-point:       #A4BCC8;
+  --menu-pastille:    rgba(255, 255, 255, 0.15);
+  --menu-pastille-texte: #E3EAF0;
+  --menu-compte:      #F0DADE;
+  --menu-compte-texte: #22273A;
   --succes:           #3957A3;
   --succes-texte:     #FFFFFF;
   --jauge:            #3957A3;
   --jauge-repere:     #22273A;
   --case-contour:     #9AA1B3;
+  --contour-fonce:    #6F7993;
   --cle-texte:        #3E5A24;
   --urgent-texte:     #833945;
   --urgent-fond:      #F6E9EC;
@@ -135,6 +140,9 @@
   --chiffre-texte:    #22273A;
   --chiffre-doux:     #4B5269;
   --trait-carte:      rgba(34, 39, 58, 0.14);
+  --trait-tableau:    rgba(34, 39, 58, 0.14);
+  --ombre-carte:      none;
+  --fond-weekend:     var(--accent);
   --rayon-carte:      20px;
   --police-texte:     "Questrial", system-ui, -apple-system, sans-serif;
   --police-titre:     "Petit Formal Script", "Snell Roundhand", cursive;

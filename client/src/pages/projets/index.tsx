@@ -7,6 +7,9 @@ import { useTranslation } from "react-i18next";
 import type { LigneProjet as Ligne, Tableau } from "@shared/strategie/vue";
 import Sidebar from "@/components/sidebar";
 import { GestionGroupesMarques } from "@/components/groupes/GroupesMarques";
+import { PaysageSaison } from "@/components/cocon/PaysageSaison";
+import { useAquarelle } from "@/lib/aquarelle";
+import { cn } from "@/lib/utils";
 import { BOUTON, BOUTON_FORT, CARTE, GRIS, TITRE_PAGE } from "@/components/strategies/formes";
 import { useToast } from "@/hooks/use-toast";
 import { useProject } from "@/lib/project-context";
@@ -47,6 +50,7 @@ export function TableauProjets() {
   const { t, i18n } = useTranslation();
   const [, navigate] = useLocation();
   const { setActiveProjectId } = useProject();
+  const aquarelle = useAquarelle();
   const qc = useQueryClient();
   const { toast } = useToast();
   const { data: tb, isError, isFetching, refetch } = useTableau(true);
@@ -64,19 +68,22 @@ export function TableauProjets() {
   const lignes = (tb?.projets ?? []).filter((p) => !avecClients || filtre === "tous" || p.client === (filtre === "clients"));
   const premiere = lignes.find((p) => p.etat?.besoin)?.id;
   const nouveau = <button type="button" className={tb && !tb.projets.length ? BOUTON_FORT : BOUTON} onClick={() => setOuvert({ quoi: "nouveau" })}>{t("strategies.projets.nouveau")}</button>;
+  const boutonEnTete = (!tb || tb.projets.length > 0 || tb.enPause.length > 0) && nouveau;
 
   return (
-    <div className="relative mx-auto max-w-[1080px]">
-      <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
+    <div className={cn("relative", aquarelle ? "max-w-[1352px]" : "mx-auto max-w-[1080px]")}>
+      <header className={cn("flex flex-wrap items-start justify-between gap-4", aquarelle ? "mb-5" : "mb-6")}>
         <div>
-          <h1 className={TITRE_PAGE}>{t("strategies.projets.titre")}</h1>
-          <p className={`min-h-[24px] ${GRIS}`}>{tb ? phraseTete(t, i18n.language, tb) : ""}</p>
+          <h1 className={aquarelle ? "font-accueil text-[46px] text-foreground" : TITRE_PAGE}>{t("strategies.projets.titre")}</h1>
+          <p className={aquarelle ? "mt-1.5 min-h-[25px] text-[17px] font-medium" : `min-h-[24px] ${GRIS}`}>{tb ? phraseTete(t, i18n.language, tb) : ""}</p>
         </div>
-        {(!tb || tb.projets.length > 0 || tb.enPause.length > 0) && nouveau}
+        {!aquarelle && boutonEnTete}
       </header>
 
+      {/* Sous le style, le bouton descend près des filtres : l'angle est au paysage. */}
+      <div className={aquarelle ? "mb-6 flex min-h-[44px] flex-wrap items-center gap-x-6 gap-y-3" : "contents"}>
       {avecClients && (
-        <div role="group" aria-label={t("strategies.projets.filtre.nom")} className="mb-4 flex flex-wrap gap-2">
+        <div role="group" aria-label={t("strategies.projets.filtre.nom")} className={cn("flex flex-wrap gap-2", !aquarelle && "mb-4")}>
           {(["tous", "clients", "perso"] as const).map((f) => (
             <button key={f} type="button" aria-pressed={filtre === f} onClick={() => setFiltre(f)}
               className={`min-h-[44px] rounded-full border px-4 text-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${filtre === f ? "border-primary bg-primary font-semibold text-primary-foreground" : "border-[var(--contour)] bg-card hover:bg-accent"}`}>
@@ -85,6 +92,8 @@ export function TableauProjets() {
           ))}
         </div>
       )}
+      {aquarelle && boutonEnTete}
+      </div>
 
       {!tb ? (
         isError ? (
@@ -109,8 +118,8 @@ export function TableauProjets() {
           )}
         </div>
       ) : (
-        <div className="md:overflow-hidden md:rounded-carte md:border md:border-[rgba(34,39,58,0.14)] md:bg-card">
-          <div aria-hidden="true" className={`hidden border-b border-[rgba(34,39,58,0.14)] px-6 pb-2.5 pt-3.5 text-[14px] min-[1100px]:grid ${GRIS} ${COLONNES}`}>
+        <div className="md:overflow-hidden md:rounded-carte md:border md:border-[color:var(--trait-carte)] md:bg-card md:[box-shadow:var(--ombre-carte)]">
+          <div aria-hidden="true" className={`hidden border-b border-[color:var(--trait-tableau)] px-6 pb-2.5 pt-3.5 text-[14px] min-[1100px]:grid ${GRIS} ${COLONNES}`}>
             {(["projet", "resultat", "miseEnPlace", "maintenant"] as const).map((c) => <span key={c}>{t(`strategies.projets.colonnes.${c}`)}</span>)}
           </div>
           <ul className="space-y-3 md:space-y-0">
@@ -136,10 +145,18 @@ export function TableauProjets() {
 }
 
 export default function PageProjets({ onSearchClick }: { onSearchClick?: () => void }) {
+  const aquarelle = useAquarelle();
   return (
-    <div className="flex h-screen bg-background">
+    <div className="relative flex h-screen bg-background">
       <Sidebar onSearchClick={onSearchClick} />
-      <main className="min-w-0 flex-1 overflow-y-auto px-4 pb-16 pt-5 text-[16px] leading-normal sm:px-10 sm:pt-8"><TableauProjets /></main>
+      {aquarelle ? (
+        <div className="page-aquarelle">
+          <PaysageSaison variante="discret" />
+          <main className="relative px-6 pb-16 pt-10 text-[16px] leading-normal"><TableauProjets /></main>
+        </div>
+      ) : (
+        <main className="min-w-0 flex-1 overflow-y-auto px-4 pb-16 pt-5 text-[16px] leading-normal sm:px-10 sm:pt-8"><TableauProjets /></main>
+      )}
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useApparence } from "@/hooks/useApparence";
 import { appliquerSaison } from "@/lib/appliquer-saison";
-import { saisonEffective } from "@shared/saisons";
+import { paysageDuJour, saisonEffective } from "@shared/saisons";
 
 const TRENTE_MINUTES = 30 * 60 * 1000;
 
@@ -20,6 +20,8 @@ export function AmbianceSaison(): null {
 
   useEffect(() => {
     appliquerSaison(saisonEffective(apparence, new Date(), fuseau));
+    // Lu par aquarelle.css seulement : le fond de neige.
+    document.documentElement.dataset.paysage = paysageDuJour(apparence, new Date(), fuseau);
   }, [apparence, fuseau, tick]);
 
   return null;

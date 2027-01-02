@@ -4597,6 +4597,15 @@ const fr = {
   rangeAide: "Je m'en sers pour la suite.",
   relais: "Ce que tu as déjà obtenu",
  },
+ aquarelle: {
+  bonjour: "Bonjour {{prenom}},",
+  bonjourSansPrenom: "Bonjour,",
+  journee: "bonne journée.",
+  soiree: "bonne soirée.",
+  premier: "À faire en premier",
+  ensuite: "Ensuite",
+  idee: "Une idée ?",
+ },
  accueilV2: {
   journee: "Ta journée",
   rien: "Rien de prévu aujourd'hui.",

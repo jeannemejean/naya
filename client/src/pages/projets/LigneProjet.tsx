@@ -33,7 +33,7 @@ export default function LigneProjet({ ligne: p, aujourdhui, premiere, onMenu }: 
   const replacer = useReplacer(aujourdhui);
 
   return (
-    <li className={`relative grid grid-cols-2 items-start gap-x-6 gap-y-4 rounded-carte border border-[rgba(34,39,58,0.14)] bg-card px-[18px] py-5 md:rounded-none md:border-x-0 md:border-b-0 md:px-6 md:first:border-t-0 ${COLONNES}`}>
+    <li className={`relative grid grid-cols-2 items-start gap-x-6 gap-y-4 rounded-carte border border-[color:var(--trait-tableau)] bg-card px-[18px] py-5 md:rounded-none md:border-x-0 md:border-b-0 md:px-6 md:first:border-t-0 ${COLONNES}`}>
       <div className="col-span-2 min-w-0 pr-11 min-[1100px]:col-span-1 min-[1100px]:pr-0">
         <h2 className="text-[18px] font-semibold leading-snug">
           <Link href={lienGeste(p.id)} className="relative rounded-sm underline decoration-transparent before:absolute before:-inset-x-1 before:-inset-y-[13px] before:content-[''] underline-offset-4 hover:decoration-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">{p.nom}</Link>

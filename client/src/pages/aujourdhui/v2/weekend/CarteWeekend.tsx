@@ -134,7 +134,7 @@ export function CarteWeekend({ projets }: { projets: Array<{ id: number; name: s
   };
 
   return (
-    <section ref={carte} data-testid="carte-weekend" aria-label={t("weekend.carte")} className="space-y-4 rounded-carte bg-accent [--contour:#6F7993] p-[18px] text-[16px] leading-normal text-foreground sm:p-6">
+    <section ref={carte} data-testid="carte-weekend" aria-label={t("weekend.carte")} className="space-y-4 rounded-carte bg-[var(--fond-weekend)] [box-shadow:var(--ombre-carte)] [--contour:var(--contour-fonce)] p-[18px] text-[16px] leading-normal text-foreground sm:p-6">
       {avis && (
         <p ref={phrase} tabIndex={-1} role="alert" className="rounded-champ bg-card px-4 py-3 focus:outline-none">
           {t(avis === "trop_tard" && ecran.nom === "avis" ? "weekend.avis.trop_tardFini" : `weekend.avis.${avis}`)}

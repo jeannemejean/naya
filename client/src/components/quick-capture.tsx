@@ -239,7 +239,7 @@ export default function QuickCapture({ variante = "carte" }: { variante?: "carte
         className="space-y-2"
         onSubmit={e => { e.preventDefault(); handleSubmit(); }}
       >
-        <div className="flex items-center gap-2 rounded-full bg-card p-1.5 pl-5 shadow-cocon focus-within:ring-2 focus-within:ring-ring">
+        <div className="capture-pilule flex items-center gap-2 rounded-full bg-card p-1.5 pl-5 shadow-cocon focus-within:ring-2 focus-within:ring-ring">
           <input
             value={content}
             onChange={e => setContent(e.target.value)}
