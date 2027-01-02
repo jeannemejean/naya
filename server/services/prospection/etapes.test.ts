@@ -114,3 +114,14 @@ it("compte par campagne, et détaille « À toi »", () => {
     2: { prepare: 1, a_toi: 0, en_route: 0, termine: 0, reponse: 0, linkedin: 0, relire: 0, trier: 0 },
   });
 });
+
+describe("validée avant que son adresse soit cherchée", () => {
+  it("n'attend pas une recherche que Naya ne fera pas", () => {
+    const p = {
+      stage: "messages_ready", validatedAt: new Date("2027-01-01"), archivedAt: null, test: false, enrichi: true, emailConnu: false, emailCherche: false,
+      briefSansRaison: false, messages: 3, messagesEdites: false, redactionPrevue: false, connecte: false, sequence: null, attention: null,
+      conversationATraiter: false, linkedinAEnvoyer: false, touche: false, dernierCanal: null,
+    } as ProspectDuFil;
+    expect(etapeDuFil(p, { maintenant: new Date("2027-01-02"), rechercheOuverte: true })).toEqual({ etape: "a_toi", motif: "relire" });
+  });
+});

@@ -78,28 +78,36 @@ export interface TouchesARevoir { stepId: number; canal: string; defauts: Array<
 
 /**
  * Premières touches générées encore « à revoir » (non éditées) : elles ne partiront pas. Et tout
- * message pas encore parti, même écrit à la main, qui n'est pas dans la langue du prospect.
+ * message pas encore parti, même écrit à la main, qui n'est pas dans la langue du prospect. PURE.
  */
+export function touchesARevoir(c: {
+  lead: any; campaign: any; steps: any[]; messageDe: (stepId: number) => any; partis: ReadonlySet<number>;
+}): TouchesARevoir[] {
+  const out: TouchesARevoir[] = [];
+  const { langue } = langueDuProspect(c.lead, c.campaign);
+  const premieres = new Set(CHAMPS.map(({ canal }) => c.steps.find((s) => s.channel === canal)?.id));
+  for (const [i, step] of c.steps.entries()) {
+    const cache: any = rejuger(c.messageDe(step.id), {
+      role: roleDeTouche(c.steps, i), canal: step.channel === "linkedin" ? "linkedin" : "email", entreprise: c.lead.company,
+    });
+    if (!cache?.body) continue;
+    const signales = premieres.has(step.id) && resteARevoir(cache);
+    const defauts = signales && Array.isArray(cache.defauts) ? cache.defauts.filter(estBloquant) : [];
+    const horsLangue = !!langue && !c.partis.has(step.stepOrder) && messageHorsLangue(cache.body, langue);
+    if (horsLangue && !defauts.some((d: any) => d?.code === "langue")) defauts.push({ code: "langue", raison: raisonHorsLangue(langue!) });
+    if (signales || horsLangue) out.push({ stepId: step.id, canal: step.channel, defauts });
+  }
+  return out;
+}
+
 export async function messagesARevoir(userId: string, lead: any): Promise<TouchesARevoir[]> {
   try {
     const c = await contexte(userId, lead);
     if (!c) return [];
-    const out: TouchesARevoir[] = [];
-    const { langue } = langueDuProspect(lead, c.campaign);
     const partis = new Set((await storage.getStepSendsForLead(lead.id)).map((e) => e.stepOrder));
-    const premieres = new Set(CHAMPS.map(({ canal }) => c.steps.find((s) => s.channel === canal)?.id));
-    for (const [i, step] of c.steps.entries()) {
-      const cache: any = rejuger((await storage.getLeadStepMessage(lead.id, step.id)) as any, {
-        role: roleDeTouche(c.steps, i), canal: step.channel === "linkedin" ? "linkedin" : "email", entreprise: lead.company,
-      });
-      if (!cache?.body) continue;
-      const signales = premieres.has(step.id) && resteARevoir(cache);
-      const defauts = signales && Array.isArray(cache.defauts) ? cache.defauts.filter(estBloquant) : [];
-      const horsLangue = !!langue && !partis.has(step.stepOrder) && messageHorsLangue(cache.body, langue);
-      if (horsLangue && !defauts.some((d: any) => d?.code === "langue")) defauts.push({ code: "langue", raison: raisonHorsLangue(langue!) });
-      if (signales || horsLangue) out.push({ stepId: step.id, canal: step.channel, defauts });
-    }
-    return out;
+    const textes = new Map<number, any>();
+    for (const s of c.steps) textes.set(s.id, await storage.getLeadStepMessage(lead.id, s.id));
+    return touchesARevoir({ lead, campaign: c.campaign, steps: c.steps, messageDe: (id) => textes.get(id), partis });
   } catch (e: any) {
     console.error("[prospection/validation] lecture des messages à revoir échouée :", e?.message);
     return [];

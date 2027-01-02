@@ -79,7 +79,8 @@ export function etapeDuFil(p: ProspectDuFil, o: { maintenant: Date; rechercheOuv
 
   const pret = p.stage === "messages_ready";
   if (!pret && !p.enrichi) return dans("prepare", "profil");
-  if (o.rechercheOuverte && !p.emailConnu && !p.emailCherche) return dans("prepare", "recherche_email");
+  // Déjà validée : la préparation ne cherche plus son adresse, elle n'a rien à attendre.
+  if (o.rechercheOuverte && !p.emailConnu && !p.emailCherche && !estValide(p.validatedAt)) return dans("prepare", "recherche_email");
   // « Messages prêts » d'avant les briefs, sans texte ni raison d'écrire : rien ne partirait jamais.
   if (pret && !(p.briefSansRaison && !p.messagesEdites)) {
     return p.messages === 0 && !estValide(p.validatedAt) ? dans("prepare", "redaction") : dans("a_toi", "relire");

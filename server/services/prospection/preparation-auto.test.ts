@@ -92,6 +92,17 @@ describe("preparerCampagne", () => {
     expect((ecrireSequence as any).mock.calls.map((c: any[]) => c[2].id)).toEqual([7]);
   });
 
+  it("réécrit des messages complets dont le fait a vieilli depuis : sinon la personne resterait en préparation", async () => {
+    const brief = (date: string) => ({ declencheur: { fait: "Nouvelle boutique", source: "actualite", date }, angles: ["a"], raison: "r", genereLe: "2026-12-01T10:00:00Z" });
+    (storage.getLeadsByCampaign as any).mockResolvedValue([neuf(7, { stage: "messages_ready", enriched: true, prospectBrief: brief("2026-12-10") })]);
+    await preparerCampagne("u1", campagne, MAINTENANT);
+    await preparerCampagne("u1", campagne, new Date(MAINTENANT.getTime() + 2 * 3600_000));
+    expect(ecrireSequence).toHaveBeenCalledTimes(1);
+    (storage.getLeadsByCampaign as any).mockResolvedValue([neuf(7, { stage: "messages_ready", enriched: true, prospectBrief: brief("2025-12-10") })]);
+    await preparerCampagne("u1", campagne, new Date(MAINTENANT.getTime() + 4 * 3600_000));
+    expect(ecrireSequence).toHaveBeenCalledTimes(2);
+  });
+
   it("offre sans enrichissement : rien n'est préparé", async () => {
     (access.hasProspectionEnrichment as any).mockResolvedValue(false);
     const r = await preparerCampagne("u1", campagne, MAINTENANT);

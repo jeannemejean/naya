@@ -39,6 +39,7 @@ import { champsRelanceValidation, journaliserRelanceSiEdite } from "./services/v
 import { registerPreuvesRoutes } from "./routes-preuves";
 import { registerApprentissageRoutes } from "./routes-prospection-apprentissage";
 import { registerSuiviRoutes } from "./routes-prospection-suivi";
+import { registerFilProspectionRoutes } from "./routes-prospection-fil";
 import { lancerAccueil } from "./services/suites/accueil-client-deps";
 import { registerModeTestRoutes } from "./routes-mode-test";
 import { registerSuppressionLeadsRoutes } from "./routes-suppression-leads";
@@ -11728,6 +11729,7 @@ Le nouveau post doit avoir un angle COMPLÈTEMENT différent de l'original, tout
   registerPreuvesRoutes(app);
   registerApprentissageRoutes(app);
   registerSuiviRoutes(app);
+  registerFilProspectionRoutes(app);
   registerModeTestRoutes(app);
   registerSuppressionLeadsRoutes(app);
   registerSuppressionCampagneRoutes(app);

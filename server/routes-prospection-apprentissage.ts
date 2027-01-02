@@ -6,13 +6,14 @@ import type { Express } from "express";
 import { isAuthenticated } from "./auth";
 import { storage } from "./storage";
 import { roleDeTouche } from "./services/sequence-message";
-import { controlerMessage, rejuger, resteARevoir } from "./services/prospection/qualite";
-import { appliquerEditionBrief, briefActionnable, briefPerime, lireBrief } from "./services/prospection/brief";
+import { controlerMessage } from "./services/prospection/qualite";
+import { messagesAffichables } from "./services/prospection/messages-affichables";
+import { appliquerEditionBrief, lireBrief } from "./services/prospection/brief";
 import { extraireSiPret, validerRaisonEcart } from "./services/prospection/regles-apprises";
 import { estLeadTest } from "./services/prospection-mode-test";
 import { synchroniserValidationsProspection } from "./services/prospection-verification";
 import { messageHorsLangue, normalizeLanguage } from "@shared/language";
-import { aReecrirePourLangue, CLE_LANGUE, langueDuProspect } from "@shared/langue-prospect";
+import { CLE_LANGUE, langueDuProspect } from "@shared/langue-prospect";
 import { bilanAccroches, blocCeQuiMarche, MIN_ENVOIS, MIN_GROUPE } from "./services/prospection/ce-qui-marche";
 
 const ROLES = new Set(["invitation", "premier_message", "email_ouverture", "relance", "cloture"]);
@@ -41,28 +42,11 @@ function etapeDe(steps: any[], stepIdBrut: unknown) {
   return index >= 0 ? { step: steps[index], index } : null;
 }
 
-/**
- * Messages de séquence montrables pour ce prospect : un texte généré sur un brief absent ou
- * périmé, ou dans une autre langue que celle du prospect, sera réécrit avant tout envoi
- * (generateStepMessage), il n'est donc pas montré. Partagé par GET step-messages et par le suivi du prospect.
- */
+/** Messages de séquence montrables pour ce prospect. Partagé par GET step-messages et par son suivi. */
 export async function messagesEtapesAffichables(c: NonNullable<Awaited<ReturnType<typeof contexteLead>>>) {
-  const brief = lireBrief(c.lead.prospectBrief);
-  const briefValable = !!brief && (brief.edite || (briefActionnable(brief) && !briefPerime(brief, new Date())));
-  const out = [];
-  for (const [i, s] of c.steps.entries()) {
-    const role = roleDeTouche(c.steps, i);
-    const brut: any = rejuger((await storage.getLeadStepMessage(c.lead.id, s.id)) as any, {
-      role, canal: s.channel === "linkedin" ? "linkedin" : "email", entreprise: c.lead.company,
-    });
-    const m: any = brut && (brut.edited || (briefValable && !aReecrirePourLangue(brut, c.lead, c.campaign))) ? brut : null;
-    out.push({
-      stepId: s.id, stepOrder: s.stepOrder, channel: s.channel, role,
-      subject: m?.subject ?? null, body: m?.body ?? null, edited: !!m?.edited,
-      qualite: m ? (resteARevoir(m) ? "a_revoir" : "ok") : null, defauts: m?.defauts ?? [],
-    });
-  }
-  return out;
+  const textes = new Map<number, any>();
+  for (const s of c.steps) textes.set(s.id, await storage.getLeadStepMessage(c.lead.id, s.id));
+  return messagesAffichables(c, (id) => textes.get(id), new Date());
 }
 
 export function registerApprentissageRoutes(app: Express) {

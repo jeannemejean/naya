@@ -6,7 +6,7 @@ import { describe, it, expect, vi } from "vitest";
 
 vi.mock("./db", async () => await import("./services/fil/__fixtures__/db-factice"));
 
-const { requeteEtatsProspects, requeteFichesSuites, requeteListeProspects, requeteProspectsAValider } = await import("./lectures-prospects");
+const { requeteEtatsProspects, requeteFichesSuites, requeteListeProspects, requeteProspectsAValider, requetesDuFil } = await import("./lectures-prospects");
 
 const LOURDES = ['"enriched_profile"', '"audit_notes"', '"prospect_brief"', '"strategic_notes"', '"message1"'];
 
@@ -61,5 +61,25 @@ describe("prospects à valider (téléphone)", () => {
     expect(sql).toMatch(/left join "lead_sequence_state"/);
     expect(params).toEqual(["u1", "u1", "messages_ready"]);
     expect(sql).toMatch(/order by "leads"\."prospection_campaign_id" asc, "leads"\."id" asc/);
+  });
+});
+
+describe("le fil de la prospection", () => {
+  const sqls = (campagneId?: number) => Object.fromEntries(Object.entries(requetesDuFil("u1", campagneId)).map(([k, q]) => [k, (q as any).toSQL() as { sql: string; params: unknown[] }]));
+  it("chaque lecture est limitée à l'utilisatrice, et à la campagne quand elle est donnée", () => {
+    for (const [nom, q] of Object.entries(sqls())) expect(q.params, nom).toContain("u1");
+    for (const [nom, q] of Object.entries(sqls(15))) if (nom !== "aTraiter") expect(q.params, nom).toContain(15);
+  });
+  it("du profil et du brief, seulement les morceaux utiles : ni le profil LinkedIn brut, ni l'audit, ni les textes", () => {
+    const { sql } = sqls().lignes;
+    for (const c of ['"audit_notes"', '"strategic_notes"', '"message1"']) expect(sql).not.toContain(c);
+    expect(sql).not.toMatch(/"enriched_profile"(?! *(->|#>))/);
+    expect(sql).not.toMatch(/"prospect_brief"(?! *(->|is))/);
+    expect(sql).toMatch(/"leads"\."archived_at" is null/);
+  });
+  it("les messages écrits sont comptés, pas lus ; un envoi revenu ne compte pas", () => {
+    expect(sqls().messages.sql).not.toContain('"body"');
+    expect(sqls().touches.sql).toMatch(/"sent_at" is not null/);
+    expect(sqls().touches.sql).toMatch(/"bounced_at" is null/);
   });
 });

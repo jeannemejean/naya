@@ -44,7 +44,10 @@ export interface ComptesFil {
   reponse: number; linkedin: number; relire: number; trier: number;
 }
 
-export interface VueFil { comptes: Record<number, ComptesFil>; personnes: PersonneFil[] }
+/** Rythme de la campagne, et dates des prochains premiers messages libres. */
+export interface DepartFil { parJour: number; creneaux: string[] }
+/** Sans campagne demandée (l'accueil), seuls les comptes sont donnés. */
+export interface VueFil { comptes: Record<number, ComptesFil>; personnes: PersonneFil[]; depart?: DepartFil }
 
 /** Une ligne de la vue « Relire ». */
 export interface MessageARelire {
@@ -54,9 +57,12 @@ export interface MessageARelire {
   invitation: boolean;
   sujet: string | null;
   texte: string;
+  /** Faux : Naya l'écrira juste avant l'envoi, il n'y a rien à relire. */
+  ecrit: boolean;
   /** Jours après le message précédent ; null pour le premier, qui porte la date de départ. */
   apresJours: number | null;
   condition: "si_acceptee" | "si_non_acceptee" | null;
+  /** Ce qui empêche de programmer sans « quand même ». */
   defauts: { code: string; raison: string }[];
   correction: { avant: string; apres: string } | null;
 }
@@ -74,7 +80,7 @@ export interface PersonneARelire {
   messages: MessageARelire[];
 }
 
-export interface VueRelire { personnes: PersonneARelire[]; creneaux: string[]; parJour: number }
+export interface VueRelire { personnes: PersonneARelire[]; depart: DepartFil }
 
 export type RefusProgrammation =
   | "introuvable" | "a_revoir" | "desinscrit" | "collegue_a_repondu" | "pas_prete" | "deja_en_route" | "sans_canal" | "echec";

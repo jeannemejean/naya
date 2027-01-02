@@ -45,6 +45,9 @@ vi.mock("./storage", () => ({ storage: storageMock }));
 const reactionsDuProspect = vi.fn(async (_u: string, _l: number) => [] as any[]);
 vi.mock("./services/prospection/reactions-deps", () => ({ reactionsDuProspect }));
 
+const lireFil = vi.fn(async (_u: string, _c: any[], _id?: number) => ({ comptes: {}, personnes: [{ id: 1, motif: "invitation" }, { id: 2, motif: "relire" }] as any[] }));
+vi.mock("./services/prospection/fil-deps", () => ({ lireFil }));
+
 const { registerSuiviRoutes } = await import("./routes-prospection-suivi");
 
 const app = express();
@@ -69,6 +72,17 @@ beforeEach(() => {
 });
 
 describe("GET /api/leads/:id/suivi", () => {
+  it("dit à quelle étape du fil est la personne : la fiche et la campagne emploient la même lecture", async () => {
+    const r = await (await lire("/api/leads/1/suivi")).json();
+    expect(lireFil).toHaveBeenCalledWith("user-1", [expect.objectContaining({ id: 5 })], 5);
+    expect(r.personne).toEqual({ id: 1, motif: "invitation" });
+  });
+  it("étape illisible, ou personne hors campagne : la fiche s'ouvre quand même", async () => {
+    lireFil.mockRejectedValueOnce(new Error("base lente"));
+    const r = await lire("/api/leads/1/suivi");
+    expect([r.status, (await r.json()).personne]).toEqual([200, null]);
+    expect((await (await lire("/api/leads/3/suivi")).json()).personne).toBeNull();
+  });
   it("404 sur un prospect qui n'est pas à elle", async () => {
     expect((await lire("/api/leads/2/suivi")).status).toBe(404);
     expect((await lire("/api/leads/abc/suivi")).status).toBe(404);

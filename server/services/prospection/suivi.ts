@@ -29,6 +29,8 @@ export interface ElementFil {
   stepId: number | null; stepOrder: number | null; role: string | null;
   texte: string; sujet: string | null;
   sansNote: boolean;
+  /** Parti, puis refusé par la messagerie : cette personne ne l'a pas reçu. */
+  refuse: boolean;
   accepteeLe: string | null;
   conditionAVenir: "si_acceptee" | "si_non_acceptee" | null;
   edite: boolean; qualite: "ok" | "a_revoir" | null;
@@ -47,7 +49,7 @@ export interface EntreeSuivi {
   steps: { id: number; stepOrder: number; channel: string; delayDays: number; condition: string; role: string | null }[];
   etat: { status: string; currentStep: number; nextRunAt: Date | null; lastStepSentAt: Date | null; repliedAt: Date | null } | null;
   envois: { stepOrder: number; channel: string; status: string; sentAt: Date | null }[];
-  messages: { id: number; messageType: string; subject: string | null; body: string; sentAt: Date | null; platform?: string }[];
+  messages: { id: number; messageType: string; subject: string | null; body: string; sentAt: Date | null; bouncedAt?: Date | null; platform?: string }[];
   aVenir: { stepId: number; subject: string | null; body: string | null; edited: boolean; qualite: "ok" | "a_revoir" | null; defauts?: { code: string; raison: string }[] | null }[];
   conversations: { id: number; channel: string; statut: string; messages: { sens: string; nature: string; subject: string | null; body: string; sentAt: Date }[] }[];
   reactions?: ReactionProspect[];
@@ -80,7 +82,7 @@ const extrait = (s: string) => { const t = norm(s); return t.length > EXTRAIT_MA
 function element(p: Partial<ElementFil> & Pick<ElementFil, "type" | "canal">): ElementFil {
   return {
     date: null, dateEstimee: false, stepId: null, stepOrder: null, role: null, texte: "", sujet: null,
-    sansNote: false, accepteeLe: null, conditionAVenir: null, edite: false, qualite: null, defauts: [], action: null, ...p,
+    sansNote: false, refuse: false, accepteeLe: null, conditionAVenir: null, edite: false, qualite: null, defauts: [], action: null, ...p,
   };
 }
 
@@ -96,6 +98,7 @@ export function construireSuivi(e: EntreeSuivi): Suivi {
 
   const fil: ElementFil[] = [];
   const faits = new Set<number>();
+  const montres = new Set<number>();
 
   // ── Passé : ce qui est parti (ou en train de partir).
   for (const envoi of e.envois) {
@@ -105,6 +108,7 @@ export function construireSuivi(e: EntreeSuivi): Suivi {
     const s = steps[i];
     faits.add(s.stepOrder);
     const msg = e.messages.filter((m) => m.sentAt && stepOrderFromMessageType(m.messageType) === s.stepOrder).at(-1);
+    if (msg) montres.add(msg.id);
     const date = envoi.sentAt ?? msg?.sentAt ?? null;
     const envoye = envoi.status === "sent" || !!envoi.sentAt;
     const texte = msg?.body ?? "";
@@ -113,8 +117,16 @@ export function construireSuivi(e: EntreeSuivi): Suivi {
       type: envoye ? "envoye" : "envoi_en_cours", canal: canalDe(s.channel),
       date: envoye && date ? date.toISOString() : null,
       stepId: s.id, stepOrder: s.stepOrder, role: roles[i], texte, sujet: msg?.subject ?? null,
-      sansNote: envoye && invitation && !norm(texte),
+      sansNote: envoye && invitation && !norm(texte), refuse: !!msg?.bouncedAt,
       accepteeLe: invitation && acceptee ? acceptee.toISOString() : null,
+    }));
+  }
+
+  // ── Un passage précédent : rajoutée depuis, ses étapes sont rouvertes mais elle a bien reçu ces messages.
+  for (const m of e.messages) {
+    if (!m.sentAt || montres.has(m.id) || m.messageType === MESSAGE_SUITE || stepOrderFromMessageType(m.messageType) == null) continue;
+    fil.push(element({
+      type: "envoye", canal: canalDe(m.platform ?? "email"), date: m.sentAt.toISOString(), texte: m.body, sujet: m.subject ?? null, refuse: !!m.bouncedAt,
     }));
   }
 
@@ -205,7 +217,8 @@ export function construireSuivi(e: EntreeSuivi): Suivi {
   const recus = fil.filter((x) => x.type === "recu");
   let code: CodeEtatSuivi;
   let phrase: string;
-  if (ecarte) { code = "ecarte"; phrase = "Écarté · rien ne part"; }
+  if (ecarte) { code = "ecarte"; phrase = "Cette personne est écartée. Plus aucun message ne part."; }
+  else if (etat?.status === "unsubscribed" && !convATraiter) { code = "termine"; phrase = "Cette personne s'est désinscrite. Plus aucun message ne part."; }
   else if (convATraiter || etat?.status === "stopped_replied") {
     code = "a_repondu";
     const d = recus.at(-1)?.date ?? etat?.repliedAt?.toISOString() ?? null;
@@ -213,11 +226,14 @@ export function construireSuivi(e: EntreeSuivi): Suivi {
   } else if (etat && TERMINES.has(etat.status)) {
     code = "termine";
     const d = etat.lastStepSentAt ?? (dernier?.date ? new Date(dernier.date) : null);
-    phrase = d ? `Séquence terminée le ${jour(d)} sans réponse` : "Séquence terminée sans réponse";
+    // Un échec n'est pas un silence : rien n'est jamais arrivé à cette personne.
+    const jamaisJointe = ["failed", "bounced"].includes(etat.status) && !fil.some((x) => x.type === "envoye" && !x.refuse);
+    phrase = jamaisJointe ? "Aucun message ne lui est arrivé."
+      : d ? `Tout est parti, sans réponse. Le dernier message date du ${jour(d)}` : "Tout est parti, sans réponse.";
   } else if (!etat) {
-    if (lead.stage === "messages_ready" && !valide) { code = "a_valider"; phrase = "Pas encore contacté · messages à valider"; }
-    else if (valide && lead.stage === "messages_ready") { code = "pret"; phrase = "Validé · partira avec la prochaine salve"; }
-    else if (!lead.stage || lead.stage === "identified") { code = "hors_sequence"; phrase = "Naya le prépare : audit et messages en cours d'écriture"; }
+    if (lead.stage === "messages_ready" && !valide) { code = "a_valider"; phrase = "Ses messages sont prêts. Il reste à les relire."; }
+    else if (valide && lead.stage === "messages_ready") { code = "pret"; phrase = "Ses messages sont validés. Il reste à programmer l'envoi."; }
+    else if (!lead.stage || lead.stage === "identified") { code = "hors_sequence"; phrase = "Naya lit son profil et prépare ses messages."; }
     else { code = "hors_sequence"; phrase = "Pas encore en séquence"; }
   } else if (!valide) {
     code = "retenu";

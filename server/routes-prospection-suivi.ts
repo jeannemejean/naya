@@ -9,6 +9,7 @@ import { messageHorsLangue } from "@shared/language";
 import { langueDuProspect } from "@shared/langue-prospect";
 import { contexteLead, messagesEtapesAffichables } from "./routes-prospection-apprentissage";
 import { construireAFaire } from "./services/prospection/a-faire";
+import { lireFil } from "./services/prospection/fil-deps";
 import { bilanDeSalve } from "./services/prospection-salves";
 import { stepOrderFromMessageType } from "./services/sequence-engine";
 import { estLeadTest } from "@shared/mode-test";
@@ -43,15 +44,21 @@ export function registerSuiviRoutes(app: Express) {
       const c = await contexteLead(req.userId, lead.id);
       if (!c) {
         // Sans campagne, sa fiche s'ouvre aussi : seulement ses échanges et ses réactions, s'il y en a.
-        return res.json(construireSuivi({
-          lead, steps: [], etat: null, envois: [], messages: [], aVenir: [], conversations, reactions, maintenant: new Date(),
-        }));
+        return res.json({
+          ...construireSuivi({ lead, steps: [], etat: null, envois: [], messages: [], aVenir: [], conversations, reactions, maintenant: new Date() }),
+          personne: null,
+        });
       }
-      const [etat, envois, messages, aVenir] = await Promise.all([
+      const [etat, envois, messages, aVenir, personne] = await Promise.all([
         storage.getLeadSequenceState(lead.id),
         storage.getStepSendsForLead(lead.id),
         storage.getOutreachMessages(req.userId, lead.id),
         messagesEtapesAffichables(c),
+        // Son étape, lue comme sur l'écran de la campagne : deux calculs finiraient par se contredire.
+        lireFil(req.userId, [c.campaign], c.campaign.id).then((f) => f.personnes.find((p) => p.id === lead.id) ?? null, (e: any) => {
+          console.error("[suivi] étape illisible", lead.id, e?.message ?? e);
+          return null;
+        }),
       ]);
       const suivi = construireSuivi({
         lead, steps: c.steps, etat: (etat as any) ?? null, envois: envois as any, messages: messages as any,
@@ -60,7 +67,7 @@ export function registerSuiviRoutes(app: Express) {
       // Dans quelle langue on lui écrit, pourquoi, et les messages à venir qui ne la suivent pas.
       const l = langueDuProspect(c.lead, c.campaign);
       const autres = l.langue ? suivi.fil.filter((e) => e.type === "a_venir" && e.stepId != null && messageHorsLangue(e.texte, l.langue!)).map((e) => e.stepId) : [];
-      res.json({ ...suivi, langue: { ...l, autres } });
+      res.json({ ...suivi, personne, langue: { ...l, autres } });
     } catch (e: any) {
       res.status(500).json({ message: e.message });
     }

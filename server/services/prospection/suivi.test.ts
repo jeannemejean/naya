@@ -33,7 +33,7 @@ const enSequence = (currentStep: number, nextRunAt: Date | null, status = "activ
 describe("à valider", () => {
   it("pas encore contacté : action valider, messages à venir", () => {
     const s = construireSuivi(entree());
-    expect(s.etat).toEqual({ code: "a_valider", phrase: "Pas encore contacté · messages à valider" });
+    expect(s.etat).toEqual({ code: "a_valider", phrase: "Ses messages sont prêts. Il reste à les relire." });
     expect(s.action).toEqual({ type: "valider" });
     expect(s.fil.filter((e) => e.type === "a_venir").map((e) => e.stepId)).toContain(11);
     expect(s.fil.find((e) => e.stepId === 12)?.texte).toBe("Merci d'avoir accepté");
@@ -201,7 +201,7 @@ describe("invitation sans retour", () => {
 describe("écarté", () => {
   it("rien ne part, aucune action", () => {
     const s = construireSuivi(entree({ lead: { stage: "no_follow" } }));
-    expect(s.etat).toEqual({ code: "ecarte", phrase: "Écarté · rien ne part" });
+    expect(s.etat).toEqual({ code: "ecarte", phrase: "Cette personne est écartée. Plus aucun message ne part." });
     expect(s.action).toBeNull();
     expect(s.fil.some((e) => e.type === "a_venir")).toBe(false);
   });
@@ -209,7 +209,7 @@ describe("écarté", () => {
 
 describe("autres états", () => {
   it("validé pas encore inscrit : prêt", () => {
-    expect(construireSuivi(entree({ lead: { validatedAt: J(9) } })).etat).toEqual({ code: "pret", phrase: "Validé · partira avec la prochaine salve" });
+    expect(construireSuivi(entree({ lead: { validatedAt: J(9) } })).etat).toEqual({ code: "pret", phrase: "Ses messages sont validés. Il reste à programmer l'envoi." });
   });
   it("hors séquence", () => {
     expect(construireSuivi(entree({ lead: { stage: "connected" }, aVenir: [] })).etat).toEqual({ code: "hors_sequence", phrase: "Pas encore en séquence" });
@@ -231,7 +231,41 @@ describe("autres états", () => {
       etat: { ...enSequence(3, null, "completed"), lastStepSentAt: J(20) },
       envois: [{ stepOrder: 1, channel: "linkedin", status: "sent", sentAt: J(10) }],
     }));
-    expect(s.etat).toEqual({ code: "termine", phrase: "Séquence terminée le 20 déc. sans réponse" });
+    expect(s.etat).toEqual({ code: "termine", phrase: "Tout est parti, sans réponse. Le dernier message date du 20 déc." });
+  });
+});
+
+describe("jamais joint", () => {
+  it("rien n'est arrivé : ce n'est pas une absence de réponse", () => {
+    const s = construireSuivi(entree({ lead: { validatedAt: J(9), stage: "messages_ready" }, etat: { ...enSequence(1, null, "failed"), lastStepSentAt: null } }));
+    expect(s.etat).toEqual({ code: "termine", phrase: "Aucun message ne lui est arrivé." });
+  });
+  it("un e-mail revenu à l'envoyeur se dit refusé, et ne compte pas comme un message reçu", () => {
+    const s = construireSuivi(entree({
+      lead: { validatedAt: J(9), stage: "connection_sent" }, etat: enSequence(1, null, "bounced"),
+      envois: [{ stepOrder: 1, channel: "linkedin", status: "sent", sentAt: J(10) }],
+      messages: [{ id: 50, messageType: "step_1_invite", subject: null, body: "Hello", sentAt: J(10), bouncedAt: J(10) }],
+    }));
+    expect(s.etat.phrase).toBe("Aucun message ne lui est arrivé.");
+    expect(s.fil.find((e) => e.stepId === 11)).toMatchObject({ type: "envoye", refuse: true });
+  });
+});
+
+describe("désinscrite", () => {
+  it("se dit, au lieu de « sans réponse »", () => {
+    const s = construireSuivi(entree({ lead: { validatedAt: J(9), stage: "connection_sent" }, etat: enSequence(1, null, "unsubscribed") }));
+    expect(s.etat.phrase).toBe("Cette personne s'est désinscrite. Plus aucun message ne part.");
+  });
+});
+
+describe("rajoutée après un premier passage", () => {
+  it("ce qui lui a déjà été écrit reste dans le fil, avec les messages à venir", () => {
+    const s = construireSuivi(entree({
+      lead: { stage: "messages_ready" }, etat: null, envois: [],
+      messages: [{ id: 50, messageType: "step_2", subject: "Bath", body: "Un premier essai", sentAt: J(2), platform: "email" }],
+    }));
+    expect(s.fil[0]).toMatchObject({ type: "envoye", canal: "email", texte: "Un premier essai", sujet: "Bath", stepId: null, date: J(2).toISOString() });
+    expect(s.fil.filter((e) => e.type === "a_venir").map((e) => e.stepId)).toContain(12);
   });
 });
 
@@ -279,7 +313,7 @@ describe("revue finale", () => {
 
 describe("en préparation", () => {
   it("identifié : la phrase dit que Naya le prépare", () => {
-    expect(construireSuivi(entree({ lead: { stage: "identified" }, aVenir: [] })).etat).toEqual({ code: "hors_sequence", phrase: "Naya le prépare : audit et messages en cours d'écriture" });
+    expect(construireSuivi(entree({ lead: { stage: "identified" }, aVenir: [] })).etat).toEqual({ code: "hors_sequence", phrase: "Naya lit son profil et prépare ses messages." });
   });
 });
 

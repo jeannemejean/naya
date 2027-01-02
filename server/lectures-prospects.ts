@@ -5,8 +5,10 @@
 // (`enriched_profile.linkedin`). Mesuré en production : 7,7 s pour /api/leads (2,6 Mo envoyés au
 // navigateur), 8,7 s pour /api/prospection/a-faire, 7,9 s pour /api/suites. Chaque requête ne lit
 // ici que ce dont elle se sert. Les requêtes sont exportées pour être vérifiées sans base (toSQL).
-import { and, asc, desc, eq, getTableColumns, isNull, sql } from "drizzle-orm";
-import { leads, leadSequenceState, prospectionCampaigns } from "@shared/schema";
+import { and, asc, desc, eq, getTableColumns, isNotNull, isNull, sql } from "drizzle-orm";
+import {
+  campaignSequenceSteps, inboxConversations, leads, leadSequenceState, leadStepMessages, outreachMessages, prospectionCampaigns,
+} from "@shared/schema";
 import { db } from "./db";
 
 /** Ce qui décide de l'état d'un prospect dans « À toi de jouer » : ni profil, ni messages, ni audit. */
@@ -59,4 +61,54 @@ export function requeteProspectsAValider(userId: string) {
     .leftJoin(leadSequenceState, eq(leadSequenceState.leadId, leads.id))
     .where(and(eq(leads.userId, userId), isNull(leads.archivedAt), eq(leads.stage, "messages_ready")))
     .orderBy(asc(leads.prospectionCampaignId), asc(leads.id));
+}
+
+const texteDe = (chemin: ReturnType<typeof sql>) => sql<string | null>`nullif(btrim(${chemin}), '')`;
+
+/**
+ * Le fil de la prospection (services/prospection/fil-vue.ts) : six lectures, lancées ensemble. Du
+ * profil et du brief, seulement les morceaux qui décident de l'étape.
+ */
+export function requetesDuFil(userId: string, campagneId?: number) {
+  const profil = leads.enrichedProfile, brief = leads.prospectBrief;
+  const deLaCampagne = campagneId === undefined ? [] : [eq(leads.prospectionCampaignId, campagneId)];
+  const siennes = and(eq(leads.userId, userId), isNull(leads.archivedAt), ...deLaCampagne);
+  return {
+    lignes: db.select({
+      id: leads.id, campagneId: leads.prospectionCampaignId, nom: leads.name, poste: leads.role, entreprise: leads.company,
+      marqueLinkedin: texteDe(sql`coalesce(${profil} #>> '{linkedin,company}', ${profil} #>> '{linkedin,raw,current_company,name}')`),
+      posteLinkedin: texteDe(sql`${profil} #>> '{linkedin,headline}'`),
+      email: leads.email, linkedinUrl: leads.linkedinUrl, stage: leads.stage, validatedAt: leads.validatedAt, archivedAt: leads.archivedAt,
+      tags: leads.tags, enriched: leads.enriched, enrichedAt: leads.enrichedAt, connecteLe: leads.linkedinConnectedAt,
+      rechercheEmail: sql<unknown>`${profil} -> 'rechercheEmail'`, attention: sql<string | null>`${profil} #>> '{nayaSequence,attention}'`,
+      briefPresent: sql<boolean>`${brief} is not null`, declencheur: sql<unknown>`${brief} -> 'declencheur'`,
+      briefEdite: sql<boolean | null>`(${brief} ->> 'edite')::boolean`, briefGenereLe: sql<string | null>`${brief} ->> 'genereLe'`,
+      briefRaison: sql<string | null>`${brief} ->> 'raison'`,
+      verdict: leads.qualificationVerdict, confiance: leads.qualificationConfiance, verdictRaison: leads.qualificationRaison,
+      exclusionRaison: leads.exclusionRaison,
+      messageFiche: sql<boolean>`coalesce(${leads.linkedinMessage}, '') <> '' or coalesce(${leads.emailMessage}, '') <> ''`,
+    }).from(leads).where(siennes),
+    etapes: db.select({
+      campagneId: campaignSequenceSteps.campaignId, stepOrder: campaignSequenceSteps.stepOrder, channel: campaignSequenceSteps.channel,
+      delayDays: campaignSequenceSteps.delayDays, condition: campaignSequenceSteps.condition,
+    }).from(campaignSequenceSteps)
+      .where(and(eq(campaignSequenceSteps.userId, userId), ...(campagneId === undefined ? [] : [eq(campaignSequenceSteps.campaignId, campagneId)])))
+      .orderBy(asc(campaignSequenceSteps.campaignId), asc(campaignSequenceSteps.stepOrder)),
+    // Comptés, pas lus. Un message d'une ancienne campagne n'en est pas un de celle-ci.
+    messages: db.select({
+      leadId: leadStepMessages.leadId, n: sql<number>`count(*)::int`, edites: sql<number>`count(*) filter (where ${leadStepMessages.edited})::int`,
+    }).from(leadStepMessages)
+      .innerJoin(leads, eq(leads.id, leadStepMessages.leadId))
+      .innerJoin(campaignSequenceSteps, and(eq(campaignSequenceSteps.id, leadStepMessages.stepId), eq(campaignSequenceSteps.campaignId, leads.prospectionCampaignId)))
+      .where(siennes).groupBy(leadStepMessages.leadId),
+    sequences: db.select({
+      leadId: leadSequenceState.leadId, status: leadSequenceState.status, nextRunAt: leadSequenceState.nextRunAt, lastStepSentAt: leadSequenceState.lastStepSentAt,
+    }).from(leadSequenceState).innerJoin(leads, eq(leads.id, leadSequenceState.leadId)).where(siennes),
+    touches: db.selectDistinctOn([outreachMessages.leadId], { leadId: outreachMessages.leadId, platform: outreachMessages.platform })
+      .from(outreachMessages).innerJoin(leads, eq(leads.id, outreachMessages.leadId))
+      .where(and(siennes, isNotNull(outreachMessages.sentAt), isNull(outreachMessages.bouncedAt)))
+      .orderBy(outreachMessages.leadId, desc(outreachMessages.sentAt)),
+    aTraiter: db.select({ leadId: inboxConversations.leadId }).from(inboxConversations)
+      .where(and(eq(inboxConversations.userId, userId), eq(inboxConversations.statut, "a_traiter"))),
+  };
 }

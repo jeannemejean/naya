@@ -20,7 +20,7 @@ import { salonsDeRetenue } from "../salons/retenue-deps";
 import { corrigerDurees } from "./durees";
 import { chercherEmailPourLead, emailFinderActif, noterAdresseIntrouvable } from "../email-finder";
 import { ecrireSequence } from "./ecrire-sequence";
-import { briefActionnable, lireBrief } from "./brief";
+import { briefActionnable, briefPerime, lireBrief } from "./brief";
 import { etapeApresEnrichissement } from "../prospection-validation";
 import { synchroniserValidationsProspection } from "../prospection-verification";
 import { estLeadTest } from "@shared/mode-test";
@@ -202,7 +202,10 @@ export async function preparerCampagne(userId: string, campaign: any, maintenant
     let repris = 0;
     for (const l of leads) {
       const aRefaire = redactionARefaire(l, maintenant);
-      if ((l.stage !== "messages_ready" && !aRefaire) || l.validatedAt || l.archivedAt || estLeadTest(l) || completes.has(l.id)) continue;
+      // Un fait trop vieux depuis l'écriture : les messages sont à refaire, même complets.
+      const brief = lireBrief(l.prospectBrief);
+      const faits = completes.has(l.id) && (!!brief?.edite || !briefPerime(brief, maintenant));
+      if ((l.stage !== "messages_ready" && !aRefaire) || l.validatedAt || l.archivedAt || estLeadTest(l) || faits) continue;
       if (maintenant.getTime() - (ecritures.get(l.id) ?? -Infinity) < DELAI_REPRISE_MS) continue;
       ecritures.set(l.id, maintenant.getTime());
       try {
