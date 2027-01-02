@@ -51,7 +51,8 @@ export interface RefusPostDeps {
   ecrireSouvenir(input: { userId: string; projectId: number | null; texte: string }): Promise<void>;
   generer(input: Parameters<typeof genererPostRemplacement>[0]): Promise<PostRemplacement | null>;
   creerPost(row: NouveauPost): Promise<{ id: number } & Record<string, unknown>>;
-  supprimerPost(id: number): Promise<void>;
+  /** Met le post refusé à la corbeille (30 jours), avec ses tâches non faites. */
+  supprimerPost(userId: string, id: number): Promise<void>;
   // Désactive l'auto-publication du post refusé (le publieur pourrait sinon le publier).
   // Atomique et conditionnel : false si le post est déjà publié ou en cours de publication.
   neutraliserPost(userId: string, id: number): Promise<boolean>;
@@ -145,7 +146,7 @@ export async function refuserPost(
   }
 
   // 5. Le post refusé disparaît dans tous les cas, une fois le refus valide.
-  await sansLever("suppression", () => deps.supprimerPost(post.id), undefined);
+  await sansLever("suppression", () => deps.supprimerPost(userId, post.id), undefined);
 
   return { statut: "refuse", remplacement, ...(echec ? { raison: "generation_failed" as const } : {}) };
 }

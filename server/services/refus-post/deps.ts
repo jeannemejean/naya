@@ -41,7 +41,7 @@ export const refusPostDeps: RefusPostDeps = {
   generer: (input) => genererPostRemplacement(input),
 
   // Un remplaçant de post de campagne arrive avec ses tâches de production (le refusé
-  // emporte les siennes à sa suppression). Leur placement ne fait jamais échouer le refus.
+  // emporte les siennes à la corbeille). Leur placement ne fait jamais échouer le refus.
   creerPost: async (row) => {
     const cree = await storage.createContent(row satisfies InsertContent);
     if (cree.campaignId) {
@@ -61,5 +61,6 @@ export const refusPostDeps: RefusPostDeps = {
     return rows.length > 0;
   },
 
-  supprimerPost: (id) => storage.deleteContent(id),
+  // À la corbeille, jamais effacé : elle peut le reprendre pendant 30 jours.
+  supprimerPost: async (userId, id) => { await storage.mettreALaCorbeille(id, userId); },
 };

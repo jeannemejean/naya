@@ -1,11 +1,12 @@
 // Le post de remplacement d'un post de campagne refusé arrive avec ses tâches de
-// production (le refusé emporte les siennes à sa suppression, cf. storage.deleteContent).
+// production (le refusé emporte les siennes à la corbeille, cf. storage.mettreALaCorbeille).
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const h = vi.hoisted(() => ({
   storage: {
     createContent: vi.fn(),
     deleteContent: vi.fn(),
+    mettreALaCorbeille: vi.fn(async () => true),
     getUserPreferences: vi.fn(async () => ({ workDays: "mon,tue,wed,thu,fri" })),
     getDayAvailabilityRange: vi.fn(async () => []),
     getTasksInRange: vi.fn(async () => []),
@@ -69,5 +70,13 @@ describe("refusPostDeps.creerPost", () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     await expect(refusPostDeps.creerPost(ligne())).resolves.toMatchObject({ id: 79 });
     err.mockRestore();
+  });
+});
+
+describe("refusPostDeps.supprimerPost", () => {
+  it("le post refusé va à la corbeille (30 jours), il n'est jamais effacé : « Annuler » peut le rendre", async () => {
+    await refusPostDeps.supprimerPost("u1", 101);
+    expect(h.storage.mettreALaCorbeille).toHaveBeenCalledWith(101, "u1");
+    expect(h.storage.deleteContent).not.toHaveBeenCalled();
   });
 });

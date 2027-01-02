@@ -17,7 +17,7 @@ function faire(over: Partial<RefusPostDeps> = {}, p: PostRefusable | null = post
     ecrireSouvenir: async (i: any) => { j.push("souvenir"); d.souvenir = i; },
     generer: async (i: any) => { j.push("generer"); d.genInput = i; return remp; },
     creerPost: async (r: any) => { j.push("creer"); d.cree = r; return { id: 99, ...r }; },
-    supprimerPost: async (id: number) => { j.push(`suppr:${id}`); },
+    supprimerPost: async (_userId: string, id: number) => { j.push(`suppr:${id}`); },
     neutraliserPost: async (u: string, id: number) => { j.push(`neutralise:${id}`); return true; },
     ...over,
   };
