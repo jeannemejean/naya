@@ -113,3 +113,9 @@ export function communauteActivePour(userId: string, env: NodeJS.ProcessEnv = pr
   const ids = (env.COMMUNAUTE_USERS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   return filActifPour(userId, env) && ids.includes(userId);
 }
+
+/** Style aquarelle (conception du 2 janv. 2027) : suppose l'accueil v2, dont il habille les écrans. */
+export function aquarelleActivePour(userId: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  const ids = (env.AQUARELLE_USERS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  return accueilV2ActifPour(userId, env) && ids.includes(userId);
+}

@@ -1,5 +1,5 @@
 import { Switch, Route, useLocation } from "wouter";
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect } from "react";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -27,6 +27,7 @@ import { ErrorBoundary, oublierLecturesRatees } from "@/components/ErrorBoundary
 import NouvelleVersionBanner from "@/components/NouvelleVersionBanner";
 import { AmbianceSaison } from "@/components/AmbianceSaison";
 import { useAccueilV2Actif } from "@/lib/accueil";
+import { useAquarelle } from "@/lib/aquarelle";
 import { useStrategiesActif } from "@/lib/strategies";
 import RedirectionOnglet, { RedirectionAppelsOffres } from "@/pages/project/RedirectionOnglet";
 
@@ -80,6 +81,17 @@ function ClasseThemeV2() {
  document.documentElement.classList.toggle("theme-v2", v2);
  return () => document.documentElement.classList.remove("theme-v2");
  }, [v2]);
+ return null;
+}
+
+/** Hors de la zone connectée : elle doit aussi RETIRER la classe à l'écran d'entrée. */
+function ClasseAquarelle() {
+ const visible = useAquarelle();
+ const { isLoading } = useAuth();
+ useLayoutEffect(() => {
+ // Tant que la session se vérifie, on garde ce qu'index.html a posé : pas d'aller-retour visible.
+ if (!isLoading) document.documentElement.classList.toggle("aquarelle", visible);
+ }, [visible, isLoading]);
  return null;
 }
 
@@ -275,6 +287,7 @@ function App() {
  <TooltipProvider>
  <Toaster />
  <AmbianceSaison />
+ <ClasseAquarelle />
  <LanguageGate>
  <Router />
  <BanniereHorsRapport />

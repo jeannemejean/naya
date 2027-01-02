@@ -26,7 +26,7 @@ vi.mock("../../db", () => ({
   },
 }));
 
-import { accueilV2ActifPour, atelierV2ActifPour, budgetProductionActifPour, filActifPour, mailsActifsPour, miseEnRoute, planReboursActifPour, reglesContenuActivesPour } from "./interrupteur";
+import { accueilV2ActifPour, aquarelleActivePour, atelierV2ActifPour, budgetProductionActifPour, filActifPour, mailsActifsPour, miseEnRoute, planReboursActifPour, reglesContenuActivesPour } from "./interrupteur";
 
 describe("filActifPour", () => {
   it("reconnaît les ids de la liste, espaces tolérés", () => {
@@ -126,4 +126,15 @@ describe("strategiesActivesPour", () => {
       expect(strategiesActivesPour("u", { ...tout, [manque]: "" } as unknown as NodeJS.ProcessEnv)).toBe(false);
     }
   });
+});
+
+describe("aquarelleActivePour", () => {
+  const env = (o: Record<string, string>) => ({ FIL_CONDUCTEUR_USERS: "u1", ACCUEIL_V2_USERS: "u1", ...o }) as unknown as NodeJS.ProcessEnv;
+  it("vrai pour un compte listé", () => expect(aquarelleActivePour("u1", env({ AQUARELLE_USERS: " u2, u1 " }))).toBe(true));
+  it("faux pour les autres, et sans la variable", () => {
+    expect(aquarelleActivePour("u1", env({ AQUARELLE_USERS: "u2" }))).toBe(false);
+    expect(aquarelleActivePour("u1", env({ AQUARELLE_USERS: "" }))).toBe(false);
+    expect(aquarelleActivePour("u1", env({}))).toBe(false);
+  });
+  it("faux sans l'accueil v2, dont il dépend", () => expect(aquarelleActivePour("u1", env({ AQUARELLE_USERS: "u1", ACCUEIL_V2_USERS: "" }))).toBe(false));
 });

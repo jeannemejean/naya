@@ -4,8 +4,8 @@ import http from "node:http";
 import { describe, it, expect, vi, beforeEach, afterAll } from "vitest";
 
 vi.mock("./auth", () => ({ isAuthenticated: (req: any, _res: any, next: any) => { req.userId = "user-1"; next(); } }));
-const drapeau = vi.hoisted(() => ({ actif: true }));
-vi.mock("./services/fil/interrupteur", () => ({ accueilV2ActifPour: () => drapeau.actif }));
+const drapeau = vi.hoisted(() => ({ actif: true, aquarelle: false }));
+vi.mock("./services/fil/interrupteur", () => ({ accueilV2ActifPour: () => drapeau.actif, aquarelleActivePour: () => drapeau.aquarelle }));
 const sm = vi.hoisted(() => ({
   getUserPreferences: vi.fn(async () => ({ accueil: null })),
   getPostsEntre: vi.fn(async () => [] as any[]),
@@ -31,7 +31,7 @@ const port = (server.address() as any).port;
 afterAll(() => server.close());
 const get = () => fetch(`http://127.0.0.1:${port}/api/accueil`);
 
-beforeEach(() => { vi.clearAllMocks(); drapeau.actif = true; });
+beforeEach(() => { vi.clearAllMocks(); drapeau.actif = true; drapeau.aquarelle = false; });
 
 describe("GET /api/accueil", () => {
   it("hors interrupteur : inactif, sans aucune lecture", async () => {
@@ -94,9 +94,11 @@ describe("GET /api/accueil", () => {
 
 describe("GET /api/accueil/actif", () => {
   it("dit seulement si l'interrupteur est actif, sans rien lire", async () => {
-    expect(await (await fetch(`http://127.0.0.1:${port}/api/accueil/actif`)).json()).toEqual({ actif: true });
-    drapeau.actif = false;
-    expect(await (await fetch(`http://127.0.0.1:${port}/api/accueil/actif`)).json()).toEqual({ actif: false });
+    expect(await (await fetch(`http://127.0.0.1:${port}/api/accueil/actif`)).json()).toEqual({ actif: true, aquarelle: false });
+    drapeau.aquarelle = true;
+    expect(await (await fetch(`http://127.0.0.1:${port}/api/accueil/actif`)).json()).toEqual({ actif: true, aquarelle: true });
+    drapeau.actif = false; drapeau.aquarelle = false;
+    expect(await (await fetch(`http://127.0.0.1:${port}/api/accueil/actif`)).json()).toEqual({ actif: false, aquarelle: false });
     expect(sm.getUserPreferences).not.toHaveBeenCalled();
     expect(ur.passerUrgences).not.toHaveBeenCalled();
   });

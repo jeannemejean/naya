@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import type { User } from "@shared/schema";
+import { oublierAquarelle } from "@/lib/aquarelle-memoire";
 import type { Language } from "@shared/language";
 
 type AuthUser = User & {
@@ -23,6 +24,7 @@ export function useAuth() {
     } catch (_) {
       // ignorer les erreurs réseau — on déconnecte quand même côté client
     }
+    oublierAquarelle();
     queryClient.clear();
     window.location.href = "/";
   }

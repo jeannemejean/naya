@@ -20,6 +20,12 @@
         // Pas de mode sombre : la classe dark n'est jamais posée.
         try { if (localStorage.getItem('naya-theme') === 'dark') localStorage.removeItem('naya-theme'); } catch (e) {}
         document.documentElement.classList.remove('dark');
+        // Style aquarelle : mêmes règles que client/src/lib/aquarelle.ts (testées ensemble).
+        try {
+          if (localStorage.getItem('naya_aquarelle') === '1' && matchMedia('(min-width: 768px)').matches && !/^\/(rapport|v)\//.test(location.pathname)) {
+            document.documentElement.classList.add('aquarelle');
+          }
+        } catch (e) {}
       })();
     </script>
 

@@ -4,7 +4,7 @@
 import type { Express } from "express";
 import { isAuthenticated } from "./auth";
 import { storage } from "./storage";
-import { accueilV2ActifPour } from "./services/fil/interrupteur";
+import { accueilV2ActifPour, aquarelleActivePour } from "./services/fil/interrupteur";
 import { cartesAccueil } from "./services/accueil/cartes";
 import { sourcesCartes } from "./services/accueil/cartes-deps";
 import { chargerLignesNaya } from "./services/accueil/lignes";
@@ -24,7 +24,7 @@ async function prudent<T>(nom: string, f: () => Promise<T>, defaut: T): Promise<
 export function registerAccueilRoutes(app: Express) {
   // Léger, lu par la barre latérale et le thème sur toutes les pages : aucune lecture de données.
   app.get("/api/accueil/actif", isAuthenticated, (req: any, res) => {
-    res.json({ actif: accueilV2ActifPour(req.userId) });
+    res.json({ actif: accueilV2ActifPour(req.userId), aquarelle: aquarelleActivePour(req.userId) });
   });
 
   app.get("/api/accueil", isAuthenticated, async (req: any, res) => {

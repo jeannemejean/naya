@@ -2,6 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { Carte, ChoixAccueil, EntreeCatalogue, FavoriAccueil, LigneNaya } from "@shared/accueil";
 import type { Espace } from "./espaces";
+import { aquarelleEnMemoire, retenirAquarelle } from "./aquarelle-memoire";
 
 export type PublicationAuto = { id: number; titre: string; heure: string; reseau: string };
 export type DonneesAccueil =
@@ -33,22 +34,35 @@ function actifEnMemoire(): boolean {
   try { return localStorage.getItem(MEMOIRE_ACTIF) === "1"; } catch { return false; }
 }
 
+export type EtatAccueil = { actif: boolean; aquarelle?: boolean };
+
 /** Lève sur une réponse en erreur : un 502 n'est pas « désactivé » (retenu jusqu'au rechargement). */
-export async function lireActif(): Promise<{ actif: boolean }> {
+export async function lireActif(): Promise<EtatAccueil> {
   const r = await fetch("/api/accueil/actif", { credentials: "include" });
   if (!r.ok) throw new Error(`${r.status}: accueil/actif`);
-  const etat = await r.json() as { actif: boolean };
+  const etat = await r.json() as EtatAccueil;
+  retenirAquarelle(etat.aquarelle === true);
   try { localStorage.setItem(MEMOIRE_ACTIF, etat.actif ? "1" : "0"); } catch { /* stockage bloqué : on s'en passe */ }
   return etat;
 }
 
-/** Léger (sans données) : pour la barre latérale et le thème, sur toutes les pages. */
-export function useAccueilV2Actif(): boolean {
-  const { data } = useQuery<{ actif: boolean }>({
-    queryKey: ["/api/accueil/actif"], queryFn: lireActif, staleTime: Infinity, throwOnError: false,
+function useEtatAccueil(enabled = true): EtatAccueil | undefined {
+  return useQuery<EtatAccueil>({
+    queryKey: ["/api/accueil/actif"], queryFn: lireActif, enabled, staleTime: Infinity, throwOnError: false,
     // Tant qu'aucune réponse n'est arrivée, on redemande ; ensuite, plus jamais.
     refetchInterval: (q) => (q.state.data === undefined ? 30_000 : false),
-  });
+  }).data;
+}
+
+/** L'accès au style aquarelle ; sans réponse du serveur, le dernier état connu. */
+export function useAquarellePermise(connecte: boolean): boolean {
+  const data = useEtatAccueil(connecte); // hors connexion : la route répond 401, on ne la relance pas pour rien
+  return data ? data.aquarelle === true : aquarelleEnMemoire();
+}
+
+/** Léger (sans données) : pour la barre latérale et le thème, sur toutes les pages. */
+export function useAccueilV2Actif(): boolean {
+  const data = useEtatAccueil();
   return data ? data.actif === true : actifEnMemoire();
 }
 
