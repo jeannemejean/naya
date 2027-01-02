@@ -1,5 +1,6 @@
 import type Stripe from "stripe";
 import { storage } from "../storage";
+import { estProprietaire } from "./access";
 import type { AccessCode, InsertSubscription } from "@shared/schema";
 
 export type ValidateResult =
@@ -29,7 +30,8 @@ export async function redeemAccessCode(userId: string, rawCode: string): Promise
   const result = validateAccessCode(code, already);
   if (!result.ok) return result;
   await storage.recordRedemption(code!.id, userId);
-  await storage.setUserRole(userId, "comped");
+  // Jamais la propriétaire : « comped » lui retirerait son accès quand les comptes sont fermés.
+  if (!estProprietaire(await storage.getUser(userId))) await storage.setUserRole(userId, "comped");
   return { ok: true };
 }
 

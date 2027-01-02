@@ -84,8 +84,9 @@ describe("connexion", () => {
 
   it("compte supprimé : la session encore ouverte est refusée ; base en panne : pas de déconnexion", async () => {
     const a = await connecter("a@x.fr");
-    vi.mocked(storage.getUser).mockRejectedValueOnce(new Error("base en panne")).mockRejectedValueOnce(new Error("base en panne"));
-    expect((await moi({ cookie: a.cookie! })).statut).not.toBe(401);
+    vi.mocked(storage.getUser).mockRejectedValueOnce(new Error("base en panne"));
+    expect((await moi({ cookie: a.cookie! })).statut).toBe(503); // ni déconnectée, ni laissée entrer sans vérification
+    expect((await moi({ cookie: a.cookie! })).statut).toBe(200);
     delete h.comptes["a@x.fr"];
     expect((await moi({ cookie: a.cookie! })).statut).toBe(401);
   });

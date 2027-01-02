@@ -134,8 +134,10 @@ export const isAuthenticated: RequestHandler = async (req, res, next) => {
       if (!peutEntrer(user)) return res.status(401).json({ message: "Unauthorized" });
       (req as any).user = user;
     } catch (e: any) {
-      // Base momentanément en panne : la session prouve déjà l'identité, on ne déconnecte pas.
+      // Base momentanément en panne : on ne déconnecte pas (pas de 401), mais on ne laisse entrer
+      // personne sans avoir vérifié le compte.
       console.error("[auth] compte illisible :", e?.message ?? e);
+      return res.status(503).json({ message: "Service momentarily unavailable" });
     }
     return next();
   }

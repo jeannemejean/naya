@@ -107,10 +107,10 @@ export default function Analytics({ onSearchClick }: AnalyticsProps) {
  enabled: !!selectedProjectId,
  });
 
- // Session expirée (401) : redirection silencieuse vers le login (Landing), sans écran d'erreur.
+ // Session expirée (401) : redirection silencieuse vers l'entrée, sans écran d'erreur.
  useEffect(() => {
  if (error && is401(error)) {
- window.location.href = "/";
+ window.location.href = "/entrer";
  }
  }, [error]);
 

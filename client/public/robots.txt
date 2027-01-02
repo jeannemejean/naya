@@ -38,6 +38,7 @@ Allow: /mentions-legales
 Allow: /assets/
 Allow: /saisons/
 Allow: /naya-mark-elephant.png
+Allow: /naya-mot.png
 Allow: /naya-wordmark.png
 Allow: /sitemap.xml
 Disallow: /

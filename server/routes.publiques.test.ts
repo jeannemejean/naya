@@ -7,8 +7,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 const h = vi.hoisted(() => ({ userId: null as string | null, attente: [] as any[], ecrits: [] as any[] }));
 vi.mock("./db", () => ({
   db: {
-    select: () => ({ from: () => ({ where: () => Object.assign(Promise.resolve([]), { limit: async () => [] }), orderBy: async () => h.attente }) }),
-    insert: () => ({ values: async (v: any) => { h.ecrits.push(v); } }),
+    select: () => ({ from: () => ({ where: async () => [], orderBy: async () => h.attente }) }),
+    insert: () => ({ values: (v: any) => ({ onConflictDoNothing: () => ({ returning: async () => {
+      if (h.ecrits.some((e) => e.email === v.email)) return [];
+      h.ecrits.push(v); return [{ id: h.ecrits.length }];
+    } }) }) }),
   },
   pool: { query: vi.fn(), on: vi.fn() },
 }));
@@ -82,6 +85,13 @@ describe("routes publiques", () => {
     expect(page).toContain("un &lt;b&gt;studio");
   });
 
+  it("liste d'attente : deux envois de la même adresse en même temps, une seule inscription et aucune erreur", async () => {
+    const corps = await Promise.all([1, 2].map(async () => (await inscrire({ email: "a@x.fr" })).json()));
+    expect(corps).toContainEqual({ success: true });
+    expect(corps).toContainEqual({ error: "already_registered" });
+    expect(h.ecrits).toHaveLength(1);
+  });
+
   it("liste d'attente : adresse ou texte aberrants refusés, sans rien écrire", async () => {
     for (const corps of [{ email: "@" }, { email: "a b@x.fr" }, { email: `${"a".repeat(300)}@x.fr` }, { email: 3 }, { email: "a@x.fr", description: { a: 1 } }]) {
       expect((await inscrire(corps)).status).toBe(400);
@@ -91,9 +101,9 @@ describe("routes publiques", () => {
     expect(h.ecrits[0].description).toHaveLength(1000);
   });
 
-  it("liste d'attente : vingt envois par heure et par adresse réseau, puis 429", async () => {
-    for (let i = 0; i < 20; i++) expect((await inscrire({ email: `a${i}@x.fr` })).status).toBe(200);
+  it("liste d'attente : soixante envois par heure et par adresse réseau, puis 429", async () => {
+    for (let i = 0; i < 60; i++) expect((await inscrire({ email: `a${i}@x.fr` })).status).toBe(200);
     expect((await inscrire({ email: "trop@x.fr" })).status).toBe(429);
-    expect(h.ecrits).toHaveLength(20);
+    expect(h.ecrits).toHaveLength(60);
   });
 });

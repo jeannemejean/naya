@@ -648,7 +648,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // ── Waitlist ────────────────────────────────────────────────────────
-  const inscriptionsListe = creerLimiteur(20, 60 * 60_000);
+  const inscriptionsListe = creerLimiteur(60, 60 * 60_000);
   app.post('/api/waitlist', async (req, res) => {
     try {
       const { email, language, description } = req.body;
@@ -657,20 +657,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       if (description != null && typeof description !== 'string') return res.status(400).json({ error: 'invalid_description' });
       if (!inscriptionsListe(req.ip ?? '', Date.now())) return res.status(429).json({ error: 'too_many_requests' });
-      const existing = await db.select({ id: waitlist.id })
-        .from(waitlist)
-        .where(eq(waitlist.email, email.trim().toLowerCase()))
-        .limit(1);
-      if (existing.length > 0) {
-        return res.json({ error: 'already_registered' });
-      }
-      await db.insert(waitlist).values({
+      const ecrites = await db.insert(waitlist).values({
         email: email.trim().toLowerCase(),
         language: language === 'en' ? 'en' : 'fr',
         source: 'landing',
         description: description?.trim().slice(0, 1000) || null,
-      });
-      res.json({ success: true });
+      }).onConflictDoNothing().returning({ id: waitlist.id });
+      res.json(ecrites.length ? { success: true } : { error: 'already_registered' });
     } catch (error) {
       console.error('[waitlist] error:', error);
       res.status(500).json({ error: 'server_error' });

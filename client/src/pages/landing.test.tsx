@@ -29,6 +29,10 @@ describe("la page publique", () => {
     expect(landing()).not.toContain("&lt;em&gt;");
   });
   it("ne promet plus une date passée", () => expect(landing()).not.toContain("juin 2026"));
+  it("les moteurs de recherche peuvent charger ce qu'elle affiche", () => {
+    const robots = readFileSync("client/public/robots.txt", "utf8");
+    for (const [, f] of landing().matchAll(/src="(\/[^"]+)"/g)) expect(robots).toContain(`Allow: ${f}`);
+  });
   it("garde la confidentialité et les mentions légales", () => {
     for (const x of ['href="/privacy"', 'href="/mentions-legales"']) expect(landing()).toContain(x);
   });
@@ -43,6 +47,7 @@ describe("l'entrée à part", () => {
   });
   it("a son adresse, connectée ou non, et se déconnecter y ramène", () => {
     expect(readFileSync("client/src/App.tsx", "utf8").match(/path="\/entrer"/g)).toHaveLength(2);
+    for (const f of ["components/todays-tasks.tsx", "pages/analytics.tsx"]) expect(readFileSync(`client/src/${f}`, "utf8"), f).not.toContain('window.location.href = "/";');
     expect(readFileSync("client/src/hooks/useAuth.ts", "utf8")).toContain('window.location.href = "/entrer"');
   });
 });
