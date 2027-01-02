@@ -1045,3 +1045,17 @@ Aucun `DROP`, aucun `UPDATE`. Migration AVANT le push : toute lecture des projet
 
 La carte ne s'affiche que pour les comptes de `WEEKENDS_USERS` (avec `VIE_PERSO_USERS`). Retour arrière : vider
 `WEEKENDS_USERS` ; la table et les colonnes peuvent rester.
+
+## 33. Les Reels de L'édito — `0083` APPLIQUÉE en prod le 2 janv. 2027
+
+Appliquée à la main à 8 h 20 par `scripts/migrate-prod.ts` (84 migrations, 144 tables), répétée avant sur la branche
+d'essai `essai-0083-2027-01-02`. Sauvegarde Neon : `sauvegarde-avant-0083-2027-01-02` (comptages identiques à la
+production avant migration).
+
+Fichier : `migrations/0083_huge_thunderbird.sql` (branche `feat/edito-reels`). Une table neuve, vide : `reels_edito`
+(29 colonnes, 4 clés étrangères, 3 index). Aucun `DROP`, aucun `UPDATE`, rien de modifié ailleurs. Migration AVANT le
+push : le suivi Metricool, le choix des musiques et la suppression d'un média lisent cette table.
+
+Les Reels ne s'affichent que pour les comptes de `EDITO_REELS_USERS` (avec `EDITION_USERS`). Ils arrivent en brouillon
+dans Metricool tant que `EDITO_REELS_ENVOI` ne vaut pas `direct`. Retour arrière : vider `EDITO_REELS_USERS` ; la
+table peut rester.
