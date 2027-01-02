@@ -127,6 +127,9 @@ Ensuite, pour un projet par Metricool :
    - **Un changement (date, texte, visuel) ne part jamais vers un post déjà en ligne.** Dans le
      calendrier, Metricool est lu avant d'écrire : publié, le post est noté publié et le
      changement refusé. Par un autre chemin, la mise à jour relit aussi, et la date redevient la vraie.
+   - **« Déjà publié » cherche aussi un envoi resté sans réponse**, et le retire avant de cocher.
+     Sorti par Metricool : noté publié, avec sa référence. Illisible : rien n'est coché. Metricool
+     débranché et aucune référence : la case se coche, et une tâche demande d'aller regarder.
 7. **Le suivi** (section 5) fait ensuite passer le post en « publié ».
 8. **Réparé** (« Renvoyer », ou une mise à jour confirmée) : la tâche ouverte du post se ferme
    seule.

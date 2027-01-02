@@ -11,7 +11,7 @@ import { lireOptionsPost } from "@shared/options-post";
 import { contenuTelephone, raisonsTelephone, type RaisonTelephone } from "@shared/finir-telephone";
 import { estEtapeDuPost, estEtapeEcran, estTachePublier, jourDuPost, postAProduire } from "../campagne/production";
 import { texteMax } from "@shared/articles";
-import { confieAMetricool, estEnvoyeParNaya, storyALaMain } from "@shared/envoi-metricool";
+import { confieAMetricool, storyALaMain } from "@shared/envoi-metricool";
 import { FORMATS_POST, formatPermis, reseauDe } from "@shared/formats-reseaux";
 import { lireOptionsReseau } from "@shared/options-reseau";
 import { COUVERTURE_IMAGE } from "@shared/couverture";
@@ -61,7 +61,7 @@ export interface PasserelleMetricool {
   envoyer(userId: string, post: any, routage: any, valider: Record<string, unknown>): Promise<{ envoi: string; message?: string }>;
   /** `publie` : Metricool l'avait déjà publié (ou le publie) ; rien n'est retiré, le post est noté publié. */
   retirer(userId: string, post: any): Promise<{ ok: boolean; message?: string; publie?: boolean }>;
-  /** « Déjà publié » : retiré du planificateur, sauf si Metricool l'a publié (ou le publie). */
+  /** « Déjà publié » : retiré du planificateur, sauf si Metricool l'a publié (ou le publie) : il est alors noté publié. */
   retirerPostPublie(userId: string, post: any): Promise<
     { etat: "retire" } | { etat: "publiee_par_metricool"; le: Date } | { etat: "echec"; message: string }>;
 }
@@ -391,12 +391,11 @@ export async function marquerPublie(deps: DepsValidation, userId: string, id: nu
       if (post.scheduledFor) await cocherSiSemainePrete(deps, userId, post).catch((e) =>
         console.error("[atelier] coche des tâches d'atelier :", e?.message ?? e));
     };
-    // Envoyé à Metricool : retiré de son planificateur d'abord, sinon il partirait une seconde fois.
-    if (deps.metricool && estEnvoyeParNaya(post)) {
+    // Confié à Metricool, même sans réponse : retiré de son planificateur d'abord, sinon il partirait une seconde fois.
+    if (deps.metricool && confieAMetricool(post)) {
       const r = await deps.metricool.retirerPostPublie(userId, post);
       if (r.etat === "echec") return { statut: "retrait_impossible", message: r.message };
       if (r.etat === "publiee_par_metricool") {
-        await deps.majPost(id, userId, { publishedAt: r.le, postStatus: "posted", status: "published", contentStatus: "published", autoPost: false, lastError: null });
         await cocherEtapes();
         return { statut: "publiee_par_metricool" };
       }

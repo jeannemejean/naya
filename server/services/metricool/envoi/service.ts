@@ -419,7 +419,7 @@ export async function retirerPost(deps: DepsEnvoi, userId: string, post: any, vu
 
 export type RetraitPostPublie =
   | { etat: "retire" }
-  /** Metricool l'a publié, ou le publie en ce moment : rien n'est retiré. */
+  /** Metricool l'a publié, ou le publie en ce moment : rien n'est retiré, et le post est déjà noté publié. */
   | { etat: "publiee_par_metricool"; le: Date }
   | { etat: "echec"; message: string };
 
@@ -438,20 +438,26 @@ const REFUS_RETRAIT = {
 };
 
 /**
- * « Déjà publié » coché sur un post envoyé à Metricool (les stories le 21 déc. 2026, tous
+ * « Déjà publié » coché sur un post confié à Metricool (les stories le 21 déc. 2026, tous
  * les formats le 22) : avant de le noter publié, Naya le retire du planificateur, sinon Metricool le
- * publierait une seconde fois. Si Metricool l'a déjà publié (ou le publie), rien n'est retiré : c'est
- * le réseau qui l'a publié. Un retrait impossible se dit en clair ; le post reste comme il était.
+ * publierait une seconde fois. Un envoi resté sans réponse y est cherché aussi (2 janv. 2027). Si
+ * Metricool l'a déjà publié (ou le publie), rien n'est retiré : c'est le réseau qui l'a publié, et il est
+ * noté publié ici, avec sa référence. Un retrait impossible se dit en clair ; le post reste comme il était.
  */
 export async function retirerPostPublie(
   deps: DepsEnvoi, userId: string, post: any, refus: (typeof REFUS_RETRAIT)["post"] = REFUS_RETRAIT[estStory(post?.postFormat) ? "story" : "post"],
 ): Promise<RetraitPostPublie> {
-  if (!post || !estEnvoyeParNaya(post)) return { etat: "retire" };
+  if (!post || !confieAMetricool(post)) return { etat: "retire" };
   const s = await sortirDeMetricool(deps, userId, post);
-  if (s.etat === "echec") return { etat: "echec", message: refus[s.raison] };
+  if (s.etat === "en_ligne") { await noterPublie(deps, userId, post, s); return { etat: "publiee_par_metricool", le: s.le }; }
+  if (s.etat === "echec") {
+    // Plus relié, et rien ne prouve qu'il soit là-bas : la case ne reste pas bloquée, c'est à elle de regarder.
+    if (s.raison === "nonRelie" && !estEnvoyeParNaya(post)) { await deps.signaler(userId, post, MESSAGE_PEUT_ETRE_LA); return { etat: "retire" }; }
+    return { etat: "echec", message: refus[s.raison] };
+  }
   // Réglé : l'alerte d'un retrait refusé plus tôt n'a plus d'objet.
   await deps.apaiser(userId, post);
-  return s.etat === "en_ligne" ? { etat: "publiee_par_metricool", le: s.le } : { etat: "retire" };
+  return { etat: "retire" };
 }
 
 /**

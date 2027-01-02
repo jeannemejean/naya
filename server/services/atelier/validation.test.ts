@@ -529,7 +529,8 @@ describe("marquerPublie sur un projet Metricool : jamais publié deux fois", () 
     const mc = passerelle({ etat: "publiee_par_metricool", le });
     const deps = fabrique(storyEnvoyee(), { metricool: mc, tachesDuPost: vi.fn(async () => [publier]) });
     expect(await marquerPublie(deps as any, "u", 5, true)).toEqual({ statut: "publiee_par_metricool" });
-    expect(deps.ecrits).toEqual([{ publishedAt: le, postStatus: "posted", status: "published", contentStatus: "published", autoPost: false, lastError: null }]);
+    // La passerelle l'a déjà noté publié, avec sa référence et sa vraie date : rien ne l'écrase.
+    expect(deps.ecrits).toEqual([]);
     expect(deps.cocherTaches).toHaveBeenCalledWith("u", [61]);
   });
 
@@ -539,6 +540,14 @@ describe("marquerPublie sur un projet Metricool : jamais publié deux fois", () 
     expect(await marquerPublie(deps as any, "u", 5, true)).toEqual({ statut: "retrait_impossible", message: "Metricool n'a pas voulu la retirer." });
     expect(deps.majPost).not.toHaveBeenCalled();
     expect(deps.cocherTaches).not.toHaveBeenCalled();
+  });
+
+  it("la réponse à son envoi s'est perdue (en échec, sans référence) : Metricool est vérifié avant de cocher", async () => {
+    const perdue = { metricoolRef: null, postStatus: "failed", envoiMetricool: { blogId: "6238443", parti: { legende: "", le: "2026-10-22T07:00:00.000Z", reseau: "instagram" } } };
+    const mc = passerelle({ etat: "echec", message: "Naya n'a pas pu lire Metricool." });
+    const deps = fabrique(storyEnvoyee(perdue), { metricool: mc });
+    expect(await marquerPublie(deps as any, "u", 5, true)).toEqual({ statut: "retrait_impossible", message: "Naya n'a pas pu lire Metricool." });
+    expect(deps.majPost).not.toHaveBeenCalled();
   });
 
   it("jamais envoyée (story passée à la main) : Metricool n'est pas appelé", async () => {

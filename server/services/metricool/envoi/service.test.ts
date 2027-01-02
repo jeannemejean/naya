@@ -511,6 +511,60 @@ describe("un post ne sort jamais deux fois : « Renvoyer », « Modifier », un 
     expect(m.ecritures().filter((x) => x === "POST")).toHaveLength(2);
   });
 
+  describe("« Déjà publié » : elle l'a publié elle-même, alors que la réponse à la création s'est perdue", () => {
+    it("encore programmé, même corrigé et déplacé depuis : retiré de Metricool, et l'alerte de l'échec se ferme", async () => {
+      const m = linkedin();
+      await m.reponsePerdue();
+      expect(m.taches).toHaveLength(1);
+      await m.deps.majPost(7, "u1", { body: "Corrigé entre-temps", scheduledFor: a("19:00").toISOString() });
+      expect(await retirerPostPublie(m.deps, "u1", m.posts.get(7))).toEqual({ etat: "retire" });
+      expect(m.chezMc()).toEqual([]);
+      expect(m.taches).toEqual([]);
+    });
+
+    it("sorti par Metricool : rien n'est retiré, il est noté publié avec sa vraie heure et sa référence", async () => {
+      const m = linkedin();
+      await m.reponsePerdue();
+      m.statut("PUBLISHED");
+      m.horloge.maintenant = a("18:05");
+      await m.deps.majPost(7, "u1", { scheduledFor: a("19:00").toISOString() });
+      expect(await retirerPostPublie(m.deps, "u1", m.posts.get(7))).toEqual({ etat: "publiee_par_metricool", le: a("17:00") });
+      expect(m.ecritures()).toEqual(["POST"]);
+      // Sans sa référence, le suivi l'importerait comme un post écrit hors de Naya : deux cartes pour un post.
+      expect(m.posts.get(7)).toMatchObject({
+        postStatus: "posted", publishedAt: a("17:00"), scheduledFor: a("17:00"), lastError: null,
+        metricoolRef: "901:linkedin", providerContainerId: "mc:uuid-901",
+      });
+    });
+
+    it("jamais arrivé dans Metricool : rien à retirer, la case se coche", async () => {
+      const m = linkedin();
+      await m.reponsePerdue();
+      m.faux.posts.clear();
+      expect(await retirerPostPublie(m.deps, "u1", m.posts.get(7))).toEqual({ etat: "retire" });
+      expect(m.ecritures()).not.toContain("DELETE");
+      expect(m.taches).toEqual([]);
+    });
+
+    it("Metricool illisible : rien n'est coché à l'aveugle", async () => {
+      const m = linkedin();
+      await m.reponsePerdue();
+      m.illisible();
+      expect(await retirerPostPublie(m.deps, "u1", m.posts.get(7)))
+        .toEqual({ etat: "echec", message: "Naya n'a pas pu lire Metricool pour vérifier ce post : réessaie dans un instant." });
+      expect(m.ecritures()).toEqual(["POST"]);
+    });
+
+    it("Metricool n'est plus relié : la case ne reste pas bloquée, une tâche lui dit d'aller regarder", async () => {
+      const m = linkedin();
+      await m.reponsePerdue();
+      m.taches.length = 0;
+      m.deps.connexion = async () => null;
+      expect(await retirerPostPublie(m.deps, "u1", m.posts.get(7))).toEqual({ etat: "retire" });
+      expect(m.taches).toEqual([{ postId: 7, message: "Ce post est peut-être dans Metricool, et Naya n'arrive pas à le vérifier : regarde, et retire-le s'il y est." }]);
+    });
+  });
+
   describe("la réponse à la création s'est perdue", () => {
     it("encore programmé : le premier est retiré avant d'en créer un autre, même corrigé et déplacé", async () => {
       const m = linkedin();
