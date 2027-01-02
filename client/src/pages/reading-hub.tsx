@@ -181,7 +181,7 @@ export default function ReadingHub({ onSearchClick }: ReadingHubProps) {
  <OngletsEspace />
  {/* Header */}
  <header className="bg-white border-b border-border px-6 py-4 relative overflow-hidden flex-shrink-0">
- <div className="absolute top-0 left-0 right-0 h-[3px]" style={{ background: 'linear-gradient(90deg, #6C5CE7, #a78bfa, #fd79a8, #fdcb6e)' }} />
+ <div className="absolute top-0 left-0 right-0 h-[3px]" style={{ background: 'var(--lisere)' }} />
  <div className="flex flex-wrap items-center justify-between gap-3">
  <div>
  <h1 className="text-2xl font-bold tracking-tight text-foreground">
@@ -397,7 +397,7 @@ export default function ReadingHub({ onSearchClick }: ReadingHubProps) {
  {filteredArticles.map((article: SavedArticle) => (
  <Card 
  key={article.id} 
- className={`group hover:shadow-lift transition-shadow ${!article.isRead ? 'border-l-4 border-l-blue-500' : ''}`}
+ className={`group hover:shadow-lift transition-shadow ${!article.isRead ? 'border-l-4 border-l-[color:var(--a-lire)]' : ''}`}
  data-testid={`article-card-${article.id}`}
  >
  <CardHeader className="pb-3">
@@ -423,14 +423,14 @@ export default function ReadingHub({ onSearchClick }: ReadingHubProps) {
  })}
  className="h-8 w-8 p-0"
  >
- <Heart className={`h-4 w-4 ${article.isFavorite ? 'fill-red-500 text-naya-mauve' : ''}`} />
+ <Heart className={`h-4 w-4 ${article.isFavorite ? 'fill-[color:var(--coeur)] text-naya-mauve' : ''}`} />
  </Button>
  
  <Button
  variant="ghost"
  size="sm"
  onClick={() => deleteArticleMutation.mutate(article.id)}
- className="h-8 w-8 p-0 text-naya-mauve hover:bg-[rgba(158,126,135,0.12)]"
+ className="h-8 w-8 p-0 text-naya-mauve hover:bg-[rgb(var(--ton-rose-rgb)/0.12)]"
  >
  <Trash2 className="h-4 w-4" />
  </Button>

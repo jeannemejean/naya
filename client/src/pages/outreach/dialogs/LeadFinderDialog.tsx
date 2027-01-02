@@ -125,7 +125,7 @@ export default function LeadFinderDialog({ campaign, onClose }: LeadFinderDialog
               <QueryList label="Requêtes Google (X-ray)" queries={icp.googleQueries} />
             </div>
 
-            <div className="text-[11px] text-muted-foreground bg-[rgba(212,201,122,0.15)] rounded-lg px-3 py-2">
+            <div className="text-[11px] text-muted-foreground bg-[rgb(var(--ton-jaune-rgb)/0.15)] rounded-lg px-3 py-2">
               {providerConfigured
                 ? "Source de données connectée : le sourcing automatique des prospects est disponible."
                 : "Copie ces requêtes dans LinkedIn / Google pour trouver les prospects, puis ajoute-les via « Importer CSV ». (Le sourcing 100% automatique nécessite une source de données connectée.)"}

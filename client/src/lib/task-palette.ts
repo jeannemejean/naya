@@ -26,13 +26,13 @@ export interface TaskPalette {
 
 /** 4 teintes de marque × 2 intensités = 7 variations, en rotation par projet. */
 export const NAYA_TASK_PALETTES: readonly TaskPalette[] = [
-  { bg: 'rgba(212,201,122,0.22)', text: '#5a4f0d', border: 'rgba(212,201,122,0.55)' }, // sulphur
-  { bg: 'rgba(125,143,168,0.22)', text: '#354963', border: 'rgba(125,143,168,0.55)' }, // salvia
-  { bg: 'rgba(158,126,135,0.22)', text: '#5c3d45', border: 'rgba(158,126,135,0.55)' }, // mauve
-  { bg: 'rgba(43,45,28,0.10)',    text: '#2B2D1C', border: 'rgba(43,45,28,0.28)'   }, // olive
-  { bg: 'rgba(212,201,122,0.13)', text: '#4a3e08', border: 'rgba(212,201,122,0.38)' }, // sulphur léger
-  { bg: 'rgba(125,143,168,0.13)', text: '#354963', border: 'rgba(125,143,168,0.38)' }, // salvia léger
-  { bg: 'rgba(158,126,135,0.13)', text: '#5c3d45', border: 'rgba(158,126,135,0.38)' }, // mauve léger
+  { bg: 'rgb(var(--ton-jaune-rgb)/0.22)', text: 'var(--tache-jaune-texte)', border: 'rgb(var(--ton-jaune-rgb)/0.55)' }, // sulphur
+  { bg: 'rgb(var(--ton-bleu-rgb)/0.22)', text: 'var(--tache-bleu-texte)', border: 'rgb(var(--ton-bleu-rgb)/0.55)' }, // salvia
+  { bg: 'rgb(var(--ton-rose-rgb)/0.22)', text: 'var(--tache-rose-texte)', border: 'rgb(var(--ton-rose-rgb)/0.55)' }, // mauve
+  { bg: 'rgb(var(--ton-encre-rgb)/0.10)',    text: 'var(--tache-encre-texte)', border: 'rgb(var(--ton-encre-rgb)/0.28)'   }, // olive
+  { bg: 'rgb(var(--ton-jaune-rgb)/0.13)', text: 'var(--tache-jaune-leger-texte)', border: 'rgb(var(--ton-jaune-rgb)/0.38)' }, // sulphur léger
+  { bg: 'rgb(var(--ton-bleu-rgb)/0.13)', text: 'var(--tache-bleu-texte)', border: 'rgb(var(--ton-bleu-rgb)/0.38)' }, // salvia léger
+  { bg: 'rgb(var(--ton-rose-rgb)/0.13)', text: 'var(--tache-rose-texte)', border: 'rgb(var(--ton-rose-rgb)/0.38)' }, // mauve léger
 ] as const;
 
 /**

@@ -5,6 +5,8 @@ html.aquarelle:root {
   --fond:       #FAF7EF !important;
   --fond-rgb:   250 247 239 !important;
   --background: #FAF7EF;
+  --touche-1: #582C35 !important;
+  --touche-2: #C9DEC6 !important;
   --foreground: #2B2A1B;
   --card: #FFFEF9;
   --card-foreground: #2B2A1B;
@@ -109,6 +111,134 @@ html.aquarelle:root {
   --calendrier-hors: #FAF7EF;
   --calendrier-pale: #77755D;
 
+  /* Les autres écrans */
+  --accord-coche: #4C7D4D;
+  --accord-fond: #DBE9D8;
+  --accord-texte: #2B2A1B;
+  --accord-texte-vif: #3F6B40;
+  --accord-trait: #A0C6A0;
+  --agenda-trait: #85836C;
+  --alerte-texte: #9B3422;
+  --apercu-1: #F1EDE0;
+  --apercu-2: #E4E3D6;
+  --ardoise: #3F3E22;
+  --ardoise-bouton: #3F3E22;
+  --ardoise-survol: #2B2A1B;
+  --attente-anneau: #582C35;
+  --attente-fond: #F4ECC6;
+  --attente-fond-fort: #F4ECC6;
+  --attente-texte: #2B2A1B;
+  --attente-texte-fort: #2B2A1B;
+  --attente-trait: #EADC9B;
+  --attente-trait-fort: #EADC9B;
+  --coeur: #582C35;
+  --creneau-nouvelle-texte: #2B2A1B;
+  --creneau-piste: #F3E8E6;
+  --creneau-piste-texte: #582C35;
+  --etape-1: #85836C;
+  --etape-10: #A9A68D;
+  --etape-2: #B59B36;
+  --etape-3: #C9A94A;
+  --etape-4: #A0C6A0;
+  --etape-5: #8DB58D;
+  --etape-6: #6F9A70;
+  --etape-7: #9C5F6B;
+  --etape-8: #7A4450;
+  --etape-9: #3F3E22;
+  --fil-doux: #A9A68D;
+  --fond-envie: #F3E8E6;
+  --fond-jour: #F4ECC6;
+  --fond-valide: #DBE9D8;
+  --graphe-fond: #F1EDE0;
+  --graphe-grille: #E4E3D6;
+  --graphe-gris: #85836C;
+  --jalon-actif-texte: #2B2A1B;
+  --jalon-actif-trait: #B59B36;
+  --jalon-lien: #DBE9D8;
+  --jalon-ouvert-texte: #2B2A1B;
+  --jalon-ouvert-trait: #6F9A70;
+  --lisere: transparent;
+  --olive-survol: #2B2A1B;
+  --papier: #FFFEF9;
+  --point-a-toi: #F4ECC6;
+  --point-a-toi-texte: #2B2A1B;
+  --point-passe: #F3E8E6;
+  --point-passe-texte: #582C35;
+  --point-prevu: #DBE9D8;
+  --police-chiffres: "Figtree", system-ui, sans-serif;
+  --primaire-fonce: #46212A;
+  --refus-fond: #F3E8E6;
+  --refus-texte: #582C35;
+  --refus-trait: #DCC6C6;
+  --repere-1: #B59B36;
+  --repere-2: #6F9A70;
+  --repere-3: #582C35;
+  --repere-4: #9B6A3C;
+  --repere-5: #3F3E22;
+  --repere-6: #C9A94A;
+  --repere-7: #85836C;
+  --repere-8: #9C5F6B;
+  --voile-fort-30: #F8F3DF;
+  --voile-fort-40: #F1EDE0;
+  --voile-fort-50: #F1EDE0;
+  --voile-fort-50b: #DCD8C6;
+  --voile-fort-60: #E4E3D6;
+  --voile-fort-80: rgba(250, 247, 239, 0.9);
+  --pastille-1-fond: #E3EEE0;
+  --pastille-1-texte: #3A5F3B;
+  --pastille-2-fond: #F0E4E3;
+  --pastille-2-texte: #582C35;
+  --pastille-3-fond: #F5EFD2;
+  --pastille-3-texte: #5E4F14;
+  --pastille-4-fond: #E8E7D8;
+  --pastille-4-texte: #3F3E22;
+  --pastille-5-fond: #F1E4D6;
+  --pastille-5-texte: #6B4A26;
+  --pastille-6-fond: #DCE9DC;
+  --pastille-6-texte: #34523A;
+  --pastille-neutre-fond: #F1EDE0;
+  --pastille-neutre-texte: #55533F;
+  --campagne-sat-fond: 34%;
+  --campagne-sat-texte: 30%;
+  --campagne-sat-trait: 26%;
+  --reseau-encre: #3F3E22;
+  --reseau-message: #B59B36;
+  --reseau-instagram: #9C5F6B;
+  --reseau-linkedin: #6F9A70;
+  --reseau-facebook: #85836C;
+  --point-reseau-instagram: #9C5F6B;
+  --point-reseau-linkedin: #6F9A70;
+  --point-reseau-twitter: #3F3E22;
+  --point-reseau-facebook: #85836C;
+  --point-reseau-email: #B59B36;
+  --point-reseau-blog: #55533F;
+  --voile-35: #6B6952;
+  --voile-18: #DCD8C6;
+  --voile-10: #EAE5D3;
+  --voile-06: #F7F4E9;
+  --police-mono: "Figtree", system-ui, sans-serif;
+  --serie-b: #A0C6A0;
+  --serie-d: #B59B36;
+  --a-lire: #582C35;
+  --tache-bleu-texte: #2B2A1B;
+  --tache-encre-texte: #2B2A1B;
+  --tache-jaune-leger-texte: #2B2A1B;
+  --tache-jaune-texte: #2B2A1B;
+  --tache-rose-texte: #582C35;
+  --texte-externe: #2B2A1B;
+  --ton-bleu-rgb: 160 198 160;
+  --ton-brun-rgb: 85 83 63;
+  --ton-creme-rgb: 255 253 247;
+  --ton-encre-rgb: 43 42 27;
+  --ton-jaune-rgb: 234 220 155;
+  --ton-noir-rgb: 63 62 34;
+  --ton-nuit-rgb: 43 42 27;
+  --ton-rose-rgb: 150 104 112;
+  --ton-sable-rgb: 241 237 224;
+  --ton-vert-rgb: 160 198 160;
+  --ton-violet-rgb: 160 198 160;
+  --trait-prevu: #77755D;
+
   --police-texte: "Figtree", system-ui, -apple-system, sans-serif;
   --police-titre: "Figtree", system-ui, -apple-system, sans-serif;
   --police-accent: "Figtree", system-ui, -apple-system, sans-serif;
@@ -158,3 +288,20 @@ html.aquarelle .menu-aquarelle > ul > li > a, html.aquarelle .menu-aquarelle > d
 html.aquarelle .menu-aquarelle button > span[aria-hidden]:first-child { flex: none; }
 /* Décor coupé dans les réglages : pas de vide à la place du paysage. */
 .page-aquarelle:not(:has(.paysage-saison)) main > header { min-height: 0; padding-bottom: 28px; }
+
+/* Les autres écrans : leur disposition ne change pas. Le titre se pose sur la page, sans bande derrière lui. */
+html.aquarelle :is(.bg-card, .bg-white).border-b.border-border.flex-shrink-0 { background: transparent; }
+html.aquarelle .page-planning { margin-left: 20px; border-radius: 28px 0 0 0; }
+/* Cinq pour cent de prune sur la neige font du gris : un encadré clair ou rosé à la place. */
+html.aquarelle :is(.bg-naya-mauve\/5, .bg-naya-salvia\/5) { background: var(--card); border-color: #DCC6C6; }
+html.aquarelle :is(.bg-naya-mauve\/10, .bg-naya-salvia\/10) { background: #F3E8E6; }
+/* Les colonnes du calendrier : un simple titre au-dessus des cartes, pas quatre grands blocs. */
+html.aquarelle .colonne-pipeline { background: transparent; border-color: transparent; }
+/* Quatre chiffres sur des cartes claires : le jaune reste à « aujourd'hui ». */
+html.aquarelle .tuile-chiffre { background: var(--card); border: 1px solid var(--border); }
+html.aquarelle .colonne-etape:not([class*="fond-jour"]) { background: var(--voile-06); }
+html.aquarelle .calendrier-naya .rbc-toolbar .rbc-toolbar-label { font-style: normal; }
+/* Crème sur crème : sans bord, un champ ou un interrupteur éteint ne se voit pas. */
+html.aquarelle .rounded-champ.border-0 { border: 1px solid var(--contour); }
+html.aquarelle [role="switch"][data-state="unchecked"] { background: var(--contour); }
+html.aquarelle :is(input[type="checkbox"], input[type="radio"], progress) { accent-color: var(--primary); }

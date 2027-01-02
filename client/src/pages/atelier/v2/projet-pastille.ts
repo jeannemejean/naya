@@ -1,14 +1,14 @@
-// Pastille du projet sur les cartes de l'Atelier : une teinte stable par projet (palette Dusk, sans le bordeaux).
+// Pastille du projet sur les cartes de l'Atelier : une teinte stable par projet (valeurs dans index.css, et aquarelle.css pour le style aquarelle).
 type Teinte = { fond: string; texte: string };
 const TEINTES: Teinte[] = [
-  { fond: "#DCE3F3", texte: "#2D4683" }, // bleu
-  { fond: "#E6E1EC", texte: "#4A4260" }, // lavande
-  { fond: "#DDE9EE", texte: "#34525F" }, // ciel
-  { fond: "#EBDFEA", texte: "#5B3D5E" }, // lilas
-  { fond: "#F1E4D6", texte: "#6B4A26" }, // sable
-  { fond: "#E3E5EB", texte: "#3A4256" }, // ardoise
+  { fond: "var(--pastille-1-fond)", texte: "var(--pastille-1-texte)" }, // bleu
+  { fond: "var(--pastille-2-fond)", texte: "var(--pastille-2-texte)" }, // lavande
+  { fond: "var(--pastille-3-fond)", texte: "var(--pastille-3-texte)" }, // ciel
+  { fond: "var(--pastille-4-fond)", texte: "var(--pastille-4-texte)" }, // lilas
+  { fond: "var(--pastille-5-fond)", texte: "var(--pastille-5-texte)" }, // sable
+  { fond: "var(--pastille-6-fond)", texte: "var(--pastille-6-texte)" }, // ardoise
 ];
-export const TEINTES_PROJET = { liste: TEINTES, neutre: { fond: "#ECE8E4", texte: "#5A6480" } as Teinte };
+export const TEINTES_PROJET = { liste: TEINTES, neutre: { fond: "var(--pastille-neutre-fond)", texte: "var(--pastille-neutre-texte)" } as Teinte };
 
 export function teintePastilleProjet(projectId: number | null): Teinte {
   if (projectId == null) return TEINTES_PROJET.neutre;

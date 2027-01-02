@@ -81,7 +81,7 @@ export function CarteReprise() {
                     {t(`accueil.reprise.action.${c.action}`)}
                     {c.jour && !archivee(c.action) ? ` · ${jourCourt(c.jour)}` : ""}
                   </p>
-                  <p className={cn("break-words text-[16px] leading-[1.45] text-foreground", archivee(c.action) && "line-through decoration-[rgba(94,85,70,0.45)]")}>{c.titre}</p>
+                  <p className={cn("break-words text-[16px] leading-[1.45] text-foreground", archivee(c.action) && "line-through decoration-[rgb(var(--ton-brun-rgb)/0.45)]")}>{c.titre}</p>
                   {c.titreAvant && <p className="break-words text-[13px] text-muted-foreground">{t("accueil.reprise.avant", { titre: c.titreAvant })}</p>}
                   {c.sousTaches.length > 0 && (
                     <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-[14px] text-foreground">

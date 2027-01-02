@@ -23,7 +23,7 @@ export default function AISuggestions() {
  icon: Zap,
  title: t('aiSuggestions.quickRevenueActions'),
  description: t('aiSuggestions.quickRevenueDescription'),
- color: "text-[#6E2F3A] bg-[rgba(158,126,135,0.12)]"
+ color: "text-[color:var(--mauve-texte)] bg-[rgb(var(--ton-rose-rgb)/0.12)]"
  });
  }
 
@@ -32,14 +32,14 @@ export default function AISuggestions() {
  icon: Users,
  title: t('aiSuggestions.linkedinStrategy'),
  description: t('aiSuggestions.linkedinDescription'),
- color: "text-[#2D4683] bg-[rgba(125,143,168,0.12)]"
+ color: "text-[color:var(--salvia-texte)] bg-[rgb(var(--ton-bleu-rgb)/0.12)]"
  });
  } else if (platformPriority.includes("twitter") || platformPriority.includes("x")) {
  suggestions.push({
  icon: TrendingUp,
  title: t('aiSuggestions.twitterMomentum'),
  description: t('aiSuggestions.twitterDescription'),
- color: "text-naya-salvia bg-[rgba(125,143,168,0.12)]"
+ color: "text-naya-salvia bg-[rgb(var(--ton-bleu-rgb)/0.12)]"
  });
  }
 
@@ -48,7 +48,7 @@ export default function AISuggestions() {
  icon: Lightbulb,
  title: t('aiSuggestions.authorityBuilding'),
  description: t('aiSuggestions.authorityDescription'),
- color: "text-[#2E4652] bg-[rgba(212,201,122,0.12)]"
+ color: "text-[color:var(--sulphur-texte)] bg-[rgb(var(--ton-jaune-rgb)/0.12)]"
  });
  }
 

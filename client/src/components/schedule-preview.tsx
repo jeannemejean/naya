@@ -1,3 +1,4 @@
+import { COULEUR_PROJET_BLOQUE } from "@/lib/couleurs-projet";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -192,7 +193,7 @@ function TaskRow({ task }: { task: ScheduleTask }) {
  <div className="flex items-center gap-2 text-xs group">
  <div
  className="w-1 h-8 rounded-full flex-shrink-0"
- style={{ backgroundColor: task.projectColor || "#94a3b8" }}
+ style={{ backgroundColor: task.projectColor || COULEUR_PROJET_BLOQUE }}
  />
  <div className="flex-1 min-w-0">
  <div className="flex items-center gap-1.5">
@@ -240,7 +241,7 @@ function WeekTab({ data }: { data: SchedulePreviewData }) {
  for (const t of dayTasks) {
  const key = t.projectId?.toString() || "none";
  if (!projectBreakdown[key]) {
- projectBreakdown[key] = { color: t.projectColor || "#94a3b8", count: 0 };
+ projectBreakdown[key] = { color: t.projectColor || COULEUR_PROJET_BLOQUE, count: 0 };
  }
  projectBreakdown[key].count++;
  }
@@ -256,13 +257,13 @@ function WeekTab({ data }: { data: SchedulePreviewData }) {
  : "bg-naya-olive-06 border-naya-olive-18 "
  }`}
  >
- <p className={`text-[10px] ${label.isToday ? "text-[#2D4683] " : "text-naya-cream0 "}`}>
+ <p className={`text-[10px] ${label.isToday ? "text-[color:var(--salvia-texte)] " : "text-naya-cream0 "}`}>
  {label.day}
  </p>
  <p className="text-[10px] text-naya-olive-35 ">{label.date}</p>
 
  {badge && (
- <span className="inline-block mt-1 text-[9px] bg-[rgba(212,201,122,0.20)] text-[#2E4652] px-1 py-0.5 rounded">
+ <span className="inline-block mt-1 text-[9px] bg-[rgb(var(--ton-jaune-rgb)/0.20)] text-[color:var(--sulphur-texte)] px-1 py-0.5 rounded">
  {badge}
  </span>
  )}
@@ -312,7 +313,7 @@ export default function SchedulePreview() {
 
  if (isLoading) {
  return (
- <div className="bg-gradient-to-br from-slate-50 to-slate-100 rounded-lg p-6 border border-naya-olive-18 ">
+ <div className="bg-naya-olive-06 rounded-lg p-6 border border-naya-olive-18 ">
  <div className="flex items-center gap-2 mb-4">
  <CalendarCheck2 className="h-4 w-4 text-naya-olive-35" />
  <h3 className="text-sm text-naya-olive-70 ">{t('schedulePreview.whatsAhead')}</h3>
@@ -327,13 +328,13 @@ export default function SchedulePreview() {
  }
 
  return (
- <div className="bg-gradient-to-br from-slate-50 to-slate-100 rounded-lg p-5 border border-naya-olive-18 ">
+ <div className="bg-naya-olive-06 rounded-lg p-5 border border-naya-olive-18 ">
  <div className="flex items-center justify-between mb-4">
  <div className="flex items-center gap-2">
  <CalendarCheck2 className="h-4 w-4 text-naya-cream0 " />
  <h3 className="text-sm text-foreground ">{t('schedulePreview.whatsAhead')}</h3>
  </div>
- <div className="flex items-center gap-1 bg-naya-olive-18/60 rounded-md p-0.5">
+ <div className="flex items-center gap-1 bg-[color:var(--voile-fort-60)] rounded-md p-0.5">
  <button
  onClick={() => setTab("tomorrow")}
  className={`text-[10px] px-2.5 py-1 rounded transition-colors ${
@@ -361,7 +362,7 @@ export default function SchedulePreview() {
  {data && tab === "week" && <WeekTab data={data} />}
 
  <div className="mt-3 pt-2 border-t border-naya-olive-18 ">
- <Link href="/semaine" className="flex items-center gap-1 text-xs text-naya-salvia hover:text-[#2D4683] transition-colors">
+ <Link href="/semaine" className="flex items-center gap-1 text-xs text-naya-salvia hover:text-[color:var(--salvia-texte)] transition-colors">
  {t('schedulePreview.openPlanner')}
  <ArrowRight className="h-3 w-3" />
  </Link>

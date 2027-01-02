@@ -16,10 +16,10 @@ export default function CourbeFaitPrevu({ m, aujourdhui, echeance }: { m: MiseEn
       <svg viewBox={`0 0 ${LARGEUR} ${HAUTEUR}`} className="block h-auto w-full" role="img"
         aria-label={t("strategies.suivre.courbe.titre", { jour: jour(aujourdhui), faites: m.faites, prevues: m.prevues })}>
         <path d={`M8 113H462`} stroke="var(--contour)" />
-        <path d={c.prevu} fill="none" stroke="#687390" strokeWidth="2" strokeDasharray="5 5" />
-        <path d={c.fait} fill="none" stroke="#3957A3" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
-        {yFait > yPrevu && <circle cx={x} cy={yPrevu} r="4" fill="#fff" stroke="#687390" strokeWidth="2" />}
-        <circle cx={x} cy={yFait} r="5.5" fill="#3957A3" />
+        <path d={c.prevu} fill="none" stroke="var(--trait-prevu)" strokeWidth="2" strokeDasharray="5 5" />
+        <path d={c.fait} fill="none" stroke="var(--primary)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+        {yFait > yPrevu && <circle cx={x} cy={yPrevu} r="4" fill="var(--papier)" stroke="var(--trait-prevu)" strokeWidth="2" />}
+        <circle cx={x} cy={yFait} r="5.5" fill="var(--primary)" />
       </svg>
       <div aria-hidden="true" className="relative mt-1 h-5 text-[13px] text-muted-foreground">
         <span className="absolute left-0">{jour(m.semaines[0].lundi)}</span>
@@ -28,7 +28,7 @@ export default function CourbeFaitPrevu({ m, aujourdhui, echeance }: { m: MiseEn
       </div>
       <figcaption aria-hidden="true" className="mt-1 flex gap-5 text-[14px] text-muted-foreground">
         <span className="inline-flex items-center gap-2"><i className="h-[3px] w-5 rounded bg-primary" />{t("strategies.suivre.courbe.fait")}</span>
-        <span className="inline-flex items-center gap-2"><i className="w-5 border-t-2 border-dashed border-[#687390]" />{t("strategies.suivre.courbe.prevu")}</span>
+        <span className="inline-flex items-center gap-2"><i className="w-5 border-t-2 border-dashed border-[color:var(--trait-prevu)]" />{t("strategies.suivre.courbe.prevu")}</span>
       </figcaption>
       <table className="sr-only">
         <caption>{t("strategies.suivre.courbe.table")}</caption>

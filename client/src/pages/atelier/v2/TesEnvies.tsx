@@ -36,10 +36,10 @@ function CarteProposee({ e, projet, mesurable }: { e: Essai; projet: Projet | un
   });
   const b = projet?.budget;
   return (
-    <div className="mt-3 rounded-xl border border-[var(--v2-rose)] bg-[#F6E9EC] p-3 text-[13px]">
+    <div className="mt-3 rounded-xl border border-[var(--v2-rose)] bg-[color:var(--fond-envie)] p-3 text-[13px]">
       <p className="font-semibold text-foreground">{t("atelierV2.envies.carte", { titre: e.titre, reseau: nomReseau(reseau) })}</p>
       {b && <p className="mt-1 text-muted-foreground">{b.max > b.habituel ? t("atelierV2.envies.budget", { max: b.max, habituel: b.habituel }) : t("atelierV2.envies.budgetEgal", { max: b.max })}</p>}
-      {!mesurable && <p className="mt-1 text-[#833945]">{t("atelierV2.envies.sansChiffres")}</p>}
+      {!mesurable && <p className="mt-1 text-[color:var(--urgent-texte)]">{t("atelierV2.envies.sansChiffres")}</p>}
       <label className="mt-2 block">
         <span className="text-[12px] text-muted-foreground">{t("atelierV2.envies.consigne")}</span>
         <Textarea value={consigne} onChange={(x) => setConsigne(x.target.value)} maxLength={600} rows={3} className="mt-1 text-[13px]" />
@@ -77,7 +77,7 @@ function CarteBilan({ e, onPropose }: { e: Essai; onPropose: (p: PropositionVue)
   };
   return (
     <div className="mt-3 rounded-xl border border-border bg-[var(--v2-sable)] p-3 text-[13px]">
-      <p className="text-[12px] font-semibold uppercase tracking-wide text-[#4B5269]">{t("atelierV2.envies.bilanTitre")}</p>
+      <p className="text-[12px] font-semibold uppercase tracking-wide text-[color:var(--chiffre-doux)]">{t("atelierV2.envies.bilanTitre")}</p>
       <p className="mt-1 font-semibold text-foreground">{e.titre}</p>
       {b && <p className="mt-1 text-foreground">{t(`atelierV2.envies.verdicts.${b.verdict}`, { essai: pct(b.engagement, i18n.language), moyenne: pct(b.moyenne, i18n.language), publies: b.publies, prevus: b.prevus })}</p>}
       {adapter ? (
@@ -166,7 +166,7 @@ export function TesEnvies({ projets, filtre }: { projets: Projet[]; filtre: numb
                   <span className="text-muted-foreground">· {n === 0
                     ? t("atelierV2.envies.aVenir", { jour: new Date(`${e.lundiDebut}T12:00:00Z`).toLocaleDateString(i18n.language, { day: "numeric", month: "long", timeZone: "UTC" }) })
                     : t("atelierV2.envies.enCours", { n, total: e.semaines })}</span>
-                  {semaineSansPlace(e, e.postsPlaces ?? 0, jour) && <p className="text-[12px] text-[#833945]">{t("atelierV2.envies.sansPlace")}</p>}
+                  {semaineSansPlace(e, e.postsPlaces ?? 0, jour) && <p className="text-[12px] text-[color:var(--urgent-texte)]">{t("atelierV2.envies.sansPlace")}</p>}
                 </li>
               );
             })}

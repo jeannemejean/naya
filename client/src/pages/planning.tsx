@@ -1,3 +1,4 @@
+import { COULEUR_PROJET_DEFAUT, COULEUR_PROJET_BLOQUE, COULEURS_PROJET as PROJECT_COLORS } from "@/lib/couleurs-projet";
 import { useState, useMemo, useEffect } from "react";
 import { CLE_MUTATION_COCHAGE, cocherDansLeCache, derniereCocheEnVol } from "@/lib/cochage-optimiste";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -61,25 +62,20 @@ type ViewScope = 'day' | 'week' | 'month';
 
 const ENERGY_BADGES: Record<string, { symbol: string; label: string; cls: string }> = {
   deep_work:  { symbol: '◆', label: 'Focus',       cls: 'bg-naya-olive-10 text-naya-olive border border-naya-olive-18' },
-  creative:   { symbol: '◇', label: 'Créatif',     cls: 'bg-[rgba(212,201,122,0.18)] text-[#2E4652] border border-[rgba(212,201,122,0.40)]' },
+  creative:   { symbol: '◇', label: 'Créatif',     cls: 'bg-[rgb(var(--ton-jaune-rgb)/0.18)] text-[color:var(--sulphur-texte)] border border-[rgb(var(--ton-jaune-rgb)/0.40)]' },
   admin:      { symbol: '—', label: 'Admin',       cls: 'bg-naya-olive-06 text-naya-olive-55 border border-naya-olive-10' },
-  social:     { symbol: '◯', label: 'Social',      cls: 'bg-[rgba(125,143,168,0.18)] text-[#2D4683] border border-[rgba(125,143,168,0.40)]' },
-  logistics:  { symbol: '▷', label: 'Logistique',  cls: 'bg-[rgba(158,126,135,0.18)] text-[#6E2F3A] border border-[rgba(158,126,135,0.40)]' },
-  execution:  { symbol: '▶', label: 'Exécution',   cls: 'bg-[rgba(212,201,122,0.12)] text-[#2E4652] border border-[rgba(212,201,122,0.30)]' },
+  social:     { symbol: '◯', label: 'Social',      cls: 'bg-[rgb(var(--ton-bleu-rgb)/0.18)] text-[color:var(--salvia-texte)] border border-[rgb(var(--ton-bleu-rgb)/0.40)]' },
+  logistics:  { symbol: '▷', label: 'Logistique',  cls: 'bg-[rgb(var(--ton-rose-rgb)/0.18)] text-[color:var(--mauve-texte)] border border-[rgb(var(--ton-rose-rgb)/0.40)]' },
+  execution:  { symbol: '▶', label: 'Exécution',   cls: 'bg-[rgb(var(--ton-jaune-rgb)/0.12)] text-[color:var(--sulphur-texte)] border border-[rgb(var(--ton-jaune-rgb)/0.30)]' },
 };
 
 const CATEGORY_COLORS: Record<string, string> = {
-  revenue:       'bg-[rgba(212,201,122,0.18)] text-[#2E4652] border border-[rgba(212,201,122,0.40)]',
-  visibility:    'bg-[rgba(125,143,168,0.18)] text-[#2D4683] border border-[rgba(125,143,168,0.40)]',
-  relationships: 'bg-[rgba(158,126,135,0.18)] text-[#6E2F3A] border border-[rgba(158,126,135,0.40)]',
+  revenue:       'bg-[rgb(var(--ton-jaune-rgb)/0.18)] text-[color:var(--sulphur-texte)] border border-[rgb(var(--ton-jaune-rgb)/0.40)]',
+  visibility:    'bg-[rgb(var(--ton-bleu-rgb)/0.18)] text-[color:var(--salvia-texte)] border border-[rgb(var(--ton-bleu-rgb)/0.40)]',
+  relationships: 'bg-[rgb(var(--ton-rose-rgb)/0.18)] text-[color:var(--mauve-texte)] border border-[rgb(var(--ton-rose-rgb)/0.40)]',
   operations:    'bg-naya-olive-06 text-naya-olive-55 border border-naya-olive-10',
   growth:        'bg-naya-olive-10 text-naya-olive border border-naya-olive-18',
 };
-
-const PROJECT_COLORS = [
-  '#D4C97A', '#7D8FA8', '#9E7E87', '#1F2B4D',
-  '#b8af6a', '#6d7e93', '#8e6e76',
-];
 
 const TIME_OF_DAY_HINTS: Record<string, { emoji: string; label: string }> = {
   morning:   { emoji: '○', label: 'Morning' },
@@ -89,7 +85,7 @@ const TIME_OF_DAY_HINTS: Record<string, { emoji: string; label: string }> = {
 };
 
 function getProjectColor(projectId: number | null | undefined, _projects: Project[]): string {
-  if (!projectId) return '#6366f1';
+  if (!projectId) return COULEUR_PROJET_DEFAUT;
   return PROJECT_COLORS[projectId % PROJECT_COLORS.length];
 }
 
@@ -416,7 +412,7 @@ export default function Planning({ onSearchClick }: Props) {
   // Full task card for the unscheduled list sidebar in day/week view
   function TaskCard({ task, compact = false }: { task: Task; compact?: boolean }) {
     const isBlocked = blockedByMap[task.id] !== undefined;
-    const projColor = isBlocked ? '#94a3b8' : getProjectColor(task.projectId, projects);
+    const projColor = isBlocked ? COULEUR_PROJET_BLOQUE : getProjectColor(task.projectId, projects);
     const project = task.projectId ? projects.find(p => p.id === task.projectId) : null;
     const energyBadge = task.taskEnergyType ? ENERGY_BADGES[task.taskEnergyType] : null;
     const timeHint = task.recommendedTimeOfDay ? TIME_OF_DAY_HINTS[task.recommendedTimeOfDay] : null;
@@ -440,13 +436,13 @@ export default function Planning({ onSearchClick }: Props) {
     }
 
     const TASK_PALETTES = [
-      { bg: 'rgba(212,201,122,0.18)', text: '#2E4652', border: 'rgba(212,201,122,0.45)' },
-      { bg: 'rgba(125,143,168,0.18)', text: '#2D4683', border: 'rgba(125,143,168,0.45)' },
-      { bg: 'rgba(158,126,135,0.18)', text: '#6E2F3A', border: 'rgba(158,126,135,0.45)' },
-      { bg: 'rgba(43,45,28,0.08)',    text: '#1F2B4D', border: 'rgba(43,45,28,0.22)'   },
-      { bg: 'rgba(212,201,122,0.11)', text: '#2E4652', border: 'rgba(212,201,122,0.30)' },
-      { bg: 'rgba(125,143,168,0.11)', text: '#2D4683', border: 'rgba(125,143,168,0.30)' },
-      { bg: 'rgba(158,126,135,0.11)', text: '#6E2F3A', border: 'rgba(158,126,135,0.30)' },
+      { bg: 'rgb(var(--ton-jaune-rgb)/0.18)', text: 'var(--sulphur-texte)', border: 'rgb(var(--ton-jaune-rgb)/0.45)' },
+      { bg: 'rgb(var(--ton-bleu-rgb)/0.18)', text: 'var(--salvia-texte)', border: 'rgb(var(--ton-bleu-rgb)/0.45)' },
+      { bg: 'rgb(var(--ton-rose-rgb)/0.18)', text: 'var(--mauve-texte)', border: 'rgb(var(--ton-rose-rgb)/0.45)' },
+      { bg: 'rgb(var(--ton-encre-rgb)/0.08)',    text: 'var(--nuit)', border: 'rgb(var(--ton-encre-rgb)/0.22)'   },
+      { bg: 'rgb(var(--ton-jaune-rgb)/0.11)', text: 'var(--sulphur-texte)', border: 'rgb(var(--ton-jaune-rgb)/0.30)' },
+      { bg: 'rgb(var(--ton-bleu-rgb)/0.11)', text: 'var(--salvia-texte)', border: 'rgb(var(--ton-bleu-rgb)/0.30)' },
+      { bg: 'rgb(var(--ton-rose-rgb)/0.11)', text: 'var(--mauve-texte)', border: 'rgb(var(--ton-rose-rgb)/0.30)' },
     ];
     const palette = task.projectId && !isBlocked && !task.completed
       ? TASK_PALETTES[task.projectId % TASK_PALETTES.length]
@@ -514,7 +510,7 @@ export default function Planning({ onSearchClick }: Props) {
       <Sidebar onSearchClick={onSearchClick} />
       <div className="flex-1 flex flex-col overflow-hidden min-w-0">
         <OngletsEspace />
-        <div className="flex-1 flex flex-col min-h-0 bg-card">
+        <div className="flex-1 flex flex-col min-h-0 bg-card page-planning">
 
           {/* Header */}
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 py-3.5 border-b border-naya-olive-10 flex-shrink-0">
@@ -632,7 +628,7 @@ export default function Planning({ onSearchClick }: Props) {
               <div className="grid grid-cols-7 gap-1">
                 {calendarDays.map((day, i) => {
                   if (!day) {
-                    return <div key={`empty-${i}`} className="h-28 rounded bg-naya-olive-06/40" />;
+                    return <div key={`empty-${i}`} className="h-28 rounded bg-[color:var(--voile-fort-40)]" />;
                   }
                   const dateKey = formatDate(day);
                   const isToday = dateKey === today;
@@ -673,10 +669,10 @@ export default function Planning({ onSearchClick }: Props) {
                       <div className="space-y-0.5 flex-1 overflow-hidden">
                         {visible.map((task: Task) => {
                           const MONTH_PALETTES = [
-                            { bg: 'rgba(212,201,122,0.18)', text: '#2E4652' },
-                            { bg: 'rgba(125,143,168,0.18)', text: '#2D4683' },
-                            { bg: 'rgba(158,126,135,0.18)', text: '#6E2F3A' },
-                            { bg: 'rgba(43,45,28,0.08)',    text: '#1F2B4D' },
+                            { bg: 'rgb(var(--ton-jaune-rgb)/0.18)', text: 'var(--sulphur-texte)' },
+                            { bg: 'rgb(var(--ton-bleu-rgb)/0.18)', text: 'var(--salvia-texte)' },
+                            { bg: 'rgb(var(--ton-rose-rgb)/0.18)', text: 'var(--mauve-texte)' },
+                            { bg: 'rgb(var(--ton-encre-rgb)/0.08)',    text: 'var(--nuit)' },
                           ];
                           const pal = MONTH_PALETTES[(task.projectId || 0) % MONTH_PALETTES.length];
                           return (
@@ -755,24 +751,24 @@ export default function Planning({ onSearchClick }: Props) {
             <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-y-auto md:overflow-hidden">
               <div className="max-md:h-[62vh] max-md:flex-none md:flex-1 min-w-0 overflow-hidden flex flex-col">
                 {lastStrategySignal && (
-                  <div className="mx-1 mb-2 bg-[rgba(125,143,168,0.10)] border border-[rgba(125,143,168,0.28)] rounded-lg px-3 py-1.5 flex-shrink-0">
+                  <div className="mx-1 mb-2 bg-[rgb(var(--ton-bleu-rgb)/0.10)] border border-[rgb(var(--ton-bleu-rgb)/0.28)] rounded-lg px-3 py-1.5 flex-shrink-0">
                     <div className="flex items-center gap-2">
                       <Brain className="h-3.5 w-3.5 text-naya-salvia flex-shrink-0" />
-                      <p className="text-[11px] text-[#2D4683] truncate flex-1">{lastStrategySignal.focus}</p>
+                      <p className="text-[11px] text-[color:var(--salvia-texte)] truncate flex-1">{lastStrategySignal.focus}</p>
                       {lastStrategySignal.reasoning && (
                         <button
                           onClick={() => setStrategyExpanded(!strategyExpanded)}
-                          className="text-[10px] text-naya-salvia hover:text-[#2D4683] flex-shrink-0 whitespace-nowrap"
+                          className="text-[10px] text-naya-salvia hover:text-[color:var(--salvia-texte)] flex-shrink-0 whitespace-nowrap"
                         >
                           {strategyExpanded ? t('planning.less') : t('planning.whyTheseTasks')}
                         </button>
                       )}
                     </div>
                     {strategyExpanded && lastStrategySignal.reasoning && (
-                      <div className="mt-1.5 space-y-1.5 border-t border-[rgba(125,143,168,0.20)] pt-1.5">
-                        <p className="text-[11px] text-[#2D4683] leading-relaxed">{lastStrategySignal.reasoning}</p>
+                      <div className="mt-1.5 space-y-1.5 border-t border-[rgb(var(--ton-bleu-rgb)/0.20)] pt-1.5">
+                        <p className="text-[11px] text-[color:var(--salvia-texte)] leading-relaxed">{lastStrategySignal.reasoning}</p>
                         {lastStrategySignal.bottleneck && (
-                          <p className="text-[10px] text-[#2E4652]"><span className="font-medium">{t('planning.bottleneck')} :</span> {lastStrategySignal.bottleneck}</p>
+                          <p className="text-[10px] text-[color:var(--sulphur-texte)]"><span className="font-medium">{t('planning.bottleneck')} :</span> {lastStrategySignal.bottleneck}</p>
                         )}
                         {lastStrategySignal.suggestedNextMove && (
                           <p className="text-[10px] text-naya-olive"><span className="font-medium">→ {t('planning.nextMove')} :</span> {lastStrategySignal.suggestedNextMove}</p>

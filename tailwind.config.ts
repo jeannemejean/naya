@@ -15,7 +15,7 @@ export default {
         body:    ['var(--police-texte)'],
         sans:    ['var(--police-texte)'],
         inter:   ['var(--police-texte)'],
-        mono:    ['ui-monospace', '"SF Mono"', 'Menlo', 'Consolas', 'monospace'],
+        mono:    ['var(--police-mono)'],
       },
       colors: {
         /* ── Palette Naya — namespace direct (brand kit) ── */
@@ -28,10 +28,10 @@ export default {
           "olive-90": "rgb(var(--naya-olive-rgb) / 0.90)",
           "olive-70": "rgb(var(--naya-olive-rgb) / 0.75)",
           "olive-55": "rgb(var(--naya-olive-rgb) / 0.75)", // texte secondaire : ≥ 4,5:1 sur carte et fond
-          "olive-35": "rgb(var(--naya-olive-rgb) / 0.35)",
-          "olive-18": "rgb(var(--naya-olive-rgb) / 0.18)",
-          "olive-10": "rgb(var(--naya-olive-rgb) / 0.10)",
-          "olive-06": "rgb(var(--naya-olive-rgb) / 0.06)",
+          "olive-35": "var(--voile-35)",
+          "olive-18": "var(--voile-18)",
+          "olive-10": "var(--voile-10)",
+          "olive-06": "var(--voile-06)",
         },
 
         /* ── Palette principale Naya (legacy) ── */

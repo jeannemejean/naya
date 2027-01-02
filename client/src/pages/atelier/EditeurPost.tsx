@@ -360,7 +360,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
     <article className={cn("bg-card", enPanneau ? "flex min-h-full flex-col" : "rounded-2xl border border-border")} aria-labelledby={`post-${post.id}`}>
       <header className={cn("space-y-1 px-5 pb-4 pt-5 sm:px-7", enPanneau && "pr-14 sm:pr-16")}>
         <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-          <span className="rounded-full bg-[rgba(57,87,163,0.1)] px-2.5 py-0.5 text-[12px] font-medium text-primary">{nomReseau(post.platform)}</span>
+          <span className="rounded-full bg-[rgb(var(--naya-salvia-rgb)/0.1)] px-2.5 py-0.5 text-[12px] font-medium text-primary">{nomReseau(post.platform)}</span>
           {post.projet && <span className="min-w-0 truncate">{post.projet}</span>}
           {!modifiable && <span className="min-w-0 truncate first-letter:uppercase">· {quandPublie}</span>}
           {post.etat !== "publie" && (
@@ -507,7 +507,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
                   rows={texteDe === "story" ? 4 : format === "article" ? 16 : 8}
                   maxLength={texteMax(format)}
                   placeholder={t(texteDe === "story" ? "atelier.carte.storyPlaceholder" : lignes.includes("script") && !script ? "atelier.carte.legendePlaceholder" : "atelier.textePlaceholder")}
-                  className={cn("resize-y rounded-2xl border border-[rgba(34,39,58,0.18)] px-4 py-3 text-base leading-relaxed shadow-none sm:text-[15px]", occupe === "refaire" && "opacity-50")}
+                  className={cn("resize-y rounded-2xl border border-[rgb(var(--naya-olive-rgb)/0.18)] px-4 py-3 text-base leading-relaxed shadow-none sm:text-[15px]", occupe === "refaire" && "opacity-50")}
                 />
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -535,7 +535,7 @@ export default function EditeurPost({ post, enRedaction, onChange, onValide, onR
                 )}
                 <form className="relative" onSubmit={(e) => { e.preventDefault(); if (retouche.trim()) void lancerRefaire(retouche); }}>
                   <Sparkles className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-primary" />
-                  <Input value={retouche} onChange={(e) => setRetouche(e.target.value)} maxLength={300} disabled={occupe === "refaire"} className="h-11 rounded-full border border-[rgba(34,39,58,0.12)] bg-card pl-10 pr-12 text-base shadow-none sm:text-sm"
+                  <Input value={retouche} onChange={(e) => setRetouche(e.target.value)} maxLength={300} disabled={occupe === "refaire"} className="h-11 rounded-full border border-[rgb(var(--naya-olive-rgb)/0.12)] bg-card pl-10 pr-12 text-base shadow-none sm:text-sm"
                     placeholder={occupe === "refaire" ? t("atelier.carte.nayaReecrit") : t(vide ? "atelier.carte.demanderVide" : "atelier.carte.demander")} aria-label={t(vide ? "atelier.carte.demanderVide" : "atelier.carte.demander")} />
                   <Button type="submit" size="icon" className="absolute right-1 top-1 h-9 w-9 rounded-full" disabled={occupe !== null || !retouche.trim()} aria-label={t("atelier.actions.envoyer")}>
                     {occupe === "refaire" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUp className="h-4 w-4" />}

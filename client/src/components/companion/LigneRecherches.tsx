@@ -9,7 +9,7 @@ export function LigneRecherches({ recherches }: { recherches: string[] }) {
       style={{
         marginTop: 6,
         marginBottom: 0,
-        fontFamily: '"IBM Plex Mono", monospace',
+        fontFamily: 'var(--police-chiffres)',
         fontSize: '0.5625rem',
         letterSpacing: '0.02em',
         fontWeight: 300,

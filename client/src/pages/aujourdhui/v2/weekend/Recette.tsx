@@ -61,7 +61,7 @@ export function Recette({ vue, w, occupe, onFait, onFlemme, onFermer }: { vue: V
             <Courses vue={vue} w={w} />
             <Bloc titre={t("weekend.recette.filmer")}><Numerotee lignes={recette.plans} /></Bloc>
           </div>
-          <div className="border-t border-[rgba(34,39,58,0.18)] pt-4"><Bloc titre={t("weekend.recette.etapes")}><Numerotee lignes={recette.etapes} /></Bloc></div>
+          <div className="border-t border-[rgb(var(--naya-olive-rgb)/0.18)] pt-4"><Bloc titre={t("weekend.recette.etapes")}><Numerotee lignes={recette.etapes} /></Bloc></div>
         </>
       ) : <p role="status">{t(preparation === "en_cours" ? "weekend.recette.enCours" : "weekend.recette.sans")}</p>}
       <div className={GESTES}>

@@ -295,7 +295,7 @@ export default function Savoir({ onSearchClick }: SavoirProps) {
  {resultats.map((r, i) => (
  <li key={`${r.fichier}-${i}`} className="flex items-start justify-between gap-3 text-xs">
  <span className="text-foreground truncate">{r.fichier}</span>
- <span className={`flex-shrink-0 text-right ${r.statut === "depose" ? "text-emerald-700" : "text-destructive"}`}>
+ <span className={`flex-shrink-0 text-right ${r.statut === "depose" ? "text-[color:var(--task-salvia-text)]" : "text-destructive"}`}>
  {t(`savoirPage.status.${r.statut}`, { count: r.morceaux ?? 0 })}
  </span>
  </li>

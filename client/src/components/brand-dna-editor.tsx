@@ -264,7 +264,7 @@ export interface Milestone {
  */
 const STATUS_LABELS: Record<Milestone['status'], { key: string; cls: string }> = {
   pending: { key: 'brandDna.milestoneStatus.pending', cls: 'bg-naya-olive-10 text-naya-cream0 ' },
-  'in-progress': { key: 'brandDna.milestoneStatus.inProgress', cls: 'bg-[rgba(125,143,168,0.20)] text-[#2D4683] ' },
+  'in-progress': { key: 'brandDna.milestoneStatus.inProgress', cls: 'bg-[rgb(var(--ton-bleu-rgb)/0.20)] text-[color:var(--salvia-texte)] ' },
   done: { key: 'brandDna.milestoneStatus.done', cls: 'bg-naya-olive-10 text-naya-olive ' },
 };
 
@@ -530,9 +530,9 @@ export function BrandDnaEditor({ projectId, projectName }: { projectId: number |
   return (
     <div>
       {projectId && brandDna && !(brandDna as any).projectId && (
-        <div className="mb-4 flex items-start gap-2 p-3 rounded-lg bg-[rgba(125,143,168,0.12)] border border-[rgba(125,143,168,0.35)]">
+        <div className="mb-4 flex items-start gap-2 p-3 rounded-lg bg-[rgb(var(--ton-bleu-rgb)/0.12)] border border-[rgb(var(--ton-bleu-rgb)/0.35)]">
           <Sparkles className="h-3.5 w-3.5 text-naya-salvia mt-0.5 flex-shrink-0" />
-          <p className="text-xs text-[#2D4683]">
+          <p className="text-xs text-[color:var(--salvia-texte)]">
             {t('brandDna.inheritedFromGlobal')} <strong>{projectName || t('brandDna.thisBrand')}</strong>.
           </p>
         </div>

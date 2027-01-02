@@ -69,25 +69,25 @@ interface TimeGridProps {
 
 // Palette jalons — statut → couleur Naya
 const MILESTONE_PALETTE: Record<string, { bg: string; border: string; text: string }> = {
-  active:    { bg: 'rgba(212,201,122,0.28)', border: '#c9bc60',  text: '#453b06' }, // sulphur — texte foncé fort
-  unlocked:  { bg: 'rgba(125,143,168,0.28)', border: '#6a7f9a',  text: '#243450' }, // salvia — texte foncé fort
-  locked:    { bg: 'rgba(43,45,28,0.10)',    border: 'rgba(43,45,28,0.28)', text: 'rgba(43,45,28,0.55)' }, // olive fantôme — lisible
-  completed: { bg: 'rgba(43,45,28,0.14)',    border: 'rgba(43,45,28,0.40)', text: '#1F2B4D' }, // olive
+  active:    { bg: 'rgb(var(--ton-jaune-rgb)/0.28)', border: 'var(--jalon-actif-trait)',  text: 'var(--jalon-actif-texte)' }, // sulphur — texte foncé fort
+  unlocked:  { bg: 'rgb(var(--ton-bleu-rgb)/0.28)', border: 'var(--jalon-ouvert-trait)',  text: 'var(--jalon-ouvert-texte)' }, // salvia — texte foncé fort
+  locked:    { bg: 'rgb(var(--ton-encre-rgb)/0.10)',    border: 'rgb(var(--ton-encre-rgb)/0.28)', text: 'rgb(var(--ton-encre-rgb)/0.55)' }, // olive fantôme — lisible
+  completed: { bg: 'rgb(var(--ton-encre-rgb)/0.14)',    border: 'rgb(var(--ton-encre-rgb)/0.40)', text: 'var(--nuit)' }, // olive
 };
 
 // Couleur DÉDIÉE par jalon (déterministe) — utilisée à la fois sur le marqueur du jalon
 // et sur le liseré des tâches qui y mènent, pour rendre le lien jalon↔tâches visible.
-const MILESTONE_ACCENTS = ['#c9762e', '#3f7d8a', '#7d5ba6', '#a6543f', '#4a7a3f', '#b08a1e', '#5a6fb0', '#9a4f6e'];
+const MILESTONE_ACCENTS = ['var(--repere-1)', 'var(--repere-2)', 'var(--repere-3)', 'var(--repere-4)', 'var(--repere-5)', 'var(--repere-6)', 'var(--repere-7)', 'var(--repere-8)'];
 function milestoneAccent(id?: number | null): string {
   if (id == null) return MILESTONE_PALETTE.active.border;
   return MILESTONE_ACCENTS[Math.abs(id) % MILESTONE_ACCENTS.length];
 }
 
 // Google Calendar events → salvia (ton info)
-const GCAL_PALETTE = { bg: 'rgba(125,143,168,0.12)', border: '#7D8FA8', text: '#2D4683' };
+const GCAL_PALETTE = { bg: 'rgb(var(--ton-bleu-rgb)/0.12)', border: 'var(--agenda-trait)', text: 'var(--salvia-texte)' };
 
 // Tâches bloquées → olive fantôme
-const BLOCKED_PALETTE = { bg: 'rgba(43,45,28,0.05)', border: 'rgba(43,45,28,0.15)', text: 'rgba(43,45,28,0.35)' };
+const BLOCKED_PALETTE = { bg: 'rgb(var(--ton-encre-rgb)/0.05)', border: 'rgb(var(--ton-encre-rgb)/0.15)', text: 'rgb(var(--ton-encre-rgb)/0.35)' };
 
 function getNayaTaskPalette(task: Task) {
   return taskPaletteFor(task.projectId);
@@ -485,8 +485,8 @@ export default function TimeGrid({
   const totalGridHeight = TOTAL_HOURS * PX_PER_HOUR;
 
   // Hachures zone hors-travail — olive très transparent
-  const hatchStyle = 'repeating-linear-gradient(-45deg, transparent, transparent 4px, rgba(43,45,28,0.04) 4px, rgba(43,45,28,0.04) 8px)';
-  const breakHatchStyle = 'repeating-linear-gradient(90deg, transparent, transparent 4px, rgba(43,45,28,0.05) 4px, rgba(43,45,28,0.05) 8px)';
+  const hatchStyle = 'repeating-linear-gradient(-45deg, transparent, transparent 4px, rgb(var(--ton-encre-rgb)/0.04) 4px, rgb(var(--ton-encre-rgb)/0.04) 8px)';
+  const breakHatchStyle = 'repeating-linear-gradient(90deg, transparent, transparent 4px, rgb(var(--ton-encre-rgb)/0.05) 4px, rgb(var(--ton-encre-rgb)/0.05) 8px)';
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -521,7 +521,7 @@ export default function TimeGrid({
               {isToday ? (
                 <span
                   className="w-8 h-8 flex items-center justify-center font-display text-sm font-light text-naya-cream leading-none"
-                  style={{ background: '#1F2B4D', borderRadius: 4 }}
+                  style={{ background: 'var(--nuit)', borderRadius: 4 }}
                 >
                   {dayNum}
                 </span>
@@ -548,7 +548,7 @@ export default function TimeGrid({
 
       {/* Bande tâches non-planifiées + jalons */}
       {dates.some(d => (tasksByDate[d] || []).some(t => !t.scheduledTime)) && (
-        <div className="flex flex-shrink-0 border-b border-naya-olive-10 bg-naya-olive-10/40">
+        <div className="flex flex-shrink-0 border-b border-naya-olive-10 bg-[color:var(--voile-fort-40)]">
           <div className="flex-shrink-0 flex items-center justify-end pr-1.5" style={{ width: 48 }} title="Tâches à planifier — glisse-les sur la grille">
             <span className="text-[8px] font-display text-naya-olive-35 text-right leading-[1.1]">À<br />planifier</span>
           </div>
@@ -676,7 +676,7 @@ export default function TimeGrid({
             return (
               <div
                 key={date}
-                className={`flex-1 relative border-l border-naya-olive-10 ${isPast ? 'opacity-55' : ''} ${isToday ? 'bg-naya-olive-06/30' : ''}`}
+                className={`flex-1 relative border-l border-naya-olive-10 ${isPast ? 'opacity-55' : ''} ${isToday ? 'bg-[color:var(--voile-fort-30)]' : ''}`}
                 style={{ height: totalGridHeight }}
                 onDragOver={handleDragOver}
                 onDrop={(e) => handleDrop(e, date, gridRefs.current[date])}
@@ -756,8 +756,8 @@ export default function TimeGrid({
                         top: minutesToGridPx(bStart),
                         height: (bEnd - bStart) * PX_PER_MINUTE,
                         backgroundImage: breakHatchStyle,
-                        borderTop: '1px dashed rgba(43,45,28,0.12)',
-                        borderBottom: '1px dashed rgba(43,45,28,0.12)',
+                        borderTop: '1px dashed rgb(var(--ton-encre-rgb)/0.12)',
+                        borderBottom: '1px dashed rgb(var(--ton-encre-rgb)/0.12)',
                       }}
                     />
                   );

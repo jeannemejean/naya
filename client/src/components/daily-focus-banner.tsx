@@ -43,14 +43,14 @@ export default function DailyFocusBanner() {
  display: 'flex',
  alignItems: 'center',
  gap: 12,
- boxShadow: '0 1px 3px rgba(0,0,0,0.25)',
+ boxShadow: '0 1px 3px rgb(var(--ton-noir-rgb)/0.25)',
  }}
  >
  <div
  style={{
  width: 32,
  height: 32,
- background: 'rgba(139,127,168,0.12)',
+ background: 'rgb(var(--ton-violet-rgb)/0.12)',
  borderRadius: 8,
  display: 'flex',
  alignItems: 'center',
@@ -63,7 +63,7 @@ export default function DailyFocusBanner() {
  <div>
  <p
  style={{
- fontFamily: '"Questrial", system-ui, sans-serif',
+ fontFamily: 'var(--police-texte)',
  fontSize: '0.875rem',
  fontWeight: 500,
  color: 'var(--foreground)',
@@ -75,7 +75,7 @@ export default function DailyFocusBanner() {
  </p>
  <p
  style={{
- fontFamily: '"IBM Plex Mono", monospace',
+ fontFamily: 'var(--police-chiffres)',
  fontSize: '0.625rem',
  letterSpacing: '0.02em',
  fontWeight: 300,

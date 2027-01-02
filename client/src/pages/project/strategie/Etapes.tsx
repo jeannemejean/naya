@@ -17,7 +17,7 @@ export type GestesTache = {
   /** Projet en pause : on coche, rien d'autre. */
   lecture: boolean;
 };
-const PETIT = "min-h-[44px] shrink-0 rounded-sm px-1 text-[14px] text-primary underline underline-offset-[3px] hover:text-[#2D4683] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-[32px]";
+const PETIT = "min-h-[44px] shrink-0 rounded-sm px-1 text-[14px] text-primary underline underline-offset-[3px] hover:text-[color:var(--salvia-texte)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-[32px]";
 
 function Tache({ tache: x, vue, g }: { tache: TacheVue; vue: VueStrategie; g: GestesTache }) {
   const { t, i18n } = useTranslation();
@@ -35,7 +35,7 @@ function Tache({ tache: x, vue, g }: { tache: TacheVue; vue: VueStrategie; g: Ge
   };
   const retirer = <button type="button" className={PETIT} disabled={g.occupe} aria-label={t(regulier ? "strategies.suivre.arreterX" : "strategies.suivre.retirerX", { titre: x.titre })} onClick={() => g.retirer(x)}>{t(regulier ? "strategies.suivre.arreterRegulier" : "strategies.suivre.retirer")}</button>;
   return (
-    <li className="border-t border-[rgba(34,39,58,0.1)] py-1 first:border-t-0">
+    <li className="border-t border-[rgb(var(--naya-olive-rgb)/0.1)] py-1 first:border-t-0">
       <div className="flex items-center gap-x-3">
         {x.id !== null ? (
           <button type="button" onClick={() => g.cocher(x)} aria-pressed={x.faite}
@@ -72,7 +72,7 @@ function Tache({ tache: x, vue, g }: { tache: TacheVue; vue: VueStrategie; g: Ge
 function Geste({ x, vue, g }: { x: Extract<LigneEtape, { genre: "geste" }>; vue: VueStrategie; g: GestesTache }) {
   const { t, i18n } = useTranslation();
   return (
-    <li className="flex min-h-[52px] items-center gap-x-3 border-t border-[rgba(34,39,58,0.1)] py-1 first:border-t-0">
+    <li className="flex min-h-[52px] items-center gap-x-3 border-t border-[rgb(var(--naya-olive-rgb)/0.1)] py-1 first:border-t-0">
       <span className="ml-1 h-2 w-2 shrink-0 rounded-full bg-[var(--contour)]" aria-hidden="true" />
       <div className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <span className="[overflow-wrap:anywhere]">{x.titre}</span>
@@ -96,10 +96,10 @@ export default function Etapes({ vue, g }: { vue: VueStrategie; g: GestesTache }
       {vue.etapes.map((e) => {
         const ouverte = choix[e.numero] ?? e.statut === "en_cours", id = `etape-${e.numero}`;
         return (
-          <li key={e.numero} className="border-t border-[rgba(34,39,58,0.14)] first:border-t-0">
+          <li key={e.numero} className="border-t border-[rgb(var(--naya-olive-rgb)/0.14)] first:border-t-0">
             <button type="button" aria-expanded={ouverte} aria-controls={id} onClick={() => setChoix((c) => ({ ...c, [e.numero]: !ouverte }))}
               className="grid min-h-[64px] w-full grid-cols-[32px_minmax(0,1fr)_auto_20px] items-center gap-x-3 rounded-sm py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              <span className={`flex h-8 w-8 items-center justify-center rounded-full text-[15px] font-semibold ${e.statut === "faite" ? "bg-accent text-[#2D4683]" : e.statut === "en_cours" ? "bg-primary text-primary-foreground" : "border-[1.5px] border-[var(--contour)] text-muted-foreground"}`}>
+              <span className={`flex h-8 w-8 items-center justify-center rounded-full text-[15px] font-semibold ${e.statut === "faite" ? "bg-accent text-[color:var(--salvia-texte)]" : e.statut === "en_cours" ? "bg-primary text-primary-foreground" : "border-[1.5px] border-[var(--contour)] text-muted-foreground"}`}>
                 {e.statut === "faite" ? <Check className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" /> : e.numero}
               </span>
               <span className="min-w-0">

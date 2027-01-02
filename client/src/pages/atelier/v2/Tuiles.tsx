@@ -14,13 +14,13 @@ export function Tuiles({ tuiles }: { tuiles: Tuile[] }) {
   return (
     <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
       {tuiles.map((x) => (
-        <div key={x.cle} className={cn("relative min-w-0 rounded-2xl p-3 text-[#22273A] sm:p-4", FOND[x.teinte])}>
+        <div key={x.cle} className={cn("tuile-chiffre relative min-w-0 rounded-2xl p-3 text-[color:var(--foreground)] sm:p-4", FOND[x.teinte])}>
           <p className="font-intertitre text-[26px] leading-tight sm:text-[30px]">{x.valeur}</p>
-          <p className="mt-1 pr-8 text-[12px] leading-tight text-[#4B5269]">{x.libelle}</p>
-          {x.sous && <p className="text-[11px] leading-tight text-[#4B5269]">{x.sous}</p>}
+          <p className="mt-1 pr-8 text-[12px] leading-tight text-[color:var(--chiffre-doux)]">{x.libelle}</p>
+          {x.sous && <p className="text-[11px] leading-tight text-[color:var(--chiffre-doux)]">{x.sous}</p>}
           <Popover>
             <PopoverTrigger aria-label={t("atelierV2.tuiles.expliquer", { libelle: x.libelle })}
-              className="absolute right-1 top-1 flex h-11 w-11 items-center justify-center rounded-full text-[#4B5269] hover:text-[#22273A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)]">
+              className="absolute right-1 top-1 flex h-11 w-11 items-center justify-center rounded-full text-[color:var(--chiffre-doux)] hover:text-[color:var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)]">
               <HelpCircle className="h-4 w-4" aria-hidden="true" />
             </PopoverTrigger>
             <PopoverContent className="w-72 text-[13px] leading-snug">{x.aide}</PopoverContent>

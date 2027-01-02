@@ -32,13 +32,13 @@ export function ChoixJours({ salon, occupe, onChoisir, onFermer }: { salon: VueS
         <legend className="mb-2 text-[18px] font-semibold">{t("salons.jours.question")}</legend>
         {faits.map((j) => (
           <label key={j} className={`${CHOIX} cursor-default items-center`}>
-            <input type="checkbox" disabled checked readOnly className="h-5 w-5 shrink-0 accent-[#3957A3]" />
+            <input type="checkbox" disabled checked readOnly className="h-5 w-5 shrink-0 accent-[color:var(--primary)]" />
             {t("salons.jours.fait", { jour: majuscule(phraseJours([j], langue)) })}
           </label>
         ))}
         {jours.map((j) => (
           <label key={j} className={`${CHOIX} items-center`}>
-            <input type="checkbox" checked={choisis.includes(j)} onChange={() => basculer(j)} className="h-5 w-5 shrink-0 accent-[#3957A3]" />
+            <input type="checkbox" checked={choisis.includes(j)} onChange={() => basculer(j)} className="h-5 w-5 shrink-0 accent-[color:var(--primary)]" />
             {majuscule(phraseJours([j], langue))}
           </label>
         ))}

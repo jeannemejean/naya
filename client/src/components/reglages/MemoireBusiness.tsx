@@ -14,9 +14,9 @@ import { Plus, Edit2, Loader2, RefreshCw, BookOpen, Archive } from "lucide-react
 import type { BusinessMemory } from "@shared/schema";
 
 const MEMORY_TYPES = [
- { value: 'decision', label: 'Decision', icon: '—', color: 'bg-[rgba(125,143,168,0.20)] text-[#2D4683] ' },
- { value: 'lesson', label: 'Lesson', icon: '◇', color: 'bg-[rgba(212,201,122,0.20)] text-[#2E4652] ' },
- { value: 'pivot', label: 'Pivot', icon: '▷', color: 'bg-[rgba(158,126,135,0.20)] text-[#6E2F3A] ' },
+ { value: 'decision', label: 'Decision', icon: '—', color: 'bg-[rgb(var(--ton-bleu-rgb)/0.20)] text-[color:var(--salvia-texte)] ' },
+ { value: 'lesson', label: 'Lesson', icon: '◇', color: 'bg-[rgb(var(--ton-jaune-rgb)/0.20)] text-[color:var(--sulphur-texte)] ' },
+ { value: 'pivot', label: 'Pivot', icon: '▷', color: 'bg-[rgb(var(--ton-rose-rgb)/0.20)] text-[color:var(--mauve-texte)] ' },
  { value: 'milestone', label: 'Milestone', icon: '◆', color: 'bg-naya-olive-10 text-naya-olive ' },
  { value: 'observation', label: 'Observation', icon: '◯', color: 'bg-naya-olive-10 text-naya-olive-55 ' },
 ];
@@ -195,7 +195,7 @@ export default function MemoireBusiness() {
  key={mem.id}
  className={`flex items-start gap-2.5 p-3 rounded-lg border transition-colors ${
  mem.archived
- ? 'bg-naya-olive-06/50 border-naya-olive-18/50 opacity-60'
+ ? 'bg-[color:var(--voile-fort-50)] border-[color:var(--voile-fort-50b)] opacity-60'
  : 'bg-naya-olive-06 border-naya-olive-18'
  }`}
  >

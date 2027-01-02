@@ -9,7 +9,7 @@ import { annoncer, useGeste } from "@/lib/strategies-gestes";
 
 type Champs = { titre?: string; statut?: "active" | "paused" | "completed" };
 type Fait = { avant: { titre: string; statut: string } };
-const LIGNE = "min-h-[44px] rounded-sm px-1 text-[14px] text-primary underline underline-offset-[3px] hover:text-[#2D4683] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-[32px]";
+const LIGNE = "min-h-[44px] rounded-sm px-1 text-[14px] text-primary underline underline-offset-[3px] hover:text-[color:var(--salvia-texte)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-[32px]";
 
 export default function CeQuiAttend({ projectId, vue }: { projectId: number; vue: VueStrategie }) {
   const { t } = useTranslation();
@@ -28,7 +28,7 @@ export default function CeQuiAttend({ projectId, vue }: { projectId: number; vue
       {vue.attente.length ? (
         <ul>
           {vue.attente.map((g) => (
-            <li key={g.id} className="border-t border-[rgba(34,39,58,0.1)] py-2 first:border-t-0">
+            <li key={g.id} className="border-t border-[rgb(var(--naya-olive-rgb)/0.1)] py-2 first:border-t-0">
               {renomme?.id === g.id ? (
                 <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (renomme.titre.trim()) changer.mutate({ g, champs: { titre: renomme.titre } }); }}>
                   <input autoFocus aria-label={t("strategies.attente.nouveauNom")} className={`max-w-[420px] ${CHAMP}`} maxLength={200} value={renomme.titre} onChange={(e) => setRenomme({ id: g.id, titre: e.target.value })} />

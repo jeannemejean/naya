@@ -15,7 +15,7 @@ export default function Passees({ passees, ouvert }: { passees: StrategiePassee[
   const jour = (p: StrategiePassee, j: string) => jourLong(l, p.au ?? j, j);
   return (
     <Repli titre={t("strategies.passees.titre", { n: passees.length })} ouvert={ouvert}>
-      <ul className="divide-y divide-[rgba(34,39,58,0.14)]">
+      <ul className="divide-y divide-[rgb(var(--naya-olive-rgb)/0.14)]">
         {passees.map((p) => {
           const verdict = p.verdict && majuscule(t(`strategies.verdicts.${p.verdict}`)), bilan = p.bilan && phraseBilan(t, l, p.bilan);
           return (

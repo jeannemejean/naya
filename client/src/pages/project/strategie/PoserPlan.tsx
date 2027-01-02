@@ -10,8 +10,8 @@ import { dureeSemaine, jourLong, quand } from "@/lib/strategies-textes";
 import type { CodePose } from "./poser-logique";
 import { regrouper } from "./regrouper";
 
-const PETIT = "min-h-[44px] shrink-0 rounded-sm px-1 text-[14px] text-primary underline underline-offset-[3px] hover:text-[#2D4683] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-[32px]";
-const LIGNE = "flex min-h-[48px] items-center gap-x-3 border-t border-[rgba(34,39,58,0.1)] py-1 first:border-t-0";
+const PETIT = "min-h-[44px] shrink-0 rounded-sm px-1 text-[14px] text-primary underline underline-offset-[3px] hover:text-[color:var(--salvia-texte)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-[32px]";
+const LIGNE = "flex min-h-[48px] items-center gap-x-3 border-t border-[rgb(var(--naya-olive-rgb)/0.1)] py-1 first:border-t-0";
 const noeudDe = (x: TacheVue) => x.cle.split("|")[0];
 
 type Props = {
@@ -47,7 +47,7 @@ export default function PoserPlan({ b, vue, apercu, attente, echec, probleme, en
   const autres = vue.attente.filter((g) => g.actif && g.id !== b.goalId), retires = apercu.retirees.filter((r) => b.retirees.includes(r.noeud));
   const bouton = (titre: string, noeud: string) => <button type="button" className={PETIT} disabled={enPose} aria-label={t("strategies.suivre.retirerX", { titre })} onClick={() => retirer(noeud)}>{t("strategies.suivre.retirer")}</button>;
   const etape = (e: EtapeVue, i: number) => (
-    <li key={e.numero} className="border-t border-[rgba(34,39,58,0.14)] first:border-t-0">
+    <li key={e.numero} className="border-t border-[rgb(var(--naya-olive-rgb)/0.14)] first:border-t-0">
       <details open={i === 0} className="group">
         <summary className="flex min-h-[64px] cursor-pointer list-none items-center gap-3 rounded-sm py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
           <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-[1.5px] border-[var(--contour)] text-[15px] font-semibold text-muted-foreground">{e.numero}</span>
@@ -93,7 +93,7 @@ export default function PoserPlan({ b, vue, apercu, attente, echec, probleme, en
       <section aria-label={t("strategies.suivre.etapes")} className={`px-5 sm:px-6 ${CARTE}`}>
         <ol>{visibles.map(etape)}</ol>
         {retires.length > 0 && (
-          <div className="border-t border-[rgba(34,39,58,0.14)] py-3">
+          <div className="border-t border-[rgb(var(--naya-olive-rgb)/0.14)] py-3">
             <h3 className="text-[14px] font-semibold">{t("strategies.poser.plan.retirees")}</h3>
             <ul>{retires.map((r) => (
               <li key={r.noeud} className={LIGNE}><span className={`min-w-0 flex-1 [overflow-wrap:anywhere] ${GRIS}`}>{r.titre}</span><button type="button" className={PETIT} disabled={enPose} aria-label={t("strategies.poser.plan.remettreX", { titre: r.titre })} onClick={() => remettre(r.noeud)}>{t("strategies.poser.plan.remettre")}</button></li>

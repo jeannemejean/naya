@@ -56,7 +56,7 @@ export default function GeneratingOverlay({
 
   return (
     <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-naya-olive-06/80 backdrop-blur-sm"
+      className="fixed inset-0 z-[120] flex items-center justify-center bg-[color:var(--voile-fort-80)] backdrop-blur-sm"
       role="status"
       aria-live="polite"
     >

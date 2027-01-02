@@ -54,7 +54,7 @@ export default function RefusPostModal({ post, open, onClose, onConfirm, isPendi
                 onClick={() => setReason(id)}
                 className={`px-2.5 py-1 rounded-md text-xs transition-all border ${
                   reason === id
-                    ? "bg-naya-olive text-white border-slate-900"
+                    ? "bg-naya-olive text-white border-[color:var(--ardoise)]"
                     : "bg-white text-naya-olive-55 border-naya-olive-18 hover:border-naya-olive-18"
                 }`}
               >

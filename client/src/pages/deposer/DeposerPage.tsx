@@ -113,7 +113,7 @@ export default function DeposerPage({ onSearchClick }: { onSearchClick?: () => v
               {etats.map((e, i) => (
                 <li key={i} className="flex items-center gap-2 rounded-md border px-3 py-2 text-[14px]">
                   {e.statut === "envoi" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-                  {e.statut === "ok" && <Check className="h-4 w-4 text-emerald-600" aria-hidden />}
+                  {e.statut === "ok" && <Check className="h-4 w-4 text-[color:var(--accord-coche)]" aria-hidden />}
                   {e.statut === "erreur" && <X className="h-4 w-4 text-destructive" aria-hidden />}
                   <span className="min-w-0 flex-1 truncate">{e.nom}</span>
                   <span className="text-muted-foreground">

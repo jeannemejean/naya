@@ -133,10 +133,10 @@ type ContentStatusStep = typeof CONTENT_STATUS_STEPS[number];
 
 
 const CONTENT_STATUS_COLORS: Record<ContentStatusStep, string> = {
- idea: 'bg-[rgba(212,201,122,0.20)] text-[#2E4652] border-[rgba(212,201,122,0.35)]',
- draft: 'bg-[rgba(125,143,168,0.20)] text-[#2D4683] border-[rgba(125,143,168,0.35)]',
+ idea: 'bg-[rgb(var(--ton-jaune-rgb)/0.20)] text-[color:var(--sulphur-texte)] border-[rgb(var(--ton-jaune-rgb)/0.35)]',
+ draft: 'bg-[rgb(var(--ton-bleu-rgb)/0.20)] text-[color:var(--salvia-texte)] border-[rgb(var(--ton-bleu-rgb)/0.35)]',
  ready: 'bg-naya-olive-10 text-naya-olive border-naya-olive-18',
- published: 'bg-[rgba(158,126,135,0.20)] text-[#6E2F3A] border-[rgba(158,126,135,0.35)]',
+ published: 'bg-[rgb(var(--ton-rose-rgb)/0.20)] text-[color:var(--mauve-texte)] border-[rgb(var(--ton-rose-rgb)/0.35)]',
 };
 
 const formatFileSize = (bytes: number): string => {
@@ -182,7 +182,7 @@ function PastillePublication({ item }: { item: Content }) {
  if (!pastille) return null;
  const ton = {
  publie: 'bg-naya-olive-10 text-naya-olive',
- echec: 'bg-[rgba(158,126,135,0.15)] text-[#6E2F3A]',
+ echec: 'bg-[rgb(var(--ton-rose-rgb)/0.15)] text-[color:var(--mauve-texte)]',
  enCours: 'bg-naya-olive-10 text-naya-olive-70',
  programme: 'bg-naya-olive text-white',
  }[pastille];
@@ -760,7 +760,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  {t('contentCalendar.reception.importedCount', { count: receptionImportResult.imported })}
  </p>
  {receptionImportResult.errors.length > 0 && (
- <div className="bg-[rgba(158,126,135,0.08)] border border-[rgba(158,126,135,0.25)] rounded-lg p-3 space-y-1.5 max-h-40 overflow-y-auto">
+ <div className="bg-[rgb(var(--ton-rose-rgb)/0.08)] border border-[rgb(var(--ton-rose-rgb)/0.25)] rounded-lg p-3 space-y-1.5 max-h-40 overflow-y-auto">
  <p className="text-xs text-naya-mauve">{t('contentCalendar.reception.importErrorsTitle')}</p>
  {normalizeReceptionImportErrors(receptionImportResult.errors).map(row => (
  <p key={row.key} className="text-xs text-naya-olive-55">
@@ -968,9 +968,9 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
 
  const getCharacterStatus = (count: number, limit: number) => {
  const percentage = (count / limit) * 100;
- if (percentage >= 100) return { status: 'error', color: 'text-[#6E2F3A]' };
- if (percentage >= 90) return { status: 'warning', color: 'text-[#2E4652]' };
- if (percentage >= 75) return { status: 'caution', color: 'text-[#2E4652]' };
+ if (percentage >= 100) return { status: 'error', color: 'text-[color:var(--mauve-texte)]' };
+ if (percentage >= 90) return { status: 'warning', color: 'text-[color:var(--sulphur-texte)]' };
+ if (percentage >= 75) return { status: 'caution', color: 'text-[color:var(--sulphur-texte)]' };
  return { status: 'ok', color: 'text-naya-cream0' };
  };
 
@@ -1087,10 +1087,10 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
 
  {/* Inline regenerate form */}
  {showRegenForm && (
- <div className="mt-3 pt-3 border-t border-[rgba(212,201,122,0.35)] bg-[rgba(212,201,122,0.12)] rounded-b-lg -mx-3 -mb-3 px-3 pb-3" onClick={e => e.stopPropagation()}>
- <p className="text-xs text-[#2E4652] mb-2">Ce qui ne te convient pas (optionnel)</p>
+ <div className="mt-3 pt-3 border-t border-[rgb(var(--ton-jaune-rgb)/0.35)] bg-[rgb(var(--ton-jaune-rgb)/0.12)] rounded-b-lg -mx-3 -mb-3 px-3 pb-3" onClick={e => e.stopPropagation()}>
+ <p className="text-xs text-[color:var(--sulphur-texte)] mb-2">Ce qui ne te convient pas (optionnel)</p>
  <textarea
- className="w-full text-xs border border-[rgba(212,201,122,0.35)] rounded p-2 bg-white resize-none focus:outline-none focus:ring-1 focus:ring-amber-400"
+ className="w-full text-xs border border-[rgb(var(--ton-jaune-rgb)/0.35)] rounded p-2 bg-white resize-none focus:outline-none focus:ring-1 focus:ring-[color:var(--attente-anneau)]"
  rows={2}
  placeholder="Ex: je ne veux pas critiquer d'autres marques, préfère rester sur mon expertise..."
  value={regenerateFeedback}
@@ -1098,7 +1098,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  />
  <div className="flex gap-2 mt-2">
  <button
- className="flex-1 text-xs py-1.5 bg-[rgba(212,201,122,0.12)]0 hover:bg-naya-sulphur text-foreground rounded flex items-center justify-center gap-1 disabled:opacity-50"
+ className="flex-1 text-xs py-1.5 bg-[rgb(var(--ton-jaune-rgb)/0.12)]0 hover:bg-naya-sulphur text-foreground rounded flex items-center justify-center gap-1 disabled:opacity-50"
  disabled={isRegenerating}
  onClick={() => regenerateMutation.mutate({ id: item.id, feedback: regenerateFeedback })}
  >
@@ -1158,7 +1158,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  </button>
  )}
  <button
- className="w-6 h-6 rounded bg-[rgba(212,201,122,0.12)] hover:bg-[rgba(212,201,122,0.20)] flex items-center justify-center"
+ className="w-6 h-6 rounded bg-[rgb(var(--ton-jaune-rgb)/0.12)] hover:bg-[rgb(var(--ton-jaune-rgb)/0.20)] flex items-center justify-center"
  onClick={() => { setShowRegenerateFor(item.id); setRegenerateFeedback(''); }}
  title="Régénérer ce post"
  >
@@ -1167,7 +1167,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  {/* Écrit hors de Naya : il se supprime dans Metricool, pas d'ici. */}
  {!estExterne(item) && (
  <button
- className="w-6 h-6 rounded bg-[rgba(158,126,135,0.12)] hover:bg-[rgba(158,126,135,0.20)] flex items-center justify-center"
+ className="w-6 h-6 rounded bg-[rgb(var(--ton-rose-rgb)/0.12)] hover:bg-[rgb(var(--ton-rose-rgb)/0.20)] flex items-center justify-center"
  onClick={() => deleteContentMutation.mutate(item.id)}
  >
  <Trash2 className="w-3.5 h-3.5 text-naya-mauve" />
@@ -1179,7 +1179,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  };
 
  const PipelineColumn = ({ status, items }: { status: ContentStatusStep; items: Content[] }) => (
- <div className="flex-1 min-w-[240px] bg-naya-olive-06 rounded-lg border border-naya-olive-18 flex flex-col max-h-full">
+ <div className="colonne-pipeline flex-1 min-w-[240px] bg-naya-olive-06 rounded-lg border border-naya-olive-18 flex flex-col max-h-full">
  <div className="px-4 py-3 border-b border-naya-olive-18 flex items-center justify-between flex-shrink-0">
  <div className="flex items-center gap-2">
  <h3 className="text-sm text-naya-olive-70">{t(`contentCalendar.${status}`)}</h3>
@@ -1278,7 +1278,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  className="w-full flex items-center justify-between px-3 py-2 bg-naya-olive-06 hover:bg-naya-olive-10 transition-colors text-sm"
  onClick={() => setShowStrategyRecs(!showStrategyRecs)}
  >
- <span className="flex items-center gap-2 text-[#2D4683]">
+ <span className="flex items-center gap-2 text-[color:var(--salvia-texte)]">
  <Lightbulb className="w-4 h-4" />
  {t('contentCalendar.fromThisWeeksStrategy')}
  </span>
@@ -1391,8 +1391,8 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  const targetPersona = targetPersonas[0];
  if (!userPersona && !targetPersona) return null;
  return (
- <div className="bg-[rgba(158,126,135,0.12)] border border-[rgba(158,126,135,0.35)] rounded-lg p-3 text-xs space-y-1">
- <p className="font-semibold text-[#6E2F3A] ">{t('contentCalendar.personaContext')}</p>
+ <div className="bg-[rgb(var(--ton-rose-rgb)/0.12)] border border-[rgb(var(--ton-rose-rgb)/0.35)] rounded-lg p-3 text-xs space-y-1">
+ <p className="font-semibold text-[color:var(--mauve-texte)] ">{t('contentCalendar.personaContext')}</p>
  {userPersona && <p className="text-naya-olive-55 ">{t('contentCalendar.yourArchetype')} <span className="font-medium">{userPersona}</span></p>}
  {targetPersona && (
  <>
@@ -1402,7 +1402,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  )}
  </>
  )}
- <p className="text-[#6E2F3A] ">{t('contentCalendar.aiAdaptMessage')}</p>
+ <p className="text-[color:var(--mauve-texte)] ">{t('contentCalendar.aiAdaptMessage')}</p>
  </div>
  );
  })()}
@@ -1586,7 +1586,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  <div className="text-xs text-naya-cream0">{t('contentCalendar.sponsored')}</div>
  </div>
  </div>
- <div className="aspect-square bg-gradient-to-br from-gray-100 to-gray-200 flex items-center justify-center relative">
+ <div className="aspect-square bg-gradient-to-br from-[color:var(--apercu-1)] to-[color:var(--apercu-2)] flex items-center justify-center relative">
  {apercuMedia ? (
  <img src={apercuMedia} alt={t('affichage.apercuPost')} className="w-full h-full object-cover" />
  ) : (
@@ -1981,7 +1981,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
 
  <main className="max-md:h-[75vh] max-md:flex-none md:flex-1 overflow-hidden flex flex-col">
  {campaignFilter && (
- <div className="mx-6 mt-4 flex items-center gap-2 px-3 py-2 bg-naya-olive-06 border border-naya-olive-18 rounded-lg text-sm text-[#2D4683] ">
+ <div className="mx-6 mt-4 flex items-center gap-2 px-3 py-2 bg-naya-olive-06 border border-naya-olive-18 rounded-lg text-sm text-[color:var(--salvia-texte)] ">
  <span className="text-xs">→ Filtre campagne actif — uniquement les posts de cette campagne</span>
  <button
  onClick={() => setCampaignFilter(null)}
@@ -1995,7 +1995,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  <div className="flex-1 overflow-hidden p-4 md:p-6">
  {isLoading ? (
  <div className="flex items-center justify-center h-full">
- <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-900" />
+ <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[color:var(--ardoise)]" />
  </div>
  ) : (
  <div className="flex flex-col h-full">
@@ -2119,7 +2119,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  size="sm"
  onClick={() => disconnectAccountMutation.mutate(connectedAccount.id)}
  disabled={disconnectAccountMutation.isPending}
- className="w-full text-[#6E2F3A] border-[rgba(158,126,135,0.35)] hover:bg-[rgba(158,126,135,0.12)]"
+ className="w-full text-[color:var(--mauve-texte)] border-[rgb(var(--ton-rose-rgb)/0.35)] hover:bg-[rgb(var(--ton-rose-rgb)/0.12)]"
  data-testid={`disconnect-${platform.value}`}
  >
  {disconnectAccountMutation.isPending ? t('contentCalendar.disconnecting') : t('contentCalendar.disconnect')}
@@ -2134,7 +2134,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  size="sm"
  onClick={() => handleConnectAccount(platform.value)}
  disabled={connectAccountMutation.isPending}
- className="w-full bg-slate-600 hover:bg-slate-700"
+ className="w-full bg-[color:var(--ardoise-bouton)] hover:bg-[color:var(--ardoise-survol)]"
  data-testid={`connect-${platform.value}`}
  >
  {connectAccountMutation.isPending ? t('contentCalendar.connecting') : t('contentCalendar.connecterReseau', { platform: platform.label })}
@@ -2172,7 +2172,7 @@ export default function ContentCalendar({ onSearchClick }: ContentCalendarProps)
  </div>
  {mediaLoading ? (
  <div className="text-center py-12">
- <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-900 mx-auto" />
+ <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[color:var(--ardoise)] mx-auto" />
  <p className="text-naya-olive-55 mt-2">{t('contentCalendar.loadingMedia')}</p>
  </div>
  ) : mediaLibrary.length === 0 ? (

@@ -20,7 +20,7 @@ function Capsule({ href, icone: Icone, titre, valeur, detail, children }: {
     <li>
       <Link
         href={href}
-        className="flex min-h-[64px] items-center gap-3 rounded-champ px-3 py-3 transition-colors duration-150 hover:bg-[rgba(239,231,217,0.55)] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex min-h-[64px] items-center gap-3 rounded-champ px-3 py-3 transition-colors duration-150 hover:bg-[rgb(var(--ton-sable-rgb)/0.55)] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
           <Icone className="h-[18px] w-[18px]" strokeWidth={1.75} />

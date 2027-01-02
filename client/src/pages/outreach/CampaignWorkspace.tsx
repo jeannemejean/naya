@@ -147,7 +147,7 @@ export default function CampaignWorkspace({ id, onSearchClick }: CampaignWorkspa
                 </span>
               </div>
               {salons.map((s) => (
-                <Link key={s.id} href={lienSalon(s.id)} className="mt-1 inline-flex min-h-[44px] items-center gap-1.5 text-[15px] text-primary underline underline-offset-[3px] hover:text-[#2D4683] sm:min-h-[36px]">
+                <Link key={s.id} href={lienSalon(s.id)} className="mt-1 inline-flex min-h-[44px] items-center gap-1.5 text-[15px] text-primary underline underline-offset-[3px] hover:text-[color:var(--salvia-texte)] sm:min-h-[36px]">
                   <MapPin className="h-4 w-4 shrink-0" aria-hidden />
                   {[s.nom, phraseJours(s.jours, i18n.language?.startsWith('en') ? 'en' : 'fr'), s.moment === 'a_valider' || s.moment === 'a_dater' ? t(`salons.campagne.${s.moment}`) : ''].filter(Boolean).join(' · ')}
                 </Link>

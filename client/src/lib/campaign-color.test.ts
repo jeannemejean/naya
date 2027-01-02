@@ -29,8 +29,8 @@ describe("campaign-color — couleur déterministe par campagne", () => {
 
   it("badge lisible : fond clair + texte foncé de même teinte", () => {
     const s = campaignBadgeStyle(3);
-    expect(s.backgroundColor).toMatch(/hsl\(\d+, 68%, 92%\)/);
-    expect(s.color).toMatch(/hsl\(\d+, 55%, 30%\)/);
+    expect(s.backgroundColor).toMatch(/hsl\(\d+, var\(--campagne-sat-fond\), 92%\)/);
+    expect(s.color).toMatch(/hsl\(\d+, var\(--campagne-sat-texte\), 30%\)/);
   });
 });
 

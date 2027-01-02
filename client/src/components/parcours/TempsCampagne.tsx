@@ -21,14 +21,14 @@ function Temps({ n, titre, vif, lien, action, dernier, children }: {
   return (
     <li className="relative flex gap-3 pb-4 last:pb-0">
       {!dernier && <span aria-hidden="true" className="absolute bottom-0 left-[15px] top-8 w-px bg-border" />}
-      <span aria-hidden="true" className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[14px] font-semibold tabular-nums", vif ? "bg-[#3957A3] text-white" : "bg-muted text-muted-foreground")}>{n}</span>
+      <span aria-hidden="true" className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[14px] font-semibold tabular-nums", vif ? "bg-[color:var(--primary)] text-white" : "bg-muted text-muted-foreground")}>{n}</span>
       <div className="min-w-0 flex-1 sm:flex sm:items-start sm:gap-4">
         <div className="min-w-0 flex-1 pt-1">
           <h4 className="text-[15px] font-semibold leading-snug text-foreground">{titre}</h4>
-          <div className="mt-0.5 space-y-0.5 text-[14px] leading-snug text-[#4B5269]">{children}</div>
+          <div className="mt-0.5 space-y-0.5 text-[14px] leading-snug text-[color:var(--chiffre-doux)]">{children}</div>
         </div>
         {lien && action && (
-          <Link href={lien} className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-md text-[14px] font-semibold text-[#3957A3] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <Link href={lien} className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-md text-[14px] font-semibold text-[color:var(--primary)] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             {action}<ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         )}

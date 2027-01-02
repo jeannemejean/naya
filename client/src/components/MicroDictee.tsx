@@ -68,7 +68,7 @@ export function MicroDictee({ onTexte, desactive = false, parler }: { onTexte: (
       <button type="button" disabled={desactive || etat === "transcription"} onClick={etat === "ecoute" ? arreter : demarrer}
         aria-label={etat === "ecoute" ? t("relais.micro.arreter") : dire}
         className={cn("flex h-11 w-11 items-center justify-center rounded-full text-white shadow-sm transition-colors disabled:opacity-50",
-          etat === "ecoute" ? "bg-destructive animate-pulse" : "bg-[#3957A3] hover:bg-[#2f4a8c]")}>
+          etat === "ecoute" ? "bg-destructive animate-pulse" : "bg-[color:var(--primary)] hover:bg-[color:var(--primaire-fonce)]")}>
         {etat === "transcription" ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : etat === "ecoute" ? <Square className="h-4 w-4" aria-hidden /> : <Mic className="h-5 w-5" aria-hidden />}
       </button>
       <span className="text-[13px] text-muted-foreground" aria-live="polite">

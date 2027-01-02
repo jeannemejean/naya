@@ -84,7 +84,7 @@ export default function TaskFeedbackModal({ task, open, onClose, onConfirm, isPe
  onClick={() => setFeedbackType(ft.id)}
  className={`px-2.5 py-1 rounded-md text-xs transition-all border ${
  feedbackType === ft.id
- ? 'bg-naya-olive text-white border-slate-900 '
+ ? 'bg-naya-olive text-white border-[color:var(--ardoise)] '
  : 'bg-white text-naya-olive-55 border-naya-olive-18 hover:border-naya-olive-18 '
  }`}
  >
@@ -103,7 +103,7 @@ export default function TaskFeedbackModal({ task, open, onClose, onConfirm, isPe
  onClick={() => setReason(r.id)}
  className={`px-2.5 py-1 rounded-md text-xs transition-all border ${
  reason === r.id
- ? 'bg-naya-olive text-white border-slate-900 '
+ ? 'bg-naya-olive text-white border-[color:var(--ardoise)] '
  : 'bg-white text-naya-olive-55 border-naya-olive-18 hover:border-naya-olive-18 '
  }`}
  >

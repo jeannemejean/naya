@@ -11,7 +11,7 @@ const RAISONS = ["modifiee", "expiree", "deja_annulee", "introuvable"] as const;
 type Suivi = { statut: "envoi" } | { statut: "annule" } | { statut: "erreur"; cle: string };
 
 export const styleLigneAgent: React.CSSProperties = {
-  fontFamily: '"IBM Plex Mono", monospace',
+  fontFamily: 'var(--police-chiffres)',
   fontSize: '0.5625rem',
   letterSpacing: '0.02em',
   fontWeight: 300,

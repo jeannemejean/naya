@@ -5,12 +5,12 @@ import { photoDuJour } from "@shared/saisons";
 import { DecorSaison } from "./DecorSaison";
 
 // Dégradé espresso à gauche : le texte blanc est toujours posé sur un voile (spec, règle 5).
-const VOILE = "linear-gradient(90deg, rgba(46,42,36,.62), rgba(46,42,36,.08) 70%)";
+const VOILE = "linear-gradient(90deg, rgb(var(--ton-nuit-rgb)/.62), rgb(var(--ton-nuit-rgb)/.08) 70%)";
 
 // Repli sans photo : la touche de saison assombrie vers l'ancre, pour que le texte clair passe 4,5:1
 // sur toute la largeur, voile compris ou non (touche1 pure : le printemps tombait à ~3:1 dès 30 %).
 // Aussi posé sous la photo : le texte reste lisible pendant son chargement.
-const REPLI = "color-mix(in srgb, var(--touche-1) 35%, #1F2B4D)";
+const REPLI = "color-mix(in srgb, var(--touche-1) 35%, var(--nuit))";
 
 // La couleur de saison est là tout de suite ; la photo arrive en fondu par-dessus, sans saut de mise en page.
 function PhotoSaison({ src }: { src: string }) {

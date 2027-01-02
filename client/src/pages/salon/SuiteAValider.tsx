@@ -32,10 +32,10 @@ export function Ligne({ ligne: l, nom, coche, onBasculer }: { ligne: LigneSuite;
   return (
     <li>
       <label className="flex cursor-pointer items-start gap-3 py-3">
-        <input type="checkbox" checked={coche} onChange={onBasculer} className="mt-1 h-5 w-5 shrink-0 accent-[#3957A3]" />
+        <input type="checkbox" checked={coche} onChange={onBasculer} className="mt-1 h-5 w-5 shrink-0 accent-[color:var(--primary)]" />
         <span className={`min-w-0 flex-1 ${coche ? "" : "opacity-60"}`}>
           <span className="font-semibold">{titre}</span>
-          {repris && <span className="ml-2 inline-block whitespace-nowrap rounded-full bg-accent px-2.5 py-0.5 text-[13px] text-[#2D4683]">{t("salons.suite.dejaPrevu")}</span>}
+          {repris && <span className="ml-2 inline-block whitespace-nowrap rounded-full bg-accent px-2.5 py-0.5 text-[13px] text-[color:var(--salvia-texte)]">{t("salons.suite.dejaPrevu")}</span>}
           <span className={`block text-[15px] ${GRIS}`}>{detail}</span>
           {l.genre === "post" && l.role === "annonce" && !l.repris && l.idee && <span className="mt-1 block text-[15px]">{l.idee}</span>}
           {l.genre === "post" && l.role !== "annonce" && <span className={`mt-1 block text-[15px] ${GRIS}`}>{t("salons.suite.avecNotes")}</span>}

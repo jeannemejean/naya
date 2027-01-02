@@ -28,7 +28,7 @@ function Message({ leadId, m, registre }: { leadId: number; m: MessageRevue; reg
     <div className="space-y-1">
       <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
         <span className="font-medium uppercase tracking-wide">{t(`engagement.message.${m.canal}`)}</span>
-        {m.aRevoir && !enregistre && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-800">{t("engagement.aRevoir")}</span>}
+        {m.aRevoir && !enregistre && <span className="rounded-full bg-[color:var(--task-sulphur)] px-2 py-0.5 text-[color:var(--task-sulphur-text)]">{t("engagement.aRevoir")}</span>}
         {enregistre && <span role="status">{t("engagement.enregistre")}</span>}
       </div>
       <Textarea

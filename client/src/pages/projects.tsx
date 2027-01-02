@@ -30,14 +30,10 @@ import { BrandDnaEditor } from "@/components/brand-dna-editor";
 import MilestoneRoadmap from "@/pages/project/MilestoneRoadmap";
 import { ProjectStatusNote, StatusNotePopover, SUCCESS_MODE_COLORS } from "@/components/accueil-retire/ActiveProjectBand";
 import { useLocation } from "wouter";
+import { COULEUR_PROJET_DEFAUT, COULEURS_A_CHOISIR as PROJECT_COLORS } from "@/lib/couleurs-projet";
 import { formatLocalDate, jourLocalDans } from "@/lib/dateUtils";
 import type { Project, ProjectGoal, Client, Task } from "@shared/schema";
 import { GestionGroupesMarques } from "@/components/groupes/GroupesMarques";
-
-const PROJECT_COLORS = [
- "#6366f1", "#8b5cf6", "#ec4899", "#f97316", 
- "#10b981", "#06b6d4", "#f59e0b", "#64748b"
-];
 
 const PROJECT_TYPE_ICONS: Record<string, string> = {
  "Business": "▶",
@@ -53,9 +49,9 @@ const PROJECT_TYPE_ICONS: Record<string, string> = {
 const typeProjetAffiche = (t: (c: string, o?: any) => string, type: string) => t(`typesProjet.${type}`, { defaultValue: type });
 
 const MONETIZATION_LABELS: Record<string, { labelKey: string; color: string }> = {
- "revenue-now": { labelKey: "projectsPage.monetization.revenueNow", color: "bg-[rgba(158,126,135,0.20)] text-[#6E2F3A] " },
- "authority-building": { labelKey: "projectsPage.monetization.authorityBuilding", color: "bg-[rgba(125,143,168,0.20)] text-[#2D4683] " },
- "exploratory": { labelKey: "projectsPage.monetization.exploratory", color: "bg-[rgba(212,201,122,0.20)] text-[#2E4652] " },
+ "revenue-now": { labelKey: "projectsPage.monetization.revenueNow", color: "bg-[rgb(var(--ton-rose-rgb)/0.20)] text-[color:var(--mauve-texte)] " },
+ "authority-building": { labelKey: "projectsPage.monetization.authorityBuilding", color: "bg-[rgb(var(--ton-bleu-rgb)/0.20)] text-[color:var(--salvia-texte)] " },
+ "exploratory": { labelKey: "projectsPage.monetization.exploratory", color: "bg-[rgb(var(--ton-jaune-rgb)/0.20)] text-[color:var(--sulphur-texte)] " },
  "none": { labelKey: "projectsPage.monetization.nonCommercial", color: "bg-naya-olive-10 text-naya-olive " },
 };
 
@@ -78,7 +74,7 @@ const createProjectSchema = (t: (k: string) => string) => z.object({
  category: z.string().optional(),
  dailyTimeBudgetHours: z.coerce.number().int().min(0).max(16).optional(),
  icon: z.string().default("◇"),
- color: z.string().default("#6366f1"),
+ color: z.string().default(COULEUR_PROJET_DEFAUT),
  // Perso vs client (axe orthogonal à type/category). Les champs client ne sont
  // pertinents que si projectKind === 'client' (clientName alors obligatoire).
  projectKind: z.enum(["personal", "client"]).default("personal"),
@@ -108,7 +104,7 @@ const CATEGORY_COLORS: Record<string, string> = {
  conversion: 'bg-accent/10 text-accent',
  engagement: 'bg-info/10 text-info',
  visibility: 'bg-primary/10 text-primary',
- planning: 'bg-[rgba(158,126,135,0.20)] text-[#6E2F3A] ',
+ planning: 'bg-[rgb(var(--ton-rose-rgb)/0.20)] text-[color:var(--mauve-texte)] ',
 };
 
 function ProjectTasksPanel({ project }: { project: Project }) {
@@ -193,7 +189,7 @@ function ProjectTasksPanel({ project }: { project: Project }) {
  <div
  key={task.id}
  className="flex items-start gap-2.5 p-2.5 rounded-lg border border-naya-olive-18"
- style={{ borderLeftWidth: 3, borderLeftColor: project.color || '#6366f1' }}
+ style={{ borderLeftWidth: 3, borderLeftColor: project.color || COULEUR_PROJET_DEFAUT }}
  >
  <button
  onClick={() => toggleTaskMutation.mutate(task.id)}
@@ -276,14 +272,14 @@ function ProjectCard({ project, overcommitted = false }: { project: Project; ove
  onClick={() => ouvrir()}
  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ouvrir(); } }}
  className="hover:shadow-rest transition-shadow border-naya-olive-18 overflow-hidden cursor-pointer"
- style={overcommitted && project.category === "revenue" ? { borderLeft: "3px solid rgba(212,201,122,0.75)" } : undefined}
+ style={overcommitted && project.category === "revenue" ? { borderLeft: "3px solid rgb(var(--ton-jaune-rgb)/0.75)" } : undefined}
  >
  <CardContent className="p-5">
  <div className="flex items-start justify-between mb-3">
  <div className="flex items-center gap-2">
  <div
  className="w-3 h-3 rounded-full flex-shrink-0"
- style={{ backgroundColor: project.color || '#6366f1' }}
+ style={{ backgroundColor: project.color || COULEUR_PROJET_DEFAUT }}
  />
  <span className="text-xl">{project.icon || '◇'}</span>
  </div>
@@ -295,7 +291,7 @@ function ProjectCard({ project, overcommitted = false }: { project: Project; ove
  {typeProjetAffiche(t, project.type)}
  </Badge>
  {overcommitted && (
- <Badge variant="outline" className="text-[10px] h-5 border-[rgba(212,201,122,0.55)] bg-[rgba(212,201,122,0.18)] text-[#2E4652]" title={t("projectsPage.planningChargeTitre")}>
+ <Badge variant="outline" className="text-[10px] h-5 border-[rgb(var(--ton-jaune-rgb)/0.55)] bg-[rgb(var(--ton-jaune-rgb)/0.18)] text-[color:var(--sulphur-texte)]" title={t("projectsPage.planningChargeTitre")}>
  {t("projectsPage.planningCharge")}
  </Badge>
  )}
@@ -330,7 +326,7 @@ function ProjectCard({ project, overcommitted = false }: { project: Project; ove
  </span>
  <span className={`text-[10px] px-2 py-0.5 rounded-full ${
  project.projectStatus === 'active' ? 'bg-naya-olive-10 text-naya-olive ' :
- project.projectStatus === 'paused' ? 'bg-[rgba(212,201,122,0.20)] text-[#2E4652]' :
+ project.projectStatus === 'paused' ? 'bg-[rgb(var(--ton-jaune-rgb)/0.20)] text-[color:var(--sulphur-texte)]' :
  'bg-naya-olive-10 text-naya-olive-55'
  }`}>
  {t(`typesProjet.etat.${project.projectStatus || 'active'}`, { defaultValue: project.projectStatus ?? '' })}
@@ -503,7 +499,7 @@ export default function Projects({ onSearchClick }: ProjectsProps) {
  category: "",
  dailyTimeBudgetHours: undefined,
  icon: "◇",
- color: "#6366f1",
+ color: COULEUR_PROJET_DEFAUT,
  projectKind: "personal",
  clientName: "",
  clientContact: "",
@@ -553,7 +549,7 @@ export default function Projects({ onSearchClick }: ProjectsProps) {
  <div className="flex-1 flex flex-col overflow-hidden">
  <OngletsEspace />
  <header className="bg-card border-b border-border px-6 py-4 relative overflow-hidden flex-shrink-0">
- <div className="absolute top-0 left-0 right-0 h-[3px]" style={{ background: 'linear-gradient(90deg, #6C5CE7, #a78bfa, #fd79a8, #fdcb6e)' }} />
+ <div className="absolute top-0 left-0 right-0 h-[3px]" style={{ background: 'var(--lisere)' }} />
  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
  <div className="min-w-0">
  <h1 className="text-2xl font-bold tracking-tight text-foreground">{t('projects.title')}</h1>
@@ -769,7 +765,7 @@ export default function Projects({ onSearchClick }: ProjectsProps) {
  key={color}
  type="button"
  onClick={() => setSelectedColor(color)}
- className={`w-7 h-7 rounded-full border-2 transition-transform hover:scale-110 ${selectedColor === color ? 'border-slate-900 scale-110' : 'border-transparent'}`}
+ className={`w-7 h-7 rounded-full border-2 transition-transform hover:scale-110 ${selectedColor === color ? 'border-[color:var(--ardoise)] scale-110' : 'border-transparent'}`}
  style={{ backgroundColor: color }}
  />
  ))}
@@ -863,7 +859,7 @@ export default function Projects({ onSearchClick }: ProjectsProps) {
  <div className="flex items-center gap-3">
  <div
  className="w-4 h-4 rounded-full"
- style={{ backgroundColor: selectedProject.color || '#6366f1' }}
+ style={{ backgroundColor: selectedProject.color || COULEUR_PROJET_DEFAUT }}
  />
  <span className="text-2xl">{selectedProject.icon || '◇'}</span>
  <SheetTitle>{selectedProject.name}</SheetTitle>
@@ -906,7 +902,7 @@ export default function Projects({ onSearchClick }: ProjectsProps) {
  <Button
  size="sm"
  variant="ghost"
- className="gap-1 text-naya-mauve hover:text-[#6E2F3A]"
+ className="gap-1 text-naya-mauve hover:text-[color:var(--mauve-texte)]"
  onClick={() => deleteProjectMutation.mutate(selectedProject.id)}
  disabled={deleteProjectMutation.isPending}
  >
@@ -994,7 +990,7 @@ export default function Projects({ onSearchClick }: ProjectsProps) {
  <Button
  size="sm"
  variant="outline"
- className="gap-1.5 h-7 text-xs border-naya-olive-18 text-[#2D4683] hover:bg-naya-olive-06 :bg-indigo-900/30"
+ className="gap-1.5 h-7 text-xs border-naya-olive-18 text-[color:var(--salvia-texte)] hover:bg-naya-olive-06"
  onClick={() => generateTasksMutation.mutate(goal.id)}
  disabled={generateTasksMutation.isPending}
  >

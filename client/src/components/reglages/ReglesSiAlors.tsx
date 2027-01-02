@@ -211,7 +211,7 @@ export default function ReglesSiAlors({ projectId }: { projectId: number | null 
  </div>
  </div>
  <div className="flex gap-2">
- <Button onClick={handleConfirmRule} disabled={createMutation.isPending} className="bg-naya-olive hover:bg-emerald-700">
+ <Button onClick={handleConfirmRule} disabled={createMutation.isPending} className="bg-naya-olive hover:bg-[color:var(--olive-survol)]">
  {createMutation.isPending ? (
  <>
  <Loader2 className="h-4 w-4 animate-spin mr-1" />
@@ -378,7 +378,7 @@ function TriggerCard({
  ? "bg-naya-olive-10 text-naya-olive border-0"
  : isDismissed
  ? "bg-naya-olive-10 text-naya-cream0 "
- : "border-[rgba(212,201,122,0.45)] text-[#2E4652] "
+ : "border-[rgb(var(--ton-jaune-rgb)/0.45)] text-[color:var(--sulphur-texte)] "
  }>
  {isTriggered ? t('strategy.triggered') : isDismissed ? t('strategy.dismissed') : t('strategy.watching')}
  </Badge>
@@ -411,7 +411,7 @@ function TriggerCard({
  <Button size="sm" variant="ghost" onClick={onStartEdit} className="h-7 w-7 p-0 text-naya-olive-35 hover:text-naya-olive-70">
  <Edit2 className="h-3.5 w-3.5" />
  </Button>
- <Button size="sm" variant="ghost" onClick={onDismiss} className="h-7 w-7 p-0 text-naya-olive-35 hover:text-[#2E4652]">
+ <Button size="sm" variant="ghost" onClick={onDismiss} className="h-7 w-7 p-0 text-naya-olive-35 hover:text-[color:var(--sulphur-texte)]">
  <X className="h-3.5 w-3.5" />
  </Button>
  </>

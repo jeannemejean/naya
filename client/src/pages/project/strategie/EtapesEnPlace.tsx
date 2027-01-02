@@ -23,7 +23,7 @@ export default function EtapesEnPlace({ projectId, objectifs, saufObjectif }: { 
           <h4 className="font-semibold [overflow-wrap:anywhere]">{g.titre}</h4>
           <ul>
             {g.etapes.map((m) => (
-              <li key={m.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-[rgba(34,39,58,0.1)] py-2 first:border-t-0">
+              <li key={m.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-[rgb(var(--naya-olive-rgb)/0.1)] py-2 first:border-t-0">
                 <span className="min-w-0 [overflow-wrap:anywhere]">{m.title}{m.status === "locked" && <span className={`block text-[14px] ${GRIS}`}>{t("strategies.enPlace.attend")}</span>}</span>
                 {m.status !== "locked" && <button type="button" className={BOUTON} disabled={valider.isPending} aria-label={t("strategies.enPlace.faitX", { titre: m.title })} onClick={() => valider.mutate(m.id)}>{t("strategies.enPlace.fait")}</button>}
               </li>

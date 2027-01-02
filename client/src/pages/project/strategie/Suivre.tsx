@@ -162,7 +162,7 @@ export default function Suivre({ projectId, vue }: { projectId: number; vue: Vue
             </>
           )}
           {st.arret && (
-            <div className="mt-4 border-t border-[rgba(34,39,58,0.14)] pt-4">
+            <div className="mt-4 border-t border-[rgb(var(--naya-olive-rgb)/0.14)] pt-4">
               <p className="font-semibold">{t("strategies.suivre.arret", { jour: jour(st.arret.date, true) })}</p>
               <p>{t("strategies.suivre.arretVoulu", { seuil: ceQueCaDonne(t, l, st.arret.mesure, st.unite, st.arret.seuil) })} {st.arret.valeur === null ? t("strategies.suivre.arretInconnu") : manque <= 0 ? t("strategies.suivre.arretAtteint", { count: st.arret.valeur, n: nb(st.arret.valeur, l) }) : t("strategies.suivre.arretManque", { count: manque, n: nb(manque, l) })}</p>
             </div>

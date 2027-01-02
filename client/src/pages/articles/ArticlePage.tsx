@@ -52,7 +52,7 @@ export default function ArticlePage({ id, onSearchClick }: { id: number; onSearc
                 {data.publie ? t("articles.page.publie") : t("articles.page.finir")}
               </p>
               {data.aRevoir.length > 0 && (
-                <section className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-[13px] text-amber-900">
+                <section className="rounded-xl border border-[color:var(--attente-trait-fort)] bg-[color:var(--attente-fond)] p-3 text-[13px] text-[color:var(--attente-texte-fort)]">
                   <p className="font-medium">{t("articles.page.aRevoir")}</p>
                   <ul className="mt-1 list-disc space-y-0.5 pl-5">{data.aRevoir.map((r, i) => {
                     const a = lireARevoir(r);

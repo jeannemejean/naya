@@ -55,7 +55,7 @@ export default function BarreTelephone({ onSearchClick }: { onSearchClick?: () =
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <nav aria-label={t("navigation.espaces")} className="fixed inset-x-0 bottom-0 z-40 bg-sidebar px-1 pb-[max(8px,env(safe-area-inset-bottom))] pt-1.5 text-[#E3EAF0]">
+      <nav aria-label={t("navigation.espaces")} className="fixed inset-x-0 bottom-0 z-40 bg-sidebar px-1 pb-[max(8px,env(safe-area-inset-bottom))] pt-1.5 text-[color:var(--menu-texte)]">
         <ul className="grid grid-cols-5">
           {entreesBarre(ESPACES, true, true).map((e) => {
             const Icone = ICONES[e.id] ?? Sun, courant = e.id === actif;

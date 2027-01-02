@@ -50,7 +50,7 @@ function Marque({ r, salon, geste, discret, onCocher }: Gestes & { r: VueRencont
   return (
     <li className="py-1">
       <label className="flex min-h-[52px] cursor-pointer items-center gap-3 py-2">
-        <input type="checkbox" checked={r.vue} onChange={onCocher} className="h-6 w-6 shrink-0 accent-[#3957A3]" />
+        <input type="checkbox" checked={r.vue} onChange={onCocher} className="h-6 w-6 shrink-0 accent-[color:var(--primary)]" />
         <span className="min-w-0">
           <span className="block font-semibold">{r.nom}</span>
           {(r.personne || !r.prevenue) && <span className={`block text-[15px] ${GRIS}`}>{[r.personne, r.prevenue ? null : t("salons.marques.croisee")].filter(Boolean).join(" · ")}</span>}

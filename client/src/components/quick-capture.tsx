@@ -17,12 +17,12 @@ import type { QuickCaptureEntry, MilestoneTrigger } from "@shared/schema";
 
 const CLASSIFIED_TYPE_CONFIG: Record<string, { icon: string; colorClass: string; noteKey?: string }> = {
   task:               { icon: "✓",  colorClass: "bg-naya-olive-10 text-naya-olive border-naya-olive-18" },
-  idea:               { icon: "◆",  colorClass: "bg-[rgba(212,201,122,0.18)] text-[#2E4652] border-[rgba(212,201,122,0.35)]" },
+  idea:               { icon: "◆",  colorClass: "bg-[rgb(var(--ton-jaune-rgb)/0.18)] text-[color:var(--sulphur-texte)] border-[rgb(var(--ton-jaune-rgb)/0.35)]" },
   note:               { icon: "—",  colorClass: "bg-naya-olive-06 text-naya-olive-70 border-naya-olive-10" },
-  reminder:           { icon: "○",  colorClass: "bg-[rgba(212,201,122,0.12)] text-[#2E4652] border-[rgba(212,201,122,0.25)]" },
+  reminder:           { icon: "○",  colorClass: "bg-[rgb(var(--ton-jaune-rgb)/0.12)] text-[color:var(--sulphur-texte)] border-[rgb(var(--ton-jaune-rgb)/0.25)]" },
   unknown:            { icon: "?",  colorClass: "bg-naya-olive-06 text-naya-olive-55 border-naya-olive-10" },
-  emotional_signal:   { icon: "♥",  colorClass: "bg-[rgba(158,126,135,0.18)] text-[#6E2F3A] border-[rgba(158,126,135,0.35)]", noteKey: "nayaNotedEmotional" },
-  behavioral_insight: { icon: "◈",  colorClass: "bg-[rgba(125,143,168,0.18)] text-[#2D4683] border-[rgba(125,143,168,0.35)]", noteKey: "nayaLoggedPattern" },
+  emotional_signal:   { icon: "♥",  colorClass: "bg-[rgb(var(--ton-rose-rgb)/0.18)] text-[color:var(--mauve-texte)] border-[rgb(var(--ton-rose-rgb)/0.35)]", noteKey: "nayaNotedEmotional" },
+  behavioral_insight: { icon: "◈",  colorClass: "bg-[rgb(var(--ton-bleu-rgb)/0.18)] text-[color:var(--salvia-texte)] border-[rgb(var(--ton-bleu-rgb)/0.35)]", noteKey: "nayaLoggedPattern" },
   milestone_trigger:  { icon: "⬡",  colorClass: "bg-naya-olive-10 text-naya-olive border-naya-olive-18", noteKey: "nayaCreatedRule" },
 };
 

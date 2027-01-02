@@ -202,10 +202,10 @@ const STATUS_BADGES: Record<string, { variant: "outline" | "default" | "secondar
 };
 
 const TYPE_COLORS: Record<string, string> = {
- content: "bg-[rgba(158,126,135,0.20)] text-[#6E2F3A]",
- outreach: "bg-[rgba(125,143,168,0.20)] text-[#2D4683]",
+ content: "bg-[rgb(var(--ton-rose-rgb)/0.20)] text-[color:var(--mauve-texte)]",
+ outreach: "bg-[rgb(var(--ton-bleu-rgb)/0.20)] text-[color:var(--salvia-texte)]",
  admin: "bg-naya-olive-10 text-naya-olive-70",
- planning: "bg-[rgba(212,201,122,0.20)] text-[#2E4652]",
+ planning: "bg-[rgb(var(--ton-jaune-rgb)/0.20)] text-[color:var(--sulphur-texte)]",
 };
 
 const ENERGY_ICONS: Record<string, typeof Brain> = {
@@ -216,7 +216,7 @@ const ENERGY_ICONS: Record<string, typeof Brain> = {
  execution: Zap,
 };
 
-const INSIGHT_COLORS = ["bg-naya-salvia", "bg-naya-mauve", "bg-[rgba(125,143,168,0.55)]", "bg-naya-olive"];
+const INSIGHT_COLORS = ["bg-[color:var(--serie-b)]", "bg-naya-mauve", "bg-[color:var(--serie-d)]", "bg-naya-olive"];
 
 const DURATION_OPTIONS = [
  { value: "1_week", labelKey: "campaigns.duration1Week" },
@@ -386,7 +386,7 @@ function CampaignArchitectureSections({ campaign }: { campaign: Campaign }) {
  <p className="text-[10px] text-naya-olive-35 mb-0.5">{t('campaigns.tone')}</p>
  <div className="flex flex-wrap gap-1">
  {mf.toneKeywords.map((kw, i) => (
- <span key={i} className="px-2 py-0.5 rounded-full bg-naya-olive-06 text-[#2D4683] text-[10px]">{kw}</span>
+ <span key={i} className="px-2 py-0.5 rounded-full bg-naya-olive-06 text-[color:var(--salvia-texte)] text-[10px]">{kw}</span>
  ))}
  </div>
  </div>
@@ -396,7 +396,7 @@ function CampaignArchitectureSections({ campaign }: { campaign: Campaign }) {
  <p className="text-[10px] text-naya-olive-35 mb-0.5">{t('campaigns.avoid')}</p>
  <div className="flex flex-wrap gap-1">
  {mf.thingsToAvoid.map((item, i) => (
- <span key={i} className="px-2 py-0.5 rounded-full bg-[rgba(158,126,135,0.12)] text-[#6E2F3A] text-[10px]">{item}</span>
+ <span key={i} className="px-2 py-0.5 rounded-full bg-[rgb(var(--ton-rose-rgb)/0.12)] text-[color:var(--mauve-texte)] text-[10px]">{item}</span>
  ))}
  </div>
  </div>
@@ -669,7 +669,7 @@ function DetailTasksByPhase({ campaignTasks, generatedTasks }: { campaignTasks: 
  href={taskLink}
  className={`flex items-center gap-3 p-3 rounded-lg border group cursor-pointer transition-colors
  bg-white border-naya-olive-18
- hover:border-naya-olive-18 hover:bg-naya-olive-06/30`}
+ hover:border-naya-olive-18 hover:bg-[color:var(--voile-fort-30)]`}
  >
  {cardContent}
  </Link>
@@ -1233,7 +1233,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  <div className="flex-1 flex flex-col overflow-hidden">
  <OngletsEspace />
  <header className="bg-card border-b border-border px-4 md:px-6 py-4 relative overflow-hidden flex-shrink-0">
- <div className="absolute top-0 left-0 right-0 h-[3px]" style={{ background: 'linear-gradient(90deg, #6C5CE7, #a78bfa, #fd79a8, #fdcb6e)' }} />
+ <div className="absolute top-0 left-0 right-0 h-[3px]" style={{ background: 'var(--lisere)' }} />
  <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
  <div className="min-w-0">
  <h1 className="text-xl md:text-2xl font-bold tracking-tight text-foreground">
@@ -1410,9 +1410,9 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  ))}
  </div>
  {durationWarning && (
- <div className="flex items-start gap-2 mt-2 p-2 rounded-lg bg-[rgba(212,201,122,0.12)] border border-[rgba(212,201,122,0.35)] ">
+ <div className="flex items-start gap-2 mt-2 p-2 rounded-lg bg-[rgb(var(--ton-jaune-rgb)/0.12)] border border-[rgb(var(--ton-jaune-rgb)/0.35)] ">
  <AlertTriangle className="h-3.5 w-3.5 text-naya-sulphur mt-0.5 flex-shrink-0" />
- <p className="text-xs text-[#2E4652] ">{t(durationWarning)}</p>
+ <p className="text-xs text-[color:var(--sulphur-texte)] ">{t(durationWarning)}</p>
  </div>
  )}
  </div>
@@ -1553,20 +1553,20 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  )}
  </div>
  {selectedCampaign.objective && selectedCampaign.duration && getDurationWarning(selectedCampaign.objective, selectedCampaign.duration) && (
- <div className="flex items-center gap-2 mt-2 p-2.5 bg-[rgba(212,201,122,0.12)] border border-[rgba(212,201,122,0.35)] rounded-lg">
+ <div className="flex items-center gap-2 mt-2 p-2.5 bg-[rgb(var(--ton-jaune-rgb)/0.12)] border border-[rgb(var(--ton-jaune-rgb)/0.35)] rounded-lg">
  <AlertTriangle className="h-4 w-4 text-naya-sulphur flex-shrink-0" />
- <p className="text-xs text-[#2E4652] ">{t(getDurationWarning(selectedCampaign.objective, selectedCampaign.duration)!)}</p>
+ <p className="text-xs text-[color:var(--sulphur-texte)] ">{t(getDurationWarning(selectedCampaign.objective, selectedCampaign.duration)!)}</p>
  </div>
  )}
  </div>
 
  {/* Prospection liée */}
  {(selectedCampaign as any).linkedProspectionCampaignId && (
- <div className="bg-[rgba(158,126,135,0.12)] rounded-lg p-3 border border-[rgba(158,126,135,0.35)] flex items-center gap-3">
+ <div className="bg-[rgb(var(--ton-rose-rgb)/0.12)] rounded-lg p-3 border border-[rgb(var(--ton-rose-rgb)/0.35)] flex items-center gap-3">
  <span className="text-lg font-display">→</span>
  <div className="flex-1 min-w-0">
- <p className="text-xs font-medium text-[#6E2F3A]">Campagne de prospection associée</p>
- <p className="text-[11px] text-[#6E2F3A] mt-0.5">Naya a créé une campagne de prospection liée à cet objectif.</p>
+ <p className="text-xs font-medium text-[color:var(--mauve-texte)]">Campagne de prospection associée</p>
+ <p className="text-[11px] text-[color:var(--mauve-texte)] mt-0.5">Naya a créé une campagne de prospection liée à cet objectif.</p>
  </div>
  <a href="/outreach" className="text-xs px-2.5 py-1 bg-naya-olive text-white rounded-md hover:opacity-90 transition-colors flex-shrink-0">
  Voir →
@@ -1577,7 +1577,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  {/* Core Message */}
  {selectedCampaign.coreMessage && (
  <div className="bg-naya-olive-06 rounded-lg p-4 border-l-4 border-naya-salvia ">
- <p className="text-[10px] text-[#2D4683] mb-1">{t('campaigns.coreMessage')}</p>
+ <p className="text-[10px] text-[color:var(--salvia-texte)] mb-1">{t('campaigns.coreMessage')}</p>
  <p className="text-sm text-naya-olive-70 leading-relaxed">{selectedCampaign.coreMessage}</p>
  </div>
  )}
@@ -1728,16 +1728,16 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  )}
  </div>
  {selectedCampaign.objective && selectedCampaign.duration && getDurationWarning(selectedCampaign.objective, selectedCampaign.duration) && (
- <div className="flex items-center gap-2 p-2.5 bg-[rgba(212,201,122,0.12)] border border-[rgba(212,201,122,0.35)] rounded-lg">
+ <div className="flex items-center gap-2 p-2.5 bg-[rgb(var(--ton-jaune-rgb)/0.12)] border border-[rgb(var(--ton-jaune-rgb)/0.35)] rounded-lg">
  <AlertTriangle className="h-4 w-4 text-naya-sulphur flex-shrink-0" />
- <p className="text-xs text-[#2E4652] ">{t(getDurationWarning(selectedCampaign.objective, selectedCampaign.duration)!)}</p>
+ <p className="text-xs text-[color:var(--sulphur-texte)] ">{t(getDurationWarning(selectedCampaign.objective, selectedCampaign.duration)!)}</p>
  </div>
  )}
  </div>
  {/* Au-dessus du parcours : la question suit le geste, sans avoir à descendre. */}
  {selectedCampaign.status === "active" && showPauseDialog && (
- <div className="rounded-lg border border-[rgba(212,201,122,0.35)] bg-[rgba(212,201,122,0.12)] p-3 space-y-2">
- <p className="text-xs text-[#2E4652] ">{t('campaigns.pauseThisCampaign')}</p>
+ <div className="rounded-lg border border-[rgb(var(--ton-jaune-rgb)/0.35)] bg-[rgb(var(--ton-jaune-rgb)/0.12)] p-3 space-y-2">
+ <p className="text-xs text-[color:var(--sulphur-texte)] ">{t('campaigns.pauseThisCampaign')}</p>
  <p className="text-xs text-naya-olive-55">{t('campaigns.pauseDescription')}</p>
  <Textarea
  placeholder={t('campaigns.pauseAIInstruction')}
@@ -1746,7 +1746,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  className="text-xs min-h-[60px] resize-none"
  />
  <div className="flex gap-2">
- <Button size="sm" variant="outline" className="text-[#2E4652] border-[rgba(212,201,122,0.45)] hover:bg-[rgba(212,201,122,0.20)] "
+ <Button size="sm" variant="outline" className="text-[color:var(--sulphur-texte)] border-[rgb(var(--ton-jaune-rgb)/0.45)] hover:bg-[rgb(var(--ton-jaune-rgb)/0.20)] "
  onClick={() => pauseMutation.mutate({ id: selectedCampaign.id, note: pauseNoteInput })}
  disabled={pauseMutation.isPending}>
  {pauseMutation.isPending ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <Pause className="h-3.5 w-3.5 mr-1" />}
@@ -1760,7 +1760,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  )}
  {selectedCampaign.status === "paused" && (
  <div className="rounded-lg border border-naya-olive-18 bg-naya-olive-06 p-3 space-y-2">
- <p className="text-xs text-[#2D4683] ">{t('campaigns.campaignPausedLabel')}</p>
+ <p className="text-xs text-[color:var(--salvia-texte)] ">{t('campaigns.campaignPausedLabel')}</p>
  {deCote && deCote.posts + deCote.taches > 0 && (
  <p className="text-xs text-naya-olive-55">{t('campaigns.campaignPausedDescription', { posts: t('campaigns.nPosts', { count: deCote.posts }), taches: t('affichage.taches', { count: deCote.taches }) })}</p>
  )}
@@ -1842,7 +1842,7 @@ export default function Campaigns({ onSearchClick }: CampaignsProps) {
  {/* Core Message */}
  {selectedCampaign.coreMessage && (
  <div className="bg-naya-olive-06 rounded-lg p-4 border-l-4 border-naya-salvia ">
- <p className="text-[10px] text-[#2D4683] mb-1">{t('campaigns.coreMessage')}</p>
+ <p className="text-[10px] text-[color:var(--salvia-texte)] mb-1">{t('campaigns.coreMessage')}</p>
  <p className="text-sm text-naya-olive-70 leading-relaxed">{selectedCampaign.coreMessage}</p>
  </div>
  )}

@@ -29,9 +29,9 @@ export function IconeReseau({ reseau, className }: { reseau: string; className?:
 }
 
 const TON: Partial<Record<EtatVersion, string>> = {
-  vide: "bg-muted text-muted-foreground", a_relire: "bg-[rgba(57,87,163,0.1)] text-primary", echec: "bg-destructive/10 text-destructive",
+  vide: "bg-muted text-muted-foreground", a_relire: "bg-[rgb(var(--naya-salvia-rgb)/0.1)] text-primary", echec: "bg-destructive/10 text-destructive",
 };
-const TON_VALIDE = "bg-[#E3EBDC] text-[#3E5A24]";
+const TON_VALIDE = "bg-[color:var(--fond-valide)] text-[color:var(--cle-texte)]";
 
 /** Les réseaux à cocher ; aussi dans la fenêtre d'un nouveau post. */
 export function CasesReseaux({ reseaux, choisis, onChange, disabled }: {
@@ -221,7 +221,7 @@ export default function VersionsPost({ postId, signature, texteModifie = null, a
                 ))}
                 {phrases.length > 0 && (
                   <p className="mt-2 flex gap-1.5 text-[13px] leading-relaxed text-foreground" role="status">
-                    <Check className="mt-0.5 h-4 w-4 flex-shrink-0 text-[#3E5A24]" aria-hidden="true" /><span>{phrases.join(" ")}</span>
+                    <Check className="mt-0.5 h-4 w-4 flex-shrink-0 text-[color:var(--cle-texte)]" aria-hidden="true" /><span>{phrases.join(" ")}</span>
                   </p>
                 )}
               </li>

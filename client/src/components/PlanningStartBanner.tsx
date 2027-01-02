@@ -36,14 +36,14 @@ export default function PlanningStartBanner() {
  display: 'flex',
  alignItems: 'center',
  gap: 12,
- boxShadow: '0 1px 3px rgba(0,0,0,0.25)',
+ boxShadow: '0 1px 3px rgb(var(--ton-noir-rgb)/0.25)',
  }}
  >
  <div
  style={{
  width: 32,
  height: 32,
- background: 'rgba(92,122,107,0.12)',
+ background: 'rgb(var(--ton-vert-rgb)/0.12)',
  borderRadius: 8,
  display: 'flex',
  alignItems: 'center',
@@ -56,7 +56,7 @@ export default function PlanningStartBanner() {
  <div style={{ flex: 1 }}>
  <p
  style={{
- fontFamily: '"Questrial", system-ui, sans-serif',
+ fontFamily: 'var(--police-texte)',
  fontSize: '0.875rem',
  fontWeight: 500,
  color: 'var(--foreground)',
@@ -67,7 +67,7 @@ export default function PlanningStartBanner() {
  </p>
  <p
  style={{
- fontFamily: '"Questrial", system-ui, sans-serif',
+ fontFamily: 'var(--police-texte)',
  fontSize: '0.75rem',
  fontWeight: 400,
  color: 'var(--muted-foreground)',
@@ -81,7 +81,7 @@ export default function PlanningStartBanner() {
  <Link
  href="/settings"
  style={{
- fontFamily: '"Questrial", system-ui, sans-serif',
+ fontFamily: 'var(--police-texte)',
  fontSize: '0.75rem',
  fontWeight: 400,
  color: 'var(--muted-foreground)',
@@ -96,7 +96,7 @@ export default function PlanningStartBanner() {
  onClick={() => clearMutation.mutate()}
  disabled={clearMutation.isPending}
  style={{
- fontFamily: '"Questrial", system-ui, sans-serif',
+ fontFamily: 'var(--police-texte)',
  fontSize: '0.75rem',
  fontWeight: 500,
  color: 'var(--primary-foreground)',

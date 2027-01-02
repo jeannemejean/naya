@@ -71,7 +71,7 @@ export default function PageProjet({ id, onSearchClick }: { id: number; onSearch
             <Tabs value={onglet} onValueChange={(o) => navigate(lienOnglet(id, o as Onglet), { replace: true })}>
               <h1 className={`${TITRE_PAGE} [overflow-wrap:anywhere]`}>{projet.name}</h1>
               {contexte.estClient && projet.clientName && projet.clientName !== projet.name && <p className={GRIS}>{t("strategies.page.pourClient", { nom: projet.clientName })}</p>}
-              <div ref={barre} className="relative mb-6 mt-2 overflow-x-auto border-b border-[rgba(34,39,58,0.14)] [scrollbar-width:none]">
+              <div ref={barre} className="relative mb-6 mt-2 overflow-x-auto border-b border-[rgb(var(--naya-olive-rgb)/0.14)] [scrollbar-width:none]">
                 <TabsList className="h-auto justify-start gap-1 rounded-none bg-transparent p-0">
                   {ongletsDuProjet(contexte).map((o) => (
                     <TabsTrigger key={o} value={o}

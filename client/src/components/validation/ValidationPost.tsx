@@ -14,9 +14,9 @@ interface Decision { id: number; relecteur: string; decision: "validee" | "refus
 interface EtatValidation { actif: boolean; regle: "un" | "tous" | null; statut: StatutValidation | null; demandeLe: string | null; decisions: Decision[] }
 
 const STYLES: Record<StatutValidation, string> = {
-  a_valider: "bg-amber-50 text-amber-800 border-amber-200",
-  validee: "bg-emerald-50 text-emerald-800 border-emerald-200",
-  refusee: "bg-rose-50 text-rose-800 border-rose-200",
+  a_valider: "bg-[color:var(--attente-fond)] text-[color:var(--attente-texte)] border-[color:var(--attente-trait)]",
+  validee: "bg-[color:var(--accord-fond)] text-[color:var(--accord-texte)] border-[color:var(--accord-trait)]",
+  refusee: "bg-[color:var(--refus-fond)] text-[color:var(--refus-texte)] border-[color:var(--refus-trait)]",
 };
 const ICONES = { a_valider: Clock, validee: CheckCircle2, refusee: XCircle };
 

@@ -276,7 +276,7 @@ export function SocialComposer({ open, onClose, projectId, groupe = null }: {
                     className="border border-naya-olive-18 rounded-md px-2 py-1 text-xs bg-white">
                     {formatsFor(v.acc.basePlatform as Platform).map((f) => <option key={f.format} value={f.format}>{f.label}</option>)}
                   </select>
-                  {!v.ok && <span className="text-[11px] text-red-600 flex items-center gap-1"><AlertCircle className="w-3 h-3" />{v.errors[0]}</span>}
+                  {!v.ok && <span className="text-[11px] text-[color:var(--alerte-texte)] flex items-center gap-1"><AlertCircle className="w-3 h-3" />{v.errors[0]}</span>}
                 </div>
               ))}
             </div>

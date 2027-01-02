@@ -59,10 +59,10 @@ describe("taskPaletteFor", () => {
   });
 
   it("la palette est celle de la marque, pas des pastels génériques", () => {
-    // Garde la décision : les couleurs Naya sont exprimées en rgba() sur les tokens de
+    // Garde la décision : les couleurs Naya sont exprimées sur les variables de
     // marque. Un retour aux pastels hexadécimaux (#F5F2FF, #FFFBEB…) ferait tomber ce test.
     for (const p of NAYA_TASK_PALETTES) {
-      expect(p.bg, `bg ${p.bg}`).toMatch(/^rgba\(/);
+      expect(p.bg, `bg ${p.bg}`).toMatch(/^rgb\(var\(--ton-(jaune|bleu|rose|encre)-rgb\)\/0\.\d+\)$/);
     }
   });
 

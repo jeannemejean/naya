@@ -11,7 +11,7 @@ import { etatEnMots, titrePoint } from "./textes";
 
 const ICONES = { fait: Check, prevu: Clock, a_toi: PenLine, passe: AlertTriangle } as const;
 const ROND: Record<PointParcours["etat"], string> = {
-  fait: "bg-[#3957A3] text-white", prevu: "bg-[#DCE7ED] text-[#2D4683]", a_toi: "bg-[#F1E4D6] text-[#6B4A26]", passe: "bg-[#F0DADE] text-[#7A2433]",
+  fait: "bg-[color:var(--primary)] text-white", prevu: "bg-[color:var(--point-prevu)] text-[color:var(--salvia-texte)]", a_toi: "bg-[color:var(--point-a-toi)] text-[color:var(--point-a-toi-texte)]", passe: "bg-[color:var(--point-passe)] text-[color:var(--point-passe-texte)]",
 };
 
 export function IconePoint({ point, className }: { point: Pick<PointParcours, "etat" | "genre">; className?: string }) {
@@ -34,7 +34,7 @@ export function LignePoint({ point, avecProjet = false, compact = false, onOuvri
   const titre = titrePoint(t as any, point);
   const etat = etatEnMots(t as any, point);
   const reseau = point.genre === "post" ? (point.reseaux ?? [point.reseau ?? ""]).map(nomReseau).join(", ") : null;
-  const grave = point.etat === "passe" ? "font-medium text-[#7A2433]" : "text-muted-foreground";
+  const grave = point.etat === "passe" ? "font-medium text-[color:var(--point-passe-texte)]" : "text-muted-foreground";
   // Une story du jour : son heure passée ne compte plus, seule la journée.
   const heure = point.duJour ? null : point.heure;
   const texteTitre = <span className={cn("block text-[14px] leading-snug text-foreground [overflow-wrap:anywhere]", compact ? "line-clamp-3" : "line-clamp-2")}>{titre}</span>;
@@ -44,7 +44,7 @@ export function LignePoint({ point, avecProjet = false, compact = false, onOuvri
         <span className="inline-block max-w-full truncate rounded-full px-2 py-0.5 text-[11px] font-medium"
           style={{ backgroundColor: teintePastilleProjet(point.projectId).fond, color: teintePastilleProjet(point.projectId).texte }}>{point.projet}</span>
       )}
-      {point.externe && <span className="inline-block rounded-full bg-[#DCE7ED] px-2 py-0.5 text-[11px] text-[#2F3E5C]">{t("atelierV2.board.externe")}</span>}
+      {point.externe && <span className="inline-block rounded-full bg-[color:var(--point-prevu)] px-2 py-0.5 text-[11px] text-[color:var(--texte-externe)]">{t("atelierV2.board.externe")}</span>}
     </span>
   );
   const corps = compact ? (

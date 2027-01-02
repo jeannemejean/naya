@@ -67,7 +67,7 @@ export function ModernDashboardLayout({
  {headerTitle && (
  <h1
  style={{
- fontFamily: '"Questrial", system-ui, sans-serif',
+ fontFamily: 'var(--police-texte)',
  fontWeight: 500,
  fontSize: '1.75rem',
  letterSpacing: '-0.01em',
@@ -82,7 +82,7 @@ export function ModernDashboardLayout({
  {headerSubtitle && (
  <p
  style={{
- fontFamily: '"IBM Plex Mono", monospace',
+ fontFamily: 'var(--police-chiffres)',
  fontSize: '0.6875rem',
  letterSpacing: '0.02em',
  fontWeight: 300,
@@ -117,7 +117,7 @@ export function ModernDashboardLayout({
  background: 'var(--muted)',
  border: '1px solid var(--border)',
  borderRadius: 20,
- fontFamily: '"Questrial", system-ui, sans-serif',
+ fontFamily: 'var(--police-texte)',
  fontSize: '0.75rem',
  fontWeight: 300,
  color: 'var(--foreground)',
@@ -141,7 +141,7 @@ export function ModernDashboardLayout({
  color: 'var(--primary-foreground)',
  border: 'none',
  borderRadius: 4,
- fontFamily: '"Questrial", system-ui, sans-serif',
+ fontFamily: 'var(--police-texte)',
  fontSize: '0.8125rem',
  letterSpacing: '-0.01em',
  fontWeight: 500,
@@ -178,7 +178,7 @@ export function ModernDashboardLayout({
  <div className="flex items-center gap-3">
  <span
  style={{
- fontFamily: '"IBM Plex Mono", monospace',
+ fontFamily: 'var(--police-chiffres)',
  fontSize: '0.625rem',
  letterSpacing: '0.02em',
  fontWeight: 400,
@@ -189,7 +189,7 @@ export function ModernDashboardLayout({
  </span>
  <span
  style={{
- fontFamily: '"Questrial", system-ui, sans-serif',
+ fontFamily: 'var(--police-texte)',
  fontSize: '0.875rem',
  fontWeight: 500,
  color: 'var(--muted-foreground)',
@@ -231,7 +231,7 @@ export function ModernDashboardLayout({
  className="flex items-center justify-center"
  style={{
  height: 80,
- fontFamily: '"IBM Plex Mono", monospace',
+ fontFamily: 'var(--police-chiffres)',
  fontSize: '0.6875rem',
  letterSpacing: '0.02em',
  color: 'var(--muted-foreground)',

@@ -368,7 +368,7 @@ function MessagesPanel({ messages, messagesEndRef, suivi, onValider, onAnnuler, 
  <div style={{ textAlign: 'center', paddingTop: 32, paddingBottom: 32 }}>
  <p
  style={{
- fontFamily: '"Questrial", system-ui, sans-serif',
+ fontFamily: 'var(--police-texte)',
  fontSize: '1rem',
  color: 'var(--muted-foreground)',
  marginBottom: 6,
@@ -378,7 +378,7 @@ function MessagesPanel({ messages, messagesEndRef, suivi, onValider, onAnnuler, 
  </p>
  <p
  style={{
- fontFamily: '"IBM Plex Mono", monospace',
+ fontFamily: 'var(--police-chiffres)',
  fontSize: '0.625rem',
  letterSpacing: '0.02em',
  fontWeight: 300,
@@ -418,7 +418,7 @@ function MessagesPanel({ messages, messagesEndRef, suivi, onValider, onAnnuler, 
  {msg.isLoading ? (
  <span
  style={{
- fontFamily: '"Questrial", system-ui, sans-serif',
+ fontFamily: 'var(--police-texte)',
  fontSize: '0.9rem',
  color: 'var(--muted-foreground)',
  letterSpacing: '0.02em',
@@ -429,7 +429,7 @@ function MessagesPanel({ messages, messagesEndRef, suivi, onValider, onAnnuler, 
  ) : (
  <p
  style={{
- fontFamily: '"IBM Plex Mono", monospace',
+ fontFamily: 'var(--police-chiffres)',
  fontSize: '0.75rem',
  fontWeight: 300,
  lineHeight: 1.6,
@@ -519,13 +519,13 @@ export function NayaCompanionBar() {
  cursor: 'text',
  width: open ? 300 : 240,
  transition: 'width 200ms ease, border-color 150ms ease',
- boxShadow: open ? '0 0 0 3px rgba(43,45,28,0.10)' : 'none',
+ boxShadow: open ? '0 0 0 3px rgb(var(--ton-encre-rgb)/0.10)' : 'none',
  }}
  >
  <div style={{ position: 'relative', flexShrink: 0 }}>
  <span
  style={{
- fontFamily: '"Questrial", system-ui, sans-serif',
+ fontFamily: 'var(--police-texte)',
  fontSize: '0.875rem',
  fontWeight: 500,
  color: open ? 'var(--accent)' : 'var(--muted-foreground)',
@@ -559,7 +559,7 @@ export function NayaCompanionBar() {
  background: 'transparent',
  border: 'none',
  outline: 'none',
- fontFamily: '"IBM Plex Mono", monospace',
+ fontFamily: 'var(--police-chiffres)',
  fontSize: '0.75rem',
  fontWeight: 300,
  color: 'var(--foreground)',
@@ -603,7 +603,7 @@ export function NayaCompanionBar() {
  background: 'var(--card)',
  border: '1px solid var(--border)',
  borderRadius: 16,
- boxShadow: '0 24px 60px -36px rgba(43,45,28,0.40), 0 4px 16px rgba(43,45,28,0.12)',
+ boxShadow: '0 24px 60px -36px rgb(var(--ton-encre-rgb)/0.40), 0 4px 16px rgb(var(--ton-encre-rgb)/0.12)',
  }}
  >
  {/* Header */}
@@ -614,7 +614,7 @@ export function NayaCompanionBar() {
  <div className="flex items-center gap-2">
  <span
  style={{
- fontFamily: '"Questrial", system-ui, sans-serif',
+ fontFamily: 'var(--police-texte)',
  fontWeight: 600,
  fontSize: '0.9375rem',
  color: 'var(--primary-foreground)',
@@ -625,7 +625,7 @@ export function NayaCompanionBar() {
  {activeProject && (
  <span
  style={{
- fontFamily: '"IBM Plex Mono", monospace',
+ fontFamily: 'var(--police-chiffres)',
  fontSize: '0.5625rem',
  letterSpacing: '0.02em',
  fontWeight: 300,
@@ -736,14 +736,14 @@ export default function NayaCompanion() {
  width: 52,
  height: 52,
  background: 'var(--primary)',
- border: '1px solid rgba(43,45,28,0.18)',
+ border: '1px solid rgb(var(--ton-encre-rgb)/0.18)',
  borderRadius: 14,
  display: 'flex',
  alignItems: 'center',
  justifyContent: 'center',
  cursor: 'pointer',
  transition: 'all 150ms ease',
- boxShadow: '0 8px 28px rgba(43,45,28,0.16)',
+ boxShadow: '0 8px 28px rgb(var(--ton-encre-rgb)/0.16)',
  }}
  onMouseEnter={e => ((e.currentTarget as HTMLElement).style.background = 'var(--accent)')}
  onMouseLeave={e => ((e.currentTarget as HTMLElement).style.background = 'var(--primary)')}
@@ -751,7 +751,7 @@ export default function NayaCompanion() {
  >
  <span
  style={{
- fontFamily: '"Questrial", system-ui, sans-serif',
+ fontFamily: 'var(--police-texte)',
  fontWeight: 600,
  fontSize: '1.375rem',
  color: 'var(--primary-foreground)',
@@ -774,7 +774,7 @@ export default function NayaCompanion() {
  display: 'flex',
  alignItems: 'center',
  justifyContent: 'center',
- fontFamily: '"IBM Plex Mono", monospace',
+ fontFamily: 'var(--police-chiffres)',
  fontSize: '0.5rem',
  fontWeight: 400,
  color: 'var(--primary-foreground)',
@@ -800,7 +800,7 @@ export default function NayaCompanion() {
  background: 'var(--card)',
  border: '1px solid var(--border)',
  borderRadius: 16,
- boxShadow: '0 24px 60px -36px rgba(43,45,28,0.40), 0 4px 16px rgba(43,45,28,0.12)',
+ boxShadow: '0 24px 60px -36px rgb(var(--ton-encre-rgb)/0.40), 0 4px 16px rgb(var(--ton-encre-rgb)/0.12)',
  }}
  >
  {/* Header */}
@@ -814,7 +814,7 @@ export default function NayaCompanion() {
  <div className="flex items-center gap-3">
  <span
  style={{
- fontFamily: '"Questrial", system-ui, sans-serif',
+ fontFamily: 'var(--police-texte)',
  fontWeight: 600,
  fontSize: '1rem',
  color: 'var(--primary-foreground)',
@@ -826,7 +826,7 @@ export default function NayaCompanion() {
  {activeProject && (
  <span
  style={{
- fontFamily: '"IBM Plex Mono", monospace',
+ fontFamily: 'var(--police-chiffres)',
  fontSize: '0.5625rem',
  letterSpacing: '0.02em',
  fontWeight: 300,

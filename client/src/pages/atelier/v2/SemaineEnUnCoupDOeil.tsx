@@ -31,14 +31,14 @@ export function SemaineEnUnCoupDOeil({ parcours, filtre, essaisParJour = {}, onO
   });
   const rienDuTout = jours.every((j) => j.vide);
   const nomDuJour = (j: (typeof jours)[number]) => (
-    <p className={cn("text-[12px] font-semibold", j.aujourdhui ? "text-[#2D4683]" : j.jour < parcours.aujourdhui ? "text-muted-foreground" : "text-foreground")}>
+    <p className={cn("text-[12px] font-semibold", j.aujourdhui ? "text-[color:var(--salvia-texte)]" : j.jour < parcours.aujourdhui ? "text-muted-foreground" : "text-foreground")}>
       <span className="inline-block first-letter:uppercase">{jourEnMots(j.jour, i18n.language, true)}</span>
       {j.aujourdhui && <span className="font-normal"> · {t("parcours.semaine.aujourdhui")}</span>}
     </p>
   );
   const piedDuJour = (j: (typeof jours)[number]) => j.essais > 0
     ? <p className="py-1 text-[12px] text-muted-foreground">{t("atelierV2.board.essaisDuJour", { count: j.essais })}</p>
-    : j.vide && j.aujourdhui ? <p className="pb-2 pt-1 text-[12px] text-[#4B5269]">{t("parcours.semaine.rienAujourdhui")}</p> : null;
+    : j.vide && j.aujourdhui ? <p className="pb-2 pt-1 text-[12px] text-[color:var(--chiffre-doux)]">{t("parcours.semaine.rienAujourdhui")}</p> : null;
 
   return (
     <section aria-labelledby="titre-coup-doeil" className="rounded-2xl border border-border bg-card p-3 sm:p-4">
@@ -52,7 +52,7 @@ export function SemaineEnUnCoupDOeil({ parcours, filtre, essaisParJour = {}, onO
           {/* Grand écran : sept colonnes. En dessous, elles seraient illisibles : une liste de jours. */}
           <ol className="mt-3 hidden gap-2 xl:grid xl:grid-cols-7">
             {jours.map((j) => (
-              <li key={j.jour} aria-current={j.aujourdhui ? "date" : undefined} className={cn("min-h-[96px] min-w-0 rounded-xl p-1", j.aujourdhui ? "bg-[#E3E8F4]" : "bg-background")}>
+              <li key={j.jour} aria-current={j.aujourdhui ? "date" : undefined} className={cn("min-h-[96px] min-w-0 rounded-xl p-1", j.aujourdhui ? "bg-[color:var(--fond-jour)]" : "bg-background")}>
                 <div className="px-2 pb-1 pt-1.5">{nomDuJour(j)}</div>
                 {j.lignes.map((p) => <LignePoint key={p.cle} point={p} compact avecProjet={avecProjet} onOuvrir={onOuvrir} />)}
                 <div className="px-2">{piedDuJour(j)}</div>
@@ -61,7 +61,7 @@ export function SemaineEnUnCoupDOeil({ parcours, filtre, essaisParJour = {}, onO
           </ol>
           <ol className="mt-3 space-y-1 xl:hidden">
             {jours.filter((j) => !j.vide || j.aujourdhui).map((j) => (
-              <li key={j.jour} aria-current={j.aujourdhui ? "date" : undefined} className={cn("rounded-xl p-1 sm:flex sm:items-start sm:gap-2", j.aujourdhui && "bg-[#E3E8F4]")}>
+              <li key={j.jour} aria-current={j.aujourdhui ? "date" : undefined} className={cn("rounded-xl p-1 sm:flex sm:items-start sm:gap-2", j.aujourdhui && "bg-[color:var(--fond-jour)]")}>
                 <div className="px-2 pt-2 sm:w-[92px] sm:shrink-0 sm:pt-[11px]">{nomDuJour(j)}</div>
                 <div className="min-w-0 flex-1">
                   {j.lignes.length > 0 && (
@@ -87,7 +87,7 @@ export function SemaineEnUnCoupDOeil({ parcours, filtre, essaisParJour = {}, onO
                   <span className="font-semibold">{x.titre}</span> {x.phrase} {x.suite}
                 </p>
                 {x.action && (
-                  <Link href={x.action.lien} className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 self-start rounded-md text-[14px] font-semibold text-[#3957A3] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <Link href={x.action.lien} className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 self-start rounded-md text-[14px] font-semibold text-[color:var(--primary)] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     {x.action.texte}<ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
                 )}

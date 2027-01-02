@@ -103,7 +103,7 @@ function GoogleCalendarCard() {
  size="sm"
  onClick={() => disconnectMutation.mutate()}
  disabled={disconnectMutation.isPending}
- className="text-[#6E2F3A] border-[rgba(158,126,135,0.35)] hover:bg-[rgba(158,126,135,0.12)] "
+ className="text-[color:var(--mauve-texte)] border-[rgb(var(--ton-rose-rgb)/0.35)] hover:bg-[rgb(var(--ton-rose-rgb)/0.12)] "
  >
  {disconnectMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : t('settingsPage.disconnect')}
  </Button>
@@ -276,7 +276,7 @@ function SocialConnectionsCard() {
  <div className="flex-1 min-w-0">
  <p className="text-sm font-medium text-foreground">{name}</p>
  {estExpiree ? (
- <p className="text-xs text-[#6E2F3A] flex items-center gap-1 mt-0.5">
+ <p className="text-xs text-[color:var(--mauve-texte)] flex items-center gap-1 mt-0.5">
  <AlertCircle className="h-3 w-3 flex-shrink-0" />
  {t('settingsPage.connectionExpired', { compte: info?.accountName || name })}
  </p>
@@ -284,7 +284,7 @@ function SocialConnectionsCard() {
  <p className="text-xs text-naya-olive flex items-center gap-1 mt-0.5">
  <CheckCircle2 className="h-3 w-3" />
  {info?.accountName || t('settingsPage.connected')}
- {expireBientot && <span className="text-[#2E4652]"> · {t('settingsPage.expiresSoon')}</span>}
+ {expireBientot && <span className="text-[color:var(--sulphur-texte)]"> · {t('settingsPage.expiresSoon')}</span>}
  </p>
  ) : (
  <p className="text-xs text-muted-foreground mt-0.5">{t(descriptionKey)}</p>
@@ -313,7 +313,7 @@ function SocialConnectionsCard() {
  <Button
  variant="outline"
  size="sm"
- className="text-[#6E2F3A] border-[rgba(158,126,135,0.35)] hover:bg-[rgba(158,126,135,0.12)] flex-shrink-0"
+ className="text-[color:var(--mauve-texte)] border-[rgb(var(--ton-rose-rgb)/0.35)] hover:bg-[rgb(var(--ton-rose-rgb)/0.12)] flex-shrink-0"
  onClick={() => disconnectMutation.mutate(id)}
  disabled={isPending}
  >
@@ -561,7 +561,7 @@ export default function Settings({ onSearchClick }: SettingsProps) {
 
  <div className="flex-1 flex flex-col overflow-hidden">
  <header className="bg-card border-b border-border px-6 py-4 relative overflow-hidden flex-shrink-0">
- <div className="absolute top-0 left-0 right-0 h-[3px]" style={{ background: 'linear-gradient(90deg, #6C5CE7, #a78bfa, #fd79a8, #fdcb6e)' }} />
+ <div className="absolute top-0 left-0 right-0 h-[3px]" style={{ background: 'var(--lisere)' }} />
  <h1 className="text-xl font-bold tracking-tight text-foreground">{t('settings.title')}</h1>
  <p className="text-sm text-muted-foreground mt-0.5">{t('settings.subtitle')}</p>
  </header>
@@ -1270,8 +1270,8 @@ function ProspectionSenderCard() {
   const status = data?.verificationStatus;
   const statusBadge =
     status === "verified" ? { labelKey: "settingsPage.senderVerified", cls: "bg-naya-olive-10 text-naya-olive" }
-    : status === "pending" ? { labelKey: "settingsPage.senderPending", cls: "bg-[rgba(212,201,122,0.20)] text-[#2E4652]" }
-    : { labelKey: "settingsPage.senderUnverified", cls: "bg-[rgba(158,126,135,0.15)] text-[#6E2F3A]" };
+    : status === "pending" ? { labelKey: "settingsPage.senderPending", cls: "bg-[rgb(var(--ton-jaune-rgb)/0.20)] text-[color:var(--sulphur-texte)]" }
+    : { labelKey: "settingsPage.senderUnverified", cls: "bg-[rgb(var(--ton-rose-rgb)/0.15)] text-[color:var(--mauve-texte)]" };
 
   return (
     <Card>

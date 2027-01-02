@@ -207,9 +207,9 @@ function ClientCard({ client, isExpanded, onToggle }: { client: Client, isExpand
  <div className="flex items-center gap-2">
  <Badge variant="outline" className="text-[10px] capitalize">{client.lifecycleStage}</Badge>
  <Badge className={`text-[10px] capitalize ${
- client.urgencyLevel === 'critical' ? 'bg-[rgba(158,126,135,0.12)]0' :
- client.urgencyLevel === 'high' ? 'bg-[rgba(212,201,122,0.12)]0' :
- client.urgencyLevel === 'medium' ? 'bg-[rgba(125,143,168,0.12)]0' : 'bg-naya-olive-060'
+ client.urgencyLevel === 'critical' ? 'bg-[rgb(var(--ton-rose-rgb)/0.12)]0' :
+ client.urgencyLevel === 'high' ? 'bg-[rgb(var(--ton-jaune-rgb)/0.12)]0' :
+ client.urgencyLevel === 'medium' ? 'bg-[rgb(var(--ton-bleu-rgb)/0.12)]0' : 'bg-naya-olive-060'
  }`}>
  {client.urgencyLevel}
  </Badge>
@@ -217,7 +217,7 @@ function ClientCard({ client, isExpanded, onToggle }: { client: Client, isExpand
  </div>
  </CardHeader>
  {isExpanded && (
- <CardContent className="p-4 pt-0 border-t bg-naya-olive-06/50 ">
+ <CardContent className="p-4 pt-0 border-t bg-[color:var(--voile-fort-50)] ">
  <div className="mt-4">
  <h4 className="text-xs text-naya-olive-35 mb-3">{t('projectsPage.clientTasks')}</h4>
  {isLoading ? (

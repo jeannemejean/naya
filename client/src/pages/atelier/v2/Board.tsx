@@ -70,11 +70,11 @@ export function Board({ board, actif, occupe = null, avecProjet = false, essaisP
           const libelle = t(`atelierV2.board.colonnes.${c}`);
           return (
             <Colonne key={c} id={c} enMain={enMain}>{({ ref, survol, permis, depart }) => (
-            <section ref={ref} aria-label={libelle} className={cn("min-w-0 rounded-2xl bg-[#EEE7E2] p-2 transition-[background-color,box-shadow,opacity] duration-150 sm:p-3",
-              permis && "ring-2 ring-[#3957A3]/30",
-              permis && survol && "bg-[#E3E8F4] ring-[var(--v2-vert)]",
+            <section ref={ref} aria-label={libelle} className={cn("colonne-etape min-w-0 rounded-2xl bg-[color:var(--creme-fonce)] p-2 transition-[background-color,box-shadow,opacity] duration-150 sm:p-3",
+              permis && "ring-2 ring-[rgb(var(--naya-salvia-rgb)/0.3)]",
+              permis && survol && "bg-[color:var(--fond-jour)] ring-[var(--v2-vert)]",
               enMain && !permis && !depart && "opacity-50")}>
-              <h3 className="flex items-center justify-between px-1 text-[12px] font-semibold uppercase tracking-wide text-[#4B5269]">
+              <h3 className="flex items-center justify-between px-1 text-[12px] font-semibold uppercase tracking-wide text-[color:var(--chiffre-doux)]">
                 <span>{libelle} <span className="font-normal">· {cartes.length}</span></span>
                 <button type="button" onClick={() => basculer(c)} aria-expanded={!ferme} aria-label={t("atelierV2.board.ouvrirColonne", { colonne: libelle })}
                   className="flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-vert)] lg:hidden">

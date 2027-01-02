@@ -42,7 +42,7 @@ export function ListeTaches({ taches, maintenant, miseEnAvant, projets, onCocher
         const ouvrable = estOuvrable(tache);
         return [
           i === posMaintenant ? ligneMaintenant : null,
-          <li key={tache.id} className="group flex items-start gap-1 rounded-champ transition-colors duration-150 hover:bg-[rgba(239,231,217,0.55)] motion-reduce:transition-none">
+          <li key={tache.id} className="group flex items-start gap-1 rounded-champ transition-colors duration-150 hover:bg-[rgb(var(--ton-sable-rgb)/0.55)] motion-reduce:transition-none">
             {/* Le rond : 44 px de cible, 22 px visibles. */}
             <button
               type="button"
@@ -56,7 +56,7 @@ export function ListeTaches({ taches, maintenant, miseEnAvant, projets, onCocher
                   "flex h-[22px] w-[22px] items-center justify-center rounded-full border-[1.5px] transition-colors duration-150 motion-reduce:transition-none",
                   tache.completed
                     ? "border-primary bg-primary text-primary-foreground"
-                    : "border-[rgba(94,85,70,0.55)] text-transparent hover:border-primary hover:text-[rgba(46,42,36,0.35)]",
+                    : "border-[rgb(var(--ton-brun-rgb)/0.55)] text-transparent hover:border-primary hover:text-[rgb(var(--ton-nuit-rgb)/0.35)]",
                 )}
               >
                 <Check className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden="true" />
@@ -75,7 +75,7 @@ export function ListeTaches({ taches, maintenant, miseEnAvant, projets, onCocher
                 <span
                   className={cn(
                     "line-clamp-2 break-words text-[16px] leading-[1.45]",
-                    tache.completed ? "text-muted-foreground line-through decoration-[rgba(94,85,70,0.45)]" : "text-foreground",
+                    tache.completed ? "text-muted-foreground line-through decoration-[rgb(var(--ton-brun-rgb)/0.45)]" : "text-foreground",
                     enCours && "font-semibold",
                   )}
                 >

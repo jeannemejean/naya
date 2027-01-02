@@ -60,7 +60,7 @@ export function StuckTasksCard({ onOpenCompanion }: StuckTasksCardProps) {
  const displayed = stuckTasks.slice(0, 5);
 
  return (
- <Card className="border-[rgba(212,201,122,0.35)] bg-[rgba(212,201,122,0.12)]/50 ">
+ <Card className="border-[rgb(var(--ton-jaune-rgb)/0.35)] bg-[rgb(var(--ton-jaune-rgb)/0.5)] ">
  <CardContent className="p-4">
  <div className="flex items-start gap-3">
  <Sparkles className="h-4 w-4 text-naya-sulphur mt-0.5 shrink-0" />
@@ -83,7 +83,7 @@ export function StuckTasksCard({ onOpenCompanion }: StuckTasksCardProps) {
  <Button
  variant="outline"
  size="sm"
- className="h-7 text-xs border-[rgba(212,201,122,0.45)] hover:bg-[rgba(212,201,122,0.20)]"
+ className="h-7 text-xs border-[rgb(var(--ton-jaune-rgb)/0.45)] hover:bg-[rgb(var(--ton-jaune-rgb)/0.20)]"
  onClick={handleOpenCompanion}
  >
  En parler avec Naya →

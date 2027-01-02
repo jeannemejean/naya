@@ -57,7 +57,7 @@ function daysAgoDiff(dateStr: string | Date | null | undefined): number | null {
  return Math.floor((now.getTime() - then.getTime()) / (1000 * 60 * 60 * 24));
 }
 
-const INSIGHT_COLORS = ['bg-naya-salvia', 'bg-naya-mauve', 'bg-[rgba(125,143,168,0.55)]', 'bg-naya-olive'];
+const INSIGHT_COLORS = ['bg-[color:var(--serie-b)]', 'bg-naya-mauve', 'bg-[color:var(--serie-d)]', 'bg-naya-olive'];
 
 export default function Strategy({ onSearchClick }: StrategyProps) {
  const queryClient = useQueryClient();
@@ -197,7 +197,7 @@ export default function Strategy({ onSearchClick }: StrategyProps) {
  <div className="flex-1 flex flex-col overflow-hidden">
  <OngletsEspace />
  <header className="bg-card border-b border-border px-6 py-4 relative overflow-hidden flex-shrink-0">
- <div className="absolute top-0 left-0 right-0 h-[3px]" style={{ background: 'linear-gradient(90deg, #6C5CE7, #a78bfa, #fd79a8, #fdcb6e)' }} />
+ <div className="absolute top-0 left-0 right-0 h-[3px]" style={{ background: 'var(--lisere)' }} />
  <h1 className="text-2xl font-bold tracking-tight text-foreground">
  {t('strategy.title')}{selectedProject ? ` — ${selectedProject.name}` : ''}
  </h1>
@@ -285,7 +285,7 @@ export default function Strategy({ onSearchClick }: StrategyProps) {
  {projectDna.nayaIntelligenceSummary.length > 400 && (
  <button
  onClick={() => setShowFullSummary(!showFullSummary)}
- className="text-xs text-[#2D4683] mt-2 hover:underline"
+ className="text-xs text-[color:var(--salvia-texte)] mt-2 hover:underline"
  >
  {showFullSummary ? t('strategy.showLess') : t('strategy.readMore')}
  </button>
@@ -361,7 +361,7 @@ export default function Strategy({ onSearchClick }: StrategyProps) {
  ) : (
  <div className="space-y-4">
  {/* Sub-card A: Weekly Focus */}
- <div className="bg-naya-olive-06/50 rounded-lg p-4">
+ <div className="bg-[color:var(--voile-fort-50)] rounded-lg p-4">
  <p className="text-lg text-foreground">
  {weeklyStrategy.weeklyFocus}
  </p>
@@ -371,7 +371,7 @@ export default function Strategy({ onSearchClick }: StrategyProps) {
  </div>
 
  {/* Sub-card B: Angles & Moves */}
- <div className="bg-naya-olive-06/50 rounded-lg p-4 space-y-4">
+ <div className="bg-[color:var(--voile-fort-50)] rounded-lg p-4 space-y-4">
  {weeklyStrategy.insights.length > 0 && (
  <div>
  <p className="text-[10px] text-naya-olive-35 mb-2">
@@ -416,7 +416,7 @@ export default function Strategy({ onSearchClick }: StrategyProps) {
 
  {/* Sub-card C: Direction this week */}
  {weeklyStrategy.nextWeekPlan && (
- <div className="bg-naya-olive-06/50 rounded-lg p-4">
+ <div className="bg-[color:var(--voile-fort-50)] rounded-lg p-4">
  <p className="text-[10px] text-naya-olive-35 mb-2">
  {t('strategy.directionThisWeek')}
  </p>

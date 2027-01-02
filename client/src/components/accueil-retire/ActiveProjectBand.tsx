@@ -16,12 +16,12 @@ import type { Project, ProjectGoal } from "@shared/schema";
 import { Link, useLocation } from "wouter";
 
 export const SUCCESS_MODE_COLORS: Record<string, string> = {
-  revenue:     "bg-[rgba(212,201,122,0.18)] text-[#2E4652] border-[rgba(212,201,122,0.35)]",
-  visibility:  "bg-[rgba(125,143,168,0.18)] text-[#2D4683] border-[rgba(125,143,168,0.35)]",
+  revenue:     "bg-[rgb(var(--ton-jaune-rgb)/0.18)] text-[color:var(--sulphur-texte)] border-[rgb(var(--ton-jaune-rgb)/0.35)]",
+  visibility:  "bg-[rgb(var(--ton-bleu-rgb)/0.18)] text-[color:var(--salvia-texte)] border-[rgb(var(--ton-bleu-rgb)/0.35)]",
   consistency: "bg-naya-olive-10 text-naya-olive border-naya-olive-18",
-  exploration: "bg-[rgba(158,126,135,0.18)] text-[#6E2F3A] border-[rgba(158,126,135,0.35)]",
-  learning:    "bg-[rgba(125,143,168,0.18)] text-[#2D4683] border-[rgba(125,143,168,0.35)]",
-  wellbeing:   "bg-[rgba(158,126,135,0.18)] text-[#6E2F3A] border-[rgba(158,126,135,0.35)]",
+  exploration: "bg-[rgb(var(--ton-rose-rgb)/0.18)] text-[color:var(--mauve-texte)] border-[rgb(var(--ton-rose-rgb)/0.35)]",
+  learning:    "bg-[rgb(var(--ton-bleu-rgb)/0.18)] text-[color:var(--salvia-texte)] border-[rgb(var(--ton-bleu-rgb)/0.35)]",
+  wellbeing:   "bg-[rgb(var(--ton-rose-rgb)/0.18)] text-[color:var(--mauve-texte)] border-[rgb(var(--ton-rose-rgb)/0.35)]",
 };
 
 // Popover LÉGER « Dis à Naya où tu en es » accessible en 1 clic depuis chaque carte projet,
@@ -75,8 +75,8 @@ export function StatusNotePopover({ projectId, initialNote }: { projectId: numbe
           <Brain className="h-4 w-4 text-naya-olive" />
           <h4 className="text-sm font-medium text-foreground">Dis à Naya où tu en es</h4>
           {dirty && (
-            <span className="ml-auto flex items-center gap-1 text-[10px] text-[#2E4652]" title="Modifications non enregistrées">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#A4BCC8]" />
+            <span className="ml-auto flex items-center gap-1 text-[10px] text-[color:var(--sulphur-texte)]" title="Modifications non enregistrées">
+              <span className="w-1.5 h-1.5 rounded-full bg-[color:var(--sulphur)]" />
               non enregistré
             </span>
           )}
@@ -137,20 +137,20 @@ export function ActiveProjectBand({ projectId, compact = false, overcommitted = 
       onClick={() => navigate(`/projects/${project.id}`)}
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); navigate(`/projects/${project.id}`); } }}
       className={`bg-card border border-naya-olive-18 rounded-lg shadow-rest cursor-pointer hover:border-naya-olive-35 transition-colors ${compact ? "p-2" : "p-4 mb-6"}`}
-      style={showAmber ? { borderLeft: "3px solid rgba(212,201,122,0.75)" } : undefined}
+      style={showAmber ? { borderLeft: "3px solid rgb(var(--ton-jaune-rgb)/0.75)" } : undefined}
     >
       <div className={`flex items-center justify-between ${compact ? "mb-1.5" : "mb-3"}`}>
         <div className={`flex items-center min-w-0 ${compact ? "gap-1.5" : "gap-2"}`}>
           <div
             className={`rounded-full flex-shrink-0 ${compact ? "w-1.5 h-1.5" : "w-2 h-2"}`}
-            style={{ backgroundColor: project.color || "#1F2B4D" }}
+            style={{ backgroundColor: project.color || "var(--nuit)" }}
           />
           <div className="min-w-0">
             <div className="flex items-center gap-2 min-w-0">
               <span className={`font-display text-foreground truncate ${compact ? "text-[9px]" : "text-[11px]"}`}>{project.name}</span>
               {(project as any).projectKind === "client" && (
                 <span
-                  className="flex-shrink-0 text-[9px] font-display px-1.5 py-0.5 rounded border border-[rgba(125,143,168,0.45)] bg-[rgba(125,143,168,0.18)] text-[#2D4683]"
+                  className="flex-shrink-0 text-[9px] font-display px-1.5 py-0.5 rounded border border-[rgb(var(--ton-bleu-rgb)/0.45)] bg-[rgb(var(--ton-bleu-rgb)/0.18)] text-[color:var(--salvia-texte)]"
                   title="Projet client"
                 >
                   💼 Client
@@ -163,7 +163,7 @@ export function ActiveProjectBand({ projectId, compact = false, overcommitted = 
               )}
               {showAmber && (
                 <span
-                  className="flex items-center gap-1 flex-shrink-0 text-[9px] font-display px-1.5 py-0.5 rounded border border-[rgba(212,201,122,0.55)] bg-[rgba(212,201,122,0.18)] text-[#2E4652]"
+                  className="flex items-center gap-1 flex-shrink-0 text-[9px] font-display px-1.5 py-0.5 rounded border border-[rgb(var(--ton-jaune-rgb)/0.55)] bg-[rgb(var(--ton-jaune-rgb)/0.18)] text-[color:var(--sulphur-texte)]"
                   title="Ce projet dépasse son budget de tâches du jour"
                 >
                   <Gauge className="h-3 w-3" />
@@ -184,7 +184,7 @@ export function ActiveProjectBand({ projectId, compact = false, overcommitted = 
         <div className="flex items-center gap-2 flex-shrink-0">
           {daysLeft !== null && daysLeft >= 0 && (
             <span className={`font-display text-[9px] ${
-              daysLeft <= 7 ? "text-[#2E4652]" : daysLeft <= 14 ? "text-[#6E2F3A]" : "text-naya-olive-55"
+              daysLeft <= 7 ? "text-[color:var(--sulphur-texte)]" : daysLeft <= 14 ? "text-[color:var(--mauve-texte)]" : "text-naya-olive-55"
             }`}>
               {daysLeft}j
             </span>

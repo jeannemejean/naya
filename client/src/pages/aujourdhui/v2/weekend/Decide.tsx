@@ -5,7 +5,7 @@ import type { VueWeekend } from "@/lib/weekend";
 import { BTN, BTN_FORT, GESTES, LIEN_W, momentDe, phraseAvec, Titre, titreDuChoix, valeursQuand } from "./commun";
 import { LienAgenda, MessageACopier, PremierGeste } from "./Prepare";
 
-const INFO = "border-t border-[rgba(34,39,58,0.18)] pt-3.5";
+const INFO = "border-t border-[rgb(var(--naya-olive-rgb)/0.18)] pt-3.5";
 
 export function Decide({ vue, w, attente, occupe, onRecette, onChanger }: { vue: VueWeekend; w: Weekend; attente: boolean; occupe: boolean; onRecette: () => void; onChanger: () => void }) {
   const { t, i18n } = useTranslation();

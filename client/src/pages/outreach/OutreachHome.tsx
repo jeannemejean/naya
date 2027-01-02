@@ -36,7 +36,7 @@ export default function OutreachHome({ onSearchClick }: OutreachHomeProps) {
         <header className="bg-white border-b border-border px-6 py-4 relative overflow-hidden flex-shrink-0">
           <div
             className="absolute top-0 left-0 right-0 h-[3px]"
-            style={{ background: 'linear-gradient(90deg, #6C5CE7, #a78bfa, #fd79a8, #fdcb6e)' }}
+            style={{ background: 'var(--lisere)' }}
           />
           <div className="flex items-center justify-between">
             <div>

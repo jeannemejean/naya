@@ -26,8 +26,8 @@ interface TaskDetailPanelProps {
 }
 
 const priorityColors = {
- high: "bg-[rgba(158,126,135,0.20)] text-[#6E2F3A] border-[rgba(158,126,135,0.35)]",
- medium: "bg-[rgba(212,201,122,0.20)] text-[#2E4652] border-[rgba(212,201,122,0.35)]",
+ high: "bg-[rgb(var(--ton-rose-rgb)/0.20)] text-[color:var(--mauve-texte)] border-[rgb(var(--ton-rose-rgb)/0.35)]",
+ medium: "bg-[rgb(var(--ton-jaune-rgb)/0.20)] text-[color:var(--sulphur-texte)] border-[rgb(var(--ton-jaune-rgb)/0.35)]",
  low: "bg-naya-olive-10 text-naya-olive border-naya-olive-18",
 };
 
@@ -108,11 +108,11 @@ export function TaskDetailPanel({ task, open, onClose }: TaskDetailPanelProps) {
  {/* Content */}
  <div className="flex-1 overflow-y-auto">
  {/* Time Spent */}
- <div className="p-6 bg-[rgba(158,126,135,0.12)] border-b border-naya-olive-18 ">
+ <div className="p-6 bg-[rgb(var(--ton-rose-rgb)/0.12)] border-b border-naya-olive-18 ">
  <div className="flex items-center gap-2 text-sm">
- <Clock className="w-4 h-4 text-[#6E2F3A] " />
+ <Clock className="w-4 h-4 text-[color:var(--mauve-texte)] " />
  <span className="font-semibold text-foreground ">Time Spent on this project</span>
- <span className="ml-auto text-2xl font-bold text-[#6E2F3A] ">12:45:00</span>
+ <span className="ml-auto text-2xl font-bold text-[color:var(--mauve-texte)] ">12:45:00</span>
  </div>
  </div>
 
@@ -161,11 +161,11 @@ export function TaskDetailPanel({ task, open, onClose }: TaskDetailPanelProps) {
  >
  <div className={cn(
  "w-10 h-10 rounded-lg flex items-center justify-center",
- attachment.type === 'pdf' ? "bg-[rgba(158,126,135,0.20)] " : "bg-[rgba(158,126,135,0.20)] "
+ attachment.type === 'pdf' ? "bg-[rgb(var(--ton-rose-rgb)/0.20)] " : "bg-[rgb(var(--ton-rose-rgb)/0.20)] "
  )}>
  <Paperclip className={cn(
  "w-5 h-5",
- attachment.type === 'pdf' ? "text-[#6E2F3A] " : "text-[#6E2F3A] "
+ attachment.type === 'pdf' ? "text-[color:var(--mauve-texte)] " : "text-[color:var(--mauve-texte)] "
  )} />
  </div>
  <div className="flex-1 min-w-0">

@@ -5,9 +5,9 @@ import { cn } from "@/lib/utils";
 import { etiquette, vaguesLisibles, type CoucheVue } from "./couche-logique";
 
 const TEINTES = {
-  existante: { fond: "#DCE7ED", texte: "#3957A3" },
-  nouvelle: { fond: "#EEE7E2", texte: "#6B4E2E" },
-  piste: { fond: "#EBDFEA", texte: "#5B3D5E" },
+  existante: { fond: "var(--point-prevu)", texte: "var(--primary)" },
+  nouvelle: { fond: "var(--creme-fonce)", texte: "var(--creneau-nouvelle-texte)" },
+  piste: { fond: "var(--creneau-piste)", texte: "var(--creneau-piste-texte)" },
 } as const;
 
 export function CoucheProspection({ couche, mode, lignes, onBasculer }: {
@@ -24,7 +24,7 @@ export function CoucheProspection({ couche, mode, lignes, onBasculer }: {
             <div className="flex items-start gap-3">
               {mode === "proposition" && (
                 <input type="checkbox" checked={coche} onChange={() => onBasculer?.(i)}
-                  aria-label={t("cerveauCouche.garder", { nom: c.nom })} className="mt-1 h-4 w-4 shrink-0 accent-[#3957A3]" />
+                  aria-label={t("cerveauCouche.garder", { nom: c.nom })} className="mt-1 h-4 w-4 shrink-0 accent-[color:var(--primary)]" />
               )}
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

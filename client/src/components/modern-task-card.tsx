@@ -40,7 +40,7 @@ export function ModernTaskCard({ task, onClick, onToggle }: ModernTaskCardProps)
  border: '1px solid var(--border)',
  borderRadius: '6px',
  padding: '12px 14px',
- boxShadow: '0 1px 2px rgba(43, 45, 28, 0.06)',
+ boxShadow: '0 1px 2px rgb(var(--ton-encre-rgb)/0.06)',
  }}
  onMouseEnter={e => {
  (e.currentTarget as HTMLElement).style.borderColor = 'var(--accent)';
@@ -76,7 +76,7 @@ export function ModernTaskCard({ task, onClick, onToggle }: ModernTaskCardProps)
  border: task.completed
  ? 'none'
  : '1px solid var(--border)',
- background: task.completed ? '#1F2B4D' : 'transparent',
+ background: task.completed ? 'var(--nuit)' : 'transparent',
  cursor: 'pointer',
  display: 'flex',
  alignItems: 'center',
@@ -86,7 +86,7 @@ export function ModernTaskCard({ task, onClick, onToggle }: ModernTaskCardProps)
  >
  {task.completed && (
  <svg width="8" height="6" viewBox="0 0 8 6" fill="none">
- <path d="M1 3L3 5L7 1" stroke="#F8F3EE" strokeWidth="1.2" strokeLinecap="square" />
+ <path d="M1 3L3 5L7 1" stroke="var(--nuit-texte)" strokeWidth="1.2" strokeLinecap="square" />
  </svg>
  )}
  </button>
@@ -94,7 +94,7 @@ export function ModernTaskCard({ task, onClick, onToggle }: ModernTaskCardProps)
  <div className="flex-1 min-w-0">
  <p
  style={{
- fontFamily: '"IBM Plex Mono", monospace',
+ fontFamily: 'var(--police-chiffres)',
  fontSize: '0.8125rem',
  fontWeight: task.completed ? 300 : 400,
  color: task.completed ? 'var(--muted-foreground)' : 'var(--foreground)',
@@ -109,7 +109,7 @@ export function ModernTaskCard({ task, onClick, onToggle }: ModernTaskCardProps)
  {task.description && (
  <p
  style={{
- fontFamily: '"IBM Plex Mono", monospace',
+ fontFamily: 'var(--police-chiffres)',
  fontSize: '0.6875rem',
  fontWeight: 300,
  color: 'var(--muted-foreground)',
@@ -138,7 +138,7 @@ export function ModernTaskCard({ task, onClick, onToggle }: ModernTaskCardProps)
  display: 'flex',
  alignItems: 'center',
  gap: 4,
- fontFamily: '"IBM Plex Mono", monospace',
+ fontFamily: 'var(--police-chiffres)',
  fontSize: '0.625rem',
  fontWeight: 300,
  letterSpacing: '0.02em',
@@ -153,7 +153,7 @@ export function ModernTaskCard({ task, onClick, onToggle }: ModernTaskCardProps)
  {task.estimatedDuration && (
  <span
  style={{
- fontFamily: '"IBM Plex Mono", monospace',
+ fontFamily: 'var(--police-chiffres)',
  fontSize: '0.625rem',
  fontWeight: 300,
  letterSpacing: '0.02em',
@@ -167,7 +167,7 @@ export function ModernTaskCard({ task, onClick, onToggle }: ModernTaskCardProps)
  {task.priority && task.priority === 'high' && (
  <span
  style={{
- fontFamily: '"IBM Plex Mono", monospace',
+ fontFamily: 'var(--police-chiffres)',
  fontSize: '0.5625rem',
  fontWeight: 400,
  letterSpacing: '0.02em',
@@ -184,7 +184,7 @@ export function ModernTaskCard({ task, onClick, onToggle }: ModernTaskCardProps)
  {task.category && (
  <span
  style={{
- fontFamily: '"IBM Plex Mono", monospace',
+ fontFamily: 'var(--police-chiffres)',
  fontSize: '0.5625rem',
  fontWeight: 300,
  letterSpacing: '0.02em',
@@ -202,7 +202,7 @@ export function ModernTaskCard({ task, onClick, onToggle }: ModernTaskCardProps)
  <span
  style={{
  marginLeft: 'auto',
- fontFamily: '"Questrial", system-ui, sans-serif',
+ fontFamily: 'var(--police-texte)',
  fontSize: '0.75rem',
  fontWeight: 400,
  color: 'var(--muted-foreground)',

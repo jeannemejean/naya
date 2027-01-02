@@ -39,7 +39,7 @@ export function TriTaches({ tri, lignes, onBasculer }: { tri: LigneTri[]; lignes
                   <li key={l.id}>
                     {decision === "garder" ? <div className="flex py-2">{corps}</div> : (
                       <label className={cn("flex min-h-[44px] cursor-pointer items-start gap-3 py-2.5", !coche && "opacity-60")}>
-                        <input type="checkbox" checked={coche} onChange={() => onBasculer(i)} className="mt-0.5 h-5 w-5 shrink-0 accent-[#3957A3]" />
+                        <input type="checkbox" checked={coche} onChange={() => onBasculer(i)} className="mt-0.5 h-5 w-5 shrink-0 accent-[color:var(--primary)]" />
                         {corps}
                       </label>
                     )}

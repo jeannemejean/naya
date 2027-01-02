@@ -31,7 +31,7 @@ export function NayaVoitVenir({ alertes, codes, className }: { alertes: Alerte[]
               <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-4">
                 <p className="pt-2 text-[15px] leading-snug text-foreground sm:flex-1 sm:py-2">{phrase}</p>
                 {action && (
-                  <Link href={action.lien} className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-md text-[14px] font-semibold text-[#3957A3] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <Link href={action.lien} className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-md text-[14px] font-semibold text-[color:var(--primary)] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     {action.texte}<ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
                 )}

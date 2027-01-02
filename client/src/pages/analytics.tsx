@@ -56,12 +56,12 @@ interface ProjectSummary {
 
 const PIPELINE_COLORS: Record<string, string> = {
  idea: "bg-naya-sulphur",
- draft: "bg-naya-salvia",
+ draft: "bg-[color:var(--serie-b)]",
  ready: "bg-naya-olive",
  published: "bg-naya-mauve",
 };
 
-const INSIGHT_COLORS = ["bg-naya-salvia", "bg-naya-mauve", "bg-[rgba(125,143,168,0.55)]", "bg-naya-olive"];
+const INSIGHT_COLORS = ["bg-[color:var(--serie-b)]", "bg-naya-mauve", "bg-[color:var(--serie-d)]", "bg-naya-olive"];
 
 function SkeletonCard({ className = "" }: { className?: string }) {
  return (
@@ -138,7 +138,7 @@ export default function Analytics({ onSearchClick }: AnalyticsProps) {
  <div className="flex-1 flex flex-col overflow-hidden">
  <OngletsEspace />
  <header className="bg-card border-b border-border px-6 py-4 relative overflow-hidden flex-shrink-0">
- <div className="absolute top-0 left-0 right-0 h-[3px]" style={{ background: 'linear-gradient(90deg, #6C5CE7, #a78bfa, #fd79a8, #fdcb6e)' }} />
+ <div className="absolute top-0 left-0 right-0 h-[3px]" style={{ background: 'var(--lisere)' }} />
  <h1 className="text-2xl font-bold tracking-tight text-foreground">
  {t('analytics.title')}{selectedProject ? ` — ${selectedProject.name}` : ""}
  </h1>
@@ -216,7 +216,7 @@ export default function Analytics({ onSearchClick }: AnalyticsProps) {
  <p className="text-sm text-naya-olive-55 mt-1">{t('analytics.tasksCompleted')}</p>
  </div>
  <div className="p-2 bg-naya-olive-10 rounded-lg">
- <CheckCircle2 className="h-5 w-5 text-[#2D4683] " />
+ <CheckCircle2 className="h-5 w-5 text-[color:var(--salvia-texte)] " />
  </div>
  </div>
  <p className="text-xs text-naya-olive-35 mt-2">{t('analytics.surTotal', { faites: data.tasks.completed, total: data.tasks.total })}</p>
@@ -230,8 +230,8 @@ export default function Analytics({ onSearchClick }: AnalyticsProps) {
  <p className="text-3xl text-foreground">{data.content.byStatus.published}</p>
  <p className="text-sm text-naya-olive-55 mt-1">{t('analytics.contentPieces')}</p>
  </div>
- <div className="p-2 bg-[rgba(158,126,135,0.20)] rounded-lg">
- <FileText className="h-5 w-5 text-[#6E2F3A] " />
+ <div className="p-2 bg-[rgb(var(--ton-rose-rgb)/0.20)] rounded-lg">
+ <FileText className="h-5 w-5 text-[color:var(--mauve-texte)] " />
  </div>
  </div>
  </CardContent>
@@ -244,8 +244,8 @@ export default function Analytics({ onSearchClick }: AnalyticsProps) {
  <p className="text-3xl text-foreground">{data.campaigns.active}</p>
  <p className="text-sm text-naya-olive-55 mt-1">{t('analytics.activeCampaigns')}</p>
  </div>
- <div className="p-2 bg-[rgba(212,201,122,0.20)] rounded-lg">
- <Rocket className="h-5 w-5 text-[#2E4652] " />
+ <div className="p-2 bg-[rgb(var(--ton-jaune-rgb)/0.20)] rounded-lg">
+ <Rocket className="h-5 w-5 text-[color:var(--sulphur-texte)] " />
  </div>
  </div>
  </CardContent>
@@ -258,8 +258,8 @@ export default function Analytics({ onSearchClick }: AnalyticsProps) {
  <p className="text-3xl text-foreground">{data.content.total}</p>
  <p className="text-sm text-naya-olive-55 mt-1">{t('analytics.contentPipeline')}</p>
  </div>
- <div className="p-2 bg-[rgba(125,143,168,0.20)] rounded-lg">
- <Layers className="h-5 w-5 text-[#2D4683] " />
+ <div className="p-2 bg-[rgb(var(--ton-bleu-rgb)/0.20)] rounded-lg">
+ <Layers className="h-5 w-5 text-[color:var(--salvia-texte)] " />
  </div>
  </div>
  </CardContent>
@@ -276,20 +276,20 @@ export default function Analytics({ onSearchClick }: AnalyticsProps) {
  <div className="h-[200px]">
  <ResponsiveContainer width="100%" height="100%">
  <AreaChart data={data.weeklyCompletion}>
- <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+ <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--graphe-grille)" />
  <XAxis dataKey="week" tickFormatter={semaineAffichee} tick={{ fontSize: 12 }} axisLine={false} tickLine={false} />
  <YAxis tick={{ fontSize: 12 }} axisLine={false} tickLine={false} width={30} />
  <Tooltip
  labelFormatter={semaineAffichee}
  contentStyle={{
- backgroundColor: "var(--tooltip-bg, #fff)",
- border: "1px solid #e2e8f0",
+ backgroundColor: "var(--papier)",
+ border: "1px solid var(--graphe-grille)",
  borderRadius: "8px",
  fontSize: "12px",
  }}
  />
- <Area type="monotone" dataKey="total" stroke="#94a3b8" strokeDasharray="5 5" fill="#f1f5f9" fillOpacity={0.3} name={t('analytics.total')} />
- <Area type="monotone" dataKey="completed" stroke="#3957A3" fill="#3957A3" fillOpacity={0.15} name={t("affichage.faites")} />
+ <Area type="monotone" dataKey="total" stroke="var(--graphe-gris)" strokeDasharray="5 5" fill="var(--graphe-fond)" fillOpacity={0.3} name={t('analytics.total')} />
+ <Area type="monotone" dataKey="completed" stroke="var(--primary)" fill="var(--primary)" fillOpacity={0.15} name={t("affichage.faites")} />
  </AreaChart>
  </ResponsiveContainer>
  </div>
@@ -341,18 +341,18 @@ export default function Analytics({ onSearchClick }: AnalyticsProps) {
  <div className="h-[160px]">
  <ResponsiveContainer width="100%" height="100%">
  <BarChart data={taskTypeData}>
- <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+ <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--graphe-grille)" />
  <XAxis dataKey="name" tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
  <YAxis tick={{ fontSize: 11 }} axisLine={false} tickLine={false} width={30} allowDecimals={false} />
  <Tooltip
  contentStyle={{
- backgroundColor: "var(--tooltip-bg, #fff)",
- border: "1px solid #e2e8f0",
+ backgroundColor: "var(--papier)",
+ border: "1px solid var(--graphe-grille)",
  borderRadius: "8px",
  fontSize: "12px",
  }}
  />
- <Bar dataKey="value" fill="#3957A3" radius={[4, 4, 0, 0]} name={t("affichage.tachesTitre")} />
+ <Bar dataKey="value" fill="var(--primary)" radius={[4, 4, 0, 0]} name={t("affichage.tachesTitre")} />
  </BarChart>
  </ResponsiveContainer>
  </div>
@@ -379,7 +379,7 @@ export default function Analytics({ onSearchClick }: AnalyticsProps) {
  <span className="text-sm text-foreground">{data.campaigns.active}</span>
  </div>
  <div className="flex items-center gap-3">
- <div className="w-2.5 h-2.5 rounded-full bg-naya-salvia" />
+ <div className="w-2.5 h-2.5 rounded-full bg-[color:var(--serie-b)]" />
  <span className="text-sm text-naya-olive-70 flex-1">{t('campaigns.completed')}</span>
  <span className="text-sm text-foreground">{data.campaigns.completed}</span>
  </div>

@@ -27,9 +27,9 @@ export function campaignBadgeStyle(seed: string | number): {
 } {
   const hue = campaignHue(seed);
   return {
-    backgroundColor: `hsl(${hue}, 68%, 92%)`,
-    color: `hsl(${hue}, 55%, 30%)`,
-    borderColor: `hsl(${hue}, 45%, 82%)`,
+    backgroundColor: `hsl(${hue}, var(--campagne-sat-fond), 92%)`,
+    color: `hsl(${hue}, var(--campagne-sat-texte), 30%)`,
+    borderColor: `hsl(${hue}, var(--campagne-sat-trait), 82%)`,
   };
 }
 

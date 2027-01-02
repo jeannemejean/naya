@@ -59,13 +59,13 @@ export const CarteBoard = memo(function CarteBoard({ carte, colonne, actif, occu
         )}
         <p className="text-[11px] text-muted-foreground">
           {format} · {nomReseau(p.platform)} · {jourCourt(p.scheduledFor, i18n.language, colonne === "pret" || colonne === "publie")}
-          {p.essaiId != null && <span className="ml-1 rounded-full bg-[var(--v2-rose)] px-1.5 text-[10px] text-[#6E2F3A]">{t("atelierV2.board.essai")}</span>}
-          {externe && <span className="ml-1 inline-block whitespace-nowrap rounded-full bg-[var(--v2-sauge)] px-1.5 text-[10px] text-[#2F3E5C]">{t("atelierV2.board.externe")}</span>}
+          {p.essaiId != null && <span className="ml-1 rounded-full bg-[var(--v2-rose)] px-1.5 text-[10px] text-[color:var(--mauve-texte)]">{t("atelierV2.board.essai")}</span>}
+          {externe && <span className="ml-1 inline-block whitespace-nowrap rounded-full bg-[var(--v2-sauge)] px-1.5 text-[10px] text-[color:var(--texte-externe)]">{t("atelierV2.board.externe")}</span>}
         </p>
         <p className="mt-1 line-clamp-3 text-[14px] leading-snug text-foreground">{p.titre}</p>
         {carte.pastille && (
           <span className={cn("mt-2 inline-block rounded-full px-2 py-0.5 text-[11px]",
-            carte.pastille === "pret_a_valider" || carte.pastille === "texte_valide" ? "bg-[var(--v2-sauge)] text-[#3E5A24]" : "bg-muted text-muted-foreground")}>
+            carte.pastille === "pret_a_valider" || carte.pastille === "texte_valide" ? "bg-[var(--v2-sauge)] text-[color:var(--cle-texte)]" : "bg-muted text-muted-foreground")}>
             {t(`atelierV2.board.pastilles.${carte.pastille}`)}
           </span>
         )}
