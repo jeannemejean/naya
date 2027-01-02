@@ -77,13 +77,11 @@ const fr = {
 
  landing: {
  // ── Hero ──
- heroEyebrow: "OS stratégique · pour fondateurs solo",
- heroH1: "Pour les ambitions qui dépassent la to-do list.",
+ heroH1: "Pour les ambitions qui dépassent <em>la to-do list.</em>",
  heroSub: "Naya pense ton business avec toi. Il connaît tes offres, ton positionnement, tes clients. Tu lui donnes un objectif, il rend la campagne complète : phases, canaux, contenus, prospection. Tu valides, tu exécutes.",
- heroCta: "Demander un accès",
  heroMeta: "Bêta privée · 50 places fondateurs",
  // ── Le constat ──
- constatLabel: "le constat",
+ constatLabel: "Le constat",
  constatText1: "Construire seul, c'est gérer un budget marketing proche de zéro et",
  constatStat: "l'équivalent d'une équipe de cinq",
  constatText2: "dans ta tête.",
@@ -93,8 +91,8 @@ const fr = {
  constatTool3: "ChatGPT rédige à la demande. Il oublie ton positionnement entre deux conversations.",
  constatTool4: "Ton calendrier remplit du temps. Il n'a aucun avis sur ce qui mérite ce temps.",
  // ── La mécanique ──
- mechaniqueLabel: "ce que naya fait",
- mechaniqueH2: "Tu donnes un cap. Naya rend la campagne complète.",
+ mechaniqueLabel: "Ce que Naya fait",
+ mechaniqueH2: "Tu donnes un cap. Naya rend <em>la campagne complète.</em>",
  mechaniqueSub: "Phases stratégiques calibrées sur la durée. Canaux activés selon ta plateforme prioritaire. 25 à 40 contenus par trimestre avec leur angle précis. Séquence de prospection si la campagne en a besoin. Tu n'écris plus une roadmap, tu lances une exécution.",
  mockupObjectiveLabel: "Objectif trimestriel",
  mockupObjective: "Passer de 8 à 25 clients payants d'ici septembre.",
@@ -136,8 +134,8 @@ const fr = {
  case3Tag: "Réorganisation",
  case3A: "J'ai gardé trois tâches qui rapportent. J'ai poussé les quatre autres à demain. La prospection est retirée d'aujourd'hui, ce n'est pas une journée pour ça. Bonne récup.",
  // ── Le positionnement ──
- positionLabel: "le positionnement",
- positionH2: "La productivité ne suffit plus. Il faut un partenaire qui pense ton business.",
+ positionLabel: "Le positionnement",
+ positionH2: "La productivité ne suffit plus. Il faut un partenaire qui <em>pense ton business.</em>",
  positionText1: "La dernière décennie d'outils a optimisé la tâche. Notion organise. Lemlist envoie. ChatGPT rédige. Aucun ne sait ce que tu construis, pour qui, ni pourquoi maintenant.",
  positionText2: "Naya part d'une autre hypothèse. Un fondateur solo n'a pas besoin de plus de capacité d'exécution. Il a besoin de moins de décisions à porter seul.",
  positionText3: "Naya, c'est l'équipe stratégique que tu n'as pas. Installée dans ton OS.",
@@ -152,15 +150,17 @@ const fr = {
  comp4Before: "Oublient ton contexte",
  comp4After: "Se souvient de tout",
  // ── Waitlist ──
- waitlistH2: "Les 50 premières places sont pour ceux qui construisent sans équipe.",
+ waitlistH2: "Les 50 premières places sont pour ceux qui <em>construisent sans équipe.</em>",
  waitlistDesc: "Bêta privée en deux vagues. Tarif fondateur verrouillé à vie. On filtre à l'inscription, pas après.",
- perk1: "Accès bêta privée · juin 2026",
  perk2: "Tarif fondateur 19€/mois à vie · prix public 29€",
  perk3: "Session trimestrielle de co-construction avec l'équipe produit",
  perk4: "Filtrage à l'inscription · profils hors cible reroutés",
  waitlistEmailLabel: "Email professionnel",
  waitlistEmailPlaceholder: "prenom@entreprise.com",
  waitlistDescLabel: "Ce que tu construis",
+ autreLangue: "Read in English",
+ autreLangueCourt: "EN",
+ waitlistFacultatif: "facultatif",
  waitlistDescPlaceholder: "Ex : agence digitale, 6 clients, objectif +5 clients/trim.",
  waitlistCta: "Demander un accès",
  waitlistCtaLoading: "En cours…",
@@ -170,8 +170,8 @@ const fr = {
  waitlistError: "Une erreur est survenue. Réessaie.",
  waitlistFormFooter: "Réponse sous 72h · aucun spam, aucun partage",
  // ── Footer ──
- footer: "NAYA · 2026",
  footerTagline: "Ton OS stratégique solo",
+ confidentialite: "Politique de confidentialité",
  mentionsLegales: "Mentions légales",
  },
 
@@ -2803,6 +2803,7 @@ const fr = {
  email_already_registered: "Un compte existe déjà avec cet email.",
  invalid_credentials: "Email ou mot de passe incorrect.",
  too_many_attempts: "Trop d'essais. Attends un quart d'heure, puis réessaie.",
+ registration_closed: "La création de compte est fermée.",
  register_failed: "La création du compte a échoué. Réessaie.",
  login_failed: "La connexion a échoué. Réessaie.",
  language_save_failed: "L'enregistrement de la langue a échoué. Réessaie.",
@@ -2821,17 +2822,11 @@ const fr = {
 
  connexion: {
   titre: "Bienvenue dans Naya",
-  sousTitre: "Ton intelligence stratégique, pour avancer sur ce qui compte.",
   seConnecter: "Se connecter",
-  creerCompte: "Créer un compte",
   connexionEnCours: "Connexion…",
-  creationEnCours: "Création du compte…",
   email: "E-mail",
   emailExemple: "toi@exemple.fr",
   motDePasse: "Mot de passe",
-  huitCaracteres: "8 caractères au minimum",
-  prenom: "Prénom",
-  nom: "Nom",
  },
 
  typesNote: {
@@ -2893,15 +2888,6 @@ const fr = {
   dateInconnue: "Date inconnue",
   notesArticle: "Ce que tu en penses, ce que tu retiens, le lien avec ton activité…",
   apercuPost: "Aperçu du post",
- },
-
- auth: {
- welcomeBackTitle: "Content de te revoir",
- welcomeBackBody: "Tu es connectée.",
- accountCreatedTitle: "Bienvenue dans Naya",
- accountCreatedBody: "Ton compte est créé.",
- loginFailedTitle: "Connexion impossible",
- registerFailedTitle: "Inscription impossible",
  },
 
  app: {

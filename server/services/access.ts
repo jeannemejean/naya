@@ -26,6 +26,17 @@ export function hasNayaAccess(
   return false;
 }
 
+/**
+ * Qui peut se connecter (2 janv. 2027) : la propriétaire seulement, tant que COMPTES_OUVERTS ne vaut
+ * pas « true ». Fermé par défaut : un réglage oublié ne rouvre rien.
+ */
+export function comptesOuverts(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.COMPTES_OUVERTS === "true";
+}
+export function peutEntrer(user: AccessUser | null | undefined, env: NodeJS.ProcessEnv = process.env): boolean {
+  return !!user && (estProprietaire(user) || comptesOuverts(env));
+}
+
 /** Routes d'administration (lancer l'auto-planner de tout le monde…) : la propriétaire seulement. */
 export function estProprietaire(user: AccessUser | null | undefined): boolean {
   return user?.role === "owner";

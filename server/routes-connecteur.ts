@@ -568,7 +568,7 @@ export function registerConnecteurRoutes(app: Express, depsInjectees?: DepsConne
       const userId: string | undefined = req.session?.userId;
       if (!userId) {
         return page(res, 200, "Connecte-toi d'abord à Naya",
-          `<p>Ouvre <a href="${echapper(d.base())}/" target="_blank" rel="noopener">Naya</a> dans un autre onglet et connecte-toi, puis reviens ici et recharge cette page.</p>`);
+          `<p>Ouvre <a href="${echapper(d.base())}/entrer" target="_blank" rel="noopener">Naya</a> dans un autre onglet et connecte-toi, puis reviens ici et recharge cette page.</p>`);
       }
       if (!d.actif(userId)) return page(res, 403, "Connecteur fermé", "<p>Le connecteur n'est pas ouvert pour ton compte.</p>");
       const client = (await d.jetons.lireClient(dem.clientId))!;

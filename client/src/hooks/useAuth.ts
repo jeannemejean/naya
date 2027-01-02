@@ -26,7 +26,7 @@ export function useAuth() {
     }
     oublierAquarelle();
     queryClient.clear();
-    window.location.href = "/";
+    window.location.href = "/entrer"; // la page publique n'a pas de lien de connexion
   }
 
   return {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { hasNayaAccess } from "./access";
+import { hasNayaAccess, peutEntrer } from "./access";
 
 const now = new Date("2026-06-17T12:00:00Z");
 const future = new Date("2026-07-17T12:00:00Z");
@@ -32,7 +32,7 @@ describe("hasNayaAccess", () => {
   });
 });
 
-describe("estProprietaire", () => {
+describe("estProprietaire, peutEntrer", () => {
   it("seule la propriétaire passe (pas comped, pas abonnée)", async () => {
     const { estProprietaire } = await import("./access");
     expect(estProprietaire({ role: "owner" })).toBe(true);
@@ -40,4 +40,17 @@ describe("estProprietaire", () => {
     expect(estProprietaire({ role: null })).toBe(false);
     expect(estProprietaire(undefined)).toBe(false);
   });
+});
+
+describe("peutEntrer", () => {
+  it("fermé par défaut : la propriétaire seulement", () => {
+    for (const v of [undefined, "", "false", "1"]) {
+      const env = { COMPTES_OUVERTS: v } as any;
+      expect(peutEntrer({ role: "owner" }, env)).toBe(true);
+      for (const role of ["user", "comped", null]) expect(peutEntrer({ role }, env)).toBe(false);
+      expect(peutEntrer(undefined, env)).toBe(false);
+    }
+  });
+  it("COMPTES_OUVERTS=true : tous les comptes", () =>
+    expect(peutEntrer({ role: "user" }, { COMPTES_OUVERTS: "true" } as any)).toBe(true));
 });

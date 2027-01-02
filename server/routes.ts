@@ -142,7 +142,7 @@ import { selectOverdueTasks } from "./services/overdue-tasks";
 import { evaluateProjectOvercommit } from "./services/overcommit";
 import { stripe, getOrCreateCustomer, createCheckoutSession, createPortalSession, fetchSubscription } from "./services/stripe";
 import { syncSubscriptionFromStripe, redeemAccessCode } from "./services/billing";
-import { estProprietaire, hasNayaAccess } from "./services/access";
+import { comptesOuverts, estProprietaire, hasNayaAccess, peutEntrer } from "./services/access";
 import { echapperHtml } from "./services/liens/page-smartlink";
 import { ajouterDependance } from "./services/dependances";
 import { aujourdhuiParis } from "./services/repack-from";
@@ -648,12 +648,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // ── Waitlist ────────────────────────────────────────────────────────
+  const inscriptionsListe = creerLimiteur(20, 60 * 60_000);
   app.post('/api/waitlist', async (req, res) => {
     try {
       const { email, language, description } = req.body;
-      if (!email || typeof email !== 'string' || !email.includes('@')) {
+      if (typeof email !== 'string' || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
         return res.status(400).json({ error: 'invalid_email' });
       }
+      if (description != null && typeof description !== 'string') return res.status(400).json({ error: 'invalid_description' });
+      if (!inscriptionsListe(req.ip ?? '', Date.now())) return res.status(429).json({ error: 'too_many_requests' });
       const existing = await db.select({ id: waitlist.id })
         .from(waitlist)
         .where(eq(waitlist.email, email.trim().toLowerCase()))
@@ -663,9 +666,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       await db.insert(waitlist).values({
         email: email.trim().toLowerCase(),
-        language: language || 'fr',
+        language: language === 'en' ? 'en' : 'fr',
         source: 'landing',
-        description: description?.trim() || null,
+        description: description?.trim().slice(0, 1000) || null,
       });
       res.json({ success: true });
     } catch (error) {
@@ -691,8 +694,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 <style>body{font-family:monospace;padding:2rem;background:#f7f5ee}h1{font-size:1rem;letter-spacing:.2em;text-transform:uppercase;color:#5a5235}table{width:100%;border-collapse:collapse;margin-top:1rem}th,td{text-align:left;padding:.5rem .75rem;border-bottom:1px solid #ddd;font-size:.85rem}th{background:#eae8df;color:#5a5235}tr:hover{background:#f0ede3}</style>
 </head><body>
 <h1>Waitlist — ${total} inscrit${total > 1 ? 's' : ''}</h1>
-<table><thead><tr><th>#</th><th>Email</th><th>Langue</th><th>Source</th><th>Date</th></tr></thead><tbody>
-${entries.map((e, i) => `<tr><td>${i + 1}</td><td>${echapperHtml(e.email)}</td><td>${echapperHtml(e.language || 'fr')}</td><td>${echapperHtml(e.source || 'landing')}</td><td>${e.createdAt ? new Date(e.createdAt).toLocaleString('fr-FR') : '—'}</td></tr>`).join('')}
+<table><thead><tr><th>#</th><th>Email</th><th>Ce que la personne construit</th><th>Langue</th><th>Source</th><th>Date</th></tr></thead><tbody>
+${entries.map((e, i) => `<tr><td>${i + 1}</td><td>${echapperHtml(e.email)}</td><td>${echapperHtml(e.description || '—')}</td><td>${echapperHtml(e.language || 'fr')}</td><td>${echapperHtml(e.source || 'landing')}</td><td>${e.createdAt ? new Date(e.createdAt).toLocaleString('fr-FR') : '—'}</td></tr>`).join('')}
 </tbody></table></body></html>`;
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.send(html);
@@ -964,6 +967,7 @@ ${entries.map((e, i) => `<tr><td>${i + 1}</td><td>${echapperHtml(e.email)}</td><
   const tropDEssais = (res: any) => res.status(429).json({ error: "too_many_attempts", message: "Too many attempts. Please try again later." });
 
   app.post('/api/auth/register', async (req, res) => {
+    if (!comptesOuverts()) return res.status(403).json({ error: "registration_closed", message: "Account creation is closed" });
     try {
       const { email, password, firstName, lastName } = req.body;
 
@@ -1026,7 +1030,8 @@ ${entries.map((e, i) => `<tr><td>${i + 1}</td><td>${echapperHtml(e.email)}</td><
 
       // Verify password
       const isValid = await verifyPassword(password, user.hashedPassword);
-      if (!isValid) {
+      // Comptes fermés : même réponse qu'un mauvais mot de passe, pour ne rien dire du compte.
+      if (!isValid || !peutEntrer(user)) {
         return res.status(401).json({ error: "invalid_credentials", message: "Invalid email or password" });
       }
 

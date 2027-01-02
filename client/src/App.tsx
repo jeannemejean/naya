@@ -1,4 +1,4 @@
-import { Switch, Route, useLocation } from "wouter";
+import { Redirect, Switch, Route, useLocation } from "wouter";
 import { lazy, Suspense, useEffect, useLayoutEffect } from "react";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider, useQueryClient } from "@tanstack/react-query";
@@ -12,6 +12,7 @@ import { useGlobalSearch } from "@/hooks/useGlobalSearch";
 import GlobalSearch from "@/components/global-search";
 import NotFound from "@/pages/not-found";
 import Landing from "@/pages/landing";
+import Entrer from "@/pages/entrer";
 import Privacy from "@/pages/privacy";
 import RapportPublic from "@/pages/rapport-public";
 import PortailValidation from "@/pages/validation-portail";
@@ -136,7 +137,7 @@ function Router() {
  <Route><LoadingScreen label="Naya prépare ton espace…" /></Route>
  ) : !isAuthenticated ? (
  <>
- <Route path="/" component={Landing} />
+ <Route path="/entrer" component={Entrer} />
  <Route component={Landing} />
  </>
  ) : !hasAccess ? (
@@ -149,6 +150,7 @@ function Router() {
  <Route path="/">
  {() => <Aujourdhui onSearchClick={openSearch} />}
  </Route>
+ <Route path="/entrer"><Redirect to="/" replace /></Route>
  <Route path="/onboarding" component={Onboarding} />
  <Route path="/content-calendar">
  {() => <ContentCalendar onSearchClick={openSearch} />}

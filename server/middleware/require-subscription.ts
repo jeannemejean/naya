@@ -1,5 +1,5 @@
 import { storage } from "../storage";
-import { hasNayaAccess } from "../services/access";
+import { hasNayaAccess, peutEntrer } from "../services/access";
 import { verifyJWT } from "../auth";
 
 /**
@@ -82,6 +82,7 @@ export async function gateNayaAccess(req: any, res: any, next: any) {
     const [user, sub] = await Promise.all([storage.getUser(userId), storage.getSubscription(userId)]);
     if (!user) return next();
     req.compteLu = user; // repris par isAuthenticated, sans second aller-retour
+    if (!peutEntrer(user)) return next(); // comptes fermés : isAuthenticated répond 401
     if (!hasNayaAccess(user, sub ?? null)) {
       accesOuverts.delete(userId);
       return res.status(402).json({ message: "subscription_required" });

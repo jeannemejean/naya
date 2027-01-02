@@ -116,7 +116,41 @@ describe("connexion", () => {
     expect((await connecter("a@x.fr", 12)).r.status).toBe(400);
   });
 
-  it("inscription : compte créé et connecté, sans mot de passe chiffré dans la réponse", async () => {
+  it("comptes fermés : aucune inscription, rien n'est écrit, aucune session", async () => {
+    const r = await fetch(`${base}/api/auth/register`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "c@x.fr", password: "un-mot-de-passe" }),
+    });
+    expect(r.status).toBe(403);
+    expect((await r.json()).error).toBe("registration_closed");
+    expect(r.headers.get("set-cookie")).toBeNull();
+    expect(storage.upsertUser).not.toHaveBeenCalled();
+  });
+
+  it("comptes fermés : un autre compte que celui de la propriétaire est refusé comme un mauvais mot de passe", async () => {
+    for (const role of ["user", "comped"]) {
+      h.comptes["b@x.fr"].role = role;
+      const b = await connecter("b@x.fr");
+      expect(b.r.status).toBe(401);
+      expect(b.corps).toEqual((await connecter("b@x.fr", "faux")).corps);
+      expect(b.cookie).toBeUndefined();
+      expect(b.corps).not.toHaveProperty("token");
+    }
+    expect((await connecter("a@x.fr")).r.status).toBe(200);
+  });
+
+  it("comptes fermés : une session ou un jeton déjà ouverts d'un autre compte ne valent plus rien", async () => {
+    const b = await connecter("b@x.fr");
+    h.comptes["b@x.fr"].role = "user";
+    expect((await moi({ cookie: b.cookie! })).statut).toBe(401);
+    const jeton = await moi({ authorization: `Bearer ${b.corps.token}` });
+    expect(jeton.statut).toBe(401);
+    const taches = await fetch(`${base}/api/tasks`, { headers: { cookie: b.cookie! } });
+    expect(taches.status).toBe(401);
+  });
+
+  it("comptes rouverts (COMPTES_OUVERTS) : compte créé et connecté, sans mot de passe chiffré dans la réponse", async () => {
+    vi.stubEnv("COMPTES_OUVERTS", "true");
     const r = await fetch(`${base}/api/auth/register`, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email: "c@x.fr", password: "un-mot-de-passe" }),

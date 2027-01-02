@@ -8,6 +8,7 @@ import jwt from "jsonwebtoken";
 import { pool } from "./db";
 import { espacerProlongations } from "./magasin-session";
 import { storage } from "./storage";
+import { peutEntrer } from "./services/access";
 import type { User } from "@shared/schema";
 
 /**
@@ -130,7 +131,7 @@ export const isAuthenticated: RequestHandler = async (req, res, next) => {
       // Déjà lu pour cette requête par le contrôle d'accès (gateNayaAccess) : pas de second aller-retour.
       const lu = (req as any).compteLu;
       const user = lu?.id === req.session.userId ? lu : await storage.getUser(req.session.userId);
-      if (!user) return res.status(401).json({ message: "Unauthorized" });
+      if (!peutEntrer(user)) return res.status(401).json({ message: "Unauthorized" });
       (req as any).user = user;
     } catch (e: any) {
       // Base momentanément en panne : la session prouve déjà l'identité, on ne déconnecte pas.
@@ -146,7 +147,7 @@ export const isAuthenticated: RequestHandler = async (req, res, next) => {
     if (payload) {
       try {
         const user = await storage.getUser(payload.userId);
-        if (!user) return res.status(401).json({ message: "Unauthorized" });
+        if (!peutEntrer(user)) return res.status(401).json({ message: "Unauthorized" });
         (req as any).userId = payload.userId;
         if (jetonARenouveler(payload.exp, Math.floor(Date.now() / 1000))) {
           try { res.setHeader("X-Naya-Token", generateJWT(payload.userId)); } catch { /* sans secret : on garde l'ancien */ }

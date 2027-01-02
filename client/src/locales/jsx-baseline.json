@@ -24,7 +24,6 @@
   "client/src/pages/campaigns.tsx": 10,
   "client/src/pages/content-calendar.tsx": 8,
   "client/src/pages/data-deletion.tsx": 18,
-  "client/src/pages/landing.tsx": 10,
   "client/src/pages/onboarding.tsx": 4,
   "client/src/pages/outreach/AuditView.tsx": 3,
   "client/src/pages/outreach/CampaignCard.tsx": 1,

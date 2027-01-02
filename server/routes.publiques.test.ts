@@ -4,9 +4,12 @@ import express from "express";
 import http from "node:http";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-const h = vi.hoisted(() => ({ userId: null as string | null, attente: [] as any[] }));
+const h = vi.hoisted(() => ({ userId: null as string | null, attente: [] as any[], ecrits: [] as any[] }));
 vi.mock("./db", () => ({
-  db: { select: () => ({ from: () => ({ where: async () => [], orderBy: async () => h.attente }) }) },
+  db: {
+    select: () => ({ from: () => ({ where: () => Object.assign(Promise.resolve([]), { limit: async () => [] }), orderBy: async () => h.attente }) }),
+    insert: () => ({ values: async (v: any) => { h.ecrits.push(v); } }),
+  },
   pool: { query: vi.fn(), on: vi.fn() },
 }));
 vi.mock("./auth", () => ({
@@ -26,7 +29,7 @@ describe("routes publiques", () => {
   let server: http.Server;
   let base: string;
   beforeEach(async () => {
-    h.userId = null; h.attente = [];
+    h.userId = null; h.attente = []; h.ecrits = [];
     vi.stubEnv("ADMIN_SECRET", "secret-de-test");
     const app = express();
     app.use(express.json());
@@ -65,5 +68,32 @@ describe("routes publiques", () => {
       expect((await fetch(`${base}/admin/waitlist${q}`)).status).toBe(401);
     }
     expect((await fetch(`${base}/admin/waitlist?secret=secret-de-test`)).status).toBe(200);
+  });
+
+  const inscrire = (corps: unknown) => fetch(`${base}/api/waitlist`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps),
+  });
+
+  it("liste d'attente : l'adresse est gardée, ce que la personne construit se lit dans la page d'administration", async () => {
+    expect((await inscrire({ email: " Lea@Studio.fr ", description: " un studio ", language: "fr" })).status).toBe(200);
+    expect(h.ecrits).toEqual([{ email: "lea@studio.fr", description: "un studio", language: "fr", source: "landing" }]);
+    h.attente = [{ email: "lea@studio.fr", description: "un <b>studio</b>", language: "fr", source: "landing", createdAt: null }];
+    const page = await (await fetch(`${base}/admin/waitlist`, { headers: { "x-admin-secret": "secret-de-test" } })).text();
+    expect(page).toContain("un &lt;b&gt;studio");
+  });
+
+  it("liste d'attente : adresse ou texte aberrants refusés, sans rien écrire", async () => {
+    for (const corps of [{ email: "@" }, { email: "a b@x.fr" }, { email: `${"a".repeat(300)}@x.fr` }, { email: 3 }, { email: "a@x.fr", description: { a: 1 } }]) {
+      expect((await inscrire(corps)).status).toBe(400);
+    }
+    expect(h.ecrits).toEqual([]);
+    await inscrire({ email: "a@x.fr", description: "x".repeat(9000) });
+    expect(h.ecrits[0].description).toHaveLength(1000);
+  });
+
+  it("liste d'attente : vingt envois par heure et par adresse réseau, puis 429", async () => {
+    for (let i = 0; i < 20; i++) expect((await inscrire({ email: `a${i}@x.fr` })).status).toBe(200);
+    expect((await inscrire({ email: "trop@x.fr" })).status).toBe(429);
+    expect(h.ecrits).toHaveLength(20);
   });
 });

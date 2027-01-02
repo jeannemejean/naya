@@ -13,6 +13,7 @@ const passer = async (userId = "u1") => {
 };
 
 beforeEach(() => {
+  vi.stubEnv("COMPTES_OUVERTS", "true"); // l'abonnement ne compte que si les comptes sont ouverts
   vi.useFakeTimers(); vi.setSystemTime(new Date("2026-12-16T10:00:00Z"));
   oublierAcces(); st.getUser.mockReset(); st.getSubscription.mockReset();
   st.getUser.mockResolvedValue({ id: "u1", role: null });
@@ -58,5 +59,18 @@ describe("gateNayaAccess", () => {
     await passer("u1");
     st.getSubscription.mockResolvedValue(undefined);
     expect((await passer("u2")).code).toBe(402);
+  });
+
+  it("comptes fermés : un abonné qui n'est pas la propriétaire n'est jamais donné pour vérifié", async () => {
+    vi.stubEnv("COMPTES_OUVERTS", "");
+    for (let i = 0; i < 2; i++) {
+      const req: any = { path: "/api/tasks", session: { userId: "u1" }, headers: {} };
+      const next = vi.fn();
+      await gateNayaAccess(req, {}, next);
+      expect(next).toHaveBeenCalled();        // c'est isAuthenticated qui refuse…
+      expect(req.compteLu).toMatchObject({ id: "u1" });
+      expect(req.compteVerifie).toBeUndefined(); // … et rien ne le lui fait sauter
+    }
+    vi.unstubAllEnvs();
   });
 });

@@ -77,13 +77,11 @@ const en = {
 
  landing: {
  // ── Hero ──
- heroEyebrow: "strategic OS · for solo founders",
- heroH1: "For ambitions that go beyond the to-do list.",
+ heroH1: "For ambitions that go beyond <em>the to-do list.</em>",
  heroSub: "Naya thinks your business with you. It knows your offers, your positioning, your clients. You give it a goal, it ships the full campaign: phases, channels, content pieces, prospecting. You review, you execute.",
- heroCta: "Request access",
  heroMeta: "Private beta · 50 founder spots",
  // ── The problem ──
- constatLabel: "the problem",
+ constatLabel: "The problem",
  constatText1: "Building solo means running on a near-zero marketing budget and",
  constatStat: "the equivalent of a five-person team",
  constatText2: "inside your head.",
@@ -93,8 +91,8 @@ const en = {
  constatTool3: "ChatGPT writes on demand. It forgets your positioning between two conversations.",
  constatTool4: "Your calendar fills time. It has no opinion on what deserves that time.",
  // ── How it works ──
- mechaniqueLabel: "what naya does",
- mechaniqueH2: "You set the direction. Naya ships the campaign.",
+ mechaniqueLabel: "What Naya does",
+ mechaniqueH2: "You set the direction. Naya <em>ships the campaign.</em>",
  mechaniqueSub: "Strategic phases calibrated to duration. Channels activated based on your priority platform. 25 to 40 content pieces per quarter, each with its angle. Outbound sequence when the campaign calls for it. You stop writing the roadmap. You start running it.",
  mockupObjectiveLabel: "Quarterly goal",
  mockupObjective: "Go from 8 to 25 paying clients by September.",
@@ -136,8 +134,8 @@ const en = {
  case3Tag: "Rescheduled",
  case3A: "Kept three tasks that move money. Pushed the four others to tomorrow. Outbound is off today, this isn't a day for it. Take the break.",
  // ── Positioning ──
- positionLabel: "positioning",
- positionH2: "Productivity isn't enough anymore. You need a partner that thinks your business.",
+ positionLabel: "Positioning",
+ positionH2: "Productivity isn't enough anymore. You need a partner that <em>thinks your business.</em>",
  positionText1: "A decade of tools optimized the task. Notion organizes. Lemlist sends. ChatGPT writes. None of them know what you're building, for whom, or why now.",
  positionText2: "Naya runs on a different assumption. A solo founder doesn't need more execution capacity. They need fewer decisions to carry alone.",
  positionText3: "Naya is the strategic team you don't have. Installed inside your OS.",
@@ -152,15 +150,17 @@ const en = {
  comp4Before: "Forget your context",
  comp4After: "Remembers everything",
  // ── Waitlist ──
- waitlistH2: "The first 50 spots are for those who build without a team.",
+ waitlistH2: "The first 50 spots are for those who <em>build without a team.</em>",
  waitlistDesc: "Private beta in two waves. Founder pricing locked for life. We filter at signup, not after.",
- perk1: "Private beta access · June 2026",
  perk2: "Founder pricing €19/mo for life · public price €29",
  perk3: "Quarterly co-building session with the product team",
  perk4: "Signup filtering · off-target profiles rerouted",
  waitlistEmailLabel: "Professional email",
  waitlistEmailPlaceholder: "firstname@company.com",
  waitlistDescLabel: "What you're building",
+ autreLangue: "Lire en français",
+ autreLangueCourt: "FR",
+ waitlistFacultatif: "optional",
  waitlistDescPlaceholder: "E.g. B2B SaaS analytics, 6 paying clients, target +5 clients/quarter",
  waitlistCta: "Request access",
  waitlistCtaLoading: "Submitting…",
@@ -170,8 +170,8 @@ const en = {
  waitlistError: "Something went wrong. Try again.",
  waitlistFormFooter: "Reply within 72h · no spam, no sharing",
  // ── Footer ──
- footer: "NAYA · 2026",
  footerTagline: "Your solo strategic OS",
+ confidentialite: "Privacy policy",
  mentionsLegales: "Legal notice",
  },
 
@@ -2799,6 +2799,7 @@ const en = {
  email_already_registered: "An account already exists with this email.",
  invalid_credentials: "Incorrect email or password.",
  too_many_attempts: "Too many attempts. Wait fifteen minutes, then try again.",
+ registration_closed: "Account creation is closed.",
  register_failed: "Account creation failed. Please try again.",
  login_failed: "Sign-in failed. Please try again.",
  language_save_failed: "Saving your language failed. Please try again.",
@@ -2817,17 +2818,11 @@ const en = {
 
  connexion: {
   titre: "Welcome to Naya",
-  sousTitre: "Your strategic intelligence, focused on what matters.",
   seConnecter: "Log in",
-  creerCompte: "Create account",
   connexionEnCours: "Logging in…",
-  creationEnCours: "Creating your account…",
   email: "Email",
   emailExemple: "you@example.com",
   motDePasse: "Password",
-  huitCaracteres: "At least 8 characters",
-  prenom: "First name",
-  nom: "Last name",
  },
 
  typesNote: {
@@ -2889,15 +2884,6 @@ const en = {
   dateInconnue: "Unknown date",
   notesArticle: "Your thoughts, key takeaways, or how this relates to your business…",
   apercuPost: "Post preview",
- },
-
- auth: {
- welcomeBackTitle: "Welcome back",
- welcomeBackBody: "You're signed in.",
- accountCreatedTitle: "Welcome to Naya",
- accountCreatedBody: "Your account has been created.",
- loginFailedTitle: "Sign-in failed",
- registerFailedTitle: "Sign-up failed",
  },
 
  app: {

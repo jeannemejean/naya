@@ -9,6 +9,7 @@ export const ERROR_CODES = [
   "email_already_registered",
   "invalid_credentials",
   "too_many_attempts",
+  "registration_closed",
   "register_failed",
   "login_failed",
   // préférences du compte
