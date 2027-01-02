@@ -163,7 +163,10 @@ export async function lireCompte(id: number): Promise<{ compte: ComptesMarque | 
   return data;
 }
 
-export async function renvoyerMetricool(id: number): Promise<{ envoi: string; message?: string }> {
+/** `raison` : rien n'est parti, et pourquoi. `ancienneVersion` : déjà publié, mais sans la dernière correction. */
+export interface ResultatRenvoi { envoi: string; message?: string; raison?: string; le?: string; ancienneVersion?: boolean }
+
+export async function renvoyerMetricool(id: number): Promise<ResultatRenvoi> {
   const { status, data } = await envoyer("POST", `/api/atelier/posts/${id}/metricool/renvoyer`);
   if (status >= 400) throw echec(status, data);
   return data;

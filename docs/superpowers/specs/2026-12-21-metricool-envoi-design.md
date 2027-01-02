@@ -115,6 +115,12 @@ Ensuite, pour un projet par Metricool :
    - Si le post est arrivé à moitié, `metricool_ref` est quand même posé, pour qu'il puisse
      être corrigé ou retiré.
    - La carte propose « Renvoyer ».
+   - **« Renvoyer » relit Metricool d'abord** (2 janvier 2027). Déjà publié, ou en train de
+     l'être : rien ne repart, le post est noté publié. Encore programmé : il est retiré, puis
+     recréé. Illisible : rien ne repart, et la carte le dit.
+   - Si la réponse à la création s'est perdue, `metricool_ref` est vide alors que le post existe
+     peut-être. `envoi_metricool.parti` garde la version confiée (texte, heure, réseau), notée
+     avant l'appel : elle sert à le retrouver.
 7. **Le suivi** (section 5) fait ensuite passer le post en « publié ».
 8. **Réparé** (« Renvoyer », ou une mise à jour confirmée) : la tâche ouverte du post se ferme
    seule.

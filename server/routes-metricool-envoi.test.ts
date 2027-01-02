@@ -96,6 +96,16 @@ describe("renvoyer", () => {
     d.renvoyer.mockResolvedValueOnce({ envoi: "refus", message: "Ce post n'est pas un envoi en échec." } as any);
     expect(await req("POST", "/api/atelier/posts/7/metricool/renvoyer")).toEqual({ status: 409, data: { message: "Ce post n'est pas un envoi en échec." } });
   });
+
+  it("déjà en ligne, ou Metricool illisible : l'écran reçoit de quoi le dire", async () => {
+    for (const r of [
+      { envoi: "deja_publie", le: "2026-12-28T16:00:00.000Z", ancienneVersion: true },
+      { envoi: "echec", raison: "illisible", message: "rien n'a été renvoyé" },
+    ]) {
+      d.renvoyer.mockResolvedValueOnce(r as any);
+      expect(await req("POST", "/api/atelier/posts/7/metricool/renvoyer")).toEqual({ status: 200, data: r });
+    }
+  });
 });
 
 describe("premier allumage", () => {

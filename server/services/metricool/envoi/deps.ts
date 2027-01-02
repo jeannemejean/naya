@@ -1,5 +1,5 @@
 // Les vraies dépendances de l'envoi à Metricool (base, jeton, top du jour).
-import { and, eq, gte, inArray, isNull, isNotNull, notInArray, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, isNotNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { db } from "../../../db";
 import { content, reelsEdito, tasks } from "@shared/schema";
 import { storage } from "../../../storage";
@@ -7,7 +7,7 @@ import { etatPost, genreDuMedia } from "@shared/atelier";
 import { lireConnexionMetricool } from "../store";
 import type { ConnexionMarquesMc } from "../client";
 import { reseauxDesMarques } from "./api";
-import type { ComptesMarque } from "@shared/envoi-metricool";
+import { PREFIXE_UUID_MC, type ComptesMarque } from "@shared/envoi-metricool";
 import { nomReseau } from "@shared/formats-reseaux";
 import { brouillonMetricoolPour, envoiMetricoolActifPour, utilisatricesEnvoiMetricool } from "./interrupteur";
 import { passageRattrapage, type DepsRattrapage } from "./rattrapage";
@@ -123,6 +123,15 @@ export const depsEnvoi: DepsEnvoi = {
     const [l] = await db.select({ id: content.id }).from(content)
       .where(and(eq(content.id, post.id), eq(content.userId, userId), sqlBloqueParValidation)).limit(1);
     return !!l;
+  },
+  async tenus(userId, saufId, refs, uuids) {
+    const lignes = await db.select({ ref: content.metricoolRef, conteneur: content.providerContainerId, origine: content.origine }).from(content)
+      .where(and(eq(content.userId, userId), ne(content.id, saufId),
+        or(inArray(content.metricoolRef, refs), inArray(content.providerContainerId, uuids.map((u) => `${PREFIXE_UUID_MC}${u}`)))));
+    return lignes.map((l) => ({
+      ref: l.ref, uuid: l.conteneur?.startsWith(PREFIXE_UUID_MC) ? l.conteneur.slice(PREFIXE_UUID_MC.length) : null,
+      externe: (l.origine ?? "").startsWith("metricool"),
+    }));
   },
 };
 

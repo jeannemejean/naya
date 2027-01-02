@@ -42,6 +42,9 @@ function monde(o: { faux?: OptionsFaux; actif?: boolean; brouillon?: boolean | (
     ] },
     musiquesRecentes: async () => new Set(["980466651724974"]),
     attendClient: async (_u, post) => bloques.has(post.id),
+    tenus: async (_u, sauf, refs, uuids) => Array.from(posts.values())
+      .filter((p) => p.id !== sauf && (refs.includes(p.metricoolRef) || uuids.some((x) => p.providerContainerId === `mc:${x}`)))
+      .map((p) => ({ ref: p.metricoolRef, uuid: p.providerContainerId?.slice(3) ?? null, externe: (p.origine ?? "").startsWith("metricool") })),
   };
   const ajouter = (p: Record<string, any>, m: Array<typeof VIDEO | typeof IMAGE> = [VIDEO]) => {
     const post = {
@@ -362,6 +365,231 @@ describe("renvoyerPost", () => {
     expect(m.posts.get(7)).toMatchObject({ metricoolRef: "902:instagram", postStatus: "pending", lastError: null });
     // Le raté est réparé : sa tâche du jour se ferme seule.
     expect(m.taches).toEqual([]);
+  });
+});
+
+describe("renvoyerPost : un post ne sort jamais deux fois", () => {
+  const LE_JOUR = "2026-12-22";
+  const a = (heure: string, jour = LE_JOUR) => new Date(`${jour}T${heure}:00+01:00`);
+  /** Un post LinkedIn en texte, prévu à 17 h, sur une horloge qu'on avance. */
+  function linkedin(o: Parameters<typeof monde>[0] = {}) {
+    const m = monde(o);
+    const horloge = { maintenant: a("10:00") };
+    m.deps.maintenant = () => horloge.maintenant;
+    m.ajouter({ platform: "linkedin", postFormat: "text", body: "Première version", scheduledFor: a("17:00").toISOString() }, []);
+    const ecritures = () => m.faux.appels.map((x) => x.methode).filter((x) => x !== "GET");
+    const chezMc = () => Array.from(m.faux.posts.values());
+    const statut = (s: string) => chezMc().forEach((p) => { p.providers[0].status = s; });
+    /** La correction de 16 h 50, refusée : le post est en échec, l'ancienne version reste programmée à 17 h. */
+    const correctionRefusee = async (patch: Record<string, unknown> = { body: "Version corrigée" }) => {
+      await envoyerSur(m, m.posts.get(7));
+      horloge.maintenant = a("16:50");
+      await m.deps.majPost(7, "u1", patch);
+      m.faux.options.refuse = "panne";
+      await mettreAJourPost(m.deps, "u1", m.posts.get(7));
+      m.faux.options.refuse = null;
+      expect(m.posts.get(7).postStatus).toBe("failed");
+    };
+    /** Metricool crée le post, mais sa réponse n'arrive jamais. */
+    const reponsePerdue = async (post = m.posts.get(7)) => {
+      const f = m.deps.f;
+      m.deps.f = (async (url: any, init: any) => {
+        const r = await f(url, init);
+        if (init?.method === "POST") throw new Error("connexion coupée");
+        return r;
+      }) as typeof fetch;
+      expect(await envoyerSur(m, post)).toMatchObject({ envoi: "echec" });
+      m.deps.f = f;
+      expect(m.posts.get(post.id)).toMatchObject({ postStatus: "failed", metricoolRef: null });
+    };
+    const illisible = () => {
+      const f = m.deps.f;
+      m.deps.f = (async (url: any, init: any) => (!init?.method || init.method === "GET") && String(url).includes("/scheduler/posts")
+        ? new Response("x", { status: 503 }) : f(url, init)) as typeof fetch;
+    };
+    return { ...m, horloge, ecritures, chezMc, statut, correctionRefusee, reponsePerdue, illisible };
+  }
+  const renvoyer = (m: ReturnType<typeof linkedin>, id = 7) => renvoyerPost(m.deps, "u1", m.posts.get(id));
+
+  it.each(["PUBLISHED", "PUBLISHING"])("l'ancienne version est partie (%s) : rien n'est renvoyé, le post est noté publié", async (statut) => {
+    const m = linkedin();
+    await m.correctionRefusee();
+    m.statut(statut);
+    m.horloge.maintenant = a("18:05");
+    await m.deps.majPost(7, "u1", { scheduledFor: a("19:00").toISOString() });
+    expect(await renvoyer(m)).toEqual({ envoi: "deja_publie", le: a("17:00").toISOString(), ancienneVersion: true });
+    expect(m.ecritures()).toEqual(["POST", "PUT"]);
+    expect(m.posts.get(7)).toMatchObject({
+      postStatus: "posted", status: "published", contentStatus: "published", publishedAt: a("17:00"), lastError: null, autoPost: false, metricoolRef: "901:linkedin",
+    });
+    expect(m.taches).toEqual([]);
+  });
+
+  it("le même texte est en ligne : il n'est pas question d'une ancienne version", async () => {
+    const m = linkedin();
+    await m.correctionRefusee({ scheduledFor: a("19:00").toISOString() });
+    m.statut("PUBLISHED");
+    m.horloge.maintenant = a("18:05");
+    expect(await renvoyer(m)).toMatchObject({ envoi: "deja_publie", ancienneVersion: false });
+  });
+
+  it("reporté de dix jours entre-temps : l'ancienne version est cherchée à son heure à elle", async () => {
+    const m = linkedin();
+    await m.correctionRefusee({ scheduledFor: a("09:00", "2027-01-01").toISOString() });
+    m.statut("PUBLISHED");
+    m.horloge.maintenant = a("18:05");
+    expect(await renvoyer(m)).toMatchObject({ envoi: "deja_publie", le: a("17:00").toISOString() });
+    expect(m.ecritures()).toEqual(["POST", "PUT"]);
+  });
+
+  it("modifié dans Metricool (son id a changé), puis publié : reconnu, et sa référence suit", async () => {
+    const m = linkedin();
+    await m.correctionRefusee();
+    const [p] = m.chezMc();
+    m.faux.posts.clear();
+    m.faux.posts.set(950, { ...p, id: 950 });
+    m.statut("PUBLISHED");
+    m.horloge.maintenant = a("18:05");
+    await m.deps.majPost(7, "u1", { scheduledFor: a("19:00").toISOString() });
+    expect(await renvoyer(m)).toMatchObject({ envoi: "deja_publie" });
+    expect(m.posts.get(7).metricoolRef).toBe("950:linkedin");
+  });
+
+  it("l'ancienne version attend encore : elle est retirée, la nouvelle est seule dans Metricool", async () => {
+    const m = linkedin();
+    await m.correctionRefusee({ body: "Version corrigée", scheduledFor: a("09:00", "2027-01-01").toISOString() });
+    expect(await renvoyer(m)).toEqual({ envoi: "programme" });
+    expect(m.ecritures()).toEqual(["POST", "PUT", "DELETE", "POST"]);
+    expect(m.chezMc().map((p) => p.text)).toEqual(["Version corrigée"]);
+  });
+
+  it("Metricool n'a pas pu le publier : il est renvoyé, comme avant", async () => {
+    const m = linkedin();
+    await envoyerSur(m, m.posts.get(7));
+    m.statut("ERROR");
+    m.horloge.maintenant = a("18:05");
+    await m.deps.majPost(7, "u1", { postStatus: "failed", scheduledFor: a("19:00").toISOString() });
+    expect(await renvoyer(m)).toEqual({ envoi: "programme" });
+    expect(m.ecritures()).toEqual(["POST", "DELETE", "POST"]);
+  });
+
+  it("Metricool illisible : rien n'est renvoyé ni retiré, le post reste en échec, et c'est dit", async () => {
+    const m = linkedin();
+    await m.correctionRefusee();
+    const avant = m.posts.get(7);
+    m.illisible();
+    expect(await renvoyer(m)).toEqual({ envoi: "echec", raison: "illisible", message: expect.stringContaining("rien n'a été renvoyé") });
+    expect(m.ecritures()).toEqual(["POST", "PUT"]);
+    expect(m.posts.get(7)).toEqual(avant);
+  });
+
+  it("Metricool n'est plus relié : rien n'est renvoyé, et c'est dit", async () => {
+    const m = linkedin();
+    await m.correctionRefusee();
+    m.deps.connexion = async () => null;
+    expect(await renvoyer(m)).toEqual({ envoi: "echec", raison: "nonRelie", message: expect.stringContaining("rien n'a été renvoyé") });
+    expect(m.ecritures()).toEqual(["POST", "PUT"]);
+  });
+
+  it("le retrait est refusé : rien n'est renvoyé, et c'est dit", async () => {
+    const m = linkedin();
+    await m.correctionRefusee();
+    m.faux.options.refuseSuppression = true;
+    expect(await renvoyer(m)).toEqual({ envoi: "echec", raison: "refuse", message: expect.stringContaining("rien n'a été renvoyé") });
+    expect(m.chezMc()).toHaveLength(1);
+    expect(m.posts.get(7)).toMatchObject({ postStatus: "failed", metricoolRef: "901:linkedin" });
+  });
+
+  it("deux clics en même temps (deux fenêtres) : un seul envoi", async () => {
+    const m = linkedin();
+    await m.correctionRefusee({ body: "Version corrigée", scheduledFor: a("19:00").toISOString() });
+    const r = await Promise.all([renvoyer(m), renvoyer(m)]);
+    expect(r.map((x) => x.envoi).sort()).toEqual(["echec", "programme"]);
+    expect(r.find((x) => x.envoi === "echec")).toMatchObject({ raison: "enCours" });
+    expect(m.chezMc()).toHaveLength(1);
+    expect(m.ecritures().filter((x) => x === "POST")).toHaveLength(2);
+  });
+
+  describe("la réponse à la création s'est perdue", () => {
+    it("encore programmé : le premier est retiré avant d'en créer un autre, même corrigé et déplacé", async () => {
+      const m = linkedin();
+      await m.reponsePerdue();
+      await m.deps.majPost(7, "u1", { body: "Corrigé entre-temps", scheduledFor: a("09:00", "2027-01-01").toISOString() });
+      expect(await renvoyer(m)).toEqual({ envoi: "programme" });
+      expect(m.ecritures()).toEqual(["POST", "DELETE", "POST"]);
+      expect(m.chezMc().map((p) => p.text)).toEqual(["Corrigé entre-temps"]);
+      expect(m.posts.get(7)).toMatchObject({ metricoolRef: "902:linkedin", postStatus: "pending" });
+    });
+
+    it("déjà publié : rien n'est renvoyé, et Naya retrouve sa référence", async () => {
+      const m = linkedin();
+      await m.reponsePerdue();
+      m.statut("PUBLISHED");
+      m.horloge.maintenant = a("18:05");
+      await m.deps.majPost(7, "u1", { scheduledFor: a("19:00").toISOString() });
+      expect(await renvoyer(m)).toEqual({ envoi: "deja_publie", le: a("17:00").toISOString(), ancienneVersion: false });
+      expect(m.ecritures()).toEqual(["POST"]);
+      expect(m.posts.get(7)).toMatchObject({ postStatus: "posted", metricoolRef: "901:linkedin", providerContainerId: "mc:uuid-901" });
+    });
+
+    it("publié, et déjà importé par le suivi : noté publié, sans prendre la référence d'une autre ligne", async () => {
+      const m = linkedin();
+      await m.reponsePerdue();
+      m.ajouter({ id: 8, origine: "metricool", metricoolRef: "901:linkedin" });
+      m.statut("PUBLISHED");
+      m.horloge.maintenant = a("18:05");
+      expect(await renvoyer(m)).toMatchObject({ envoi: "deja_publie" });
+      expect(m.posts.get(7)).toMatchObject({ postStatus: "posted", metricoolRef: null });
+    });
+
+    it("jamais arrivé : il est envoyé, une seule fois", async () => {
+      const m = linkedin();
+      m.faux.options.refuse = "panne";
+      await envoyerSur(m, m.posts.get(7));
+      m.faux.options.refuse = null;
+      expect(await renvoyer(m)).toEqual({ envoi: "programme" });
+      expect(m.chezMc()).toHaveLength(1);
+    });
+
+    it("Metricool illisible : pas de second envoi à l'aveugle", async () => {
+      const m = linkedin();
+      await m.reponsePerdue();
+      m.illisible();
+      expect(await renvoyer(m)).toMatchObject({ envoi: "echec", raison: "illisible" });
+      expect(m.ecritures()).toEqual(["POST"]);
+    });
+
+    it("un échec d'avant cette trace : retrouvé par le texte et l'heure du post", async () => {
+      const m = linkedin();
+      await m.reponsePerdue();
+      const { parti: _parti, ...ancienne } = m.posts.get(7).envoiMetricool;
+      await m.deps.majPost(7, "u1", { envoiMetricool: ancienne });
+      expect(await renvoyer(m)).toEqual({ envoi: "programme" });
+      expect(m.chezMc()).toHaveLength(1);
+    });
+
+    it("deux stories sans texte à la même heure : celle d'un autre post n'est jamais retirée", async () => {
+      const m = linkedin();
+      const story = { platform: "instagram", postFormat: "story", body: "", scheduledFor: a("17:00").toISOString() };
+      await envoyerSur(m, m.ajouter({ id: 8, ...story }, [IMAGE]));
+      const perdue = m.ajouter({ id: 9, ...story }, [IMAGE]);
+      m.faux.options.refuse = "panne";
+      await envoyerSur(m, perdue);
+      m.faux.options.refuse = null;
+      expect(await renvoyer(m, 9)).toEqual({ envoi: "programme" });
+      expect(m.ecritures()).not.toContain("DELETE");
+      expect(m.chezMc()).toHaveLength(2);
+    });
+
+    it("le même texte à une autre heure est un autre post : il n'est pas touché", async () => {
+      const m = linkedin();
+      m.faux.posts.set(5, { id: 5, uuid: "x", text: "Première version", media: [], publicationDate: { dateTime: "2026-12-22T09:00:00", timezone: "Europe/Paris" }, providers: [{ network: "linkedin", status: "PUBLISHED" }] });
+      m.faux.options.refuse = "panne";
+      await envoyerSur(m, m.posts.get(7));
+      m.faux.options.refuse = null;
+      expect(await renvoyer(m)).toEqual({ envoi: "programme" });
+      expect(m.faux.posts.has(5)).toBe(true);
+    });
   });
 });
 

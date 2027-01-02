@@ -14,11 +14,25 @@ import { useDiffere } from "@/hooks/useDiffere";
 import { useToast } from "@/hooks/use-toast";
 import { lireIdentifications, VOLUMES_PLEINS, type CarteMetricool, type MorceauMc, type VolumesReel } from "@shared/envoi-metricool";
 import { nomReseau } from "@shared/formats-reseaux";
-import { choisirMetricool, lireMusique, renvoyerMetricool, type MorceauTop } from "@/pages/atelier/api";
+import { choisirMetricool, lireMusique, renvoyerMetricool, type MorceauTop, type ResultatRenvoi } from "@/pages/atelier/api";
 
 
 const jourCourt = (jour: string, langue: string) =>
   new Date(`${jour}T12:00:00Z`).toLocaleDateString(langue, { day: "numeric", month: "long" });
+
+/** Ce que dit l'écran après « Renvoyer ». Déjà en ligne : ce n'est pas une erreur, mais rien n'est reparti. */
+export function annonceRenvoi(r: ResultatRenvoi, t: (k: string, o?: any) => string): { title: string; description?: string; variant?: "destructive" } {
+  const cle = "atelier.envoiMetricool";
+  if (r.envoi === "deja_publie") {
+    const aide = t(`${cle}.dejaEnLigneAide`);
+    return { title: t(`${cle}.dejaEnLigne`), description: r.ancienneVersion ? `${aide} ${t(`${cle}.ancienTexte`)}` : aide };
+  }
+  if (r.raison) {
+    return { title: t(`${cle}.rienRenvoye`), description: t(`${cle}.raisonRenvoi.${r.raison}`, { defaultValue: r.message ?? "" }), variant: "destructive" };
+  }
+  if (r.message) return { title: t(`${cle}.toastEchec`), description: r.message, variant: "destructive" };
+  return { title: t(`${cle}.renvoye`) };
+}
 
 /** La ligne d'état d'un post validé : programmé, brouillon, en cours, en échec (avec « Renvoyer »). */
 export function EtatMetricool({ postId, carte, quand, onChange }: { postId: number; carte: CarteMetricool; quand: string; onChange: () => void }) {
@@ -29,9 +43,7 @@ export function EtatMetricool({ postId, carte, quand, onChange }: { postId: numb
   const renvoyer = async () => {
     setOccupe(true);
     try {
-      const r = await renvoyerMetricool(postId);
-      if (r.message) toast({ title: t("atelier.envoiMetricool.toastEchec"), description: r.message, variant: "destructive" });
-      else toast({ title: t("atelier.envoiMetricool.renvoye") });
+      toast(annonceRenvoi(await renvoyerMetricool(postId), t));
     } catch (e: any) {
       toast({ title: t("atelier.envoiMetricool.toastEchec"), description: e?.message, variant: "destructive" });
     } finally {
