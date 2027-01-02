@@ -1,0 +1,118 @@
+/* Style aquarelle (conception du 2 janv. 2027). Accord 290 de Sanzo Wada : olive noir #3F3E22,
+   prune #582C35, jaune pâle #EADC9B, vert d'eau #A0C6A0. Ne sert que sous html.aquarelle, posée par
+   ClasseAquarelle (App.tsx) ; :root renforce la règle pour passer devant html.theme-v2. */
+html.aquarelle:root {
+  --fond:       #FAF7EF !important;
+  --fond-rgb:   250 247 239 !important;
+  --background: #FAF7EF;
+  --foreground: #2B2A1B;
+  --card: #FFFEF9;
+  --card-foreground: #2B2A1B;
+  --popover: #FFFEF9;
+  --popover-foreground: #2B2A1B;
+  --secondary: #FFFEF9;
+  --secondary-foreground: #2B2A1B;
+  --input: #FFFEF9;
+  --muted: #F1EDE0;
+  --muted-foreground: #55533F;
+  --border: rgba(43, 42, 27, 0.10);
+  --primary: #582C35;
+  --primary-foreground: #FFFFFF;
+  --primaire-survol: #46212A;
+  --lien-survol: #46212A;
+  --ring: #582C35;
+  --accent: #F4ECC6;
+  --accent-foreground: #2B2A1B;
+  --destructive: #9B3422;
+  --destructive-foreground: #FFFFFF;
+  --contour: #85836C;
+  --creux: #E4E3D6;
+  --trait-carte: transparent;
+  --radius: 28px;
+  --rayon-carte: 28px;
+  --ombre-cocon: 0 12px 36px rgba(63, 62, 34, 0.11);
+
+  --naya-olive-rgb: 43 42 27;
+  --naya-sulphur-rgb: 234 220 155;
+  --naya-salvia-rgb: 88 44 53;
+  --naya-mauve-rgb: 88 44 53;
+  --ombre-rgb: 63 62 34;
+  --olive-clair: #3F3E22;
+  --olive-doux: #55533F;
+  --creme-fonce: #F1EDE0;
+  --creme-clair: #FFFEF9;
+  --sulphur-texte: #2B2A1B;
+  --salvia-texte: #582C35;
+  --mauve-texte: #582C35;
+  --sulphur: #EADC9B;
+  --salvia: #582C35;
+  --mauve: #582C35;
+  --nuit: #3F3E22;
+  --nuit-texte: #FFFDF7;
+
+  --task-sulphur: #F4ECC6;
+  --task-sulphur-text: #2B2A1B;
+  --task-salvia: #DBE9D8;
+  --task-salvia-text: #2B2A1B;
+  --task-mauve: #F3E8E6;
+  --task-mauve-text: #582C35;
+  --task-olive: #F1EDE0;
+  --task-olive-text: #2B2A1B;
+
+  --chart-1: #3F3E22;
+  --chart-2: #A0C6A0;
+  --chart-3: #582C35;
+  --chart-4: #B59B36;
+  --chart-5: #85836C;
+
+  --sidebar-background: #FFFEF9;
+  --sidebar-foreground: #2B2A1B;
+  --sidebar-primary: #3F3E22;
+  --sidebar-primary-foreground: #FFFDF7;
+  --sidebar-accent: #F1EDE0;
+  --sidebar-accent-foreground: #2B2A1B;
+  --sidebar-border: rgba(43, 42, 27, 0.10);
+  --sidebar-ring: #582C35;
+  --menu-texte: #2B2A1B;
+  --menu-survol: #F1EDE0;
+  --menu-actif: #3F3E22;
+  --menu-actif-texte: #FFFDF7;
+  --menu-point: #582C35;
+
+  --succes: #A0C6A0;
+  --succes-texte: #2B2A1B;
+  --jauge: #3F3E22;
+  --jauge-repere: #582C35;
+  --case-contour: #77755D;
+  --cle-texte: #2B2A1B;
+  --urgent-texte: #582C35;
+  --urgent-fond: #FFFEF9;
+  --urgent-trait: transparent;
+  --chiffre-texte: #2B2A1B;
+  --chiffre-doux: #55533F;
+  --v2-rose: #F3E8E6;
+  --v2-sauge: #DBE9D8;
+  --v2-sable: #F4ECC6;
+  --v2-vert: #582C35;
+
+  --calendrier-trait: #E4E3D6;
+  --calendrier-doux: #F1EDE0;
+  --calendrier-hors: #FAF7EF;
+  --calendrier-pale: #77755D;
+
+  --police-texte: "Figtree", system-ui, -apple-system, sans-serif;
+  --police-titre: "Figtree", system-ui, -apple-system, sans-serif;
+  --police-accent: "Figtree", system-ui, -apple-system, sans-serif;
+}
+
+/* L'hiver, le blanc de la neige. data-paysage est posé par AmbianceSaison. */
+html.aquarelle:root[data-paysage="hiver"], html.aquarelle:root[data-paysage="noel"] {
+  --fond: #F9FAFA !important;
+  --fond-rgb: 249 250 250 !important;
+  --background: #F9FAFA;
+}
+
+/* Titres : Figtree, serrés ; un seul mot accentué par titre, en italique à empattements. */
+html.aquarelle .font-accueil { font-weight: 600 !important; line-height: 1.15 !important; letter-spacing: -0.03em; }
+html.aquarelle .font-intertitre { font-style: normal; font-weight: 600; letter-spacing: -0.02em; }
+html.aquarelle .mot-accent { font-family: "Instrument Serif", Georgia, serif; font-style: italic; font-weight: 400; font-size: 1.17em; line-height: 1; letter-spacing: -0.01em; color: var(--primary); }

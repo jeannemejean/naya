@@ -144,7 +144,7 @@ export default {
         xl:      "22px",
         "2xl":   "28px",
         champ:   "12px",
-        carte:   "20px",
+        carte:   "var(--rayon-carte)",
         bloc:    "28px",
         "3xl":   "36px",
         full:    "9999px",
