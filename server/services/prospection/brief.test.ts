@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseBrief, angleDeTouche, briefActionnable, lireBrief, appliquerEditionBrief, dateDuDeclencheur, declencheurFrais, briefPerime } from "./brief";
+import { parseBrief, angleDeTouche, briefActionnable, lireBrief, appliquerEditionBrief, dateDuDeclencheur, declencheurFrais, briefPerime, deciderBrief } from "./brief";
 
 const BON = JSON.stringify({
   declencheur: { fait: "Marc Jacobs lance Daisy Wild en mars", source: "actualite", url: "https://presse.fr/daisy", date: "2026-09-30" },
@@ -151,5 +151,33 @@ describe("déclencheur « notre_post » (chantier C)", () => {
     const jour = (n: number) => new Date(j.getTime() - n * 86_400_000).toISOString().slice(0, 10);
     expect(declencheurFrais({ fait: "x", source: "notre_post", date: jour(29) }, j)).toBe(true);
     expect(declencheurFrais({ fait: "x", source: "notre_post", date: jour(31) }, j)).toBe(false);
+  });
+});
+
+describe("deciderBrief : Jeanne garde ou rajoute quelqu'un", () => {
+  const LE = new Date("2027-01-02T12:00:00Z");
+  const sansFait = lireBrief({
+    declencheur: null, preuveId: 4, raison: "Aucun événement récent et daté ne permet d'ancrer le contact.",
+    proposition: { type: "idee", contenu: "Une piste pour la saison." }, registre: "vous", langue: "en", genereLe: "2026-12-01T00:00:00Z", edite: false,
+    angles: ["Angle 1 (déclencheur) : impossible à activer, aucun fait récent", "La tension entre groupe et marque locale"],
+  })!;
+  it("la campagne tient lieu de raison : toujours valable, sans reprendre ce que l'IA disait ne pas savoir", () => {
+    const b = deciderBrief(sansFait, { source: "campagne", fait: "Who's Next, samedi 16 janvier" }, { raison: "Collection à raconter", maintenant: LE });
+    expect(b).toMatchObject({
+      declencheur: { source: "campagne", fait: "Who's Next, samedi 16 janvier" }, raison: "Collection à raconter",
+      angles: ["La tension entre groupe et marque locale"], preuveId: 4, langue: "en", edite: false, genereLe: LE.toISOString(),
+    });
+    expect(briefActionnable(b)).toBe(true);
+    expect(briefPerime(b, new Date("2027-06-01"))).toBe(false);
+  });
+  it("sa raison à elle devient le fait de départ et le premier angle", () => {
+    const b = deciderBrief(sansFait, { source: "note", fait: "Croisée à Première Vision" }, { maintenant: LE });
+    expect(b.declencheur).toEqual({ source: "note", fait: "Croisée à Première Vision" });
+    expect(b.angles[0]).toBe("Croisée à Première Vision");
+    expect(b.raison).toBe("");
+  });
+  it("sans brief (profil jamais lu) : protégé, la lecture du profil ne l'écrasera pas", () => {
+    expect(deciderBrief(null, { source: "campagne", fait: "Une idée de campagne" }, { proteger: true, maintenant: LE }))
+      .toMatchObject({ edite: true, angles: ["Une idée de campagne"], registre: "vous" });
   });
 });

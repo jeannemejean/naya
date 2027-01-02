@@ -12,6 +12,15 @@ export function rythmeDe(salves: { id: number; parJour: number }[]): number {
   return derniere?.parJour ?? RYTHME_DEFAUT;
 }
 
+export interface EtapeSequence { stepOrder: number; channel: string; delayDays: number | null; condition: string | null }
+
+/** La première étape qui atteindra cette personne : sans adresse, le robot saute les e-mails. */
+export function premiereTouche<E extends EtapeSequence>(
+  etapes: E[], canaux: { email: boolean; linkedin: boolean }, partis: ReadonlySet<number> = new Set(),
+): E | null {
+  return etapes.find((e) => !partis.has(e.stepOrder) && (e.channel === "linkedin" ? canaux.linkedin : canaux.email)) ?? null;
+}
+
 const JOURS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const JOUR_MIN = 24 * 60;
 const MINUTE_MS = 60_000;

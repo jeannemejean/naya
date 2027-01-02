@@ -12,6 +12,12 @@ let salves: { id: number; parJour: number }[];
 let occupes: Date[];
 let journal: string[];
 let deps: DepsProgrammer;
+let ancres: (Date | null)[];
+const ETAPES = [
+  { stepOrder: 1, channel: "email", delayDays: 0, condition: "always" },
+  { stepOrder: 2, channel: "linkedin", delayDays: 1, condition: "always" },
+  { stepOrder: 3, channel: "linkedin", delayDays: 3, condition: "if_invite_accepted" },
+];
 
 const fiche = (id: number, o: any = {}) => ({
   id, userId: "u1", prospectionCampaignId: 15, projectId: 3, name: `P${id}`, company: `Marque ${id}`, email: `p${id}@marque${id}.com`,
@@ -24,10 +30,11 @@ beforeEach(() => {
   salves = [];
   occupes = [];
   journal = [];
+  ancres = [];
   deps = {
     maintenant: () => MAINTENANT,
     horaires: async () => ({ nowMin: 720, jour: "sat", debutMin: 540, finMin: 1080, joursOuvres: new Set(["mon", "tue", "wed", "thu", "fri"]) }),
-    depart: async () => ({ salves, occupes, etapes: 3 }),
+    depart: async () => ({ salves, occupes, etapes: ETAPES }),
     lead: async (_u, id) => leads.get(id),
     etat: async (id) => etats.get(id),
     desinscrit: async () => false,
@@ -39,7 +46,8 @@ beforeEach(() => {
     reprendre: async (_u, l) => { etats.get(l.id).status = "active"; journal.push(`reprend ${l.id}`); },
     creerSalve: async (_u, _c, parJour) => { const s = { id: salves.length + 100, parJour }; salves.push(s); return s; },
     supprimerSalve: async (_u, id) => { salves = salves.filter((s) => s.id !== id); },
-    enroler: async (_u, _c, leadId, o) => { etats.set(leadId, { status: "active", nextRunAt: o.le, lastStepSentAt: null, currentStep: 0 }); occupes.push(o.le); return true; },
+    enroler: async (_u, _c, leadId, o) => { etats.set(leadId, { status: "active", nextRunAt: o.le, lastStepSentAt: null, currentStep: 0 }); occupes.push(o.le); ancres.push(o.ancre); return true; },
+    dejaPartis: async () => new Set(),
     retirer: async (_u, id) => etats.delete(id),
     synchroniser: vi.fn(async () => {}),
   };
@@ -68,7 +76,7 @@ describe("programmer", () => {
   });
   it("campagne en pause ou sans messages : rien n'est validé", async () => {
     expect(await programmer("u1", { ...campagne, status: "paused" }, [1], {}, deps)).toEqual({ ok: false, raison: "campagne_en_pause" });
-    deps.depart = async () => ({ salves, occupes, etapes: 0 });
+    deps.depart = async () => ({ salves, occupes, etapes: [] });
     expect(await lancer([1])).toEqual({ ok: false, raison: "sans_sequence" });
     expect(journal).toEqual([]);
   });
@@ -103,6 +111,16 @@ describe("programmer", () => {
     const r: any = await lancer([1, 2, 3]);
     expect(r.refus.map((x: any) => x.raison)).toEqual(["desinscrit", "collegue_a_repondu", "sans_canal"]);
     expect((await lancer([2], true) as any).programmes).toHaveLength(1);
+  });
+  it("sans adresse, l'invitation part à la date annoncée, pas un jour plus tard", async () => {
+    leads.set(2, fiche(2, { email: null }));
+    await lancer([1, 2]);
+    expect(ancres.map((d) => d?.toISOString())).toEqual([PREMIER, "2027-01-03T09:48:00.000Z"]);
+  });
+  it("une séquence tout en e-mail n'atteint pas quelqu'un sans adresse : on le dit", async () => {
+    leads.set(1, fiche(1, { email: null }));
+    deps.depart = async () => ({ salves, occupes, etapes: [ETAPES[0]] });
+    expect((await lancer([1]) as any).refus).toEqual([{ leadId: 1, raison: "sans_canal" }]);
   });
   it("l'entrée en séquence échoue : la validation est retirée, rien n'est fait à moitié", async () => {
     deps.enroler = async () => false;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { creneauxLibres, RYTHME_DEFAUT, rythmeDe } from "./creneaux";
+import { creneauxLibres, premiereTouche, RYTHME_DEFAUT, rythmeDe } from "./creneaux";
 
 // Samedi 2 janvier 2027, 12 h à Paris (11 h UTC).
 const SAMEDI = { maintenant: new Date("2027-01-02T11:00:00Z"), nowMin: 12 * 60, jour: "sat" };
@@ -41,5 +41,21 @@ describe("rythmeDe", () => {
     expect(rythmeDe([])).toBe(RYTHME_DEFAUT);
     expect(RYTHME_DEFAUT).toBe(5);
     expect(rythmeDe([{ id: 3, parJour: 5 }, { id: 9, parJour: 8 }, { id: 4, parJour: 2 }])).toBe(8);
+  });
+});
+
+describe("premiereTouche : ce qui partira vraiment en premier", () => {
+  const etape = (stepOrder: number, channel: string, delayDays = 0, condition = "always") => ({ stepOrder, channel, delayDays, condition });
+  const emailDabord = [etape(1, "email"), etape(2, "linkedin", 1), etape(3, "linkedin", 3, "if_invite_accepted"), etape(4, "email", 4)];
+  it("l'e-mail quand l'adresse est connue, sinon l'invitation", () => {
+    expect(premiereTouche(emailDabord, { email: true, linkedin: true })?.stepOrder).toBe(1);
+    expect(premiereTouche(emailDabord, { email: false, linkedin: true })?.stepOrder).toBe(2);
+  });
+  it("rien quand aucun canal de la séquence n'atteint la personne", () => {
+    expect(premiereTouche([etape(1, "email"), etape(2, "email", 4)], { email: false, linkedin: true })).toBeNull();
+    expect(premiereTouche(emailDabord, { email: false, linkedin: false })).toBeNull();
+  });
+  it("passe ce qui est déjà parti", () => {
+    expect(premiereTouche(emailDabord, { email: true, linkedin: true }, new Set([1, 2]))?.stepOrder).toBe(3);
   });
 });

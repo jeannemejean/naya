@@ -113,7 +113,8 @@ export function dateDuDeclencheur(brut: string | null | undefined, aujourdhui: D
 /** PURE : le déclencheur est-il une raison d'écrire aujourd'hui ? */
 export function declencheurFrais(d: Declencheur | null | undefined, aujourdhui: Date): boolean {
   if (!d?.fait) return false;
-  if (d.source === "note") return true;
+  // La note de Jeanne, ou la campagne quand elle a gardé quelqu'un sans fait précis : sa décision.
+  if (d.source === "note" || d.source === "campagne") return true;
   const date = dateDuDeclencheur(d.date, aujourdhui);
   if (!date) return false;
   const fenetre = FRAICHEUR_JOURS[d.source] ?? FRAICHEUR_DEFAUT;
@@ -205,6 +206,30 @@ export function appliquerEditionBrief(
   }
   if (b.angles.length === 0 && b.declencheur) b.angles = [b.declencheur.fait];
   return { ok: true, brief: b };
+}
+
+/** Ce que l'IA écrit quand elle n'a rien trouvé : à ne pas redonner au rédacteur comme un angle. */
+const AVEU = /d[ée]clencheur|aucune? (?:fait|[ée]v[ée]nement|actualit)|impossible|no (?:recent|verifiable) /i;
+
+/**
+ * PURE : Jeanne garde ou rajoute quelqu'un. Sa raison (`note`), ou la campagne quand elle n'en donne
+ * pas, devient le fait de départ. `proteger` : profil pas encore lu, sa lecture ne doit pas l'écraser.
+ */
+export function deciderBrief(
+  actuel: BriefProspect | null, d: { source: "note" | "campagne"; fait: string }, o: { raison?: string | null; proteger?: boolean; maintenant: Date },
+): BriefProspect {
+  const fait = txt(d.fait, 400);
+  const gardes = (actuel?.angles ?? []).filter((a) => !AVEU.test(a));
+  const angles = d.source === "note" ? [txt(fait, 200), ...gardes] : gardes.length ? gardes : [txt(fait, 200)];
+  return {
+    preuveId: null, langue: "fr", registre: "vous", ...actuel,
+    declencheur: { fait, source: d.source },
+    raison: txt(o.raison, 400) || (actuel && !AVEU.test(actuel.raison) ? actuel.raison : ""),
+    proposition: actuel?.proposition ?? { type: "echange", contenu: "" },
+    angles: lireAngles(angles, 12, ""),
+    genereLe: o.maintenant.toISOString(),
+    edite: o.proteger === true || actuel?.edite === true,
+  };
 }
 
 /** Une recherche d'actualité sur l'entreprise du prospect (au plus un appel, jamais bloquant). */

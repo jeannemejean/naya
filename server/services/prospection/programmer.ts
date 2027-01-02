@@ -7,7 +7,7 @@ import { memeEntreprise } from "../prospection-entreprises";
 import { estValide, peutReprendreSequence, ETAPE_EN_ATTENTE_DE_VALIDATION } from "../prospection-validation";
 import { estRaisonSalon } from "../salons/retenue";
 import { lireGarde } from "../sequence-distinct";
-import { creneauxLibres, rythmeDe, type EntreeCreneaux } from "./creneaux";
+import { creneauxLibres, premiereTouche, rythmeDe, type EntreeCreneaux, type EtapeSequence } from "./creneaux";
 
 type Etat = { status: string; nextRunAt: Date | null; lastStepSentAt: Date | null };
 type Defaut = { code: string; raison: string };
@@ -15,8 +15,8 @@ type Defaut = { code: string; raison: string };
 export interface DepsProgrammer {
   maintenant(): Date;
   horaires(userId: string): Promise<Pick<EntreeCreneaux, "nowMin" | "jour" | "debutMin" | "finMin" | "joursOuvres">>;
-  /** Rythmes choisis, premiers départs prévus ou faits aujourd'hui, nombre d'étapes de la séquence. */
-  depart(userId: string, campagneId: number): Promise<{ salves: { id: number; parJour: number }[]; occupes: Date[]; etapes: number }>;
+  /** Rythmes choisis, premiers départs prévus ou faits aujourd'hui, étapes de la séquence. */
+  depart(userId: string, campagneId: number): Promise<{ salves: { id: number; parJour: number }[]; occupes: Date[]; etapes: EtapeSequence[] }>;
   lead(userId: string, id: number): Promise<any>;
   etat(leadId: number): Promise<Etat | null | undefined>;
   desinscrit(userId: string, leadId: number): Promise<boolean>;
@@ -29,13 +29,18 @@ export interface DepsProgrammer {
   reprendre(userId: string, lead: any): Promise<unknown>;
   creerSalve(userId: string, campagneId: number, parJour: number): Promise<{ id: number; parJour: number }>;
   supprimerSalve(userId: string, id: number): Promise<unknown>;
-  enroler(userId: string, campagneId: number, leadId: number, o: { salveId: number; le: Date }): Promise<boolean>;
+  /** Rangs des étapes déjà parties vers cette personne. */
+  dejaPartis(leadId: number, campagneId: number): Promise<ReadonlySet<number>>;
+  /** `ancre` : d'où court le délai de la première étape, pour qu'elle parte bien à `le`. */
+  enroler(userId: string, campagneId: number, leadId: number, o: { salveId: number; le: Date; ancre: Date | null }): Promise<boolean>;
   /** Sort de la séquence si RIEN n'est parti ni en train de partir. */
   retirer(userId: string, leadId: number): Promise<boolean>;
   synchroniser(userId: string, campagneId: number): Promise<unknown>;
 }
 
 export type IssueProgrammation = ({ ok: true } & BilanProgrammation) | { ok: false; raison: "campagne_en_pause" | "sans_sequence" | "sans_jour" };
+
+const JOUR_MS = 86_400_000;
 
 /** Une campagne à la fois : deux clics rapprochés prendraient le même créneau. */
 const files = new Map<string, Promise<unknown>>();
@@ -55,7 +60,7 @@ export function programmer(
     const [depart, horaires, repondus] = await Promise.all([
       deps.depart(userId, campagne.id), deps.horaires(userId), deps.ontRepondu(userId, campagne.projectId ?? null),
     ]);
-    if (depart.etapes === 0) return { ok: false, raison: "sans_sequence" };
+    if (!depart.etapes.length) return { ok: false, raison: "sans_sequence" };
 
     const ids = [...new Set(leadIds)];
     const parJour = rythmeDe(depart.salves);
@@ -80,7 +85,8 @@ export function programmer(
         continue;
       }
       if (await deps.desinscrit(userId, leadId)) { refuser(leadId, "desinscrit"); continue; }
-      if (!lead.email && !lead.linkedinUrl) { refuser(leadId, "sans_canal"); continue; }
+      const premiere = premiereTouche(depart.etapes, { email: !!lead.email, linkedin: !!lead.linkedinUrl }, await deps.dejaPartis(leadId, campagne.id));
+      if (!premiere) { refuser(leadId, "sans_canal"); continue; }
       // Déjà commencée, arrêtée faute d'accord ou par un message de salon : elle repart où elle en était.
       const aReprendre = enCours || (!!etat?.lastStepSentAt && etat.status === "paused" && (!valide || estRaisonSalon(lireGarde(lead)?.attention)));
       if (!aReprendre && lead.stage !== ETAPE_EN_ATTENTE_DE_VALIDATION && !peutReprendreSequence(lead, etat)) { refuser(leadId, "pas_prete"); continue; }
@@ -102,7 +108,9 @@ export function programmer(
       if (!salve) { salve = await deps.creerSalve(userId, campagne.id, parJour); salveNeuve = true; }
       if (!valide) await deps.valider(userId, leadId);
       const le = creneaux[inscrits];
-      const inscrit = !!le && await deps.enroler(userId, campagne.id, leadId, { salveId: salve.id, le }).catch((e: any) => {
+      // Sans adresse, l'e-mail est sauté et l'invitation attendrait encore son délai.
+      const ancre = le && (premiere.condition ?? "always") === "always" ? new Date(le.getTime() - (premiere.delayDays ?? 0) * JOUR_MS) : null;
+      const inscrit = !!le && await deps.enroler(userId, campagne.id, leadId, { salveId: salve.id, le, ancre }).catch((e: any) => {
         console.error(`[prospection/programmer] prospect ${leadId} :`, e?.message);
         return false;
       });
