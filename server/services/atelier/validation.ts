@@ -397,15 +397,18 @@ export async function marquerPublie(deps: DepsValidation, userId: string, id: nu
   if (publie) {
     if (etat === "publie") return { statut: "publiee" };
     if (EN_COURS.includes(post.postStatus)) return { statut: "en_cours" };
+    const confie = confieAMetricool(post);
+    // L'alerte d'un échec n'a plus d'objet. Confié à Metricool : son retrait règle la sienne, ou demande d'y aller voir.
+    const alerteReglee = (t: any) => t.source === "publication_echec" || (!confie && t.source === "metricool_envoi");
     const cocherEtapes = async () => {
-      const etapes = nonFaites(await deps.tachesDuPost(userId, id)).filter((t) => estEtapeDuPost(t.title)).map((t) => t.id);
+      const etapes = nonFaites(await deps.tachesDuPost(userId, id)).filter((t) => estEtapeDuPost(t.title) || alerteReglee(t)).map((t) => t.id);
       if (etapes.length) await deps.cocherTaches(userId, etapes);
       // C'était peut-être le dernier post à préparer de sa semaine.
       if (post.scheduledFor) await cocherSiSemainePrete(deps, userId, post).catch((e) =>
         console.error("[atelier] coche des tâches d'atelier :", e?.message ?? e));
     };
     // Confié à Metricool, même sans réponse : retiré de son planificateur d'abord, sinon il partirait une seconde fois.
-    if (deps.metricool && confieAMetricool(post)) {
+    if (deps.metricool && confie) {
       const r = await deps.metricool.retirerPostPublie(userId, post);
       if (r.etat === "echec") return { statut: "retrait_impossible", message: r.message };
       if (r.etat === "publiee_par_metricool") {

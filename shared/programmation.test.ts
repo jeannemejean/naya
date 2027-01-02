@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { compteDuPost, formatDePublication, formatPublieParNaya, problemesProgrammation } from "./programmation";
+import { compteDuPost, formatDePublication, formatPublieParNaya, problemesProgrammation, pastillePublication } from "./programmation";
 
 const maintenant = new Date("2026-10-09T16:00:00Z");
 const ig = { id: 4, platform: "instagram", accountName: "jeanne", isActive: true, expiresAt: "2026-12-01T00:00:00Z" };
@@ -77,5 +77,21 @@ describe("problemesProgrammation", () => {
     const li = { ...ig, platform: "linkedin" };
     expect(problemesProgrammation({ post: { ...post, platform: "linkedin", postFormat: "document" }, medias: Array(20).fill("image"), compte: li, maintenant })).toEqual([]);
     expect(problemesProgrammation({ post: { ...post, platform: "linkedin", postFormat: "document" }, medias: Array(21).fill("image"), compte: li, maintenant })).toEqual(["trop_de_visuels"]);
+  });
+});
+
+describe("pastillePublication : l'étiquette d'un post dans le calendrier", () => {
+  const LE = "2027-01-02T09:00:00.000Z";
+  it("en échec et pas publié : l'échec se voit", () => {
+    expect(pastillePublication({ postStatus: "failed", publishedAt: null })).toBe("echec");
+  });
+  it("en échec, puis publié à la main : plus d'échec", () => {
+    expect(pastillePublication({ postStatus: "failed", publishedAt: LE })).toBeNull();
+  });
+  it("les autres états ne changent pas", () => {
+    expect(pastillePublication({ postStatus: "posted", publishedAt: LE })).toBe("publie");
+    expect(pastillePublication({ postStatus: "uploading" })).toBe("enCours");
+    expect(pastillePublication({ postStatus: "pending", autoPost: true })).toBe("programme");
+    expect(pastillePublication({ postStatus: "pending", autoPost: false })).toBeNull();
   });
 });

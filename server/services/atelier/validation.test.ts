@@ -566,6 +566,29 @@ describe("marquerPublie sur un projet Metricool : jamais publié deux fois", () 
   });
 });
 
+describe("marquerPublie : l'alerte d'un échec, une fois le post publié à la main", () => {
+  const alertes = [
+    { id: 71, title: "Metricool : Mon post", source: "metricool_envoi", completed: false },
+    { id: 72, title: "Publication échouée : Mon post", source: "publication_echec", completed: false },
+    { id: 73, title: "Metricool : Mon post", source: "metricool_envoi", completed: true },
+    { id: 74, title: "Répondre à Léa", source: null, completed: false },
+  ];
+  const refuse = (o: any = {}) => post({ contentStatus: "ready", postStatus: "failed", lastError: "Refusé", metricoolRef: null, envoiMetricool: { blogId: "6238443", parti: null }, ...o });
+
+  it("refusé net, jamais arrivé dans Metricool : ses alertes se ferment avec lui, le reste ne bouge pas", async () => {
+    const deps = fabrique(refuse(), { tachesDuPost: vi.fn(async () => alertes) });
+    expect(await marquerPublie(deps as any, "u", 5, true)).toEqual({ statut: "publiee" });
+    expect(deps.cocherTaches).toHaveBeenCalledWith("u", [71, 72]);
+  });
+
+  it("peut-être encore dans Metricool : l'avertissement qui demande d'aller voir reste ouvert", async () => {
+    const mc = { retirerPostPublie: vi.fn(async () => ({ etat: "retire" })) };
+    const deps = fabrique(refuse({ envoiMetricool: { blogId: "6238443", parti: { legende: "", le: null, reseau: "linkedin" } } }), { metricool: mc, tachesDuPost: vi.fn(async () => alertes) });
+    expect(await marquerPublie(deps as any, "u", 5, true)).toEqual({ statut: "publiee" });
+    expect(deps.cocherTaches).toHaveBeenCalledWith("u", [72]);
+  });
+});
+
 describe("marquerPublie — publié directement dans l'app, coché sur la carte", () => {
   it("repris alors qu'il attendait le client : il n'attend plus, l'accord du client ne le ferait pas partir seul", async () => {
     const deps = fabrique(post({ contentStatus: "published", status: "published", publishedAt: maintenant, postStatus: "pending", envoiMetricool: { attendClient: true, choix: "garde" } }));

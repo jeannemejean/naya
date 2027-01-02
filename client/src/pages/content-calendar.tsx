@@ -50,6 +50,7 @@ import MediasFenetre from '@/components/content/MediasFenetre';
 import { deposerDansMediatheque } from '@/lib/mediatheque';
 import { formatMontre } from '@shared/options-reseau';
 import { etatPost } from '@shared/atelier';
+import { pastillePublication } from '@shared/programmation';
 import { lundiDuPost } from './atelier/navigation';
 
 import type { Content, ContentReception, SocialAccount, MediaLibrary, TargetPersona, PersonaAnalysisResult, Project } from '@shared/schema';
@@ -177,12 +178,15 @@ interface ContentCalendarProps {
 // État de publication sur la carte : programmé, en cours, publié par Naya, ou en échec.
 function PastillePublication({ item }: { item: Content }) {
  const { t } = useTranslation();
- const p = item as any;
- if (p.postStatus === 'posted') return <span className="text-[10px] px-1.5 py-0.5 rounded bg-naya-olive-10 text-naya-olive">{t('programmation.pastille.publie')}</span>;
- if (p.postStatus === 'failed') return <span className="text-[10px] px-1.5 py-0.5 rounded bg-[rgba(158,126,135,0.15)] text-[#6E2F3A]">{t('programmation.pastille.echec')}</span>;
- if (['posting', 'uploading', 'processing'].includes(p.postStatus)) return <span className="text-[10px] px-1.5 py-0.5 rounded bg-naya-olive-10 text-naya-olive-70">{t('programmation.pastille.enCours')}</span>;
- if (p.autoPost === true && p.postStatus === 'pending') return <span className="text-[10px] px-1.5 py-0.5 rounded bg-naya-olive text-white">{t('programmation.pastille.programme')}</span>;
- return null;
+ const pastille = pastillePublication(item as any);
+ if (!pastille) return null;
+ const ton = {
+ publie: 'bg-naya-olive-10 text-naya-olive',
+ echec: 'bg-[rgba(158,126,135,0.15)] text-[#6E2F3A]',
+ enCours: 'bg-naya-olive-10 text-naya-olive-70',
+ programme: 'bg-naya-olive text-white',
+ }[pastille];
+ return <span className={`text-[10px] px-1.5 py-0.5 rounded ${ton}`}>{t(`programmation.pastille.${pastille}`)}</span>;
 }
 
 // Vignettes des visuels d'un post sur sa carte (les quatre premiers, puis « +n »).

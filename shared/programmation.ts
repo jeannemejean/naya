@@ -103,3 +103,12 @@ export function problemesProgrammation(args: {
   if (medias.length > (plateforme === "linkedin" ? MAX_LINKEDIN : MAX_CARROUSEL)) problemes.push("trop_de_visuels");
   return problemes;
 }
+
+/** L'étiquette d'un post sur sa carte du calendrier (null : aucune). Publié à la main après un échec : plus d'échec. */
+export function pastillePublication(p: { postStatus?: string | null; publishedAt?: unknown; autoPost?: boolean | null }): "publie" | "echec" | "enCours" | "programme" | null {
+  if (p.postStatus === "posted") return "publie";
+  if (p.publishedAt != null) return null;
+  if (p.postStatus === "failed") return "echec";
+  if (["posting", "uploading", "processing"].includes(p.postStatus ?? "")) return "enCours";
+  return p.autoPost === true && p.postStatus === "pending" ? "programme" : null;
+}

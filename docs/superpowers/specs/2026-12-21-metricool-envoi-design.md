@@ -134,6 +134,8 @@ Ensuite, pour un projet par Metricool :
      Metricool avant d'être noté publié, et un refus se dit, sans rien noter.
    - **Le statut « Publié » de la fenêtre du post aussi.** Le texte changé en même temps est gardé ;
      refusé, rien n'est écrit. Un post créé directement « Publié » est daté du moment.
+   - **Publié à la main après un échec** : l'étiquette « échec » et le message d'erreur disparaissent, et
+     l'alerte se ferme. Sauf celle qui demande d'aller voir dans Metricool : le post y est peut-être encore.
    - **Quitter « Publié »** (fenêtre, flèche retour) reprend le post, sauf s'il est publié pour de
      vrai par le réseau. Rien ne repart seul, même s'il attendait l'accord du client : il faut le revalider.
 7. **Le suivi** (section 5) fait ensuite passer le post en « publié ».
