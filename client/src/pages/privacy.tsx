@@ -62,6 +62,7 @@ export default function Privacy() {
               {[
                 "Votre adresse email, pour vous répondre, vous donner des nouvelles du lancement et vous prévenir de l'ouverture de la bêta.",
                 "Une description optionnelle de ce que vous construisez — pour filtrer les profils pertinents.",
+                "Le réseau ou le lien par lequel vous êtes arrivé, pour savoir où Naya est découverte.",
                 "La langue de votre navigateur — pour vous répondre dans votre langue.",
               ].map((item, i) => (
                 <li key={i} className="flex gap-3 items-start">

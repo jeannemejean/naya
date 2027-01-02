@@ -145,6 +145,8 @@ import { stripe, getOrCreateCustomer, createCheckoutSession, createPortalSession
 import { syncSubscriptionFromStripe, redeemAccessCode } from "./services/billing";
 import { comptesOuverts, estProprietaire, hasNayaAccess, peutEntrer } from "./services/access";
 import { echapperHtml } from "./services/liens/page-smartlink";
+import { envoyerBienvenue } from "./services/bienvenue-liste";
+import { lireProvenance, nomProvenance } from "@shared/liste-attente";
 import { ajouterDependance } from "./services/dependances";
 import { aujourdhuiParis } from "./services/repack-from";
 import {
@@ -652,19 +654,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const inscriptionsListe = creerLimiteur(60, 60 * 60_000);
   app.post('/api/waitlist', async (req, res) => {
     try {
-      const { email, language, description } = req.body;
+      const { email, language, description, de } = req.body;
       if (typeof email !== 'string' || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
         return res.status(400).json({ error: 'invalid_email' });
       }
       if (description != null && typeof description !== 'string') return res.status(400).json({ error: 'invalid_description' });
       if (!inscriptionsListe(req.ip ?? '', Date.now())) return res.status(429).json({ error: 'too_many_requests' });
-      const ecrites = await db.insert(waitlist).values({
+      const inscrit = {
         email: email.trim().toLowerCase(),
-        language: language === 'en' ? 'en' : 'fr',
-        source: 'landing',
+        language: language === 'en' ? 'en' as const : 'fr' as const,
+        source: lireProvenance(de),
         description: description?.trim().slice(0, 1000) || null,
-      }).onConflictDoNothing().returning({ id: waitlist.id });
+      };
+      const ecrites = await db.insert(waitlist).values(inscrit).onConflictDoNothing().returning({ id: waitlist.id });
       res.json(ecrites.length ? { success: true } : { error: 'already_registered' });
+      // Après la réponse : un mail lent ou en panne ne fait jamais échouer l'inscription.
+      if (ecrites.length) void envoyerBienvenue({ id: ecrites[0].id, email: inscrit.email, langue: inscrit.language, aDecrit: !!inscrit.description });
     } catch (error) {
       console.error('[waitlist] error:', error);
       res.status(500).json({ error: 'server_error' });
@@ -683,13 +688,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const entries = await db.select().from(waitlist).orderBy(waitlist.createdAt);
       const total = entries.length;
+      const parProvenance = new Map<string, number>();
+      for (const e of entries) parProvenance.set(nomProvenance(e.source), (parProvenance.get(nomProvenance(e.source)) ?? 0) + 1);
+      const provenances = Array.from(parProvenance).sort((a, b) => b[1] - a[1]).map(([nom, n]) => `${echapperHtml(nom)} : ${n}`).join(' · ');
       const html = `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">
 <title>Naya Waitlist (${total})</title>
 <style>body{font-family:monospace;padding:2rem;background:#f7f5ee}h1{font-size:1rem;letter-spacing:.2em;text-transform:uppercase;color:#5a5235}table{width:100%;border-collapse:collapse;margin-top:1rem}th,td{text-align:left;padding:.5rem .75rem;border-bottom:1px solid #ddd;font-size:.85rem}th{background:#eae8df;color:#5a5235}tr:hover{background:#f0ede3}</style>
 </head><body>
 <h1>Waitlist — ${total} inscrit${total > 1 ? 's' : ''}</h1>
+<p>${provenances}</p>
 <table><thead><tr><th>#</th><th>Email</th><th>Ce que la personne construit</th><th>Langue</th><th>Source</th><th>Date</th></tr></thead><tbody>
-${entries.map((e, i) => `<tr><td>${i + 1}</td><td>${echapperHtml(e.email)}</td><td>${echapperHtml(e.description || '—')}</td><td>${echapperHtml(e.language || 'fr')}</td><td>${echapperHtml(e.source || 'landing')}</td><td>${e.createdAt ? new Date(e.createdAt).toLocaleString('fr-FR') : '—'}</td></tr>`).join('')}
+${entries.map((e, i) => `<tr><td>${i + 1}</td><td>${echapperHtml(e.email)}</td><td>${echapperHtml(e.description || '—')}</td><td>${echapperHtml(e.language || 'fr')}</td><td>${echapperHtml(nomProvenance(e.source))}</td><td>${e.createdAt ? new Date(e.createdAt).toLocaleString('fr-FR') : '—'}</td></tr>`).join('')}
 </tbody></table></body></html>`;
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.send(html);

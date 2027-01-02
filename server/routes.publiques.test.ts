@@ -26,13 +26,15 @@ vi.mock("./auth", () => ({
 vi.mock("./storage", () => ({
   storage: { getUser: vi.fn(async (id: string) => ({ id, role: id === "jeanne" ? "owner" : "member" })), getSubscription: vi.fn() },
 }));
+const bienvenue = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("./services/bienvenue-liste", () => ({ envoyerBienvenue: bienvenue }));
 const { registerRoutes } = await import("./routes");
 
 describe("routes publiques", () => {
   let server: http.Server;
   let base: string;
   beforeEach(async () => {
-    h.userId = null; h.attente = []; h.ecrits = [];
+    h.userId = null; h.attente = []; h.ecrits = []; bienvenue.mockClear();
     vi.stubEnv("ADMIN_SECRET", "secret-de-test");
     const app = express();
     app.use(express.json());
@@ -83,6 +85,23 @@ describe("routes publiques", () => {
     h.attente = [{ email: "lea@studio.fr", description: "un <b>studio</b>", language: "fr", source: "landing", createdAt: null }];
     const page = await (await fetch(`${base}/admin/waitlist`, { headers: { "x-admin-secret": "secret-de-test" } })).text();
     expect(page).toContain("un &lt;b&gt;studio");
+  });
+
+  it("liste d'attente : la provenance du lien est gardée et comptée, un code inventé ne s'écrit pas", async () => {
+    await inscrire({ email: "a@x.fr", de: "instagram" });
+    await inscrire({ email: "b@x.fr", de: "<script>" });
+    await inscrire({ email: "c@x.fr", de: "constructor" });
+    expect(h.ecrits.map((e) => e.source)).toEqual(["instagram", "landing", "landing"]);
+    h.attente = h.ecrits.map((e) => ({ ...e, createdAt: null }));
+    const page = await (await fetch(`${base}/admin/waitlist`, { headers: { "x-admin-secret": "secret-de-test" } })).text();
+    expect(page).toContain("Sans lien suivi : 2 · Instagram : 1");
+  });
+
+  it("liste d'attente : un seul mail de bienvenue par personne, aucun pour une adresse refusée", async () => {
+    await inscrire({ email: "a@x.fr", language: "en", description: "un studio" });
+    await inscrire({ email: "a@x.fr" });
+    await inscrire({ email: "@" });
+    expect(bienvenue.mock.calls).toEqual([[{ id: 1, email: "a@x.fr", langue: "en", aDecrit: true }]]);
   });
 
   it("liste d'attente : deux envois de la même adresse en même temps, une seule inscription et aucune erreur", async () => {

@@ -6,7 +6,11 @@ import { Trans, useTranslation } from "react-i18next";
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { APPARENCE_DEFAUT, paysageDuJour } from "@shared/saisons";
+import { lireProvenance } from "@shared/liste-attente";
 import "./landing.css";
+
+/** Lue une fois à l'arrivée : passer par la politique de confidentialité ne la perd pas. */
+const PROVENANCE = lireProvenance(new URLSearchParams(globalThis.location?.search).get("de"));
 
 /** Le fond commun à la page publique et à l'entrée : le paysage du jour, le même pour tous. */
 export function FondPaysage({ className = "", children }: { className?: string; children: ReactNode }) {
@@ -38,7 +42,7 @@ function FormulaireListe({ id, complet = false }: { id: string; complet?: boolea
 
   const envoi = useMutation({
     mutationFn: () => apiRequest("POST", "/api/waitlist", {
-      email: email.trim(), description: description.trim() || undefined, language: i18n.language,
+      email: email.trim(), description: description.trim() || undefined, language: i18n.language, de: PROVENANCE,
     }).then((r) => r.json()),
     onSuccess: (r: { success?: boolean; error?: string }) => {
       if (!r.success) setErreur(t(r.error === "already_registered" ? "landing.waitlistDuplicate" : "landing.waitlistError"));
