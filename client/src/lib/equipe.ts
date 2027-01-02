@@ -31,6 +31,9 @@ export async function envoyerResultat(qc: QueryClient, tacheId: number, texte: s
 
 const corps = (q: QuestionNaya) => ({ projetId: q.projetId, cle: q.cle, objectifId: q.objectifId });
 export const repondre = (q: QuestionNaya, texte: string) => apiRequest("POST", "/api/equipe/reponse", { ...corps(q), texte });
+/** « L'objectif a changé » : son nouveau texte, et sa date si elle la connaît. */
+export const changerObjectif = (q: QuestionNaya, titre: string, echeance: string | null) =>
+  apiRequest("POST", "/api/equipe/objectif-change", { projetId: q.projetId, objectifId: q.objectifId, titre, echeance });
 export const plusTard = (q: QuestionNaya) => apiRequest("POST", "/api/equipe/plus-tard", corps(q));
 
 export const cleRelais = (tacheId: number) => ["/api/tasks", tacheId, "relais"] as const;

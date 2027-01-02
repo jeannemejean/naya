@@ -37,17 +37,17 @@ export const INFORMATIONS: Record<CleInformation, Definition> = {
   },
   objectif_cible: {
     nom: "le chiffre à atteindre pour l'objectif", poids: 90, saisie: "nombre",
-    question: { fr: "« {objectif} » : à quel chiffre sauras-tu que c'est gagné ?", en: "“{objectif}”: what number tells you it's won?" },
+    question: { fr: "«\u00a0{objectif}\u00a0»\u00a0: à quel chiffre sauras-tu que c'est gagné\u00a0?", en: "“{objectif}”: what number tells you it's won?" },
     sert: { fr: "Sert à savoir si on avance vraiment", en: "Used to tell whether you're really moving forward" },
   },
   objectif_echeance: {
     nom: "la date visée pour l'objectif", poids: 84, saisie: "date",
-    question: { fr: "« {objectif} » : pour quelle date ?", en: "“{objectif}”: by what date?" },
+    question: { fr: "«\u00a0{objectif}\u00a0»\u00a0: pour quelle date\u00a0?", en: "“{objectif}”: by what date?" },
     sert: { fr: "Sert à poser les étapes dans le bon ordre", en: "Used to lay out the steps in the right order" },
   },
   objectif_actuel: {
     nom: "où en est le chiffre de l'objectif", poids: 80, saisie: "nombre", validite: 14,
-    question: { fr: "« {objectif} » : tu en es à combien aujourd'hui ?", en: "“{objectif}”: where is the number today?" },
+    question: { fr: "«\u00a0{objectif}\u00a0»\u00a0: tu en es à combien aujourd'hui\u00a0?", en: "“{objectif}”: where is the number today?" },
     sert: { fr: "Sert à ajuster le rythme et le nombre de contacts à trouver", en: "Used to adjust the pace and how many contacts to find" },
   },
   situation: {
@@ -124,7 +124,7 @@ export const cleReponse = (cle: CleInformation, objectifId: number | null): stri
 
 export interface Manque {
   cle: CleInformation; objectifId: number | null; objectif: string | null;
-  chef: CleChef; nom: string; poids: number;
+  echeance: Date | null; chef: CleChef; nom: string; poids: number;
   /** Connue un jour, mais trop vieille pour qu'on s'appuie dessus. */ perimee: boolean;
 }
 
@@ -139,7 +139,7 @@ export function manques(p: EtatProjet, maintenant: Date): Manque[] {
     // Un projet mené sans visée commerciale n'a pas à s'entendre demander ses prix.
     if (p.intention === "none" && COMMERCIALES.has(cle) && cle !== "offre") return;
     l.push({
-      cle, objectifId: o?.id ?? null, objectif: o?.titre ?? null, chef: chefDe(cle), nom: INFORMATIONS[cle].nom, perimee,
+      cle, objectifId: o?.id ?? null, objectif: o?.titre ?? null, echeance: o?.echeance ?? null, chef: chefDe(cle), nom: INFORMATIONS[cle].nom, perimee,
       poids: INFORMATIONS[cle].poids + (COMMERCIALES.has(cle) && revenu(p) ? 12 : 0),
     });
   };
@@ -166,7 +166,8 @@ export function manques(p: EtatProjet, maintenant: Date): Manque[] {
 
 const remplir = (modele: string, projet: string, objectif: string | null) =>
   // Fonctions, pas chaînes : un « $& » dans un nom serait lu comme une consigne de remplacement.
-  modele.replace(/\{projet\}|\{objectif\}/g, (x) => (x === "{projet}" ? projet : objectif ?? ""));
+  // Le point final d'un objectif écrit en phrase n'a pas sa place au milieu de la question.
+  modele.replace(/\{projet\}|\{objectif\}/g, (x) => (x === "{projet}" ? projet : (objectif ?? "").trim().replace(/(?<!\.)\.$/, "")));
 
 export const questionDe = (m: Pick<Manque, "cle" | "objectif">, projet: string, langue: Langue): string =>
   remplir(INFORMATIONS[m.cle].question[langue], projet, m.objectif);
@@ -201,6 +202,7 @@ export function questionDuJour(
   return {
     cle: m.cle, projetId: p.id, objectifId: m.objectifId, question: questionDe(m, p.nom, langue),
     sert: INFORMATIONS[m.cle].sert[langue], saisie: INFORMATIONS[m.cle].saisie,
+    ...(m.objectif !== null ? { objectif: { titre: m.objectif, echeance: m.echeance?.toISOString().slice(0, 10) ?? null } } : {}),
   };
 }
 

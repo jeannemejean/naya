@@ -40,4 +40,6 @@ export type SaisieInformation = "texte" | "nombre" | "date";
 export type QuestionNaya = {
   cle: CleInformation; projetId: number; objectifId: number | null;
   question: string; sert: string; saisie: SaisieInformation;
+  /** L'objectif dont parle la question, pour dire qu'il a changé. */
+  objectif?: { titre: string; echeance: string | null };
 };

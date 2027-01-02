@@ -50,6 +50,15 @@ describe("questionDuJour", () => {
   });
   it("un projet en pause ne pose pas de question", () => expect(questionDuJour([{ ...p, statut: "paused" }], {}, JOUR, maintenant, "fr")).toBeNull());
   it("dans la langue du compte", () => expect(questionDuJour([p], {}, JOUR, maintenant, "en")?.question).toBe("What are your prices for Lune?"));
+  it("sur un objectif : la question le porte, pour pouvoir dire qu'il a changé ; sur le reste, non", () => {
+    const o = projet({ objectifs: [objectif({ titre: "Publier régulièrement, avec des photos. ", mode: "exploration", cible: null, echeance: null })] });
+    const q = questionDuJour([o], {}, JOUR, maintenant, "fr");
+    expect(q).toMatchObject({ cle: "objectif_echeance", objectifId: 12, objectif: { titre: "Publier régulièrement, avec des photos. ", echeance: null } });
+    // Entre guillemets insécables, sans le point de la phrase : « … photos » : pour quelle date ?
+    expect(q?.question).toBe("«\u00a0Publier régulièrement, avec des photos\u00a0»\u00a0: pour quelle date\u00a0?");
+    expect(questionDuJour([projet({ objectifs: [objectif({ cible: null })] })], {}, JOUR, maintenant, "fr")).toMatchObject({ cle: "objectif_cible", objectif: { echeance: "2027-01-31" } });
+    expect(questionDuJour([p], {}, JOUR, maintenant, "fr")).not.toHaveProperty("objectif");
+  });
   it("un nom de projet avec un « $& » reste tel quel", () => {
     expect(questionDuJour([{ ...p, nom: "A$&B" }], {}, JOUR, maintenant, "fr")?.question).toBe("À quels prix vends-tu A$&B ?");
   });
