@@ -12,6 +12,8 @@
  */
 import { bilanAccroches, blocCeQuiMarche } from "./prospection/ce-qui-marche";
 import { storage } from "../storage";
+import { corrigerDurees } from "./prospection/durees";
+import { salonsDeRetenue } from "./salons/retenue-deps";
 import { callClaudeWithContext, CLAUDE_MODELS } from "./claude";
 import { sanitizeMessage, sanitizeEmailBody } from "./prospection-audit";
 import { parseJsonObject, enrichmentText, noteUtilisatrice } from "./prospection/textes";
@@ -188,13 +190,17 @@ export function buildStepPrompt(args: {
 - Dans le JSON, chaque retour à la ligne s'écrit "\\n" et chaque ligne vide "\\n\\n" à l'intérieur de la chaîne "body" (exemple : "Bonjour Claire,\\n\\nPremier paragraphe.\\n\\nC'est un sujet pour vous ?").`;
 
   return `AUJOURD'HUI : ${jour}. Parle du présent : tout ce que tu cites doit être d'actualité à cette date.
+Ce message partira un autre jour : pour un événement, donne la date (« le 16 janvier »), jamais une durée (« dans trois semaines », « la semaine prochaine »).
 Rédige ${canal === "linkedin" ? (args.role === "invitation" ? "la note d'invitation LinkedIn" : "le message LinkedIn") : "l'email"} de prospection de ${args.founderName || "l'expéditrice"}${projet} pour cette touche.
 
 DESTINATAIRE : ${args.lead?.name || ""}, ${args.lead?.role || ""} chez ${args.lead?.company || ""}
 ${nomStructure}INTENTION DE LA TOUCHE : ${args.intention?.trim() || "voir la règle de la touche"}
 ${trame}
 BRIEF
-Déclencheur réel : ${b.declencheur?.fait ?? ""}${b.declencheur?.date ? ` (${b.declencheur.date})` : ""}
+${b.declencheur?.source === "campagne"
+    ? `Point de départ, la campagne : ${b.declencheur.fait}
+AUCUN FAIT VÉRIFIÉ sur l'actualité de cette personne : n'affirme ni qu'elle expose, ni qu'elle lance, ni rien d'autre qui ne soit écrit ci-dessous. Si un angle le suppose, pose-le en question ou laisse-le.`
+    : `Déclencheur réel : ${b.declencheur?.fait ?? ""}${b.declencheur?.date ? ` (${b.declencheur.date})` : ""}`}
 Raison de contacter : ${b.raison}
 Proposition : ${b.proposition.type} : ${b.proposition.contenu}
 ANGLE DE CETTE TOUCHE : ${args.angle}
@@ -493,6 +499,8 @@ export async function redigerTouche(userId: string, a: {
     preuve ? texteDePreuve(preuve) : null,
   ].filter(Boolean).join("\n");
   const premiereTouche = a.rang === 0;
+  // Un message attend des jours avant de partir : une durée y devient fausse. La date du salon la remplace.
+  const salons = (await salonsDeRetenue(userId).catch(() => [])).filter((s) => s.statut !== "annule" && s.statut !== "ecarte");
   // Un message LinkedIn trop long n'est jamais coupé : le contrôle qualité le signale, l'IA le raccourcit.
   const tropLong = (d: Defaut[]) => a.canal === "linkedin" && d.some((x) => x.code === "trop_long");
 
@@ -514,7 +522,8 @@ export async function redigerTouche(userId: string, a: {
       : sanitizeEmailBody(typeof p.body === "string" ? p.body : "");
     // « JMD » seul : le code complète le nom, une réécriture entière n'y ajoutait rien.
     const langueEcrite = langue ?? (messageHorsLangue(brut, "fr") ? "en" : "fr");
-    const nommer = (t: string) => completerNomStructure(t, projectName, langueEcrite);
+    const dater = (t: string) => corrigerDurees(t, { ecritLe: new Date(), salons, langue: langueEcrite })?.texte ?? t;
+    const nommer = (t: string) => dater(completerNomStructure(t, projectName, langueEcrite));
     const body = nommer(brut);
     if (!body.trim()) {
       throw new Error(`redigerTouche: corps vide pour lead ${a.lead?.id} (réponse IA non parsable) — non mis en cache`);

@@ -14,6 +14,10 @@ import {
 } from "../prospection-access";
 import { LINKEDIN_WEEKLY_LIMIT } from "../prospection-config";
 import { gardeDepense } from "../routines/garde";
+import { messageHorsLangue } from "@shared/language";
+import { langueDuProspect } from "@shared/langue-prospect";
+import { salonsDeRetenue } from "../salons/retenue-deps";
+import { corrigerDurees } from "./durees";
 import { chercherEmailPourLead, emailFinderActif, noterAdresseIntrouvable } from "../email-finder";
 import { ecrireSequence } from "./ecrire-sequence";
 import { briefActionnable, lireBrief } from "./brief";
@@ -41,10 +45,17 @@ const ecritures = new Map<number, number>();
 const tropProches = new Map<number, number>();
 /** Recherches d'adresse en panne : combien, et la dernière. */
 const pannesAdresse = new Map<number, { n: number; le: number }>();
+/** Personnes dont les messages ont été relus à la recherche d'une durée à dater. */
+const dates = new Set<number>();
 const enCours = new Set<number>();
 
 export function _reinitialiser() {
-  essais.clear(); completes.clear(); ecritures.clear(); tropProches.clear(); pannesAdresse.clear(); enCours.clear();
+  essais.clear(); completes.clear(); ecritures.clear(); tropProches.clear(); pannesAdresse.clear(); dates.clear(); enCours.clear();
+}
+
+/** Jeanne vient de garder ou de rajouter ces personnes : leurs messages s'écrivent au prochain passage, sans délai. */
+export function relancerEcriture(leadIds: number[]): void {
+  for (const id of leadIds) { completes.delete(id); ecritures.delete(id); tropProches.delete(id); essais.delete(id); dates.delete(id); }
 }
 
 type LeadMin = {
@@ -78,8 +89,11 @@ export function choisirAPreparer(
  */
 export function redactionARefaire(l: any, maintenant: Date): boolean {
   if ((l.stage && l.stage !== "identified") || !l.enriched || l.linkedinMessage || l.emailMessage) return false;
-  if (!l.enrichedAt || maintenant.getTime() - new Date(l.enrichedAt).getTime() > FENETRE_REPRISE_MS) return false;
   const brief = lireBrief(l.prospectBrief);
+  // Gardée ou rajoutée par Jeanne : sa décision rouvre la fenêtre, même si le profil est lu depuis longtemps.
+  const decidee = ["note", "campagne"].includes(brief?.declencheur?.source ?? "") ? Date.parse(brief!.genereLe) || 0 : 0;
+  const depuis = Math.max(decidee, l.enrichedAt ? new Date(l.enrichedAt).getTime() : 0);
+  if (!depuis || maintenant.getTime() - depuis > FENETRE_REPRISE_MS) return false;
   return !brief || briefActionnable(brief);
 }
 
@@ -122,6 +136,35 @@ export async function rechercherAdresses(userId: string, leads: any[], maintenan
   }));
 }
 
+/**
+ * « Who's Next is three weeks away », écrit le 26 décembre et lu le 4 janvier : la date remplace la
+ * durée, et Relire le dit. Ni les textes écrits à la main, ni ceux qu'elle a déjà validés.
+ */
+export async function daterLesMessages(userId: string, campaign: any, leads: any[]): Promise<void> {
+  const aLire = leads.filter((l) => l.stage === "messages_ready" && !l.validatedAt && !l.archivedAt && !estLeadTest(l) && !dates.has(l.id));
+  if (!aLire.length) return;
+  const salons = (await salonsDeRetenue(userId)).filter((s) => s.statut !== "annule" && s.statut !== "ecarte");
+  if (!salons.length) return;
+  const parId = new Map(aLire.map((l) => [l.id, l]));
+  const messages = await storage.getMessagesEcrits([...parId.keys()]);
+  for (const id of parId.keys()) dates.add(id);
+  for (const m of messages) {
+    const lead = parId.get(m.leadId);
+    if (!lead || m.edited || !m.generatedAt) continue;
+    const langue = langueDuProspect(lead, campaign).langue ?? (messageHorsLangue(m.body, "fr") ? "en" : "fr");
+    const c = corrigerDurees(m.body, { ecritLe: new Date(m.generatedAt), salons, langue });
+    if (!c) continue;
+    const autres = (Array.isArray(m.defauts) ? m.defauts : []).filter((d: any) => d?.code !== "duree_relative" && d?.code !== "duree_corrigee");
+    await storage.upsertLeadStepMessage({
+      leadId: m.leadId, stepId: m.stepId, subject: m.subject, body: c.texte, edited: false, qualite: m.qualite,
+      defauts: [...autres, { code: "duree_corrigee", raison: `« ${c.avant} » serait faux le jour de l'envoi : remplacé par « ${c.apres} ».`, avant: c.avant, apres: c.apres }],
+    } as any);
+    // La fiche garde une copie des premiers messages.
+    const copie = (["linkedinMessage", "emailMessage"] as const).filter((champ) => lead[champ]?.trim() === m.body.trim());
+    if (copie.length) await storage.updateLead(m.leadId, userId, Object.fromEntries(copie.map((champ) => [champ, c.texte])) as any);
+  }
+}
+
 export interface BilanPreparationCampagne { prepares: number; etat: EtatEnrichissement; enAttenteLimite: number }
 
 /** Prépare les nouveaux prospects d'une campagne, puis écrit toute la séquence des prospects à valider. */
@@ -152,6 +195,7 @@ export async function preparerCampagne(userId: string, campaign: any, maintenant
     }
 
     await rechercherAdresses(userId, leads, maintenant);
+    await daterLesMessages(userId, campaign, leads).catch((e: any) => console.error("[prospection/preparation] dates des messages :", e?.message));
 
     // Tous les messages écrits avant de valider : l'enrichissement n'écrit que les premières touches.
     // Une rédaction ratée est reprise ici : sans cela, le prospect restait « préparé » sans message.

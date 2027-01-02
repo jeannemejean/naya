@@ -2,7 +2,8 @@
  * Tri d'un message entrant : vraie réponse, absence ou accusé de réception (spec §6.6).
  *
  * Règle d'or (anti-objectif §4, arbitrage R11) : un message n'est « automatique » QUE sur un
- * signal technique (en-tête) ou un sujet de répondeur — jamais sur une formule seule. Tout le reste, et tout cas douteux, est une vraie
+ * signal technique : en-tête, sujet de répondeur, ou formule d'absence arrivée dans les deux minutes
+ * qui suivent notre envoi (personne n'écrit aussi vite). Jamais sur une formule seule. Tout le reste, et tout cas douteux, est une vraie
  * réponse — une relance envoyée à quelqu'un qui a répondu est le pire des deux échecs.
  *
  * Seul le texte NOUVEAU compte : une réponse cite souvent notre email, dont le pied contient
@@ -132,9 +133,12 @@ function dateDeRetour(texte: string, now: Date): Date {
 const SUJET_AUTO = /^\s*(r[ée]ponse automatique|automatic reply|auto\s*:|out of (the )?office|absente?s?\b|absence|accus[ée] de r[ée]ception)/i;
 const SUJET_ABSENCE = /^\s*(out of (the )?office|absente?s?\b|absence)/i;
 
+const REPONDEUR_MS = 2 * 60_000;
+
 export function classerMessage(
   m: { subject?: string | null; body: string; headers?: Record<string, string> },
   now: Date,
+  dernierEnvoi?: Date | null,
 ): Classement {
   const nouveau = texteNouveau(m.body) || (m.body || "").trim();
   const sujet = m.subject ?? "";
@@ -143,8 +147,9 @@ export function classerMessage(
 
   // R11 : automatique SEULEMENT sur un signal technique (en-tête) ou un sujet de répondeur.
   // Les formules du corps ne servent ensuite qu'à distinguer absence / accusé et à lire la date.
-  // Un message LinkedIn (ni en-tête ni sujet) est donc toujours une vraie réponse.
-  const automatique = enTetesAutomatiques(m.headers) || SUJET_AUTO.test(sujet);
+  const delai = dernierEnvoi ? now.getTime() - dernierEnvoi.getTime() : -1;
+  const aussitot = delai >= 0 && delai < REPONDEUR_MS && FORMULE_ABSENCE.test(nouveau);
+  const automatique = enTetesAutomatiques(m.headers) || SUJET_AUTO.test(sujet) || aussitot;
   if (!automatique) return { nature: "reponse", retourLe: null, desinscription };
 
   if (SUJET_ABSENCE.test(sujet) || FORMULE_ABSENCE.test(texte)) {

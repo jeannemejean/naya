@@ -14,6 +14,7 @@ import { defautsDuMessage } from "../prospection-message-quality";
 import { cleEntreprise } from "../prospection-entreprises";
 import { nomAbrege } from "./nom-structure";
 import { chiffresSansSource } from "./chiffres";
+import { dureeRelative } from "./durees";
 import { messageHorsLangue, raisonHorsLangue, type Language } from "@shared/language";
 import {
   limitePour, OBJET_MOTS, TICS_INTERDITS, MOTIFS_TRACKING, estQuestionDeReflexion,
@@ -28,17 +29,24 @@ export type CodeDefaut =
   | "chiffre_invente"
   /** Message écrit, ou ouvert, dans une autre langue que celle fixée par la campagne. */
   | "langue"
+  /** « Dans trois semaines » : faux le jour de l'envoi. */
+  | "duree_relative"
+  /** La même, remplacée par la date : dit à l'écran ce que Naya a changé. */
+  | "duree_corrigee"
   /** Défaut relevé par la relecture IA (couche 2). */
   | "relecture";
 
-export interface Defaut { code: CodeDefaut; raison: string }
+export interface Defaut { code: CodeDefaut; raison: string; avant?: string; apres?: string }
+
+/** Ce qui se dit sans retenir : un avis de style, une durée à remplacer, une correction faite. */
+const SANS_RETENUE: ReadonlySet<string | undefined> = new Set<CodeDefaut>(["relecture", "duree_relative", "duree_corrigee"]);
 
 /**
  * Une faute relevée par le code retient le message. Une réserve de la relecture IA est un avis de
  * style : elle s'affiche, sans retenir ni la validation ni l'envoi (28 déc. 2026 : elle refusait
  * 13 invitations sur 14, et des prospects validés par Jeanne restaient « à valider »).
  */
-export const estBloquant = (d: { code?: string } | null | undefined): boolean => d?.code !== "relecture";
+export const estBloquant = (d: { code?: string } | null | undefined): boolean => !SANS_RETENUE.has(d?.code);
 
 /** Message gardé qui ne peut pas partir tel quel. Sans raison connue, il est retenu. */
 export function resteARevoir(m: { qualite?: string | null; edited?: boolean | null; defauts?: unknown } | null | undefined): boolean {
@@ -193,6 +201,8 @@ export function controlerMessage(m: MessageAControler, ctx: ContexteControle): D
   if (perimees.length) {
     add("date_perimee", `Le message parle d'un moment passé comme s'il était d'actualité (« ${perimees[0]} ») : parle de ce qui se passe maintenant.`);
   }
+  const duree = dureeRelative(tout);
+  if (duree) add("duree_relative", `« ${duree} » sera faux le jour de l'envoi : le message part plus tard qu'il n'est écrit. Donne la date, ou retire-le.`);
   if (ctx.nomStructure && nomAbrege(tout, ctx.nomStructure)) {
     add("nom_abrege", `Écris le nom de ta structure en entier, tel qu'il s'écrit : « ${ctx.nomStructure.trim()} ».`);
   }

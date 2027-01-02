@@ -4,6 +4,7 @@ vi.mock("../../storage", () => ({
   storage: {
     getLeadsByCampaign: vi.fn(), getLead: vi.fn(), updateLead: vi.fn(async () => ({})),
     getAllProspectionCampaignsEnCours: vi.fn(async () => []),
+    getMessagesEcrits: vi.fn(async () => []), upsertLeadStepMessage: vi.fn(async () => {}),
   },
 }));
 vi.mock("../prospection-pipeline", () => ({ enrichProspects: vi.fn() }));
@@ -15,6 +16,8 @@ vi.mock("../prospection-access", async (io) => ({
 vi.mock("../routines/garde", () => ({ gardeDepense: vi.fn(async () => null) }));
 vi.mock("../prospection-verification", () => ({ synchroniserValidationsProspection: vi.fn(async () => ({})) }));
 vi.mock("../email-finder", () => ({ emailFinderActif: vi.fn(() => false), chercherEmailPourLead: vi.fn(), noterAdresseIntrouvable: vi.fn(async () => {}) }));
+const salons = vi.hoisted(() => ({ liste: [] as any[] }));
+vi.mock("../salons/retenue-deps", () => ({ salonsDeRetenue: vi.fn(async () => salons.liste) }));
 vi.mock("./ecrire-sequence", () => ({ ecrireSequence: vi.fn(async () => ({ steps: [], etapes: [] })) }));
 
 import { storage } from "../../storage";
@@ -24,7 +27,7 @@ import * as garde from "../routines/garde";
 import * as finder from "../email-finder";
 import { ecrireSequence } from "./ecrire-sequence";
 import { synchroniserValidationsProspection } from "../prospection-verification";
-import { ADRESSES_PAR_PASSAGE, choisirAPreparer, preparerCampagne, passagePreparation, rechercherAdresses, _reinitialiser } from "./preparation-auto";
+import { ADRESSES_PAR_PASSAGE, choisirAPreparer, daterLesMessages, preparerCampagne, redactionARefaire, relancerEcriture, passagePreparation, rechercherAdresses, _reinitialiser } from "./preparation-auto";
 
 const MAINTENANT = new Date("2026-12-15T10:00:00Z");
 const neuf = (id: number, o: any = {}) => ({ id, stage: "identified", enriched: false, archivedAt: null, validatedAt: null, tags: [], linkedinUrl: `https://linkedin.com/in/p${id}`, ...o });
@@ -274,5 +277,61 @@ describe("rechercherAdresses : l'adresse se cherche pendant la préparation", ()
     await preparerCampagne("u1", campagne, MAINTENANT);
     expect(cherches()).toEqual([1]);
     expect((finder.chercherEmailPourLead as any).mock.invocationCallOrder[0]).toBeLessThan((ecrireSequence as any).mock.invocationCallOrder[0]);
+  });
+});
+
+describe("redactionARefaire : quelqu'un que Jeanne vient de garder", () => {
+  const brief = (source: string, genereLe: string) => ({ declencheur: { fait: "Who's Next", source, date: "2026-12-10" }, angles: ["a"], raison: "", genereLe });
+  const vieux = (prospectBrief: any) => ({ id: 1, stage: "identified", enriched: true, enrichedAt: new Date("2026-11-01"), prospectBrief });
+  it("s'écrit, même si son profil a été lu il y a un mois ; une semaine d'essais au plus", () => {
+    expect(redactionARefaire(vieux(brief("campagne", "2026-12-14T10:00:00Z")), MAINTENANT)).toBe(true);
+    expect(redactionARefaire(vieux(brief("note", "2026-12-14T10:00:00Z")), MAINTENANT)).toBe(true);
+    expect(redactionARefaire(vieux(brief("campagne", "2026-12-01T10:00:00Z")), MAINTENANT)).toBe(false);
+    expect(redactionARefaire(vieux(brief("actualite", "2026-12-14T10:00:00Z")), MAINTENANT)).toBe(false);
+  });
+  it("s'écrit tout de suite, même si un essai vient d'avoir lieu", async () => {
+    vi.clearAllMocks(); _reinitialiser();
+    (finder.emailFinderActif as any).mockReturnValue(false);
+    (access.hasProspectionEnrichment as any).mockResolvedValue(true);
+    (access.getLinkedInRequestsThisWeek as any).mockResolvedValue(30);
+    (ecrireSequence as any).mockResolvedValue({ steps: [], etapes: [] });
+    (storage.getLeadsByCampaign as any).mockResolvedValue([vieux(brief("campagne", "2026-12-15T09:00:00Z"))]);
+    await preparerCampagne("u1", campagne, MAINTENANT);
+    await preparerCampagne("u1", campagne, MAINTENANT);
+    expect(ecrireSequence).toHaveBeenCalledTimes(1);
+    relancerEcriture([1]);
+    await preparerCampagne("u1", campagne, MAINTENANT);
+    expect(ecrireSequence).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("daterLesMessages : « in three weeks » écrit en décembre", () => {
+  const pret = (id: number, o: any = {}) => neuf(id, { stage: "messages_ready", enriched: true, langue: "en", emailMessage: "Kemi Telford is at Who's Next in three weeks.", ...o });
+  const message = (leadId: number, o: any = {}) => ({ leadId, stepId: 50, subject: null, body: "Kemi Telford is at Who's Next in three weeks.", edited: false, qualite: "ok", defauts: null, generatedAt: new Date("2026-12-26T10:00:00Z"), ...o });
+  beforeEach(() => {
+    vi.clearAllMocks(); _reinitialiser();
+    salons.liste = [{ nom: "Who's Next", statut: "suivi", jours: ["2027-01-16"], debut: "2027-01-16", fin: "2027-01-16", changement: null }];
+  });
+  it("donne la date, et garde la trace de ce qui a changé", async () => {
+    (storage.getMessagesEcrits as any).mockResolvedValue([message(1)]);
+    await daterLesMessages("u1", campagne, [pret(1)]);
+    const m = (storage.upsertLeadStepMessage as any).mock.calls[0][0];
+    expect(m).toMatchObject({ leadId: 1, stepId: 50, body: "Kemi Telford is at Who's Next on 16 January.", edited: false, qualite: "ok" });
+    expect(m.defauts).toEqual([expect.objectContaining({ code: "duree_corrigee", avant: "in three weeks", apres: "on 16 January" })]);
+    expect(storage.updateLead).toHaveBeenCalledWith(1, "u1", { emailMessage: "Kemi Telford is at Who's Next on 16 January." });
+  });
+  it("ne touche ni un message écrit à la main, ni une personne déjà validée, ni un salon annulé", async () => {
+    (storage.getMessagesEcrits as any).mockResolvedValue([message(1, { edited: true })]);
+    await daterLesMessages("u1", campagne, [pret(1), pret(2, { validatedAt: MAINTENANT })]);
+    expect((storage.getMessagesEcrits as any).mock.calls[0][0]).toEqual([1]);
+    salons.liste[0].statut = "annule"; _reinitialiser();
+    (storage.getMessagesEcrits as any).mockResolvedValue([message(1)]);
+    await daterLesMessages("u1", campagne, [pret(1)]);
+    expect(storage.upsertLeadStepMessage).not.toHaveBeenCalled();
+  });
+  it("ne relit pas les mêmes personnes à chaque passage", async () => {
+    await daterLesMessages("u1", campagne, [pret(1)]);
+    await daterLesMessages("u1", campagne, [pret(1)]);
+    expect(storage.getMessagesEcrits).toHaveBeenCalledTimes(1);
   });
 });

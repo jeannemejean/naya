@@ -548,7 +548,9 @@ export async function traiterEvenement(evt: EvenementNormalise, deps: DepsIngest
     return;
   }
 
-  const tri = classerMessage({ subject: evt.subject, body: evt.body ?? "", headers: evt.headers }, evt.sentAt);
+  // Illisible, le dernier envoi ne change rien : sans lui, le message est une vraie réponse (R11).
+  const dernierEnvoi = await deps.dernierMessageEnvoye(lead.id).catch(() => undefined);
+  const tri = classerMessage({ subject: evt.subject, body: evt.body ?? "", headers: evt.headers }, evt.sentAt, dernierEnvoi?.sentAt ?? null);
   const estReponse = tri.nature === "reponse";
   const { conversationId: _c, ...msg } = message(0, "entrant", tri.nature);
   // Réservation du message + arrêt de la séquence + conversation : une seule transaction.

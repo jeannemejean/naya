@@ -36,6 +36,14 @@ describe("promptDeRelecture : le message est jugé sur les règles de SA touche"
     }
   });
 
+  it("écrit à partir de la campagne : on ne reproche pas l'absence de fait précis", () => {
+    const sansFait = { ...brief, declencheur: { fait: "Who's Next", source: "campagne" } };
+    const p = promptDeRelecture({ role: "invitation", body: "Dear Hamideh", brief: sansFait, premiereTouche: true });
+    expect(questions(p)).not.toMatch(/déclencheur/);
+    expect(questions(p)).toMatch(/affirme/);
+    expect(questions(prompt("invitation", true))).toMatch(/déclencheur/);
+  });
+
   it("une invitation n'a ni idée ni demande à présenter", () => {
     const p = prompt("invitation", true);
     expect(questions(p)).toContain("déclencheur");

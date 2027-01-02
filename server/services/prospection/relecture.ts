@@ -65,7 +65,9 @@ const GRILLE: Record<RoleTouche, { questions: string[]; normal: string }> = {
 /** PURE. Le relecteur juge un message sur la règle de SA touche, celle que l'auteur a reçue. */
 export function promptDeRelecture(a: Relecture): string {
   const { questions, normal } = GRILLE[a.role];
-  const premier = a.premiereTouche
+  const premier = a.premiereTouche && a.brief.declencheur?.source === "campagne"
+    ? ["Le message n'affirme-t-il rien sur la personne ou sa marque qui ne figure pas dans le brief ?"]
+    : a.premiereTouche
     ? ["Le déclencheur du brief est-il nommé, au point que ce début de message ne pourrait pas être envoyé à n'importe qui ?"]
     : [];
   const consigne = a.intention?.trim();

@@ -20,6 +20,8 @@ vi.mock("../storage", () => ({
 vi.mock("./prospection/brief", async (io) => ({ ...(await io<any>()), genererBrief: vi.fn() }));
 // Relecture IA (couche 2) : neutre par défaut, pilotée test par test.
 vi.mock("./prospection/relecture", () => ({ relire: vi.fn(async () => []) }));
+const salons = vi.hoisted(() => ({ liste: [] as any[] }));
+vi.mock("./salons/retenue-deps", () => ({ salonsDeRetenue: vi.fn(async () => salons.liste) }));
 vi.mock("./claude", async (io) => {
   const actual = await io<any>();
   return { ...actual, callClaudeWithContext: vi.fn() };
@@ -948,5 +950,39 @@ describe("redigerTouche — les chiffres inventés", () => {
     expect(parIA.aRevoir).toBe(true);
     const parElle: any = await ecrire(campaign, lead({ prospectBrief: { ...BRIEF, proposition, edite: true } }));
     expect(parElle.aRevoir).toBeUndefined();
+  });
+});
+
+describe("la date plutôt qu'une durée, et la campagne comme raison d'écrire (2 janv. 2027)", () => {
+  const base = {
+    founderName: "Jeanne", projectName: "Agence JMD", intention: "", lead: { name: "Yvonne", company: "Kemi Telford" }, audit: {},
+    angle: "la collection", channel: "linkedin", role: "invitation" as const,
+  };
+  it("dit que le message partira un autre jour", () => {
+    expect(buildStepPrompt({ ...base, brief: BRIEF as any })).toMatch(/partira un autre jour[^\n]*donne la date/i);
+  });
+  it("sans fait précis : part de la campagne, sans rien affirmer sur la personne", () => {
+    const p = buildStepPrompt({ ...base, brief: { ...BRIEF, declencheur: { fait: "Who's Next : samedi 16 janvier.", source: "campagne" } } as any });
+    expect(p).toContain("Who's Next : samedi 16 janvier.");
+    expect(p).toMatch(/aucun fait vérifié/i);
+    expect(p).not.toContain("Déclencheur réel");
+  });
+  it("une durée écrite malgré tout est remplacée par la date du salon", async () => {
+    vi.clearAllMocks();
+    const dans3Semaines = new Date(Date.now() + 21 * 86_400_000);
+    const debut = dans3Semaines.toISOString().slice(0, 10);
+    salons.liste = [{ nom: "Who's Next", statut: "suivi", jours: [debut], debut, fin: debut, changement: null }];
+    (storage.getLeadStepMessage as any).mockResolvedValue(undefined);
+    (storage.getOutreachMessages as any).mockResolvedValue([]);
+    (claude.callClaudeWithContext as any).mockResolvedValue(JSON.stringify({ body: "Dear Yvonne, Who's Next is three weeks away and Kemi Telford will be there. Jeanne" }));
+    const r = await generateStepMessage("u1", {
+      lead: { id: 1, name: "Yvonne Telford", company: "Kemi Telford", prospectBrief: { ...BRIEF, langue: "en" } },
+      campaign: { id: 5, projectId: null, founderName: "Jeanne", langue: "en" },
+      step: { id: 11, channel: "linkedin", intention: null, role: "invitation" }, steps: [{ id: 11, channel: "linkedin", intention: null, role: "invitation" }],
+    });
+    salons.liste = [];
+    expect(r.body).toContain(`Who's Next is on ${dans3Semaines.getUTCDate()} `);
+    expect(r.body).not.toContain("weeks");
+    expect(claude.callClaudeWithContext).toHaveBeenCalledTimes(1);
   });
 });

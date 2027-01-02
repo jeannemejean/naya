@@ -604,6 +604,7 @@ export interface IStorage {
   annulerReponseOutreach(leadId: number, repondueLe: Date): Promise<number>;
   getDueEnrollments(now: Date, limit?: number): Promise<LeadSequenceState[]>;
   getLeadStepMessage(leadId: number, stepId: number): Promise<LeadStepMessage | undefined>;
+  getMessagesEcrits(leadIds: number[]): Promise<LeadStepMessage[]>;
   upsertLeadStepMessage(row: InsertLeadStepMessage): Promise<void>;
   purgeLeadStepMessagesForCampaign(campaignId: number): Promise<void>;
   purgeLeadStepMessagesForUser(userId: string): Promise<void>;
@@ -2456,6 +2457,11 @@ export class DatabaseStorage implements IStorage {
     const [row] = await db.select().from(leadStepMessages)
       .where(and(eq(leadStepMessages.leadId, leadId), eq(leadStepMessages.stepId, stepId)));
     return row;
+  }
+
+  /** Les messages écrits d'avance de ces prospects, toutes étapes. L'appelant a vérifié qu'ils sont à l'utilisatrice. */
+  async getMessagesEcrits(leadIds: number[]): Promise<LeadStepMessage[]> {
+    return leadIds.length ? db.select().from(leadStepMessages).where(inArray(leadStepMessages.leadId, leadIds)) : [];
   }
 
   async upsertLeadStepMessage(row: InsertLeadStepMessage): Promise<void> {

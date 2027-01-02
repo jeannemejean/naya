@@ -91,6 +91,14 @@ const reponseLinkedIn = (over: Partial<EvenementNormalise> = {}): EvenementNorma
 });
 
 describe("traiterEvenement — vraie réponse", () => {
+  it("répondeur parti quatre secondes après notre envoi : la séquence attend son retour, rien à traiter", async () => {
+    const { db, deps } = fausseBase();
+    db.outreach[0] = { ...db.outreach[0], sentAt: new Date("2026-11-02T09:29:56Z") };
+    await traiterEvenement(reponseLinkedIn({ body: "Hi, I'm out of office, back on Monday 9th November." }), deps);
+    expect(db.conversations[0].statut).toBe("traitee");
+    expect(deps.classerTonalite).not.toHaveBeenCalled();
+  });
+
   it("réponse LinkedIn : arrêt, conversation à traiter, tâche, stade, feedback", async () => {
     const { db, deps, lead } = fausseBase();
     await traiterEvenement(reponseLinkedIn(), deps);

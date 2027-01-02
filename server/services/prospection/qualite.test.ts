@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { controlerMessage, rejuger, resteARevoir, type Defaut } from "./qualite";
+import { controlerMessage, estBloquant, rejuger, resteARevoir, type Defaut } from "./qualite";
 
 const codes = (d: Defaut[]) => d.map((x) => x.code);
 const ctx = (over: Partial<Parameters<typeof controlerMessage>[1]> = {}) => ({
@@ -276,3 +276,19 @@ describe("rejuger : un reproche gardé ne vaut que si la règle d'aujourd'hui le
     expect(rejuger(undefined, touche)).toBeUndefined();
   });
 });
+
+describe("durée relative : fausse le jour de l'envoi", () => {
+  const ctx = { liensAutorises: [], premiereTouche: false };
+  const codes = (body: string) => controlerMessage({ role: "invitation", canal: "linkedin", body }, ctx).map((d) => d.code);
+  it("signalée à l'écriture, pour que le message donne la date", () => {
+    expect(codes("Dear Yvonne, Who's Next is three weeks away. Jeanne")).toContain("duree_relative");
+    expect(codes("Dear Yvonne, Who's Next is on 16 January. Jeanne")).not.toContain("duree_relative");
+  });
+  it("ni elle ni sa correction ne retiennent un message", () => {
+    expect(estBloquant({ code: "duree_relative" })).toBe(false);
+    expect(estBloquant({ code: "duree_corrigee" })).toBe(false);
+    expect(estBloquant({ code: "langue" })).toBe(true);
+    expect(estBloquant(null)).toBe(true);
+  });
+});
+

@@ -13,6 +13,26 @@ describe("classerMessage", () => {
     expect(r.desinscription).toBe(false);
   });
 
+  // Cas réel du 30 déc. 2026 : réponse quatre secondes après l'envoi, sans en-tête ni sujet de répondeur.
+  describe("absence reconnue à sa vitesse", () => {
+    const corps = "Hi, I'm out of office with limited access to emails. I'll be back on Wednesday 6th Jan.";
+    const envoi = new Date("2026-12-30T09:00:00Z");
+    const apres = (secondes: number) => new Date(envoi.getTime() + secondes * 1000);
+    it("quatre secondes après notre message : un répondeur, la séquence attend son retour", () => {
+      const r = classerMessage({ subject: "Re: Mustard Made at the show", body: corps }, apres(4), envoi);
+      expect(r.nature).toBe("absence");
+      expect(jour(r.retourLe)).toBe("2027-01-07");
+    });
+    it("trois heures après, ou sans formule d'absence : une vraie réponse", () => {
+      expect(classerMessage({ body: corps }, apres(3 * 3600), envoi).nature).toBe("reponse");
+      expect(classerMessage({ body: "Yes, tell me more." }, apres(4), envoi).nature).toBe("reponse");
+      expect(classerMessage({ body: corps }, apres(4)).nature).toBe("reponse");
+    });
+    it("un message arrivé avant le nôtre n'y répond pas", () => {
+      expect(classerMessage({ body: corps }, apres(-4), envoi).nature).toBe("reponse");
+    });
+  });
+
   it("un refus poli est une vraie réponse", () => {
     const r = classerMessage({ body: "Merci, pas intéressée" }, now);
     expect(r).toEqual({ nature: "reponse", retourLe: null, desinscription: false });
